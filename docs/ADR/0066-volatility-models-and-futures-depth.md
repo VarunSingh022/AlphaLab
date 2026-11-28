@@ -190,6 +190,61 @@ is held by `tests/unit/options/test_static_arbitrage_and_local_vol.py`.
 11. **Numerical class.** The checks and local volatility are `+ - * /` and
     `sqrt` in a fixed order: class 2, the same bits on every host.
 
+# Settled at implementation (2026-11-28): Heston and Monte Carlo
+
+Building section 1's Heston and section 3's Monte Carlo settled six points.
+Each is held by `tests/unit/options/test_monte_carlo_and_heston.py`.
+
+12. **Heston, priced in semi-closed form.** A call is Gil-Pelaez's inversion,
+    in one integral, of the characteristic function in Albrecher, Mayer,
+    Schoutens and Tistaert's form ("The little Heston trap", 2007), which
+    stays on the principal branch. A put is its call by parity.
+    - The integral is on `[0, 1)` under `u = t / (1 - t)`, by the 15-point
+      Kronrod rule on a stated number of equal panels (`KronrodPanels`). It
+      is a fixed rule, not the library's adaptive one. An adaptive rule
+      chooses different subdivisions at nearby parameters, so the price it
+      returns is not smooth in them, and a fit's line search failed on it.
+    - The rule is `common.quadrature.composite_kronrod`, beside `integrate`
+      in the library's one quadrature module. The authority test holds each
+      of them to one implementation.
+    - Sixty-four panels price a year to about 1e-10. Short maturities need
+      more.
+    - It reproduces Fang and Oosterlee's COS-paper benchmark (2008), 5.785155450,
+      to 5e-8.
+13. **Heston, fitted across expiries.** `kappa`, `theta`, `xi`, `rho` and `v0`
+    are fitted to call prices by L-BFGS-B, within stated bounds, from a stated
+    start, on a central-difference gradient whose step is stated: a class-3
+    estimate. From its own prices at three expiries and three strikes, it
+    recovers its parameters to 1e-7 (known limitation 1).
+14. **Monte Carlo's dynamics, each stated.**
+    - GBM: exact steps in the logarithm of the price.
+    - Local volatility: Euler steps in it, the volatility read at each step's
+      starting log-moneyness against the forward and at its midpoint in
+      time, where a maturity is always positive.
+    - Heston: full-truncation Euler, named as its `HestonScheme`, since the
+      bias depends on it.
+
+    A barrier is monitored at each step's end and pays no rebate. A knock-in
+    and its knock-out sum to the vanilla on one seed.
+15. **The same bits on every host.** Each uniform is Python's Mersenne
+    Twister. Each normal is AS241 with a fixed-order logarithm, and each
+    exponential is a fixed-order one, built from `+ - * /`, `frexp` and
+    `ldexp`. The standard error is taken with `fsum`. So a price is class 2,
+    and its bits are pinned in the test, held equal on Linux and macOS.
+    - The fixed-order functions are within a few units in the last place of
+      the host's.
+    - The standard library's own normal quantile is compiled C and can differ
+      from them by a unit in the last place. That is why they exist.
+16. **Against closed forms**: under GBM within three standard errors of
+    Black-Scholes, and under Heston within four of its semi-closed form. On
+    flat slices, local volatility prices as GBM, from the same draws.
+17. **The budgets, measured**, alone on the reference machine
+    (`benchmarks/benchmark_volatility_models.py`):
+    - an SVI fit of 41 perturbed quotes in 0.066 CPU seconds, against the
+      plan's one;
+    - 100,000 Monte Carlo paths in 0.10 CPU seconds for a European call of
+      one step, and 1.04 for a twelve-step barrier, against the plan's thirty.
+
 # Compatibility
 
 - Additive. Models, checks, a pricer, a dataset transform, forward terms and
@@ -201,6 +256,13 @@ is held by `tests/unit/options/test_static_arbitrage_and_local_vol.py`.
 
 None is accepted at drafting. What implementation settles, or defers, is
 recorded below.
+
+1. **A Heston fit's line search can fail from a start** (settled point 13).
+   Heston's objective is ill-conditioned across its five parameters, and from
+   some starts L-BFGS-B's line search finds no step meeting the Wolfe
+   conditions. The fit then returns `NOT_CONVERGED` with the reason, never a
+   best effort. The test states a start from which it converges, and a
+   researcher states theirs.
 
 # Consequences
 

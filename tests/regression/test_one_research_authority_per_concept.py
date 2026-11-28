@@ -201,6 +201,7 @@ def test_each_research_concept_is_defined_exactly_once(concept: str, owner: str)
         ("l_bfgs_b", "alphalab/common/optimize.py"),
         ("numerical_gradient", "alphalab/common/optimize.py"),
         ("integrate", "alphalab/common/quadrature.py"),
+        ("composite_kronrod", "alphalab/common/quadrature.py"),
         ("derive_estimate_id", "alphalab/common/estimate.py"),
         ("probability_of_backtest_overfitting", "alphalab/research/selection.py"),
         ("minimum_track_record_length", "alphalab/research/selection.py"),

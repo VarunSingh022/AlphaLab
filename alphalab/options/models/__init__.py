@@ -15,6 +15,12 @@ returns its status and no parameters.
   :func:`arbitrage_diagnostic` measures the same without refusing.
 * :func:`local_volatility`: Dupire's, in total variance, read only from a
   checked surface.
+* :func:`heston_price` and :func:`fit_heston`: Heston in semi-closed form, by
+  the little trap's characteristic function under a stated rule, and fitted
+  across expiries.
+* :func:`monte_carlo_price`: European and barrier payoffs under GBM, local
+  volatility or Heston, with a standard error and a required seed. One seed
+  gives the same bits on every host.
 """
 
 from alphalab.options.models.arbitrage import (
@@ -27,6 +33,30 @@ from alphalab.options.models.arbitrage import (
     butterfly_density,
     checked_surface,
     local_volatility,
+)
+from alphalab.options.models.heston import (
+    HESTON_METHOD,
+    HestonBounds,
+    HestonParameters,
+    HestonQuote,
+    HestonQuotes,
+    KronrodPanels,
+    fit_heston,
+    heston_characteristic,
+    heston_parameters,
+    heston_price,
+)
+from alphalab.options.models.monte_carlo import (
+    MONTE_CARLO_METHOD,
+    BarrierKind,
+    BarrierPayoff,
+    EuropeanPayoff,
+    GbmDynamics,
+    HestonDynamics,
+    HestonScheme,
+    LocalVolDynamics,
+    MonteCarloPrice,
+    monte_carlo_price,
 )
 from alphalab.options.models.smile import (
     SABR_METHOD,
@@ -49,13 +79,28 @@ from alphalab.options.models.smile import (
 )
 
 __all__ = [
+    "HESTON_METHOD",
+    "MONTE_CARLO_METHOD",
     "SABR_METHOD",
     "SVI_METHOD",
     "ArbitrageKind",
     "ArbitrageViolation",
+    "BarrierKind",
+    "BarrierPayoff",
     "CheckedSurface",
+    "EuropeanPayoff",
     "FitStatus",
+    "GbmDynamics",
+    "HestonBounds",
+    "HestonDynamics",
+    "HestonParameters",
+    "HestonQuote",
+    "HestonQuotes",
+    "HestonScheme",
+    "KronrodPanels",
+    "LocalVolDynamics",
     "ModelFit",
+    "MonteCarloPrice",
     "SabrBounds",
     "SabrParameters",
     "SabrQuote",
@@ -69,9 +114,14 @@ __all__ = [
     "arbitrage_diagnostic",
     "butterfly_density",
     "checked_surface",
+    "fit_heston",
     "fit_sabr",
     "fit_svi",
+    "heston_characteristic",
+    "heston_parameters",
+    "heston_price",
     "local_volatility",
+    "monte_carlo_price",
     "sabr_parameters",
     "sabr_volatility",
     "svi_parameters",

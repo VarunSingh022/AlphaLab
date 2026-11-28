@@ -22,6 +22,7 @@ from alphalab.common.quadrature import (
     KRONROD_NODES,
     KRONROD_WEIGHTS,
     Integral,
+    composite_kronrod,
     integrate,
 )
 from alphalab.common.statistics import normal_cdf
@@ -293,3 +294,37 @@ def test_the_pinned_integral_is_the_same_on_every_host() -> None:
 
     assert (result.value.hex(), result.error_estimate.hex(), result.evaluations) == PINNED_INTEGRAL
     assert isinstance(result, Integral)
+
+
+# --------------------------------------------------------------------------- #
+# The fixed composite rule (v4.3, ADR-0066)
+# --------------------------------------------------------------------------- #
+
+
+def test_the_fixed_rule_is_exact_for_a_polynomial_of_degree_twenty_two_on_one_panel() -> None:
+    assert composite_kronrod(lambda x: x**22, 0.0, 1.0, panels=1) == pytest.approx(
+        1.0 / 23.0, rel=2e-15, abs=0.0
+    )
+
+
+def test_the_fixed_rule_converges_as_its_panels_grow_and_never_reads_an_end() -> None:
+    seen: list[float] = []
+
+    def runge(x: float) -> float:
+        seen.append(x)
+        return 1.0 / (1.0 + 25.0 * x * x)
+
+    exact = 0.4 * math.atan(5.0)
+    errors = [abs(composite_kronrod(runge, -1.0, 1.0, panels=p) - exact) for p in (1, 2, 4, 8)]
+    assert errors[0] > errors[1] > errors[2] > errors[3]
+    assert errors[0] > 1e-6 and errors[3] < 1e-14
+    assert all(-1.0 < x < 1.0 for x in seen) and len(seen) == 15 * (1 + 2 + 4 + 8)
+
+
+def test_the_fixed_rule_refuses_what_it_cannot_integrate() -> None:
+    with pytest.raises(AlphaLabValidationError, match="above it"):
+        composite_kronrod(math.exp, 1.0, 0.0, panels=2)
+    with pytest.raises(AlphaLabValidationError, match="positive integer"):
+        composite_kronrod(math.exp, 0.0, 1.0, panels=0)
+    with pytest.raises(AlphaLabValidationError):
+        composite_kronrod(lambda x: math.inf, 0.0, 1.0, panels=1)

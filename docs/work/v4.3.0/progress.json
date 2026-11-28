@@ -1510,6 +1510,19 @@
       "compatibility": "Additive: a module of options.models and its exports.",
       "record": "docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 7 to 11); CHANGELOG.",
       "tests": "tests/unit/options/test_static_arbitrage_and_local_vol.py (5)."
+    },
+    {
+      "id": "TD-97",
+      "date": "2026-11-28",
+      "workstream": "WS-28",
+      "title": "Heston in semi-closed form under a fixed Kronrod rule, fitted across expiries, and a Monte Carlo pricer whose seed gives the same bits on every host through fixed-order exp, log and normal quantile (ADR-0066 sections 1 and 3)",
+      "problem": "ADR-0066 asks for Heston across expiries, and a Monte Carlo pricer for European and barrier payoffs under GBM, local volatility or Heston with a stated discretization, reporting its standard error, its seed required, and the same seed giving the same bits on every host.",
+      "alternatives": "(a) Monte Carlo through math.exp, math.log and random.gauss: the host's maths library, class 3, whose last bits may differ between hosts. (b) Fixed-order exp, log and AS241 quantile from + - * /, frexp and ldexp: class 2, the same bits everywhere. (c) Heston priced through the library's adaptive quadrature: tried, and a fit's line search failed on the unsmooth price it gives; (d) a fixed 15-point Kronrod rule on stated equal panels.",
+      "decision": "(b) and (d). monte_carlo_price draws Mersenne Twister uniforms, AS241 normals with fixed_log, and steps with fixed_exp; GBM exactly, local volatility by Euler at each step's midpoint, Heston by full-truncation Euler, a barrier monitored at each step's end. heston_price inverts the little trap's characteristic function in one Gil-Pelaez integral under KronrodPanels; fit_heston fits its five parameters across expiries. The fixed rule is common.quadrature.composite_kronrod, beside integrate in the one quadrature module; the authority test, which found it first as a second integrate inside heston.py, holds each to one implementation.",
+      "rationale": "The ADR's determinism requirement is met only if every operation on a path is correctly rounded or exact in a fixed order; pinning the bits in the test lets CI's two platforms prove it. A smooth price is what a gradient needs.",
+      "compatibility": "Additive: modules of options.models and their exports. No identity, digest or persisted byte moves.",
+      "record": "docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 12 to 17, known limitation 1); CHANGELOG.",
+      "tests": "tests/unit/options/test_monte_carlo_and_heston.py (8); tests/unit/common/test_quadrature.py gains the fixed rule's exactness, convergence and refusals (3); benchmarks/benchmark_volatility_models.py."
     }
   ],
   "plan_changes": [
@@ -3092,12 +3105,18 @@
         {
           "milestone": "M10",
           "item": "Static arbitrage refused by name, and local volatility (TD-96, ADR-0066 settled points 7 to 11): checked_surface refuses a butterfly (Gatheral's g) or calendar (total variance falling with maturity) arbitrage on a stated grid, naming the expiry and the region; arbitrage_diagnostic measures without refusing; local_volatility reads Dupire's formula in total variance only from a CheckedSurface",
+          "status": "Pushed"
+        },
+        {
+          "milestone": "M10",
+          "item": "Heston and a seeded Monte Carlo pricer (TD-97, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host",
           "status": "Local validation passed"
         }
       ],
       "evidence": [
         "alphalab/options/models/smile.py. tests/unit/options/test_smile_models.py (6): SVI's parameters recovered from its own smile to 1e-8 and SABR's to 1e-6 at its stated beta; an SVI fit a class-2 estimate whose identity holds its start, bounds and parameters, a refit the same estimate; SABR's class 3, its parameters beside its identity; Hagan's volatility at the money its own limit by hand; a fit that does not converge returning no parameters; refusals. benchmarks/benchmark_volatility_models.py: an SVI fit of 41 perturbed quotes in 0.065 CPU s against the plan's 1 s.",
-        "alphalab/options/models/arbitrage.py. tests/unit/options/test_static_arbitrage_and_local_vol.py (5): Vogt's SVI parameters, Gatheral and Jacquier's (2014) example, refused for a butterfly arbitrage over their right wing; a later slice below an earlier refused for a calendar arbitrage with its region; the diagnostic measuring both; a CheckedSurface built only by checked_surface; local volatility on flat slices the forward variance's root by hand, and on a smile Dupire's formula in total variance. Four faults tried by hand; the slope before the first expiry survived a test whose first expiry was one year, and is caught at half a year."
+        "alphalab/options/models/arbitrage.py. tests/unit/options/test_static_arbitrage_and_local_vol.py (5): Vogt's SVI parameters, Gatheral and Jacquier's (2014) example, refused for a butterfly arbitrage over their right wing; a later slice below an earlier refused for a calendar arbitrage with its region; the diagnostic measuring both; a CheckedSurface built only by checked_surface; local volatility on flat slices the forward variance's root by hand, and on a smile Dupire's formula in total variance. Four faults tried by hand; the slope before the first expiry survived a test whose first expiry was one year, and is caught at half a year.",
+        "alphalab/options/models/heston.py, monte_carlo.py and _fixed.py. tests/unit/options/test_monte_carlo_and_heston.py (8): the fixed-order exp, log and normal quantile within a few units in the last place of the host's, their bits pinned; a price's bits pinned for a seed, for a GBM European and a Heston barrier; Monte Carlo within three standard errors of Black-Scholes and four of Heston's semi-closed form; knock-in plus knock-out equal to the vanilla; local volatility on flat slices pricing as GBM; the COS benchmark to 5e-8; Heston's five parameters recovered to 1e-7. benchmarks/benchmark_volatility_models.py: 100,000 paths in 0.10 CPU s for a European and 1.04 for a twelve-step barrier, against 30."
       ]
     },
     {
@@ -3986,7 +4005,7 @@
   },
   "state": {
     "updated": "2026-11-28",
-    "remote_head": "9d67b4c",
+    "remote_head": "79c0ef6",
     "pull_request": "#22, Draft, mergeable",
     "hosted_ci": [
       {
@@ -6226,6 +6245,10 @@
     {
       "date": "2026-11-28",
       "entry": "9d67b4c pushed: SVI and SABR fits (TD-95). Static arbitrage is refused by name, and local volatility read from a checked surface (TD-96)."
+    },
+    {
+      "date": "2026-11-28",
+      "entry": "79c0ef6 pushed: static arbitrage and local volatility (TD-96). Heston, and a Monte Carlo pricer whose seed gives the same bits on every host (TD-97). The budgets were measured with no gate running: SVI 0.066 s, 100,000 paths 0.10 s and 1.04 s."
     }
   ]
 }

@@ -45,7 +45,7 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `9d67b4c` |
+| Remote head | `79c0ef6` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
 | Next | M10: WS-14's rates -- instruments by declared terms (SwapTerms, FraTerms, FloaterTerms, LinkerTerms, RepoTerms; AssetType SWAP, FRA, REPO), on-path cash-flow booking with fixings as observations, credit curves, S-06 and the rates guide -- then WS-28's volatility models and futures depth (ADR-0066, S-03, S-04), S-14, M10's mutation series and its close. Hosted CI for the next push is read at the next boundary. |
@@ -471,6 +471,7 @@ Never:
 - **2026-11-28** 2f8c3e3 pushed. c709ad0 passed hosted CI: all six cells, CodeQL and the distributions. S-06 ran end to end as an experiment, and the rates guide was written (TD-94). WS-14's content is complete. Its last items await hosted CI.
 - **2026-11-28** e2a5950 pushed. f18bf3c, 2f8c3e3 and e2a5950 passed hosted CI: all six cells, CodeQL and the distributions. WS-14's and WS-27's items are now recorded as Hosted CI passed, five of WS-27's corrected from Pushed. WS-28 began: SVI and SABR fitted as estimates (TD-95), BDY-015 narrowed.
 - **2026-11-28** 9d67b4c pushed: SVI and SABR fits (TD-95). Static arbitrage is refused by name, and local volatility read from a checked surface (TD-96).
+- **2026-11-28** 79c0ef6 pushed: static arbitrage and local volatility (TD-96). Heston, and a Monte Carlo pricer whose seed gives the same bits on every host (TD-97). The budgets were measured with no gate running: SVI 0.066 s, 100,000 paths 0.10 s and 1.04 s.
 
 ## Milestones
 
@@ -1499,6 +1500,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 7 to 11); CHANGELOG.
 - **Tests:** tests/unit/options/test_static_arbitrage_and_local_vol.py (5).
 
+### TD-97: Heston in semi-closed form under a fixed Kronrod rule, fitted across expiries, and a Monte Carlo pricer whose seed gives the same bits on every host through fixed-order exp, log and normal quantile (ADR-0066 sections 1 and 3) (WS-28, 2026-11-28)
+
+- **Problem:** ADR-0066 asks for Heston across expiries, and a Monte Carlo pricer for European and barrier payoffs under GBM, local volatility or Heston with a stated discretization, reporting its standard error, its seed required, and the same seed giving the same bits on every host.
+- **Alternatives:** (a) Monte Carlo through math.exp, math.log and random.gauss: the host's maths library, class 3, whose last bits may differ between hosts. (b) Fixed-order exp, log and AS241 quantile from + - * /, frexp and ldexp: class 2, the same bits everywhere. (c) Heston priced through the library's adaptive quadrature: tried, and a fit's line search failed on the unsmooth price it gives; (d) a fixed 15-point Kronrod rule on stated equal panels.
+- **Decision:** (b) and (d). monte_carlo_price draws Mersenne Twister uniforms, AS241 normals with fixed_log, and steps with fixed_exp; GBM exactly, local volatility by Euler at each step's midpoint, Heston by full-truncation Euler, a barrier monitored at each step's end. heston_price inverts the little trap's characteristic function in one Gil-Pelaez integral under KronrodPanels; fit_heston fits its five parameters across expiries. The fixed rule is common.quadrature.composite_kronrod, beside integrate in the one quadrature module; the authority test, which found it first as a second integrate inside heston.py, holds each to one implementation.
+- **Rationale:** The ADR's determinism requirement is met only if every operation on a path is correctly rounded or exact in a fixed order; pinning the bits in the test lets CI's two platforms prove it. A smooth price is what a gradient needs.
+- **Compatibility:** Additive: modules of options.models and their exports. No identity, digest or persisted byte moves.
+- **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 12 to 17, known limitation 1); CHANGELOG.
+- **Tests:** tests/unit/options/test_monte_carlo_and_heston.py (8); tests/unit/common/test_quadrature.py gains the fixed rule's exactness, convergence and refusals (3); benchmarks/benchmark_volatility_models.py.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1856,12 +1867,14 @@ Evidence:
 ### WS-28: Options and futures depth
 
 - [Pushed] M10: SVI and SABR fitted as estimates (TD-95, ADR-0066 settled points 1 to 6, N14, GAP-25 in part): alphalab.options.models; fit_svi in total variance by L-BFGS-B, class 2, its parameters in its identity; fit_sabr at a stated beta by Hagan's expansion, class 3; a fit that does not converge returns no parameters; calibration recovery; the SVI budget
-- [Local validation passed] M10: Static arbitrage refused by name, and local volatility (TD-96, ADR-0066 settled points 7 to 11): checked_surface refuses a butterfly (Gatheral's g) or calendar (total variance falling with maturity) arbitrage on a stated grid, naming the expiry and the region; arbitrage_diagnostic measures without refusing; local_volatility reads Dupire's formula in total variance only from a CheckedSurface
+- [Pushed] M10: Static arbitrage refused by name, and local volatility (TD-96, ADR-0066 settled points 7 to 11): checked_surface refuses a butterfly (Gatheral's g) or calendar (total variance falling with maturity) arbitrage on a stated grid, naming the expiry and the region; arbitrage_diagnostic measures without refusing; local_volatility reads Dupire's formula in total variance only from a CheckedSurface
+- [Local validation passed] M10: Heston and a seeded Monte Carlo pricer (TD-97, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host
 
 Evidence:
 
 - alphalab/options/models/smile.py. tests/unit/options/test_smile_models.py (6): SVI's parameters recovered from its own smile to 1e-8 and SABR's to 1e-6 at its stated beta; an SVI fit a class-2 estimate whose identity holds its start, bounds and parameters, a refit the same estimate; SABR's class 3, its parameters beside its identity; Hagan's volatility at the money its own limit by hand; a fit that does not converge returning no parameters; refusals. benchmarks/benchmark_volatility_models.py: an SVI fit of 41 perturbed quotes in 0.065 CPU s against the plan's 1 s.
 - alphalab/options/models/arbitrage.py. tests/unit/options/test_static_arbitrage_and_local_vol.py (5): Vogt's SVI parameters, Gatheral and Jacquier's (2014) example, refused for a butterfly arbitrage over their right wing; a later slice below an earlier refused for a calendar arbitrage with its region; the diagnostic measuring both; a CheckedSurface built only by checked_surface; local volatility on flat slices the forward variance's root by hand, and on a smile Dupire's formula in total variance. Four faults tried by hand; the slope before the first expiry survived a test whose first expiry was one year, and is caught at half a year.
+- alphalab/options/models/heston.py, monte_carlo.py and _fixed.py. tests/unit/options/test_monte_carlo_and_heston.py (8): the fixed-order exp, log and normal quantile within a few units in the last place of the host's, their bits pinned; a price's bits pinned for a seed, for a GBM European and a Heston barrier; Monte Carlo within three standard errors of Black-Scholes and four of Heston's semi-closed form; knock-in plus knock-out equal to the vanilla; local volatility on flat slices pricing as GBM; the COS benchmark to 5e-8; Heston's five parameters recovered to 1e-7. benchmarks/benchmark_volatility_models.py: 100,000 paths in 0.10 CPU s for a European and 1.04 for a twelve-step barrier, against 30.
 
 ### WS-29: Release engineering and v4.3.0 artifacts
 

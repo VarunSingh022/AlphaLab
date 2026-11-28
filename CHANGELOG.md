@@ -1784,6 +1784,32 @@ entry below says otherwise.
 
   Vogt's published SVI slice is refused for its butterfly arbitrage. On flat
   slices the local variance is the forward variance, by hand.
+* **Heston, and a seeded Monte Carlo pricer whose seed gives the same bits on
+  every host** [plan WS-28, ADR-0066 sections 1 and 3].
+  * `heston_price` prices a European option under `HestonParameters` by
+    Gil-Pelaez's integral of `heston_characteristic`, under a stated
+    `KronrodPanels` rule. It reproduces the COS paper's benchmark to 5e-8.
+    The rule is `common.quadrature.composite_kronrod`, new beside
+    `integrate`: the 15-point Kronrod rule on stated equal panels, a fixed
+    rule whose integral is smooth in its integrand's parameters, as a fit's
+    gradient needs.
+  * `fit_heston` fits the five parameters to `HestonQuotes` of `HestonQuote`s
+    across expiries, within `HestonBounds`, under `HESTON_METHOD`. It
+    recovers them from the model's own prices. `heston_parameters` reads a
+    converged fit.
+  * `monte_carlo_price` prices a `EuropeanPayoff` or a `BarrierPayoff`
+    (`BarrierKind`) under one of three stated dynamics, with a standard
+    error and a required seed, as a `MonteCarloPrice` (`MONTE_CARLO_METHOD`):
+    * `GbmDynamics`;
+    * `LocalVolDynamics` on a checked surface;
+    * `HestonDynamics` with its `HestonScheme`.
+
+    Its exponentials, logarithms and normal draws are computed in a fixed
+    order of correctly rounded operations, so one seed gives the same price
+    bits on every host, pinned in its test.
+  * 100,000 paths take 0.10 CPU seconds for a European call and 1.04 for a
+    twelve-step barrier, against the plan's thirty
+    (`benchmarks/benchmark_volatility_models.py`).
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29

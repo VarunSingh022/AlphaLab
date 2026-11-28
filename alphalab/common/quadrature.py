@@ -55,7 +55,7 @@ from dataclasses import dataclass
 from alphalab.common.convergence import ConvergenceReport
 from alphalab.common.exceptions import AlphaLabValidationError, ConvergenceError
 
-__all__ = ["KRONROD_NODES", "Integral", "integrate"]
+__all__ = ["KRONROD_NODES", "Integral", "composite_kronrod", "integrate"]
 
 _EPSILON = sys.float_info.epsilon
 _SMALLEST = sys.float_info.min
@@ -324,3 +324,44 @@ def integrate(
         evaluations=15 * (1 + 2 * halvings),
         convergence=report,
     )
+
+
+def composite_kronrod(
+    function: Callable[[float], float], lower: float, upper: float, *, panels: int
+) -> float:
+    """``∫ function(x) dx`` by the 15-point Kronrod rule on ``panels`` equal panels (v4.3).
+
+    A fixed rule, not an adaptive one: its nodes depend only on the limits and
+    the panels. So the integral of an integrand that is smooth in a parameter
+    is smooth in that parameter too, which a fit's gradient needs and an
+    adaptive rule, choosing its subdivisions by the integrand's values, does
+    not give (ADR-0066, the Heston pricer). No error is estimated: the panels
+    are the caller's statement of the accuracy wanted. The rule integrates a
+    polynomial of degree 22 or less on each panel exactly. The integrand is
+    never called at an endpoint, and every sum is a :func:`math.fsum`, so the
+    rule's own arithmetic is class 2.
+
+    Raises:
+        AlphaLabValidationError: If a limit is not finite, ``upper`` is not
+            above ``lower``, ``panels`` is not a positive integer, or the
+            integrand returns a value that is not a finite number.
+    """
+
+    if not (math.isfinite(lower) and math.isfinite(upper)) or not upper > lower:
+        raise AlphaLabValidationError(
+            f"A fixed rule integrates from a finite lower limit to a finite upper one above it, "
+            f"not from {lower!r} to {upper!r}."
+        )
+    if isinstance(panels, bool) or not isinstance(panels, int) or panels < 1:
+        raise AlphaLabValidationError(f"panels is {panels!r}; a positive integer.")
+    width = (upper - lower) / panels
+    half = 0.5 * width
+    terms = []
+    for panel in range(panels):
+        centre = lower + (panel + 0.5) * width
+        terms.append(_WEIGHTS[7] * _call(function, centre) * half)
+        for weight, node in zip(_WEIGHTS[:7], _NODES[:7], strict=True):
+            left = _call(function, centre - half * node)
+            right = _call(function, centre + half * node)
+            terms.append(weight * (left + right) * half)
+    return math.fsum(terms)
