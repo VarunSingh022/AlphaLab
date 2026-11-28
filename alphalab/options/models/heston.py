@@ -27,6 +27,12 @@ prices across expiries: by L-BFGS-B, within stated bounds, from a stated start,
 on a central-difference gradient whose step is stated, to the weighted sum of
 squared price errors. It is an estimate, class 3, and calibration recovery
 from the model's own prices is its test.
+
+The step decides whether the tolerance can be reached at all. A central
+difference errs by about the objective's third derivative times the step
+squared, and that error must sit below the tolerance: where it does not, the
+fit chases a gradient wrong by more than it is asked to reach, and whether it
+gets there turns on the host's rounding.
 """
 
 from __future__ import annotations

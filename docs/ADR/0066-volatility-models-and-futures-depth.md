@@ -216,6 +216,19 @@ Each is held by `tests/unit/options/test_monte_carlo_and_heston.py`.
     start, on a central-difference gradient whose step is stated: a class-3
     estimate. From its own prices at three expiries and three strikes, it
     recovers its parameters to 1e-7 (known limitation 1).
+    - **The step is stated so that the gradient's own error sits below the
+      tolerance.** At a step of 1e-7, the central difference reads 1.8e-9 at
+      the true parameters, where the gradient is nil: its truncation error,
+      eighteen times the test's 1e-10. Whether a fit reached 1e-10 was then
+      each host's rounding. Four of a2040bc's six hosted cells stalled: Linux
+      at 1.3e-10 under Python 3.12, 3.13 and 3.14 alike, and macOS at 1.0e-9
+      under 3.14. macOS under 3.12 and 3.13 converged.
+    - The test now states 1e-8, where that error is about 2e-11. Simulated
+      host rounding of two and eight units in the last place of a price, on
+      eight patterns each, gave 16 of 16 fits converged within 7.2e-11 of the
+      truth. At 1e-7 the same runs gave 7 of 16.
+    - SABR's recovery test was measured the same way and needs no change: its
+      step's error is 4.1e-14 against a tolerance of 1e-12.
 14. **Monte Carlo's dynamics, each stated.**
     - GBM: exact steps in the logarithm of the price.
     - Local volatility: Euler steps in it, the volatility read at each step's
@@ -300,6 +313,10 @@ recorded below.
    conditions. The fit then returns `NOT_CONVERGED` with the reason, never a
    best effort. The test states a start from which it converges, and a
    researcher states theirs.
+   - A step whose central difference errs by more than the tolerance fails
+     the same way, at the optimum rather than on the way to it. Settled point
+     13 records the measurement, and the step is the researcher's to state as
+     the start is.
 
 # Consequences
 

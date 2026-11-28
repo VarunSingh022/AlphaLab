@@ -1796,7 +1796,10 @@ entry below says otherwise.
   * `fit_heston` fits the five parameters to `HestonQuotes` of `HestonQuote`s
     across expiries, within `HestonBounds`, under `HESTON_METHOD`. It
     recovers them from the model's own prices. `heston_parameters` reads a
-    converged fit.
+    converged fit. Its gradient's step is stated so that the central
+    difference's own error sits below the tolerance: at 1e-7 it did not, and
+    four of six hosted cells stalled short of 1e-10 (ADR-0066 settled point
+    13).
   * `monte_carlo_price` prices a `EuropeanPayoff` or a `BarrierPayoff`
     (`BarrierKind`) under one of three stated dynamics, with a standard
     error and a required seed, as a `MonteCarloPrice` (`MONTE_CARLO_METHOD`):

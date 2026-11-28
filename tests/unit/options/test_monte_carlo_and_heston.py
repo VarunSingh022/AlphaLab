@@ -245,7 +245,12 @@ def test_heston_calibration_recovers_its_parameters_across_expiries() -> None:
         start=HestonParameters(2.0, 0.05, 0.7, -0.5, 0.03),
         bounds=HestonBounds((0.1, 10.0), (0.005, 0.5), (0.05, 2.0), (-0.99, 0.99), (0.005, 0.5)),
         quadrature=rule,
-        step=1e-7,
+        # The central difference's own error must sit below the tolerance. At a
+        # step of 1e-7 it is 1.8e-9 at the true parameters, where the gradient is
+        # nil, so whether the fit reached 1e-10 was each host's rounding: four of
+        # six CI cells stalled at 1.3e-10 to 1.0e-9. At 1e-8 it is about 2e-11, and
+        # sixteen fits under simulated host rounding all converged.
+        step=1e-8,
         tolerance=1e-10,
         max_iterations=500,
         memory=10,

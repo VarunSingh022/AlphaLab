@@ -45,10 +45,10 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `a2040bc` |
+| Remote head | `149ebab` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
-| Next | M10: WS-14's rates -- instruments by declared terms (SwapTerms, FraTerms, FloaterTerms, LinkerTerms, RepoTerms; AssetType SWAP, FRA, REPO), on-path cash-flow booking with fixings as observations, credit curves, S-06 and the rates guide -- then WS-28's volatility models and futures depth (ADR-0066, S-03, S-04), S-14, M10's mutation series and its close. Hosted CI for the next push is read at the next boundary. |
+| Next | M10: WS-28's non-FX forwards (ForwardContractTerms and AssetType.FORWARD, settled at delivery by their terms), S-03 and S-04, the volatility and futures guides; then S-14, M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
@@ -342,6 +342,9 @@ Never:
 | `79c0ef6` | Continuous Integration | 46166298901 | success: all six quality-gate cells (static arbitrage and local volatility) |
 | `79c0ef6` | CodeQL | 46166298905 | success |
 | `79c0ef6` | Optional Distributions | 46166298917 | success |
+| `a2040bc` | Continuous Integration | 46168595883 | failure: four of six quality-gate cells (Linux under 3.12, 3.13 and 3.14; macOS under 3.14) on the Heston recovery test, its fit stalling short of 1e-10 (TD-99); macOS under 3.12 and 3.13 passed, and every other test passed in every cell, the pinned Monte Carlo bits among them |
+| `a2040bc` | CodeQL | 46168595890 | success |
+| `a2040bc` | Optional Distributions | 46168595945 | success |
 
 ## Continuation log
 
@@ -479,6 +482,7 @@ Never:
 - **2026-11-28** 9d67b4c pushed: SVI and SABR fits (TD-95). Static arbitrage is refused by name, and local volatility read from a checked surface (TD-96).
 - **2026-11-28** 79c0ef6 pushed: static arbitrage and local volatility (TD-96). Heston, and a Monte Carlo pricer whose seed gives the same bits on every host (TD-97). The budgets were measured with no gate running: SVI 0.066 s, 100,000 paths 0.10 s and 1.04 s.
 - **2026-11-28** a2040bc pushed: Heston and the seeded Monte Carlo pricer (TD-97). 9d67b4c and 79c0ef6 passed hosted CI: all six cells, CodeQL and the distributions. A continuous futures series became an identified dataset transform, cited in a run's provenance (TD-98).
+- **2026-11-28** 149ebab pushed: the continuous futures series as an identified transform (TD-98). a2040bc's hosted CI failed four of six cells on the Heston recovery test: its gradient step's own error, 1.8e-9 at the truth, exceeded the fit's 1e-10 tolerance, so convergence was each host's rounding. Measured under simulated host rounding, the test now states a step of 1e-8, its bounds unchanged (TD-99).
 
 ## Milestones
 
@@ -1527,6 +1531,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 18 to 21); docs/ADR/0053-run-and-input-provenance.md (section 9); CHANGELOG.
 - **Tests:** tests/unit/futures/test_continuous_transform.py (5).
 
+### TD-99: The Heston recovery test's gradient step, measured: a central difference whose own error exceeded the tolerance left convergence to each host's rounding (ADR-0066 settled point 13, known limitation 1) (WS-28, 2026-11-28)
+
+- **Problem:** a2040bc's hosted CI (run 46168595883) failed four of six quality-gate cells on test_heston_calibration_recovers_its_parameters_across_expiries: the fit returned NOT_CONVERGED, its line search finding no Wolfe step, at a projected gradient of 1.2572e-10 on Linux under CPython 3.12, 3.13 and 3.14 alike and 1.019e-9 on macOS under 3.14, against a tolerance of 1e-10. macOS under 3.12 and 3.13 converged, as the local gate had. Every other test passed in every cell, the pinned Monte Carlo bits among them.
+- **Alternatives:** (a) Raise the fit's tolerance or loosen the recovery bound: refused, a bound is never loosened to pass. (b) Skip the test off one host: refused, it would hide the cause. (c) Measure the gradient's own error and state a step whose error sits below the tolerance. (d) An analytic gradient of Heston's price: more code than the cause needs.
+- **Decision:** (c). Measured on this host: at the true parameters, where the gradient is nil, the central difference at a step of 1e-7 reads 1.8e-9, its truncation error, eighteen times the tolerance; J'J's eigenvalues run from 3.0e-2 to 3.7e4. With each model price perturbed by a deterministic pseudo-random two or eight units in the last place, keyed on the parameters' bits, as a host that rounds differently perturbs it, eight patterns each: at 1e-7, 7 of 16 fits converged, the rest stalling at 1.0e-10 to 1.6e-9, the range the hosted cells hit; at 1e-8, 16 of 16 converged within 7.2e-11 of the truth; at 3e-9, 16 of 16 within 3.4e-11. The test states 1e-8. Its tolerance, start, bounds and recovery bound of 1e-7 are unchanged. SABR's recovery test was measured the same way: its step's error at the truth is 4.1e-14 against a tolerance of 1e-12, and 16 of 16 noisy fits converged, so it is unchanged.
+- **Rationale:** A fit cannot reach a tolerance below its gradient's own error except by luck, and luck differs between hosts. The step is the researcher's to state, as the start is; fit_heston's documentation now says how it decides whether the tolerance can be reached.
+- **Compatibility:** No binding, identity or persisted byte moves: a test's stated input, a docstring and the ADR's record.
+- **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 13, known limitation 1); alphalab/options/models/heston.py's module documentation; CHANGELOG's Heston entry.
+- **Tests:** tests/unit/options/test_monte_carlo_and_heston.py::test_heston_calibration_recovers_its_parameters_across_expiries at step 1e-8; its hosted run is the evidence that it holds on every cell.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1885,8 +1899,8 @@ Evidence:
 
 - [Hosted CI passed] M10: SVI and SABR fitted as estimates (TD-95, ADR-0066 settled points 1 to 6, N14, GAP-25 in part): alphalab.options.models; fit_svi in total variance by L-BFGS-B, class 2, its parameters in its identity; fit_sabr at a stated beta by Hagan's expansion, class 3; a fit that does not converge returns no parameters; calibration recovery; the SVI budget
 - [Hosted CI passed] M10: Static arbitrage refused by name, and local volatility (TD-96, ADR-0066 settled points 7 to 11): checked_surface refuses a butterfly (Gatheral's g) or calendar (total variance falling with maturity) arbitrage on a stated grid, naming the expiry and the region; arbitrage_diagnostic measures without refusing; local_volatility reads Dupire's formula in total variance only from a CheckedSurface
-- [Pushed] M10: Heston and a seeded Monte Carlo pricer (TD-97, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host
-- [Local validation passed] M10: A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms
+- [Pushed] M10: Heston and a seeded Monte Carlo pricer (TD-97 and TD-99, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host; the recovery test states a gradient step whose own error sits below its tolerance, after four hosted cells stalled at a step of 1e-7
+- [Pushed] M10: A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms
 
 Evidence:
 
