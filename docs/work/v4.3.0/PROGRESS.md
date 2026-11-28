@@ -45,7 +45,7 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `2f8c3e3` |
+| Remote head | `e2a5950` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
 | Next | M10: WS-14's rates -- instruments by declared terms (SwapTerms, FraTerms, FloaterTerms, LinkerTerms, RepoTerms; AssetType SWAP, FRA, REPO), on-path cash-flow booking with fixings as observations, credit curves, S-06 and the rates guide -- then WS-28's volatility models and futures depth (ADR-0066, S-03, S-04), S-14, M10's mutation series and its close. Hosted CI for the next push is read at the next boundary. |
@@ -327,6 +327,15 @@ Never:
 | `c709ad0` | Continuous Integration | 46143558802 | success: all six quality-gate cells (swaps and FRAs) |
 | `c709ad0` | CodeQL | 46143558769 | success |
 | `c709ad0` | Optional Distributions | 46143558794 | success |
+| `f18bf3c` | Continuous Integration | 46144777207 | success: all six quality-gate cells (floaters, linkers, repos and credit) |
+| `f18bf3c` | CodeQL | 46144777156 | success |
+| `f18bf3c` | Optional Distributions | 46144777189 | success |
+| `2f8c3e3` | Continuous Integration | 46146032282 | success: all six quality-gate cells (rates payments on the run's path) |
+| `2f8c3e3` | CodeQL | 46146032296 | success |
+| `2f8c3e3` | Optional Distributions | 46146032295 | success |
+| `e2a5950` | Continuous Integration | 46147220102 | success: all six quality-gate cells (S-06 and the rates guide) |
+| `e2a5950` | CodeQL | 46147220093 | success |
+| `e2a5950` | Optional Distributions | 46147220164 | success |
 
 ## Continuation log
 
@@ -460,6 +469,7 @@ Never:
 - **2026-11-28** 9c67eb3's gate failed one test of 14,893: an option-lifecycle test used "swap" as its unknown terms kind, which swap terms made known. The unpushed commit was amended to use "cap" (c709ad0) and gated again. Floaters, linkers, repos and credit followed (TD-92).
 - **2026-11-28** c709ad0 and f18bf3c pushed. 3cae814 passed hosted CI: all six cells, CodeQL and the distributions. A rates position's payments reach the run's path (TD-93): its coupons as per-unit distributions netted per date, its final payment as a settlement, and its fixings as published observations read point-in-time.
 - **2026-11-28** 2f8c3e3 pushed. c709ad0 passed hosted CI: all six cells, CodeQL and the distributions. S-06 ran end to end as an experiment, and the rates guide was written (TD-94). WS-14's content is complete. Its last items await hosted CI.
+- **2026-11-28** e2a5950 pushed. f18bf3c, 2f8c3e3 and e2a5950 passed hosted CI: all six cells, CodeQL and the distributions. WS-14's and WS-27's items are now recorded as Hosted CI passed, five of WS-27's corrected from Pushed. WS-28 began: SVI and SABR fitted as estimates (TD-95), BDY-015 narrowed.
 
 ## Milestones
 
@@ -1468,6 +1478,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0065-fixed-income-and-rates.md (settled points 30 and 31); CHANGELOG; docs/EXAMPLES.md; docs/README.md.
 - **Tests:** tests/integration/test_rates_end_to_end.py (6); tests/installed_smoke.py runs example 85.
 
+### TD-95: SVI and SABR fitted as estimates in alphalab.options.models: SVI in total variance with an analytic gradient, class 2; SABR by Hagan's expansion at a stated beta, class 3; non-convergence returns no parameters (ADR-0066 section 1) (WS-28, 2026-11-28)
+
+- **Problem:** ADR-0066 reopens BDY-015 for parametric smile fits on that boundary's own reason: each fit must record every choice it rests on, nothing defaulted, and a fit that does not converge must return its status and no parameters.
+- **Alternatives:** (a) Fit SVI to implied volatilities: a square root in the objective, and a fit whose residuals are in another unit than the model's. (b) SVI in total variance, its analytic gradient in + - * / and sqrt, through the library's L-BFGS-B: class 2, its parameters in its identity. (c) SABR's beta fitted with the rest: beta and rho are nearly confounded on one smile, so a fitted beta is an artefact of the start.
+- **Decision:** (b), and SABR at a stated beta. fit_svi and fit_sabr return a ModelFit whose Estimate records the method, the smile's identity, the model, the objective, the expiry, every start and bound, the optimizer's history, and for SABR the beta, the forward and the gradient step. A minimum that is no smile, its least variance negative, is NOT_CONVERGED like a fit that ran out of iterations.
+- **Rationale:** A fit's identity should say what was fitted, to what, and how, and where its arithmetic allows it, what came out. Recovery from the model's own smile is the test the ADR names, and it is exact enough to catch a wrong gradient.
+- **Compatibility:** Additive: a subpackage of options and its exports; the manifest's packages become 48. No identity, digest or persisted byte moves.
+- **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 1 to 6); CHANGELOG; ROADMAP; BDY-015's ledger outcome.
+- **Tests:** tests/unit/options/test_smile_models.py (6); benchmarks/benchmark_volatility_models.py.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1733,9 +1753,9 @@ Evidence:
 
 - [Hosted CI passed] M10: The rates package's curves and bootstrap (TD-90, ADR-0065 settled points 1 to 10, N13, GR-6): DiscountCurve under a required Interpolation (log-linear discount factors, linear zero rates), extrapolation refused unless stated; bootstrap_curve from deposits, FRAs, futures with a stated convexity adjustment, par swaps and bonds, each pillar solved by Brent's method to a stated tolerance, OIS discounting by a stated discount curve; GR-6 reproduces Hull's Tables 4.3 and 4.4 and his two-year swap rate
 - [Hosted CI passed] M10: Swaps and FRAs by declared terms (TD-91, ADR-0065 settled points 11 to 17, GAP-51 in part): AssetType.SWAP and FRA; SwapTerms and FraTerms on the record, outside its identity key; value_swap and value_fra off a stated discount and projection curve, a known fixing read as supplied and refused when absent; swap parity at inception; accrual by convention; the FRA's settlement in Decimal
-- [Pushed] M10: Floaters, linkers, repos and credit (TD-92, ADR-0065 settled points 18 to 23, known limitation 3, GAP-51 in part): AssetType.REPO and RepoTerms; FloaterTerms and LinkerTerms as a bond's coupon terms; value_floater, value_linker off a real curve, value_repo; a linker's reference index from monthly prints by lag and indexation in Decimal; spread and hazard curves with a stated recovery
-- [Pushed] M10: A rates position's payments on the run's path (TD-93, ADR-0065 settled points 24 to 29, known limitation 4): rates_payments turns a record's terms into per-unit coupon distributions, netted per date, and a final settlement closing at the price the terms state; fixings and prints as published observations read point-in-time, a missing or late one refused; settle_contract closes a swap, an FRA and a repo
-- [Local validation passed] M10: S-06 end to end and the rates guide (TD-94, ADR-0065 settled points 30 and 31): example 85 holds a two-year Treasury note against a ten-year payer swap through a synthetic 2025, both curves bootstrapped weekly under a named interpolation, every coupon booked from published fixings, run as an experiment of two sizings; docs/RATES.md
+- [Hosted CI passed] M10: Floaters, linkers, repos and credit (TD-92, ADR-0065 settled points 18 to 23, known limitation 3, GAP-51 in part): AssetType.REPO and RepoTerms; FloaterTerms and LinkerTerms as a bond's coupon terms; value_floater, value_linker off a real curve, value_repo; a linker's reference index from monthly prints by lag and indexation in Decimal; spread and hazard curves with a stated recovery
+- [Hosted CI passed] M10: A rates position's payments on the run's path (TD-93, ADR-0065 settled points 24 to 29, known limitation 4): rates_payments turns a record's terms into per-unit coupon distributions, netted per date, and a final settlement closing at the price the terms state; fixings and prints as published observations read point-in-time, a missing or late one refused; settle_contract closes a swap, an FRA and a repo
+- [Hosted CI passed] M10: S-06 end to end and the rates guide (TD-94, ADR-0065 settled points 30 and 31): example 85 holds a two-year Treasury note against a ten-year payer swap through a synthetic 2025, both curves bootstrapped weekly under a named interpolation, every coupon booked from published fixings, run as an experiment of two sizings; docs/RATES.md
 
 Evidence:
 
@@ -1816,11 +1836,19 @@ Evidence:
 
 ### WS-27: FX and multi-currency correctness
 
-- [Pushed] M10: An FX deal's terms on its record (TD-82, ADR-0067 settled point 2): FxTerms with its FxKind, FxValueDateRule (calendars by id) and an NDF's NdfFixing, refused where malformed, persisted with the registry by name and only when declared
-- [Pushed] M10: Two-currency booking (TD-83, ADR-0067 settled point 3): PortfolioEngine.apply_fx_deal books FX_LEG legs pending to the value date and an FxDealBooked event, no position; in a run, value dates from the venue's trade day over calendars declared by id, refusals before an order exists, funded and not financed
-- [Pushed] M10: Rollover as a swap (TD-84, ADR-0067 settled point 4): an FX package's legs refused as single FX orders are with the other legs counted, placed in settlement order, and no buying power spent; GR-3's rollover by hand
-- [Pushed] M10: NDF settlement (TD-85, ADR-0067 settled point 5): the deal recorded at its trade, a supplied fixing (ExecutionPipeline.fix_ndf, ScheduledFixing) booking the difference pending to the value date, and a deal unfixed at its value date stopping the run
-- [Pushed] M10: S-05 end to end: example 84 carries a book of AUD and NZD forwards rolled as swaps through 2025 (examples/_fx_carry_book.py); its E2E holds every deal as two currencies, each value date by both calendars, each roll settling with the forward it closes, cash per currency equal to the tally of the fills, and what the book earned adding up; the FX guide, docs/FX.md
+- [Hosted CI passed] M10: An FX deal's terms on its record (TD-82, ADR-0067 settled point 2): FxTerms with its FxKind, FxValueDateRule (calendars by id) and an NDF's NdfFixing, refused where malformed, persisted with the registry by name and only when declared
+- [Hosted CI passed] M10: Two-currency booking (TD-83, ADR-0067 settled point 3): PortfolioEngine.apply_fx_deal books FX_LEG legs pending to the value date and an FxDealBooked event, no position; in a run, value dates from the venue's trade day over calendars declared by id, refusals before an order exists, funded and not financed
+- [Hosted CI passed] M10: Rollover as a swap (TD-84, ADR-0067 settled point 4): an FX package's legs refused as single FX orders are with the other legs counted, placed in settlement order, and no buying power spent; GR-3's rollover by hand
+- [Hosted CI passed] M10: NDF settlement (TD-85, ADR-0067 settled point 5): the deal recorded at its trade, a supplied fixing (ExecutionPipeline.fix_ndf, ScheduledFixing) booking the difference pending to the value date, and a deal unfixed at its value date stopping the run
+- [Hosted CI passed] M10: S-05 end to end: example 84 carries a book of AUD and NZD forwards rolled as swaps through 2025 (examples/_fx_carry_book.py); its E2E holds every deal as two currencies, each value date by both calendars, each roll settling with the forward it closes, cash per currency equal to the tally of the fills, and what the book earned adding up; the FX guide, docs/FX.md
+
+### WS-28: Options and futures depth
+
+- [Local validation passed] M10: SVI and SABR fitted as estimates (TD-95, ADR-0066 settled points 1 to 6, N14, GAP-25 in part): alphalab.options.models; fit_svi in total variance by L-BFGS-B, class 2, its parameters in its identity; fit_sabr at a stated beta by Hagan's expansion, class 3; a fit that does not converge returns no parameters; calibration recovery; the SVI budget
+
+Evidence:
+
+- alphalab/options/models/smile.py. tests/unit/options/test_smile_models.py (6): SVI's parameters recovered from its own smile to 1e-8 and SABR's to 1e-6 at its stated beta; an SVI fit a class-2 estimate whose identity holds its start, bounds and parameters, a refit the same estimate; SABR's class 3, its parameters beside its identity; Hagan's volatility at the money its own limit by hand; a fit that does not converge returning no parameters; refusals. benchmarks/benchmark_volatility_models.py: an SVI fit of 41 perturbed quotes in 0.065 CPU s against the plan's 1 s.
 
 ### WS-29: Release engineering and v4.3.0 artifacts
 

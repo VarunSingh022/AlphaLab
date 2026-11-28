@@ -558,8 +558,12 @@ have a regression test that a future "simplification" would have to break first 
   (`ExpiryInterpolation.TOTAL_VARIANCE_LINEAR`, FEA-005): variance accumulates
   with time, so total variance is the quantity that interpolates, and an expiry
   outside the quoted range or total variance that falls with expiry is refused
-  rather than extrapolated or smoothed. An SVI or SABR fit stays out: a model
-  with parameters somebody has to choose and defend (BDY-015).
+  rather than extrapolated or smoothed. An SVI or SABR fit stayed out: a model
+  with parameters somebody has to choose and defend (BDY-015). **Since v4.3 it
+  is in, on that reason's terms** (ADR-0066, TD-95). `options.models` fits SVI
+  and SABR per expiry, and each fit is an estimate that records its choices:
+  the quotes and their weights, the bounds, the start, the method and its
+  tolerance. A fit that does not converge returns no parameters.
 - ~~**No American option pricing.**~~ **Implemented in v3.13** (NUM-006,
   BDY-016): a Cox–Ross–Rubinstein lattice prices early exercise and discrete
   cash dividends, its step count part of the model's stated assumptions, and an

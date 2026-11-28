@@ -1750,6 +1750,25 @@ entry below says otherwise.
   cash to the cent. `fixed_bond_flows` states a fixed-coupon bond's flows by
   its conventions, and `value_flows` values riskless flows off a curve.
   `docs/RATES.md` is the rates guide.
+* **SVI and SABR fitted as estimates** [plan WS-28, N14, GAP-25, ADR-0066
+  section 1]. A new subpackage, `alphalab.options.models`, narrows BDY-015 on
+  its own reason: the fit is chosen and defended in the record.
+  * `fit_svi` fits raw SVI to one expiry's `Smile` of `SmileQuote`s in total
+    variance by L-BFGS-B, from a stated start within stated `SviBounds`. Its
+    arithmetic is class 2, so its parameters are in the estimate's identity
+    and a refit is the same estimate. `SviParameters` gives `total_variance`.
+  * `fit_sabr` fits SABR's `alpha`, `rho` and `nu` to a `SabrSmile` of
+    `SabrQuote`s at a stated `beta`, by Hagan's expansion
+    (`sabr_volatility`), a class-3 estimate. `SabrBounds` and
+    `SabrParameters` state its box and values.
+  * Each returns a `ModelFit`: `FitStatus.CONVERGED` with its `Estimate` and
+    every quote's error, or `NOT_CONVERGED` with the reason and no
+    parameters. `svi_parameters` and `sabr_parameters` read a converged fit,
+    whose methods are `SVI_METHOD` and `SABR_METHOD`.
+  * Calibration recovery is the test: SVI's parameters come back to 1e-8 and
+    SABR's to 1e-6. `benchmarks/benchmark_volatility_models.py` holds the
+    plan's one second for an SVI fit per expiry, measured at 0.065 CPU
+    seconds.
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29

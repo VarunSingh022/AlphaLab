@@ -2401,6 +2401,25 @@
       "term_structure": "function alphalab.options.volatility_surface.term_structure(surface: alphalab.options.volatility_surface.VolatilitySurface, strike: float) -> tuple[tuple[float, float], ...]",
       "time_to_expiry_years": "function alphalab.options.pricing.time_to_expiry_years(contract: alphalab.options.contract.OptionContract, valuation_timestamp: float) -> float"
     },
+    "alphalab.options.models": {
+      "FitStatus": "enum alphalab.options.models.smile.FitStatus[CONVERGED, NOT_CONVERGED]",
+      "ModelFit": "class alphalab.options.models.smile.ModelFit(status: 'FitStatus', estimate: 'Estimate | None', errors: 'tuple[float, ...]', reason: 'str') -> None",
+      "SABR_METHOD": "value builtins.str",
+      "SVI_METHOD": "value builtins.str",
+      "SabrBounds": "class alphalab.options.models.smile.SabrBounds(alpha: 'tuple[float, float]', rho: 'tuple[float, float]', nu: 'tuple[float, float]') -> None",
+      "SabrParameters": "class alphalab.options.models.smile.SabrParameters(alpha: 'float', beta: 'float', rho: 'float', nu: 'float') -> None",
+      "SabrQuote": "class alphalab.options.models.smile.SabrQuote(strike: 'float', implied_vol: 'float', weight: 'float') -> None",
+      "SabrSmile": "class alphalab.options.models.smile.SabrSmile(forward: 'float', expiry: 'float', quotes: 'tuple[SabrQuote, ...]', source: 'str') -> None",
+      "Smile": "class alphalab.options.models.smile.Smile(expiry: 'float', quotes: 'tuple[SmileQuote, ...]', source: 'str') -> None",
+      "SmileQuote": "class alphalab.options.models.smile.SmileQuote(log_moneyness: 'float', total_variance: 'float', weight: 'float') -> None",
+      "SviBounds": "class alphalab.options.models.smile.SviBounds(a: 'tuple[float, float]', b: 'tuple[float, float]', rho: 'tuple[float, float]', m: 'tuple[float, float]', sigma: 'tuple[float, float]') -> None",
+      "SviParameters": "class alphalab.options.models.smile.SviParameters(a: 'float', b: 'float', rho: 'float', m: 'float', sigma: 'float') -> None",
+      "fit_sabr": "function alphalab.options.models.smile.fit_sabr(smile: 'SabrSmile', *, beta: 'float', start: 'tuple[float, float, float]', bounds: 'SabrBounds', step: 'float', tolerance: 'float', max_iterations: 'int', memory: 'int') -> 'ModelFit'",
+      "fit_svi": "function alphalab.options.models.smile.fit_svi(smile: 'Smile', *, start: 'SviParameters', bounds: 'SviBounds', tolerance: 'float', max_iterations: 'int', memory: 'int') -> 'ModelFit'",
+      "sabr_parameters": "function alphalab.options.models.smile.sabr_parameters(fit: 'ModelFit') -> 'SabrParameters'",
+      "sabr_volatility": "function alphalab.options.models.smile.sabr_volatility(parameters: 'SabrParameters', forward: 'float', strike: 'float', expiry: 'float') -> 'float'",
+      "svi_parameters": "function alphalab.options.models.smile.svi_parameters(fit: 'ModelFit') -> 'SviParameters'"
+    },
     "alphalab.persistence": {
       "FileRunStateStore": "class alphalab.persistence.run_store.FileRunStateStore(root: 'Path | str') -> 'None'",
       "MemoryRunStateStore": "class alphalab.persistence.run_store.MemoryRunStateStore() -> 'None'",
