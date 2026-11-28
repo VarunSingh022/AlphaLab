@@ -46,6 +46,7 @@ from alphalab.backtesting.state import BacktestResult
 from alphalab.common.constants import DEFAULT_ENCODING
 from alphalab.common.serialization import to_serializable
 from alphalab.data.packs import PackCitation
+from alphalab.data.transforms import TransformCitation
 from alphalab.persistence.decode import (
     as_int,
     as_mapping,
@@ -127,6 +128,10 @@ class RunProvenance:
             citation -- id, version and digest (v4.3, plan G.1.3, ADR-0059).
             Recorded and hashed only when there are any, so a record that
             cites none is the record it always was.
+        transforms: The dataset transforms the run's data was derived by --
+            a continuous futures series' splice -- each by its scheme and
+            identity (v4.3, ADR-0066 section 5). Recorded and hashed only when
+            there are any, as packs are.
         produced_at: When the record was made, as the caller says; kept and
             never part of the identity, which describes the run and not the
             moment it was described.
@@ -142,6 +147,7 @@ class RunProvenance:
     scheme: str = RUN_PROVENANCE_SCHEME
     schema_version: int = RUN_PROVENANCE_SCHEMA
     packs: tuple[PackCitation, ...] = ()
+    transforms: tuple[TransformCitation, ...] = ()
 
     def __post_init__(self) -> None:
         if self.subject_kind not in _SUBJECT_KINDS:
@@ -161,16 +167,26 @@ class RunProvenance:
         object.__setattr__(
             self, "packs", tuple(sorted(packs, key=lambda p: (p.pack_id, p.version)))
         )
+        transforms = tuple(self.transforms)
+        if not all(isinstance(t, TransformCitation) for t in transforms):
+            raise ValueError(f"transforms are TransformCitations, not {transforms!r}.")
+        if len(set(transforms)) != len(transforms):
+            raise ValueError("A transform is cited once.")
+        object.__setattr__(
+            self,
+            "transforms",
+            tuple(sorted(transforms, key=lambda t: (t.scheme, t.transform_id))),
+        )
 
     def __serializable__(self) -> dict[str, Any]:
-        """The stored record: ``packs`` written only when there are any."""
+        """The stored record: ``packs`` and ``transforms`` written only when there are any."""
 
         # Field by field, as the serializer converts a dataclass: converting
         # ``self`` would ask this projection again.
         return {
             f.name: to_serializable(getattr(self, f.name))
             for f in fields(self)
-            if f.name != "packs" or self.packs
+            if f.name not in ("packs", "transforms") or getattr(self, f.name)
         }
 
     @property
@@ -178,8 +194,9 @@ class RunProvenance:
         """What :attr:`provenance_id` hashes: one ``label=value`` line per field, in order.
 
         ``produced_at`` is not in it; ``instruments`` appears only when a
-        registry digest is recorded, and a ``pack`` line for each pack cited,
-        in order, only when one is.
+        registry digest is recorded, a ``pack`` line for each pack cited, in
+        order, only when one is, and a ``transform`` line for each transform
+        cited, likewise.
         """
 
         lines = [
@@ -192,6 +209,7 @@ class RunProvenance:
         if self.instruments_digest is not None:
             lines.append(f"instruments={self.instruments_digest}")
         lines.extend(f"pack={p.pack_id}|{p.version}|{p.digest}" for p in self.packs)
+        lines.extend(f"transform={t.scheme}|{t.transform_id}" for t in self.transforms)
         return "\n".join(lines)
 
     @property
@@ -228,6 +246,20 @@ def _citations(value: Any) -> tuple[PackCitation, ...]:
     return tuple(out)
 
 
+def _transform_citations(value: Any) -> tuple[TransformCitation, ...]:
+    out = []
+    for index, item in enumerate(as_sequence(value, "transforms")):
+        where = f"transforms[{index}]"
+        cited = as_mapping(item, where)
+        out.append(
+            TransformCitation(
+                as_str(require(cited, "scheme"), f"{where}.scheme"),
+                as_str(require(cited, "transform_id"), f"{where}.transform_id"),
+            )
+        )
+    return tuple(out)
+
+
 def provenance_from_primitives(payload: Mapping[str, Any]) -> RunProvenance:
     """The provenance record ``serialize`` wrote, read back and checked field by field.
 
@@ -259,6 +291,7 @@ def provenance_from_primitives(payload: Mapping[str, Any]) -> RunProvenance:
             scheme=as_str(require(payload, "scheme"), "scheme"),
             schema_version=as_int(require(payload, "schema_version"), "schema_version"),
             packs=_citations(payload.get("packs", ())),
+            transforms=_transform_citations(payload.get("transforms", ())),
         )
     except ValueError as refused:
         raise StateDecodeError(f"run provenance: {refused}") from None
@@ -368,6 +401,7 @@ def run_provenance(
     result_id: str | None = None,
     produced_at: float | None = None,
     packs: Iterable[PackCitation] = (),
+    transforms: Iterable[TransformCitation] = (),
 ) -> RunProvenance:
     """The provenance of a finished run: its schedule and registry, bound to its ``result_id``.
 
@@ -384,6 +418,8 @@ def run_provenance(
         produced_at: When the record is made, kept and never hashed.
         packs: The reference packs the run's calendars, records or universes
             were read from, cited (plan G.1.3): each pack's ``citation``.
+        transforms: The dataset transforms its data was derived by, cited
+            (ADR-0066 section 5): a continuous series' ``citation``.
 
     Raises:
         ProvenanceError: If the run's own record contradicts the schedule --
@@ -404,6 +440,7 @@ def run_provenance(
         instruments_digest=_registry_digest(result.run),
         produced_at=produced_at,
         packs=tuple(packs),
+        transforms=tuple(transforms),
     )
 
 
@@ -415,6 +452,7 @@ def payload_provenance(
     instruments_digest: str | None = None,
     produced_at: float | None = None,
     packs: Iterable[PackCitation] = (),
+    transforms: Iterable[TransformCitation] = (),
 ) -> RunProvenance:
     """The provenance of a run snapshot's or a checkpoint's payload, bound to its own text.
 
@@ -434,6 +472,7 @@ def payload_provenance(
         instruments_digest=instruments_digest,
         produced_at=produced_at,
         packs=tuple(packs),
+        transforms=tuple(transforms),
     )
 
 

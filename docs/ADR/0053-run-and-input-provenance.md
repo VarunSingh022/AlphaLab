@@ -185,6 +185,21 @@ version and digest, given to `run_provenance` or `payload_provenance` as
   citation records where it came from. As section 7 says of every digest
   here, a citation is evidence and not authentication.
 
+## 9. A run cites the dataset transforms its data was derived by (settled at M10, 2026-11-28; ADR-0066 section 5)
+
+A run trading on a derived dataset -- a continuous futures series spliced by a
+roll rule -- cites the transform in its provenance, as it cites a pack. The
+citation is a `TransformCitation`, the transform's identity scheme and its
+identity, given as `transforms=`.
+
+- Each is a line of the canonical key, `transform=scheme|id`, after the pack
+  lines, in order. So a record citing a transform is another record than one
+  citing none.
+- A record that cites none has no `transforms` field and no `transform` line,
+  so no stored record and no `provenance_id` moves, and
+  `RUN_PROVENANCE_SCHEMA` stays 1.
+- A transform is cited once.
+
 # Departures from the plan's text, and why
 
 - **No `schedule_digest` on `run_snapshot.restore`.** R53-1 named both restores.

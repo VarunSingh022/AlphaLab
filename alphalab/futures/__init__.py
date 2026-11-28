@@ -28,6 +28,12 @@ from alphalab.futures.chain import (
     continuous_segments,
     roll_schedule,
 )
+from alphalab.futures.continuous import (
+    CONTINUOUS_SCHEME,
+    ContinuousFutures,
+    ContinuousSeries,
+    continuous_series,
+)
 from alphalab.futures.contract import (
     FutureContract,
     contract_tick_value,
@@ -57,10 +63,13 @@ from alphalab.futures.spread import (
 )
 
 __all__ = [
+    "CONTINUOUS_SCHEME",
     "SECONDS_PER_YEAR",
     "AdjustmentMethod",
     "CalendarSpread",
     "CalendarSpreadLeg",
+    "ContinuousFutures",
+    "ContinuousSeries",
     "ContractChain",
     "ContractMarginSpec",
     "CurveShape",
@@ -81,6 +90,7 @@ __all__ = [
     "compute_pnl",
     "compute_spread_value",
     "continuous_segments",
+    "continuous_series",
     "contract_tick_value",
     "curve_shape",
     "curve_slope",

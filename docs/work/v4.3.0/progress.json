@@ -1523,6 +1523,19 @@
       "compatibility": "Additive: modules of options.models and their exports. No identity, digest or persisted byte moves.",
       "record": "docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 12 to 17, known limitation 1); CHANGELOG.",
       "tests": "tests/unit/options/test_monte_carlo_and_heston.py (8); tests/unit/common/test_quadrature.py gains the fixed rule's exactness, convergence and refusals (3); benchmarks/benchmark_volatility_models.py."
+    },
+    {
+      "id": "TD-98",
+      "date": "2026-11-28",
+      "workstream": "WS-28",
+      "title": "A continuous futures series as a dataset transform whose identity holds its chain, rule, adjustment, stated calendar identity and every roll, cited in a run's provenance (ADR-0066 section 5, ADR-0053 section 9)",
+      "problem": "S-03 needs a continuous series with an identity a run can cite, whose roll dates follow its calendar, a pack's holiday moving a roll, and a day the calendar does not state refused. futures.chain built reproducible series with no identity, and futures may not reach a calendar's own identity.",
+      "alternatives": "(a) Identify the calendar by digesting its holidays and sessions: futures would have to read data's calendar beyond its one-method protocol. (b) The researcher states the calendar's identity -- a pack's citation or a name -- and the identity also holds every roll the calendar produced, so a calendar's effect is identified even when two are stated by one name. (c) Cite the transform as a pack: a transform is no pack, and its citation is a scheme and a digest.",
+      "decision": "(b), with a TransformCitation in data beside PackCitation, and RunProvenance.transforms written and hashed only when cited. A trading-day rule's DataValidationError for an unstated day is surfaced as a FuturesInputError naming the calendar.",
+      "rationale": "The rolls are the transform's decisions, so holding them in the identity identifies exactly what the calendar did; the stated calendar identity says what it was meant to be.",
+      "compatibility": "Additive: a module of futures, a type in data and its export, and a provenance field written only when cited, so no stored record or provenance_id moves and RUN_PROVENANCE_SCHEMA stays 1.",
+      "record": "docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 18 to 21); docs/ADR/0053-run-and-input-provenance.md (section 9); CHANGELOG.",
+      "tests": "tests/unit/futures/test_continuous_transform.py (5)."
     }
   ],
   "plan_changes": [
@@ -3100,23 +3113,29 @@
         {
           "milestone": "M10",
           "item": "SVI and SABR fitted as estimates (TD-95, ADR-0066 settled points 1 to 6, N14, GAP-25 in part): alphalab.options.models; fit_svi in total variance by L-BFGS-B, class 2, its parameters in its identity; fit_sabr at a stated beta by Hagan's expansion, class 3; a fit that does not converge returns no parameters; calibration recovery; the SVI budget",
-          "status": "Pushed"
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M10",
           "item": "Static arbitrage refused by name, and local volatility (TD-96, ADR-0066 settled points 7 to 11): checked_surface refuses a butterfly (Gatheral's g) or calendar (total variance falling with maturity) arbitrage on a stated grid, naming the expiry and the region; arbitrage_diagnostic measures without refusing; local_volatility reads Dupire's formula in total variance only from a CheckedSurface",
-          "status": "Pushed"
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M10",
           "item": "Heston and a seeded Monte Carlo pricer (TD-97, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host",
+          "status": "Pushed"
+        },
+        {
+          "milestone": "M10",
+          "item": "A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms",
           "status": "Local validation passed"
         }
       ],
       "evidence": [
         "alphalab/options/models/smile.py. tests/unit/options/test_smile_models.py (6): SVI's parameters recovered from its own smile to 1e-8 and SABR's to 1e-6 at its stated beta; an SVI fit a class-2 estimate whose identity holds its start, bounds and parameters, a refit the same estimate; SABR's class 3, its parameters beside its identity; Hagan's volatility at the money its own limit by hand; a fit that does not converge returning no parameters; refusals. benchmarks/benchmark_volatility_models.py: an SVI fit of 41 perturbed quotes in 0.065 CPU s against the plan's 1 s.",
         "alphalab/options/models/arbitrage.py. tests/unit/options/test_static_arbitrage_and_local_vol.py (5): Vogt's SVI parameters, Gatheral and Jacquier's (2014) example, refused for a butterfly arbitrage over their right wing; a later slice below an earlier refused for a calendar arbitrage with its region; the diagnostic measuring both; a CheckedSurface built only by checked_surface; local volatility on flat slices the forward variance's root by hand, and on a smile Dupire's formula in total variance. Four faults tried by hand; the slope before the first expiry survived a test whose first expiry was one year, and is caught at half a year.",
-        "alphalab/options/models/heston.py, monte_carlo.py and _fixed.py. tests/unit/options/test_monte_carlo_and_heston.py (8): the fixed-order exp, log and normal quantile within a few units in the last place of the host's, their bits pinned; a price's bits pinned for a seed, for a GBM European and a Heston barrier; Monte Carlo within three standard errors of Black-Scholes and four of Heston's semi-closed form; knock-in plus knock-out equal to the vanilla; local volatility on flat slices pricing as GBM; the COS benchmark to 5e-8; Heston's five parameters recovered to 1e-7. benchmarks/benchmark_volatility_models.py: 100,000 paths in 0.10 CPU s for a European and 1.04 for a twelve-step barrier, against 30."
+        "alphalab/options/models/heston.py, monte_carlo.py and _fixed.py. tests/unit/options/test_monte_carlo_and_heston.py (8): the fixed-order exp, log and normal quantile within a few units in the last place of the host's, their bits pinned; a price's bits pinned for a seed, for a GBM European and a Heston barrier; Monte Carlo within three standard errors of Black-Scholes and four of Heston's semi-closed form; knock-in plus knock-out equal to the vanilla; local volatility on flat slices pricing as GBM; the COS benchmark to 5e-8; Heston's five parameters recovered to 1e-7. benchmarks/benchmark_volatility_models.py: 100,000 paths in 0.10 CPU s for a European and 1.04 for a twelve-step barrier, against 30.",
+        "alphalab/futures/continuous.py, alphalab/data/transforms.py, RunProvenance.transforms. tests/unit/futures/test_continuous_transform.py (5): a June 2025 contract rolled five New York trading days before expiry rolls on the 12th on the synthetic pack's calendar and on the 13th without its 19 June holiday, two identities; the identity holding the adjustment, the rule and the calendar's stated identity; a roll counted back before the pack's coverage refused; the citation a transform line of the provenance, stored and read back, a record citing none unchanged."
       ]
     },
     {
@@ -4005,7 +4024,7 @@
   },
   "state": {
     "updated": "2026-11-28",
-    "remote_head": "79c0ef6",
+    "remote_head": "a2040bc",
     "pull_request": "#22, Draft, mergeable",
     "hosted_ci": [
       {
@@ -5711,6 +5730,42 @@
         "workflow": "Optional Distributions",
         "run": 46147220164,
         "result": "success"
+      },
+      {
+        "sha": "9d67b4c",
+        "workflow": "Continuous Integration",
+        "run": 46164961715,
+        "result": "success: all six quality-gate cells (SVI and SABR fits)"
+      },
+      {
+        "sha": "9d67b4c",
+        "workflow": "CodeQL",
+        "run": 46164962321,
+        "result": "success"
+      },
+      {
+        "sha": "9d67b4c",
+        "workflow": "Optional Distributions",
+        "run": 46164961779,
+        "result": "success"
+      },
+      {
+        "sha": "79c0ef6",
+        "workflow": "Continuous Integration",
+        "run": 46166298901,
+        "result": "success: all six quality-gate cells (static arbitrage and local volatility)"
+      },
+      {
+        "sha": "79c0ef6",
+        "workflow": "CodeQL",
+        "run": 46166298905,
+        "result": "success"
+      },
+      {
+        "sha": "79c0ef6",
+        "workflow": "Optional Distributions",
+        "run": 46166298917,
+        "result": "success"
       }
     ],
     "monitoring": "Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead.",
@@ -6249,6 +6304,10 @@
     {
       "date": "2026-11-28",
       "entry": "79c0ef6 pushed: static arbitrage and local volatility (TD-96). Heston, and a Monte Carlo pricer whose seed gives the same bits on every host (TD-97). The budgets were measured with no gate running: SVI 0.066 s, 100,000 paths 0.10 s and 1.04 s."
+    },
+    {
+      "date": "2026-11-28",
+      "entry": "a2040bc pushed: Heston and the seeded Monte Carlo pricer (TD-97). 9d67b4c and 79c0ef6 passed hosted CI: all six cells, CodeQL and the distributions. A continuous futures series became an identified dataset transform, cited in a run's provenance (TD-98)."
     }
   ]
 }

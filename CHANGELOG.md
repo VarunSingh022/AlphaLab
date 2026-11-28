@@ -1810,6 +1810,19 @@ entry below says otherwise.
   * 100,000 paths take 0.10 CPU seconds for a European call and 1.04 for a
     twelve-step barrier, against the plan's thirty
     (`benchmarks/benchmark_volatility_models.py`).
+* **A continuous futures series as an identified dataset transform** [plan
+  WS-28, S-03, ADR-0066 section 5, ADR-0053 section 9].
+  * `ContinuousFutures` states a series' chain, roll rule, adjustment and,
+    for a rule counted in trading days, its calendar with the identity it is
+    cited by. `continuous_series` splices it from the contracts' bars into a
+    `ContinuousSeries` with its rolls and its `transform_id`
+    (`CONTINUOUS_SCHEME`), a digest of all of that and of every roll. So a
+    pack's holiday that moves a roll moves the identity, and a day the
+    calendar does not state is refused.
+  * `RunProvenance` gains `transforms`, each a `TransformCitation`, the new
+    type in `alphalab.data`, given to `run_provenance` and
+    `payload_provenance` as `transforms=`. Like packs, it is written and
+    hashed only when cited, so no stored record or `provenance_id` moves.
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29

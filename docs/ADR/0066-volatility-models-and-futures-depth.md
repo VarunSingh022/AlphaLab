@@ -245,6 +245,43 @@ Each is held by `tests/unit/options/test_monte_carlo_and_heston.py`.
     - 100,000 Monte Carlo paths in 0.10 CPU seconds for a European call of
       one step, and 1.04 for a twelve-step barrier, against the plan's thirty.
 
+# Settled at implementation (2026-11-28): the continuous series as a transform
+
+Building section 5 settled four points, held by
+`tests/unit/futures/test_continuous_transform.py`.
+
+18. **The transform states what the series turns on.** `ContinuousFutures`
+    holds:
+    - the chain;
+    - the roll rule;
+    - the adjustment;
+    - for a rule counted in trading days, the calendar with the identity the
+      researcher states for it: a pack's citation and the calendar's id, or
+      their own name for it.
+
+    A rule counted in calendar days, or decided by volume, reads no calendar,
+    so one given to it is refused, and so is a trading-day rule without its
+    calendar. The splice is `futures.chain`'s and `futures.roll`'s, unchanged.
+19. **The identity includes the rolls.** `transform_id` is SHA-256 over:
+    - the scheme;
+    - the chain's contracts, each by symbol, expiry, multiplier, tick and
+      currency;
+    - the rule, the adjustment and the calendar's stated identity;
+    - every roll, at its instant, with its outgoing and incoming contracts.
+
+    The rolls are what the calendar decided, so a holiday that moves a roll
+    moves the identity, even for two calendars stated by one name. A June
+    contract rolled five New York trading days before its expiry on Friday
+    20 June 2025 rolls on the 12th on the synthetic pack's calendar, which
+    shuts New York on the 19th. Without that holiday it rolls on the 13th.
+20. **A day the calendar does not state is refused.** A rule counting back
+    past a pack's coverage reads a day the pack never stated. The calendar
+    refuses that day (ADR-0059 settled point 7), and the transform names the
+    calendar it counted on.
+21. **A run cites the transform.** `ContinuousSeries.citation` is a
+    `TransformCitation`, in `data` beside a pack's citation, and a run's
+    provenance takes it as `transforms=` (ADR-0053 section 9).
+
 # Compatibility
 
 - Additive. Models, checks, a pricer, a dataset transform, forward terms and
