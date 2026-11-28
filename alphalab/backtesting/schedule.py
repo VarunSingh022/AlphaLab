@@ -85,6 +85,7 @@ from alphalab.portfolio.corporate_actions import (
     CashFlowKind,
     ContractSettlement,
     Exercise,
+    ForwardDelivery,
     HoldingExchange,
     OptionExpiry,
     Split,
@@ -131,6 +132,7 @@ __all__ = [
     "ScheduledAssignment",
     "ScheduledBorrowFee",
     "ScheduledCashFlow",
+    "ScheduledDelivery",
     "ScheduledDistribution",
     "ScheduledExchange",
     "ScheduledExercise",
@@ -1051,6 +1053,20 @@ class ScheduledSettlement:
 
 
 @dataclass(frozen=True, slots=True)
+class ScheduledDelivery:
+    """A forward's delivery, against its underlying's settlement value, at ``at`` (v4.3.0).
+
+    Settled by the forward's declared terms (ADR-0066 section 6), it is a
+    settlement entry: placed and ordered as a
+    :class:`ScheduledSettlement` is, and one of the two for one contract at
+    one instant is refused as given twice.
+    """
+
+    delivery: ForwardDelivery
+    at: float
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduledExercise:
     """A holder's instruction to exercise, taking effect at ``at`` (ledger FUT-013)."""
 
@@ -1202,6 +1218,7 @@ class RunSchedule:
         surfaces: Iterable[ObservedSurface] = (),
         auctions: Iterable[DeliveredAuction] = (),
         fixings: Iterable[ScheduledFixing] = (),
+        deliveries: Iterable[ScheduledDelivery] = (),
     ) -> RunSchedule:
         """A schedule of the inputs given, placed and ordered.
 
@@ -1239,6 +1256,8 @@ class RunSchedule:
             *(_entry(ScheduleKind.SPLIT, s.at, s.split.asset_id, s) for s in splits),
             *(_entry(ScheduleKind.TIMER, t.timestamp, t.timer_id, t) for t in timers),
             *(_entry(ScheduleKind.SETTLEMENT, s.at, s.settlement.asset_id, s) for s in settlements),
+            # A forward's delivery (ADR-0066) is a settlement by its terms.
+            *(_entry(ScheduleKind.SETTLEMENT, d.at, d.delivery.asset_id, d) for d in deliveries),
             *(_entry(ScheduleKind.EXERCISE, e.at, _instruction(e.exercise), e) for e in exercises),
             *(
                 _entry(ScheduleKind.ASSIGNMENT, a.at, _instruction(a.assignment), a)
@@ -1679,6 +1698,8 @@ def _apply(
         for flow in _borrow_fees(state, item):
             state = RunEngine.apply_cash_flow(state, flow, item.at, rates)
         return rates, state
+    if isinstance(item, ScheduledDelivery):
+        return rates, RunEngine.settle_contract(state, item.delivery, item.at, rates)
     return rates, RunEngine.settle_contract(state, item.settlement, item.at, rates)
 
 

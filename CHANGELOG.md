@@ -1826,6 +1826,38 @@ entry below says otherwise.
     type in `alphalab.data`, given to `run_provenance` and
     `payload_provenance` as `transforms=`. Like packs, it is written and
     hashed only when cited, so no stored record or `provenance_id` moves.
+* **Non-FX forwards, booked and delivered by their declared terms** [plan
+  WS-28, GAP-51, ADR-0066 section 6].
+  * `AssetType.FORWARD` is appended, so no written value moves. Its record
+    requires `ForwardContractTerms`, new in `alphalab.instrument`: the
+    underlying, the delivery instant `delivers_at`, the delivery price, and
+    cash or physical settlement with, for physical, the underlying as the
+    `Deliverable`. `settlement_value` is a unit's worth at delivery: the
+    underlying's settlement value less the delivery price. The name stays
+    apart from `alphalab.portfolio.ForwardTerms`, covered interest parity's
+    inputs.
+  * A forward's price is its value per unit, as a swap's is: its economics
+    settle as `cash_equity` or `futures_variation` and admit a negative
+    price, and it stops trading at or before its delivery.
+  * `ForwardDelivery`, new in `alphalab.portfolio`, carries the underlying's
+    settlement value. `ScheduledDelivery`, new in `alphalab.backtesting`,
+    schedules it as a settlement entry, given to `RunSchedule.of` as
+    `deliveries=`; `ScheduledSettlement` is unchanged.
+    `ExecutionPipeline.settle_contract` and `RunEngine.settle_contract` take a
+    `ContractSettlement` or a `ForwardDelivery`. Every position closes at the
+    settlement value less the delivery
+    price, and a physical forward then moves its deliverable at the
+    settlement value, so the long pays the delivery price net and the short
+    receives it. Whether the long can pay is judged after its forward has
+    closed.
+  * A `ContractSettlement` for a forward declaring its terms is refused, as
+    is a delivery before its instant or of a contract declaring none. So is a
+    split or exchange of what a held forward delivers, as for a future.
+  * `value_forward`, in `alphalab.futures`, states a unit's value before
+    delivery as a `ForwardValuation`, `DF x (F - K)`, from a forward price
+    and a discount factor each stated with its source. Its identity
+    (`FORWARD_VALUATION_SCHEME`) is the problem, and its arithmetic is exact
+    Decimal.
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29

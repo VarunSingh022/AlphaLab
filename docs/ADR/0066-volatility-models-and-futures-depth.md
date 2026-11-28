@@ -295,6 +295,77 @@ Building section 5 settled four points, held by
     `TransformCitation`, in `data` beside a pack's citation, and a run's
     provenance takes it as `transforms=` (ADR-0053 section 9).
 
+# Settled at implementation (2026-11-28): non-FX forwards
+
+Building section 6 settled five points, held by
+`tests/unit/instrument/test_forward_records.py`,
+`tests/unit/futures/test_forward_valuation.py` and
+`tests/integration/test_forward_delivery.py`.
+
+22. **`ForwardContractTerms`, named apart.** `alphalab.portfolio` already
+    exports a `ForwardTerms`: covered interest parity's inputs, not a
+    contract's terms. Section 6's type is `ForwardContractTerms`, in
+    `instrument.terms` beside `FutureTerms`, whose `SettlementStyle` and
+    `Deliverable` it shares. It states:
+    - the underlying;
+    - the delivery instant, `delivers_at`, as an option states its expiry;
+    - **the delivery price**, which section 6 does not list. A forward settles
+      by its terms only if they say what it is struck at, so it is a term:
+      per unit of the forward's price, in the record's currency, of either
+      sign, as a power forward's may be;
+    - cash or physical settlement;
+    - for a physical forward, the deliverable: its underlying itself, in
+      stated units per contract. Delivering another instrument against the
+      underlying's value is refused, since nothing would value it.
+23. **A forward's price is its value**, as a swap's is (ADR-0065 settled
+    point 12): per unit of the underlying, times its multiplier. A forward
+    struck at the market trades at nothing and is marked at its value, below
+    zero whenever the underlying is below the strike. So the record settles
+    as `cash_equity` or, collateralized, `futures_variation`, and must admit
+    a negative price. `AssetType.FORWARD` requires the terms, and only it
+    takes them. It stops trading at a stated instant at or before its
+    delivery.
+24. **Delivery by the terms.** A `ForwardDelivery` carries the underlying's
+    settlement value S at the delivery. `ScheduledDelivery` schedules it as a
+    settlement entry, placed and ordered as `ScheduledSettlement` is, so the
+    schedule gains no kind, `ScheduledSettlement` keeps its type, and no
+    existing digest moves. A settlement and a delivery of one forward at one
+    instant are refused as given twice. The engine:
+    - closes every position at `S - K`, by the portfolio's one fill
+      authority;
+    - for a physical forward, then moves the deliverable at S. The long
+      takes it and pays S, so it pays K net, and the short delivers it and
+      receives K net.
+
+    The forward's gain is its own, realized as a future's last variation is,
+    and the deliverable enters at its market value, as a physically settled
+    future's does. An option's exercise is booked otherwise, closed at nothing
+    against the strike: there the holder chooses to pay the strike, and here
+    the contract settles at a published value.
+    - Whether the long can pay for the deliverable is judged after its
+      forward has closed, its proceeds counted. A long holding K per unit but
+      not S takes delivery.
+    - Refused: a `ContractSettlement` at a price the caller computed, for a
+      forward that declares its terms, as an option's is; a `ForwardDelivery`
+      for a contract declaring none, or before its delivery instant; a held
+      forward left undelivered at the run's end; a split or exchange of what
+      a held forward delivers, which its terms do not adjust for.
+25. **Its value before delivery is a stated valuation.** `value_forward`
+    values one unit as `DF x (F - K)` to the long, from a stated forward price
+    F and a stated discount factor DF, each with its source, as a
+    `ForwardValuation`.
+    - The arithmetic is Decimal in the accounting context, so the value is
+      exact and the same on every host.
+    - Its identity is the problem (`FORWARD_VALUATION_SCHEME`): the terms, the
+      instant, both numbers and both sources, each amount in its canonical
+      text, so two texts of one amount give one identity.
+    - At or after the delivery it is refused: the forward is then settled by
+      its terms, not valued.
+26. **`futures` reads `instrument` for the terms.** The valuation lives in
+    `futures.forward`, beside the futures it is twin to. `futures` already
+    reached `instrument` through `market`, so the edge adds nothing to what
+    it reaches.
+
 # Compatibility
 
 - Additive. Models, checks, a pricer, a dataset transform, forward terms and

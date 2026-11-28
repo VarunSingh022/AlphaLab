@@ -97,7 +97,14 @@ from alphalab.instrument.margin import (
 )
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.registry import InstrumentRegistry
-from alphalab.instrument.terms import Deliverable, FutureTerms, FxKind, FxTerms, OptionTerms
+from alphalab.instrument.terms import (
+    Deliverable,
+    ForwardContractTerms,
+    FutureTerms,
+    FxKind,
+    FxTerms,
+    OptionTerms,
+)
 from alphalab.market.bar import Bar, IntervalUnit, TimeFrame
 from alphalab.market.engine import MarketEngine
 from alphalab.market.events import (
@@ -130,6 +137,7 @@ from alphalab.portfolio.corporate_actions import (
     ExchangedHolding,
     ExchangeLeg,
     Exercise,
+    ForwardDelivery,
     HoldingExchange,
     OptionExpiry,
     Split,
@@ -2547,7 +2555,7 @@ class ExecutionPipeline:
     @in_accounting_context
     def settle_contract(
         state: ExecutionPipelineState,
-        settlement: ContractSettlement,
+        settlement: ContractSettlement | ForwardDelivery,
         timestamp: float,
         rates: FxRates = NO_RATES,
     ) -> ExecutionPipelineState:
@@ -2570,12 +2578,26 @@ class ExecutionPipeline:
 
         Settling a contract the run holds no position in only marks it.
 
+        A forward declaring
+        :class:`~alphalab.instrument.terms.ForwardContractTerms` (v4.3.0,
+        ADR-0066) is settled by a
+        :class:`~alphalab.portfolio.corporate_actions.ForwardDelivery`, at or
+        after its delivery instant: every position closes at the underlying's
+        settlement value less the delivery price, and a physical forward's
+        deliverable then moves at that settlement value -- the long pays it and
+        so pays the delivery price net, the short delivers and receives it.
+        Whether the long can pay for the deliverable is judged after its
+        forward has closed, its proceeds counted.
+
         Raises:
             RuntimeValidationError: If ``timestamp`` is before the last event
                 the pipeline processed; the contract is not declared, declares
                 no last trading instant, has not expired by ``timestamp``, or is
                 not a future or an option; the price is one its economics do not
-                admit; or orders are working in it under external routing.
+                admit; or orders are working in it under external routing. For
+                a forward: a ContractSettlement is given for one declaring its
+                terms, a ForwardDelivery for a contract declaring none, or the
+                delivery is before its instant.
         """
 
         _require_not_before_last_event(state, timestamp, "A contract settlement")
@@ -2599,14 +2621,18 @@ class ExecutionPipeline:
                 "would close positions while the contract still trades."
             )
         economics = economics_for(record.asset_type, record.economics, named)
-        redeemed = record.asset_type in _REDEEMED
-        if economics.settlement not in _EXPIRING and not redeemed:
-            raise RuntimeValidationError(
-                f"{named} settles as {economics.settlement.value}: only a future or an option "
-                "is settled at expiry, and a bond, a swap, an FRA or a repo at its final "
-                "payment."
-            )
-        price = settlement.price
+        forward = record.terms if isinstance(record.terms, ForwardContractTerms) else None
+        if forward is not None or isinstance(settlement, ForwardDelivery):
+            price, delivered_at = _forward_settlement(forward, settlement, timestamp, named)
+        else:
+            redeemed = record.asset_type in _REDEEMED
+            if economics.settlement not in _EXPIRING and not redeemed:
+                raise RuntimeValidationError(
+                    f"{named} settles as {economics.settlement.value}: only a future or an "
+                    "option is settled at expiry, a bond, a swap, an FRA or a repo at its final "
+                    "payment, and a forward at its delivery."
+                )
+            price = delivered_at = settlement.price
         if price < 0 and not economics.allows_negative_prices:
             raise RuntimeValidationError(
                 f"{named} is settled at {price}, which its economics do not admit."
@@ -2619,7 +2645,7 @@ class ExecutionPipeline:
             )
         delivery = (
             record.terms.deliverable
-            if isinstance(record.terms, FutureTerms)
+            if isinstance(record.terms, FutureTerms | ForwardContractTerms)
             and record.terms.settlement is SettlementStyle.PHYSICAL
             else None
         )
@@ -2639,15 +2665,21 @@ class ExecutionPipeline:
         portfolio = current.portfolio
         position = portfolio.positions.get(asset_id)
         signed_shares = AllocationEngine.shares_of(current.allocation, asset_id)
-        if delivery is not None and position is not None and position.quantity != 0:
+        if (
+            delivery is not None
+            and forward is None
+            and position is not None
+            and position.quantity != 0
+        ):
             # Checked before anything moves: a delivery the book cannot take is
-            # refused whole, not half-applied.
+            # refused whole, not half-applied. A forward's is checked by the
+            # delivery itself, after its close, whose proceeds pay towards it.
             _require_deliverable(
                 current,
                 record,
                 delivery,
                 delivery.units * position.quantity,
-                price,
+                delivered_at,
                 economics.multiplier,
             )
         allocation, shares = AllocationEngine.settle_asset(current.allocation, asset_id)
@@ -2693,14 +2725,17 @@ class ExecutionPipeline:
             )
         if delivery is not None and position is not None and position.quantity != 0:
             # A physically settled future: the long takes the deliverable and
-            # pays the final price for it, the short delivers and receives it.
+            # pays the final price for it, the short delivers and receives it. A
+            # physical forward's deliverable moves at the underlying's
+            # settlement value, which the forward's close has netted to its
+            # delivery price.
             current = _deliver(
                 evolve(current, portfolio=portfolio),
                 record,
                 delivery,
                 {sid: delivery.units * held for sid, held in signed_shares},
                 delivery.units * position.quantity,
-                price,
+                delivered_at,
                 economics.multiplier,
                 timestamp,
                 rates,
@@ -3733,6 +3768,39 @@ def _deliverable_multiplier(
         )
     named = f"{underlying.symbol} on {underlying.exchange}"
     return economics_for(underlying.asset_type, underlying.economics, named).multiplier
+
+
+def _forward_settlement(
+    terms: ForwardContractTerms | None,
+    settlement: ContractSettlement | ForwardDelivery,
+    timestamp: float,
+    named: str,
+) -> tuple[Decimal, Decimal]:
+    """A forward's closing price and its deliverable's, resolved from its terms (ADR-0066).
+
+    Every position closes at what one unit is worth at delivery -- the
+    underlying's settlement value less the delivery price -- and a physical
+    forward's deliverable moves at the settlement value.
+    """
+
+    if terms is None:
+        raise RuntimeValidationError(
+            f"{named} declares no ForwardContractTerms, and a ForwardDelivery settles a forward "
+            "by its terms. Settle this contract with a ContractSettlement at its stated price."
+        )
+    if not isinstance(settlement, ForwardDelivery):
+        raise RuntimeValidationError(
+            f"{named} declares its forward terms, so its delivery is resolved from them: give a "
+            "ForwardDelivery with the underlying's settlement value, not a ContractSettlement at "
+            "a price the caller computed."
+        )
+    if timestamp < terms.delivers_at:
+        raise RuntimeValidationError(
+            f"{named} delivers at {terms.delivers_at!r}; a delivery at {timestamp!r} would settle "
+            "it before its delivery instant."
+        )
+    value = settlement.underlying_value
+    return terms.settlement_value(value), value
 
 
 def _require_deliverable(
@@ -5519,11 +5587,12 @@ def _require_exchange_adjusted(
         if terms is None:
             continue
         named = f"{record.symbol} on {record.exchange}"  # type: ignore[union-attr]
-        if isinstance(terms, FutureTerms):
+        if isinstance(terms, FutureTerms | ForwardContractTerms):
             if terms.deliverable is not None and terms.deliverable.asset_id == exchange.asset_id:
                 raise RuntimeValidationError(
                     f"{named} delivers {exchange.asset_id}, which is exchanged at {timestamp!r}; "
-                    "a future's delivery is not adjusted for an exchange. Close it before."
+                    "a future's or a forward's delivery is not adjusted for an exchange. Close "
+                    "it before."
                 )
             continue
         if not isinstance(terms, OptionTerms):
@@ -5568,11 +5637,12 @@ def _require_adjusted_for(state: ExecutionPipelineState, split: Split, timestamp
             continue
         terms = record.terms
         named = f"{record.symbol} on {record.exchange}"
-        if isinstance(terms, FutureTerms):
+        if isinstance(terms, FutureTerms | ForwardContractTerms):
             if terms.deliverable is not None and terms.deliverable.asset_id == split.asset_id:
                 raise RuntimeValidationError(
                     f"{named} delivers {split.asset_id}, which splits at {timestamp!r}; a "
-                    "future's delivery is not adjusted for a split. Close it before the split."
+                    "future's or a forward's delivery is not adjusted for a split. Close it "
+                    "before the split."
                 )
             continue
         if not isinstance(terms, OptionTerms):

@@ -78,6 +78,7 @@ from alphalab.portfolio.corporate_actions import (
     CashFlowKind,
     ContractSettlement,
     Exercise,
+    ForwardDelivery,
     HoldingExchange,
     OptionExpiry,
     Split,
@@ -1043,12 +1044,14 @@ class RunEngine:
     @in_accounting_context
     def settle_contract(
         state: RunState,
-        settlement: ContractSettlement,
+        settlement: ContractSettlement | ForwardDelivery,
         timestamp: float | None = None,
         rates: FxRates = NO_RATES,
     ) -> RunState:
         """Close every position in an expired contract at its final settlement (FUT-012).
 
+        A :class:`~alphalab.portfolio.corporate_actions.ForwardDelivery` settles
+        a forward by its declared terms (v4.3.0, ADR-0066).
         ``timestamp`` defaults to the run's current instant. See
         :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.settle_contract`.
         """
@@ -1193,7 +1196,8 @@ class RunEngine:
                 f"instant ({', '.join(expired)}) with no settlement: a position the contract "
                 "could not have had would be reported as held and marked at its last price. "
                 "Close it before expiry, or apply its ContractSettlement (FUT-012) -- or, for an "
-                "option whose terms are declared, its OptionExpiry (FUT-013)."
+                "option whose terms are declared, its OptionExpiry (FUT-013), and for a forward "
+                "its ForwardDelivery (ADR-0066)."
             )
         if not state.config.compile_analytics:
             return state

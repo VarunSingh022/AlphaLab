@@ -1549,6 +1549,19 @@
       "compatibility": "No binding, identity or persisted byte moves: a test's stated input, a docstring and the ADR's record.",
       "record": "docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 13, known limitation 1); alphalab/options/models/heston.py's module documentation; CHANGELOG's Heston entry.",
       "tests": "tests/unit/options/test_monte_carlo_and_heston.py::test_heston_calibration_recovers_its_parameters_across_expiries at step 1e-8; its hosted run is the evidence that it holds on every cell."
+    },
+    {
+      "id": "TD-100",
+      "date": "2026-11-28",
+      "workstream": "WS-28",
+      "title": "Non-FX forwards booked and delivered by their declared terms: ForwardContractTerms on AssetType.FORWARD, a value-priced record, a ForwardDelivery against the underlying's settlement value, and a stated valuation before it (ADR-0066 section 6, settled points 22 to 26, GAP-51 in part)",
+      "problem": "ADR-0066 section 6 asks for ForwardTerms declaring the underlying, the delivery date, cash or physical settlement and a physical forward's deliverable, riding on InstrumentRecord outside the identity key, AssetType.FORWARD appended, a forward settling at its delivery by its terms and its value before then a stated valuation (GAP-51). alphalab.portfolio already exports a ForwardTerms, covered interest parity's inputs; the section lists no delivery price, without which nothing settles by the terms; and no existing path closes a position at one price and delivers at another.",
+      "alternatives": "(a) Settle a forward by a ContractSettlement at a price the caller computes: the terms would decide nothing. (b) Close a physical forward at nothing and deliver at the strike, as an option's exercise is booked: the forward's gain would surface as the deliverable's. (c) Close at the settlement value less the delivery price and deliver at the settlement value, as a physically settled future realizes its last variation and delivers at its final price. (d) Schedule a delivery by widening ScheduledSettlement's field to a union: tried, and it broke a typed read of .price in an existing test, so it is not additive; (e) a ScheduledDelivery entry of the settlement kind.",
+      "decision": "(c) and (e). ForwardContractTerms, named apart, in instrument.terms beside FutureTerms: underlying, delivers_at, delivery_price (a term, of either sign), SettlementStyle, and for physical the underlying as the Deliverable. A forward's price is its value per unit, as a swap's: cash_equity or futures_variation, negative prices admitted, trading ending at or before delivery; AssetType.FORWARD requires the terms and only it takes them. ForwardDelivery(asset_id, underlying_value), scheduled by ScheduledDelivery as a settlement entry (RunSchedule.of(deliveries=)); settle_contract closes every position at S - K and, for physical, moves the deliverable at S, so the long pays K net; whether the long can pay is judged after the forward's close. A ContractSettlement for a forward declaring terms, a delivery before its instant or of a contract declaring none, an undelivered forward at the run's end, and a split or exchange of what a held forward delivers are refused. futures.value_forward states DF x (F - K) from a stated forward and discount factor with their sources, exact in Decimal, its identity the problem.",
+      "rationale": "A forward is a future's over-the-counter twin, so it is booked as one: its gain realized as its own and its deliverable entering at market value. A delivery price is what 'settles by its terms' needs. The valuation is stated, not inferred, as ADR-0066 section 4 has models mark and never book.",
+      "compatibility": "Additive: an appended AssetType member, a terms type, an instruction, a schedule entry and a valuation, each exported; settle_contract accepts one more instruction. ScheduledSettlement is unchanged, so no stored schedule, digest or identity moves.",
+      "record": "docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 22 to 26); CHANGELOG; docs/api/PUBLIC_API.md (3,291 exports).",
+      "tests": "tests/unit/instrument/test_forward_records.py (terms and record refusals, the settlement value, the instruction); tests/unit/futures/test_forward_valuation.py (by hand, the identity, refusals); tests/integration/test_forward_delivery.py (cash and physical, long and short, the long's payment judged after its close, refusals, the codec and registry round trip). Five planted faults in the pipeline -- closing at S, pre-checking the delivery at S before the close, delivering at S - K, delivering half a second early, a split ignoring forwards -- each caught by the test written for it."
     }
   ],
   "plan_changes": [
@@ -3142,6 +3155,11 @@
           "milestone": "M10",
           "item": "A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms",
           "status": "Pushed"
+        },
+        {
+          "milestone": "M10",
+          "item": "Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery",
+          "status": "Local validation passed"
         }
       ],
       "evidence": [

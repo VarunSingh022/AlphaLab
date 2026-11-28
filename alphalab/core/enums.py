@@ -81,6 +81,11 @@ class AssetType(StrEnum):
     #: against collateral -- booked by its declared
     #: :class:`~alphalab.rates.terms.RepoTerms`.
     REPO = "repo"
+    #: v4.3.0 (ADR-0066 section 6): a forward on anything but a currency,
+    #: booked by its declared
+    #: :class:`~alphalab.instrument.terms.ForwardContractTerms` and settled at
+    #: its delivery by them.
+    FORWARD = "forward"
 
 
 @unique

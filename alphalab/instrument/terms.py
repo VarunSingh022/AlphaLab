@@ -54,6 +54,9 @@ What is supported, and what is refused
   adjustment for a split or a merger; an automatic-exercise threshold, or none.
 * Futures: cash settlement at the final price, or physical delivery of one
   deliverable at the final price.
+* Non-FX forwards (v4.3, ADR-0066 section 6): a delivery price and a delivery
+  instant, settled at it against the underlying's settlement value, in cash
+  or by delivering the underlying (:class:`ForwardContractTerms`).
 * FX deals (v4.3, ADR-0067): spot, a forward -- an outright value date or a
   tenor from spot -- and a non-deliverable forward settled at a fixing. Each
   states its two currencies and the calendars, by id, that its value date is
@@ -81,6 +84,7 @@ from decimal import Decimal, InvalidOperation
 from enum import Enum, auto
 from typing import Any
 
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor
 from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.instrument.exceptions import InstrumentInputError
@@ -103,6 +107,7 @@ __all__ = [
     "CashInLieu",
     "ContractTerms",
     "Deliverable",
+    "ForwardContractTerms",
     "FutureTerms",
     "FxKind",
     "FxTerms",
@@ -613,6 +618,84 @@ class FutureTerms:
             raise InstrumentInputError(f"deliverable is a Deliverable, got {self.deliverable!r}.")
 
 
+@dataclass(frozen=True, slots=True)
+class ForwardContractTerms:
+    """A non-FX forward's terms: what it settles against, when, and at what price (ADR-0066).
+
+    A forward's price is its value per unit of the underlying, as a swap's is:
+    a forward struck at the market trades at nothing, and its value falls
+    below zero whenever the underlying falls below the delivery price. At its
+    delivery instant every position in it is closed at the underlying's
+    settlement value less the delivery price -- what it is then worth -- and a
+    physical forward then moves its deliverable at that settlement value: the
+    long takes it and pays the settlement value for it, so it pays the
+    delivery price net, and the short delivers it and receives that. The
+    forward's gain is its own, as a future's last variation is, and the
+    deliverable enters the book at its market value. (``ForwardTerms``, in
+    :mod:`alphalab.portfolio.fx_research`, are covered interest parity's
+    inputs, not a contract's terms.)
+
+    Attributes:
+        underlying: The asset id of what it is on: the instrument whose
+            settlement value a delivery is resolved against.
+        delivers_at: The delivery instant, in Unix seconds: when it settles.
+        delivery_price: What it is struck at, per unit of the forward's price,
+            in the record's currency.
+        settlement: ``CASH`` -- the difference is paid -- or ``PHYSICAL`` --
+            the deliverable moves as well.
+        deliverable: What one contract delivers: the underlying itself, in its
+            stated units per contract. Required for ``PHYSICAL`` and refused
+            for ``CASH``.
+
+    Raises:
+        InstrumentInputError: If a term is malformed, a physical forward names
+            no deliverable or one that is not its underlying, or a cash forward
+            names one.
+    """
+
+    underlying: str
+    delivers_at: float
+    delivery_price: Decimal
+    settlement: SettlementStyle
+    deliverable: Deliverable | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.underlying, str) or not self.underlying.strip():
+            raise InstrumentInputError(
+                "A forward names its underlying: the instrument it settles against."
+            )
+        _instant(self.delivers_at, "A forward's delivers_at")
+        if not isinstance(self.delivery_price, Decimal) or not self.delivery_price.is_finite():
+            raise InstrumentInputError(
+                f"A forward's delivery price is a finite Decimal, got {self.delivery_price!r}."
+            )
+        if not isinstance(self.settlement, SettlementStyle):
+            raise InstrumentInputError(f"settlement is a SettlementStyle, got {self.settlement!r}.")
+        if self.deliverable is not None and not isinstance(self.deliverable, Deliverable):
+            raise InstrumentInputError(f"deliverable is a Deliverable, got {self.deliverable!r}.")
+        if self.settlement is SettlementStyle.CASH and self.deliverable is not None:
+            raise InstrumentInputError(
+                "A cash-settled forward pays the difference and delivers nothing; a deliverable "
+                "would never move."
+            )
+        if self.settlement is SettlementStyle.PHYSICAL and (
+            self.deliverable is None or self.deliverable.asset_id != self.underlying
+        ):
+            raise InstrumentInputError(
+                "A physically settled forward delivers its underlying, "
+                f"{self.underlying}, in stated units per contract; got {self.deliverable!r}."
+            )
+
+    def settlement_value(self, underlying_value: Decimal) -> Decimal:
+        """What one unit of the forward is worth at delivery: the underlying's value less K."""
+
+        if not isinstance(underlying_value, Decimal) or not underlying_value.is_finite():
+            raise InstrumentInputError(
+                f"An underlying's settlement value is a finite Decimal, got {underlying_value!r}."
+            )
+        return ACCOUNTING_CONTEXT.subtract(underlying_value, self.delivery_price)
+
+
 class FxKind(Enum):
     """What an FX deal settles (ADR-0067)."""
 
@@ -805,6 +888,7 @@ class FxTerms:
 type ContractTerms = (
     OptionTerms
     | FutureTerms
+    | ForwardContractTerms
     | FxTerms
     | SwapTerms
     | FraTerms
@@ -860,6 +944,15 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
     if isinstance(terms, FutureTerms):
         return {
             "kind": "future",
+            "settlement": terms.settlement.name,
+            "deliverable": _deliverable_out(terms.deliverable),
+        }
+    if isinstance(terms, ForwardContractTerms):
+        return {
+            "kind": "forward",
+            "underlying": terms.underlying,
+            "delivers_at": terms.delivers_at,
+            "delivery_price": str(terms.delivery_price),
             "settlement": terms.settlement.name,
             "deliverable": _deliverable_out(terms.deliverable),
         }
@@ -997,6 +1090,14 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
             return FutureTerms(
                 SettlementStyle[value["settlement"]], _deliverable_in(value["deliverable"])
             )
+        if kind == "forward":
+            return ForwardContractTerms(
+                underlying=str(value["underlying"]),
+                delivers_at=float(value["delivers_at"]),
+                delivery_price=Decimal(value["delivery_price"]),
+                settlement=SettlementStyle[value["settlement"]],
+                deliverable=_deliverable_in(value["deliverable"]),
+            )
         if kind == "option":
             rule = value["automatic_exercise"]
             start = value["exercisable_from"]
@@ -1034,6 +1135,6 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
     except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
         raise InstrumentInputError(f"{where} are not contract terms: {exc}.") from exc
     raise InstrumentInputError(
-        f"{where} are of kind {value.get('kind')!r}, not option, future, fx, "
+        f"{where} are of kind {value.get('kind')!r}, not option, future, forward, fx, "
         f"{', '.join(RATES_TERMS_KINDS)}."
     )

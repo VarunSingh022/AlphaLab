@@ -228,6 +228,8 @@ VALUES: dict[str, tuple[str, ...]] = {
         "swap",
         "fra",
         "repo",
+        # v4.3.0 (ADR-0066): a non-FX forward, settled at its delivery by its terms.
+        "forward",
     ),
     "alphalab.core.enums.OrderStatus": (
         "new",
