@@ -10,8 +10,24 @@ returns its status and no parameters.
 
 * :func:`fit_svi`: raw SVI per expiry, in total variance.
 * :func:`fit_sabr`: SABR per expiry by Hagan's expansion, its beta stated.
+* :func:`checked_surface`: a surface of SVI slices, refused if it states a
+  butterfly or a calendar arbitrage on a stated grid, naming where;
+  :func:`arbitrage_diagnostic` measures the same without refusing.
+* :func:`local_volatility`: Dupire's, in total variance, read only from a
+  checked surface.
 """
 
+from alphalab.options.models.arbitrage import (
+    ArbitrageKind,
+    ArbitrageViolation,
+    CheckedSurface,
+    StaticArbitrageError,
+    SviSlice,
+    arbitrage_diagnostic,
+    butterfly_density,
+    checked_surface,
+    local_volatility,
+)
 from alphalab.options.models.smile import (
     SABR_METHOD,
     SVI_METHOD,
@@ -35,6 +51,9 @@ from alphalab.options.models.smile import (
 __all__ = [
     "SABR_METHOD",
     "SVI_METHOD",
+    "ArbitrageKind",
+    "ArbitrageViolation",
+    "CheckedSurface",
     "FitStatus",
     "ModelFit",
     "SabrBounds",
@@ -43,10 +62,16 @@ __all__ = [
     "SabrSmile",
     "Smile",
     "SmileQuote",
+    "StaticArbitrageError",
     "SviBounds",
     "SviParameters",
+    "SviSlice",
+    "arbitrage_diagnostic",
+    "butterfly_density",
+    "checked_surface",
     "fit_sabr",
     "fit_svi",
+    "local_volatility",
     "sabr_parameters",
     "sabr_volatility",
     "svi_parameters",

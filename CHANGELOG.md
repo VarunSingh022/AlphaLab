@@ -1769,6 +1769,21 @@ entry below says otherwise.
     SABR's to 1e-6. `benchmarks/benchmark_volatility_models.py` holds the
     plan's one second for an SVI fit per expiry, measured at 0.065 CPU
     seconds.
+* **Static arbitrage refused by name, and local volatility** [plan WS-28,
+  ADR-0066 sections 2 and 3].
+  * `checked_surface` takes a surface's `SviSlice`s and a stated grid of
+    log-moneyness, and refuses a surface stating either arbitrage
+    (`StaticArbitrageError`), naming the expiry and the region:
+    * a butterfly arbitrage, Gatheral's `butterfly_density` below nothing;
+    * a calendar arbitrage, total variance falling with maturity.
+  * `arbitrage_diagnostic` measures the same as `ArbitrageViolation`s of an
+    `ArbitrageKind`, and refuses nothing.
+  * `local_volatility` reads Dupire's formula in total variance from a
+    `CheckedSurface`, the only kind it reads, and refuses a maturity beyond
+    the last expiry or a local variance that is not positive.
+
+  Vogt's published SVI slice is refused for its butterfly arbitrage. On flat
+  slices the local variance is the forward variance, by hand.
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29

@@ -45,7 +45,7 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `e2a5950` |
+| Remote head | `9d67b4c` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
 | Next | M10: WS-14's rates -- instruments by declared terms (SwapTerms, FraTerms, FloaterTerms, LinkerTerms, RepoTerms; AssetType SWAP, FRA, REPO), on-path cash-flow booking with fixings as observations, credit curves, S-06 and the rates guide -- then WS-28's volatility models and futures depth (ADR-0066, S-03, S-04), S-14, M10's mutation series and its close. Hosted CI for the next push is read at the next boundary. |
@@ -470,6 +470,7 @@ Never:
 - **2026-11-28** c709ad0 and f18bf3c pushed. 3cae814 passed hosted CI: all six cells, CodeQL and the distributions. A rates position's payments reach the run's path (TD-93): its coupons as per-unit distributions netted per date, its final payment as a settlement, and its fixings as published observations read point-in-time.
 - **2026-11-28** 2f8c3e3 pushed. c709ad0 passed hosted CI: all six cells, CodeQL and the distributions. S-06 ran end to end as an experiment, and the rates guide was written (TD-94). WS-14's content is complete. Its last items await hosted CI.
 - **2026-11-28** e2a5950 pushed. f18bf3c, 2f8c3e3 and e2a5950 passed hosted CI: all six cells, CodeQL and the distributions. WS-14's and WS-27's items are now recorded as Hosted CI passed, five of WS-27's corrected from Pushed. WS-28 began: SVI and SABR fitted as estimates (TD-95), BDY-015 narrowed.
+- **2026-11-28** 9d67b4c pushed: SVI and SABR fits (TD-95). Static arbitrage is refused by name, and local volatility read from a checked surface (TD-96).
 
 ## Milestones
 
@@ -1488,6 +1489,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 1 to 6); CHANGELOG; ROADMAP; BDY-015's ledger outcome.
 - **Tests:** tests/unit/options/test_smile_models.py (6); benchmarks/benchmark_volatility_models.py.
 
+### TD-96: Static arbitrage refused by name on a stated grid -- Gatheral's g for a butterfly, total variance for a calendar -- and local volatility by Dupire's formula in total variance, read only from a checked surface (ADR-0066 sections 2 and 3) (WS-28, 2026-11-28)
+
+- **Problem:** ADR-0066 asks that a fitted surface violating either static-arbitrage condition be refused, naming the expiry and the region, with the measurement available by explicit request, and that local volatility be read only from a surface that passes.
+- **Alternatives:** (a) Check a surface's call prices for convexity and monotonicity, at prices it would have to compute through exp and the normal CDF. (b) Check SVI's own conditions: Gatheral's g from its analytic derivatives, and its total variance at each grid point, in + - * / and sqrt. (c) Let local volatility floor a negative local variance at zero: a model that hides the arbitrage it was given.
+- **Decision:** (b), on a grid the caller states; a violation is each maximal run of the grid where its condition fails, with its worst value. checked_surface refuses; arbitrage_diagnostic measures. A CheckedSurface carries a construction token only checked_surface holds. local_volatility interpolates total variance linearly in maturity, rises from nothing before the first expiry, refuses beyond the last, and refuses a point whose numerator or denominator is not positive.
+- **Rationale:** Dupire's denominator in total variance is Gatheral's g itself at a slice, so the check that admits a surface is the condition its local volatility needs. A refusal that names where the arbitrage is tells the researcher what to refit.
+- **Compatibility:** Additive: a module of options.models and its exports.
+- **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 7 to 11); CHANGELOG.
+- **Tests:** tests/unit/options/test_static_arbitrage_and_local_vol.py (5).
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1844,11 +1855,13 @@ Evidence:
 
 ### WS-28: Options and futures depth
 
-- [Local validation passed] M10: SVI and SABR fitted as estimates (TD-95, ADR-0066 settled points 1 to 6, N14, GAP-25 in part): alphalab.options.models; fit_svi in total variance by L-BFGS-B, class 2, its parameters in its identity; fit_sabr at a stated beta by Hagan's expansion, class 3; a fit that does not converge returns no parameters; calibration recovery; the SVI budget
+- [Pushed] M10: SVI and SABR fitted as estimates (TD-95, ADR-0066 settled points 1 to 6, N14, GAP-25 in part): alphalab.options.models; fit_svi in total variance by L-BFGS-B, class 2, its parameters in its identity; fit_sabr at a stated beta by Hagan's expansion, class 3; a fit that does not converge returns no parameters; calibration recovery; the SVI budget
+- [Local validation passed] M10: Static arbitrage refused by name, and local volatility (TD-96, ADR-0066 settled points 7 to 11): checked_surface refuses a butterfly (Gatheral's g) or calendar (total variance falling with maturity) arbitrage on a stated grid, naming the expiry and the region; arbitrage_diagnostic measures without refusing; local_volatility reads Dupire's formula in total variance only from a CheckedSurface
 
 Evidence:
 
 - alphalab/options/models/smile.py. tests/unit/options/test_smile_models.py (6): SVI's parameters recovered from its own smile to 1e-8 and SABR's to 1e-6 at its stated beta; an SVI fit a class-2 estimate whose identity holds its start, bounds and parameters, a refit the same estimate; SABR's class 3, its parameters beside its identity; Hagan's volatility at the money its own limit by hand; a fit that does not converge returning no parameters; refusals. benchmarks/benchmark_volatility_models.py: an SVI fit of 41 perturbed quotes in 0.065 CPU s against the plan's 1 s.
+- alphalab/options/models/arbitrage.py. tests/unit/options/test_static_arbitrage_and_local_vol.py (5): Vogt's SVI parameters, Gatheral and Jacquier's (2014) example, refused for a butterfly arbitrage over their right wing; a later slice below an earlier refused for a calendar arbitrage with its region; the diagnostic measuring both; a CheckedSurface built only by checked_surface; local volatility on flat slices the forward variance's root by hand, and on a smile Dupire's formula in total variance. Four faults tried by hand; the slope before the first expiry survived a test whose first expiry was one year, and is caught at half a year.
 
 ### WS-29: Release engineering and v4.3.0 artifacts
 

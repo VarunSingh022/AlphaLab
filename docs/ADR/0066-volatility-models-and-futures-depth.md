@@ -153,6 +153,43 @@ Building section 1's SVI and SABR settled six points. Each is held by
    an SVI fit per expiry, on 41 quotes perturbed by a seeded tenth of a
    volatility point.
 
+# Settled at implementation (2026-11-28): static arbitrage and local volatility
+
+Building section 2 and section 3's local volatility settled five points. Each
+is held by `tests/unit/options/test_static_arbitrage_and_local_vol.py`.
+
+7. **A surface is its SVI slices**, one to an expiry, in order. Each is an
+   `SviSlice` naming where its parameters came from: a fit's `estimate_id`,
+   or the researcher's statement.
+8. **Both conditions, on a stated grid of log-moneyness.**
+   - Butterfly: Gatheral's `g(k)`, from each slice's analytic `w`, `w'` and
+     `w''`, is not negative.
+   - Calendar: each later slice's total variance is at least the earlier's at
+     every grid point.
+
+   A violation is one maximal run of the grid where its condition fails,
+   with its worst value. `checked_surface` refuses a surface with any,
+   naming each condition, expiry and region, as `StaticArbitrageError`.
+   `arbitrage_diagnostic` measures them and refuses nothing.
+   Vogt's parameters, Gatheral and Jacquier's (2014) example of a slice with
+   a negative density, are refused for a butterfly arbitrage on their right
+   wing.
+9. **Only a checked surface is read.** A `CheckedSurface` is built only by
+   `checked_surface`. One built any other way is refused at construction, so
+   local volatility never reads an unchecked surface.
+10. **Local volatility, by Gatheral's form of Dupire's formula in total
+    variance**:
+    - between expiries, total variance is linear in maturity at each
+      log-moneyness, as the surface interpolates quoted expiries by name;
+    - before the first expiry it rises linearly from nothing;
+    - beyond the last it is refused.
+
+    Its denominator is `g(k)` itself at a slice. A point whose numerator or
+    denominator is not positive is refused, not floored. On flat slices the
+    local variance is the forward variance, by hand.
+11. **Numerical class.** The checks and local volatility are `+ - * /` and
+    `sqrt` in a fixed order: class 2, the same bits on every host.
+
 # Compatibility
 
 - Additive. Models, checks, a pricer, a dataset transform, forward terms and
