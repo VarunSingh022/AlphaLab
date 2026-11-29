@@ -162,7 +162,12 @@ from alphalab.portfolio.fx import (
 from alphalab.portfolio.money import to_money
 from alphalab.portfolio.nav import NAVCalculator
 from alphalab.portfolio.position import Position
-from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange, payment_chain
+from alphalab.portfolio.settlement import (
+    DeliveryConvention,
+    PaymentChange,
+    PendingSettlement,
+    payment_chain,
+)
 from alphalab.portfolio.types import TransactionType
 from alphalab.portfolio.valuation import (
     PortfolioValuation,
@@ -4374,9 +4379,12 @@ def _currency_cash_refusal(
     paying its notional in full: not one covering a short, which is financed past
     the cash (FUT-017), nor one bought on margin (FUT-018). Its cost at the
     request's price must be within the currency's cash less what is reserved,
-    less proceeds not yet received, less every buy already working in it; cash in
-    another currency is not converted to pay it (ADR-0035). An FX deal pays a
-    currency on either side, and is read by :func:`_fx_cash_refusal` (ADR-0067).
+    less what pending entries take of it (:func:`_pending_path`: proceeds not yet
+    received pay nothing now, and a pending debit holds back only what credits
+    arriving by its date leave unpaid), less every buy already working in it;
+    cash in another currency is not converted to pay it (ADR-0035). An FX deal
+    pays a currency on either side, and is read by :func:`_fx_cash_refusal`
+    (ADR-0067).
     """
 
     if len(state.config.settlement_currencies) < 2:
@@ -4402,11 +4410,12 @@ def _currency_cash_refusal(
     cost = ctx.multiply(ctx.multiply(request.quantity, request.price), multiplier)
     cash = state.portfolio.cash
     available = ctx.subtract(cash.balance(currency), cash.reserved.get(currency, Decimal("0")))
-    for entry in state.portfolio.unsettled:
-        if entry.currency == currency and entry.cash > 0 and entry.pending_at(at):
-            available = ctx.subtract(available, entry.cash)
-    # A forward dealt on a line owes its currency at its value date: not spent yet.
-    available = ctx.add(available, _financed_debits(state, currency, at))
+    if state.portfolio.unsettled:
+        # Paid now: what the pending entries take of the cash from this instant on.
+        lowest, pending, _ = _pending_path(
+            state.portfolio.unsettled, state.config.instruments, currency, at, at
+        )
+        available = ctx.add(available, ctx.subtract(lowest, pending))
     for order in _working_buys(state):
         if _settlement_currency_for(state, order.asset_id) != currency:
             continue
@@ -4463,12 +4472,14 @@ def _fx_cash_refusal(
     A purchase pays the quote, ``quantity x price``; a sale pays the base,
     ``quantity``. Either is paid from that currency's cash, less what is
     reserved, less every working order that pays in it -- a buy of what is
-    priced in it, a sale of a pair whose base it is -- and less credits not yet
-    received. A credit that arrives by the deal's own value date is counted: a
-    forward maturing that day delivers what the deal pays, which is how a
-    rollover's near leg is paid. Cash in another currency is not converted to
-    pay it (ADR-0035). A deal whose value date cannot be found is left to
-    :func:`_terms_refusal`, which says why.
+    priced in it, a sale of a pair whose base it is -- and less what pending
+    entries take of it from the deal's value date on (:func:`_pending_path`). A
+    credit that arrives by the deal's own value date is counted: a forward
+    maturing that day delivers what the deal pays, which is how a rollover's
+    near leg is paid. A later debit holds back only what the credits arriving
+    by its own date leave unpaid (ADR-0077). Cash in another currency is not
+    converted to pay it (ADR-0035). A deal whose value date cannot be found is
+    left to :func:`_terms_refusal`, which says why.
 
     ``siblings`` are the other legs of the deal's package (ADR-0062): what they
     pay in the currency is committed with it, and what they receive in it by
@@ -4499,10 +4510,12 @@ def _fx_cash_refusal(
         )
     cash = state.portfolio.cash
     available = ctx.subtract(cash.balance(currency), cash.reserved.get(currency, Decimal("0")))
-    available = ctx.add(available, _financed_debits(state, currency, at))
-    for entry in state.portfolio.unsettled:
-        if entry.currency == currency and entry.cash > 0 and entry.settles_at > settles_at:
-            available = ctx.subtract(available, entry.cash)
+    if state.portfolio.unsettled:
+        # Paid at its value date: what the pending entries take of the cash from then on.
+        lowest, pending, _ = _pending_path(
+            state.portfolio.unsettled, state.config.instruments, currency, at, settles_at
+        )
+        available = ctx.add(available, ctx.subtract(lowest, pending))
     for order_id in state.oms.active_orders:
         order = state.oms.orders.find(order_id)
         if order.side is OMSSide.BUY:
@@ -4585,6 +4598,61 @@ def _on_a_line(registry: InstrumentRegistry | None, asset_id: str, currency: str
 
     record = _fx_record_in(registry, asset_id)  # the registry's FX index, keyed
     return record is not None and _fx_line(record, currency) is not None
+
+
+def _pending_path(
+    unsettled: Iterable[PendingSettlement],
+    registry: InstrumentRegistry | None,
+    currency: str,
+    at: float,
+    start: float,
+) -> tuple[Decimal, Decimal, Decimal]:
+    """``currency``'s pending entries at ``at``, read along their dates (ADR-0077, settled point 8).
+
+    Each pending entry moves the currency's cash at its settlement instant, a
+    credit up and a debit down. So a debit is paid at its date by the cash
+    settled then, which every credit arrived by that date is part of. Added at
+    their instants, the entries' running sum falls lowest somewhere at or
+    after ``start``, the instant a payment is made: that lowest is what they
+    leave the payment of the cash settled now. A credit arriving after
+    ``start`` pays nothing at ``start``; a debit that credits arriving by its
+    own date pay takes nothing. A leg a pair's line carries is owed on the
+    line, not paid from cash (settled point 6), and is left out.
+
+    Returns:
+        ``(lowest, pending, funded)``: the running sum's lowest from ``start`` on,
+        never above what it is at ``start``; what every pending entry adds to
+        trade-date cash, signed, a line's legs included; and what the debits
+        paid from cash sum to, unsigned. A payment at ``start`` may spend
+        trade-date cash less what is reserved, plus ``lowest - pending``.
+    """
+
+    ctx = ACCOUNTING_CONTEXT
+    zero = Decimal("0")
+    pending = funded = zero
+    moves: dict[float, Decimal] = {}
+    for entry in unsettled:
+        if entry.currency != currency or not entry.pending_at(at):
+            continue
+        pending = ctx.add(pending, entry.cash)
+        if entry.cash < 0:
+            if _on_a_line(registry, entry.asset_id, currency):
+                continue  # owed on the line, not paid from cash
+            funded = ctx.subtract(funded, entry.cash)
+        moves[entry.settles_at] = ctx.add(moves.get(entry.settles_at, zero), entry.cash)
+    running = zero
+    later: list[float] = []
+    for instant in sorted(moves):
+        if instant <= start:
+            running = ctx.add(running, moves[instant])
+        else:
+            later.append(instant)
+    lowest = running
+    for instant in later:
+        running = ctx.add(running, moves[instant])
+        if running < lowest:
+            lowest = running
+    return lowest, pending, funded
 
 
 def _working_buys(state: ExecutionPipelineState) -> tuple[OMSOrder, ...]:
@@ -10917,13 +10985,19 @@ def _sync_risk_from_portfolio(
     # Proceeds traded and not yet received are not cash a run may spend
     # (FUT-015): buying power is trade-date cash less them, in the base currency.
     # A pair's line owes its legs at their value date, so what they owe is
-    # counted back: it is not spent yet (ADR-0077).
+    # counted back: it is not spent yet (ADR-0077). A debit paid from cash that
+    # credits arriving by its date pay is counted back too (ADR-0077, settled
+    # point 8): what they pay of it is converted on its own, so a book in which
+    # no credit arrives by a debit's date reads the figure it always read.
     credits = Decimal("0")
     owed = Decimal("0")
+    paying: set[str] = set()
+    debiting: set[str] = set()
     for entry in portfolio.unsettled:
         if not entry.pending_at(as_of):
             continue
         if entry.cash > 0:
+            paying.add(entry.currency)
             credits += (
                 entry.cash
                 if entry.currency == base
@@ -10939,8 +11013,21 @@ def _sync_risk_from_portfolio(
                     -entry.cash, entry.currency, base, as_of, units=portfolio.account.currency_units
                 ).converted
             )
+        elif entry.cash < 0:
+            debiting.add(entry.currency)
     if not credits and not owed:
         return marked
+    for currency in sorted(paying & debiting):
+        lowest, _, funded = _pending_path(portfolio.unsettled, instruments, currency, as_of, as_of)
+        paid = lowest + funded  # what credits arriving by the debits' dates pay of them
+        if paid > 0:
+            owed += (
+                paid
+                if currency == base
+                else rates.convert(
+                    paid, currency, base, as_of, units=portfolio.account.currency_units
+                ).converted
+            )
     return evolve(marked, buying_power=max(Decimal("0.00"), marked.cash - credits + owed))
 
 

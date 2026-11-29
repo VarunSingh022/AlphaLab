@@ -45,10 +45,10 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `c33cab7` |
+| Remote head | `2ce88dd` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
-| Next | M10: S-14 on ADR-0077 -- a cross-market book constructed in dollars across three currencies, its currency hedged by FX forward deals; then M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
+| Next | M10: S-14 end to end on ADR-0077 -- example 88, a cross-market book constructed in dollars, its currency hedged by FX forwards on lines, reconciled hedged and unhedged; then M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
@@ -357,6 +357,15 @@ Never:
 | `3eb0881` | Continuous Integration | 46218099268 | success: all six quality-gate cells (S-03) |
 | `3eb0881` | CodeQL | 46218099246 | success |
 | `3eb0881` | Optional Distributions | 46218099257 | success |
+| `28faa6f` | Continuous Integration | 46220467915 | success: all six quality-gate cells (S-04) |
+| `28faa6f` | CodeQL | 46220467881 | success |
+| `28faa6f` | Optional Distributions | 46220467858 | success |
+| `7d5bfbc` | Continuous Integration | 46221621657 | success: all six quality-gate cells (the volatility and futures guides) |
+| `7d5bfbc` | CodeQL | 46221621649 | success |
+| `7d5bfbc` | Optional Distributions | 46221621621 | success |
+| `c33cab7` | Continuous Integration | 46239573489 | success: all six quality-gate cells (a construction across currencies) |
+| `c33cab7` | CodeQL | 46239573562 | success |
+| `c33cab7` | Optional Distributions | 46239573470 | success |
 
 ## Continuation log
 
@@ -500,6 +509,8 @@ Never:
 - **2026-11-29** 28faa6f pushed: S-04 end to end (TD-102). The volatility and futures guides, and BDY-015's narrowing completed (TD-103).
 - **2026-11-29** 7d5bfbc pushed: the volatility and futures guides (TD-103). a7d3e2d and 3eb0881 passed hosted CI on all six cells. ADR-0077 accepted under delegation for S-14: a construction across currencies converts at stated spot rates (TD-104).
 - **2026-11-29** c33cab7 pushed: a construction across currencies (TD-104). Building S-14's hedge found an FX deal cannot sell forward a currency held in shares; a pair's line closes it (TD-105).
+- **2026-11-29** 2ce88dd pushed: a pair's line (TD-105). 28faa6f, 7d5bfbc and c33cab7 passed hosted CI: all six cells, CodeQL and the distributions; Release Preflight skipped by design.
+- **2026-11-29** S-14's reconciliation found two of the construction's purchases refused unseen in the hedged run: a hedge cut back held back dollars its own sales pay. Pending entries are now read along their dates (TD-106, ADR-0077 settled point 8).
 
 ## Milestones
 
@@ -1618,6 +1629,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0077-construction-across-currencies.md (settled points 5 to 7); docs/ADR/0067-fx-instruments-and-value-dates.md (known limitation 1, narrowed); docs/FX.md; CHANGELOG.
 - **Tests:** tests/integration/test_fx_lines.py (12): a sale of euros not held booked on its line, its deficit pending and settled as owed, the book valued at it; a second sale beyond what is left of the line refused whatever the cash, one within it booked; euros a line's hedge has sold forward still buying a share, the purchase booked as owed, and a funded forward's euros earmarked so the same purchase is refused; buying power counting a line's owed euros back, and not a funded forward's; a dollar line paying no euros; the terms' codec; malformed lines refused. Seven faults planted -- the outstanding not counted, a line's debits counted as spent, a funded forward's counted back, a purchase on owed cash withdrawn, a line paying any currency, buying power ignoring what a line owes, the deficit withdrawn -- each caught.
 
+### TD-106: A pending debit is paid at its date by every credit arrived by then: every payment in a currency reads its pending entries along their dates, so a currency hedge cut back holds back none of the dollars its own sales pay (ADR-0077 settled point 8; ADR-0067 settled point 3 noted) (WS-27, 2026-11-29)
+
+- **Problem:** S-14's end-to-end reconciliation found two of the construction's purchases missing from the hedged run and from no other: July's of a New York share and September's of the note. Each was refused by a purchase's coverage (ACC-017), the book able to pay 1,426,149.04 dollars of 1,521,353.38 in July and none in September, and the rebalancer, subscribing to slices and fills, heard neither. Each time the hedging rule cut its hedge back it bought sterling, or sold dollars, forward for 17 December: a funded dollar debit. ADR-0067's rule for a deal counts the credits arriving by its value date, so each cut was placed, paid by the dollars its earlier sales bring the same day. A purchase's coverage and the risk gate's buying power held every such debit back in full.
+- **Alternatives:** (a) Fund more dollars, or a hedging rule that never cuts back: hides the defect, which every hedge adjusted both ways meets. (b) Net FX legs per currency and value date only, as settlement netting does: fixes S-14, but a debit paid by a credit arriving on an earlier date, a roll's, would still be held back, while the deal's own rule already counts it. (c) One rule along the dates for every payment: added at their settlement instants, the pending entries' running sum falls lowest at or after the payment's instant, and that lowest is what they leave it of the cash settled now.
+- **Decision:** (c). _pending_path(unsettled, registry, currency, at, start) returns the running sum's lowest from start on, what the pending entries add to trade-date cash, and the funded debits; a line's legs are left out, owed on the line. A purchase's coverage reads it from its own instant, an FX deal's from its value date, and the risk sync counts back what credits pay of the funded debits, per currency, converted on its own. A credit still pays nothing before it arrives (FUT-015).
+- **Rationale:** A pending debit is paid at its date by the cash settled then, which every credit arrived by that date is part of. The deal's own rule, credits by its value date, was right, and the other payments ignored it.
+- **Compatibility:** More is spendable only where a pending credit arrives by a pending debit's date, a security's T+n settlement included: nothing refused before is refused now, and a run with such a debit may buy what it was refused, so its result moves. Elsewhere every figure is the one it was, buying power to the cent, since what credits pay is converted on its own. The full suite passed on it, every pinned identity and digest held, and no persisted format moved. Named in the CHANGELOG under Changed.
+- **Recorded in:** docs/ADR/0077-construction-across-currencies.md (settled point 8, compatibility); docs/ADR/0067-fx-instruments-and-value-dates.md (settled point 3, a note); docs/FX.md (Pending cash, along its dates); CHANGELOG.
+- **Tests:** tests/integration/test_pending_cash_by_date.py (5): a hedge cut back holding none of the dollars its sales pay, 19,000 shares bought with every settled dollar and 20,001 refused at 2,000,000.00; a spot deal's July debit, due before October's credit, held back whole, the book able to pay 1,454,975.00; an FX deal reading the path from its own value date, January's debit paid by October's credit, the settled path 37,975.00, 1,129,150.00 and 143,625.00 by hand; a credit paying nothing before it arrives; buying power the settled 2,000,000 by hand. Six faults planted in turn -- a purchase holding every funded debit, a deal holding every later one, buying power without the credits, dates ignored, a line's legs on the path, a deal read from now -- each failed a test by its own effect, the last two test_fx_lines.py's and test_fx_booking.py's. S-14's reconciliation (TD-107) holds it end to end.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1971,8 +1992,9 @@ Evidence:
 - [Hosted CI passed] M10: Rollover as a swap (TD-84, ADR-0067 settled point 4): an FX package's legs refused as single FX orders are with the other legs counted, placed in settlement order, and no buying power spent; GR-3's rollover by hand
 - [Hosted CI passed] M10: NDF settlement (TD-85, ADR-0067 settled point 5): the deal recorded at its trade, a supplied fixing (ExecutionPipeline.fix_ndf, ScheduledFixing) booking the difference pending to the value date, and a deal unfixed at its value date stopping the run
 - [Hosted CI passed] M10: S-05 end to end: example 84 carries a book of AUD and NZD forwards rolled as swaps through 2025 (examples/_fx_carry_book.py); its E2E holds every deal as two currencies, each value date by both calendars, each roll settling with the forward it closes, cash per currency equal to the tally of the fills, and what the book earned adding up; the FX guide, docs/FX.md
-- [Pushed] M10: A construction across currencies (TD-104, ADR-0077 accepted under delegation, settled points 1 to 4): CurrencyConversion states a rebalancing strategy's currency and the spot pair each other currency converts by; each price converted at the slice by the pair's declared quotation; unstated currencies and wrong pairs refused; RebalanceView.rates
-- [Local validation passed] M10: A pair's line (TD-105, ADR-0077 settled points 5 to 7, known limitation 1; ADR-0067 known limitation 1 narrowed): FxLine on FxTerms; a leg paid in the line's currency owed on it, bounded by what the pair owes outstanding; a line's pending legs counted back by every other payment until their value date, a purchase spending them booked as owed; a funded deal's cash still earmarked; a limit, not a margin
+- [Hosted CI passed] M10: A construction across currencies (TD-104, ADR-0077 accepted under delegation, settled points 1 to 4): CurrencyConversion states a rebalancing strategy's currency and the spot pair each other currency converts by; each price converted at the slice by the pair's declared quotation; unstated currencies and wrong pairs refused; RebalanceView.rates
+- [Pushed] M10: A pair's line (TD-105, ADR-0077 settled points 5 to 7, known limitation 1; ADR-0067 known limitation 1 narrowed): FxLine on FxTerms; a leg paid in the line's currency owed on it, bounded by what the pair owes outstanding; a line's pending legs counted back by every other payment until their value date, a purchase spending them booked as owed; a funded deal's cash still earmarked; a limit, not a margin
+- [Local validation passed] M10: Pending entries read along their dates (TD-106, ADR-0077 settled point 8; ADR-0067 settled point 3 noted): a purchase's coverage, an FX deal's and the risk gate's buying power each spend the cash settled now, less the most the currency's pending entries take of it at or after the payment; a debit the credits arriving by its date pay holds nothing back, one due before them holds back what it pays, a credit pays nothing before it arrives, a line's legs left out
 
 ### WS-28: Options and futures depth
 
@@ -1982,8 +2004,8 @@ Evidence:
 - [Hosted CI passed] M10: A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms
 - [Hosted CI passed] M10: Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery
 - [Hosted CI passed] M10: S-03 end to end (TD-101, ADR-0066 settled point 27): examples/86_trade_a_global_futures_trend_and_carry.py on examples/_futures_book.py; three pack calendars, each market's continuous series an identified transform whose rolls its holidays move; trend and carry signals read causally from the series; only front contracts held, moved at the rolls; variation margin in USD, GBP and JPY reconciled by hand; margin in dollars; the provenance citing the pack and the series
-- [Pushed] M10: S-04 end to end (TD-102, ADR-0066 settled point 28): examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py on examples/_options_book.py; daily SVI fits of each held expiry as recorded estimates, each day's surface checked for static arbitrage and delivered to a scenario margin model that reprices every option from it; the book hedged daily at the fitted volatilities and naked; the February put and March call assigned at their strikes
-- [Local validation passed] M10: The volatility and futures guides (TD-103, ADR-0066 settled point 29, known limitation 2): docs/VOLATILITY.md and docs/FUTURES.md, each opening with a block that runs; BDY-015's narrowing completed in the ledger and the roadmap; section 5's open-interest switch recorded unbuilt
+- [Hosted CI passed] M10: S-04 end to end (TD-102, ADR-0066 settled point 28): examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py on examples/_options_book.py; daily SVI fits of each held expiry as recorded estimates, each day's surface checked for static arbitrage and delivered to a scenario margin model that reprices every option from it; the book hedged daily at the fitted volatilities and naked; the February put and March call assigned at their strikes
+- [Hosted CI passed] M10: The volatility and futures guides (TD-103, ADR-0066 settled point 29, known limitation 2): docs/VOLATILITY.md and docs/FUTURES.md, each opening with a block that runs; BDY-015's narrowing completed in the ledger and the roadmap; section 5's open-interest switch recorded unbuilt
 
 Evidence:
 

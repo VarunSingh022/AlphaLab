@@ -244,6 +244,10 @@ date are all wrong, or absent.
        credits not yet received. A credit that arrives by the deal's own value
        date counts: a forward maturing that day delivers what the deal pays,
        which is how a rollover's near leg is paid.
+       - **Read along their dates since ADR-0077** (2026-11-29, settled point
+         8). A pending debit holds back only what the credits arriving by its
+         own date leave unpaid, for a deal and for every other payment in the
+         currency. A later debit that a credit pays holds back nothing.
      - A venue's fill the cash cannot pay stops the run with
        `InsufficientFundsError`, since a fill that happened cannot be
        declined.

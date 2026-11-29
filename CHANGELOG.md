@@ -1919,7 +1919,8 @@ entry below says otherwise.
     gate's buying power all count a line's pending legs back until their value
     date. A purchase that spends them is booked as the obligation it leaves,
     so a hedge can sell forward the sterling a book's shares are bought with.
-    A funded deal's cash stays earmarked.
+    A funded deal's debit is held back, less what credits arriving by its
+    date pay (*Changed*, below).
   * `PortfolioEngine.apply_fx_deal` gains `financed`: the currency whose leg it
     books as owed.
   * A line is a limit, not a margin, and is refused on an NDF.
@@ -1961,6 +1962,27 @@ entry below says otherwise.
     in one step, so their order is netted and each is told its share.
 
 ## Changed
+
+* **A pending debit holds back only what credits arriving by its date leave
+  unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point
+  3]. Three checks now read a currency's pending entries along their dates: a
+  purchase's coverage (ACC-017), an FX deal's, and the risk gate's buying
+  power. A payment may spend the cash settled now, less the most the entries
+  take of it at or after the payment's instant.
+  * A debit that credits arriving by its date pay holds nothing back. Until
+    now a purchase's coverage and buying power held every pending debit back
+    in full. A currency hedge cut back pays dollars on the day its earlier
+    sales bring more, so it left the book less to buy with, and two of S-14's
+    purchases were refused.
+  * A debit due before the credit that would pay it still holds back what it
+    pays, and a credit still pays nothing before it arrives (FUT-015).
+  * It applies to every pending entry, a security's T+n settlement among them:
+    a purchase pending to a date that a sale's proceeds arrive by is paid by
+    them.
+  * More is spendable only where a pending credit arrives by a pending debit's
+    date, so a run with such a debit may now buy what it was refused, and its
+    result moves. Elsewhere every figure is unchanged, buying power to the
+    cent, and every identity and digest the suite pins held.
 
 * **A release is developed under its own version** [plan WS-29]. The package
   reports 4.3.0 while 4.3.0 is developed, so the records that move with the

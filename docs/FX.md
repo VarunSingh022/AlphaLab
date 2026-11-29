@@ -170,9 +170,21 @@ in sterling counts it back until then. So the sterling a book holds still buys
 its shares while the forward sells it for later, and a purchase that spends it
 is booked as the obligation it leaves. At the value date the leg settles from
 the cash then, a shortfall owed. A deal paying the pair's other currency is
-funded as before, and a funded deal's cash stays earmarked. A line is a limit,
-not a margin: nothing is required against it, and no interest is charged unless
-the run declares it.
+funded as before: its debit is held back from the cash it is paid with, less
+what credits arriving by its date pay. A line is a limit, not a margin: nothing
+is required against it, and no interest is charged unless the run declares it.
+
+## Pending cash, along its dates
+
+Every payment in a currency reads the currency's pending legs along their
+dates (ADR-0077's settled point 8). A debit is paid at its value date by the
+cash settled then, and every credit that has arrived by then is part of that
+cash. So the dollars a hedge pays on the day its earlier sales bring more hold
+nothing back: a hedge cut back leaves the book what it had to buy with. A
+debit due before the credit that would pay it holds back the whole of what it
+pays. A credit pays nothing before it arrives. A deal reads the path from its
+own value date, a purchase from its own instant, and buying power reads it in
+the base currency.
 
 ## Forwards, valued
 

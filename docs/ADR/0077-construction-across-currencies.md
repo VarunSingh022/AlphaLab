@@ -150,11 +150,51 @@ This record narrows it, with three points held by
    limitation 1). Margining a pending leg remains unbuilt (ADR-0067 known
    limitation 1, narrowed).
 
+# Settled at implementation (2026-11-29): a debit paid by the credits due with it
+
+S-14's end-to-end reconciliation found two of the construction's purchases
+missing from the hedged run, and from no other: July's of a New York share and
+September's of the note. Each was refused by a purchase's coverage (ACC-017),
+the book able to pay 1,426,149.04 dollars of 1,521,353.38 in July and none in
+September. The rebalancer subscribes to slices and fills, so neither refusal
+reached it. This record settles one point, held by
+`tests/integration/test_pending_cash_by_date.py` and by S-14's test.
+
+8. **A pending debit is paid at its date, by every credit arrived by then.**
+   Each time the hedging rule cut its hedge back it bought sterling, or sold
+   dollars, forward for 17 December: a funded dollar debit. ADR-0067's rule for
+   a deal counts the credits that arrive by its value date, so each cut was
+   placed, paid by the dollars its earlier sales bring the same day. A
+   purchase's coverage and the risk gate's buying power held every such debit
+   back in full, so each cut left the book less to buy with. Every payment in a
+   currency now reads its pending entries one way, along their dates:
+   - each entry moves the currency's cash at its settlement instant, a credit
+     up and a debit down;
+   - added in that order, their running sum falls lowest somewhere at or after
+     the payment's own instant, which is now for a purchase and the value date
+     for an FX deal;
+   - that lowest is what the entries leave the payment of the cash settled now.
+
+   So a debit that credits arriving by its date pay holds nothing back, and
+   one due before them holds back what it pays. A credit still pays nothing
+   before it arrives, so proceeds not yet received are not spent (FUT-015). A
+   leg a line carries is left out, owed on the line (settled point 6). The
+   risk gate's buying power, in the base currency, counts back what the
+   credits pay of the funded debits, each currency's converted on its own. A
+   run in which no credit arrives by a debit's date reads exactly the figures
+   it read before.
+
 # Compatibility
 
 - Additive. A strategy declaring no conversion is what it was, bit for bit,
   and so is a pair declaring no line.
-- No identity, digest or persisted byte moves.
+- Settled point 8 changes what a payment may spend only where a pending
+  credit arrives by a pending debit's date, and only to let it spend more:
+  nothing refused before is refused now. Elsewhere every figure is the one it
+  was, buying power to the cent. Every identity and digest the suite pins held
+  under it.
+- No persisted format moves, and no configuration's identity. A run's result
+  moves only where settled point 8 lets a payment spend more.
 
 # Known limitations
 
