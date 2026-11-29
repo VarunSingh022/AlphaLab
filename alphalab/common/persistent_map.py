@@ -72,7 +72,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Hashable, ItemsView, Iterable, Iterator, Mapping, ValuesView
 from collections.abc import Set as AbstractSet
-from typing import Any, Final, TypeVar, cast, overload
+from typing import Any, Final, TypeVar, overload
 
 K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
@@ -267,13 +267,18 @@ class PersistentMap(Mapping[K, V]):
         return default if isinstance(value, _Missing) else value
 
     def __contains__(self, key: object) -> bool:
+        # An annotated local, not ``cast``, which is a call (v4.3, TD-116).
+        probe: Any = key
         try:
-            chain = self._store.chains.get(cast(K, key))
+            chain = self._store.chains.get(probe)
         except TypeError:  # unhashable key
             return False
-        if chain is not None and chain[-2] <= self._version:
+        if chain is None:
+            # Never written: absent from every version.
+            return False
+        if chain[-2] <= self._version:
             return not isinstance(chain[-1], _Missing)
-        return not isinstance(self._lookup(cast(K, key)), _Missing)
+        return not isinstance(self._lookup(probe), _Missing)
 
     def __len__(self) -> int:
         return self._size

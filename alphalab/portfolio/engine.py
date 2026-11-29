@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from itertools import pairwise
-from typing import Any, Final, cast
+from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, require_finite
@@ -169,7 +169,9 @@ class PortfolioState:
     def book(self) -> PositionBook:
         """``positions``, as the :class:`~alphalab.portfolio.book.PositionBook` it is kept as."""
 
-        return cast(PositionBook, self.positions)
+        # Not ``cast``, which is a call on every read (v4.3, TD-116):
+        # __post_init__ keeps ``positions`` a PositionBook.
+        return self.positions  # type: ignore[return-value]
 
     @property
     def settlement_currencies(self) -> tuple[str, ...]:

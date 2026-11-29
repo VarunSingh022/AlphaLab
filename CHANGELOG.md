@@ -2080,7 +2080,13 @@ entry below says otherwise.
     rather than converted whole and then copied whole to bytes: the same text
     and digest, the digest's figure 6.5% faster, and at 500 assets the year's
     digest peaking at 624 MB rather than 986 and the ten years' at 5,083 MB
-    rather than 7,117 (TD-115).
+    rather than 7,117 (TD-115);
+  * a UUID's canonical text is validated without parsing it, anything else
+    parsed as before; a submitted order is stored and its event recorded in
+    one state; a key never written is absent from a persistent map without a
+    second lookup; and three hot reads no longer call `typing.cast`: the
+    pipeline 2.5% faster, a backtest 2.7%, its replay 2.6%, marks 1.1%
+    (TD-116).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

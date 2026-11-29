@@ -34,19 +34,6 @@ class OMSEngine:
     # =====================================================
 
     @staticmethod
-    def _append_event(
-        state: OMSState,
-        event: OMSEvent,
-    ) -> OMSState:
-        """Append an event."""
-
-        return evolve(
-            state,
-            history=state.history.append(event),
-            events=state.events.append(event),
-        )
-
-    @staticmethod
     def _store(
         state: OMSState,
         order: Order,
@@ -130,11 +117,6 @@ class OMSEngine:
             current_timestamp,
         )
 
-        state = OMSEngine._store(
-            state,
-            order,
-        )
-
         event = OrderSubmitted(
             event_id=str(new_id()),
             timestamp=current_timestamp,
@@ -142,10 +124,11 @@ class OMSEngine:
             order=order,
         )
 
-        return OMSEngine._append_event(
-            state,
-            event,
-        )
+        # Stored and recorded in one state, as every other transition is: what
+        # storing the order and then appending its event built in two (v4.3,
+        # TD-116). Storing mints nothing and refuses nothing, so the event's
+        # identifier is the one it always drew.
+        return OMSEngine._store(state, order, event)
 
     # =====================================================
     # Accept
