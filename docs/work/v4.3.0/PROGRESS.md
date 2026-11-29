@@ -48,7 +48,7 @@ Never:
 | Remote head | `892470b` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
-| Next | M10 is technically complete and awaits the owner's acceptance, as M9 does. Next: M11 (WS-15, WS-09, WS-25, WS-21) -- a spine at least twice as fast with identical identities, the compute backend with its cross-check, where WS-12's construction budget is held, a columnar reader and incremental features; its exit gate the benchmarks and a 500-asset, ten-year run within five minutes to the same result_id. |
+| Next | M11 (WS-15, WS-09, WS-25, WS-21): optimise the spine against TD-109's baseline, each commit with its benchmark delta and every identity pinned; the digest's time and memory; the pipeline module's decomposition; the screening protocol and alphalab-compute; alphalab-columnar; the incremental evaluator; the new CI cells; stress v4.3; M11's series and close. |
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
@@ -529,6 +529,7 @@ Never:
 - **2026-11-29** M10's scope check, from the plan's WS-13, WS-14, WS-27 and WS-28 sections, the ADRs and the gaps: WS-13's global-markets guide and pack format specification were unwritten, and are written (TD-108). GAP-16, GAP-23, GAP-24, GAP-25 and GAP-50 closed; GAP-51 narrowed.
 - **2026-11-29** M10's mutation series MA (94): 81 caught on the first run; thirteen survivors, among them a linker's payments on the run's path that no test held, each given its test and caught on the final tree. M10's close committed; its hosted CI and checkpoint benchmarks are read at the next boundary.
 - **2026-11-29** 892470b pushed: M10's close. It passed hosted CI on all six cells, CodeQL and the distributions, and M10's checkpoint benchmarks passed on all six cells, every M10 budget met on authoritative Linux. M10 is technically complete and awaits the owner's acceptance.
+- **2026-11-29** a412ae5 pushed: M10's hosted record. M11 begins: its baseline measured untraced (TD-109). The plan's ten-minute figure for the 500-asset, ten-year run was read from a table timed under tracemalloc; the run takes 111 CPU seconds and its digest 88 more on the reference machine.
 
 ## Milestones
 
@@ -1677,6 +1678,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/GLOBAL_MARKETS.md; docs/README.md; CHANGELOG.
 - **Tests:** Its opening block run under -W error from the repository's root, as the other guides' were; ruff format --check holds its Python block.
 
+### TD-109: M11's baseline measured untraced: the spine set's per-record costs, and the 500-asset, ten-year run in 111 CPU seconds with its digest in 88 more and a peak of 7.1 GB -- the plan's 'about ten minutes' extrapolated from a table timed under tracemalloc (WS-15 items 14 and 15, GAP-14) (WS-15, 2026-11-29)
+
+- **Problem:** WS-15 targets twice the spine's speed on its benchmark set with identical identities, and a 500-asset, ten-year daily backtest in five minutes or less. The plan states the run took about ten minutes (audit section M), from 465 to 505 microseconds a record. That figure is benchmark_universe_scaling's table, which timed each run with tracemalloc on to read its peak memory in the same run, and tracing this allocation-heavy loop slows it about five times. No benchmark ran the target's size.
+- **Alternatives:** (a) Take the plan's figures as the baseline: they overstate the cost about five times, so a target judged against them could be met with no work at all. (b) Measure the target's size once, by hand: nothing would guard a later change of its cost or its identity. (c) Benchmarks that measure the target's size and the spine set as every ceiling here is judged -- untraced, the collector paused, the fastest of several samples -- each run's identity pinned.
+- **Decision:** (c). benchmark_spine_scale runs the universe-scaling book at 500 assets: a year in CI (126,000 records, the run and its digest within 90 CPU seconds, its result_id pinned) and the full ten years with --budget (1,260,000 records within 300 seconds, pinned). benchmark_spine_set reports the five per-record costs the 2x target is judged on -- the pipeline with a fill on every quote, a backtest with a fill on every record and its replay, marks of a 400-asset book held, and that run's digest -- against M11's start, by host and Python. benchmark_universe_scaling times its table untraced and reads the peak memory from a second, traced run. Measured at 892470b on the reference machine (arm64, CPython 3.12.4, alone): pipeline 308.3, backtest 298.9, replay 305.6, marks 86.6 and digest 82.1 microseconds a record; the ten years in 111.2 CPU seconds, 88 a record, the digest in 88.1 more, a peak resident set of 7,117 MB with the digest and 2,890 MB before it. So the end-to-end run is already within five minutes there, 199 seconds; the digest is as dear as the run, and memory is the budget to set.
+- **Rationale:** A target is judged against what the code costs, measured as every ceiling is. A figure read under a tracer measures the tracer.
+- **Compatibility:** Benchmarks only: no code, identity or persisted format moves.
+- **Recorded in:** benchmarks/benchmark_spine_scale.py; benchmarks/benchmark_spine_set.py; benchmarks/benchmark_universe_scaling.py (its table untraced); GAP-14's note; WS-15's items.
+- **Tests:** Each benchmark run under -W error on the reference machine: the year's result_id f7184bcc... and the decade's fa0f807f... pinned in full; the spine set reproduced within 1% of its baseline on a second run; the corrected table 87 to 91 microseconds a record, linear across 50 to 400 assets.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1709,7 +1720,7 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 | WS-12 | Portfolio construction and rebalancing | M9 | Hosted CI passed |
 | WS-13 | Global conventions, reference data and historical universes | M2, M3, M10 | In progress |
 | WS-14 | Fixed income and rates | M10 | In progress |
-| WS-15 | Performance and scale | M11 | Not started |
+| WS-15 | Performance and scale | M11 | In progress |
 | WS-16 | ML/DL/RL research environments | M12 | Not started |
 | WS-17 | Market microstructure (depth, L2/L3) | After M13 | Not started |
 | WS-18 | Robustness, stress and regime analysis | M12 | Not started |
@@ -1959,6 +1970,7 @@ Evidence:
 ### WS-15: Performance and scale
 
 - [Not started] M11: WS-12's budget (moved here from WS-12 by TD-71): construction at 1,000 assets with CVaR over 2,520 scenarios within 60 seconds: measured on the pure-Python linear program at 10 to 320 assets (271 s at 320 x 806, about eight times an iteration's time per doubling), and at the budget's own size at M9's close: 10,265 s for one construction (MinimumCVaR at 0.95, fully invested, capped at 5%), 29 iterations, certified OPTIMAL at a vertex, 9,958 s of it forming and factoring the 2,521-row normal equations (arm64, CPython 3.12.4, alone), 171 times the budget, so not met in pure Python. ADR-0063 section 7 gives it to the compute backend's cross-check (ADR-0057, WS-15) at M11; benchmarks/benchmark_construction_cvar.py --budget repeats the measurement
+- [Local validation passed] M11: M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 
@@ -2088,7 +2100,7 @@ Evidence:
 | GAP-11 | No econometrics | H/P1 | Closed at M6 (WS-07, ADR-0074, ADR-0075): the econometrics package -- unit roots with MacKinnon's tables, Engle-Granger, Johansen, the VECM, the OU half-life, ARMA, the VAR, the GARCH family, the Kalman filter and RTS smoother with the local level and the time-varying beta, the Gaussian HMM and the Markov-switching regression -- each returning an Estimate and recovering known parameters, with S-02's screen through the ledger; each estimator's commit passed the full local gate, and its hosted CI is recorded in the state's rows (M6's evidence). | WS-07 | M6 |
 | GAP-12 | No model protocol | C/P1 | Closed at M7 (WS-08, ADR-0064, TD-48): ml.Model is the protocol every model implements, the core's three reference models and alphalab-models' three adapters among them. A trained model is its canonical bytes, filed in an artifact store, declared by the strategy that trades it and restored byte for byte, and another artifact is INPUTS_DIFFER (S-07). | WS-08 | M7 |
 | GAP-13 | ML dataset not PIT | H/P1 | Closed at M7 (WS-08, ADR-0064, TD-49, TD-51), both ways the plan offers: ML builds point-in-time panels from the factor library's feature panels and labels that carry when they became known (ml.point_in_time), and Feature Store reads as of an instant (feature_store.value_as_of, ml.build_dataset_as_of). Each builder is held by a counterfactual-future test. build_dataset_from_feature_store is kept, documented as not point-in-time. | WS-08 | M7 |
-| GAP-14 | Throughput | H/P2 | Open | WS-15 | M11 |
+| GAP-14 | Throughput | H/P2 | Baseline measured at M11's start (TD-109, 892470b, reference machine): a fill on every record costs about 300 microseconds through the pipeline, a backtest or its replay; a mark of a 400-asset book 87; a run's digest 82 a record. The plan's 465 to 505 microseconds a record was timed under tracemalloc. The target is twice the speed on that set with identical identities. | WS-15 | M11 |
 | GAP-15 | Charter conflict | H/P0 | Open: the charter is accepted and the five documents reconciled; closes when G0 and M0 are accepted | WS-00 | G0 |
 | GAP-16 | No reference-data packs | H/P2 | Closed at M10's close (TD-87, ca73c49; GR-1): a reference pack states a venue's sessions, holidays and settlement cycle beside a universe's membership; calendar_from_pack and settlement_from_pack read them, a calendar holding the pack's range as its coverage and refusing a day outside it, inside a run too; load_pack reads JSON with the digest checked first. GR-1 runs New York, London and Tokyo from the synthetic pack (tests/integration/test_venues_from_packs.py) on hosted CI. A run cites the packs it read (TD-88), and the format is specified in docs/GLOBAL_MARKETS.md (TD-108). | WS-13 | M10 |
 | GAP-17 | One execution model per run | H/P1 | Closed at M8 (WS-26, ADR-0061, TD-67): a model per declared venue, every simulated order routed to one and filled by its model; GR-4 holds a two-venue run's costs reconciling venue by venue (example 82, S-09). | WS-26 | M8 |

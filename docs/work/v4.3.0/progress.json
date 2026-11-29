@@ -1666,6 +1666,19 @@
       "compatibility": "Documentation only.",
       "record": "docs/GLOBAL_MARKETS.md; docs/README.md; CHANGELOG.",
       "tests": "Its opening block run under -W error from the repository's root, as the other guides' were; ruff format --check holds its Python block."
+    },
+    {
+      "id": "TD-109",
+      "date": "2026-11-29",
+      "workstream": "WS-15",
+      "title": "M11's baseline measured untraced: the spine set's per-record costs, and the 500-asset, ten-year run in 111 CPU seconds with its digest in 88 more and a peak of 7.1 GB -- the plan's 'about ten minutes' extrapolated from a table timed under tracemalloc (WS-15 items 14 and 15, GAP-14)",
+      "problem": "WS-15 targets twice the spine's speed on its benchmark set with identical identities, and a 500-asset, ten-year daily backtest in five minutes or less. The plan states the run took about ten minutes (audit section M), from 465 to 505 microseconds a record. That figure is benchmark_universe_scaling's table, which timed each run with tracemalloc on to read its peak memory in the same run, and tracing this allocation-heavy loop slows it about five times. No benchmark ran the target's size.",
+      "alternatives": "(a) Take the plan's figures as the baseline: they overstate the cost about five times, so a target judged against them could be met with no work at all. (b) Measure the target's size once, by hand: nothing would guard a later change of its cost or its identity. (c) Benchmarks that measure the target's size and the spine set as every ceiling here is judged -- untraced, the collector paused, the fastest of several samples -- each run's identity pinned.",
+      "decision": "(c). benchmark_spine_scale runs the universe-scaling book at 500 assets: a year in CI (126,000 records, the run and its digest within 90 CPU seconds, its result_id pinned) and the full ten years with --budget (1,260,000 records within 300 seconds, pinned). benchmark_spine_set reports the five per-record costs the 2x target is judged on -- the pipeline with a fill on every quote, a backtest with a fill on every record and its replay, marks of a 400-asset book held, and that run's digest -- against M11's start, by host and Python. benchmark_universe_scaling times its table untraced and reads the peak memory from a second, traced run. Measured at 892470b on the reference machine (arm64, CPython 3.12.4, alone): pipeline 308.3, backtest 298.9, replay 305.6, marks 86.6 and digest 82.1 microseconds a record; the ten years in 111.2 CPU seconds, 88 a record, the digest in 88.1 more, a peak resident set of 7,117 MB with the digest and 2,890 MB before it. So the end-to-end run is already within five minutes there, 199 seconds; the digest is as dear as the run, and memory is the budget to set.",
+      "rationale": "A target is judged against what the code costs, measured as every ceiling is. A figure read under a tracer measures the tracer.",
+      "compatibility": "Benchmarks only: no code, identity or persisted format moves.",
+      "record": "benchmarks/benchmark_spine_scale.py; benchmarks/benchmark_spine_set.py; benchmarks/benchmark_universe_scaling.py (its table untraced); GAP-14's note; WS-15's items.",
+      "tests": "Each benchmark run under -W error on the reference machine: the year's result_id f7184bcc... and the decade's fa0f807f... pinned in full; the spine set reproduced within 1% of its baseline on a second run; the corrected table 87 to 91 microseconds a record, linear across 50 to 400 assets."
     }
   ],
   "plan_changes": [
@@ -2943,12 +2956,17 @@
       "milestones": [
         "M11"
       ],
-      "status": "Not started",
+      "status": "In progress",
       "items": [
         {
           "milestone": "M11",
           "item": "WS-12's budget (moved here from WS-12 by TD-71): construction at 1,000 assets with CVaR over 2,520 scenarios within 60 seconds: measured on the pure-Python linear program at 10 to 320 assets (271 s at 320 x 806, about eight times an iteration's time per doubling), and at the budget's own size at M9's close: 10,265 s for one construction (MinimumCVaR at 0.95, fully invested, capped at 5%), 29 iterations, certified OPTIMAL at a vertex, 9,958 s of it forming and factoring the 2,521-row normal equations (arm64, CPython 3.12.4, alone), 171 times the budget, so not met in pure Python. ADR-0063 section 7 gives it to the compute backend's cross-check (ADR-0057, WS-15) at M11; benchmarks/benchmark_construction_cvar.py --budget repeats the measurement",
           "status": "Not started"
+        },
+        {
+          "milestone": "M11",
+          "item": "M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced",
+          "status": "Local validation passed"
         }
       ],
       "evidence": []
@@ -3520,7 +3538,7 @@
       "problem": "Throughput",
       "severity": "H/P2",
       "status": "Open",
-      "status_note": "",
+      "status_note": "Baseline measured at M11's start (TD-109, 892470b, reference machine): a fill on every record costs about 300 microseconds through the pipeline, a backtest or its replay; a mark of a 400-asset book 87; a run's digest 82 a record. The plan's 465 to 505 microseconds a record was timed under tracemalloc. The target is twice the speed on that set with identical identities.",
       "workstreams": [
         "WS-15"
       ],
@@ -6188,7 +6206,7 @@
       }
     ],
     "monitoring": "Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead.",
-    "next": "M10 is technically complete and awaits the owner's acceptance, as M9 does. Next: M11 (WS-15, WS-09, WS-25, WS-21) -- a spine at least twice as fast with identical identities, the compute backend with its cross-check, where WS-12's construction budget is held, a columnar reader and incremental features; its exit gate the benchmarks and a 500-asset, ten-year run within five minutes to the same result_id.",
+    "next": "M11 (WS-15, WS-09, WS-25, WS-21): optimise the spine against TD-109's baseline, each commit with its benchmark delta and every identity pinned; the digest's time and memory; the pipeline module's decomposition; the screening protocol and alphalab-compute; alphalab-columnar; the incremental evaluator; the new CI cells; stress v4.3; M11's series and close.",
     "open_questions": []
   },
   "log": [
@@ -6779,6 +6797,10 @@
     {
       "date": "2026-11-29",
       "entry": "892470b pushed: M10's close. It passed hosted CI on all six cells, CodeQL and the distributions, and M10's checkpoint benchmarks passed on all six cells, every M10 budget met on authoritative Linux. M10 is technically complete and awaits the owner's acceptance."
+    },
+    {
+      "date": "2026-11-29",
+      "entry": "a412ae5 pushed: M10's hosted record. M11 begins: its baseline measured untraced (TD-109). The plan's ten-minute figure for the 500-asset, ten-year run was read from a table timed under tracemalloc; the run takes 111 CPU seconds and its digest 88 more on the reference machine."
     }
   ]
 }

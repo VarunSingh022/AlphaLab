@@ -2000,6 +2000,22 @@ entry below says otherwise.
     target leaves out. S-10's test now has the two strategies trade one asset
     in one step, so their order is netted and each is told its share.
 
+* **M11's baseline, measured untraced** [plan WS-15 items 14 and 15, GAP-14].
+  The plan says a 500-asset, ten-year daily backtest takes about ten minutes.
+  That figure came from 465 to 505 microseconds a record, as
+  `benchmark_universe_scaling`'s table reported it with `tracemalloc` on, and
+  tracing slows that loop about five times.
+  * `benchmarks/benchmark_spine_scale.py` runs the target's size. On the
+    reference machine, 1,260,000 records take 111.2 CPU seconds, 88 a record.
+    Their `result_id` takes 88.1 more, and memory peaks at 7,117 MB with the
+    digest, 2,890 MB before it. CI runs a year of the same book, its identity
+    pinned; `--budget` runs the ten years.
+  * `benchmarks/benchmark_spine_set.py` reports the five per-record costs that
+    WS-15's target of twice the speed is judged on, against M11's start: the
+    pipeline, a backtest and its replay, marks, and a run's digest.
+  * `benchmark_universe_scaling` times its table untraced now: 87 to 91
+    microseconds a record.
+
 * **M10's mutation series** [plan WS-13, WS-27, WS-14, WS-28]. `mutation_v4_3.py`
   gains the MA series: 94 mutations over M10's code.
   * They cover value dates, packs and lot relief; FX deals, lines, pending

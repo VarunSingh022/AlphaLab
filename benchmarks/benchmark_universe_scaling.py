@@ -9,6 +9,10 @@ more assets the book held. 160 assets for 50 bars took 55 CPU-seconds and
 This runs buy-and-hold books of increasing size through
 :class:`~alphalab.backtesting.engine.BacktestEngine` -- every asset bought on
 the first bar and held -- and reports the **cost per record** at each size.
+Until M11 that cost was timed with ``tracemalloc`` on, to read the peak memory
+in the same run, and tracing slows this loop about five times. The audit read
+465 to 505 microseconds a record from it; untraced a record costs about 85.
+The CPU is timed untraced now, and the memory read from a second run.
 Linear scaling keeps that figure flat; the removed quadratic grew it in
 proportion to the universe. The run fails if an 8x universe makes a record more
 than twice as dear, or if the largest book misses its budget.
@@ -160,13 +164,17 @@ def _bars(universe: int) -> list[Bar]:
 def run_benchmark() -> None:
     print(f"Universe scaling: buy-and-hold books, {BARS} daily bars each")
     print(f"  {'assets':>7} {'records':>8} {'cpu s':>8} {'us/record':>10} {'peak MB':>8}")
+    print("  (CPU untraced, as a run pays it; peak memory from a second run, traced)")
     per_record: dict[int, float] = {}
     for universe in UNIVERSES:
         dataset = MarketDataset.of(f"UNIVERSE-{universe}", _bars(universe))
-        tracemalloc.start()
         start = time.process_time()
         result = BacktestEngine.run(_config(), dataset, _strategy(), _context)
         elapsed = time.process_time() - start
+        # Tracing every allocation slows this loop several times over, so the
+        # memory is read from a run of its own (M11, TD-109).
+        tracemalloc.start()
+        BacktestEngine.run(_config(), dataset, _strategy(), _context)
         _, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
         records = universe * BARS
