@@ -2132,7 +2132,7 @@
       "deliverables": "≥ 2× spine with identical ids; backend with cross-check; columnar reader; incremental features",
       "exit_gate": "Benchmarks; the 500-asset × 10-year run ≤ 5 minutes with the same `result_id`",
       "size": "L",
-      "status": "Not started",
+      "status": "In progress",
       "evidence": []
     },
     {
@@ -4364,8 +4364,8 @@
     ]
   },
   "state": {
-    "updated": "2026-11-29",
-    "remote_head": "892470b",
+    "updated": "2026-11-30",
+    "remote_head": "f4a9da4",
     "pull_request": "#22, Draft, mergeable",
     "hosted_ci": [
       {
@@ -6329,6 +6329,84 @@
         "workflow": "Benchmarks",
         "run": 46285914129,
         "result": "success: all six cells, Linux authoritative under 3.12, 3.13 and 3.14, macOS diagnostic (M10's checkpoint)"
+      },
+      {
+        "sha": "a412ae5",
+        "workflow": "Continuous Integration",
+        "run": 46290477803,
+        "result": "success: all six quality-gate cells (M10's hosted record)"
+      },
+      {
+        "sha": "a412ae5",
+        "workflow": "CodeQL",
+        "run": 46290477712,
+        "result": "success"
+      },
+      {
+        "sha": "a412ae5",
+        "workflow": "Optional Distributions",
+        "run": 46290477681,
+        "result": "success"
+      },
+      {
+        "sha": "70d3ca3",
+        "workflow": "Continuous Integration",
+        "run": 46294565977,
+        "result": "success: all six quality-gate cells (M11's baseline, TD-109)"
+      },
+      {
+        "sha": "70d3ca3",
+        "workflow": "CodeQL",
+        "run": 46294565953,
+        "result": "success"
+      },
+      {
+        "sha": "70d3ca3",
+        "workflow": "Optional Distributions",
+        "run": 46294565985,
+        "result": "success"
+      },
+      {
+        "sha": "70d3ca3",
+        "workflow": "Benchmarks",
+        "run": 46294561329,
+        "result": "success: all six cells; the spine set's first hosted figures, now BASELINE's hosted-3.12, -3.13 and -3.14, and the 500-asset year judged at 42.7, 34.0 and 29.8 CPU s against 90, its result_id pinned on each"
+      },
+      {
+        "sha": "00dd7af",
+        "workflow": "Continuous Integration",
+        "run": 46296920010,
+        "result": "success: all six quality-gate cells (TD-110)"
+      },
+      {
+        "sha": "00dd7af",
+        "workflow": "CodeQL",
+        "run": 46296920015,
+        "result": "success"
+      },
+      {
+        "sha": "00dd7af",
+        "workflow": "Optional Distributions",
+        "run": 46296920008,
+        "result": "success"
+      },
+      {
+        "sha": "f4a9da4",
+        "workflow": "Continuous Integration",
+        "run": 46303728307,
+        "result": "success: all six quality-gate cells (TD-111 to TD-114 and the hosted baseline)"
+      },
+      {
+        "sha": "f4a9da4",
+        "workflow": "CodeQL",
+        "run": 46303728180,
+        "result": "success"
+      },
+      {
+        "sha": "f4a9da4",
+        "workflow": "Optional Distributions",
+        "run": 46303728279,
+        "result": "success"
       }
     ],
     "monitoring": "Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead.",
@@ -6927,6 +7005,10 @@
     {
       "date": "2026-11-29",
       "entry": "a412ae5 pushed: M10's hosted record. M11 begins: its baseline measured untraced (TD-109). The plan's ten-minute figure for the 500-asset, ten-year run was read from a table timed under tracemalloc; the run takes 111 CPU seconds and its digest 88 more on the reference machine."
+    },
+    {
+      "date": "2026-11-30",
+      "entry": "70d3ca3 and 00dd7af pushed: M11's baseline (TD-109) and the digest's per-class plans (TD-110); f4a9da4 pushed: TD-111 to TD-114 and the hosted spine-set baseline. Each passed hosted CI on all six cells, CodeQL and the distributions, and benchmarks run 46294561329 passed on all six cells at 70d3ca3. On the reference machine at f4a9da4 the spine set stands at pipeline 1.14x, backtest 1.09x, replay 1.08x, marks 1.11x and digest 1.97x of M11's start; WS-15's 2x target is judged at M11's close on hosted Linux."
     }
   ]
 }

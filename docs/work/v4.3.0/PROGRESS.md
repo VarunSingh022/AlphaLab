@@ -41,11 +41,11 @@ Never:
 - Deleting Git history or force-pushing.
 - Disabling security controls or rulesets to bypass a failure.
 
-## Current state (2026-11-29)
+## Current state (2026-11-30)
 
 | | |
 | --- | --- |
-| Remote head | `892470b` |
+| Remote head | `f4a9da4` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
 | Next | M11 (WS-15, WS-09, WS-25, WS-21): optimise the spine against TD-109's baseline, each commit with its benchmark delta and every identity pinned; the digest's time and memory; the pipeline module's decomposition; the screening protocol and alphalab-compute; alphalab-columnar; the incremental evaluator; the new CI cells; stress v4.3; M11's series and close. |
@@ -379,6 +379,19 @@ Never:
 | `892470b` | CodeQL | 46285891295 | success |
 | `892470b` | Optional Distributions | 46285891266 | success |
 | `892470b` | Benchmarks | 46285914129 | success: all six cells, Linux authoritative under 3.12, 3.13 and 3.14, macOS diagnostic (M10's checkpoint) |
+| `a412ae5` | Continuous Integration | 46290477803 | success: all six quality-gate cells (M10's hosted record) |
+| `a412ae5` | CodeQL | 46290477712 | success |
+| `a412ae5` | Optional Distributions | 46290477681 | success |
+| `70d3ca3` | Continuous Integration | 46294565977 | success: all six quality-gate cells (M11's baseline, TD-109) |
+| `70d3ca3` | CodeQL | 46294565953 | success |
+| `70d3ca3` | Optional Distributions | 46294565985 | success |
+| `70d3ca3` | Benchmarks | 46294561329 | success: all six cells; the spine set's first hosted figures, now BASELINE's hosted-3.12, -3.13 and -3.14, and the 500-asset year judged at 42.7, 34.0 and 29.8 CPU s against 90, its result_id pinned on each |
+| `00dd7af` | Continuous Integration | 46296920010 | success: all six quality-gate cells (TD-110) |
+| `00dd7af` | CodeQL | 46296920015 | success |
+| `00dd7af` | Optional Distributions | 46296920008 | success |
+| `f4a9da4` | Continuous Integration | 46303728307 | success: all six quality-gate cells (TD-111 to TD-114 and the hosted baseline) |
+| `f4a9da4` | CodeQL | 46303728180 | success |
+| `f4a9da4` | Optional Distributions | 46303728279 | success |
 
 ## Continuation log
 
@@ -530,6 +543,7 @@ Never:
 - **2026-11-29** M10's mutation series MA (94): 81 caught on the first run; thirteen survivors, among them a linker's payments on the run's path that no test held, each given its test and caught on the final tree. M10's close committed; its hosted CI and checkpoint benchmarks are read at the next boundary.
 - **2026-11-29** 892470b pushed: M10's close. It passed hosted CI on all six cells, CodeQL and the distributions, and M10's checkpoint benchmarks passed on all six cells, every M10 budget met on authoritative Linux. M10 is technically complete and awaits the owner's acceptance.
 - **2026-11-29** a412ae5 pushed: M10's hosted record. M11 begins: its baseline measured untraced (TD-109). The plan's ten-minute figure for the 500-asset, ten-year run was read from a table timed under tracemalloc; the run takes 111 CPU seconds and its digest 88 more on the reference machine.
+- **2026-11-30** 70d3ca3 and 00dd7af pushed: M11's baseline (TD-109) and the digest's per-class plans (TD-110); f4a9da4 pushed: TD-111 to TD-114 and the hosted spine-set baseline. Each passed hosted CI on all six cells, CodeQL and the distributions, and benchmarks run 46294561329 passed on all six cells at 70d3ca3. On the reference machine at f4a9da4 the spine set stands at pipeline 1.14x, backtest 1.09x, replay 1.08x, marks 1.11x and digest 1.97x of M11's start; WS-15's 2x target is judged at M11's close on hosted Linux.
 
 ## Milestones
 
@@ -547,7 +561,7 @@ Never:
 | M8 | Accepted | WS-11, WS-26, WS-10 | S-09; GR-4; leg atomicity; certificate unchanged for default runs |
 | M9 | Hosted CI passed | WS-12 | A rebalancing backtest with CVaR, certified |
 | M10 | Hosted CI passed | WS-13, WS-27, WS-14, WS-28 | S-03, S-04, S-05, S-06, S-14; GR-1, GR-3, GR-6 |
-| M11 | Not started | WS-15, WS-09, WS-25, WS-21 | Benchmarks; the 500-asset × 10-year run ≤ 5 minutes with the same `result_id` |
+| M11 | In progress | WS-15, WS-09, WS-25, WS-21 | Benchmarks; the 500-asset × 10-year run ≤ 5 minutes with the same `result_id` |
 | M12 | Not started | WS-16, WS-18, WS-20 | S-08; a stress family reproduced |
 | M13 | Not started | WS-19, WS-22, WS-29, WS-20, WS-01, WS-10 | S-01, S-10, S-12; FUT-044 criteria; RQ-01..09 rehearsal |
 | After M13 | Not started | WS-17 | Depth oracles |
