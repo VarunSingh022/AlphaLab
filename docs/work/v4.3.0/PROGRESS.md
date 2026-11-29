@@ -1688,6 +1688,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** benchmarks/benchmark_spine_scale.py; benchmarks/benchmark_spine_set.py; benchmarks/benchmark_universe_scaling.py (its table untraced); GAP-14's note; WS-15's items.
 - **Tests:** Each benchmark run under -W error on the reference machine: the year's result_id f7184bcc... and the decade's fa0f807f... pinned in full; the spine set reproduced within 1% of its baseline on a second run; the corrected table 87 to 91 microseconds a record, linear across 50 to 400 assets.
 
+### TD-110: A run's digest converts each class by a plan decided once: the same bytes, twice as fast -- 82.1 to 41.7 microseconds a record on the spine set (WS-15 item 5) (WS-15, 2026-11-30)
+
+- **Problem:** TD-109 measured a run's digest as dear as the run: 88 CPU seconds for the 500-asset decade against its 111. Profiled, nearly all of it was the dataclass-to-dict conversion behind the JSON encoder's default hook: for every value it asked again whether its class declared a projection, was a dataclass, a log, a list or tuple, a proxy or a dict -- 5.5 million isinstance calls, 917,000 is_dataclass checks and a field-table walk per dataclass value, on the 400-asset book alone.
+- **Alternatives:** (a) Leave it: the digest is half of the end-to-end run's time. (b) Hash a different, cheaper projection of the run: a new identity for every run, which WS-15 forbids. (c) Decide each class's rule once and keep it: the same tests in the same order, read off the class, which is what each of them always read.
+- **Decision:** (c). common.serialization._convert looks up a per-class converter, built on first sight by _plan in _convert's order: a class converts as itself; a declared __serializable__ before a dataclass's fields; a dataclass by its field names, read once; an AppendOnlyLog as a tuple; a list or tuple, a named one by position; a MappingProxyType as a dict; a dict by its own type; anything else as itself. _declares_projection stays, the rule's statement and its tests'.
+- **Rationale:** Every rule here reads a value's class, so its answer is the class's. Deciding it per value was the cost.
+- **Compatibility:** No identity moves: the conversion is the same function of each value. The oracle tests keep the earlier implementation verbatim and hold this one to it, value and bytes; every pinned result_id and digest in the suite held, and benchmark_spine_scale's year reproduced its pinned id.
+- **Recorded in:** alphalab/common/serialization.py; CHANGELOG (Changed).
+- **Tests:** tests/regression/test_serialization_projection_lookup.py (the earlier converter as an oracle, a real pipeline state byte-identical) and the serializer's suites: 75 passed; the full suite, 15,074 passed, the certificate's source test aside until certified. benchmark_spine_set: digest 82.1 to 41.7 microseconds a record, 1.97x, the other four unchanged; benchmark_spine_scale's year: its digest 9.0 to 5.4 CPU seconds.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1971,6 +1981,7 @@ Evidence:
 
 - [Not started] M11: WS-12's budget (moved here from WS-12 by TD-71): construction at 1,000 assets with CVaR over 2,520 scenarios within 60 seconds: measured on the pure-Python linear program at 10 to 320 assets (271 s at 320 x 806, about eight times an iteration's time per doubling), and at the budget's own size at M9's close: 10,265 s for one construction (MinimumCVaR at 0.95, fully invested, capped at 5%), 29 iterations, certified OPTIMAL at a vertex, 9,958 s of it forming and factoring the 2,521-row normal equations (arm64, CPython 3.12.4, alone), 171 times the budget, so not met in pure Python. ADR-0063 section 7 gives it to the compute backend's cross-check (ADR-0057, WS-15) at M11; benchmarks/benchmark_construction_cvar.py --budget repeats the measurement
 - [Local validation passed] M11: M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced
+- [Local validation passed] M11: A run's digest by per-class conversion plans (TD-110): the same bytes, the spine set's digest 82.1 to 41.7 microseconds a record
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 

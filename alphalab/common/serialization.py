@@ -70,32 +70,89 @@ def _declares_projection(value: Any) -> bool:
     return not isinstance(value, type) and hasattr(type(value), "__serializable__")
 
 
-def _convert(value: Any) -> Any:
-    """Recursively convert one value, mirroring ``dataclasses.asdict``."""
+def _project(value: Any) -> Any:
+    return _convert(value.__serializable__())
 
-    if _declares_projection(value):
+
+def _as_is(value: Any) -> Any:
+    return value
+
+
+def _log(value: Any) -> Any:
+    # The sequence an AppendOnlyLog stands in for is a tuple, so it converts
+    # exactly as the tuple field it replaced would have.
+    return tuple(_convert(item) for item in value)
+
+
+def _named(value: Any) -> Any:
+    return type(value)(*(_convert(item) for item in value))
+
+
+def _sequence(value: Any) -> Any:
+    return type(value)(_convert(item) for item in value)
+
+
+def _proxy(value: Any) -> Any:
+    return {_convert(k): _convert(v) for k, v in value.items()}
+
+
+def _mapping(value: Any) -> Any:
+    return type(value)((_convert(k), _convert(v)) for k, v in value.items())
+
+
+def _plan(cls: type) -> Any:
+    """How a value of ``cls`` converts: decided once per class, in ``_convert``'s order.
+
+    Every rule reads the value's class -- whether it declares a projection, is a
+    dataclass, an ``AppendOnlyLog``, a list or tuple (and a named one), a
+    ``MappingProxyType`` or a ``dict`` -- so the answer is the class's and is
+    the same for each of its values. Deciding it once is the conversion it
+    always was, without five type tests and a field-table walk per value (M11,
+    the digest of a run being as dear as the run itself).
+    """
+
+    if issubclass(cls, type):
+        # A class is converted as itself: no rule applies to a type.
+        return _as_is
+    if hasattr(cls, "__serializable__"):
         # Checked before the dataclass branch: a dataclass may declare a
         # projection precisely because its field shape is not serializable.
-        return _convert(value.__serializable__())
-    if is_dataclass(value) and not isinstance(value, type):
-        return {f.name: _convert(getattr(value, f.name)) for f in fields(value)}
-    if isinstance(value, AppendOnlyLog):
-        # The sequence an AppendOnlyLog stands in for is a tuple, so it converts
-        # exactly as the tuple field it replaced would have.
-        return tuple(_convert(item) for item in value)
-    if isinstance(value, list | tuple):
+        return _project
+    if is_dataclass(cls):
+        names = tuple(f.name for f in fields(cls))
+
+        def _dataclass(value: Any) -> Any:
+            return {name: _convert(getattr(value, name)) for name in names}
+
+        return _dataclass
+    if issubclass(cls, AppendOnlyLog):
+        return _log
+    if issubclass(cls, list | tuple):
         # Preserve list/tuple identity (and namedtuple shape) as asdict does.
-        if hasattr(value, "_fields"):
-            return type(value)(*(_convert(item) for item in value))
-        return type(value)(_convert(item) for item in value)
-    if isinstance(value, MappingProxyType):
+        return _named if hasattr(cls, "_fields") else _sequence
+    if issubclass(cls, MappingProxyType):
         # Checked before ``dict``, which it is not a subclass of. A read-only
         # view converts as the mapping it is a view of; the proxy itself has no
         # JSON form and would otherwise reach the encoder and be refused.
-        return {_convert(k): _convert(v) for k, v in value.items()}
-    if isinstance(value, dict):
-        return type(value)((_convert(k), _convert(v)) for k, v in value.items())
-    return value
+        return _proxy
+    if issubclass(cls, dict):
+        return _mapping
+    return _as_is
+
+
+#: Each class's conversion, decided on first sight.
+_PLANS: dict[type, Any] = {}
+
+
+def _convert(value: Any) -> Any:
+    """Recursively convert one value, mirroring ``dataclasses.asdict``."""
+
+    cls = type(value)
+    try:
+        plan = _PLANS[cls]
+    except KeyError:
+        plan = _PLANS[cls] = _plan(cls)
+    return plan(value)
 
 
 def to_serializable(value: object) -> Any:

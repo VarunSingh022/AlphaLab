@@ -2044,6 +2044,13 @@ entry below says otherwise.
 
 ## Changed
 
+* **The spine, faster, its identities identical** [plan WS-15, GAP-14]. Each
+  change keeps every run's bytes, and so its identity, and states its delta on
+  `benchmark_spine_set`:
+  * a run's digest converts each class by a plan decided once, not by five type
+    tests and a field-table walk per value: 82.1 to 41.7 microseconds a record
+    (TD-110).
+
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point
   3]. Three checks now read a currency's pending entries along their dates: a
