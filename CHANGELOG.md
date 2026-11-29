@@ -1924,6 +1924,30 @@ entry below says otherwise.
   * `PortfolioEngine.apply_fx_deal` gains `financed`: the currency whose leg it
     books as owed.
   * A line is a limit, not a margin, and is refused on an NDF.
+* **S-14: a book across markets constructed in dollars, its currency hedged**
+  [plan WS-27, S-14, ADR-0077 settled point 9].
+  `examples/88_construct_a_currency_hedged_book_across_markets.py` constructs
+  a book every month at minimum variance in dollars, certified. It holds two
+  equities in each of New York, London and Tokyo on the pack's calendars, a
+  two-year US Treasury note and a December index future.
+  * Each foreign price is converted at the slice by a spot pair's declared
+    quotation. The model reads each foreign asset's weekly return in its own
+    currency.
+  * A hedging rule beside it keeps each foreign currency's net holding within
+    a stated tolerance of nothing. It deals forwards on each pair's line, to a
+    value date after the year's last close, held as two currencies each and no
+    position.
+  * The same book runs unhedged beside it.
+  * `tests/integration/test_hedged_book_end_to_end.py` holds it:
+    * every rebalance at its month's first slice, solved again and held to
+      every constraint without the solver;
+    * each converted price and each foreign covariance by hand;
+    * the account reconciled to the last targets at every rebalance;
+    * hedged and unhedged, the construction filling alike and each currency's
+      cash differing by exactly the hedge's legs;
+    * each currency's net holding at the end within tolerance, by hand.
+  * Its reconciliation found the defect *Changed* names first: a hedge cut
+    back held back dollars its own sales pay.
 * **The volatility and futures guides** [plan WS-28, ADR-0066 settled point
   29]. `docs/VOLATILITY.md` covers the fits, static arbitrage, local
   volatility, Heston and Monte Carlo, and how a tolerance and a gradient step

@@ -184,6 +184,46 @@ reached it. This record settles one point, held by
    run in which no credit arrives by a debit's date reads exactly the figures
    it read before.
 
+# Settled at implementation (2026-11-29): S-14 end to end
+
+9. **S-14 is example 88**, on `examples/_hedged_book.py`'s book. It holds two
+   equities in each of New York, London and Tokyo on the pack's calendars, a
+   two-year US Treasury note quoted per 100 of face, and a December index
+   future, through a synthetic 2025.
+   - **The construction.** Every month it is constructed at minimum variance
+     in dollars on fixed capital, eight times from April, each certified. Its
+     model reads each foreign asset's weekly return in its own currency.
+   - **The hedging rule** is a strategy beside the rebalancing strategy. At
+     each forward quote it reads each foreign currency's net holding: its cash
+     with the pending legs, and its shares. When the holding is beyond a stated
+     tolerance it deals the pair's forward on its line, to a value date after
+     the year's last close.
+
+   `tests/integration/test_hedged_book_end_to_end.py` holds:
+   - every rebalance at the first slice of its month, solved again and held
+     to every constraint without the solver;
+   - each foreign price converted at the slice's spot by the pair's
+     quotation, and each foreign asset's covariance its local weekly returns,
+     by hand;
+   - at every rebalance the account holding the last targets. This
+     reconciliation found settled point 8;
+   - every leg pending to 17 December, each line owing its deals' sales and
+     within it, and every deal asked for before the last forward quote filled
+     at the next;
+   - hedged and unhedged, the construction filling alike, fill for fill, and
+     each currency's cash differing by exactly the hedge's legs;
+   - at the end, each currency's net holding within tolerance, counting the
+     deal asked for at the last forward quote, which no later quote fills.
+     Sterling's is the last check's reading and London's last close after it,
+     by hand.
+
+   The markets are synthetic, so nothing here says whether hedging pays.
+   Planted faults were each caught by their own effect: a purchase holding
+   every funded debit, buying power without a line's owed legs, and a pair
+   quoted the other way multiplied. Buying power without the credits that pay
+   a debit does not bind in this book, and
+   `tests/integration/test_pending_cash_by_date.py` catches it.
+
 # Compatibility
 
 - Additive. A strategy declaring no conversion is what it was, bit for bit,

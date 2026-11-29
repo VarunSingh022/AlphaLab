@@ -1640,6 +1640,19 @@
       "compatibility": "More is spendable only where a pending credit arrives by a pending debit's date, a security's T+n settlement included: nothing refused before is refused now, and a run with such a debit may buy what it was refused, so its result moves. Elsewhere every figure is the one it was, buying power to the cent, since what credits pay is converted on its own. The full suite passed on it, every pinned identity and digest held, and no persisted format moved. Named in the CHANGELOG under Changed.",
       "record": "docs/ADR/0077-construction-across-currencies.md (settled point 8, compatibility); docs/ADR/0067-fx-instruments-and-value-dates.md (settled point 3, a note); docs/FX.md (Pending cash, along its dates); CHANGELOG.",
       "tests": "tests/integration/test_pending_cash_by_date.py (5): a hedge cut back holding none of the dollars its sales pay, 19,000 shares bought with every settled dollar and 20,001 refused at 2,000,000.00; a spot deal's July debit, due before October's credit, held back whole, the book able to pay 1,454,975.00; an FX deal reading the path from its own value date, January's debit paid by October's credit, the settled path 37,975.00, 1,129,150.00 and 143,625.00 by hand; a credit paying nothing before it arrives; buying power the settled 2,000,000 by hand. Six faults planted in turn -- a purchase holding every funded debit, a deal holding every later one, buying power without the credits, dates ignored, a line's legs on the path, a deal read from now -- each failed a test by its own effect, the last two test_fx_lines.py's and test_fx_booking.py's. S-14's reconciliation (TD-107) holds it end to end."
+    },
+    {
+      "id": "TD-107",
+      "date": "2026-11-29",
+      "workstream": "WS-27",
+      "title": "S-14 end to end: example 88's book across New York, London and Tokyo constructed monthly in dollars and certified, its currency hedged by forwards on each pair's line by a rule beside it, reconciled hedged and unhedged (ADR-0077 settled point 9)",
+      "problem": "S-14, the cross-market multi-asset portfolio with a currency-hedged construction certified, is accepted at M10 with FX, futures and rates. ADR-0077 settled how prices convert (points 1 to 4) and how a hedge sells forward what a book holds in shares (5 to 7); this scenario's reconciliation found how pending entries must be read, along their dates (8, TD-106).",
+      "alternatives": "(a) A hedge as a weight in the construction: ADR-0077 section 4 refuses it. (b) Hedge only at each rebalance: a currency's exposure drifts with the shares between rebalances. (c) A hedging rule beside the construction, dealing forwards on each pair's line when a currency's net holding leaves a stated tolerance, held as deals.",
+      "decision": "(c). examples/_hedged_book.py states every name and number: the pack's XNYS, XLON and XTKS calendars and a weekday FX venue; six equities, the note quoted per 100 of face and the future; spot and outright forward pairs of GBP/USD and USD/JPY to 17 December, on lines of GBP 8,000,000 and JPY 1,500,000,000; a model reading twelve weekly local returns, 0.95 invested, a quarter at most per asset, half in dollars and three tenths each in sterling and yen; tolerances of GBP 25,000 and JPY 5,000,000. The rule records every check (HedgeCheck) and the model every problem with the account's holdings, so the test reads what each decided.",
+      "rationale": "A hedge is what it is, two currencies pending to a value date, and a rule beside the construction holds it as a desk does. Reconciling the account to the targets at every rebalance is what shows a refusal the strategy did not hear.",
+      "compatibility": "Additive: an example, its book and a test. tests/installed_smoke.py runs it from each built artifact.",
+      "record": "examples/88_construct_a_currency_hedged_book_across_markets.py; examples/_hedged_book.py; docs/ADR/0077-construction-across-currencies.md (settled point 9); docs/REBALANCING.md (a refusal reaches a strategy subscribing to its orders; S-14 the worked case); docs/EXAMPLES.md; CHANGELOG.",
+      "tests": "tests/integration/test_hedged_book_end_to_end.py (12): eight rebalances at their months' first slices, November's the FX quote since the pack closes Tokyo on the 3rd, each OPTIMAL; three solved again and held to every constraint without the solver, each target within a unit of its weight; every view's rates and converted prices by hand; every foreign asset's covariance its local weekly returns, exactly, at all eight; the account holding the last targets at every rebalance; every leg pending to 17 December, each line owing its deals' sales and within it; every deal before the last forward quote filled at the next, the last still working; hedged and unhedged filling the construction alike and each currency's cash differing by exactly the legs; sterling's final net holding by hand, within tolerance counting the working deal, and yen's within it; the run repeating to the same digest. Four platform faults planted: a purchase holding every funded debit, buying power without a line's owed legs, and a pair quoted the other way multiplied each failed it by its own effect; buying power without the credits does not bind here, and test_pending_cash_by_date.py catches it."
     }
   ],
   "plan_changes": [
@@ -3216,6 +3229,11 @@
         {
           "milestone": "M10",
           "item": "Pending entries read along their dates (TD-106, ADR-0077 settled point 8; ADR-0067 settled point 3 noted): a purchase's coverage, an FX deal's and the risk gate's buying power each spend the cash settled now, less the most the currency's pending entries take of it at or after the payment; a debit the credits arriving by its date pay holds nothing back, one due before them holds back what it pays, a credit pays nothing before it arrives, a line's legs left out",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M10",
+          "item": "S-14 end to end (TD-107, ADR-0077 settled point 9): example 88 constructs a book across New York, London and Tokyo monthly in dollars, certified, its sterling and yen hedged by forwards on each pair's line by a rule beside it; its E2E reconciles the account to the targets at every rebalance, holds the hedge as deals, the book hedged and unhedged alike but for the legs, and each currency's net holding within tolerance by hand",
           "status": "Local validation passed"
         }
       ],
@@ -6060,7 +6078,7 @@
       }
     ],
     "monitoring": "Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead.",
-    "next": "M10: S-14 end to end on ADR-0077 -- example 88, a cross-market book constructed in dollars, its currency hedged by FX forwards on lines, reconciled hedged and unhedged; then M10's mutation series and its close. Hosted CI for each push is read at the next boundary.",
+    "next": "M10: its mutation series over M10's code, the scope check from the workstreams and the ADRs' built-at tables, and M10's close on its exit gate (S-03, S-04, S-05, S-06, S-14; GR-1, GR-3, GR-6). Hosted CI for each push is read at the next boundary.",
     "open_questions": []
   },
   "log": [
@@ -6631,6 +6649,10 @@
     {
       "date": "2026-11-29",
       "entry": "S-14's reconciliation found two of the construction's purchases refused unseen in the hedged run: a hedge cut back held back dollars its own sales pay. Pending entries are now read along their dates (TD-106, ADR-0077 settled point 8)."
+    },
+    {
+      "date": "2026-11-29",
+      "entry": "S-14 end to end (TD-107): example 88's book across three markets, constructed in dollars and hedged by forwards on lines, reconciled at every rebalance, hedged and unhedged."
     }
   ]
 }

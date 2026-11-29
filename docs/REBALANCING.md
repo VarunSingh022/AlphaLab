@@ -162,7 +162,10 @@ are priced in, the spot FX record whose price converts that currency into it.
 - **A hedge is not a weight.** Whether a foreign position's currency is hedged
   is stated twice: by the model, which reads a hedged asset's return in its
   own currency, and by a hedging rule, a strategy beside it that holds FX
-  forwards as the deals they are (ADR-0067). S-14 is the worked case.
+  forwards as the deals they are (ADR-0067). S-14 is the worked case: example
+  88 constructs a book across New York, London and Tokyo in dollars, and its
+  hedging rule sells forward the sterling and yen its shares are worth, on
+  each pair's line (`docs/FX.md`).
 
 ---
 
@@ -194,6 +197,14 @@ arrive in the order the assets' next events do. So the order is stated:
 
 Either way, leave room for prices to move between sizing and filling. A net
 exposure below one is the model's to state; the engine chooses no buffer.
+
+A purchase the run refuses before it is an order -- one its currency's cash
+cannot pay (ACC-017), or one the risk gate refuses -- reaches the strategy as an
+order event, and only if it subscribes to its orders. Its book does not hold
+what was refused, so the next rebalance targets it again. To see a refusal when
+it happens, subscribe to orders, or reconcile the account to the last targets
+at every rebalance, as S-14's test does
+(`tests/integration/test_hedged_book_end_to_end.py`).
 
 ---
 
