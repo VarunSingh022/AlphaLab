@@ -1698,6 +1698,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/common/serialization.py; CHANGELOG (Changed).
 - **Tests:** tests/regression/test_serialization_projection_lookup.py (the earlier converter as an oracle, a real pipeline state byte-identical) and the serializer's suites: 75 passed; the full suite, 15,074 passed, the certificate's source test aside until certified. benchmark_spine_set: digest 82.1 to 41.7 microseconds a record, 1.97x, the other four unchanged; benchmark_spine_scale's year: its digest 9.0 to 5.4 CPU seconds.
 
+### TD-111: A state is rebuilt from its fields read in one call, the changed ones overwritten: about 3% on the spine set's four run paths (WS-15 item 5) (WS-15, 2026-11-30)
+
+- **Problem:** Profiled untraced after TD-110, a trading record rebuilds a frozen state about thirty times -- the pipeline's own fourteen times, the risk state's seven -- and a mark of the 400-asset book fourteen. evolve built each rebuild's arguments by asking of every field whether the change named it, a dictionary test and an attribute read per field in Python, and first checked that every change named a field, building two key views to compare.
+- **Alternatives:** (a) Leave it. (b) Bypass the constructor for classes with no __post_init__, setting the fields directly: measured, setting a slot costs the same about 60 nanoseconds whether the generated __init__, object.__setattr__ or the slot's own descriptor sets it, so nothing is saved, and the constructor's semantics would be given up for nothing. (c) Read every field's value in one call (operator.attrgetter), overwrite the changed positions, and let a change naming no __init__ field fall to dataclasses.replace when its position is looked up.
+- **Decision:** (c). A class's plan is a reader of its __init__ fields' values in order -- none, one, or operator.attrgetter of several -- and each field's position. evolve copies the values, writes each change at its position and calls the constructor positionally, as before; a change naming a field outside the plan raises KeyError at its lookup and goes to dataclasses.replace, which raises what it always raised. Measured on ExecutionPipelineState's sixteen fields: 1.78 to 1.49 microseconds an evolve.
+- **Rationale:** The constructor's cost is the fields' assignment, which every rebuild pays; the per-field questions around it were the evolve's own, and one C call answers them.
+- **Compatibility:** No identity moves: the constructor runs with the same arguments, so __post_init__ runs as it did and every value is the same. Every pinned result_id and digest in the suite held.
+- **Recorded in:** alphalab/common/evolve.py; CHANGELOG (Changed).
+- **Tests:** tests/regression/test_prf006_fast_paths.py: evolve against dataclasses.replace, now over each reader (no field, one, many, every field changed) and a change naming an unknown field before or after a known one, 65 passed; the full suite, 15,081 passed. benchmark_spine_set beside 00dd7af in the same session, each the fastest of three: pipeline 304.4 to 295.6, backtest 293.5 to 285.5, replay 300.8 to 293.0, marks 84.7 to 82.0 microseconds a record, digest 41.1 unchanged.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1982,6 +1992,7 @@ Evidence:
 - [Not started] M11: WS-12's budget (moved here from WS-12 by TD-71): construction at 1,000 assets with CVaR over 2,520 scenarios within 60 seconds: measured on the pure-Python linear program at 10 to 320 assets (271 s at 320 x 806, about eight times an iteration's time per doubling), and at the budget's own size at M9's close: 10,265 s for one construction (MinimumCVaR at 0.95, fully invested, capped at 5%), 29 iterations, certified OPTIMAL at a vertex, 9,958 s of it forming and factoring the 2,521-row normal equations (arm64, CPython 3.12.4, alone), 171 times the budget, so not met in pure Python. ADR-0063 section 7 gives it to the compute backend's cross-check (ADR-0057, WS-15) at M11; benchmarks/benchmark_construction_cvar.py --budget repeats the measurement
 - [Local validation passed] M11: M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced
 - [Local validation passed] M11: A run's digest by per-class conversion plans (TD-110): the same bytes, the spine set's digest 82.1 to 41.7 microseconds a record
+- [Local validation passed] M11: A state rebuilt from its fields read in one call (TD-111): about 3% on the spine set's four run paths
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 

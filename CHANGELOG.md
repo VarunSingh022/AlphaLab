@@ -2049,7 +2049,12 @@ entry below says otherwise.
   `benchmark_spine_set`:
   * a run's digest converts each class by a plan decided once, not by five type
     tests and a field-table walk per value: 82.1 to 41.7 microseconds a record
-    (TD-110).
+    (TD-110);
+  * a state is rebuilt from its fields read in one call, the changed ones
+    overwritten, not by asking of each field whether it changed: about 3% on the
+    four run paths, measured beside its predecessor -- the pipeline 304.4 to
+    295.6, a backtest 293.5 to 285.5, its replay 300.8 to 293.0 and marks 84.7
+    to 82.0 microseconds a record (TD-111).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point
