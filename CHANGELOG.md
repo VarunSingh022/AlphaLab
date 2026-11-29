@@ -2074,7 +2074,13 @@ entry below says otherwise.
     the OS 256 identifiers at a time rather than in a system call each, still
     a version-4 UUID of the OS's bytes, a forked child discarding what it
     inherited; and the version-4 bits are set in one operation each: the
-    pipeline, which mints unseeded, 5.7% faster (TD-114).
+    pipeline, which mints unseeded, 5.7% faster (TD-114);
+  * a run's record is converted for the encoder an item of a collection at a
+    time as it is written, a `Decimal` as its text, and hashed in slices,
+    rather than converted whole and then copied whole to bytes: the same text
+    and digest, the digest's figure 6.5% faster, and at 500 assets the year's
+    digest peaking at 624 MB rather than 986 and the ten years' at 5,083 MB
+    rather than 7,117 (TD-115).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

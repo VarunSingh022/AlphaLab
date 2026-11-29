@@ -136,8 +136,24 @@ REPRODUCIBILITY_MANIFEST_SCHEME: Final = "alphalab.reproducibility_manifest.v1"
 MANIFEST_IDENTITY_VERSIONS: Final = (1, 2)
 
 
+#: Characters of a record hashed at a time: its UTF-8 bytes are never all held
+#: beside it (v4.3, TD-115).
+_HASHED_AT_A_TIME: Final = 1 << 24
+
+
 def _sha256(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    """SHA-256 of ``text``'s UTF-8 bytes, fed in slices of :data:`_HASHED_AT_A_TIME`.
+
+    The digest of the whole bytes: UTF-8 encodes each character alone, so the
+    slices' encodings are the whole encoding cut at character boundaries. A
+    run's record is as large as the run, and encoding it in one piece held a
+    second copy of it.
+    """
+
+    digest = hashlib.sha256()
+    for start in range(0, len(text), _HASHED_AT_A_TIME):
+        digest.update(text[start : start + _HASHED_AT_A_TIME].encode("utf-8"))
+    return digest.hexdigest()
 
 
 class SourceBytesView(Protocol):

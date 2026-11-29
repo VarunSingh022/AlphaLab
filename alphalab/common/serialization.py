@@ -29,6 +29,7 @@ encoder unchanged, and is still rejected there rather than stringified.
 """
 
 from dataclasses import fields, is_dataclass
+from decimal import Decimal
 from types import MappingProxyType
 from typing import Any, Protocol, cast, runtime_checkable
 
@@ -153,6 +154,109 @@ def _convert(value: Any) -> Any:
     except KeyError:
         plan = _PLANS[cls] = _plan(cls)
     return plan(value)
+
+
+def _plain_dataclass(cls: type) -> bool:
+    """Whether ``cls`` converts by its fields: a dataclass declaring no projection."""
+
+    return not issubclass(cls, type) and not hasattr(cls, "__serializable__") and is_dataclass(cls)
+
+
+def _deferral(cls: type) -> Any:
+    """How a value of ``cls`` converts for the deterministic encoder (v4.3, TD-115).
+
+    As :func:`_plan` converts it, with two differences that leave the text the
+    encoder writes unchanged:
+
+    * an item of a list, tuple or log, or a mapping's value, that is a plain
+      dataclass -- one converted by its fields -- is left as it is, for the
+      encoder, whose hook converts it by :func:`encoder_dict` when it reaches
+      it. A run's record is mostly such collections, so it is converted an item
+      at a time as it is written, each conversion released once written,
+      rather than whole before the first byte;
+    * a ``Decimal`` converts to ``str(value)``, the text the hook would write for
+      it, so the encoder writes it without calling the hook.
+
+    Keys convert as :func:`_convert` converts them, since the encoder never
+    hands a key to its hook.
+    """
+
+    if issubclass(cls, type):
+        return _as_is
+    if hasattr(cls, "__serializable__"):
+        return lambda value: _convert_deferred(value.__serializable__())
+    if issubclass(cls, Decimal):
+        return str
+    if is_dataclass(cls):
+        names = tuple(f.name for f in fields(cls))
+        _PLAIN[cls] = True
+        return lambda value: {name: _convert_deferred(getattr(value, name)) for name in names}
+    if issubclass(cls, AppendOnlyLog):
+        return lambda value: tuple(
+            [item if _PLAIN.get(type(item)) else _convert_deferred(item) for item in value]
+        )
+    if issubclass(cls, list | tuple):
+        if hasattr(cls, "_fields"):
+            return lambda value: type(value)(
+                *[item if _PLAIN.get(type(item)) else _convert_deferred(item) for item in value]
+            )
+        return lambda value: type(value)(
+            [item if _PLAIN.get(type(item)) else _convert_deferred(item) for item in value]
+        )
+    if issubclass(cls, MappingProxyType):
+        return lambda value: {
+            _convert(k): v if _PLAIN.get(type(v)) else _convert_deferred(v)
+            for k, v in value.items()
+        }
+    if issubclass(cls, dict):
+        return lambda value: type(value)(
+            (_convert(k), v if _PLAIN.get(type(v)) else _convert_deferred(v))
+            for k, v in value.items()
+        )
+    return _as_is
+
+
+#: Each class's conversion for the encoder, decided on first sight.
+_DEFERRALS: dict[type, Any] = {}
+#: The plain dataclasses, marked as their conversion is first decided: an item
+#: of a class not yet marked converts at once, which is the same text.
+_PLAIN: dict[type, bool] = {}
+
+
+def _convert_deferred(value: Any) -> Any:
+    cls = type(value)
+    try:
+        deferral = _DEFERRALS[cls]
+    except KeyError:
+        deferral = _DEFERRALS[cls] = _deferral(cls)
+    return deferral(value)
+
+
+def encoder_dict(instance: object) -> dict[str, Any] | None:
+    """A plain dataclass as the deterministic encoder converts it.
+
+    The dict :func:`dataclass_to_dict` converts it to, except that an item of a
+    list, tuple or log, or a mapping's value, that is a plain dataclass, at any
+    depth, is left for the encoder, which converts it by this function when it
+    reaches it, and a ``Decimal`` is its text (v4.3, TD-115). The JSON the
+    encoder writes is the same text; only when each value is converted changes,
+    so a run's record is never held converted whole.
+
+    ``None`` for anything else -- a dataclass declaring a projection, a class, a
+    value that is not a dataclass -- so the encoder's hook asks this first, at
+    the cost of one lookup for a class it has seen.
+    """
+
+    cls = type(instance)
+    plain = _PLAIN.get(cls)
+    if plain is None:
+        plain = _plain_dataclass(cls)
+        if not plain:
+            _PLAIN[cls] = False
+    if not plain:
+        return None
+    converted: dict[str, Any] = _convert_deferred(instance)
+    return converted
 
 
 def to_serializable(value: object) -> Any:
