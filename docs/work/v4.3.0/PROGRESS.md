@@ -1728,6 +1728,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/common/persistent_map.py; alphalab/common/append_log.py; alphalab/portfolio/book.py; CHANGELOG (Changed).
 - **Tests:** tests/unit/common/test_persistent_map.py: every view a seeded run of 400 writes leaves -- the newest, older ones and branches, across deletes, re-inserts and rebases -- answers get (with and without a default, positional and by keyword), [] and in as the dict of its version does, iterates as it does and has its length; an unhashable key is refused by get and absent from in. The containers' and the portfolio's suites, 639 and 383 passed; the full suite, 15,086 passed. A/B against 0f640a2, alternating, each side the fastest of three spine-set runs: pipeline 291.0 to 282.7, backtest 280.4 to 271.6, replay 288.2 to 279.2, marks 79.1 to 76.9 microseconds a record, the digest unchanged.
 
+### TD-114: Unseeded identifiers read from the OS 4 KiB at a time, a forked child discarding what it inherited, and the version-4 bits set in one operation each: the pipeline 5.7% faster (WS-15 item 5) (WS-15, 2026-11-30)
+
+- **Problem:** A trading record mints 22 identifiers. Outside a seeded source -- the pipeline benchmark, and every live session -- each read sixteen bytes with os.urandom, a system call: 0.8 of the 1.4 microseconds an identifier cost, about 18 of a record's. A seeded identifier's text set the RFC 4122 variant and version in two operations each.
+- **Alternatives:** (a) Leave it. (b) A seeded stream by default: a run that asked for uuid4 would mint predictable identifiers, a change of what an unseeded run is. (c) Read the OS's bytes in a block and mint each identifier from sixteen of them, which is what uuid4 does with the sixteen it reads; guard the block against threads and forks.
+- **Decision:** (c). _random_bits returns 128 bits read big-endian from sixteen of a 4,096-byte os.urandom block, under a lock, reading a new block when the last is spent. os.register_at_fork(after_in_child=_forget_entropy) discards a forked child's inherited draws and its lock, so a parent and its child never mint the same identifier. The variant's and version's bits are cleared by one mask and set by one value, the two disjoint fields' operations combined.
+- **Rationale:** The bytes are the OS's either way: reading them 256 identifiers at a time changes when the system call is made, not what is minted.
+- **Compatibility:** No identity moves: a seeded stream is the same text for every draw (its pin and the comparison with uuid.UUID hold), and an unseeded identifier is a version-4 UUID of the OS's random bytes, as it was.
+- **Recorded in:** alphalab/common/ids.py; CHANGELOG (Changed).
+- **Tests:** tests/unit/common/test_unseeded_ids.py: 773 unseeded identifiers across four blocks are distinct version-4 RFC 4122 UUIDs; _forget_entropy empties the pool and replaces the lock; in a fresh interpreter a forked child and its parent mint eight identifiers each and share none. Mutants dropping the fork handler or the pool's clearing, setting the wrong variant, or minting twice from one draw each fail them; tests/regression/test_prf006_fast_paths.py's seeded stream against uuid.UUID, 500 draws, holds. The full suite: 15,088 passed, and the suite's rule against unlisted skipif markers refused the fork test's, which was dropped -- every platform the suite runs on forks -- after which both pass. Measured: an unseeded identifier 1.4 to 0.85 microseconds, a seeded one 642 to 609 nanoseconds. A/B against 30c792e, alternating, each side the fastest of three spine-set runs: pipeline 287.4 to 270.9 microseconds a record; backtest, replay, marks and digest, which mint seeded or not at all, within 0.5% either way.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -2015,6 +2025,7 @@ Evidence:
 - [Local validation passed] M11: A state rebuilt from its fields read in one call (TD-111): about 3% on the spine set's four run paths
 - [Local validation passed] M11: The risk state refreshed in one transition, RiskEngine.refresh (TD-112): the pipeline 2.4% and marks 4.2% faster
 - [Local validation passed] M11: The persistent containers' hot paths, and get without Mapping.get's exception (TD-113): about 3% on the four run paths
+- [Local validation passed] M11: Unseeded identifiers from a pooled OS read, fork-safe, and the version-4 bits in one operation each (TD-114): the pipeline 5.7% faster
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 

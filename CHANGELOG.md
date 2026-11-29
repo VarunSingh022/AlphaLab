@@ -2069,7 +2069,12 @@ entry below says otherwise.
     work, and `PersistentMap`, `PositionBook` and `BookMarketValues` answer
     `get` themselves, where `Mapping.get` raised and caught a `KeyError` for
     each absent key: the pipeline 2.9% faster, a backtest and its replay 3.1%,
-    marks 2.8% (TD-113).
+    marks 2.8% (TD-113);
+  * an identifier minted outside a seeded source reads its sixteen bytes from
+    the OS 256 identifiers at a time rather than in a system call each, still
+    a version-4 UUID of the OS's bytes, a forked child discarding what it
+    inherited; and the version-4 bits are set in one operation each: the
+    pipeline, which mints unseeded, 5.7% faster (TD-114).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point
