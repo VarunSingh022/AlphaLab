@@ -45,10 +45,10 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `28faa6f` |
+| Remote head | `7d5bfbc` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
-| Next | M10: the volatility and futures guides; then S-14 (currency-hedged construction across markets), M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
+| Next | M10: S-14 on ADR-0077 -- a cross-market book constructed in dollars across three currencies, its currency hedged by FX forward deals; then M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
@@ -351,6 +351,12 @@ Never:
 | `b096fee` | Continuous Integration | 46172308638 | success: all six quality-gate cells, the Heston recovery test converging on Linux and macOS under 3.12, 3.13 and 3.14, with 149ebab's continuous series |
 | `b096fee` | CodeQL | 46172308605 | success |
 | `b096fee` | Optional Distributions | 46172308626 | success |
+| `a7d3e2d` | Continuous Integration | 46216502137 | success: all six quality-gate cells (non-FX forwards) |
+| `a7d3e2d` | CodeQL | 46216502231 | success |
+| `a7d3e2d` | Optional Distributions | 46216502139 | success |
+| `3eb0881` | Continuous Integration | 46218099268 | success: all six quality-gate cells (S-03) |
+| `3eb0881` | CodeQL | 46218099246 | success |
+| `3eb0881` | Optional Distributions | 46218099257 | success |
 
 ## Continuation log
 
@@ -492,6 +498,7 @@ Never:
 - **2026-11-29** b096fee pushed and passed hosted CI on all six cells: the Heston fix holds everywhere, and 149ebab's four failures were that test alone. a7d3e2d's first local gate failed on a scratch venv the host's /tmp cleanup emptied mid-run; on a rebuilt venv it passed whole and was pushed: non-FX forwards (TD-100). S-03 end to end (TD-101).
 - **2026-11-29** 3eb0881 pushed: S-03 end to end (TD-101). S-04 end to end (TD-102): its fits' tolerance measured for noisy quotes, after the recovery test's 1e-12 stalled 63 of 180.
 - **2026-11-29** 28faa6f pushed: S-04 end to end (TD-102). The volatility and futures guides, and BDY-015's narrowing completed (TD-103).
+- **2026-11-29** 7d5bfbc pushed: the volatility and futures guides (TD-103). a7d3e2d and 3eb0881 passed hosted CI on all six cells. ADR-0077 accepted under delegation for S-14: a construction across currencies converts at stated spot rates (TD-104).
 
 ## Milestones
 
@@ -1590,6 +1597,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/VOLATILITY.md; docs/FUTURES.md; docs/README.md; docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 29, known limitation 2); docs/audit/PRE_V4_COMPLETION_LEDGER.yaml (BDY-015); ROADMAP.md; CHANGELOG.
 - **Tests:** Each guide's opening block run as written before commit; the ledger's inventory check and the documentation tests in the regression suite.
 
+### TD-104: ADR-0077 accepted under delegation, and its conversion implemented: a rebalancing strategy states its currency and the spot pair each other currency converts by, and its hedges are held as deals (S-14) (WS-27, 2026-11-29)
+
+- **Problem:** S-14, the cross-market multi-asset portfolio with a currency-hedged construction certified, is accepted at M10. A rebalancing strategy weighs its book as positions' values over capital in one currency, and ADR-0063 settled that AccountEquity converts nothing: a universe priced in dollars, sterling and yen would add the three. No rate table reaches a strategy's context; an FX record's price does.
+- **Alternatives:** (a) A rate table in every strategy's context: a second statement of the rates the market data already carries, and a change to the context every strategy reads. (b) The model converts its own prices: the strategy sizes its targets from the prices it read, so its weights would still mix currencies. (c) The strategy states a conversion -- its currency and the spot pair each other currency converts by -- and converts each price at the slice by the pair's declared quotation.
+- **Decision:** (c), recorded as ADR-0077 and accepted under the owner's delegation (ADR-0056). CurrencyConversion in rebalancing.currency; RebalancingStrategy(conversion=); each priced asset converted at its record's currency's rate, read from a spot pair by its FxTerms, as quoted or its reciprocal; an unstated currency or a record that is not the currency's spot pair refused by name; a stated rate without a price ends the slice without a rebalance; RebalanceView.rates holds each rate used. Hedges are held by a hedging rule beside the strategy, as FX forward deals, never as weights. Nothing triangulated, inverted unnamed, or held over.
+- **Rationale:** The market data already states the rates, as the pairs' prices; the conversion names which pair answers for which currency, and the pair's terms say which way it is quoted, so nothing is assumed (AC-12).
+- **Compatibility:** Additive: a new type and a keyword argument, and RebalanceView gains rates with an empty default, named in the CHANGELOG. A strategy declaring no conversion is what it was; its state version, its records and every identity are unchanged.
+- **Recorded in:** docs/ADR/0077-construction-across-currencies.md (sections 1 to 5, settled points 1 to 4); docs/REBALANCING.md; CHANGELOG.
+- **Tests:** tests/unit/rebalancing/test_currency_conversion.py (11): a pair converting by its declared quotation both ways; a dollar strategy's targets for a dollar, a sterling and a yen share sized at converted prices, the view carrying them and the rates; without a conversion the strategy one currency as before; an unstated currency, a wrong pair, a crossed pair and a forward refused; an unpriced rate ending the slice; malformed conversions refused. Four faults planted -- the quotation's direction swapped, a forward accepted, an unpriced rate skipped, prices left unconverted -- each caught.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1943,6 +1960,7 @@ Evidence:
 - [Hosted CI passed] M10: Rollover as a swap (TD-84, ADR-0067 settled point 4): an FX package's legs refused as single FX orders are with the other legs counted, placed in settlement order, and no buying power spent; GR-3's rollover by hand
 - [Hosted CI passed] M10: NDF settlement (TD-85, ADR-0067 settled point 5): the deal recorded at its trade, a supplied fixing (ExecutionPipeline.fix_ndf, ScheduledFixing) booking the difference pending to the value date, and a deal unfixed at its value date stopping the run
 - [Hosted CI passed] M10: S-05 end to end: example 84 carries a book of AUD and NZD forwards rolled as swaps through 2025 (examples/_fx_carry_book.py); its E2E holds every deal as two currencies, each value date by both calendars, each roll settling with the forward it closes, cash per currency equal to the tally of the fills, and what the book earned adding up; the FX guide, docs/FX.md
+- [Local validation passed] M10: A construction across currencies (TD-104, ADR-0077 accepted under delegation, settled points 1 to 4): CurrencyConversion states a rebalancing strategy's currency and the spot pair each other currency converts by; each price converted at the slice by the pair's declared quotation; unstated currencies and wrong pairs refused; RebalanceView.rates
 
 ### WS-28: Options and futures depth
 
@@ -1950,8 +1968,8 @@ Evidence:
 - [Hosted CI passed] M10: Static arbitrage refused by name, and local volatility (TD-96, ADR-0066 settled points 7 to 11): checked_surface refuses a butterfly (Gatheral's g) or calendar (total variance falling with maturity) arbitrage on a stated grid, naming the expiry and the region; arbitrage_diagnostic measures without refusing; local_volatility reads Dupire's formula in total variance only from a CheckedSurface
 - [Hosted CI passed] M10: Heston and a seeded Monte Carlo pricer (TD-97 and TD-99, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host; the recovery test states a gradient step whose own error sits below its tolerance, after four hosted cells stalled at a step of 1e-7
 - [Hosted CI passed] M10: A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms
-- [Pushed] M10: Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery
-- [Pushed] M10: S-03 end to end (TD-101, ADR-0066 settled point 27): examples/86_trade_a_global_futures_trend_and_carry.py on examples/_futures_book.py; three pack calendars, each market's continuous series an identified transform whose rolls its holidays move; trend and carry signals read causally from the series; only front contracts held, moved at the rolls; variation margin in USD, GBP and JPY reconciled by hand; margin in dollars; the provenance citing the pack and the series
+- [Hosted CI passed] M10: Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery
+- [Hosted CI passed] M10: S-03 end to end (TD-101, ADR-0066 settled point 27): examples/86_trade_a_global_futures_trend_and_carry.py on examples/_futures_book.py; three pack calendars, each market's continuous series an identified transform whose rolls its holidays move; trend and carry signals read causally from the series; only front contracts held, moved at the rolls; variation margin in USD, GBP and JPY reconciled by hand; margin in dollars; the provenance citing the pack and the series
 - [Pushed] M10: S-04 end to end (TD-102, ADR-0066 settled point 28): examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py on examples/_options_book.py; daily SVI fits of each held expiry as recorded estimates, each day's surface checked for static arbitrage and delivered to a scenario margin model that reprices every option from it; the book hedged daily at the fitted volatilities and naked; the February put and March call assigned at their strikes
 - [Local validation passed] M10: The volatility and futures guides (TD-103, ADR-0066 settled point 29, known limitation 2): docs/VOLATILITY.md and docs/FUTURES.md, each opening with a block that runs; BDY-015's narrowing completed in the ledger and the roadmap; section 5's open-interest switch recorded unbuilt
 
@@ -2066,3 +2084,4 @@ Numbers are final (G0 item 16): the plan's, with plan 0054A as ADR-0054 and plan
 | ADR-0074 | Econometrics: time-series estimation with an identity, and the fitted half-life (OFE-007 reopened) | WS-07 | Before M6 | Accepted (2026-11-16) |
 | ADR-0075 | Statistical regime models: hidden Markov and Markov-switching estimation with an identity (OFE-010 reopened) | WS-07 | Before M6 | Accepted (2026-11-16) |
 | ADR-0076 | Funds and ETFs as booking classes (GAP-51) | WS-13 | M10 | Accepted (2026-11-28) |
+| ADR-0077 | A construction across currencies: prices converted at stated spot rates, hedges held as deals (S-14) | WS-27 | M10 | Accepted (2026-11-29) |

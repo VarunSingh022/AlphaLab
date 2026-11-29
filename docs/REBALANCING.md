@@ -142,6 +142,30 @@ and it converts nothing. Beside other strategies, give it its budget with
 
 ---
 
+## Across currencies: a stated conversion
+
+A strategy holding assets priced in more than one currency states
+`conversion=CurrencyConversion(currency, rates)` (v4.3, ADR-0077): the currency
+its capital, weights and targets are in, and for each other currency its assets
+are priced in, the spot FX record whose price converts that currency into it.
+
+- **By the pair's declared terms.** A pair quoted in the strategy's currency
+  multiplies, and one quoted the other way divides. Nothing is read from a
+  symbol, triangulated through a third currency, or held over from an earlier
+  slice.
+- **At the slice.** Each asset's price is converted at the slice's rate, so
+  the weights, the targets and the view a model reads are all in the
+  strategy's currency. `RebalanceView.rates` holds every rate used.
+- **Refused, by name**: an asset in a currency the conversion does not state,
+  and a record named for a currency that is not its spot pair with the
+  strategy's. A slice where a stated rate has no price does not rebalance.
+- **A hedge is not a weight.** Whether a foreign position's currency is hedged
+  is stated twice: by the model, which reads a hedged asset's return in its
+  own currency, and by a hedging rule, a strategy beside it that holds FX
+  forwards as the deals they are (ADR-0067). S-14 is the worked case.
+
+---
+
 ## Its book is its own
 
 A strategy's context shows the account's portfolio, which every strategy of a
@@ -303,6 +327,7 @@ warned.
 * Multi-period construction.
 * A quadratic objective under a scenario limit, which has no certified method
   at M9.
-* A currency-hedged construction across markets: S-14, at M10.
+* A rate table inside a strategy's context, and a construction whose objective
+  prices the hedge itself (ADR-0077).
 * Per-venue costs in the construction, and the walk-forward search over
   construction rules: the rest of S-01, at M13.

@@ -61,6 +61,7 @@ from alphalab.portfolio_optimizer import (
     round_to_lots,
 )
 from alphalab.rebalancing.capital import CapitalRule
+from alphalab.rebalancing.currency import CurrencyConversion
 from alphalab.rebalancing.exceptions import RebalancingInputError
 from alphalab.rebalancing.triggers import RebalanceMoment, Trigger
 from alphalab.strategy.context import StrategyContext
@@ -125,6 +126,10 @@ class RebalanceView:
         fired: The renderings of the triggers that fired, each joined.
         context: The slice's context. Its history is bounded at the instant,
             and its universe gives membership, sectors and instruments.
+        rates: Under a :class:`~alphalab.rebalancing.currency.CurrencyConversion`
+            (v4.3, ADR-0077), each other currency its priced assets are in ->
+            one unit in the strategy's currency at the slice, the rate those
+            prices were converted at; empty without one.
     """
 
     strategy_id: str
@@ -136,6 +141,7 @@ class RebalanceView:
     capital: Decimal
     fired: tuple[str, ...]
     context: StrategyContext
+    rates: Mapping[str, Decimal] = MappingProxyType({})
 
 
 @runtime_checkable
@@ -282,6 +288,10 @@ class RebalancingStrategy(BaseStrategy):
         max_names: At most this many names, by
             :func:`~alphalab.portfolio_optimizer.construction.construct_with_cardinality`;
             ``None`` for no limit.
+        conversion: The strategy's currency and how each other currency its
+            assets are priced in converts into it
+            (:class:`~alphalab.rebalancing.currency.CurrencyConversion`, v4.3,
+            ADR-0077); ``None`` for one currency, which converts nothing.
 
     Raises:
         RebalancingInputError: If an argument is malformed.
@@ -299,6 +309,7 @@ class RebalancingStrategy(BaseStrategy):
         terms: OrderTerms,
         execution: RebalanceExecution,
         max_names: int | None = None,
+        conversion: CurrencyConversion | None = None,
     ) -> None:
         if not isinstance(strategy_id, str) or not strategy_id.strip():
             raise RebalancingInputError(f"strategy_id must be named, got {strategy_id!r}.")
@@ -331,6 +342,10 @@ class RebalancingStrategy(BaseStrategy):
             isinstance(max_names, bool) or not isinstance(max_names, int) or max_names < 1
         ):
             raise RebalancingInputError(f"max_names is {max_names!r}; a positive integer or None.")
+        if conversion is not None and not isinstance(conversion, CurrencyConversion):
+            raise RebalancingInputError(
+                f"conversion must be a CurrencyConversion or None, got {conversion!r}."
+            )
         self._strategy_id = strategy_id
         self._assets = tuple(sorted(names))
         self._model = model
@@ -340,6 +355,7 @@ class RebalancingStrategy(BaseStrategy):
         self._terms = terms
         self._execution = execution
         self._max_names = max_names
+        self._conversion = conversion
         # Declared state: everything below is captured and restored.
         self._holdings: dict[str, Decimal] = {}
         self._target: dict[str, float] | None = None
@@ -407,12 +423,23 @@ class RebalancingStrategy(BaseStrategy):
 
         prices: dict[str, Decimal] = {}
         economics: dict[str, InstrumentEconomics] = {}
+        rates: dict[str, Decimal] = {}
         for asset in self._assets:
             price = context.market.price(asset)
             if price is None or not price.is_finite() or price <= 0:
                 continue
+            record = _record(context, asset)
+            currency = record.currency
+            if self._conversion is not None and currency != self._conversion.currency:
+                # In the strategy's currency, at the slice's rate (ADR-0077).
+                if currency not in rates:
+                    rate = self._conversion.rate(context, currency)
+                    if rate is None:
+                        return None  # a stated rate has no price: nothing is converted
+                    rates[currency] = rate
+                price = ACCOUNTING_CONTEXT.multiply(price, rates[currency])
             prices[asset] = price
-            economics[asset] = _economics(context, asset)
+            economics[asset] = _economics_of(record)
         # Its position, as allocation measures its targets: its share of every fill
         # and of every order still working.
         position: dict[str, Decimal] = {}
@@ -480,6 +507,7 @@ class RebalancingStrategy(BaseStrategy):
             position,
             weights,
             tuple(" ".join(self._triggers[index].rendering()) for index in fired),
+            rates,
         )
 
     def _rebalance(
@@ -492,6 +520,7 @@ class RebalancingStrategy(BaseStrategy):
         position: Mapping[str, Decimal],
         weights: Mapping[str, float],
         fired: tuple[str, ...],
+        rates: Mapping[str, Decimal],
     ) -> list[Intent] | None:
         sequence = len(self._records) + 1
         correlation = f"{self._strategy_id}:rebalance:{sequence}"
@@ -505,6 +534,7 @@ class RebalancingStrategy(BaseStrategy):
             capital=capital,
             fired=fired,
             context=context,
+            rates=MappingProxyType(dict(sorted(rates.items()))),
         )
         problem = self._model.problem(view)
         if problem is None:
@@ -722,8 +752,20 @@ class RebalancingStrategy(BaseStrategy):
         self._pending_sequence = None if sequence is None else int(sequence)
 
 
-def _economics(context: StrategyContext, asset: str) -> InstrumentEconomics:
-    """What the run books ``asset`` by: its registry record's economics, read by the one rule.
+def _record(context: StrategyContext, asset: str) -> InstrumentRecord:
+    """``asset``'s registry record: its multiplier, lot and currency are the run's to declare."""
+
+    record = context.universe.instrument(asset)
+    if not isinstance(record, InstrumentRecord):
+        raise RebalancingInputError(
+            f"{asset!r} is not in the run's instrument registry, so its multiplier and lot "
+            "cannot be known: a rebalancing strategy sizes only what the run declares."
+        )
+    return record
+
+
+def _economics_of(record: InstrumentRecord) -> InstrumentEconomics:
+    """What the run books a record by: its economics, read by the one rule.
 
     :func:`~alphalab.instrument.economics.economics_for` -- what the record
     declares, or a cash equity for the types that are one -- is the authority
@@ -732,12 +774,6 @@ def _economics(context: StrategyContext, asset: str) -> InstrumentEconomics:
     there, and so here: its multiplier cannot be assumed.
     """
 
-    record = context.universe.instrument(asset)
-    if not isinstance(record, InstrumentRecord):
-        raise RebalancingInputError(
-            f"{asset!r} is not in the run's instrument registry, so its multiplier and lot "
-            "cannot be known: a rebalancing strategy sizes only what the run declares."
-        )
     try:
         return economics_for(record.asset_type, record.economics, record.symbol)
     except InstrumentInputError as error:

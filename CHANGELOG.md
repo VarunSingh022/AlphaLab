@@ -1893,6 +1893,20 @@ entry below says otherwise.
   * `tests/integration/test_options_book_end_to_end.py` holds it: the final
     margin equals the worst scenario loss by hand, and the cash is reconciled
     to the cent.
+* **A construction across currencies** [plan WS-27, S-14, ADR-0077].
+  `CurrencyConversion`, new in `alphalab.rebalancing`, states a rebalancing
+  strategy's currency and, for each other currency its assets are priced in,
+  the spot FX record whose price converts that currency into it.
+  * `RebalancingStrategy` takes it as `conversion=`. Each priced asset is then
+    converted at the slice by the pair's declared quotation: as quoted when it
+    is quoted in the strategy's currency, its reciprocal the other way.
+  * `RebalanceView` gains `rates`, each rate used, empty by default.
+  * Refused by name: an asset in an unstated currency, and a record that is
+    not that currency's spot pair with the strategy's. A slice where a stated
+    rate has no price does not rebalance.
+  * Without a conversion a strategy is what it was, and its state version is
+    unchanged. A hedge is held as FX forward deals by a strategy beside it,
+    never as a weight. `docs/REBALANCING.md` shows how.
 * **The volatility and futures guides** [plan WS-28, ADR-0066 settled point
   29]. `docs/VOLATILITY.md` covers the fits, static arbitrage, local
   volatility, Heston and Monte Carlo, and how a tolerance and a gradient step

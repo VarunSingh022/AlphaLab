@@ -19,12 +19,16 @@ imports this package.
   stated (AC-12).
 * :mod:`~alphalab.rebalancing.capital`: what the weights are fractions of --
   a fixed amount, or the account's equity -- or a researcher's rule.
+* :mod:`~alphalab.rebalancing.currency` (v4.3, ADR-0077): the strategy's
+  currency, and the spot pair each other currency its assets are priced in
+  converts by.
 
 Every rebalance is recorded with its problem's and result's identities, and a
 construction that is not certified trades nothing.
 """
 
 from alphalab.rebalancing.capital import AccountEquity, CapitalRule, FixedCapital
+from alphalab.rebalancing.currency import CurrencyConversion
 from alphalab.rebalancing.exceptions import RebalancingInputError
 from alphalab.rebalancing.strategy import (
     REBALANCING_STATE_VERSION,
@@ -50,6 +54,7 @@ __all__ = [
     "CalendarTrigger",
     "CapitalRule",
     "ConstructionModel",
+    "CurrencyConversion",
     "DriftTrigger",
     "FixedCapital",
     "Period",

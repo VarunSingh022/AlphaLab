@@ -1601,6 +1601,19 @@
       "compatibility": "Documentation only.",
       "record": "docs/VOLATILITY.md; docs/FUTURES.md; docs/README.md; docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 29, known limitation 2); docs/audit/PRE_V4_COMPLETION_LEDGER.yaml (BDY-015); ROADMAP.md; CHANGELOG.",
       "tests": "Each guide's opening block run as written before commit; the ledger's inventory check and the documentation tests in the regression suite."
+    },
+    {
+      "id": "TD-104",
+      "date": "2026-11-29",
+      "workstream": "WS-27",
+      "title": "ADR-0077 accepted under delegation, and its conversion implemented: a rebalancing strategy states its currency and the spot pair each other currency converts by, and its hedges are held as deals (S-14)",
+      "problem": "S-14, the cross-market multi-asset portfolio with a currency-hedged construction certified, is accepted at M10. A rebalancing strategy weighs its book as positions' values over capital in one currency, and ADR-0063 settled that AccountEquity converts nothing: a universe priced in dollars, sterling and yen would add the three. No rate table reaches a strategy's context; an FX record's price does.",
+      "alternatives": "(a) A rate table in every strategy's context: a second statement of the rates the market data already carries, and a change to the context every strategy reads. (b) The model converts its own prices: the strategy sizes its targets from the prices it read, so its weights would still mix currencies. (c) The strategy states a conversion -- its currency and the spot pair each other currency converts by -- and converts each price at the slice by the pair's declared quotation.",
+      "decision": "(c), recorded as ADR-0077 and accepted under the owner's delegation (ADR-0056). CurrencyConversion in rebalancing.currency; RebalancingStrategy(conversion=); each priced asset converted at its record's currency's rate, read from a spot pair by its FxTerms, as quoted or its reciprocal; an unstated currency or a record that is not the currency's spot pair refused by name; a stated rate without a price ends the slice without a rebalance; RebalanceView.rates holds each rate used. Hedges are held by a hedging rule beside the strategy, as FX forward deals, never as weights. Nothing triangulated, inverted unnamed, or held over.",
+      "rationale": "The market data already states the rates, as the pairs' prices; the conversion names which pair answers for which currency, and the pair's terms say which way it is quoted, so nothing is assumed (AC-12).",
+      "compatibility": "Additive: a new type and a keyword argument, and RebalanceView gains rates with an empty default, named in the CHANGELOG. A strategy declaring no conversion is what it was; its state version, its records and every identity are unchanged.",
+      "record": "docs/ADR/0077-construction-across-currencies.md (sections 1 to 5, settled points 1 to 4); docs/REBALANCING.md; CHANGELOG.",
+      "tests": "tests/unit/rebalancing/test_currency_conversion.py (11): a pair converting by its declared quotation both ways; a dollar strategy's targets for a dollar, a sterling and a yen share sized at converted prices, the view carrying them and the rates; without a conversion the strategy one currency as before; an unstated currency, a wrong pair, a crossed pair and a forward refused; an unpriced rate ending the slice; malformed conversions refused. Four faults planted -- the quotation's direction swapped, a forward accepted, an unpriced rate skipped, prices left unconverted -- each caught."
     }
   ],
   "plan_changes": [
@@ -3163,6 +3176,11 @@
           "milestone": "M10",
           "item": "S-05 end to end: example 84 carries a book of AUD and NZD forwards rolled as swaps through 2025 (examples/_fx_carry_book.py); its E2E holds every deal as two currencies, each value date by both calendars, each roll settling with the forward it closes, cash per currency equal to the tally of the fills, and what the book earned adding up; the FX guide, docs/FX.md",
           "status": "Hosted CI passed"
+        },
+        {
+          "milestone": "M10",
+          "item": "A construction across currencies (TD-104, ADR-0077 accepted under delegation, settled points 1 to 4): CurrencyConversion states a rebalancing strategy's currency and the spot pair each other currency converts by; each price converted at the slice by the pair's declared quotation; unstated currencies and wrong pairs refused; RebalanceView.rates",
+          "status": "Local validation passed"
         }
       ],
       "evidence": []
@@ -3198,12 +3216,12 @@
         {
           "milestone": "M10",
           "item": "Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery",
-          "status": "Pushed"
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M10",
           "item": "S-03 end to end (TD-101, ADR-0066 settled point 27): examples/86_trade_a_global_futures_trend_and_carry.py on examples/_futures_book.py; three pack calendars, each market's continuous series an identified transform whose rolls its holidays move; trend and carry signals read causally from the series; only front contracts held, moved at the rolls; variation margin in USD, GBP and JPY reconciled by hand; margin in dollars; the provenance citing the pack and the series",
-          "status": "Pushed"
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M10",
@@ -4080,6 +4098,14 @@
       "workstream": "WS-13",
       "needed": "M10",
       "status": "Accepted (2026-11-28)"
+    },
+    {
+      "id": "ADR-0077",
+      "subject": "A construction across currencies: prices converted at stated spot rates, hedges held as deals (S-14)",
+      "plan_section": "§G",
+      "workstream": "WS-27",
+      "needed": "M10",
+      "status": "Accepted (2026-11-29)"
     }
   ],
   "authority": {
@@ -4109,7 +4135,7 @@
   },
   "state": {
     "updated": "2026-11-29",
-    "remote_head": "28faa6f",
+    "remote_head": "7d5bfbc",
     "pull_request": "#22, Draft, mergeable",
     "hosted_ci": [
       {
@@ -5905,10 +5931,46 @@
         "workflow": "Optional Distributions",
         "run": 46172308626,
         "result": "success"
+      },
+      {
+        "sha": "a7d3e2d",
+        "workflow": "Continuous Integration",
+        "run": 46216502137,
+        "result": "success: all six quality-gate cells (non-FX forwards)"
+      },
+      {
+        "sha": "a7d3e2d",
+        "workflow": "CodeQL",
+        "run": 46216502231,
+        "result": "success"
+      },
+      {
+        "sha": "a7d3e2d",
+        "workflow": "Optional Distributions",
+        "run": 46216502139,
+        "result": "success"
+      },
+      {
+        "sha": "3eb0881",
+        "workflow": "Continuous Integration",
+        "run": 46218099268,
+        "result": "success: all six quality-gate cells (S-03)"
+      },
+      {
+        "sha": "3eb0881",
+        "workflow": "CodeQL",
+        "run": 46218099246,
+        "result": "success"
+      },
+      {
+        "sha": "3eb0881",
+        "workflow": "Optional Distributions",
+        "run": 46218099257,
+        "result": "success"
       }
     ],
     "monitoring": "Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead.",
-    "next": "M10: the volatility and futures guides; then S-14 (currency-hedged construction across markets), M10's mutation series and its close. Hosted CI for each push is read at the next boundary.",
+    "next": "M10: S-14 on ADR-0077 -- a cross-market book constructed in dollars across three currencies, its currency hedged by FX forward deals; then M10's mutation series and its close. Hosted CI for each push is read at the next boundary.",
     "open_questions": []
   },
   "log": [
@@ -6463,6 +6525,10 @@
     {
       "date": "2026-11-29",
       "entry": "28faa6f pushed: S-04 end to end (TD-102). The volatility and futures guides, and BDY-015's narrowing completed (TD-103)."
+    },
+    {
+      "date": "2026-11-29",
+      "entry": "7d5bfbc pushed: the volatility and futures guides (TD-103). a7d3e2d and 3eb0881 passed hosted CI on all six cells. ADR-0077 accepted under delegation for S-14: a construction across currencies converts at stated spot rates (TD-104)."
     }
   ]
 }
