@@ -1708,6 +1708,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/common/evolve.py; CHANGELOG (Changed).
 - **Tests:** tests/regression/test_prf006_fast_paths.py: evolve against dataclasses.replace, now over each reader (no field, one, many, every field changed) and a change naming an unknown field before or after a known one, 65 passed; the full suite, 15,081 passed. benchmark_spine_set beside 00dd7af in the same session, each the fastest of three: pipeline 304.4 to 295.6, backtest 293.5 to 285.5, replay 300.8 to 293.0, marks 84.7 to 82.0 microseconds a record, digest 41.1 unchanged.
 
+### TD-112: The risk state refreshed from a marked book in one transition, RiskEngine.refresh, rather than built three times: 2.4% on the pipeline and 4.2% on marks (WS-15 item 5) (WS-15, 2026-11-30)
+
+- **Problem:** The pipeline refreshes its risk state from the marked book on every event and again after every fill: _sync_risk_from_portfolio integrated the exposure (RiskEngine.update_exposure), then the margin (update_margin), then marked NAV and cash (mark). Each built a new thirteen-field risk state, the first two each appending one event to the log, so a trading record built six risk states to keep two, and a mark of the 400-asset book three to keep one -- about ten of a mark's 80 microseconds in the three calls.
+- **Alternatives:** (a) Leave it. (b) Build the state in the pipeline: the risk package's events and its daily-loss rule would be constructed outside it. (c) A RiskEngine operation that does the three in one transition, sharing the mark's rule with mark itself.
+- **Decision:** (c). RiskEngine.refresh(state, *, exposure, margin, nav, cash, timestamp), in the accounting context as mark is, mints the exposure's event and then the margin's, as the two updates do in turn, appends both, computes the mark's figures from the same state -- neither update changes what the mark reads -- and builds the state once. The daily-loss rule moved to a module function, _day_after, which mark and refresh both call. update_exposure, update_margin and mark are unchanged and public.
+- **Rationale:** Three transitions that nothing observes between are one transition; building the two intermediate states was the only thing that made them three.
+- **Compatibility:** No identity moves: the same events with the same identifiers in the same order, and the same figures. A public method is added to RiskEngine (CHANGELOG, Added).
+- **Recorded in:** alphalab/risk/engine.py; alphalab/runtime/execution_pipeline.py (_sync_risk_from_portfolio); CHANGELOG (Added, Changed).
+- **Tests:** tests/unit/risk/test_risk_refresh.py: along a path of marks -- a first mark, the same day, a new trading day, a fall, a new high and negative cash -- with and without a daily loss limit, the refreshed states equal the three calls' in turn, events and identifiers from one seeded stream included; mutants swapping the events or their minting, dropping the margin, or misreading the peak, buying power, day start, trading day or daily loss each fail it. The full suite, 15,083 passed. A/B against c3ad579, alternating, each side the fastest of three spine-set runs: pipeline 301.2 to 294.1, backtest 290.4 to 283.0, replay 297.6 to 291.8, marks 83.4 to 79.9 microseconds a record, the digest unchanged.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1993,6 +2003,7 @@ Evidence:
 - [Local validation passed] M11: M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced; the hosted Linux baseline from benchmarks run 46294561329 on 70d3ca3, all six cells passed: pipeline 815.2, 654.6 and 544.7, backtest 837.6, 689.3 and 563.8, replay 866.4, 710.2 and 584.6, marks 250.1, 198.9 and 152.4, digest 170.9, 144.6 and 152.2 microseconds a record under 3.12, 3.13 and 3.14; the year at 500 assets judged at 42.7, 34.0 and 29.8 CPU s against its 90, its result_id pinned on each
 - [Local validation passed] M11: A run's digest by per-class conversion plans (TD-110): the same bytes, the spine set's digest 82.1 to 41.7 microseconds a record
 - [Local validation passed] M11: A state rebuilt from its fields read in one call (TD-111): about 3% on the spine set's four run paths
+- [Local validation passed] M11: The risk state refreshed in one transition, RiskEngine.refresh (TD-112): the pipeline 2.4% and marks 4.2% faster
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 

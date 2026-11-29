@@ -2042,6 +2042,12 @@ entry below says otherwise.
     any change of its bits. Two paths rebuilt by hand now hold its standard error
     and Heston's full truncation by their own effect.
 
+* **`RiskEngine.refresh`** [plan WS-15, TD-112]. An exposure and a margin
+  snapshot integrated and the book marked in one transition: the state
+  `update_exposure`, `update_margin` and `mark` give in turn, the same two
+  events minted and recorded in the same order. The pipeline refreshes its risk
+  state through it on every event and every fill.
+
 ## Changed
 
 * **The spine, faster, its identities identical** [plan WS-15, GAP-14]. Each
@@ -2054,7 +2060,11 @@ entry below says otherwise.
     overwritten, not by asking of each field whether it changed: about 3% on the
     four run paths, measured beside its predecessor -- the pipeline 304.4 to
     295.6, a backtest 293.5 to 285.5, its replay 300.8 to 293.0 and marks 84.7
-    to 82.0 microseconds a record (TD-111).
+    to 82.0 microseconds a record (TD-111);
+  * the risk state is refreshed from a marked book in one transition,
+    `RiskEngine.refresh`, where integrating its exposure and margin and marking
+    it built the state three times: beside its predecessor, the pipeline 2.4%
+    faster, a backtest 2.5%, its replay 1.9% and marks 4.2% (TD-112).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

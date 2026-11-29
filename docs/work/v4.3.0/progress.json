@@ -1705,6 +1705,19 @@
       "compatibility": "No identity moves: the constructor runs with the same arguments, so __post_init__ runs as it did and every value is the same. Every pinned result_id and digest in the suite held.",
       "record": "alphalab/common/evolve.py; CHANGELOG (Changed).",
       "tests": "tests/regression/test_prf006_fast_paths.py: evolve against dataclasses.replace, now over each reader (no field, one, many, every field changed) and a change naming an unknown field before or after a known one, 65 passed; the full suite, 15,081 passed. benchmark_spine_set beside 00dd7af in the same session, each the fastest of three: pipeline 304.4 to 295.6, backtest 293.5 to 285.5, replay 300.8 to 293.0, marks 84.7 to 82.0 microseconds a record, digest 41.1 unchanged."
+    },
+    {
+      "id": "TD-112",
+      "date": "2026-11-30",
+      "workstream": "WS-15",
+      "title": "The risk state refreshed from a marked book in one transition, RiskEngine.refresh, rather than built three times: 2.4% on the pipeline and 4.2% on marks (WS-15 item 5)",
+      "problem": "The pipeline refreshes its risk state from the marked book on every event and again after every fill: _sync_risk_from_portfolio integrated the exposure (RiskEngine.update_exposure), then the margin (update_margin), then marked NAV and cash (mark). Each built a new thirteen-field risk state, the first two each appending one event to the log, so a trading record built six risk states to keep two, and a mark of the 400-asset book three to keep one -- about ten of a mark's 80 microseconds in the three calls.",
+      "alternatives": "(a) Leave it. (b) Build the state in the pipeline: the risk package's events and its daily-loss rule would be constructed outside it. (c) A RiskEngine operation that does the three in one transition, sharing the mark's rule with mark itself.",
+      "decision": "(c). RiskEngine.refresh(state, *, exposure, margin, nav, cash, timestamp), in the accounting context as mark is, mints the exposure's event and then the margin's, as the two updates do in turn, appends both, computes the mark's figures from the same state -- neither update changes what the mark reads -- and builds the state once. The daily-loss rule moved to a module function, _day_after, which mark and refresh both call. update_exposure, update_margin and mark are unchanged and public.",
+      "rationale": "Three transitions that nothing observes between are one transition; building the two intermediate states was the only thing that made them three.",
+      "compatibility": "No identity moves: the same events with the same identifiers in the same order, and the same figures. A public method is added to RiskEngine (CHANGELOG, Added).",
+      "record": "alphalab/risk/engine.py; alphalab/runtime/execution_pipeline.py (_sync_risk_from_portfolio); CHANGELOG (Added, Changed).",
+      "tests": "tests/unit/risk/test_risk_refresh.py: along a path of marks -- a first mark, the same day, a new trading day, a fall, a new high and negative cash -- with and without a daily loss limit, the refreshed states equal the three calls' in turn, events and identifiers from one seeded stream included; mutants swapping the events or their minting, dropping the margin, or misreading the peak, buying power, day start, trading day or daily loss each fail it. The full suite, 15,083 passed. A/B against c3ad579, alternating, each side the fastest of three spine-set runs: pipeline 301.2 to 294.1, backtest 290.4 to 283.0, replay 297.6 to 291.8, marks 83.4 to 79.9 microseconds a record, the digest unchanged."
     }
   ],
   "plan_changes": [
@@ -3002,6 +3015,11 @@
         {
           "milestone": "M11",
           "item": "A state rebuilt from its fields read in one call (TD-111): about 3% on the spine set's four run paths",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "The risk state refreshed in one transition, RiskEngine.refresh (TD-112): the pipeline 2.4% and marks 4.2% faster",
           "status": "Local validation passed"
         }
       ],

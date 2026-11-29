@@ -10973,13 +10973,14 @@ def _sync_risk_from_portfolio(
     exposure = _risk_exposure(portfolio, instruments, rates, as_of)
 
     # Exposure and margin through the RiskEngine, so risk events are produced
-    # consistently with other codepaths; then the engine marks NAV and cash,
-    # which is where the high-water mark and the daily loss are maintained.
-    # Margin is full-notional: gross exposure against net asset value.
-    risk_with_exposure = RiskEngine.update_exposure(risk, exposure, as_of)
+    # consistently with other codepaths, and the engine marks NAV and cash,
+    # which is where the high-water mark and the daily loss are maintained: one
+    # transition, as update_exposure, update_margin and mark give in turn
+    # (TD-112). Margin is full-notional: gross exposure against net asset value.
     margin = MarginStatus(available_margin=nav, margin_used=exposure.gross_exposure)
-    risk_with_margin = RiskEngine.update_margin(risk_with_exposure, margin, as_of)
-    marked = RiskEngine.mark(risk_with_margin, nav=nav, cash=cash, timestamp=as_of)
+    marked = RiskEngine.refresh(
+        risk, exposure=exposure, margin=margin, nav=nav, cash=cash, timestamp=as_of
+    )
     if not portfolio.unsettled:
         return marked
     # Proceeds traded and not yet received are not cash a run may spend
