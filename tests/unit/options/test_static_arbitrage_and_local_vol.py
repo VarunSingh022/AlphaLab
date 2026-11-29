@@ -54,6 +54,15 @@ def test_vogts_slice_states_a_butterfly_arbitrage_and_is_refused_by_name() -> No
         checked_surface((SviSlice(1.0, VOGT, "Vogt's parameters"),), GRID)
 
 
+def test_a_violation_reaching_the_grids_last_point_is_stated_there() -> None:
+    # On a grid ending at 1.0, inside Vogt's negative density, the run of
+    # violations reaches the grid's last point and is closed there.
+    short = tuple(i / 20 for i in range(-20, 21))  # -1.0 to 1.0
+    (violation,) = arbitrage_diagnostic((SviSlice(1.0, VOGT, "Vogt's parameters"),), short)
+    low, high = violation.region
+    assert 0.5 < low <= 0.7 and high == 1.0
+
+
 def test_a_later_slice_below_an_earlier_states_a_calendar_arbitrage() -> None:
     earlier = SviSlice(1.0, CLEAN, "stated")
     # The same smile with less variance on its left wing, half a year later.
@@ -97,6 +106,41 @@ def test_local_volatility_on_flat_slices_is_the_forward_variances_root() -> None
     assert local_volatility(surface, -0.2, 1.5) == pytest.approx(math.sqrt(0.06), rel=1e-14)
     with pytest.raises(OptionInputError, match="beyond the surface's last expiry"):
         local_volatility(surface, 0.0, 2.5)
+
+
+def test_before_the_first_expiry_total_variance_grows_from_nothing() -> None:
+    # Half a year in, before the first slice at a year: total variance is half the
+    # slice's, its slope the slice's over its expiry, and each strike derivative
+    # half the slice's, by central differences as below.
+    later = SviParameters(0.08, 0.1, -0.4, 0.05, 0.2)
+    surface = checked_surface(
+        (SviSlice(1.0, CLEAN, "stated"), SviSlice(2.0, later, "stated")), GRID
+    )
+    k, maturity, h = 0.1, 0.5, 1e-4
+    w = CLEAN.total_variance
+    total = 0.5 * w(k)
+    slope = w(k) / 1.0
+    first = 0.5 * (w(k + h) - w(k - h)) / (2 * h)
+    second = 0.5 * (w(k + h) - 2 * w(k) + w(k - h)) / (h * h)
+    denominator = (
+        1
+        - k / total * first
+        + 0.25 * (-0.25 - 1 / total + k * k / total**2) * first**2
+        + 0.5 * second
+    )
+    assert local_volatility(surface, k, maturity) == pytest.approx(
+        math.sqrt(slope / denominator), rel=1e-6
+    )
+
+
+def test_a_local_variance_that_is_not_positive_is_refused_not_floored() -> None:
+    # The same smile at one year and at two: no calendar arbitrage, but no
+    # variance accrues between them, so the local variance there is nothing.
+    surface = checked_surface(
+        (SviSlice(1.0, CLEAN, "stated"), SviSlice(2.0, CLEAN, "stated")), GRID
+    )
+    with pytest.raises(OptionInputError, match="refused rather than floored"):
+        local_volatility(surface, 0.1, 1.5)
 
 
 def test_local_volatility_obeys_dupires_formula_in_total_variance() -> None:

@@ -112,6 +112,68 @@ def test_a_price_is_its_seeds_the_same_bits_on_every_host() -> None:
     assert heston.value.hex() == "0x1.78c2a81fd280ap+0"
 
 
+class _Draws:
+    """The pricer's normals rebuilt by hand: the fixed quantile of the seed's uniforms."""
+
+    def __init__(self, seed: int) -> None:
+        self._uniform = random.Random(seed).random
+
+    def __call__(self) -> float:
+        u = self._uniform()
+        while u == 0.0:
+            u = self._uniform()
+        return fixed_normal_quantile(u)
+
+
+def test_a_standard_error_is_the_paths_sample_deviation_over_their_root() -> None:
+    # Two paths of one step from seed 2, both in the money, rebuilt by hand in the
+    # pricer's arithmetic: their
+    # mean is the price, and the standard error is their sample standard
+    # deviation, over n - 1, divided by the root of n.
+    draw, sigma, values = _Draws(2), GBM.volatility, []
+    step_drift = (GBM.rate - GBM.dividend - 0.5 * sigma * sigma) * 1.0
+    discount = fixed_exp(-GBM.rate * 1.0)
+    for _ in range(2):
+        x = fixed_log(100.0)
+        x += step_drift + sigma * math.sqrt(1.0) * draw()
+        price = fixed_exp(x)
+        values.append(discount * (price - 100.0 if price > 100.0 else 0.0))
+    mean = math.fsum(values) / 2
+    deviation = math.fsum((value - mean) * (value - mean) for value in values) / (2 - 1)
+    priced = monte_carlo_price(CALL, GBM, spot=100.0, maturity=1.0, steps=1, paths=2, seed=2)
+    assert values[0] > 0.0 and values[1] > 0.0 and values[0] != values[1]
+    assert priced.value == mean
+    assert priced.standard_error == math.sqrt(deviation / 2)
+
+
+def test_hestons_variance_is_truncated_at_nothing_not_reflected() -> None:
+    # Two paths of two half-year steps under a volatility of variance high enough
+    # to send a variance below nothing after the first step. Full truncation then
+    # holds it at nothing in the second: rebuilt by hand, bit for bit.
+    dynamics = HestonDynamics(
+        0.03, 0.01, 1.0, 0.04, 3.0, -0.7, 0.01, HestonScheme.FULL_TRUNCATION_EULER
+    )
+    draw, dt, values, negative = _Draws(17), 0.5, [], 0
+    drift, mix = dynamics.rate - dynamics.dividend, math.sqrt(1.0 - dynamics.rho * dynamics.rho)
+    discount = fixed_exp(-dynamics.rate * 1.0)
+    for _ in range(2):
+        x, v = fixed_log(100.0), dynamics.v0
+        for _ in range(2):
+            first, second = draw(), draw()
+            held = v if v > 0.0 else 0.0
+            root = math.sqrt(held * dt)
+            x += (drift - 0.5 * held) * dt + root * first
+            v += dynamics.kappa * (dynamics.theta - held) * dt + dynamics.xi * root * (
+                dynamics.rho * first + mix * second
+            )
+            negative += v < 0.0
+        price = fixed_exp(x)
+        values.append(discount * (price - 100.0 if price > 100.0 else 0.0))
+    priced = monte_carlo_price(CALL, dynamics, spot=100.0, maturity=1.0, steps=2, paths=2, seed=17)
+    assert negative > 0  # the truncation is exercised
+    assert priced.value == math.fsum(values) / 2
+
+
 def test_monte_carlo_under_gbm_agrees_with_black_scholes() -> None:
     priced = monte_carlo_price(CALL, GBM, spot=100.0, maturity=1.0, steps=1, paths=40000, seed=5)
     exact = black_scholes_call(100.0, 100.0, 0.03, 0.01, 0.2, 1.0)

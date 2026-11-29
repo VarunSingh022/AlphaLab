@@ -33,6 +33,7 @@ from alphalab.backtesting import BacktestEngine, MarketDataset
 from alphalab.backtesting.rates_payments import (
     PaymentTime,
     PublishedFixing,
+    PublishedPrint,
     rates_payments,
 )
 from alphalab.backtesting.schedule import RunSchedule, ScheduleValidationError
@@ -47,7 +48,9 @@ from alphalab.rates import (
     FloaterTerms,
     FloatingLeg,
     FraTerms,
+    Indexation,
     LegSchedule,
+    LinkerTerms,
     RepoTerms,
     SwapTerms,
     fra_settlement,
@@ -280,6 +283,60 @@ def test_a_floater_quoted_per_hundred_pays_its_coupons_and_is_redeemed_at_par() 
         paid + sum((cents(SIZE * c) for c in coupons), D(0)) + cents(SIZE * D("100") * D("0.01"))
     )
     assert result.state.portfolio.cash.balance("USD") == expected
+
+
+def _linker() -> InstrumentRecord:
+    # One dollar of face a unit, quoted per hundred; 1% real, semi-annual, on an
+    # index three months lagged, read monthly, from a base of 300.
+    leg = FixedLeg(
+        D("1"),
+        D("0.01"),
+        DayCount.ACT_ACT_ICMA,
+        LegSchedule(Tenor.parse("6M"), MODIFIED, ("USNY",), False),
+    )
+    return InstrumentRecord(
+        "TIPS-2026",
+        AssetType.BOND,
+        "XOTC",
+        "USD",
+        economics=InstrumentEconomics(D("0.01"), SettlementModel.CASH_EQUITY),
+        last_trade_at=ny(MATURITY, 17),
+        terms=LinkerTerms(
+            "USD", START, Tenor.parse("1Y"), leg, "US-CPI", 3, Indexation.MONTHLY, D("300"), True
+        ),
+    )
+
+
+def test_a_linkers_coupons_read_the_print_published_by_each_payment() -> None:
+    # Its coupons pay on 17 July 2025 and Monday 19 January 2026. July's reads
+    # April's print as it stood at the payment: published at 318.0 in May, revised
+    # to 318.5 in June, and revised again in August, after the payment, which it
+    # cannot read. January's, and the principal, read October's 324.0. By hand,
+    # each coupon is 1 x 1% x 0.5 of the index over its base, and the principal
+    # 324 / 300 of the dollar: 1.08 a unit, a final price of 108.
+    april, october = date(2025, 4, 1), date(2025, 10, 1)
+    prints = [
+        PublishedPrint("US-CPI", april, D("318.0"), ny(date(2025, 5, 13), 8)),
+        PublishedPrint("US-CPI", april, D("318.5"), ny(date(2025, 6, 11), 8)),
+        PublishedPrint("US-CPI", april, D("319.9"), ny(date(2025, 8, 12), 8)),
+        PublishedPrint("US-CPI", october, D("324.0"), ny(date(2025, 11, 13), 8)),
+    ]
+    record = _linker()
+    payments = rates_payments(record, CALENDARS, PAID, start=FIRST, end=LAST, prints=prints)
+    with accounting_context():
+        real = D("1") * D("0.01") * D("0.5")
+        coupons = [real * (D("318.5") / D("300")), real * (D("324.0") / D("300"))]
+    assert [d.per_unit for d in payments.distributions] == coupons
+    assert [d.at for d in payments.distributions] == [
+        ny(date(2025, 7, 17), 17),
+        ny(MATURITY, 17),
+    ]
+    (settlement,) = payments.settlements
+    assert settlement.settlement.price == D("108")
+    # April published only after the July payment: that payment cannot be made.
+    late = [prints[2], prints[3]]
+    with pytest.raises(ScheduleValidationError, match="print for April 2025 is not supplied"):
+        rates_payments(record, CALENDARS, PAID, start=FIRST, end=LAST, prints=late)
 
 
 def test_a_fixing_is_supplied_and_published_before_the_payment_that_needs_it() -> None:

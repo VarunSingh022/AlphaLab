@@ -252,6 +252,52 @@ alone under its mutant and read. Each fails by the defect's own effect, and each
 passes on the clean tree: mostly assertions, a refusal that no longer raises,
 or the error a removed refusal let through (CR18, CR45, CR48 and CR57). None is
 a ``NameError``, and none reads a clock.
+
+M10's series:
+
+* **MA** -- WS-13, WS-27, WS-14 and WS-28; ADR-0059, ADR-0065 to ADR-0067, ADR-0076
+  and ADR-0077: business days and value dates, a pack's venues and holidays, and
+  lot relief; FX deals booked as two currencies, their value dates and
+  refusals, a pair's line, pending entries read along their dates, and a
+  construction across currencies; curves, the bootstrap, swaps and FRAs,
+  floaters, linkers, repos, credit and a rates position's payments; fitted
+  smiles, static arbitrage, local volatility, Heston and Monte Carlo,
+  continuous futures and forwards.
+
+Its first run caught 81 of 94 on ``c49b8aa``'s tree. Thirteen survived, each lacking the
+case that tells its defect apart, and each now has its test:
+
+* **MA14, the 30-day rule reaching a 31st day:** no test reacquired on the 30th or
+  the 31st day after a sale. One now does both.
+* **MA23 to MA25, an outright before the trade day or on a closed day, and an NDF
+  that would fix before it is struck:** no test dealt one. Each is refused by name.
+* **MA58, a floating spread dropped:** no swap carried one. Ten basis points now
+  cost the floating leg's own annuity, to the identity's measured floor.
+* **MA61, an FRA's known fixing projected:** no FRA was valued between its fixing
+  and its start. One now reads the fixing supplied, by hand, and is refused
+  without it.
+* **MA73, MA74 and MA76, a linker's payments on the run's path:** TD-93 decided
+  that a payment reads only the prints published by its instant, the latest of
+  each month, and no test held a linker's payments at all. Its coupons and
+  principal are now booked by hand from prints revised before a payment and after.
+* **MA77, a quote's weight left out of a fit's value:** every test smile weighed
+  its quotes alike. An outlier at a millionth of the weight now leaves the smile
+  recovered.
+* **MA82, MA83 and MA85, the surface's edges:** a violation reaching the grid's
+  last point, local volatility before the first expiry -- read only on flat
+  slices, where the scaling cancels -- and a local variance that is not positive.
+  Each now has its case.
+
+The thirteen were run again on the final tree: all caught. Every first failure was
+replayed alone under its mutant and read. Each fails by the defect's own effect, and
+none is a ``NameError`` or reads a clock: mostly assertions on a value or a refusal;
+a fill the account cannot pay (MA17, MA20, MA27, MA30); a root not bracketed (MA56);
+a curve read before its date, the effect of projecting what is known (MA57, MA59).
+Five were caught first by the Monte Carlo pricer's bit pin, which moves for any
+change of its bits. MA87 is caught by the price against Black and Scholes too, MA88
+and MA89 by a knock-in and its knock-out summing to the vanilla, and MA90 and MA91 by
+two paths rebuilt by hand, added for them. The test that caught each is recorded in
+the progress register, in M10's evidence.
 """
 
 from __future__ import annotations
@@ -3172,6 +3218,804 @@ V43_M9: tuple[Any, ...] = (
     ),
 )
 
+_BUSINESS_DAYS = "alphalab/conventions/business_days.py"
+_FX_BOOKING = "alphalab/portfolio/engine.py"
+_CONVERSION = "alphalab/rebalancing/currency.py"
+_FX_TERMS = "alphalab/instrument/terms.py"
+_CURVE = "alphalab/rates/curve.py"
+_BOOTSTRAP = "alphalab/rates/bootstrap.py"
+_RATES_PRICING = "alphalab/rates/pricing.py"
+_SECURITIES = "alphalab/rates/securities.py"
+_CREDIT = "alphalab/rates/credit.py"
+_RATES_PAYMENTS = "alphalab/backtesting/rates_payments.py"
+_ARBITRAGE = "alphalab/options/models/arbitrage.py"
+_HESTON = "alphalab/options/models/heston.py"
+_MONTE_CARLO = "alphalab/options/models/monte_carlo.py"
+_SMILE = "alphalab/options/models/smile.py"
+_CONTINUOUS = "alphalab/futures/continuous.py"
+_FORWARD = "alphalab/futures/forward.py"
+_LOTS = "alphalab/portfolio/lots.py"
+
+#: M10's behaviour, one rule each.
+V43_M10: tuple[Any, ...] = (
+    # --- MA: markets across assets -- value dates, packs and lot relief (WS-13);
+    # FX deals, lines, pending entries along their dates and a construction
+    # across currencies (WS-27); curves, the bootstrap, swaps, FRAs, floaters,
+    # linkers, repos, credit and a rates position's payments (WS-14); fitted
+    # smiles, static arbitrage, local volatility, Heston, Monte Carlo,
+    # continuous futures and forwards (WS-28) (ADR-0059, ADR-0065 to ADR-0067,
+    # ADR-0077)
+    Mutation(
+        "MA01",
+        "a business day needs one calendar open, not every",
+        _BUSINESS_DAYS,
+        "    return all(calendar.is_trading_day(day) for calendar in calendars)\n",
+        "    return any(calendar.is_trading_day(day) for calendar in calendars)\n",
+    ),
+    Mutation(
+        "MA02",
+        "modified following crosses into the next month",
+        _BUSINESS_DAYS,
+        (
+            "    if convention is BusinessDayConvention.MODIFIED_FOLLOWING and follow"
+            "ing.month != day.month:\n"
+        ),
+        "    if False:\n",
+    ),
+    Mutation(
+        "MA03",
+        "preceding rolls forward",
+        _BUSINESS_DAYS,
+        (
+            "    if convention is BusinessDayConvention.PRECEDING:\n"
+            "        return _step(day, -1, calendars)\n"
+        ),
+        (
+            "    if convention is BusinessDayConvention.PRECEDING:\n"
+            "        return _step(day, 1, calendars)\n"
+        ),
+    ),
+    Mutation(
+        "MA04",
+        "the end-of-month rule is ignored",
+        _BUSINESS_DAYS,
+        (
+            "    if end_of_month and start == _last_business_day(start.year, start.mo"
+            "nth, calendars):\n"
+        ),
+        "    if False:\n",
+    ),
+    Mutation(
+        "MA05",
+        "spot's days are counted in the settlement calendars",
+        _BUSINESS_DAYS,
+        "    counted = add_business_days(trade_day, rule.spot_lag, rule.counted)\n",
+        "    counted = add_business_days(trade_day, rule.spot_lag, rule.settles)\n",
+    ),
+    Mutation(
+        "MA06",
+        "spot is not rolled to a day every settlement calendar is open",
+        _BUSINESS_DAYS,
+        "    if is_business_day(counted, rule.settles):\n        return counted\n",
+        "    if True:\n        return counted\n",
+    ),
+    Mutation(
+        "MA07",
+        "a forward's tenor runs from the trade day, not spot",
+        _BUSINESS_DAYS,
+        (
+            "    return add_tenor(spot, tenor, convention, rule.settles, end_of_month"
+            "=end_of_month)\n"
+        ),
+        (
+            "    return add_tenor(trade_day, tenor, convention, rule.settles, end_of_"
+            "month=end_of_month)\n"
+        ),
+    ),
+    Mutation(
+        "MA08",
+        "an NDF's fixing is counted forward from its value date",
+        _BUSINESS_DAYS,
+        "        cursor = _step(cursor, -1, calendars)\n",
+        "        cursor = _step(cursor, 1, calendars)\n",
+    ),
+    Mutation(
+        "MA09",
+        "another calendar's holidays are taken",
+        _PACKS,
+        ('        if entry["calendar_id"] != calendar_id:\n            continue\n        try:\n'),
+        "        try:\n",
+    ),
+    Mutation(
+        "MA10",
+        "a holiday outside the pack's range is kept",
+        _PACKS,
+        "        if not first <= day < last:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "MA11",
+        "an entry announced after the pack was taken is accepted",
+        _PACKS,
+        '            if entry["announced_at"] > self.as_of:\n',
+        "            if False:\n",
+    ),
+    Mutation(
+        "MA12",
+        "LIFO relieves the earliest acquisitions",
+        _LOTS,
+        "        return sorted(lots, key=lambda lot: -lot.order)\n",
+        "        return sorted(lots, key=lambda lot: lot.order)\n",
+    ),
+    Mutation(
+        "MA13",
+        "highest cost relieves the cheapest units",
+        _LOTS,
+        "    dearest = method is LotRelief.HIGHEST_COST\n",
+        "    dearest = method is LotRelief.LOWEST_COST\n",
+    ),
+    Mutation(
+        "MA14",
+        "the 30-day rule reaches a 31st day",
+        _LOTS,
+        "        for offset in range(1, _WINDOW_DAYS + 1):\n",
+        "        for offset in range(1, _WINDOW_DAYS + 2):\n",
+    ),
+    Mutation(
+        "MA15",
+        "a same-day acquisition is not matched first",
+        _LOTS,
+        (
+            "        if same is None or same.quantity == 0 or disposal.remaining == 0"
+            ":\n            continue\n"
+        ),
+        "        if True:\n            continue\n",
+    ),
+    Mutation(
+        "MA16",
+        "a part of a day's acquisitions relieves the whole day's cost",
+        _LOTS,
+        "    if quantity == day.quantity:\n        cost = day.cost\n",
+        "    if True:\n        cost = day.cost\n",
+    ),
+    Mutation(
+        "MA17",
+        "a purchase pays the base and receives the quote",
+        _FX_BOOKING,
+        "        base_cash = base_amount if buying else -base_amount\n",
+        "        base_cash = -base_amount if buying else base_amount\n",
+    ),
+    Mutation(
+        "MA18",
+        "an FX deal's commission is not paid",
+        _FX_BOOKING,
+        "        quote_settled = quote_cash - commission\n",
+        "        quote_settled = quote_cash\n",
+    ),
+    Mutation(
+        "MA19",
+        "a leg that rounds to nothing is booked",
+        _FX_BOOKING,
+        "        if base_amount == 0 or quote_amount == 0:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "MA20",
+        "a leg on its pair's line is withdrawn from cash",
+        _FX_BOOKING,
+        "            elif amount < 0 and currency == financed:\n",
+        "            elif False:\n",
+    ),
+    Mutation(
+        "MA21",
+        "an NDF's difference is the rate less the fixing",
+        _FX_BOOKING,
+        "        difference = ctx.multiply(notional, ctx.subtract(fixing, rate))\n",
+        "        difference = ctx.multiply(notional, ctx.subtract(rate, fixing))\n",
+    ),
+    Mutation(
+        "MA22",
+        "an NDF paid in its base is not divided by the fixing",
+        _FX_BOOKING,
+        (
+            "        owed = difference if currency == deal.currency else ctx.divide(d"
+            "ifference, fixing)\n"
+        ),
+        "        owed = difference\n",
+    ),
+    Mutation(
+        "MA23",
+        "an outright before the trade day is dealt",
+        _PIPELINE,
+        ("            if value < day:\n                raise RuntimeValidationError(\n"),
+        "            if False:\n                raise RuntimeValidationError(\n",
+    ),
+    Mutation(
+        "MA24",
+        "an outright on a day a settlement calendar is closed is dealt",
+        _PIPELINE,
+        "            if not is_business_day(value, dates.settles):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "MA25",
+        "an NDF that would fix before it is struck is dealt",
+        _PIPELINE,
+        ("    if terms.kind is FxKind.NDF and _ndf_fixes_on(state, terms, value) < day:\n"),
+        "    if False:\n",
+    ),
+    Mutation(
+        "MA26",
+        "an NDF unfixed at its value date runs on",
+        _PIPELINE,
+        ("        if entry.fixes_on is None or entry.settles_at > at:\n            continue\n"),
+        "        if True:\n            continue\n",
+    ),
+    Mutation(
+        "MA27",
+        "a swap's legs are booked in the order the strategy names them",
+        _PIPELINE,
+        "    return tuple(sorted(requests, key=settles))\n",
+        "    return tuple(requests)\n",
+    ),
+    Mutation(
+        "MA28",
+        "a forward delivers before its delivery instant",
+        _PIPELINE,
+        "    if timestamp < terms.delivers_at:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "MA29",
+        "a line bounds one deal, not what is owed outstanding",
+        _PIPELINE,
+        "        if ctx.add(owed, need) <= line:\n",
+        "        if need <= line:\n",
+    ),
+    Mutation(
+        "MA30",
+        "a line in one currency pays another",
+        _PIPELINE,
+        ("    return line.amount if line is not None and line.currency == currency else None\n"),
+        "    return line.amount if line is not None else None\n",
+    ),
+    Mutation(
+        "MA31",
+        "a line is declared on an NDF",
+        _FX_TERMS,
+        (
+            "            if self.kind is FxKind.NDF:\n"
+            "                raise InstrumentInputError(\n"
+            '                    "An NDF pays a difference in one currency and exchan'
+            'ges nothing; a line "\n'
+        ),
+        (
+            "            if False:\n                raise InstrumentInputError(\n"
+            '                    "An NDF pays a difference in one currency and exchan'
+            'ges nothing; a line "\n'
+        ),
+    ),
+    Mutation(
+        "MA32",
+        "a line is declared in a third currency",
+        _FX_TERMS,
+        "            if self.line.currency not in (self.base, self.quote):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "MA33",
+        "buying power counts no line's owed legs back",
+        _PIPELINE,
+        (
+            "        elif entry.cash < 0 and _on_a_line(instruments, entry.asset_id, "
+            "entry.currency):\n            owed += (\n"
+        ),
+        "        elif False:\n            owed += (\n",
+    ),
+    Mutation(
+        "MA34",
+        "a pending debit falls due at the payment, whatever its date",
+        _PIPELINE,
+        (
+            "        moves[entry.settles_at] = ctx.add(moves.get(entry.settles_at, ze"
+            "ro), entry.cash)\n"
+        ),
+        (
+            "        due = entry.settles_at if entry.cash > 0 else min(entry.settles_"
+            "at, start)\n"
+            "        moves[due] = ctx.add(moves.get(due, zero), entry.cash)\n"
+        ),
+    ),
+    Mutation(
+        "MA35",
+        "a purchase holds every funded debit back",
+        _PIPELINE,
+        (
+            "            state.portfolio.unsettled, state.config.instruments, currenc"
+            "y, at, at\n        )\n"
+            "        available = ctx.add(available, ctx.subtract(lowest, pending))\n"
+        ),
+        (
+            "            state.portfolio.unsettled, state.config.instruments, currenc"
+            "y, at, at\n        )\n        lowest = -_\n"
+            "        available = ctx.add(available, ctx.subtract(lowest, pending))\n"
+        ),
+    ),
+    Mutation(
+        "MA36",
+        "an FX deal reads the path from now, not its value date",
+        _PIPELINE,
+        (
+            "            state.portfolio.unsettled, state.config.instruments, currenc"
+            "y, at, settles_at\n"
+        ),
+        ("            state.portfolio.unsettled, state.config.instruments, currency, at, at\n"),
+    ),
+    Mutation(
+        "MA37",
+        "a pending entry's date is ignored",
+        _PIPELINE,
+        ("        if instant <= start:\n            running = ctx.add(running, moves[instant])\n"),
+        "        if True:\n            running = ctx.add(running, moves[instant])\n",
+    ),
+    Mutation(
+        "MA38",
+        "a line's legs are paid from cash on the path",
+        _PIPELINE,
+        (
+            "            if _on_a_line(registry, entry.asset_id, currency):\n"
+            "                continue  # owed on the line, not paid from cash\n"
+        ),
+        "",
+    ),
+    Mutation(
+        "MA39",
+        "buying power counts back nothing the credits pay",
+        _PIPELINE,
+        "        if paid > 0:\n            owed += (\n",
+        "        if False:\n            owed += (\n",
+    ),
+    Mutation(
+        "MA40",
+        "a pair quoted the other way is multiplied",
+        _CONVERSION,
+        (
+            "        if terms.base == currency:\n            return price\n"
+            "        return ACCOUNTING_CONTEXT.divide(_ONE, price)\n"
+        ),
+        "        return price\n",
+    ),
+    Mutation(
+        "MA41",
+        "a forward's price converts",
+        _CONVERSION,
+        "            or terms.kind is not FxKind.SPOT\n",
+        "",
+    ),
+    Mutation(
+        "MA42",
+        "a currency the conversion does not state converts at one",
+        _CONVERSION,
+        "        if currency == self.currency:\n            return _ONE\n",
+        (
+            "        if currency == self.currency or currency not in self.rates:\n"
+            "            return _ONE\n"
+        ),
+    ),
+    Mutation(
+        "MA43",
+        "a slice whose stated rate is unpriced rebalances",
+        _RB_STRATEGY,
+        (
+            "                    if rate is None:\n"
+            "                        return None  # a stated rate has no price: nothi"
+            "ng is converted\n"
+        ),
+        ("                    if rate is None:\n                        rate = Decimal(1)\n"),
+    ),
+    Mutation(
+        "MA44",
+        "log-linear interpolation is linear in the discount factors",
+        _CURVE,
+        "            return log_earlier + weight * (log_later - log_earlier)\n",
+        (
+            "            return math.log(math.exp(log_earlier) + weight * (math.exp(l"
+            "og_later) - math.exp(log_earlier)))\n"
+        ),
+    ),
+    Mutation(
+        "MA45",
+        "linear zero interpolation starts from the later zero",
+        _CURVE,
+        ("        return -(zero_earlier + weight * (zero_later - zero_earlier)) * time\n"),
+        ("        return -(zero_later + weight * (zero_later - zero_earlier)) * time\n"),
+    ),
+    Mutation(
+        "MA46",
+        "a curve extrapolates without an extrapolation stated",
+        _CURVE,
+        "        if self.extrapolation is None:\n            return None\n",
+        "        if False:\n            return None\n",
+    ),
+    Mutation(
+        "MA47",
+        "a compounded zero rate ignores its compounding",
+        _CURVE,
+        ("        return periods * (float(discount ** (-1.0 / (periods * time))) - 1.0)\n"),
+        "        return periods * (float(discount ** (-1.0 / time)) - 1.0)\n",
+    ),
+    Mutation(
+        "MA48",
+        "a forward rate accrues on the curve's axis, not its basis",
+        _CURVE,
+        ("        tau = accrual(start, end, basis, terms)\n        return (self.discount(start)"),
+        ("        tau = self.time(end) - self.time(start)\n        return (self.discount(start)"),
+    ),
+    Mutation(
+        "MA49",
+        "a parallel shift moves the discount factors, not the zero rates",
+        _CURVE,
+        "            Pillar(pillar.day, math.exp(log - amount * time))\n",
+        "            Pillar(pillar.day, math.exp(log) - amount * time)\n",
+    ),
+    Mutation(
+        "MA50",
+        "pillars out of order are accepted",
+        _CURVE,
+        "            if pillar.day <= previous_day:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "MA51",
+        "a deposit's equation drops its accrual",
+        _BOOTSTRAP,
+        (
+            "        return _read(grid, self.end) * (1.0 + self.rate * self.tau) - _r"
+            "ead(grid, self.start)\n"
+        ),
+        ("        return _read(grid, self.end) * (1.0 + self.rate) - _read(grid, self.start)\n"),
+    ),
+    Mutation(
+        "MA52",
+        "a swap's annuity reads each period's start",
+        _BOOTSTRAP,
+        (
+            "                tau * _read(grid, time) for tau, time in zip(self.taus, "
+            "self.fixed[1:], strict=True)\n"
+        ),
+        (
+            "                tau * _read(grid, time) for tau, time in zip(self.taus, "
+            "self.fixed[:-1], strict=True)\n"
+        ),
+    ),
+    Mutation(
+        "MA53",
+        "a two-curve swap's floating leg is undiscounted",
+        _BOOTSTRAP,
+        "            (_read(grid, start) / _read(grid, end) - 1.0) * discount\n",
+        "            (_read(grid, start) / _read(grid, end) - 1.0)\n",
+    ),
+    Mutation(
+        "MA54",
+        "a bond's price is not carried to its settlement",
+        _BOOTSTRAP,
+        ("        return self._flows(grid) - self.price * _read(grid, self.settlement)\n"),
+        "        return self._flows(grid) - self.price\n",
+    ),
+    Mutation(
+        "MA55",
+        "a future's convexity adjustment is added to its forward",
+        _BOOTSTRAP,
+        ("        return 100.0 * (1.0 - _Simple.implied(self, grid) - self.adjustment)\n"),
+        ("        return 100.0 * (1.0 - _Simple.implied(self, grid) + self.adjustment)\n"),
+    ),
+    Mutation(
+        "MA56",
+        "a pillar no rate in the search reprices is searched anyway",
+        _BOOTSTRAP,
+        (
+            "        if at_lower != 0.0 and at_upper != 0.0 and (at_lower > 0.0) == ("
+            "at_upper > 0.0):\n"
+        ),
+        "        if False:\n",
+    ),
+    Mutation(
+        "MA57",
+        "a known fixing is projected",
+        _RATES_PRICING,
+        (
+            "    if period.fixing < as_of:\n"
+            "        return _fixing(fixings, leg.index, period.fixing, read)\n"
+        ),
+        ("    if False:\n        return _fixing(fixings, leg.index, period.fixing, read)\n"),
+    ),
+    Mutation(
+        "MA58",
+        "a floating leg's spread is dropped",
+        _RATES_PRICING,
+        "            * (rate + float(floating.spread))\n",
+        "            * rate\n",
+    ),
+    Mutation(
+        "MA59",
+        "a fixed coupon is discounted from its period's start",
+        _RATES_PRICING,
+        (
+            "        weight = float(fixed.notional) * period.accrual * discount.disco"
+            "unt(period.end)\n"
+        ),
+        (
+            "        weight = float(fixed.notional) * period.accrual * discount.disco"
+            "unt(period.start)\n"
+        ),
+    ),
+    Mutation(
+        "MA60",
+        "a swap is valued as the floating leg less the fixed",
+        _RATES_PRICING,
+        "        fixed_value - floating_value,\n",
+        "        floating_value - fixed_value,\n",
+    ),
+    Mutation(
+        "MA61",
+        "an FRA's known fixing is projected",
+        _RATES_PRICING,
+        (
+            "    if fixed_on < as_of:\n"
+            "        forward = _fixing(fixings, terms.index, fixed_on, read)\n"
+        ),
+        ("    if False:\n        forward = _fixing(fixings, terms.index, fixed_on, read)\n"),
+    ),
+    Mutation(
+        "MA62",
+        "an FRA settles its difference undiscounted",
+        _RATES_PRICING,
+        ("    return terms.notional * (fixing - terms.rate) * tau / (1 + fixing * tau)\n"),
+        "    return terms.notional * (fixing - terms.rate) * tau\n",
+    ),
+    Mutation(
+        "MA63",
+        "a daily-interpolated index weighs the day itself",
+        _SECURITIES,
+        "    weight = ctx.divide(Decimal(day.day - 1), Decimal(days))\n",
+        "    weight = ctx.divide(Decimal(day.day), Decimal(days))\n",
+    ),
+    Mutation(
+        "MA64",
+        "a linker's lag is a month short",
+        _SECURITIES,
+        ("    first = _print(prints, terms.index, _month_back(day, terms.lag_months))\n"),
+        ("    first = _print(prints, terms.index, _month_back(day, terms.lag_months - 1))\n"),
+    ),
+    Mutation(
+        "MA65",
+        "a floored linker is not floored",
+        _SECURITIES,
+        "    if terms.floored and ratio < 1:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "MA66",
+        "a repo repays without its interest",
+        _SECURITIES,
+        "    return ctx.add(Decimal(1), ctx.multiply(terms.rate, tau))\n",
+        "    return Decimal(1)\n",
+    ),
+    Mutation(
+        "MA67",
+        "a forward repo omits the cash it lends",
+        _SECURITIES,
+        "        value, accrued = repaid - lent, 0.0\n",
+        "        value, accrued = repaid, 0.0\n",
+    ),
+    Mutation(
+        "MA68",
+        "a hazard is applied from the anchor, not its period",
+        _CREDIT,
+        "        log -= hazard * (time - previous)\n",
+        "        log -= hazard * time\n",
+    ),
+    Mutation(
+        "MA69",
+        "a spread value is not discounted",
+        _CREDIT,
+        (
+            "        amount * discount.discount(day) * spread.discount(day) for day, "
+            "amount in stated\n"
+        ),
+        "        amount * spread.discount(day) for day, amount in stated\n",
+    ),
+    Mutation(
+        "MA70",
+        "a recovery is earned on survival, not default",
+        _CREDIT,
+        "        recover.append(d * (previous - q))\n",
+        "        recover.append(d * q)\n",
+    ),
+    Mutation(
+        "MA71",
+        "a recovery of the whole notional is accepted",
+        _CREDIT,
+        "        if not 0.0 <= recovery < 1.0:\n",
+        "        if not 0.0 <= recovery <= 1.0:\n",
+    ),
+    Mutation(
+        "MA72",
+        "a fixing published after its payment is read",
+        _RATES_PAYMENTS,
+        "    known = [f for f in stated if f.at <= instant]\n",
+        "    known = stated\n",
+    ),
+    Mutation(
+        "MA73",
+        "a print published after its payment is read",
+        _RATES_PAYMENTS,
+        "        if item.index != index or item.at > instant:\n",
+        "        if item.index != index:\n",
+    ),
+    Mutation(
+        "MA74",
+        "the first of a month's prints is read, not the latest",
+        _RATES_PAYMENTS,
+        "        if held is None or item.at > held.at:\n",
+        "        if held is None:\n",
+    ),
+    Mutation(
+        "MA75",
+        "a swap's floating coupon is received",
+        _RATES_PAYMENTS,
+        (
+            '            add(period.end, "floating", -amount if isinstance(terms, Swa'
+            "pTerms) else amount)\n"
+        ),
+        '            add(period.end, "floating", amount)\n',
+    ),
+    Mutation(
+        "MA76",
+        "a linker's coupon is not indexed",
+        _RATES_PAYMENTS,
+        '            add(period.end, "indexed", ctx.multiply(real, ratio))\n',
+        '            add(period.end, "indexed", real)\n',
+    ),
+    Mutation(
+        "MA77",
+        "a quote's weight is ignored by the fit's value",
+        _SMILE,
+        "            terms.append(weight * error * error)\n",
+        "            terms.append(error * error)\n",
+    ),
+    Mutation(
+        "MA78",
+        "the fit's gradient in m has its sign flipped",
+        _SMILE,
+        "            parts[3].append(scale * b * (-rho - shift / root))\n",
+        "            parts[3].append(scale * b * (rho + shift / root))\n",
+    ),
+    Mutation(
+        "MA79",
+        "a slice whose least variance is negative is accepted",
+        _SMILE,
+        ("        if self.a + self.b * self.sigma * math.sqrt(1.0 - self.rho * self.rho) < 0.0:\n"),
+        "        if False:\n",
+    ),
+    Mutation(
+        "MA80",
+        "Gatheral's g drops its curvature",
+        _ARBITRAGE,
+        ("    return lead * lead - first * first / 4.0 * (1.0 / w + 0.25) + second / 2.0\n"),
+        "    return lead * lead - first * first / 4.0 * (1.0 / w + 0.25)\n",
+    ),
+    Mutation(
+        "MA81",
+        "a calendar arbitrage reads the earlier slice less the later",
+        _ARBITRAGE,
+        ("            later.parameters.total_variance(k) - earlier.parameters.total_variance(k)\n"),
+        ("            earlier.parameters.total_variance(k) - later.parameters.total_variance(k)\n"),
+    ),
+    Mutation(
+        "MA82",
+        "a run of violations reaching the grid's end is dropped",
+        _ARBITRAGE,
+        "    for index, value in enumerate([*values, 0.0]):\n",
+        "    for index, value in enumerate(values):\n",
+    ),
+    Mutation(
+        "MA83",
+        "local volatility before the first expiry is not scaled",
+        _ARBITRAGE,
+        "        scale = maturity / slices[0].expiry\n",
+        "        scale = 1.0\n",
+    ),
+    Mutation(
+        "MA84",
+        "Dupire's denominator drops its curvature",
+        _ARBITRAGE,
+        "        + 0.5 * second\n    )\n",
+        "    )\n",
+    ),
+    Mutation(
+        "MA85",
+        "a local variance that is not positive is read",
+        _ARBITRAGE,
+        "    if slope <= 0.0 or denominator <= 0.0:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "MA86",
+        "Heston's put is its call",
+        _HESTON,
+        "    return call - s * math.exp(-q * t) + k * discount\n",
+        "    return call\n",
+    ),
+    Mutation(
+        "MA87",
+        "a GBM step drops its Ito term",
+        _MONTE_CARLO,
+        "            step_drift = (drift - 0.5 * sigma * sigma) * dt\n",
+        "            step_drift = drift * dt\n",
+    ),
+    Mutation(
+        "MA88",
+        "a knock-out pays only once it has crossed",
+        _MONTE_CARLO,
+        "        alive = barrier is None or crossed == barrier.kind.knocks_in\n",
+        "        alive = barrier is None or crossed\n",
+    ),
+    Mutation(
+        "MA89",
+        "a down barrier is crossed upward",
+        _MONTE_CARLO,
+        ("    return price >= payoff.barrier if payoff.kind.up else price <= payoff.barrier\n"),
+        "    return price >= payoff.barrier\n",
+    ),
+    Mutation(
+        "MA90",
+        "Heston's variance is reflected at zero, not truncated",
+        _MONTE_CARLO,
+        "                held = v if v > 0.0 else 0.0\n",
+        "                held = abs(v)\n",
+    ),
+    Mutation(
+        "MA91",
+        "a standard error divides by the paths, not one fewer",
+        _MONTE_CARLO,
+        (
+            "    variance = math.fsum((value - mean) * (value - mean) for value in va"
+            "lues) / (paths - 1)\n"
+        ),
+        ("    variance = math.fsum((value - mean) * (value - mean) for value in values) / paths\n"),
+    ),
+    Mutation(
+        "MA92",
+        "a continuous series' identity omits its rolls",
+        _CONTINUOUS,
+        (
+            "            *(\n"
+            '                f"roll={event.timestamp!r}|{futures_symbol(event.outgoin'
+            'g)}|{futures_symbol(event.incoming)}"\n'
+            "                for event in rolls\n            ),\n"
+        ),
+        "",
+    ),
+    Mutation(
+        "MA93",
+        "a forward is valued undiscounted",
+        _FORWARD,
+        ("        discount, ACCOUNTING_CONTEXT.subtract(forward, terms.delivery_price)\n"),
+        (
+            "        ACCOUNTING_CONTEXT.divide(discount, discount), ACCOUNTING_CONTEX"
+            "T.subtract(forward, terms.delivery_price)\n"
+        ),
+    ),
+    Mutation(
+        "MA94",
+        "a forward settles at its delivery price less the underlying",
+        _FX_TERMS,
+        ("        return ACCOUNTING_CONTEXT.subtract(underlying_value, self.delivery_price)\n"),
+        ("        return ACCOUNTING_CONTEXT.subtract(self.delivery_price, underlying_value)\n"),
+    ),
+)
+
 MUTATIONS: tuple[Any, ...] = (
     tuple(RETARGETED.get(mutation.ident, mutation) for mutation in V41.MUTATIONS)
     + V43_M0
@@ -3184,6 +4028,7 @@ MUTATIONS: tuple[Any, ...] = (
     + V43_M7
     + V43_M8
     + V43_M9
+    + V43_M10
 )
 
 

@@ -129,6 +129,28 @@ def test_each_match_names_what_it_was_matched_against() -> None:
     assert [m.provisional for m in section.matches] == [False, False, False, True]
 
 
+def test_the_30_day_rule_ends_on_the_30th_day() -> None:
+    # Day 1, buy 1,000 at 4.00 (4,000.00); day 10, sell 400 at 5.00 (2,000.00);
+    # day 40 -- 30 days after the sale -- buy 100 at 4.50 (450.00); day 41 buy 100
+    # at 4.60 (460.00). By hand: the 100 bought on day 40 are matched, 500.00 of
+    # proceeds against 450.00; the other 300 come from the pool as it stood, 300 of
+    # its 1,000 at 4,000.00, 1,200.00. The 31st day's 100 join the pool: 700 at
+    # 2,800.00 and 100 at 460.00 are held, 3,260.00.
+    book = fills(
+        (1 * DAY, "1000", "4.00"),
+        (10 * DAY, "-400", "5.00"),
+        (40 * DAY, "100", "4.50"),
+        (41 * DAY, "100", "4.60"),
+    )
+    report = relieve_lots(book, ACME, LotRelief.SECTION_104, day_of=day_of)
+    assert [(m.rule, m.quantity, m.proceeds, m.cost) for m in report.matches] == [
+        ("30 days", D("100"), D("500.00"), D("450.00")),
+        ("pool", D("300"), D("1500.00"), D("1200.00")),
+    ]
+    assert [m.gain for m in report.matches] == [D("50.00"), D("300.00")]
+    assert report.open_quantity == D("800") and report.open_cost == D("3260.00")
+
+
 def test_shorts_a_reversal_and_a_split_are_relieved_alike() -> None:
     # A short: 100 sold at 10 and 50 at 12, then 120 bought back at 9 (1,080.00).
     short = fills((1.0, "-100", "10"), (2.0, "-50", "12"), (3.0, "120", "9"))

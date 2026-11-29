@@ -65,6 +65,40 @@ def test_svi_recovers_the_parameters_of_its_own_smile() -> None:
     assert fitted.largest_error < 1e-10
 
 
+def test_a_quotes_weight_is_its_share_of_the_fit() -> None:
+    # One quote, at 0.5 log-moneyness, sits 0.005 above the smile. At full weight
+    # it pulls rho by 0.18; at a millionth of the others' weight it moves no
+    # parameter by more than 3.5e-7, measured, against a tolerance of 1e-6.
+    def with_outlier(weight: float) -> Smile:
+        quotes = [SmileQuote(k, TRUE_SVI.total_variance(k), 1.0) for k in LOG_MONEYNESS[:-1]]
+        last = LOG_MONEYNESS[-1]
+        quotes.append(SmileQuote(last, TRUE_SVI.total_variance(last) + 0.005, weight))
+        return Smile(1.0, tuple(quotes), "synthetic: TRUE_SVI with one quote 0.005 high")
+
+    light = fit_svi(
+        with_outlier(1e-6),
+        start=SVI_START,
+        bounds=SVI_BOUNDS,
+        tolerance=1e-12,
+        max_iterations=2000,
+        memory=10,
+    )
+    assert light.status is FitStatus.CONVERGED
+    recovered = svi_parameters(light)
+    for name in ("a", "b", "rho", "m", "sigma"):
+        assert abs(getattr(recovered, name) - getattr(TRUE_SVI, name)) <= 1e-6
+    heavy = fit_svi(
+        with_outlier(1.0),
+        start=SVI_START,
+        bounds=SVI_BOUNDS,
+        tolerance=1e-9,
+        max_iterations=2000,
+        memory=10,
+    )
+    assert heavy.status is FitStatus.CONVERGED
+    assert abs(svi_parameters(heavy).rho - TRUE_SVI.rho) > 0.1
+
+
 def test_an_svi_fit_is_a_class_two_estimate_whose_identity_holds_its_choices() -> None:
     first = fit_svi(
         svi_smile(),

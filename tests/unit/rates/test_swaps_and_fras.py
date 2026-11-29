@@ -203,6 +203,25 @@ def test_what_a_swap_has_accrued_is_stated_by_its_conventions() -> None:
         swap_accrued(terms, day, CALENDARS, {})
 
 
+def test_a_floating_spread_is_paid_on_the_floating_legs_own_annuity() -> None:
+    # Ten basis points on the floating leg cost the payer of floating ten basis
+    # points of that leg's own annuity: each of its periods' ACT/360 accrual,
+    # discounted from the period's end. Measured, the identity holds to 2.4e-17
+    # at every length here; 1e-15 is the tolerance, and a dropped spread misses
+    # by 4.6e-3.
+    single = curve()
+    rate = str(SWAP_RATES["5Y"])
+    plain = value_swap(
+        swap_terms(rate), discount=single, projection=single, calendars=CALENDARS, fixings={}
+    )
+    terms = swap_terms(rate, spread="0.001")
+    paid = value_swap(terms, discount=single, projection=single, calendars=CALENDARS, fixings={})
+    periods = leg_periods(terms.floating, terms.start, terms.length, CALENDARS)
+    annuity = math.fsum(period.accrual * single.discount(period.end) for period in periods)
+    assert len(periods) == 20
+    assert paid.value - plain.value == pytest.approx(-0.001 * annuity, abs=1e-15)
+
+
 def test_a_receiver_loses_about_its_annuity_for_each_basis_point() -> None:
     single = curve()
     terms = swap_terms(str(SWAP_RATES["10Y"]), "10Y")
@@ -260,6 +279,40 @@ def test_an_fra_at_its_forward_is_worth_nothing_and_settles_by_its_formula() -> 
     )
     with pytest.raises(RatesInputError, match="settled at its start"):
         value_fra(struck, discount=settled, projection=settled, calendars=CALENDARS, fixings={})
+
+
+def test_an_fra_fixed_before_its_valuation_reads_the_fixing_supplied() -> None:
+    # Struck at 4% for 17 July to 17 October, two USNY days of lag: fixed on
+    # Tuesday 15 July. Valued on the 16th it is known, never projected: by hand,
+    # 1,000,000 x (4.5% - 4%) x 92/360 x 0.99 = 1,265.00, and refused unsupplied.
+    struck = FraTerms(
+        "USD",
+        D("1000000"),
+        D("0.04"),
+        date(2025, 7, 17),
+        date(2025, 10, 17),
+        DayCount.ACT_360,
+        "USD-LIBOR-3M",
+        2,
+        ("USNY",),
+        "TEST",
+    )
+    known = DiscountCurve(
+        "USD-3M",
+        "USD",
+        date(2025, 7, 16),
+        DayCount.ACT_365_FIXED,
+        (Pillar(date(2025, 10, 17), 0.99),),
+        Interpolation.LOG_LINEAR_DISCOUNT,
+    )
+    with pytest.raises(RatesInputError, match="fixing on 2025-07-15 is not supplied"):
+        value_fra(struck, discount=known, projection=known, calendars=CALENDARS, fixings={})
+    fixings = {("USD-LIBOR-3M", date(2025, 7, 15)): D("0.045")}
+    valued = value_fra(
+        struck, discount=known, projection=known, calendars=CALENDARS, fixings=fixings
+    )
+    assert valued.value == pytest.approx(1265.00, rel=1e-12)
+    assert valued.par_rate == 0.045
 
 
 def test_the_terms_persist_and_read_back_equal() -> None:

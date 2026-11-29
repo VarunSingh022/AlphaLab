@@ -1956,6 +1956,21 @@ entry below says otherwise.
   and non-FX forwards. Each opens with a block that runs as written. BDY-015's
   narrowing is completed in the ledger and the roadmap. Section 5's
   open-interest switch is unbuilt, recorded as ADR-0066 known limitation 2.
+* **The global-markets guide** [plan WS-13 item 17, ADR-0059].
+  `docs/GLOBAL_MARKETS.md` covers:
+  * the world's day counts;
+  * business-day conventions, tenors and value dates;
+  * the reference-pack format specification: its fields, its entry types and
+    what reads each, its digest and what it refuses;
+  * venues, settlement cycles and universes read from a pack, with a day
+    outside its range refused;
+  * the citation a run gives for the packs it read;
+  * lot relief by a stated method;
+  * funds and ETFs as booking classes.
+
+  It opens with a block that runs as written from the repository's root.
+  M10's scope check found the guide unwritten: the plan's WS-13 names it among
+  the workstream's documents, and WS-13 closes at M10.
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29
@@ -1984,6 +1999,32 @@ entry below says otherwise.
   * **Two cases restated.** The threshold test now moves only the asset its
     target leaves out. S-10's test now has the two strategies trade one asset
     in one step, so their order is netted and each is told its share.
+
+* **M10's mutation series** [plan WS-13, WS-27, WS-14, WS-28]. `mutation_v4_3.py`
+  gains the MA series: 94 mutations over M10's code.
+  * They cover value dates, packs and lot relief; FX deals, lines, pending
+    entries and a construction across currencies; curves, the bootstrap, swaps,
+    FRAs, floaters, linkers, repos, credit and a rates position's payments; and
+    fitted smiles, static arbitrage, local volatility, Heston, Monte Carlo,
+    continuous futures and forwards.
+  * Each is caught on the final tree by a test that exercises what it breaks.
+    Every catcher, replayed alone, fails by the defect's own effect.
+  * **Tests added with it.** Thirteen survived the first run, each lacking the
+    case that tells it apart. The new tests hold that:
+    * the 30-day rule ends on the 30th day;
+    * an outright before the trade day, or on a day a settling calendar is
+      closed, is refused, and so is an NDF that would fix before it is struck;
+    * a floating spread costs the floating leg's own annuity;
+    * an FRA fixed before its valuation reads the fixing supplied;
+    * a linker's coupons and principal read the prints published by each
+      payment -- the first test of a linker on the run's path;
+    * a quote's weight is its share of a fit;
+    * a violation reaching the grid's last point is stated;
+    * local volatility before the first expiry grows from nothing;
+    * a local variance that is not positive is refused.
+  * **Two by hand for the pricer.** The Monte Carlo pricer's bit pin moves for
+    any change of its bits. Two paths rebuilt by hand now hold its standard error
+    and Heston's full truncation by their own effect.
 
 ## Changed
 

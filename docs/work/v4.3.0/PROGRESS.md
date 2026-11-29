@@ -45,10 +45,10 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `2ce88dd` |
+| Remote head | `c49b8aa` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
-| Next | M10: its mutation series over M10's code, the scope check from the workstreams and the ADRs' built-at tables, and M10's close on its exit gate (S-03, S-04, S-05, S-06, S-14; GR-1, GR-3, GR-6). Hosted CI for each push is read at the next boundary. |
+| Next | M10's close pushed: its hosted CI and M10's checkpoint benchmarks are read at the next boundary, and then M10 awaits the owner's acceptance. Then M11 (WS-15, WS-09, WS-25, WS-21). |
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
@@ -366,6 +366,15 @@ Never:
 | `c33cab7` | Continuous Integration | 46239573489 | success: all six quality-gate cells (a construction across currencies) |
 | `c33cab7` | CodeQL | 46239573562 | success |
 | `c33cab7` | Optional Distributions | 46239573470 | success |
+| `2ce88dd` | Continuous Integration | 46242762362 | success: all six quality-gate cells (a pair's line) |
+| `2ce88dd` | CodeQL | 46242762330 | success |
+| `2ce88dd` | Optional Distributions | 46242762381 | success |
+| `8e327db` | Continuous Integration | 46245241336 | success: all six quality-gate cells (pending entries along their dates) |
+| `8e327db` | CodeQL | 46245241360 | success |
+| `8e327db` | Optional Distributions | 46245241485 | success |
+| `c49b8aa` | CodeQL | 46263648142 | success |
+| `c49b8aa` | Optional Distributions | 46263648136 | success |
+| `c49b8aa` | Continuous Integration | 46263648156 | success: all six quality-gate cells (S-14) |
 
 ## Continuation log
 
@@ -512,6 +521,9 @@ Never:
 - **2026-11-29** 2ce88dd pushed: a pair's line (TD-105). 28faa6f, 7d5bfbc and c33cab7 passed hosted CI: all six cells, CodeQL and the distributions; Release Preflight skipped by design.
 - **2026-11-29** S-14's reconciliation found two of the construction's purchases refused unseen in the hedged run: a hedge cut back held back dollars its own sales pay. Pending entries are now read along their dates (TD-106, ADR-0077 settled point 8).
 - **2026-11-29** S-14 end to end (TD-107): example 88's book across three markets, constructed in dollars and hedged by forwards on lines, reconciled at every rebalance, hedged and unhedged.
+- **2026-11-29** 8e327db and c49b8aa pushed: pending entries along their dates (TD-106) and S-14 end to end (TD-107). 2ce88dd, 8e327db and c49b8aa passed hosted CI: all six cells, CodeQL and the distributions.
+- **2026-11-29** M10's scope check, from the plan's WS-13, WS-14, WS-27 and WS-28 sections, the ADRs and the gaps: WS-13's global-markets guide and pack format specification were unwritten, and are written (TD-108). GAP-16, GAP-23, GAP-24, GAP-25 and GAP-50 closed; GAP-51 narrowed.
+- **2026-11-29** M10's mutation series MA (94): 81 caught on the first run; thirteen survivors, among them a linker's payments on the run's path that no test held, each given its test and caught on the final tree. M10's close committed; its hosted CI and checkpoint benchmarks are read at the next boundary.
 
 ## Milestones
 
@@ -1650,6 +1662,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** examples/88_construct_a_currency_hedged_book_across_markets.py; examples/_hedged_book.py; docs/ADR/0077-construction-across-currencies.md (settled point 9); docs/REBALANCING.md (a refusal reaches a strategy subscribing to its orders; S-14 the worked case); docs/EXAMPLES.md; CHANGELOG.
 - **Tests:** tests/integration/test_hedged_book_end_to_end.py (12): eight rebalances at their months' first slices, November's the FX quote since the pack closes Tokyo on the 3rd, each OPTIMAL; three solved again and held to every constraint without the solver, each target within a unit of its weight; every view's rates and converted prices by hand; every foreign asset's covariance its local weekly returns, exactly, at all eight; the account holding the last targets at every rebalance; every leg pending to 17 December, each line owing its deals' sales and within it; every deal before the last forward quote filled at the next, the last still working; hedged and unhedged filling the construction alike and each currency's cash differing by exactly the legs; sterling's final net holding by hand, within tolerance counting the working deal, and yen's within it; the run repeating to the same digest. Four platform faults planted: a purchase holding every funded debit, buying power without a line's owed legs, and a pair quoted the other way multiplied each failed it by its own effect; buying power without the credits does not bind here, and test_pending_cash_by_date.py catches it.
 
+### TD-108: The global-markets guide, with the reference-pack format specification, found unwritten by M10's scope check (plan WS-13 item 17, ADR-0059) (WS-13, 2026-11-29)
+
+- **Problem:** M10's scope check read WS-13's plan section. Item 17 names a global-markets guide, the pack format specification and example packs among the workstream's documents, and WS-13 closes at M10. Neither document existed: the format was stated only in alphalab.data.packs' module docstring and ADR-0059, and packs were described only within docs/FUTURES.md.
+- **Alternatives:** (a) Leave the format in the module docstring and the ADR: the plan names a specification a reader of the documentation finds. (b) A docs/PACKS.md beside a separate guide: two documents for one workstream's conventions. (c) One guide, docs/GLOBAL_MARKETS.md, holding the pack format specification as a section beside day counts, value dates, venues and universes from packs, a run's citation, lot relief, and funds and ETFs.
+- **Decision:** (c). It opens with a block that runs as written from the repository's root, reading the synthetic venues pack: its citation; London's calendar and settlement cycle; a sterling deal's spot and one-month value dates over Christmas; a forward past the pack's range refused; an ACT/360 fraction. Its format section tabulates a pack's fields and its four entry types with their fields and readers, the digest's canonical text, and what a pack refuses. Listed in docs/README.md.
+- **Rationale:** The format is what a pack's publisher writes to, so it belongs where a researcher reads, not only in the code.
+- **Compatibility:** Documentation only.
+- **Recorded in:** docs/GLOBAL_MARKETS.md; docs/README.md; CHANGELOG.
+- **Tests:** Its opening block run under -W error from the repository's root, as the other guides' were; ruff format --check holds its Python block.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1906,6 +1928,8 @@ Evidence:
 - [Hosted CI passed] M10: A venue from a reference pack, and the loader (TD-87, ADR-0059 settled points 6 to 10, GR-1): VenueSession, Holiday and SettlementCycle entries; calendar_from_pack with coverage refused outside; settlement_from_pack; load_pack; GR-1's three venues in three zones from a synthetic pack
 - [Hosted CI passed] M10: A run cites the reference packs it read (TD-88, ADR-0053 section 8, plan G.1.3): RunProvenance.packs, a pack line of the canonical key per citation, written only when cited
 - [Hosted CI passed] M10: Funds and ETFs as booking classes (TD-89, ADR-0076, GAP-51 in part): AssetType.ETF and FUND; an ETF trades as a share; a fund deals at the NAV after its dealing day's close
+- [Local validation passed] M10: The global-markets guide (TD-108, plan WS-13 item 17, ADR-0059): docs/GLOBAL_MARKETS.md -- day counts, business-day conventions and value dates, the reference-pack format specification, venues and universes from a pack, a run's citation, lot relief, funds and ETFs -- opening with a block that runs as written; found unwritten by M10's scope check
+- [Local validation passed] M10: M10's mutation series, MA01 to MA94 (WS-13, WS-27, WS-14, WS-28): value dates, packs and lot relief; FX deals, lines, pending entries and conversion; curves, the bootstrap, swaps, FRAs, floaters, linkers, repos, credit and payments; fits, static arbitrage, local volatility, Heston, Monte Carlo, continuous futures and forwards. 81 of 94 caught first; thirteen survivors each given its test, all caught on the final tree; every first failure read and replayed alone
 
 Evidence:
 
@@ -2004,9 +2028,9 @@ Evidence:
 - [Hosted CI passed] M10: NDF settlement (TD-85, ADR-0067 settled point 5): the deal recorded at its trade, a supplied fixing (ExecutionPipeline.fix_ndf, ScheduledFixing) booking the difference pending to the value date, and a deal unfixed at its value date stopping the run
 - [Hosted CI passed] M10: S-05 end to end: example 84 carries a book of AUD and NZD forwards rolled as swaps through 2025 (examples/_fx_carry_book.py); its E2E holds every deal as two currencies, each value date by both calendars, each roll settling with the forward it closes, cash per currency equal to the tally of the fills, and what the book earned adding up; the FX guide, docs/FX.md
 - [Hosted CI passed] M10: A construction across currencies (TD-104, ADR-0077 accepted under delegation, settled points 1 to 4): CurrencyConversion states a rebalancing strategy's currency and the spot pair each other currency converts by; each price converted at the slice by the pair's declared quotation; unstated currencies and wrong pairs refused; RebalanceView.rates
-- [Pushed] M10: A pair's line (TD-105, ADR-0077 settled points 5 to 7, known limitation 1; ADR-0067 known limitation 1 narrowed): FxLine on FxTerms; a leg paid in the line's currency owed on it, bounded by what the pair owes outstanding; a line's pending legs counted back by every other payment until their value date, a purchase spending them booked as owed; a funded deal's cash still earmarked; a limit, not a margin
-- [Local validation passed] M10: Pending entries read along their dates (TD-106, ADR-0077 settled point 8; ADR-0067 settled point 3 noted): a purchase's coverage, an FX deal's and the risk gate's buying power each spend the cash settled now, less the most the currency's pending entries take of it at or after the payment; a debit the credits arriving by its date pay holds nothing back, one due before them holds back what it pays, a credit pays nothing before it arrives, a line's legs left out
-- [Local validation passed] M10: S-14 end to end (TD-107, ADR-0077 settled point 9): example 88 constructs a book across New York, London and Tokyo monthly in dollars, certified, its sterling and yen hedged by forwards on each pair's line by a rule beside it; its E2E reconciles the account to the targets at every rebalance, holds the hedge as deals, the book hedged and unhedged alike but for the legs, and each currency's net holding within tolerance by hand
+- [Hosted CI passed] M10: A pair's line (TD-105, ADR-0077 settled points 5 to 7, known limitation 1; ADR-0067 known limitation 1 narrowed): FxLine on FxTerms; a leg paid in the line's currency owed on it, bounded by what the pair owes outstanding; a line's pending legs counted back by every other payment until their value date, a purchase spending them booked as owed; a funded deal's cash still earmarked; a limit, not a margin
+- [Hosted CI passed] M10: Pending entries read along their dates (TD-106, ADR-0077 settled point 8; ADR-0067 settled point 3 noted): a purchase's coverage, an FX deal's and the risk gate's buying power each spend the cash settled now, less the most the currency's pending entries take of it at or after the payment; a debit the credits arriving by its date pay holds nothing back, one due before them holds back what it pays, a credit pays nothing before it arrives, a line's legs left out
+- [Hosted CI passed] M10: S-14 end to end (TD-107, ADR-0077 settled point 9): example 88 constructs a book across New York, London and Tokyo monthly in dollars, certified, its sterling and yen hedged by forwards on each pair's line by a rule beside it; its E2E reconciles the account to the targets at every rebalance, holds the hedge as deals, the book hedged and unhedged alike but for the legs, and each currency's net holding within tolerance by hand
 
 ### WS-28: Options and futures depth
 
@@ -2042,7 +2066,7 @@ Evidence:
 
 ## Gaps
 
-23 open, 26 closed, 4 discarded.
+18 open, 31 closed, 4 discarded.
 
 | Gap | Problem | Severity | Status | Workstreams | Milestone |
 | --- | --- | --- | --- | --- | --- |
@@ -2061,16 +2085,16 @@ Evidence:
 | GAP-13 | ML dataset not PIT | H/P1 | Closed at M7 (WS-08, ADR-0064, TD-49, TD-51), both ways the plan offers: ML builds point-in-time panels from the factor library's feature panels and labels that carry when they became known (ml.point_in_time), and Feature Store reads as of an instant (feature_store.value_as_of, ml.build_dataset_as_of). Each builder is held by a counterfactual-future test. build_dataset_from_feature_store is kept, documented as not point-in-time. | WS-08 | M7 |
 | GAP-14 | Throughput | H/P2 | Open | WS-15 | M11 |
 | GAP-15 | Charter conflict | H/P0 | Open: the charter is accepted and the five documents reconciled; closes when G0 and M0 are accepted | WS-00 | G0 |
-| GAP-16 | No reference-data packs | H/P2 | Open (D-V3) | WS-13 | M10 |
+| GAP-16 | No reference-data packs | H/P2 | Closed at M10's close (TD-87, ca73c49; GR-1): a reference pack states a venue's sessions, holidays and settlement cycle beside a universe's membership; calendar_from_pack and settlement_from_pack read them, a calendar holding the pack's range as its coverage and refusing a day outside it, inside a run too; load_pack reads JSON with the digest checked first. GR-1 runs New York, London and Tokyo from the synthetic pack (tests/integration/test_venues_from_packs.py) on hosted CI. A run cites the packs it read (TD-88), and the format is specified in docs/GLOBAL_MARKETS.md (TD-108). | WS-13 | M10 |
 | GAP-17 | One execution model per run | H/P1 | Closed at M8 (WS-26, ADR-0061, TD-67): a model per declared venue, every simulated order routed to one and filled by its model; GR-4 holds a two-venue run's costs reconciling venue by venue (example 82, S-09). | WS-26 | M8 |
 | GAP-18 | No run-level or intraday next-open | L-M/P1 | Closed at M8 (WS-11, ADR-0060, TD-60): FillTiming.NEXT_OPEN fills a market order's turn at a bar at the bar's open, and with a declared calendar an order decided after a session's last bar fills at the next session's first bar's open. Opt-in; the default stays SAME_EVENT in 4.x (D-V4). | WS-11 | M8 |
 | GAP-19 | Latency costs nothing | M/P2 | Closed at M8 (WS-11, ADR-0060, TD-62): LatencyPricing.POST_LATENCY_EVENT keeps an order from the market until its latency has passed. Its first turn is its asset's first event at or after then, stamped there, and at the intraday bar it reaches the market within it meets the close alone. Opt-in; a run under STAMP, the default, is unchanged. | WS-11 | M8 |
 | GAP-20 | Optimiser not on the path | M/P1 | Closed at M9's close (TD-75, TD-77): the rebalancing package runs a certified construction as a strategy, and S-01's construction -- a factor-neutral, sector-capped, CVaR-limited book rebalanced monthly for ten years as an experiment -- is a rebalancing backtest with CVaR, certified and reconciled to its fills, held by tests/integration/test_rebalancing_end_to_end.py; Hosted CI passed on 695b2aa. | WS-12 | M9 |
 | GAP-21 | DL and RL not end to end | M/P2 | Open | WS-16 | M12 |
 | GAP-22 | No depth, L2 or ns time | M/P3 | Open (after M13; ns in 5.0) | WS-17 | After M13 |
-| GAP-23 | FX booked as units | M/P2 | Open | WS-27 | M10 |
-| GAP-24 | Fixed income foundation only | H/P2 | Open (D-V3) | WS-14 | M10 |
-| GAP-25 | No volatility models | M/P3 → P2 (needed for S-04) | Open (D-V3) | WS-28 | M10 |
+| GAP-23 | FX booked as units | M/P2 | Closed at M10's close (TD-82 to TD-85: f33ee56, 8737a71, 0315467, 5416d36; GR-3): a declared FX deal books its two currencies pending to a value date found by both calendars, and no position; a rollover is a swap placed whole, near leg first; an NDF settles at a supplied fixing from the source it names. GR-3 holds by hand (tests/integration/test_fx_booking.py) on hosted CI, and S-05 and S-14 run end to end. Since: a pair's line (TD-105) and pending entries read along their dates (TD-106). A record declaring no FxTerms books spot as units, as before. | WS-27 | M10 |
+| GAP-24 | Fixed income foundation only | H/P2 | Closed at M10's close (TD-90 to TD-94; GR-6): the rates package -- curves under a required, named interpolation; the bootstrap from deposits, FRAs, futures, par swaps and bonds, each pillar solved to a stated tolerance, GR-6's published examples reproduced; swaps, FRAs, floaters, linkers, repos and credit by declared terms; a rates position's payments booked on the run's path from fixings as published; S-06 end to end; on hosted CI. | WS-14 | M10 |
+| GAP-25 | No volatility models | M/P3 → P2 (needed for S-04) | Closed at M10's close (TD-95 to TD-97, TD-99): SVI and SABR fitted as estimates recording every choice, held by calibration recovery tests; butterfly and calendar arbitrage refused by name; local volatility read only from a checked surface; Heston against Fang and Oosterlee's COS benchmark and a seeded Monte Carlo pricer against closed forms; S-04 end to end; on hosted CI. | WS-28 | M10 |
 | GAP-26 | No combo orders | M/P2 | Closed at M8 (WS-11, ADR-0062, TD-65): a package intent trades its legs as one order -- netted, sized and approved whole, linked, and filled at the close of an instant that priced every leg, every leg in full or none. Refused whole, recorded. | WS-11 | M8 |
 | GAP-27 | No hypothesis record | L/P1 | Closed at M4 (WS-05, ADR-0072, R54-9): ExperimentSpec.hypothesis is stated, and its SHA-256 enters experiment_id, so an experiment's hypothesis is part of its identity (test_the_experiment_id_moves_with_every_part_of_the_specification). Passed on hosted CI, all six cells, on 08e2264. | WS-05 | M4 |
 | GAP-28 | Researcher boilerplate | M/P2 | Open | WS-19 | M13 |
@@ -2095,8 +2119,8 @@ Evidence:
 | GAP-47 | No incremental feature evaluator | M/P2 | Open | WS-25 | M11 |
 | GAP-48 | → Expanded: duplicate authorities in `ml`: `ml.linalg` *and* a second walk-forward splitter | L/P3 | M2 (PC-05): the duplicates in ml (ml.linalg's four helpers, ml.cross_validation's two splitters) and deep_learning.gradient_check.numerical_gradient are documented and recorded, kept unchanged, and nothing outside ml may compute through ml's (a regression test). Closed at M7 (WS-08, TD-55, ADR-0064 settled point 23): the six are deprecated in documentation, each docstring naming its replacement in common.linalg or research, and kept until 5.0 removes them (plan V.3); the package raises no warning, as its suite has held since v2.17. The deep-learning gradient check keeps its own central difference, recorded for deprecation in 5.0 (M2). | WS-03, WS-08 | M7 |
 | GAP-49 | No ML/DL/RL/distributed guides | M/P2 | M7's part delivered: docs/ML.md, the machine-learning guide, and example 81 (S-07). The deep-learning, reinforcement-learning and distributed guides and their examples are M12's (WS-16, WS-20). | WS-20 | M7, M12 |
-| GAP-50 | No lot-relief methods (FIFO, LIFO, specific identification, pooling); proportional cost basis only | M/P2 | New (audit §F "to verify": verified absent) | WS-13 | M10 |
-| GAP-51 | Missing instrument classes: swaps (IRS, CDS, TRS), non-FX forwards, funds/ETFs as a booking class, inflation-linked, repos, securities lending as an instrument, structured products | M/P2 | New (audit §F row "Missing classes") | WS-14, WS-28, WS-13 | M10 |
+| GAP-50 | No lot-relief methods (FIFO, LIFO, specific identification, pooling); proportional cost basis only | M/P2 | Closed at M10's close (TD-86, 689a1aa): relieve_lots matches every disposal by a stated LotRelief -- average cost as the book relieves it, FIFO, LIFO, highest and lowest cost, and Section 104 -- each by hand on one record of six fills (tests/unit/portfolio/test_lot_relief.py); average cost equal to the book's gain at every fill and its open basis; the book of record unchanged; on hosted CI. | WS-13 | M10 |
+| GAP-51 | Missing instrument classes: swaps (IRS, CDS, TRS), non-FX forwards, funds/ETFs as a booking class, inflation-linked, repos, securities lending as an instrument, structured products | M/P2 | Narrowed at M10's close. Built, each booking by declared terms with tests and its AssetType by ADR: interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065; TD-91, TD-92), non-FX forwards (ADR-0066; TD-100), and funds and ETFs (ADR-0076; TD-89). Open: CDS and TRS, and securities lending as an instrument, which no v4.3 workstream scopes -- credit is valued by spread and hazard curves (ADR-0065 section 5), and a borrow is FUT-018's financing, not an instrument; structured products are out of scope (plan section Y). | WS-14, WS-28, WS-13 | M10 |
 | GAP-52 | No native pegged or trailing orders (trailing is strategy logic by design) | L/P3 | New (audit §H) | WS-20, WS-26 | After M13 |
 | GAP-53 | Optimistic default execution choices (same-event, frictionless, fill-on-touch, static full fill), all stated in `execution_assumptions` | M/P1 | Closed at M8 (WS-11, ADR-0060, TD-66): conservative_execution states the cautious choice in every execution role, and docs/EXECUTION_REALISM.md documents it beside every default it replaces; the default stays SAME_EVENT in 4.x and 5.0 makes the fill timing required (D-V4). | WS-11 | M8 |
 

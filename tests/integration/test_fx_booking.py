@@ -32,6 +32,8 @@ from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 
+import pytest
+
 from alphalab.backtesting import BacktestEngine, BacktestResult, MarketDataset, RunSchedule
 from alphalab.common.order_terms import MARKET
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor, TenorUnit
@@ -252,6 +254,50 @@ def test_a_calendar_the_rule_names_and_the_run_does_not_declare_is_refused() -> 
     assert legs(result) == []
     (reason,) = trader.rejections
     assert "USNY" in reason and "none is assumed open" in reason
+
+
+@pytest.mark.parametrize(
+    ("outright", "why"),
+    [
+        (date(2025, 6, 30), "cannot settle before it"),
+        (date(2025, 7, 4), "not a business day of every calendar it settles in"),
+    ],
+    ids=["before-the-trade-day", "on-a-closed-day"],
+)
+def test_an_outright_date_a_deal_cannot_settle_on_is_refused(outright: date, why: str) -> None:
+    # Struck Wednesday 2 July: valued Monday 30 June, before the deal; or Friday
+    # 4 July, a day USNY is closed. Each is refused before an order exists.
+    rule = FxValueDateRule(2, ("TARGET",), ("TARGET", "USNY"), outright=outright)
+    dated = InstrumentRecord(
+        "EURUSDOUT",
+        AssetType.FOREX,
+        "XFXV",
+        "USD",
+        terms=FxTerms("EUR", "USD", FxKind.FORWARD, rule),
+    )
+    result, trader = deal(dated, "1000000", "1.0912")
+    assert legs(result) == [] and not list(result.state.oms.orders.orders())
+    (reason,) = trader.rejections
+    assert outright.isoformat() in reason and why in reason
+
+
+def test_an_ndf_that_would_fix_before_it_is_struck_is_refused() -> None:
+    # Struck Wednesday 2 July and valued Thursday the 3rd, with a fixing two
+    # business days before its value date: it would fix on Tuesday 1 July,
+    # before the deal exists.
+    rule = FxValueDateRule(2, ("TARGET",), ("TARGET", "USNY"), outright=date(2025, 7, 3))
+    fixing = NdfFixing("USD", 2, "the run's EUR reference rate")
+    late = InstrumentRecord(
+        "EURUSDNDF3JUL",
+        AssetType.FOREX,
+        "XFXV",
+        "USD",
+        terms=FxTerms("EUR", "USD", FxKind.NDF, rule, fixing),
+    )
+    result, trader = deal(late, "1000000", "1.0912")
+    assert legs(result) == [] and not list(result.state.oms.orders.orders())
+    (reason,) = trader.rejections
+    assert "would fix on 2025-07-01, before it is struck" in reason
 
 
 def test_an_ndf_settled_in_a_currency_the_run_does_not_settle_is_refused() -> None:
