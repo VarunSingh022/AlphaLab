@@ -2991,7 +2991,7 @@
         },
         {
           "milestone": "M11",
-          "item": "M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced",
+          "item": "M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced; the hosted Linux baseline from benchmarks run 46294561329 on 70d3ca3, all six cells passed: pipeline 815.2, 654.6 and 544.7, backtest 837.6, 689.3 and 563.8, replay 866.4, 710.2 and 584.6, marks 250.1, 198.9 and 152.4, digest 170.9, 144.6 and 152.2 microseconds a record under 3.12, 3.13 and 3.14; the year at 500 assets judged at 42.7, 34.0 and 29.8 CPU s against its 90, its result_id pinned on each",
           "status": "Local validation passed"
         },
         {

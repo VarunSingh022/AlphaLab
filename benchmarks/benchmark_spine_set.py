@@ -38,7 +38,9 @@ from alphalab.lifecycle import digest_run
 QUOTES = 4000
 RECORDS = 4000
 HELD = 400
-#: Microseconds a record at M11's start (892470b), by host and Python.
+#: Microseconds a record at M11's start, by host and Python: the reference
+#: machine's measured on 892470b, hosted Linux's in benchmarks run 46294561329 on
+#: 70d3ca3, whose library is 892470b's.
 BASELINE: dict[str, dict[str, float]] = {
     "reference-3.12": {
         "pipeline": 308.3,
@@ -46,6 +48,27 @@ BASELINE: dict[str, dict[str, float]] = {
         "replay": 305.6,
         "marks": 86.6,
         "digest": 82.1,
+    },
+    "hosted-3.12": {
+        "pipeline": 815.2,
+        "backtest": 837.6,
+        "replay": 866.4,
+        "marks": 250.1,
+        "digest": 170.9,
+    },
+    "hosted-3.13": {
+        "pipeline": 654.6,
+        "backtest": 689.3,
+        "replay": 710.2,
+        "marks": 198.9,
+        "digest": 144.6,
+    },
+    "hosted-3.14": {
+        "pipeline": 544.7,
+        "backtest": 563.8,
+        "replay": 584.6,
+        "marks": 152.4,
+        "digest": 152.2,
     },
 }
 
