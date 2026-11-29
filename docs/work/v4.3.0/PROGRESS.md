@@ -45,7 +45,7 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `3eb0881` |
+| Remote head | `28faa6f` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
 | Next | M10: the volatility and futures guides; then S-14 (currency-hedged construction across markets), M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
@@ -491,6 +491,7 @@ Never:
 - **2026-11-28** 149ebab pushed: the continuous futures series as an identified transform (TD-98). a2040bc's hosted CI failed four of six cells on the Heston recovery test: its gradient step's own error, 1.8e-9 at the truth, exceeded the fit's 1e-10 tolerance, so convergence was each host's rounding. Measured under simulated host rounding, the test now states a step of 1e-8, its bounds unchanged (TD-99).
 - **2026-11-29** b096fee pushed and passed hosted CI on all six cells: the Heston fix holds everywhere, and 149ebab's four failures were that test alone. a7d3e2d's first local gate failed on a scratch venv the host's /tmp cleanup emptied mid-run; on a rebuilt venv it passed whole and was pushed: non-FX forwards (TD-100). S-03 end to end (TD-101).
 - **2026-11-29** 3eb0881 pushed: S-03 end to end (TD-101). S-04 end to end (TD-102): its fits' tolerance measured for noisy quotes, after the recovery test's 1e-12 stalled 63 of 180.
+- **2026-11-29** 28faa6f pushed: S-04 end to end (TD-102). The volatility and futures guides, and BDY-015's narrowing completed (TD-103).
 
 ## Milestones
 
@@ -1579,6 +1580,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 28); CHANGELOG; docs/EXAMPLES.md; tests/installed_smoke.py runs it against the installed artifact.
 - **Tests:** tests/integration/test_options_book_end_to_end.py (8): every fit converged with its start, bounds, memory, tolerance and quotes recorded; the fitted surface within 0.003 of the truth; each day's surface checked and delivered under its fits' identities; the final requirement each run's worst scenario loss by hand, the hedged one's lower; hedging cutting daily swings to under a third (261 against 1,756); the February put and March call assigned at their strikes; the cash to the cent by hand; the run repeating to one digest. Four faults planted in the library -- a scenario's option change of the wrong sign, the margin ignoring the delivered surface, a fit recording its lower bound as its start, a delivery off the strike -- each caught.
 
+### TD-103: The volatility and futures guides, BDY-015's narrowing completed, and ADR-0066 section 5's open-interest switch recorded unbuilt (ADR-0066 settled point 29, known limitation 2) (WS-28, 2026-11-29)
+
+- **Problem:** WS-28 closes with its guides, as WS-14 closed with docs/RATES.md, and the boundary ledger's BDY-015 outcome still said static arbitrage, local volatility, Heston and Monte Carlo would follow. Writing the futures guide against the code found that section 5's 'volume or open-interest switch' has no open-interest trigger: RollTrigger is v3.4's three, and a Bar carries no open interest.
+- **Alternatives:** (a) Build an open-interest trigger now: an appended RollTrigger member and open interest on bars, a change to market data's shape outside WS-28's remaining scope. (b) Record it as a known limitation, the guide stating what is built.
+- **Decision:** (b). docs/VOLATILITY.md and docs/FUTURES.md, each opening with a block that runs as written, listed in docs/README.md. BDY-015's v430_outcome and the roadmap state what is in -- SVI, SABR, Heston, static arbitrage refused, local volatility, seeded Monte Carlo -- and what stays out: exotics beyond the vanillas and barriers Monte Carlo prices, and structured products. ADR-0066 known limitation 2 records the open-interest switch, unbuilt.
+- **Rationale:** A guide states what the code does; where the ADR's wording outran the code, the record says so rather than the guide repeating it.
+- **Compatibility:** Documentation only.
+- **Recorded in:** docs/VOLATILITY.md; docs/FUTURES.md; docs/README.md; docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 29, known limitation 2); docs/audit/PRE_V4_COMPLETION_LEDGER.yaml (BDY-015); ROADMAP.md; CHANGELOG.
+- **Tests:** Each guide's opening block run as written before commit; the ledger's inventory check and the documentation tests in the regression suite.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1941,7 +1952,8 @@ Evidence:
 - [Hosted CI passed] M10: A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms
 - [Pushed] M10: Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery
 - [Pushed] M10: S-03 end to end (TD-101, ADR-0066 settled point 27): examples/86_trade_a_global_futures_trend_and_carry.py on examples/_futures_book.py; three pack calendars, each market's continuous series an identified transform whose rolls its holidays move; trend and carry signals read causally from the series; only front contracts held, moved at the rolls; variation margin in USD, GBP and JPY reconciled by hand; margin in dollars; the provenance citing the pack and the series
-- [Local validation passed] M10: S-04 end to end (TD-102, ADR-0066 settled point 28): examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py on examples/_options_book.py; daily SVI fits of each held expiry as recorded estimates, each day's surface checked for static arbitrage and delivered to a scenario margin model that reprices every option from it; the book hedged daily at the fitted volatilities and naked; the February put and March call assigned at their strikes
+- [Pushed] M10: S-04 end to end (TD-102, ADR-0066 settled point 28): examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py on examples/_options_book.py; daily SVI fits of each held expiry as recorded estimates, each day's surface checked for static arbitrage and delivered to a scenario margin model that reprices every option from it; the book hedged daily at the fitted volatilities and naked; the February put and March call assigned at their strikes
+- [Local validation passed] M10: The volatility and futures guides (TD-103, ADR-0066 settled point 29, known limitation 2): docs/VOLATILITY.md and docs/FUTURES.md, each opening with a block that runs; BDY-015's narrowing completed in the ledger and the roadmap; section 5's open-interest switch recorded unbuilt
 
 Evidence:
 

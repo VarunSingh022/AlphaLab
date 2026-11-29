@@ -454,6 +454,18 @@ Building section 6 settled five points, held by
     - the cash reconciled to the cent by hand, and the run repeating to one
       digest.
 
+# Settled at implementation (2026-11-29): the guides
+
+29. **The guides.** `docs/VOLATILITY.md` states the three rules, the fits and
+    what they record, static arbitrage, local volatility, Heston, Monte Carlo,
+    how a tolerance and a gradient step are chosen from measurement, models
+    marking but not booking, S-04, and what is not here. `docs/FUTURES.md`
+    states contracts, chains and roll rules, the continuous series as a
+    transform, calendars from packs and a run's citation, futures on the
+    run's path, non-FX forwards, S-03, and what is not here. Each opens with
+    a block that runs as written. Writing them found section 5's
+    open-interest switch unbuilt (known limitation 2).
+
 # Compatibility
 
 - Additive. Models, checks, a pricer, a dataset transform, forward terms and
@@ -476,6 +488,12 @@ recorded below.
      the same way, at the optimum rather than on the way to it. Settled point
      13 records the measurement, and the step is the researcher's to state as
      the start is.
+2. **No open-interest switch** (section 5). Section 5 names "a volume or
+   open-interest switch" among the roll rules a series may state. The roll
+   triggers are v3.4's three: calendar days or trading days before expiry,
+   and a volume crossover. A series switching on open interest is not
+   stated; a trigger for it would be an appended `RollTrigger` member and a
+   reading of open interest the bars do not carry today.
 
 # Consequences
 

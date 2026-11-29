@@ -1893,6 +1893,14 @@ entry below says otherwise.
   * `tests/integration/test_options_book_end_to_end.py` holds it: the final
     margin equals the worst scenario loss by hand, and the cash is reconciled
     to the cent.
+* **The volatility and futures guides** [plan WS-28, ADR-0066 settled point
+  29]. `docs/VOLATILITY.md` covers the fits, static arbitrage, local
+  volatility, Heston and Monte Carlo, and how a tolerance and a gradient step
+  are chosen from measurement. `docs/FUTURES.md` covers roll rules, the
+  continuous series as an identified transform, packs and a run's citation,
+  and non-FX forwards. Each opens with a block that runs as written. BDY-015's
+  narrowing is completed in the ledger and the roadmap. Section 5's
+  open-interest switch is unbuilt, recorded as ADR-0066 known limitation 2.
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29

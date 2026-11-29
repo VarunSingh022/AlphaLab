@@ -563,7 +563,12 @@ have a regression test that a future "simplification" would have to break first 
   is in, on that reason's terms** (ADR-0066, TD-95). `options.models` fits SVI
   and SABR per expiry, and each fit is an estimate that records its choices:
   the quotes and their weights, the bounds, the start, the method and its
-  tolerance. A fit that does not converge returns no parameters.
+  tolerance. A fit that does not converge returns no parameters. Butterfly and
+  calendar arbitrage are refused by name on a stated grid, local volatility is
+  read only from a checked surface, Heston is priced in semi-closed form and
+  fitted across expiries, and a seeded Monte Carlo pricer gives the same bits
+  on every host (TD-96, TD-97; `docs/VOLATILITY.md`). Exotics beyond the
+  vanillas and barriers it prices, and structured products, stay out.
 - ~~**No American option pricing.**~~ **Implemented in v3.13** (NUM-006,
   BDY-016): a Cox–Ross–Rubinstein lattice prices early exercise and discrete
   cash dividends, its step count part of the model's stated assumptions, and an
