@@ -2064,7 +2064,12 @@ entry below says otherwise.
   * the risk state is refreshed from a marked book in one transition,
     `RiskEngine.refresh`, where integrating its exposure and margin and marking
     it built the state three times: beside its predecessor, the pipeline 2.4%
-    faster, a backtest 2.5%, its replay 1.9% and marks 4.2% (TD-112).
+    faster, a backtest 2.5%, its replay 1.9% and marks 4.2% (TD-112);
+  * the persistent containers read and write without the frames around their
+    work, and `PersistentMap`, `PositionBook` and `BookMarketValues` answer
+    `get` themselves, where `Mapping.get` raised and caught a `KeyError` for
+    each absent key: the pipeline 2.9% faster, a backtest and its replay 3.1%,
+    marks 2.8% (TD-113).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

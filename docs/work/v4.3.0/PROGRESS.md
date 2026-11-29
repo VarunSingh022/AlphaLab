@@ -1718,6 +1718,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/risk/engine.py; alphalab/runtime/execution_pipeline.py (_sync_risk_from_portfolio); CHANGELOG (Added, Changed).
 - **Tests:** tests/unit/risk/test_risk_refresh.py: along a path of marks -- a first mark, the same day, a new trading day, a fall, a new high and negative cash -- with and without a daily loss limit, the refreshed states equal the three calls' in turn, events and identifiers from one seeded stream included; mutants swapping the events or their minting, dropping the margin, or misreading the peak, buying power, day start, trading day or daily loss each fail it. The full suite, 15,083 passed. A/B against c3ad579, alternating, each side the fastest of three spine-set runs: pipeline 301.2 to 294.1, backtest 290.4 to 283.0, replay 297.6 to 291.8, marks 83.4 to 79.9 microseconds a record, the digest unchanged.
 
+### TD-113: The persistent containers' reads and writes without the frames around their work, and get answered without Mapping.get's exception: about 3% on the spine set's four run paths (WS-15 item 5) (WS-15, 2026-11-30)
+
+- **Problem:** Every engine reads and writes the persistent containers on every transition: a trading record makes about 61 map lookups, 29 get calls, 21 membership tests, 17 writes and 29 log appends. PersistentMap inherited get from Mapping, which indexes the map and catches the KeyError an absent key raises -- about a microsecond for each of a trading record's seven or so absent keys, the working-order index's among them on every event -- and PositionBook and BookMarketValues inherited it too. Each lookup went through _lookup's frame, each write through _rebase_due's and _view's, each append through _view's.
+- **Alternatives:** (a) Leave them. (b) Change what the engines ask -- a membership test before each get: a second lookup on every hit, at every call site. (c) Answer get in each container and read the common case inline.
+- **Decision:** (c). PersistentMap.get reads the key's chain directly and returns the default for an absent or deleted key; __getitem__ and __contains__ read the newest write without a search when the view is at or past it, as _lookup's first branch does, and fall to _lookup otherwise; set and delete test the rebase rule and build the new view inline, and _rebase_due, now unused, is removed. AppendOnlyLog.append builds its view inline. PositionBook.get and BookMarketValues.get answer from their own maps. An unhashable key raises TypeError from get and is absent from in, as before.
+- **Rationale:** A container on every transition pays for its frames as often as for its work; get's answer was always the map's own, reached through an exception.
+- **Compatibility:** No identity moves and no answer changes: each read returns what it returned, each write builds the view it built. get is now defined on the three classes, with Mapping.get's signature.
+- **Recorded in:** alphalab/common/persistent_map.py; alphalab/common/append_log.py; alphalab/portfolio/book.py; CHANGELOG (Changed).
+- **Tests:** tests/unit/common/test_persistent_map.py: every view a seeded run of 400 writes leaves -- the newest, older ones and branches, across deletes, re-inserts and rebases -- answers get (with and without a default, positional and by keyword), [] and in as the dict of its version does, iterates as it does and has its length; an unhashable key is refused by get and absent from in. The containers' and the portfolio's suites, 639 and 383 passed; the full suite, 15,086 passed. A/B against 0f640a2, alternating, each side the fastest of three spine-set runs: pipeline 291.0 to 282.7, backtest 280.4 to 271.6, replay 288.2 to 279.2, marks 79.1 to 76.9 microseconds a record, the digest unchanged.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -2004,6 +2014,7 @@ Evidence:
 - [Local validation passed] M11: A run's digest by per-class conversion plans (TD-110): the same bytes, the spine set's digest 82.1 to 41.7 microseconds a record
 - [Local validation passed] M11: A state rebuilt from its fields read in one call (TD-111): about 3% on the spine set's four run paths
 - [Local validation passed] M11: The risk state refreshed in one transition, RiskEngine.refresh (TD-112): the pipeline 2.4% and marks 4.2% faster
+- [Local validation passed] M11: The persistent containers' hot paths, and get without Mapping.get's exception (TD-113): about 3% on the four run paths
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 

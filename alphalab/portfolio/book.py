@@ -57,7 +57,7 @@ from collections.abc import ItemsView, Iterator, KeysView, Mapping, ValuesView
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar, overload
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.persistent_map import PersistentMap
@@ -66,6 +66,8 @@ from alphalab.portfolio.money import ZERO_MONEY
 from alphalab.portfolio.position import Position
 
 __all__ = ["BookGroups", "BookMarketValues", "CurrencyTotals", "PositionBook"]
+
+_D = TypeVar("_D")
 
 #: Totals are kept exactly or not at all: rounding a running total would make it
 #: depend on the order positions changed in.
@@ -385,6 +387,21 @@ class PositionBook(Mapping[str, Position]):
     def __getitem__(self, asset_id: str) -> Position:
         return self._positions[asset_id]
 
+    @overload
+    def get(self, asset_id: str, /) -> Position | None: ...
+
+    @overload
+    def get(self, asset_id: str, default: Position, /) -> Position: ...
+
+    @overload
+    def get(self, asset_id: str, default: _D, /) -> Position | _D: ...
+
+    def get(self, asset_id: str, default: object = None) -> object:
+        """The asset's position, or ``default``: the book's own, without ``Mapping.get``'s
+        exception for an absent asset (v4.3, TD-113)."""
+
+        return self._positions.get(asset_id, default)
+
     def __contains__(self, asset_id: object) -> bool:
         return asset_id in self._positions
 
@@ -564,6 +581,22 @@ class BookMarketValues(Mapping[str, Decimal]):
 
     def __getitem__(self, asset_id: str) -> Decimal:
         return self._entries[asset_id][0]
+
+    @overload
+    def get(self, asset_id: str, /) -> Decimal | None: ...
+
+    @overload
+    def get(self, asset_id: str, default: Decimal, /) -> Decimal: ...
+
+    @overload
+    def get(self, asset_id: str, default: _D, /) -> Decimal | _D: ...
+
+    def get(self, asset_id: str, default: object = None) -> object:
+        """The asset's market value, or ``default``, without ``Mapping.get``'s exception
+        for an absent asset (v4.3, TD-113)."""
+
+        entry = self._entries.get(asset_id)
+        return default if entry is None else entry[0]
 
     def __contains__(self, asset_id: object) -> bool:
         return asset_id in self._entries

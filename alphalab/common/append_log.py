@@ -112,14 +112,22 @@ class AppendOnlyLog(Sequence[T]):
         O(len(self)) when branching from an older version.
         """
 
-        end = self._start + self._length
-        if end == len(self._buffer):
-            self._buffer.append(item)
-            return AppendOnlyLog._view(self._buffer, self._start, self._length + 1, self._dropped)
-
-        buffer = self._buffer[self._start : end]
-        buffer.append(item)
-        return AppendOnlyLog._view(buffer, 0, self._length + 1, self._dropped)
+        buffer = self._buffer
+        start = self._start
+        length = self._length
+        if start + length == len(buffer):
+            buffer.append(item)
+        else:
+            buffer = buffer[start : start + length]
+            buffer.append(item)
+            start = 0
+        # _view, inline: every engine appends on every transition (v4.3, TD-113).
+        log: AppendOnlyLog[T] = AppendOnlyLog.__new__(AppendOnlyLog)
+        log._buffer = buffer
+        log._start = start
+        log._length = length + 1
+        log._dropped = self._dropped
+        return log
 
     def retain_last(self, count: int) -> AppendOnlyLog[T]:
         """This log with only its newest ``count`` entries; the rest are counted as dropped.
