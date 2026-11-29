@@ -7,7 +7,8 @@
   rolls on the 13th. The two series are two transforms, two identities.
 * **The identity is the transform's**: the chain, the rule, the adjustment,
   the calendar's stated identity and every roll it produced. Each changes it;
-  the same inputs give the same identity.
+  the same inputs give the same identity. Two calendars stated by one name
+  that roll differently give two identities, by their roll lines alone.
 * **A day the calendar does not state is refused**: a roll counted back into
   December 2024, before the pack's coverage begins.
 * **A run cites it.** Its citation is a ``transform`` line of the provenance's
@@ -117,6 +118,17 @@ def test_a_packs_holiday_moves_the_roll_date_and_the_identity() -> None:
     # Back-adjusted: every June bar is shifted by the gap printed at the roll instant.
     june_last = next(b for b in series.bars if b.timestamp == roll.timestamp - DAY)
     assert june_last.close != OBSERVATIONS[futures_symbol(JUNE)][9].close
+
+
+def test_the_rolls_are_in_the_identity_even_under_one_calendar_name() -> None:
+    # Two calendars stated by the same name, one without the holiday: the rolls
+    # they decide differ, and so does the identity, by the roll lines alone.
+    without = replace(NEW_YORK, holidays=NEW_YORK.holidays - {date(2025, 6, 19)})
+    stated = continuous_series(transform(), OBSERVATIONS)
+    misnamed = continuous_series(transform(without, CITED), OBSERVATIONS)
+    assert stated.transform_id != misnamed.transform_id
+    differing = set(stated.canonical_key.splitlines()) ^ set(misnamed.canonical_key.splitlines())
+    assert differing and all(line.startswith("roll=") for line in differing)
 
 
 def test_the_identity_is_the_whole_transform() -> None:

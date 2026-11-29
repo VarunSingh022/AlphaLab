@@ -366,6 +366,49 @@ Building section 6 settled five points, held by
     reached `instrument` through `market`, so the edge adds nothing to what
     it reaches.
 
+# Settled at implementation (2026-11-29): S-03
+
+27. **S-03, end to end.** `examples/86_trade_a_global_futures_trend_and_carry.py`
+    trades an index future in New York, London and Tokyo through a synthetic
+    2025. Its book lives in `examples/_futures_book.py`, so its identities are
+    stable.
+    - Each market's calendar is the synthetic venues pack's, and each
+      market's continuous series is a section 5 transform on it, cited by the
+      pack's identity and the calendar's id.
+    - The signals are read from the series before the run: a forty-day trend
+      in the back-adjusted series and the front month's roll yield against
+      the next listed month, each its sign, read at the previous close and
+      acted on at each week's first close. A later roll shifts both ends of
+      a back-adjusted move by one gap, so the move reads nothing after its
+      day.
+    - The run trades contracts, never a series, moving each position at the
+      series' roll instants. Its provenance cites the pack and the three
+      series.
+    - Costs are nil, stated, so each currency's cash is its variation margin
+      alone.
+    - The March 2026 contracts' expiries, after the pack's coverage, are
+      stated at the third Friday's close in each market's zone. They name the
+      contracts and are never reached.
+
+    `tests/integration/test_futures_trend_end_to_end.py` holds:
+    - each series an identified transform on its pack calendar, with one bar
+      per trading day;
+    - the pack's holidays moving rolls and identities. New York's 19 June
+      moves the US June roll from the 13th to the 12th. Tokyo's 20 March and
+      15 September move its March roll from the 14th to the 13th and its
+      September roll from the 12th to the 11th.
+    - the signals unchanged when every price after their day moves;
+    - the book holding only front contracts after every instant's fills;
+    - each currency's cash equal to its variation margin by hand, to the
+      unit;
+    - the margin requirement each contract's in dollars at the run's rates;
+    - the provenance citing the pack and the three series, and moving when
+      one series is cited without its holiday.
+
+    Writing it found that no test held settled point 19's claim for two
+    calendars stated by one name. A test now does: they roll apart, and the
+    two identities differ by their roll lines alone.
+
 # Compatibility
 
 - Additive. Models, checks, a pricer, a dataset transform, forward terms and

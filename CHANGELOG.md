@@ -1858,6 +1858,24 @@ entry below says otherwise.
     and a discount factor each stated with its source. Its identity
     (`FORWARD_VALUATION_SCHEME`) is the problem, and its arithmetic is exact
     Decimal.
+* **S-03: a global futures trend and carry book** [plan WS-28, S-03,
+  ADR-0066 settled point 27]. `examples/86_trade_a_global_futures_trend_and_carry.py`,
+  on `examples/_futures_book.py`, trades an index future in New York, London
+  and Tokyo through a synthetic 2025.
+  * Each market's calendar is the synthetic venues pack's. Each market's
+    continuous series is an identified transform on it, so the pack's
+    holidays move the US June and the Tokyo March and September rolls, and
+    the identities with them.
+  * Positions are long or short by a forty-day trend's sign plus the front
+    month's roll yield's, read at the previous close. The book holds only
+    front contracts and moves them at the series' rolls.
+  * Variation margin is booked in dollars, sterling and yen, and margin is
+    converted to dollars at the run's rates. The run's provenance cites the
+    pack and the three series.
+  * `tests/integration/test_futures_trend_end_to_end.py` holds it: each
+    currency's cash equals its variation margin by hand, to the unit.
+    `tests/unit/futures/test_continuous_transform.py` now holds two calendars
+    stated by one name that roll apart to two identities.
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29

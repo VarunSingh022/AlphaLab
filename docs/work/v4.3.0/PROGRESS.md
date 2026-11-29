@@ -41,14 +41,14 @@ Never:
 - Deleting Git history or force-pushing.
 - Disabling security controls or rulesets to bypass a failure.
 
-## Current state (2026-11-28)
+## Current state (2026-11-29)
 
 | | |
 | --- | --- |
-| Remote head | `149ebab` |
+| Remote head | `a7d3e2d` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
-| Next | M10: WS-28's non-FX forwards (ForwardContractTerms and AssetType.FORWARD, settled at delivery by their terms), S-03 and S-04, the volatility and futures guides; then S-14, M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
+| Next | M10: WS-28's S-04 (an options book on fitted surfaces, delta-hedged under scenario margin, with exercise and assignment) and the volatility and futures guides; then S-14, M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
@@ -345,6 +345,12 @@ Never:
 | `a2040bc` | Continuous Integration | 46168595883 | failure: four of six quality-gate cells (Linux under 3.12, 3.13 and 3.14; macOS under 3.14) on the Heston recovery test, its fit stalling short of 1e-10 (TD-99); macOS under 3.12 and 3.13 passed, and every other test passed in every cell, the pinned Monte Carlo bits among them |
 | `a2040bc` | CodeQL | 46168595890 | success |
 | `a2040bc` | Optional Distributions | 46168595945 | success |
+| `149ebab` | Continuous Integration | 46169950764 | failure: four of six quality-gate cells on the Heston recovery test alone, 1 failed and 14,950 passed in each, the same cells as a2040bc; b096fee carries the fix (TD-99) |
+| `149ebab` | CodeQL | 46169950726 | success |
+| `149ebab` | Optional Distributions | 46169950680 | success |
+| `b096fee` | Continuous Integration | 46172308638 | success: all six quality-gate cells, the Heston recovery test converging on Linux and macOS under 3.12, 3.13 and 3.14, with 149ebab's continuous series |
+| `b096fee` | CodeQL | 46172308605 | success |
+| `b096fee` | Optional Distributions | 46172308626 | success |
 
 ## Continuation log
 
@@ -483,6 +489,7 @@ Never:
 - **2026-11-28** 79c0ef6 pushed: static arbitrage and local volatility (TD-96). Heston, and a Monte Carlo pricer whose seed gives the same bits on every host (TD-97). The budgets were measured with no gate running: SVI 0.066 s, 100,000 paths 0.10 s and 1.04 s.
 - **2026-11-28** a2040bc pushed: Heston and the seeded Monte Carlo pricer (TD-97). 9d67b4c and 79c0ef6 passed hosted CI: all six cells, CodeQL and the distributions. A continuous futures series became an identified dataset transform, cited in a run's provenance (TD-98).
 - **2026-11-28** 149ebab pushed: the continuous futures series as an identified transform (TD-98). a2040bc's hosted CI failed four of six cells on the Heston recovery test: its gradient step's own error, 1.8e-9 at the truth, exceeded the fit's 1e-10 tolerance, so convergence was each host's rounding. Measured under simulated host rounding, the test now states a step of 1e-8, its bounds unchanged (TD-99).
+- **2026-11-29** b096fee pushed and passed hosted CI on all six cells: the Heston fix holds everywhere, and 149ebab's four failures were that test alone. a7d3e2d's first local gate failed on a scratch venv the host's /tmp cleanup emptied mid-run; on a rebuilt venv it passed whole and was pushed: non-FX forwards (TD-100). S-03 end to end (TD-101).
 
 ## Milestones
 
@@ -1551,6 +1558,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled points 22 to 26); CHANGELOG; docs/api/PUBLIC_API.md (3,291 exports).
 - **Tests:** tests/unit/instrument/test_forward_records.py (terms and record refusals, the settlement value, the instruction); tests/unit/futures/test_forward_valuation.py (by hand, the identity, refusals); tests/integration/test_forward_delivery.py (cash and physical, long and short, the long's payment judged after its close, refusals, the codec and registry round trip). Five planted faults in the pipeline -- closing at S, pre-checking the delivery at S before the close, delivering at S - K, delivering half a second early, a split ignoring forwards -- each caught by the test written for it.
 
+### TD-101: S-03 end to end: a global futures trend and carry book on identified continuous series, the pack's calendars moving its rolls, variation margin in three currencies reconciled by hand, and a provenance citing the pack and the series (ADR-0066 settled point 27) (WS-28, 2026-11-29)
+
+- **Problem:** Plan scenario S-03, global futures trend and carry, asks for pack calendars, roll-aware continuous datasets with identity, margin and multiple currencies, on N10, the roll transform and the existing margin.
+- **Alternatives:** (a) A strategy computing its signals inside the run from raw contract quotes: the continuous series' identity would not be what it trades on. (b) The signals read from each market's identified series before the run, causally, and the run trading the contracts at the series' rolls, its provenance citing the series. (c) Trading a continuous series as an instrument: nothing trades a splice.
+- **Decision:** (b). examples/_futures_book.py: three markets (XNYS, XLON, XTKS) from the synthetic venues pack; quarterly contracts expiring at the third Friday's close, margined per contract; each market's series a ContinuousFutures of its chain rolled five trading days before expiry on its pack calendar, back-adjusted, cited by the pack's identity. Signals: a forty-trading-day back-adjusted move's sign plus the front month's roll yield's sign against the next listed month, read at the previous close and acted on at each week's first close; a unit of contracts per point. Costs nil, stated. The March 2026 expiries, after the pack's coverage, stated at the third Friday's close in each zone and never reached.
+- **Rationale:** The scenario's claim is that a run trades on an identified dataset transform and its record says so: the plan is computed from the series, the run cites them, and every figure reconciles by hand.
+- **Compatibility:** Additive: an example, its book and tests. No library binding changes.
+- **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 27); CHANGELOG; docs/EXAMPLES.md; tests/installed_smoke.py runs it against the installed artifact.
+- **Tests:** tests/integration/test_futures_trend_end_to_end.py (11): the identified series, three holidays moving rolls and identities, signals unchanged when every later price moves, only front contracts held, each currency's cash its variation margin by hand to the unit, margin and equity in dollars at the run's rates, the provenance. tests/unit/futures/test_continuous_transform.py gains the one-name case settled point 19 claimed without a test. Three faults planted in the library -- rolls counting weekdays, the identity dropping its rolls, the provenance dropping its transforms -- each caught, by 7, 2 and 2 tests.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1909,9 +1926,10 @@ Evidence:
 
 - [Hosted CI passed] M10: SVI and SABR fitted as estimates (TD-95, ADR-0066 settled points 1 to 6, N14, GAP-25 in part): alphalab.options.models; fit_svi in total variance by L-BFGS-B, class 2, its parameters in its identity; fit_sabr at a stated beta by Hagan's expansion, class 3; a fit that does not converge returns no parameters; calibration recovery; the SVI budget
 - [Hosted CI passed] M10: Static arbitrage refused by name, and local volatility (TD-96, ADR-0066 settled points 7 to 11): checked_surface refuses a butterfly (Gatheral's g) or calendar (total variance falling with maturity) arbitrage on a stated grid, naming the expiry and the region; arbitrage_diagnostic measures without refusing; local_volatility reads Dupire's formula in total variance only from a CheckedSurface
-- [Pushed] M10: Heston and a seeded Monte Carlo pricer (TD-97 and TD-99, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host; the recovery test states a gradient step whose own error sits below its tolerance, after four hosted cells stalled at a step of 1e-7
-- [Pushed] M10: A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms
-- [Local validation passed] M10: Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery
+- [Hosted CI passed] M10: Heston and a seeded Monte Carlo pricer (TD-97 and TD-99, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host; the recovery test states a gradient step whose own error sits below its tolerance, after four hosted cells stalled at a step of 1e-7
+- [Hosted CI passed] M10: A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms
+- [Pushed] M10: Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery
+- [Local validation passed] M10: S-03 end to end (TD-101, ADR-0066 settled point 27): examples/86_trade_a_global_futures_trend_and_carry.py on examples/_futures_book.py; three pack calendars, each market's continuous series an identified transform whose rolls its holidays move; trend and carry signals read causally from the series; only front contracts held, moved at the rolls; variation margin in USD, GBP and JPY reconciled by hand; margin in dollars; the provenance citing the pack and the series
 
 Evidence:
 
