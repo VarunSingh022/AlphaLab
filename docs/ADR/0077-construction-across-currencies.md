@@ -111,15 +111,61 @@ Building sections 1 and 2 settled four points, held by
    and no stored state needs reading anew. `RebalanceView.rates` is appended
    with an empty default.
 
+# Settled at implementation (2026-11-29): a hedge on a line
+
+Building section 4 found that a currency hedge could not be placed. An FX
+deal is paid from the currency's own cash (ADR-0067 settled point 3), and a
+hedge sells forward the currency a book holds in securities, not cash, so the
+sale was refused. ADR-0067 known limitation 1 had deferred a financed deal.
+This record narrows it, with three points held by
+`tests/integration/test_fx_lines.py`.
+
+5. **A pair on a line deals on credit.** `FxTerms.line` is an `FxLine`: the
+   currency deals in the pair may owe, its base or its quote, and the most
+   they may owe in it, outstanding. A leg paid in that currency is owed on the
+   line, not paid from cash. It is refused before an order exists only if what
+   the pair's deals already owe in the currency, still pending, and the leg
+   together exceed the line, naming it, whatever the cash. A leg paid in the
+   pair's other currency is funded as before. A line is refused on an NDF,
+   which exchanges nothing.
+6. **Owed, not spent.** A leg on a line leaves trade-date cash at its deal, as
+   every leg does, but nothing was paid: it is owed at its value date. So every
+   other payment in the currency counts it back until then:
+   - a purchase's coverage (ACC-017) and a funded deal's (ADR-0067 settled
+     point 3) both add it to the cash they may spend;
+   - the risk gate's buying power, in the base currency, adds it back too:
+     trade-date cash, less proceeds not yet received, plus what a line owes;
+   - a purchase that spends it is booked as the obligation it leaves, as a
+     financed debit is (FUT-018), and only when the cash alone falls short.
+
+   This is how a hedge works: the sterling a book holds buys its shares, and
+   the forward sells it for December. S-14's construction was refused on
+   buying power until the risk gate counted it back too. A funded deal's
+   debit stays earmarked, since its cash is what pays it, so a run declaring
+   no line books exactly as before.
+7. **A line is a limit, not a margin.** Nothing is required against it, and no
+   interest is charged on a deficit unless the run declares it. At its value
+   date a leg on a line settles from the cash then; a book that spent it
+   meanwhile owes the shortfall, recorded as an obligation is (known
+   limitation 1). Margining a pending leg remains unbuilt (ADR-0067 known
+   limitation 1, narrowed).
+
 # Compatibility
 
-- Additive. A strategy declaring no conversion is what it was, bit for bit.
+- Additive. A strategy declaring no conversion is what it was, bit for bit,
+  and so is a pair declaring no line.
 - No identity, digest or persisted byte moves.
 
 # Known limitations
 
 None is accepted at drafting. What implementation settles, or defers, is
 recorded below.
+
+1. **A line's leg settles from the cash at its value date** (settled point 7).
+   The line bounds what is owed when a deal is struck. Cash spent before the
+   value date leaves the settlement short, and the shortfall is owed, recorded
+   as every obligation is, not refused. A hedging rule rolls its forwards
+   before they settle, as S-14's settles after the run's last close.
 
 # Consequences
 

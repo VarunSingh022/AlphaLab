@@ -1907,6 +1907,22 @@ entry below says otherwise.
   * Without a conversion a strategy is what it was, and its state version is
     unchanged. A hedge is held as FX forward deals by a strategy beside it,
     never as a weight. `docs/REBALANCING.md` shows how.
+* **A pair's line: a currency hedge on securities** [plan WS-27, S-14,
+  ADR-0077 settled points 5 to 7, ADR-0067 known limitation 1 narrowed].
+  `FxLine`, new in `alphalab.instrument`, is the currency a pair's deals may
+  owe and the most they may owe in it, outstanding. It is declared as
+  `FxTerms.line`, and written only when declared.
+  * A leg paid in the line's currency is owed on the line, not paid from cash.
+    It is refused only if what the pair already owes, pending, and the leg
+    together exceed the line, naming it.
+  * Owed, not spent. A purchase's coverage, a funded deal's and the risk
+    gate's buying power all count a line's pending legs back until their value
+    date. A purchase that spends them is booked as the obligation it leaves,
+    so a hedge can sell forward the sterling a book's shares are bought with.
+    A funded deal's cash stays earmarked.
+  * `PortfolioEngine.apply_fx_deal` gains `financed`: the currency whose leg it
+    books as owed.
+  * A line is a limit, not a margin, and is refused on an NDF.
 * **The volatility and futures guides** [plan WS-28, ADR-0066 settled point
   29]. `docs/VOLATILITY.md` covers the fits, static arbitrage, local
   volatility, Heston and Monte Carlo, and how a tolerance and a gradient step

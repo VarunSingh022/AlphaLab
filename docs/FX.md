@@ -141,6 +141,39 @@ A deal is paid from available cash, less working orders that pay in the
 currency. The one exception: a credit that arrives by the deal's own value date
 counts, because a forward maturing that day delivers what the deal pays.
 
+## On a line
+
+A pair declaring an `FxLine` (v4.3, ADR-0077) may leave one of its currencies
+owing beyond its cash, by at most the line: the deficit a currency hedge
+carries, selling forward what a book holds in securities rather than cash.
+
+```python
+from datetime import date
+from decimal import Decimal
+
+from alphalab.instrument import FxKind, FxLine, FxTerms, FxValueDateRule
+
+hedge = FxTerms(
+    "GBP",
+    "USD",
+    FxKind.FORWARD,
+    FxValueDateRule(2, ("XLON",), ("XLON", "XNYS"), outright=date(2025, 12, 31)),
+    line=FxLine("GBP", Decimal("5000000")),  # the most sterling the deals may owe
+)
+```
+
+A sale paying sterling is owed on the line, not paid from cash: it is refused
+only if what the pair's deals already owe in sterling, still pending, and the
+sale together exceed the line, naming it. The sterling it owes leaves
+trade-date cash at the deal, pending to the value date, but every other payment
+in sterling counts it back until then. So the sterling a book holds still buys
+its shares while the forward sells it for later, and a purchase that spends it
+is booked as the obligation it leaves. At the value date the leg settles from
+the cash then, a shortfall owed. A deal paying the pair's other currency is
+funded as before, and a funded deal's cash stays earmarked. A line is a limit,
+not a margin: nothing is required against it, and no interest is charged unless
+the run declares it.
+
 ## Forwards, valued
 
 Before it settles, a forward is valued as its two pending amounts converted at

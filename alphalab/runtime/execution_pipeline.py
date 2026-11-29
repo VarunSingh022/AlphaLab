@@ -3491,7 +3491,12 @@ def _fx_record(state: ExecutionPipelineState, asset_id: str) -> InstrumentRecord
     pair pays one emptiness check for it.
     """
 
-    registry = state.config.instruments
+    return _fx_record_in(state.config.instruments, asset_id)
+
+
+def _fx_record_in(registry: InstrumentRegistry | None, asset_id: str) -> InstrumentRecord | None:
+    """:func:`_fx_record`, for a caller holding the registry rather than the state."""
+
     return None if registry is None else _indexed_record(registry, registry.fx_pairs, asset_id)
 
 
@@ -4400,6 +4405,8 @@ def _currency_cash_refusal(
     for entry in state.portfolio.unsettled:
         if entry.currency == currency and entry.cash > 0 and entry.pending_at(at):
             available = ctx.subtract(available, entry.cash)
+    # A forward dealt on a line owes its currency at its value date: not spent yet.
+    available = ctx.add(available, _financed_debits(state, currency, at))
     for order in _working_buys(state):
         if _settlement_currency_for(state, order.asset_id) != currency:
             continue
@@ -4466,6 +4473,13 @@ def _fx_cash_refusal(
     ``siblings`` are the other legs of the deal's package (ADR-0062): what they
     pay in the currency is committed with it, and what they receive in it by
     the deal's value date pays it -- a swap's near leg pays its far leg.
+
+    A pair declaring an :class:`~alphalab.instrument.terms.FxLine` in the
+    currency (v4.3, ADR-0077) deals on credit: the leg is owed on the line,
+    not paid from cash, and is refused only if what the pair already owes in
+    the currency, outstanding, and the leg together exceed the line. Any
+    currency's own cash counts every pending leg a line carries as not yet
+    spent: it is owed at its value date.
     """
 
     flows = _fx_flows(state, request, at)
@@ -4473,8 +4487,19 @@ def _fx_cash_refusal(
         return None
     (currency, need), _, settles_at = flows
     ctx = ACCOUNTING_CONTEXT
+    line = _fx_line(record, currency)
+    if line is not None:
+        owed = _owed_on_line(state, record.asset_id, currency, at)
+        if ctx.add(owed, need) <= line:
+            return None
+        return (
+            f"{record.symbol} on {record.exchange} owes {owed} {currency} on its line of {line} "
+            f"{currency}, and this deal would owe {need} more: a line bounds what the pair's "
+            "deals owe, outstanding."
+        )
     cash = state.portfolio.cash
     available = ctx.subtract(cash.balance(currency), cash.reserved.get(currency, Decimal("0")))
+    available = ctx.add(available, _financed_debits(state, currency, at))
     for entry in state.portfolio.unsettled:
         if entry.currency == currency and entry.cash > 0 and entry.settles_at > settles_at:
             available = ctx.subtract(available, entry.cash)
@@ -4507,8 +4532,59 @@ def _fx_cash_refusal(
         f"{record.symbol} on {record.exchange} pays {need} {currency}, and the book can pay "
         f"{max(available, Decimal(0))} {currency} by the deal's value date: an FX deal is paid "
         "from the currency's own cash, and cash in another is not converted to pay it. Fund "
-        "the currency first (Funding, RunEngine.fund)."
+        "the currency first (Funding, RunEngine.fund), or declare the pair's line (FxLine)."
     )
+
+
+def _fx_line(record: InstrumentRecord, currency: str) -> Decimal | None:
+    """The line ``record``'s pair declares in ``currency``, or ``None`` (ADR-0077)."""
+
+    terms = record.terms
+    line = terms.line if isinstance(terms, FxTerms) else None
+    return line.amount if line is not None and line.currency == currency else None
+
+
+def _owed_on_line(
+    state: ExecutionPipelineState, asset_id: str, currency: str, at: float
+) -> Decimal:
+    """What the pair ``asset_id``'s deals owe in ``currency``, pending at ``at`` (ADR-0077)."""
+
+    owed = Decimal("0")
+    for entry in state.portfolio.unsettled:
+        if (
+            entry.asset_id == asset_id
+            and entry.currency == currency
+            and entry.cash < 0
+            and entry.pending_at(at)
+        ):
+            owed = ACCOUNTING_CONTEXT.subtract(owed, entry.cash)
+    return owed
+
+
+def _financed_debits(state: ExecutionPipelineState, currency: str, at: float) -> Decimal:
+    """Every pending leg a pair's line carries in ``currency``: owed at its value date, not spent.
+
+    A leg dealt on a line is booked out of trade-date cash at its deal, as
+    every leg is, but nothing was paid: it is owed on the line until its value
+    date. So the currency's cash counts it back for anything else the book
+    pays (ADR-0077). A funded deal's debit is not counted back: its cash is
+    what pays it.
+    """
+
+    total = Decimal("0")
+    for entry in state.portfolio.unsettled:
+        if entry.currency != currency or entry.cash >= 0 or not entry.pending_at(at):
+            continue
+        if _on_a_line(state.config.instruments, entry.asset_id, currency):
+            total = ACCOUNTING_CONTEXT.subtract(total, entry.cash)
+    return total
+
+
+def _on_a_line(registry: InstrumentRegistry | None, asset_id: str, currency: str) -> bool:
+    """Whether ``asset_id`` is a pair whose line carries its legs in ``currency`` (ADR-0077)."""
+
+    record = _fx_record_in(registry, asset_id)  # the registry's FX index, keyed
+    return record is not None and _fx_line(record, currency) is not None
 
 
 def _working_buys(state: ExecutionPipelineState) -> tuple[OMSOrder, ...]:
@@ -4520,6 +4596,36 @@ def _working_buys(state: ExecutionPipelineState) -> tuple[OMSOrder, ...]:
         if order.side is OMSSide.BUY:
             out.append(order)
     return tuple(out)
+
+
+def _spends_owed_cash(
+    state: ExecutionPipelineState, report: ExecutionReport, quantity: Decimal
+) -> bool:
+    """Whether a purchase spends cash a pair's line has not yet taken (ADR-0077).
+
+    A forward dealt on a line is out of trade-date cash from its deal and owed
+    only at its value date, so a purchase may spend that cash meanwhile. Such a
+    fill is booked as the obligation it leaves, as a financed debit is. Only
+    when the cash alone falls short and the line's pending debits make it up:
+    a purchase the cash covers is booked as it always was.
+    """
+
+    if quantity <= 0 or len(state.config.settlement_currencies) < 2:
+        return False
+    economics = _economics_of(state, report.asset_id)
+    if economics is not None and not economics.settlement.pays_notional:
+        return False
+    ctx = ACCOUNTING_CONTEXT
+    currency = report.currency
+    cost = ctx.add(
+        ctx.multiply(ctx.multiply(quantity, report.fill_price), _multiplier(economics)),
+        report.commission,
+    )
+    available = state.portfolio.cash.available_cash(currency)
+    if cost <= available:
+        return False
+    owed = _financed_debits(state, currency, report.timestamp)
+    return bool(owed) and cost <= ctx.add(available, owed)
 
 
 def _purchased_on_margin(state: ExecutionPipelineState, asset_id: str, quantity: Decimal) -> bool:
@@ -8123,6 +8229,7 @@ def _book_fx_deal(
         terms.quote,
         value_date=value_date,
         settles_at=instant,
+        financed=None if terms.line is None else terms.line.currency,
     )
 
 
@@ -9975,7 +10082,8 @@ def _apply_report_to_portfolio(
             report.currency,
             economics=_economics_of(state, report.asset_id),
             settles_at=_settles_at(state, report.asset_id, report.timestamp),
-            financed=_purchased_on_margin(state, report.asset_id, signed_quantity),
+            financed=_purchased_on_margin(state, report.asset_id, signed_quantity)
+            or _spends_owed_cash(state, report, signed_quantity),
         )
     risk = _sync_risk_from_portfolio(
         state.risk, portfolio, state.config.instruments, rates, as_of=report.timestamp
@@ -10808,20 +10916,32 @@ def _sync_risk_from_portfolio(
         return marked
     # Proceeds traded and not yet received are not cash a run may spend
     # (FUT-015): buying power is trade-date cash less them, in the base currency.
+    # A pair's line owes its legs at their value date, so what they owe is
+    # counted back: it is not spent yet (ADR-0077).
     credits = Decimal("0")
+    owed = Decimal("0")
     for entry in portfolio.unsettled:
-        if entry.cash <= 0 or not entry.pending_at(as_of):
+        if not entry.pending_at(as_of):
             continue
-        credits += (
-            entry.cash
-            if entry.currency == base
-            else rates.convert(
-                entry.cash, entry.currency, base, as_of, units=portfolio.account.currency_units
-            ).converted
-        )
-    if not credits:
+        if entry.cash > 0:
+            credits += (
+                entry.cash
+                if entry.currency == base
+                else rates.convert(
+                    entry.cash, entry.currency, base, as_of, units=portfolio.account.currency_units
+                ).converted
+            )
+        elif entry.cash < 0 and _on_a_line(instruments, entry.asset_id, entry.currency):
+            owed += (
+                -entry.cash
+                if entry.currency == base
+                else rates.convert(
+                    -entry.cash, entry.currency, base, as_of, units=portfolio.account.currency_units
+                ).converted
+            )
+    if not credits and not owed:
         return marked
-    return evolve(marked, buying_power=max(Decimal("0.00"), marked.cash - credits))
+    return evolve(marked, buying_power=max(Decimal("0.00"), marked.cash - credits + owed))
 
 
 class _ValuesInBase(Mapping[str, Decimal]):

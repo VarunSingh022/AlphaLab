@@ -374,6 +374,11 @@ recorded below.
    would carry no requirement. Margining FX exposure by its pending legs is
    not built in v4.3.0. A run that needs a currency it does not hold funds it
    first, by `ExecutionPipeline.fund` or by a spot deal.
+   - **Narrowed by ADR-0077** (2026-11-29, settled points 5 to 7). A pair may
+     declare an `FxLine`, the most its deals may leave one currency owing
+     beyond its cash, so a currency hedge sells forward what a book holds in
+     securities. A line is a limit, not a margin, and margining a pending leg
+     stays unbuilt.
 2. **An NDF before its fixing** (settled point 5). An NDF is in the book at
    nothing until it is fixed: no position holds it, and nothing of it is
    pending but its commission. Its gain or loss enters the book at the

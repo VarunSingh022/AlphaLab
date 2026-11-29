@@ -648,6 +648,7 @@ class PortfolioEngine:
         *,
         value_date: date,
         settles_at: float,
+        financed: str | None = None,
     ) -> PortfolioState:
         """Book an FX deal as the two currencies it exchanges (v4.3.0, ADR-0067).
 
@@ -667,6 +668,10 @@ class PortfolioEngine:
         (``FX_LEG``) carrying the settlement metadata, so a restore rebuilds the
         same pending index. A leg the account pays is spent from cash it holds:
         a deal is not financed, and a debit its cash does not cover is refused.
+        ``financed`` names the currency a pair's line lets the deal leave owing
+        (v4.3, ADR-0077): a leg paid in it is owed whether or not cash covers
+        it, the deficit recorded, as a variation margin is. The execution path
+        has bounded the deficit by the line before the order existed.
 
         Exactly two ledger transactions and one event are produced per call.
 
@@ -709,6 +714,8 @@ class PortfolioEngine:
         for amount, currency in ((base_cash, base), (quote_settled, quote)):
             if amount > 0:
                 cash = cash.deposit(amount, currency)
+            elif amount < 0 and currency == financed:
+                cash = cash.settle(amount, currency)  # on the pair's line
             elif amount < 0:
                 cash = cash.withdraw(-amount, currency)
 

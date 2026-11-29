@@ -45,7 +45,7 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `7d5bfbc` |
+| Remote head | `c33cab7` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
 | Next | M10: S-14 on ADR-0077 -- a cross-market book constructed in dollars across three currencies, its currency hedged by FX forward deals; then M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
@@ -499,6 +499,7 @@ Never:
 - **2026-11-29** 3eb0881 pushed: S-03 end to end (TD-101). S-04 end to end (TD-102): its fits' tolerance measured for noisy quotes, after the recovery test's 1e-12 stalled 63 of 180.
 - **2026-11-29** 28faa6f pushed: S-04 end to end (TD-102). The volatility and futures guides, and BDY-015's narrowing completed (TD-103).
 - **2026-11-29** 7d5bfbc pushed: the volatility and futures guides (TD-103). a7d3e2d and 3eb0881 passed hosted CI on all six cells. ADR-0077 accepted under delegation for S-14: a construction across currencies converts at stated spot rates (TD-104).
+- **2026-11-29** c33cab7 pushed: a construction across currencies (TD-104). Building S-14's hedge found an FX deal cannot sell forward a currency held in shares; a pair's line closes it (TD-105).
 
 ## Milestones
 
@@ -1607,6 +1608,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0077-construction-across-currencies.md (sections 1 to 5, settled points 1 to 4); docs/REBALANCING.md; CHANGELOG.
 - **Tests:** tests/unit/rebalancing/test_currency_conversion.py (11): a pair converting by its declared quotation both ways; a dollar strategy's targets for a dollar, a sterling and a yen share sized at converted prices, the view carrying them and the rates; without a conversion the strategy one currency as before; an unstated currency, a wrong pair, a crossed pair and a forward refused; an unpriced rate ending the slice; malformed conversions refused. Four faults planted -- the quotation's direction swapped, a forward accepted, an unpriced rate skipped, prices left unconverted -- each caught.
 
+### TD-105: A pair's line: an FX deal on credit, what its legs owe in one currency bounded by a declared line, and owed cash not spent before its value date, so a currency hedge sells forward what a book's shares are bought with (ADR-0077 settled points 5 to 7, known limitation 1; ADR-0067 known limitation 1 narrowed) (WS-27, 2026-11-29)
+
+- **Problem:** Building S-14's hedge found it could not be placed: an FX deal is paid from the currency's own cash (ADR-0067 settled point 3), and a hedge sells forward the sterling or yen a book holds in shares, not cash, so the sale was refused. ADR-0067 known limitation 1 had deferred a financed deal.
+- **Alternatives:** (a) Fund each foreign currency in cash the hedge can pay from: the cash is itself the exposure, so the book stays unhedged. (b) Hedge by financing each purchase in its own currency (FUT-018): a hedge, but not the FX forward S-14 names. (c) Margin each pending leg: what known limitation 1 named, more than a hedge needs. (d) A line counted with the cash -- 'cash plus the line covers it' -- tried first: the hedge's pending debit still took the sterling the shares are bought with, so every later purchase in it was refused. (e) A line on credit: what the pair's legs owe, outstanding, bounded by it; those legs owed at their value date and counted back by every other payment until then.
+- **Decision:** (e). FxLine(currency, amount) on FxTerms.line, written only when declared, refused on an NDF. A leg paid in the line's currency is refused only if what the pair's deals already owe in it, pending, and the leg exceed the line, whatever the cash. _financed_debits counts every pending leg a line carries back into the cash a purchase (ACC-017) or a funded deal may spend, and the risk sync counts it back into buying power in the base currency (found when S-14's construction was refused on buying power); a purchase spending it is booked with apply_fill(financed=True), only when the cash alone falls short; the leg itself books with apply_fx_deal(financed=), the deficit owed. A funded deal's debit stays earmarked. At the value date a leg settles from the cash then, a shortfall owed (known limitation 1). A limit, not a margin; no interest unless declared.
+- **Rationale:** A dealer's FX line is how a hedge is carried, and the deficit it leaves is an obligation the book records, as it records a variation margin's. The line bounds it before an order exists, so nothing is financed that was not declared.
+- **Compatibility:** Additive: a new type and an optional terms field written only when declared, and a keyword argument on apply_fx_deal, named in the CHANGELOG. A pair declaring no line is written, validated and booked as before.
+- **Recorded in:** docs/ADR/0077-construction-across-currencies.md (settled points 5 to 7); docs/ADR/0067-fx-instruments-and-value-dates.md (known limitation 1, narrowed); docs/FX.md; CHANGELOG.
+- **Tests:** tests/integration/test_fx_lines.py (12): a sale of euros not held booked on its line, its deficit pending and settled as owed, the book valued at it; a second sale beyond what is left of the line refused whatever the cash, one within it booked; euros a line's hedge has sold forward still buying a share, the purchase booked as owed, and a funded forward's euros earmarked so the same purchase is refused; buying power counting a line's owed euros back, and not a funded forward's; a dollar line paying no euros; the terms' codec; malformed lines refused. Seven faults planted -- the outstanding not counted, a line's debits counted as spent, a funded forward's counted back, a purchase on owed cash withdrawn, a line paying any currency, buying power ignoring what a line owes, the deficit withdrawn -- each caught.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1960,7 +1971,8 @@ Evidence:
 - [Hosted CI passed] M10: Rollover as a swap (TD-84, ADR-0067 settled point 4): an FX package's legs refused as single FX orders are with the other legs counted, placed in settlement order, and no buying power spent; GR-3's rollover by hand
 - [Hosted CI passed] M10: NDF settlement (TD-85, ADR-0067 settled point 5): the deal recorded at its trade, a supplied fixing (ExecutionPipeline.fix_ndf, ScheduledFixing) booking the difference pending to the value date, and a deal unfixed at its value date stopping the run
 - [Hosted CI passed] M10: S-05 end to end: example 84 carries a book of AUD and NZD forwards rolled as swaps through 2025 (examples/_fx_carry_book.py); its E2E holds every deal as two currencies, each value date by both calendars, each roll settling with the forward it closes, cash per currency equal to the tally of the fills, and what the book earned adding up; the FX guide, docs/FX.md
-- [Local validation passed] M10: A construction across currencies (TD-104, ADR-0077 accepted under delegation, settled points 1 to 4): CurrencyConversion states a rebalancing strategy's currency and the spot pair each other currency converts by; each price converted at the slice by the pair's declared quotation; unstated currencies and wrong pairs refused; RebalanceView.rates
+- [Pushed] M10: A construction across currencies (TD-104, ADR-0077 accepted under delegation, settled points 1 to 4): CurrencyConversion states a rebalancing strategy's currency and the spot pair each other currency converts by; each price converted at the slice by the pair's declared quotation; unstated currencies and wrong pairs refused; RebalanceView.rates
+- [Local validation passed] M10: A pair's line (TD-105, ADR-0077 settled points 5 to 7, known limitation 1; ADR-0067 known limitation 1 narrowed): FxLine on FxTerms; a leg paid in the line's currency owed on it, bounded by what the pair owes outstanding; a line's pending legs counted back by every other payment until their value date, a purchase spending them booked as owed; a funded deal's cash still earmarked; a limit, not a margin
 
 ### WS-28: Options and futures depth
 

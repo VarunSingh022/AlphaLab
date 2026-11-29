@@ -1614,6 +1614,19 @@
       "compatibility": "Additive: a new type and a keyword argument, and RebalanceView gains rates with an empty default, named in the CHANGELOG. A strategy declaring no conversion is what it was; its state version, its records and every identity are unchanged.",
       "record": "docs/ADR/0077-construction-across-currencies.md (sections 1 to 5, settled points 1 to 4); docs/REBALANCING.md; CHANGELOG.",
       "tests": "tests/unit/rebalancing/test_currency_conversion.py (11): a pair converting by its declared quotation both ways; a dollar strategy's targets for a dollar, a sterling and a yen share sized at converted prices, the view carrying them and the rates; without a conversion the strategy one currency as before; an unstated currency, a wrong pair, a crossed pair and a forward refused; an unpriced rate ending the slice; malformed conversions refused. Four faults planted -- the quotation's direction swapped, a forward accepted, an unpriced rate skipped, prices left unconverted -- each caught."
+    },
+    {
+      "id": "TD-105",
+      "date": "2026-11-29",
+      "workstream": "WS-27",
+      "title": "A pair's line: an FX deal on credit, what its legs owe in one currency bounded by a declared line, and owed cash not spent before its value date, so a currency hedge sells forward what a book's shares are bought with (ADR-0077 settled points 5 to 7, known limitation 1; ADR-0067 known limitation 1 narrowed)",
+      "problem": "Building S-14's hedge found it could not be placed: an FX deal is paid from the currency's own cash (ADR-0067 settled point 3), and a hedge sells forward the sterling or yen a book holds in shares, not cash, so the sale was refused. ADR-0067 known limitation 1 had deferred a financed deal.",
+      "alternatives": "(a) Fund each foreign currency in cash the hedge can pay from: the cash is itself the exposure, so the book stays unhedged. (b) Hedge by financing each purchase in its own currency (FUT-018): a hedge, but not the FX forward S-14 names. (c) Margin each pending leg: what known limitation 1 named, more than a hedge needs. (d) A line counted with the cash -- 'cash plus the line covers it' -- tried first: the hedge's pending debit still took the sterling the shares are bought with, so every later purchase in it was refused. (e) A line on credit: what the pair's legs owe, outstanding, bounded by it; those legs owed at their value date and counted back by every other payment until then.",
+      "decision": "(e). FxLine(currency, amount) on FxTerms.line, written only when declared, refused on an NDF. A leg paid in the line's currency is refused only if what the pair's deals already owe in it, pending, and the leg exceed the line, whatever the cash. _financed_debits counts every pending leg a line carries back into the cash a purchase (ACC-017) or a funded deal may spend, and the risk sync counts it back into buying power in the base currency (found when S-14's construction was refused on buying power); a purchase spending it is booked with apply_fill(financed=True), only when the cash alone falls short; the leg itself books with apply_fx_deal(financed=), the deficit owed. A funded deal's debit stays earmarked. At the value date a leg settles from the cash then, a shortfall owed (known limitation 1). A limit, not a margin; no interest unless declared.",
+      "rationale": "A dealer's FX line is how a hedge is carried, and the deficit it leaves is an obligation the book records, as it records a variation margin's. The line bounds it before an order exists, so nothing is financed that was not declared.",
+      "compatibility": "Additive: a new type and an optional terms field written only when declared, and a keyword argument on apply_fx_deal, named in the CHANGELOG. A pair declaring no line is written, validated and booked as before.",
+      "record": "docs/ADR/0077-construction-across-currencies.md (settled points 5 to 7); docs/ADR/0067-fx-instruments-and-value-dates.md (known limitation 1, narrowed); docs/FX.md; CHANGELOG.",
+      "tests": "tests/integration/test_fx_lines.py (12): a sale of euros not held booked on its line, its deficit pending and settled as owed, the book valued at it; a second sale beyond what is left of the line refused whatever the cash, one within it booked; euros a line's hedge has sold forward still buying a share, the purchase booked as owed, and a funded forward's euros earmarked so the same purchase is refused; buying power counting a line's owed euros back, and not a funded forward's; a dollar line paying no euros; the terms' codec; malformed lines refused. Seven faults planted -- the outstanding not counted, a line's debits counted as spent, a funded forward's counted back, a purchase on owed cash withdrawn, a line paying any currency, buying power ignoring what a line owes, the deficit withdrawn -- each caught."
     }
   ],
   "plan_changes": [
@@ -3180,6 +3193,11 @@
         {
           "milestone": "M10",
           "item": "A construction across currencies (TD-104, ADR-0077 accepted under delegation, settled points 1 to 4): CurrencyConversion states a rebalancing strategy's currency and the spot pair each other currency converts by; each price converted at the slice by the pair's declared quotation; unstated currencies and wrong pairs refused; RebalanceView.rates",
+          "status": "Pushed"
+        },
+        {
+          "milestone": "M10",
+          "item": "A pair's line (TD-105, ADR-0077 settled points 5 to 7, known limitation 1; ADR-0067 known limitation 1 narrowed): FxLine on FxTerms; a leg paid in the line's currency owed on it, bounded by what the pair owes outstanding; a line's pending legs counted back by every other payment until their value date, a purchase spending them booked as owed; a funded deal's cash still earmarked; a limit, not a margin",
           "status": "Local validation passed"
         }
       ],
@@ -4135,7 +4153,7 @@
   },
   "state": {
     "updated": "2026-11-29",
-    "remote_head": "7d5bfbc",
+    "remote_head": "c33cab7",
     "pull_request": "#22, Draft, mergeable",
     "hosted_ci": [
       {
@@ -6529,6 +6547,10 @@
     {
       "date": "2026-11-29",
       "entry": "7d5bfbc pushed: the volatility and futures guides (TD-103). a7d3e2d and 3eb0881 passed hosted CI on all six cells. ADR-0077 accepted under delegation for S-14: a construction across currencies converts at stated spot rates (TD-104)."
+    },
+    {
+      "date": "2026-11-29",
+      "entry": "c33cab7 pushed: a construction across currencies (TD-104). Building S-14's hedge found an FX deal cannot sell forward a currency held in shares; a pair's line closes it (TD-105)."
     }
   ]
 }

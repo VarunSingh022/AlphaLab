@@ -110,6 +110,7 @@ __all__ = [
     "ForwardContractTerms",
     "FutureTerms",
     "FxKind",
+    "FxLine",
     "FxTerms",
     "FxValueDateRule",
     "NdfFixing",
@@ -824,6 +825,34 @@ class NdfFixing:
 
 
 @dataclass(frozen=True, slots=True)
+class FxLine:
+    """A dealer's line on a pair: what its deals may leave a currency owing (v4.3, ADR-0077).
+
+    A deal is paid from the currency's own cash (ADR-0067). A pair declaring a
+    line may leave ``currency`` owing beyond its cash, by at most ``amount``:
+    the deficit a currency hedge carries, selling forward what the book holds
+    in securities rather than cash. A line is a limit, not a margin: nothing
+    is required against it.
+
+    Attributes:
+        currency: The currency deals in the pair may owe: the pair's base or
+            its quote.
+        amount: The most the book's cash in it may fall below nothing, after a
+            deal; positive.
+    """
+
+    currency: str
+    amount: Decimal
+
+    def __post_init__(self) -> None:
+        _currency(self.currency, "A line's currency")
+        if not isinstance(self.amount, Decimal) or not self.amount.is_finite() or self.amount <= 0:
+            raise InstrumentInputError(
+                f"A line's amount is a positive finite Decimal, got {self.amount!r}."
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class FxTerms:
     """An FX deal's terms: what two currencies it exchanges, and when (v4.3, ADR-0067).
 
@@ -839,6 +868,9 @@ class FxTerms:
         kind: Spot, a forward or a non-deliverable forward.
         value_dates: The value-date rule, its calendars named.
         fixing: An NDF's fixing; required for ``NDF`` and refused otherwise.
+        line: A dealer's line in one of the pair's currencies (v4.3,
+            ADR-0077), or ``None``: every deal funded, as ADR-0067 settled.
+            Refused for an NDF, which exchanges nothing.
     """
 
     base: str
@@ -846,6 +878,7 @@ class FxTerms:
     kind: FxKind
     value_dates: FxValueDateRule
     fixing: NdfFixing | None = None
+    line: FxLine | None = None
 
     def __post_init__(self) -> None:
         _currency(self.base, "base")
@@ -883,6 +916,19 @@ class FxTerms:
             raise InstrumentInputError(
                 f"A {self.kind.name} deal delivers; only an NDF has a fixing."
             )
+        if self.line is not None:
+            if not isinstance(self.line, FxLine):
+                raise InstrumentInputError(f"line is an FxLine, got {self.line!r}.")
+            if self.kind is FxKind.NDF:
+                raise InstrumentInputError(
+                    "An NDF pays a difference in one currency and exchanges nothing; a line "
+                    "is for a deal that exchanges two."
+                )
+            if self.line.currency not in (self.base, self.quote):
+                raise InstrumentInputError(
+                    f"A line on {self.base}/{self.quote} is in one of them, not "
+                    f"{self.line.currency}."
+                )
 
 
 type ContractTerms = (
@@ -940,6 +986,13 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
                 "fixing_lag": fixing.fixing_lag,
                 "source": fixing.source,
             },
+            # Written only when declared (ADR-0077), so a pair declaring none is
+            # written exactly as before.
+            **(
+                {}
+                if terms.line is None
+                else {"line": {"currency": terms.line.currency, "amount": str(terms.line.amount)}}
+            ),
         }
     if isinstance(terms, FutureTerms):
         return {
@@ -1035,6 +1088,7 @@ def _fx_terms_in(value: Mapping[str, Any]) -> FxTerms:
     rule = value["value_dates"]
     convention = rule["convention"]
     fixing = value["fixing"]
+    line = value.get("line")
     try:
         tenor = None if rule["tenor"] is None else Tenor.parse(str(rule["tenor"]))
     except ConventionInputError as exc:
@@ -1059,6 +1113,7 @@ def _fx_terms_in(value: Mapping[str, Any]) -> FxTerms:
             fixing_lag=int(fixing["fixing_lag"]),
             source=str(fixing["source"]),
         ),
+        line=None if line is None else FxLine(str(line["currency"]), Decimal(line["amount"])),
     )
 
 
