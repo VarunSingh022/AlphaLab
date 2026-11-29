@@ -45,10 +45,10 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `c49b8aa` |
+| Remote head | `892470b` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
-| Next | M10's close pushed: its hosted CI and M10's checkpoint benchmarks are read at the next boundary, and then M10 awaits the owner's acceptance. Then M11 (WS-15, WS-09, WS-25, WS-21). |
+| Next | M10 is technically complete and awaits the owner's acceptance, as M9 does. Next: M11 (WS-15, WS-09, WS-25, WS-21) -- a spine at least twice as fast with identical identities, the compute backend with its cross-check, where WS-12's construction budget is held, a columnar reader and incremental features; its exit gate the benchmarks and a 500-asset, ten-year run within five minutes to the same result_id. |
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
@@ -375,6 +375,10 @@ Never:
 | `c49b8aa` | CodeQL | 46263648142 | success |
 | `c49b8aa` | Optional Distributions | 46263648136 | success |
 | `c49b8aa` | Continuous Integration | 46263648156 | success: all six quality-gate cells (S-14) |
+| `892470b` | Continuous Integration | 46285891327 | success: all six quality-gate cells (M10's close) |
+| `892470b` | CodeQL | 46285891295 | success |
+| `892470b` | Optional Distributions | 46285891266 | success |
+| `892470b` | Benchmarks | 46285914129 | success: all six cells, Linux authoritative under 3.12, 3.13 and 3.14, macOS diagnostic (M10's checkpoint) |
 
 ## Continuation log
 
@@ -524,6 +528,7 @@ Never:
 - **2026-11-29** 8e327db and c49b8aa pushed: pending entries along their dates (TD-106) and S-14 end to end (TD-107). 2ce88dd, 8e327db and c49b8aa passed hosted CI: all six cells, CodeQL and the distributions.
 - **2026-11-29** M10's scope check, from the plan's WS-13, WS-14, WS-27 and WS-28 sections, the ADRs and the gaps: WS-13's global-markets guide and pack format specification were unwritten, and are written (TD-108). GAP-16, GAP-23, GAP-24, GAP-25 and GAP-50 closed; GAP-51 narrowed.
 - **2026-11-29** M10's mutation series MA (94): 81 caught on the first run; thirteen survivors, among them a linker's payments on the run's path that no test held, each given its test and caught on the final tree. M10's close committed; its hosted CI and checkpoint benchmarks are read at the next boundary.
+- **2026-11-29** 892470b pushed: M10's close. It passed hosted CI on all six cells, CodeQL and the distributions, and M10's checkpoint benchmarks passed on all six cells, every M10 budget met on authoritative Linux. M10 is technically complete and awaits the owner's acceptance.
 
 ## Milestones
 
@@ -540,7 +545,7 @@ Never:
 | M7 | Hosted CI passed | WS-08, WS-09, WS-20 | S-07 with a boosting adapter; counterfactual tests |
 | M8 | Accepted | WS-11, WS-26, WS-10 | S-09; GR-4; leg atomicity; certificate unchanged for default runs |
 | M9 | Hosted CI passed | WS-12 | A rebalancing backtest with CVaR, certified |
-| M10 | In progress | WS-13, WS-27, WS-14, WS-28 | S-03, S-04, S-05, S-06, S-14; GR-1, GR-3, GR-6 |
+| M10 | Hosted CI passed | WS-13, WS-27, WS-14, WS-28 | S-03, S-04, S-05, S-06, S-14; GR-1, GR-3, GR-6 |
 | M11 | Not started | WS-15, WS-09, WS-25, WS-21 | Benchmarks; the 500-asset × 10-year run ≤ 5 minutes with the same `result_id` |
 | M12 | Not started | WS-16, WS-18, WS-20 | S-08; a stress family reproduced |
 | M13 | Not started | WS-19, WS-22, WS-29, WS-20, WS-01, WS-10 | S-01, S-10, S-12; FUT-044 criteria; RQ-01..09 rehearsal |
@@ -1928,8 +1933,8 @@ Evidence:
 - [Hosted CI passed] M10: A venue from a reference pack, and the loader (TD-87, ADR-0059 settled points 6 to 10, GR-1): VenueSession, Holiday and SettlementCycle entries; calendar_from_pack with coverage refused outside; settlement_from_pack; load_pack; GR-1's three venues in three zones from a synthetic pack
 - [Hosted CI passed] M10: A run cites the reference packs it read (TD-88, ADR-0053 section 8, plan G.1.3): RunProvenance.packs, a pack line of the canonical key per citation, written only when cited
 - [Hosted CI passed] M10: Funds and ETFs as booking classes (TD-89, ADR-0076, GAP-51 in part): AssetType.ETF and FUND; an ETF trades as a share; a fund deals at the NAV after its dealing day's close
-- [Local validation passed] M10: The global-markets guide (TD-108, plan WS-13 item 17, ADR-0059): docs/GLOBAL_MARKETS.md -- day counts, business-day conventions and value dates, the reference-pack format specification, venues and universes from a pack, a run's citation, lot relief, funds and ETFs -- opening with a block that runs as written; found unwritten by M10's scope check
-- [Local validation passed] M10: M10's mutation series, MA01 to MA94 (WS-13, WS-27, WS-14, WS-28): value dates, packs and lot relief; FX deals, lines, pending entries and conversion; curves, the bootstrap, swaps, FRAs, floaters, linkers, repos, credit and payments; fits, static arbitrage, local volatility, Heston, Monte Carlo, continuous futures and forwards. 81 of 94 caught first; thirteen survivors each given its test, all caught on the final tree; every first failure read and replayed alone
+- [Hosted CI passed] M10: The global-markets guide (TD-108, plan WS-13 item 17, ADR-0059): docs/GLOBAL_MARKETS.md -- day counts, business-day conventions and value dates, the reference-pack format specification, venues and universes from a pack, a run's citation, lot relief, funds and ETFs -- opening with a block that runs as written; found unwritten by M10's scope check
+- [Hosted CI passed] M10: M10's mutation series, MA01 to MA94 (WS-13, WS-27, WS-14, WS-28): value dates, packs and lot relief; FX deals, lines, pending entries and conversion; curves, the bootstrap, swaps, FRAs, floaters, linkers, repos, credit and payments; fits, static arbitrage, local volatility, Heston, Monte Carlo, continuous futures and forwards. 81 of 94 caught first; thirteen survivors each given its test, all caught on the final tree; every first failure read and replayed alone
 
 Evidence:
 
