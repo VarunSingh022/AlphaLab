@@ -409,6 +409,51 @@ Building section 6 settled five points, held by
     calendars stated by one name. A test now does: they roll apart, and the
     two identities differ by their roll lines alone.
 
+# Settled at implementation (2026-11-29): S-04
+
+28. **S-04, end to end.** `examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py`
+    sells twenty at-the-money straddles on ACME at each month's start through
+    a synthetic first quarter of 2025: European, physically settled, and
+    exercised automatically a cent in the money. Its book lives in
+    `examples/_options_book.py`.
+    - **The fits.** Each day an SVI slice is fitted to each expiry the book
+      holds, from its sale to the day before it expires, each from that
+      expiry's previous fit. Each fit is a section 1 estimate. Each day's
+      slices pass `checked_surface` on 41 log-moneyness points from -0.4 to
+      0.4.
+    - **The tolerance, measured.** These quotes carry noise, so a fit's
+      residuals never vanish, and a tolerance set for exact quotes is not
+      reached. At 1e-12, 63 of 180 cold-started fits stalled in their line
+      search, the worst at 1.7e-7. The book states 1e-9 and a memory of five
+      pairs. None of its 87 fits stalls, nor any of 696 with every input
+      moved by up to two units in the last place, as another host's libm
+      might move the log-moneyness. Three pairs stall 15, and ten take twice
+      as long. The 87 fits take about five seconds, 0.06 a fit, against
+      section 3's one.
+    - **What is delivered.** Each day's fitted surface reaches the run as an
+      `ObservedSurface`, its version the fits' identities, and a scenario
+      margin model reprices every option from it (`surface_feed`). The model
+      moves ACME by -10% to +10% with volatility unshifted or up five points.
+      The models mark; the book trades and settles at the market's quotes
+      (section 4).
+    - **Two runs.** Hedged, the book trades ACME every day to a nil delta at
+      the fitted volatilities. Naked, it does not.
+
+    `tests/integration/test_options_book_end_to_end.py` holds:
+    - every fit converged, recording its start, bounds, memory, tolerance
+      and the quotes it read;
+    - the fitted surface within 0.003 of the true one, against quote noise of
+      0.002;
+    - each day's surface passing both checks and delivered under its fits'
+      identities;
+    - the final book's requirement equal to its worst scenario loss by hand,
+      for both runs, the hedged one's lower;
+    - hedging cutting the daily swings to under a third: 261 against 1,756;
+    - the February put assigned, the book taking 2,000 shares at 100, and the
+      March call, the book delivering them at 95;
+    - the cash reconciled to the cent by hand, and the run repeating to one
+      digest.
+
 # Compatibility
 
 - Additive. Models, checks, a pricer, a dataset transform, forward terms and

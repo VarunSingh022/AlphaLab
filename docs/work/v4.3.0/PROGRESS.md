@@ -45,10 +45,10 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `a7d3e2d` |
+| Remote head | `3eb0881` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
-| Next | M10: WS-28's S-04 (an options book on fitted surfaces, delta-hedged under scenario margin, with exercise and assignment) and the volatility and futures guides; then S-14, M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
+| Next | M10: the volatility and futures guides; then S-14 (currency-hedged construction across markets), M10's mutation series and its close. Hosted CI for each push is read at the next boundary. |
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
@@ -490,6 +490,7 @@ Never:
 - **2026-11-28** a2040bc pushed: Heston and the seeded Monte Carlo pricer (TD-97). 9d67b4c and 79c0ef6 passed hosted CI: all six cells, CodeQL and the distributions. A continuous futures series became an identified dataset transform, cited in a run's provenance (TD-98).
 - **2026-11-28** 149ebab pushed: the continuous futures series as an identified transform (TD-98). a2040bc's hosted CI failed four of six cells on the Heston recovery test: its gradient step's own error, 1.8e-9 at the truth, exceeded the fit's 1e-10 tolerance, so convergence was each host's rounding. Measured under simulated host rounding, the test now states a step of 1e-8, its bounds unchanged (TD-99).
 - **2026-11-29** b096fee pushed and passed hosted CI on all six cells: the Heston fix holds everywhere, and 149ebab's four failures were that test alone. a7d3e2d's first local gate failed on a scratch venv the host's /tmp cleanup emptied mid-run; on a rebuilt venv it passed whole and was pushed: non-FX forwards (TD-100). S-03 end to end (TD-101).
+- **2026-11-29** 3eb0881 pushed: S-03 end to end (TD-101). S-04 end to end (TD-102): its fits' tolerance measured for noisy quotes, after the recovery test's 1e-12 stalled 63 of 180.
 
 ## Milestones
 
@@ -1568,6 +1569,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 27); CHANGELOG; docs/EXAMPLES.md; tests/installed_smoke.py runs it against the installed artifact.
 - **Tests:** tests/integration/test_futures_trend_end_to_end.py (11): the identified series, three holidays moving rolls and identities, signals unchanged when every later price moves, only front contracts held, each currency's cash its variation margin by hand to the unit, margin and equity in dollars at the run's rates, the provenance. tests/unit/futures/test_continuous_transform.py gains the one-name case settled point 19 claimed without a test. Three faults planted in the library -- rolls counting weekdays, the identity dropping its rolls, the provenance dropping its transforms -- each caught, by 7, 2 and 2 tests.
 
+### TD-102: S-04 end to end: short straddles on SVI surfaces fitted daily and delivered to a scenario margin model, hedged and naked, assigned at expiry both ways; the fits' tolerance measured for noisy quotes (ADR-0066 settled point 28) (WS-28, 2026-11-29)
+
+- **Problem:** Plan scenario S-04, options and volatility, asks for SVI-fitted surfaces with recorded calibration and delta-hedged books under scenario margin, with exercise and assignment, on N14 and the existing lifecycle.
+- **Alternatives:** (a) Mark and hedge at the true surface: nothing would be fitted. (b) Fit every listed expiry every day from one start: 146 fits, 24 seconds. (c) Fit each held expiry daily from its previous fit, with a measured tolerance and memory. For the tolerance: (i) the recovery test's 1e-12, which noisy quotes do not reach (63 of 180 fits stalled); (ii) a tolerance measured to hold under host-level input moves.
+- **Decision:** (c) and (ii). examples/_options_book.py: the pack's New York calendar; European, physically settled ACME options, automatically exercised a cent in the money; synthetic quotes from a true SVI surface whose level rises as ACME falls, plus noise within 0.002; daily fits of each held expiry, warm-started, tolerance 1e-9, memory 5, each day's slices passing checked_surface on a stated grid; the fitted surface delivered as an ObservedSurface whose version is the fits' identities, read by a ScenarioMargin's surface feed; two runs, hedged daily in shares to a nil delta at the fitted volatilities, and naked. Costs nil, stated.
+- **Rationale:** The scenario's claim is that a fitted model marks and margins a book whose record is the market's, and that every choice the fit rests on is in its record. The tolerance is the fit's, chosen from the measured floor of these quotes, as TD-99 chose Heston's step.
+- **Compatibility:** Additive: an example, its book and tests. No library binding changes.
+- **Recorded in:** docs/ADR/0066-volatility-models-and-futures-depth.md (settled point 28); CHANGELOG; docs/EXAMPLES.md; tests/installed_smoke.py runs it against the installed artifact.
+- **Tests:** tests/integration/test_options_book_end_to_end.py (8): every fit converged with its start, bounds, memory, tolerance and quotes recorded; the fitted surface within 0.003 of the truth; each day's surface checked and delivered under its fits' identities; the final requirement each run's worst scenario loss by hand, the hedged one's lower; hedging cutting daily swings to under a third (261 against 1,756); the February put and March call assigned at their strikes; the cash to the cent by hand; the run repeating to one digest. Four faults planted in the library -- a scenario's option change of the wrong sign, the margin ignoring the delivered surface, a fit recording its lower bound as its start, a delivery off the strike -- each caught.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -1929,7 +1940,8 @@ Evidence:
 - [Hosted CI passed] M10: Heston and a seeded Monte Carlo pricer (TD-97 and TD-99, ADR-0066 settled points 12 to 17, known limitation 1): heston_price by Gil-Pelaez on the little trap's characteristic function under a fixed Kronrod rule, the COS benchmark reproduced; fit_heston across expiries; monte_carlo_price for European and barrier payoffs under GBM, local volatility or full-truncation Heston, its seed giving the same bits on every host; the recovery test states a gradient step whose own error sits below its tolerance, after four hosted cells stalled at a step of 1e-7
 - [Hosted CI passed] M10: A continuous futures series as an identified dataset transform (TD-98, ADR-0066 settled points 18 to 21, ADR-0053 section 9): ContinuousFutures states the chain, roll rule, adjustment and calendar with its cited identity; continuous_series returns the series, its rolls and a transform_id over all of that and every roll; a pack's holiday moves a roll and the identity; a day the calendar does not state is refused; RunProvenance cites transforms
 - [Pushed] M10: Non-FX forwards by declared terms (TD-100, ADR-0066 settled points 22 to 26, GAP-51 in part): ForwardContractTerms on AssetType.FORWARD with a delivery price and instant; a value-priced record; ForwardDelivery scheduled by ScheduledDelivery, closing at the settlement value less the delivery price and delivering a physical forward's underlying at the settlement value; value_forward's stated valuation before delivery
-- [Local validation passed] M10: S-03 end to end (TD-101, ADR-0066 settled point 27): examples/86_trade_a_global_futures_trend_and_carry.py on examples/_futures_book.py; three pack calendars, each market's continuous series an identified transform whose rolls its holidays move; trend and carry signals read causally from the series; only front contracts held, moved at the rolls; variation margin in USD, GBP and JPY reconciled by hand; margin in dollars; the provenance citing the pack and the series
+- [Pushed] M10: S-03 end to end (TD-101, ADR-0066 settled point 27): examples/86_trade_a_global_futures_trend_and_carry.py on examples/_futures_book.py; three pack calendars, each market's continuous series an identified transform whose rolls its holidays move; trend and carry signals read causally from the series; only front contracts held, moved at the rolls; variation margin in USD, GBP and JPY reconciled by hand; margin in dollars; the provenance citing the pack and the series
+- [Local validation passed] M10: S-04 end to end (TD-102, ADR-0066 settled point 28): examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py on examples/_options_book.py; daily SVI fits of each held expiry as recorded estimates, each day's surface checked for static arbitrage and delivered to a scenario margin model that reprices every option from it; the book hedged daily at the fitted volatilities and naked; the February put and March call assigned at their strikes
 
 Evidence:
 

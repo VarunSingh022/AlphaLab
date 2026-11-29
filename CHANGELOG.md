@@ -1876,6 +1876,23 @@ entry below says otherwise.
     currency's cash equals its variation margin by hand, to the unit.
     `tests/unit/futures/test_continuous_transform.py` now holds two calendars
     stated by one name that roll apart to two identities.
+* **S-04: an options book on fitted surfaces, hedged and not** [plan WS-28,
+  S-04, ADR-0066 settled point 28].
+  `examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py`, on
+  `examples/_options_book.py`, sells at-the-money straddles on ACME each month
+  through 2025's first quarter.
+  * Each day an SVI slice is fitted to each held expiry's quotes, each fit an
+    estimate. The surface is checked for static arbitrage and delivered to the
+    run, where a scenario margin model reprices every option from it.
+  * Hedged daily in shares at the fitted volatilities, the book's daily swings
+    fall by about 85% and its final margin falls. At expiry the February put
+    is assigned, the book taking the shares at the strike, and the March call,
+    the book delivering them.
+  * Its fits state a tolerance of 1e-9, measured. Quotes with noise never
+    reach the 1e-12 that exact quotes do: there, 63 of 180 fits stalled.
+  * `tests/integration/test_options_book_end_to_end.py` holds it: the final
+    margin equals the worst scenario loss by hand, and the cash is reconciled
+    to the cent.
 * **WS-12's budget, measured** [plan WS-12, ADR-0063 section 7]. A
   construction at 1,000 assets with minimum CVaR at 0.95 over 2,520 scenarios
   took 10,265 seconds in pure Python, alone on the reference machine, over 29
