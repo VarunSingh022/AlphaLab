@@ -41,11 +41,11 @@ Never:
 - Deleting Git history or force-pushing.
 - Disabling security controls or rulesets to bypass a failure.
 
-## Current state (2026-11-30)
+## Current state (2026-12-05)
 
 | | |
 | --- | --- |
-| Remote head | `f4a9da4` |
+| Remote head | `76351a7` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
 | Next | M11 (WS-15, WS-09, WS-25, WS-21): optimise the spine against TD-109's baseline, each commit with its benchmark delta and every identity pinned; the digest's time and memory; the pipeline module's decomposition; the screening protocol and alphalab-compute; alphalab-columnar; the incremental evaluator; the new CI cells; stress v4.3; M11's series and close. |
@@ -392,6 +392,15 @@ Never:
 | `f4a9da4` | Continuous Integration | 46303728307 | success: all six quality-gate cells (TD-111 to TD-114 and the hosted baseline) |
 | `f4a9da4` | CodeQL | 46303728180 | success |
 | `f4a9da4` | Optional Distributions | 46303728279 | success |
+| `e91b125` | Continuous Integration | 46480937930 | success: all six quality-gate cells, carrying TD-115 (6914168) and TD-116 (75ae06a) |
+| `e91b125` | CodeQL | 46480937585 | success |
+| `e91b125` | Optional Distributions | 46480937578 | success |
+| `3222f89` | Continuous Integration | 47480326769 | success: all six quality-gate cells, carrying TD-117 (409356d) and TD-118 (3222f89) |
+| `3222f89` | CodeQL | 47480326685 | success |
+| `3222f89` | Optional Distributions | 47480326744 | failure: one cell of eight, alphalab-compute's lowest (CPython 3.12, NumPy 2.0, SciPy 1.14), where the oracle arch 7 calls a pandas internal (deprecate_kwarg) whose signature pandas 3 changed; the distribution's own code and every other cell passed. 76351a7 runs that cell's oracles on pandas 2.2 |
+| `76351a7` | Continuous Integration | 47482253424 | success: all six quality-gate cells, carrying TD-119 (56997c7) and the lowest cell's pin (76351a7) |
+| `76351a7` | CodeQL | 47482253307 | success |
+| `76351a7` | Optional Distributions | 47482253335 | success: all twelve cells -- alphalab-models, alphalab-compute and alphalab-columnar, four each; WS-12's budget reported at 23.5, 38.6 and 33.2 CPU s under CPython 3.12, 3.13 and 3.14 with the latest libraries and 29.6 with the lowest, each OPTIMAL and certified, against 60 s judged on the reference machine; screening 21, 27, 29 and 23 times the reference against 10, met in every cell |
 
 ## Continuation log
 
@@ -544,6 +553,7 @@ Never:
 - **2026-11-29** 892470b pushed: M10's close. It passed hosted CI on all six cells, CodeQL and the distributions, and M10's checkpoint benchmarks passed on all six cells, every M10 budget met on authoritative Linux. M10 is technically complete and awaits the owner's acceptance.
 - **2026-11-29** a412ae5 pushed: M10's hosted record. M11 begins: its baseline measured untraced (TD-109). The plan's ten-minute figure for the 500-asset, ten-year run was read from a table timed under tracemalloc; the run takes 111 CPU seconds and its digest 88 more on the reference machine.
 - **2026-11-30** 70d3ca3 and 00dd7af pushed: M11's baseline (TD-109) and the digest's per-class plans (TD-110); f4a9da4 pushed: TD-111 to TD-114 and the hosted spine-set baseline. Each passed hosted CI on all six cells, CodeQL and the distributions, and benchmarks run 46294561329 passed on all six cells at 70d3ca3. On the reference machine at f4a9da4 the spine set stands at pipeline 1.14x, backtest 1.09x, replay 1.08x, marks 1.11x and digest 1.97x of M11's start; WS-15's 2x target is judged at M11's close on hosted Linux.
+- **2026-12-05** e91b125 passed hosted CI on all six cells, CodeQL and the distributions, carrying TD-115 and TD-116. 409356d and 3222f89 pushed (TD-117, TD-118): all six cells and CodeQL passed, and the distributions failed in one cell, alphalab-compute's lowest, where the oracle arch 7 met pandas 3; 76351a7 runs that cell's oracles on pandas 2.2. 56997c7 and 76351a7 pushed (TD-119): all six cells, CodeQL and all twelve distribution cells passed, WS-12's budget reported at 23.5 to 38.6 CPU s and screening at 21 to 29 times in the compute cells. f8ec2e6 (TD-120, the incremental evaluator, 720 times over recomputation on the reference machine) passed the full local gate -- 15,321 tests, the examples, the build and the distributions -- and was pushed; its hosted runs are read at the next boundary. A run of the core's own linear program on WS-12's budget problem, to compare with the backend's answer at 1,000 assets, was stopped unfinished after 110 CPU minutes to free the machine for that measurement: no agreement at that size was measured. ADR-0057's cross-check holds the two to each other up to 40 assets, and the backend's answer at 1,000 is certified by the core's own check.
 
 ## Milestones
 
@@ -2019,9 +2029,9 @@ Evidence:
 - [Hosted CI passed] M7: alphalab-models with the scikit-learn adapter (TD-53, ADR-0057 settled points 3 to 5, ADR-0064 settled point 20), in CI cells of its own: optional-distributions.yml, CPython 3.12 to 3.14 and scikit-learn 1.7 to latest
 - [Hosted CI passed] M7: S-07 with a boosting adapter (TD-54, ADR-0064 settled point 20): the same scenario with scikit-learn's GradientBoostingClassifier in alphalab-models' suite; the seed entering modulo 2**32 and sample weights asked about with has_fit_parameter
 - [Hosted CI passed] M7: XGBoost's and LightGBM's adapters (TD-56, ADR-0057 settled point 6, ADR-0064 settled point 22): each framework's own model format as the payload, parameters stated exactly, prediction through the loaded booster, S-07 with each framework's boosting classifier, and CI cells across the lowest and latest of every framework
-- [Local validation passed] M11: The array backend (TD-117): ArrayBackend in the core, proposals certified by the core's own certificate, backend results minting no identity, construct_cross_checked; alphalab-compute 0.1.0 with SciPy's HiGHS, its suite holding its answers to the core's and the core's numerics to SciPy, NumPy, statsmodels and arch, in CI cells of its own
-- [Local validation passed] M11: Screening (TD-118, GAP-32): ScreeningEvaluator, ReferenceScreening and cross_check_screening in the core, its accounting holding the canonical engine's wealth to 1e-9; alphalab-compute's NumPyScreening at 22 times the reference on the reference screening workload, cross-checked to 1e-9, judged at ten times in its CI cells
-- [Local validation passed] M11: The columnar source (TD-119, N11): ColumnarSource, RawTable.from_columns and ingest_columns in the core, ingestion identical to the same rows'; alphalab-columnar 0.1.0 reading Parquet and Arrow with pyarrow, in CI cells of its own
+- [Hosted CI passed] M11: The array backend (TD-117): ArrayBackend in the core, proposals certified by the core's own certificate, backend results minting no identity, construct_cross_checked; alphalab-compute 0.1.0 with SciPy's HiGHS, its suite holding its answers to the core's and the core's numerics to SciPy, NumPy, statsmodels and arch, in CI cells of its own
+- [Hosted CI passed] M11: Screening (TD-118, GAP-32): ScreeningEvaluator, ReferenceScreening and cross_check_screening in the core, its accounting holding the canonical engine's wealth to 1e-9; alphalab-compute's NumPyScreening at 22 times the reference on the reference screening workload, cross-checked to 1e-9, judged at ten times in its CI cells
+- [Hosted CI passed] M11: The columnar source (TD-119, N11): ColumnarSource, RawTable.from_columns and ingest_columns in the core, ingestion identical to the same rows'; alphalab-columnar 0.1.0 reading Parquet and Arrow with pyarrow, in CI cells of its own
 
 ### WS-10: Strategy authoring and safe extensibility
 
@@ -2096,16 +2106,16 @@ Evidence:
 
 ### WS-15: Performance and scale
 
-- [Local validation passed] M11: WS-12's budget (moved here from WS-12 by TD-71): construction at 1,000 assets with CVaR over 2,520 scenarios within 60 seconds: measured on the pure-Python linear program at 10 to 320 assets (271 s at 320 x 806, about eight times an iteration's time per doubling), and at the budget's own size at M9's close: 10,265 s for one construction (MinimumCVaR at 0.95, fully invested, capped at 5%), 29 iterations, certified OPTIMAL at a vertex, 9,958 s of it forming and factoring the 2,521-row normal equations (arm64, CPython 3.12.4, alone), 171 times the budget, so not met in pure Python. ADR-0063 section 7 gives it to the compute backend's cross-check (ADR-0057, WS-15) at M11; benchmarks/benchmark_construction_cvar.py --budget repeats the measurement; met at M11 through alphalab-compute's SciPyBackend, certified by the core (TD-117): the same problem in 20.1 CPU s on the reference machine, OPTIMAL, violation 2.4e-15, gap 6.5e-14; the answer mints no identity (ADR-0057)
-- [Local validation passed] M11: M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced; the hosted Linux baseline from benchmarks run 46294561329 on 70d3ca3, all six cells passed: pipeline 815.2, 654.6 and 544.7, backtest 837.6, 689.3 and 563.8, replay 866.4, 710.2 and 584.6, marks 250.1, 198.9 and 152.4, digest 170.9, 144.6 and 152.2 microseconds a record under 3.12, 3.13 and 3.14; the year at 500 assets judged at 42.7, 34.0 and 29.8 CPU s against its 90, its result_id pinned on each
-- [Local validation passed] M11: A run's digest by per-class conversion plans (TD-110): the same bytes, the spine set's digest 82.1 to 41.7 microseconds a record
-- [Local validation passed] M11: A state rebuilt from its fields read in one call (TD-111): about 3% on the spine set's four run paths
-- [Local validation passed] M11: The risk state refreshed in one transition, RiskEngine.refresh (TD-112): the pipeline 2.4% and marks 4.2% faster
-- [Local validation passed] M11: The persistent containers' hot paths, and get without Mapping.get's exception (TD-113): about 3% on the four run paths
-- [Local validation passed] M11: Unseeded identifiers from a pooled OS read, fork-safe, and the version-4 bits in one operation each (TD-114): the pipeline 5.7% faster
-- [Local validation passed] M11: A run's record converted for the encoder an item of a collection at a time, Decimals as text, hashed in slices (TD-115): the digest 6.5% faster; the 500-asset ten years' peak 7,117 MB to 5,083, its digest 88.1 s at M11's start to 38.8
-- [Local validation passed] M11: Four shortcuts that change no answer -- canonical UUIDs unparsed, a submission in one state, an unwritten key in one lookup, no runtime cast (TD-116): about 2.6% on the trading paths
-- [Local validation passed] M11: The ScreeningEvaluator contract (WS-15 items 4 and 5), its implementation in alphalab-compute (TD-118)
+- [Hosted CI passed] M11: WS-12's budget (moved here from WS-12 by TD-71): construction at 1,000 assets with CVaR over 2,520 scenarios within 60 seconds: measured on the pure-Python linear program at 10 to 320 assets (271 s at 320 x 806, about eight times an iteration's time per doubling), and at the budget's own size at M9's close: 10,265 s for one construction (MinimumCVaR at 0.95, fully invested, capped at 5%), 29 iterations, certified OPTIMAL at a vertex, 9,958 s of it forming and factoring the 2,521-row normal equations (arm64, CPython 3.12.4, alone), 171 times the budget, so not met in pure Python. ADR-0063 section 7 gives it to the compute backend's cross-check (ADR-0057, WS-15) at M11; benchmarks/benchmark_construction_cvar.py --budget repeats the measurement; met at M11 through alphalab-compute's SciPyBackend, certified by the core (TD-117): the same problem in 20.1 CPU s on the reference machine, OPTIMAL, violation 2.4e-15, gap 6.5e-14; the answer mints no identity (ADR-0057); CI's alphalab-compute cells report it at 23.5 to 38.6 CPU s on ubuntu-latest, reported and not judged
+- [Hosted CI passed] M11: M11's baseline, measured untraced (TD-109): benchmark_spine_scale -- the 500-asset, ten-year run in 111.2 CPU s plus 88.1 for its digest, 7,117 MB at peak, a year of it pinned in CI -- and benchmark_spine_set, the five per-record costs the 2x target is judged on; benchmark_universe_scaling's table timed untraced; the hosted Linux baseline from benchmarks run 46294561329 on 70d3ca3, all six cells passed: pipeline 815.2, 654.6 and 544.7, backtest 837.6, 689.3 and 563.8, replay 866.4, 710.2 and 584.6, marks 250.1, 198.9 and 152.4, digest 170.9, 144.6 and 152.2 microseconds a record under 3.12, 3.13 and 3.14; the year at 500 assets judged at 42.7, 34.0 and 29.8 CPU s against its 90, its result_id pinned on each
+- [Hosted CI passed] M11: A run's digest by per-class conversion plans (TD-110): the same bytes, the spine set's digest 82.1 to 41.7 microseconds a record
+- [Hosted CI passed] M11: A state rebuilt from its fields read in one call (TD-111): about 3% on the spine set's four run paths
+- [Hosted CI passed] M11: The risk state refreshed in one transition, RiskEngine.refresh (TD-112): the pipeline 2.4% and marks 4.2% faster
+- [Hosted CI passed] M11: The persistent containers' hot paths, and get without Mapping.get's exception (TD-113): about 3% on the four run paths
+- [Hosted CI passed] M11: Unseeded identifiers from a pooled OS read, fork-safe, and the version-4 bits in one operation each (TD-114): the pipeline 5.7% faster
+- [Hosted CI passed] M11: A run's record converted for the encoder an item of a collection at a time, Decimals as text, hashed in slices (TD-115): the digest 6.5% faster; the 500-asset ten years' peak 7,117 MB to 5,083, its digest 88.1 s at M11's start to 38.8
+- [Hosted CI passed] M11: Four shortcuts that change no answer -- canonical UUIDs unparsed, a submission in one state, an unwritten key in one lookup, no runtime cast (TD-116): about 2.6% on the trading paths
+- [Hosted CI passed] M11: The ScreeningEvaluator contract (WS-15 items 4 and 5), its implementation in alphalab-compute (TD-118)
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 
