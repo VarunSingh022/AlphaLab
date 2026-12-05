@@ -33,7 +33,9 @@ def _sources() -> tuple[tuple[str, ast.Module], ...]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue
-        found.append((path.relative_to(PACKAGE).as_posix(), ast.parse(path.read_text())))
+        found.append(
+            (path.relative_to(PACKAGE).as_posix(), ast.parse(path.read_text(encoding="utf-8")))
+        )
     return tuple(found)
 
 

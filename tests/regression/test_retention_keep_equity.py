@@ -138,8 +138,10 @@ def _report(state: RunState) -> PerformanceReport:
 
 
 def test_a_policy_without_keep_equity_is_stored_exactly_as_v4_2_1_stored_it() -> None:
-    frozen_bounded = (FIXTURES / "v3.13.0" / "checkpoints" / "full_47.json").read_text()
-    frozen_default = (FIXTURES / "v4.2.1" / "live.json").read_text()
+    frozen_bounded = (FIXTURES / "v3.13.0" / "checkpoints" / "full_47.json").read_text(
+        encoding="utf-8"
+    )
+    frozen_default = (FIXTURES / "v4.2.1" / "live.json").read_text(encoding="utf-8")
     assert f'"retention":{BOUNDED_TEXT}' in frozen_bounded
     assert f'"retention":{DEFAULT_TEXT}' in frozen_default
 

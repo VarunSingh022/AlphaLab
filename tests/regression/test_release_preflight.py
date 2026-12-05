@@ -28,6 +28,8 @@ from types import ModuleType
 
 import pytest
 
+from tests.regression._shell import bash, python_shim
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 PREFLIGHT = (WORKFLOWS / "preflight.yml").read_text(encoding="utf-8")
@@ -137,12 +139,11 @@ def _run_step(
 
     shims = scratch / "bin"
     shims.mkdir(exist_ok=True)
-    if not (shims / "python").exists():
-        (shims / "python").symlink_to(sys.executable)
+    python_shim(shims)
     output = scratch / "github_output"
     output.write_text("", encoding="utf-8")
     done = subprocess.run(
-        ["bash", "-e", "-c", script],
+        [bash(), "-e", "-c", script],
         cwd=cwd,
         env={
             "PATH": f"{shims}{os.pathsep}{os.environ.get('PATH', '')}",
@@ -290,7 +291,7 @@ def test_the_guard_validates_exactly_the_candidate_commit_or_nothing(
         "GITHUB_STEP_SUMMARY": str(summary),
     }
     done = subprocess.run(
-        ["bash", "-e", "-c", script], env=environment, capture_output=True, text=True, check=False
+        [bash(), "-e", "-c", script], env=environment, capture_output=True, text=True, check=False
     )
     written = output.read_text(encoding="utf-8").strip() if output.exists() else ""
     if re.fullmatch(r"[0-9a-f]{40}", outcome):
@@ -771,7 +772,9 @@ def _release_tree(root: Path, version: str) -> Path:
     scripts = root / "docs" / "audit" / "scripts"
     scripts.mkdir(parents=True)
     source = ROOT / "docs" / "audit" / "scripts" / "release_preflight.py"
-    (scripts / "release_preflight.py").write_text(source.read_text(encoding="utf-8"))
+    (scripts / "release_preflight.py").write_text(
+        source.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     return root
 
 

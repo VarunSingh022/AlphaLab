@@ -57,7 +57,7 @@ def _sources() -> list[tuple[str, str]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        found.append((str(path.relative_to(ROOT)), path.read_text()))
+        found.append((path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")))
     return found
 
 
@@ -136,7 +136,7 @@ def test_the_sample_covariance_is_estimated_pairwise_in_one_place() -> None:
 
 
 def test_the_v33_decomposition_reads_the_shared_kernels_and_spells_none_itself() -> None:
-    source = (PACKAGE / "analytics" / "decomposition.py").read_text()
+    source = (PACKAGE / "analytics" / "decomposition.py").read_text(encoding="utf-8")
 
     for kernel in (
         "_pairwise_sample_covariance",
@@ -212,7 +212,7 @@ def test_the_v33_decomposition_is_unchanged_float_for_float() -> None:
 def _package_edges(package: str) -> set[str]:
     edges: set[str] = set()
     for path in sorted((PACKAGE / package).rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 parts = node.module.split(".")
                 if parts[0] == "alphalab" and len(parts) > 1 and parts[1] != package:
@@ -1179,7 +1179,7 @@ def test_no_v38_value_has_a_field_that_could_hold_a_secret() -> None:
 
 
 def test_a_broker_is_an_identifier_and_never_an_adapter() -> None:
-    source = (PACKAGE / "allocation" / "capital.py").read_text()
+    source = (PACKAGE / "allocation" / "capital.py").read_text(encoding="utf-8")
     imported = {
         node.module
         for node in ast.walk(ast.parse(source))
@@ -1204,7 +1204,12 @@ def test_a_broker_is_an_identifier_and_never_an_adapter() -> None:
 def test_the_package_still_has_no_runtime_dependency() -> None:
     import tomllib
 
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"] == []
+    assert (
+        tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "dependencies"
+        ]
+        == []
+    )
 
 
 def test_the_public_surfaces_advertise_every_new_name() -> None:

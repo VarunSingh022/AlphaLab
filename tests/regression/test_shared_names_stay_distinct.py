@@ -254,7 +254,7 @@ def test_the_package_declares_no_entry_point() -> None:
     import tomllib
 
     root = pathlib.Path(__file__).resolve().parents[2]
-    pyproject = tomllib.loads((root / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert "scripts" not in pyproject["project"]
     assert "gui-scripts" not in pyproject["project"]
 
@@ -271,7 +271,7 @@ def test_the_library_still_has_no_runtime_dependency() -> None:
     import tomllib
 
     root = pathlib.Path(__file__).resolve().parents[2]
-    pyproject = tomllib.loads((root / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert pyproject["project"]["dependencies"] == []
 
 
@@ -691,7 +691,7 @@ def test_the_data_future_spec_and_the_futures_contract_are_wire_and_domain() -> 
     module = pathlib.Path(inspect.getfile(FutureSpec))
     imported = {
         node.module
-        for node in ast.walk(ast.parse(module.read_text()))
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8")))
         if isinstance(node, ast.ImportFrom) and node.module
     }
     assert not [name for name in imported if name.startswith("alphalab.portfolio")]
@@ -1110,7 +1110,7 @@ def test_the_scenario_package_is_reusable_because_it_names_no_portfolio_class() 
     root = pathlib.Path(__file__).resolve().parents[2] / "alphalab"
     imported: set[str] = set()
     for path in sorted((root / "scenario").rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.ImportFrom)
                 and node.module
@@ -1367,7 +1367,7 @@ def test_the_two_currency_breakdowns_measure_different_things() -> None:
     module = pathlib.Path(inspect.getfile(fx_research))
     imported = {
         node.module
-        for node in ast.walk(ast.parse(module.read_text()))
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8")))
         if isinstance(node, ast.ImportFrom) and node.module
     }
     assert not [name for name in imported if name.startswith("alphalab.analytics")]

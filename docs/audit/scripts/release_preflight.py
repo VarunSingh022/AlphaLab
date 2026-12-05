@@ -272,7 +272,9 @@ def version_problems(expected: str | None, root: Path = ROOT) -> Problems:
     ):
         recorded = json.loads(path.read_text(encoding="utf-8")).get("release")
         if recorded != version:
-            problems.append(f"{name} ({path.relative_to(root)}) is {recorded}'s, not {version}'s")
+            problems.append(
+                f"{name} ({path.relative_to(root).as_posix()}) is {recorded}'s, not {version}'s"
+            )
     history = root / "docs" / "api" / "history" / f"{version}.json"
     if not history.is_file():
         problems.append(f"docs/api/history/{version}.json is missing")
@@ -727,14 +729,21 @@ def reproduction_problems(
     The rebuild runs in a fresh directory holding nothing but the commit's
     files, with ``python -m build`` -- the command CI and the preflight build
     with -- so it proves the artifacts depend on the commit and the build
-    backend, not on the checkout that first built them or on when.
+    backend, not on the checkout that first built them or on when. Nor on the
+    host's git configuration: ``git archive`` converts line endings as a
+    checkout would, and Git for Windows sets ``core.autocrlf`` by default, so
+    the archive is taken with that conversion off. The commit's own
+    ``.gitattributes`` still apply.
     """
 
     sdist_name, wheel_name = artifact_names(version)
     with tempfile.TemporaryDirectory(prefix="alphalab-rebuild-") as temporary:
         source, rebuilt = Path(temporary) / "source", Path(temporary) / "dist"
         source.mkdir()
-        archive = _git(["archive", "--format=tar", commit], root)
+        archive = _git(
+            ["-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=tar", commit],
+            root,
+        )
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(source, filter="data")
         command = [python, "-m", "build", "--outdir", str(rebuilt), str(source)]

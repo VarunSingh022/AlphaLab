@@ -200,6 +200,30 @@ def test_artifacts_rebuild_from_the_commit_alone_to_the_same_bytes(
     assert problems == [f"{wheel.name} rebuilt from {commit[:12]} is not byte-identical"]
 
 
+def test_the_rebuild_takes_the_commits_bytes_whatever_the_hosts_line_endings(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """Git for Windows sets ``core.autocrlf``, and ``git archive`` honours it.
+
+    Until v4.3 the rebuild took the archive as the host's configuration made
+    it, so on Windows every text file came back with CRLF and neither artifact
+    rebuilt to the same bytes (GAP-35). The repository's own configuration
+    stands in for the host's here.
+    """
+
+    repository = tmp_path / "repo"
+    commit = _project(repository, FILES)
+    dist = _built(repository)
+    _git(repository, "config", "core.autocrlf", "true")
+
+    problems, lines = script.reproduction_problems(
+        dist, VERSION, commit, sys.executable, root=repository, isolation=False
+    )
+
+    assert problems == []
+    assert lines == ["rebuilt from the commit alone: both artifacts byte-identical"]
+
+
 def test_the_record_names_the_commit_and_tree(script: ModuleType, tmp_path: Path) -> None:
     dist = tmp_path / "dist"
     _artifacts(dist, PACKAGE, SOURCE)

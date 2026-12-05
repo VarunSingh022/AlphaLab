@@ -9,9 +9,12 @@ forked child never minting what its parent mints.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import uuid
+
+import pytest
 
 from alphalab.common import ids
 from alphalab.common.ids import new_id, use_id_source
@@ -62,9 +65,12 @@ print(len(child), len(parent), len(child & parent))
 """
 
 
+@pytest.mark.skipif(
+    not hasattr(os, "fork"),
+    reason="Windows has no fork: a child process there starts afresh and inherits no draws",
+)
 def test_a_forked_child_and_its_parent_mint_different_identifiers() -> None:
-    # In a fresh interpreter, which has no other thread to make the fork unsafe;
-    # every platform the suite runs on forks.
+    # In a fresh interpreter, which has no other thread to make the fork unsafe.
     done = subprocess.run(
         [sys.executable, "-W", "error", "-c", _FORKED],
         capture_output=True,

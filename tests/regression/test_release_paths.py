@@ -326,7 +326,7 @@ def test_a_missing_artifact_is_named_and_nothing_is_installed(
     )
 
     assert problems == [
-        f"dist/alphalab-{VERSION}.tar.gz: no such artifact (looked for "
+        f"{Path('dist') / f'alphalab-{VERSION}.tar.gz'}: no such artifact (looked for "
         f"{tmp_path / 'dist' / f'alphalab-{VERSION}.tar.gz'}); nothing was installed"
     ]
     assert log == [] and ran == [], "no environment is created for an artifact that is not there"

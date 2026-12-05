@@ -127,7 +127,7 @@ def _sources() -> list[tuple[str, str]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        found.append((str(path.relative_to(ROOT)), path.read_text()))
+        found.append((path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")))
     return found
 
 
@@ -196,8 +196,8 @@ def test_each_new_concept_has_exactly_one_home(marker: str, home: str) -> None:
 def test_the_oms_and_the_venue_boundary_read_one_transition_table() -> None:
     """Neither re-states a transition: both call into ``core.lifecycle``."""
 
-    oms = (PACKAGE / "oms" / "order.py").read_text()
-    venue = (PACKAGE / "broker" / "lifecycle.py").read_text()
+    oms = (PACKAGE / "oms" / "order.py").read_text(encoding="utf-8")
+    venue = (PACKAGE / "broker" / "lifecycle.py").read_text(encoding="utf-8")
     assert "next_order_status" in oms and "ORDER_TRANSITIONS" not in oms.split('"""', 2)[2]
     assert "classify_order_event" in venue
     for source in (oms, venue):
@@ -207,8 +207,8 @@ def test_the_oms_and_the_venue_boundary_read_one_transition_table() -> None:
 def test_the_strategy_split_is_computed_in_one_place() -> None:
     """``split_realized_pnl`` delegates; execution quality calls the same rule."""
 
-    attribution = (PACKAGE / "analytics" / "attribution.py").read_text()
-    quality = (PACKAGE / "execution" / "quality.py").read_text()
+    attribution = (PACKAGE / "analytics" / "attribution.py").read_text(encoding="utf-8")
+    quality = (PACKAGE / "execution" / "quality.py").read_text(encoding="utf-8")
     assert "return split_by_contribution(" in attribution
     assert "split_by_contribution(" in quality
     assert "realized_pnl * contribution.quantity" not in attribution
@@ -249,7 +249,7 @@ def test_no_second_fill_order_or_broker_protocol_was_introduced() -> None:
 def _package_edges(package: str) -> set[str]:
     edges: set[str] = set()
     for path in sorted((PACKAGE / package).rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 parts = node.module.split(".")
                 if parts[0] == "alphalab" and len(parts) > 1 and parts[1] != package:
@@ -1083,7 +1083,7 @@ def test_every_v39_computation_pins_its_decimal_context() -> None:
         "alphalab/execution/routing.py",
         "alphalab/execution/quality.py",
     ):
-        source = (ROOT / name).read_text()
+        source = (ROOT / name).read_text(encoding="utf-8")
         assert "_CONTEXT: Final = Context(prec=34, rounding=ROUND_HALF_EVEN)" in source, name
     for name, source in _v39_sources():
         assert "getcontext(" not in source and "localcontext(" not in source, name
@@ -1186,7 +1186,12 @@ def test_v39_added_no_snapshot_owner_and_no_schema_constant() -> None:
 def test_the_package_still_has_no_runtime_dependency() -> None:
     import tomllib
 
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"] == []
+    assert (
+        tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "dependencies"
+        ]
+        == []
+    )
 
 
 # --------------------------------------------------------------------------- #

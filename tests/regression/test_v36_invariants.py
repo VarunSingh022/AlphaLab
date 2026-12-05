@@ -40,7 +40,7 @@ def _sources() -> list[tuple[str, str]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        found.append((str(path.relative_to(ROOT)), path.read_text()))
+        found.append((path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")))
     return found
 
 
@@ -653,7 +653,7 @@ def test_v36_contains_no_marketplace_operation() -> None:
 def test_the_package_still_has_no_runtime_dependency() -> None:
     import tomllib
 
-    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert pyproject["project"]["dependencies"] == []
 
 

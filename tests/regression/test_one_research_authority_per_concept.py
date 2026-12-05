@@ -81,11 +81,15 @@ def _definitions() -> tuple[tuple[str, str, str], ...]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ClassDef):
-                found.append(("class", node.name, f"{path.relative_to(ROOT)}:{node.lineno}"))
+                found.append(
+                    ("class", node.name, f"{path.relative_to(ROOT).as_posix()}:{node.lineno}")
+                )
             elif isinstance(node, ast.FunctionDef):
-                found.append(("function", node.name, f"{path.relative_to(ROOT)}:{node.lineno}"))
+                found.append(
+                    ("function", node.name, f"{path.relative_to(ROOT).as_posix()}:{node.lineno}")
+                )
     return tuple(found)
 
 
@@ -244,11 +248,11 @@ def test_nothing_outside_common_spells_the_unbiased_variance_again() -> None:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path) or path.name == "statistics.py":
             continue
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         for number, line in enumerate(text.splitlines(), start=1):
             stripped = line.strip()
             if ") ** 2 for" in stripped and ("- 1)" in stripped or pattern in stripped):
-                offenders.append(f"{path.relative_to(ROOT)}:{number} {stripped[:70]}")
+                offenders.append(f"{path.relative_to(ROOT).as_posix()}:{number} {stripped[:70]}")
 
     assert not offenders, (
         "a module computes a sum of squared deviations divided by n-1 rather than calling "
@@ -270,11 +274,11 @@ def test_the_feature_store_still_computes_nothing() -> None:
     for path in sorted(store.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
                 "alphalab.factor_library"
             ):
-                offenders.append(f"{path.relative_to(ROOT)} imports {node.module}")
+                offenders.append(f"{path.relative_to(ROOT).as_posix()} imports {node.module}")
 
     assert not offenders, (
         "Feature Store imports the computation engine, which reverses the seam that keeps "
@@ -295,11 +299,11 @@ def test_the_factor_library_does_not_import_the_feature_store_either() -> None:
     for path in sorted(library.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
                 "alphalab.feature_store"
             ):
-                offenders.append(f"{path.relative_to(ROOT)} imports {node.module}")
+                offenders.append(f"{path.relative_to(ROOT).as_posix()} imports {node.module}")
 
     assert not offenders, f"the structural seam became an import: {offenders}"
 
@@ -319,14 +323,16 @@ def test_the_research_package_owns_no_second_dataset_reader() -> None:
     for path in sorted(research.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Name)
                 and node.func.id in forbidden
             ):
-                offenders.append(f"{path.relative_to(ROOT)}:{node.lineno} {node.func.id}()")
+                offenders.append(
+                    f"{path.relative_to(ROOT).as_posix()}:{node.lineno} {node.func.id}()"
+                )
 
     assert not offenders, f"a research module reads data of its own: {offenders}"
 
@@ -347,13 +353,13 @@ def test_only_the_application_api_joins_data_to_the_research_layer() -> None:
             continue
         modules = {
             node.module
-            for node in ast.walk(ast.parse(path.read_text()))
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
             if isinstance(node, ast.ImportFrom) and node.module
         }
         reads_data = any(module.startswith("alphalab.data") for module in modules)
         reads_research = any(module.startswith("alphalab.research") for module in modules)
         if reads_data and reads_research:
-            joiners.append(str(path.relative_to(ROOT)))
+            joiners.append(path.relative_to(ROOT).as_posix())
 
     assert joiners == ["alphalab/api.py"], (
         f"more than the application API joins data to research: {joiners}"
@@ -384,15 +390,15 @@ def test_no_module_invents_an_overfitting_score() -> None:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name in forbidden:
-                offenders.append(f"{path.relative_to(ROOT)}:{node.lineno} {node.name}")
+                offenders.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno} {node.name}")
             if isinstance(node, ast.AnnAssign):
                 target = node.target
                 line = node.lineno
                 if isinstance(target, ast.Name) and target.id in forbidden:
-                    offenders.append(f"{path.relative_to(ROOT)}:{line} {target.id}")
+                    offenders.append(f"{path.relative_to(ROOT).as_posix()}:{line} {target.id}")
 
     assert not offenders, f"v3.2 invented a blended overfitting verdict: {offenders}"
 
@@ -431,15 +437,19 @@ def test_nothing_outside_ml_computes_through_its_duplicates() -> None:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path) or path.relative_to(PACKAGE).parts[0] == "ml":
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and node.module in _ML_DUPLICATES:
                 names = {alias.name for alias in node.names} & _ML_DUPLICATES[node.module]
                 if names:
-                    offenders.append(f"{path.relative_to(ROOT)}:{node.lineno} {sorted(names)}")
+                    offenders.append(
+                        f"{path.relative_to(ROOT).as_posix()}:{node.lineno} {sorted(names)}"
+                    )
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if alias.name in ("alphalab.ml.linalg", "alphalab.ml.cross_validation"):
-                        offenders.append(f"{path.relative_to(ROOT)}:{node.lineno} {alias.name}")
+                        offenders.append(
+                            f"{path.relative_to(ROOT).as_posix()}:{node.lineno} {alias.name}"
+                        )
 
     assert not offenders, (
         "a module outside ml computes through ml's duplicate linear algebra or splitters "
@@ -491,7 +501,7 @@ def test_the_package_integrates_no_external_product_or_vendor() -> None:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             names: list[str] = []
             line = 0
@@ -504,7 +514,7 @@ def test_the_package_integrates_no_external_product_or_vendor() -> None:
             for name in names:
                 root = name.split(".")[0].lower()
                 if root in FORBIDDEN_VENDORS:
-                    offenders.append(f"{path.relative_to(ROOT)}:{line} imports {name}")
+                    offenders.append(f"{path.relative_to(ROOT).as_posix()}:{line} imports {name}")
 
     assert not offenders, f"AlphaLab imports an external product or vendor SDK: {offenders}"
 
@@ -514,7 +524,7 @@ def test_the_runtime_still_depends_on_nothing_outside_the_standard_library() -> 
 
     import tomllib
 
-    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
     assert pyproject["project"]["dependencies"] == [], (
         "AlphaLab's runtime dependency list is not empty; v3.2's statistics are pure "
@@ -545,7 +555,7 @@ def test_the_computation_engine_is_reached_by_a_wired_path() -> None:
         if "__pycache__" in str(path):
             continue
         package = path.relative_to(PACKAGE).parts[0] if path.parent != PACKAGE else path.stem
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.ImportFrom) or not node.module:
                 continue
             target = ".".join(node.module.split(".")[:2])
@@ -581,7 +591,7 @@ def test_the_feature_store_is_still_a_standalone_engine() -> None:
         if "__pycache__" in str(path):
             continue
         package = path.relative_to(PACKAGE).parts[0] if path.parent != PACKAGE else path.stem
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.ImportFrom)
                 and (node.module or "").startswith("alphalab.feature_store")

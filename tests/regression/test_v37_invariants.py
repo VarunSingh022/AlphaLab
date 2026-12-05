@@ -58,7 +58,7 @@ def _sources() -> list[tuple[str, str]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        found.append((str(path.relative_to(ROOT)), path.read_text()))
+        found.append((path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")))
     return found
 
 
@@ -439,7 +439,7 @@ def test_no_v37_module_reads_a_clock_entropy_or_the_environment() -> None:
 
 
 def test_the_point_in_time_core_reads_no_clock_either() -> None:
-    source = (PACKAGE / "common" / "point_in_time.py").read_text()
+    source = (PACKAGE / "common" / "point_in_time.py").read_text(encoding="utf-8")
     imported = {
         node.module.split(".")[0] if isinstance(node, ast.ImportFrom) and node.module else ""
         for node in ast.walk(ast.parse(source))
@@ -884,7 +884,12 @@ def test_no_v37_module_reaches_a_network_or_a_secret() -> None:
 def test_the_package_still_has_no_runtime_dependency() -> None:
     import tomllib
 
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"] == []
+    assert (
+        tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "dependencies"
+        ]
+        == []
+    )
 
 
 def test_the_public_surfaces_advertise_every_new_name() -> None:

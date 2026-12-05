@@ -2158,6 +2158,16 @@ entry below says otherwise.
   The public API manifest, every identity and every persisted format are
   unchanged.
 
+* **CI runs every gate on Windows** [plan WS-21, GAP-35, GR-8]. Windows had
+  never run a gate (ledger BDY-027). CI's quality matrix gains `windows-latest`
+  beside Linux and macOS, under CPython 3.12, 3.13 and 3.14, every step the
+  other cells run. The cell installs `tzdata`, the time-zone database Windows
+  lacks, as a caller would: the core keeps zero runtime dependencies, and
+  `resolve_zone`'s refusal names the package. `.gitattributes` checks every
+  text file out with LF on every platform. The benchmarks stay on Linux and
+  macOS. Windows is claimed in `docs/INTEGRATION.md` once every Windows cell
+  passes; until then it is not.
+
 * **The spine, faster, its identities identical** [plan WS-15, GAP-14]. Each
   change keeps every run's bytes, and so its identity, and states its delta on
   `benchmark_spine_set`:
@@ -2349,6 +2359,29 @@ entry below says otherwise.
   as a run does, under any context. No run's allocation, and no `result_id`,
   moves. Equal slices tying exactly would change existing runs, and is FUT-048,
   for 5.0.
+
+* **What the first Windows cells found** [plan WS-21, GAP-35]. CI's Windows
+  cells (*Changed*, above) ran the suite on Windows for the first time.
+  * **`persistence.fsync_directory` refuses on Windows what it refuses
+    elsewhere.** Windows cannot open a directory to flush it, so there the
+    function flushes nothing, as documented. It also checked nothing, so a
+    missing path or a file passed where a directory was meant went unnoticed
+    on Windows alone. It now raises `FileNotFoundError` or
+    `NotADirectoryError` there, as it does on Linux and macOS.
+  * **The release preflight's rebuild reads the commit's bytes, whatever the
+    host's git settings.** `release_preflight.py distributions` rebuilds both
+    artifacts from `git archive` of the commit they were built from.
+    `git archive` converts line endings as a checkout would, and Git for
+    Windows sets `core.autocrlf` by default, so on Windows every text file the
+    commit's `.gitattributes` did not pin came back with CRLF, and neither
+    artifact rebuilt to the same bytes. The archive is now taken with that
+    conversion off; the commit's own `.gitattributes` still apply.
+  * **The suite runs on Windows.** It read files in the platform's default
+    encoding, which is cp1252 on Windows; it compared paths written with the
+    platform's separator against paths written with `/`; and it ran `bash`
+    by bare name, which on Windows finds WSL's launcher before Git's bash.
+    Every file is now read as UTF-8, every repository path compared in `/`
+    form, and `bash` found on `PATH`. No engine behaviour changes.
 
 ## Security
 

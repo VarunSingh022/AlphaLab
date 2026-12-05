@@ -48,7 +48,7 @@ PACKAGE = pathlib.Path(__file__).resolve().parents[2] / "alphalab"
 
 def _sources() -> list[tuple[pathlib.Path, str]]:
     return [
-        (path, path.read_text())
+        (path, path.read_text(encoding="utf-8"))
         for path in sorted(PACKAGE.rglob("*.py"))
         if "__pycache__" not in str(path)
     ]
@@ -171,7 +171,7 @@ def test_exactly_one_function_derives_an_id_source_from_a_stream_position() -> N
         )
 
     sites = [
-        (str(path.relative_to(PACKAGE.parent)), calls(source))
+        (path.relative_to(PACKAGE.parent).as_posix(), calls(source))
         for path, source in _sources()
         if path.name != "ids.py" and calls(source)
     ]

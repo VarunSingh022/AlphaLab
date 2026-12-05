@@ -40,7 +40,9 @@ def _sources() -> list[tuple[str, str]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        found.append((str(path.relative_to(PACKAGE.parent)), path.read_text()))
+        found.append(
+            (path.relative_to(PACKAGE.parent).as_posix(), path.read_text(encoding="utf-8"))
+        )
     return found
 
 
@@ -572,7 +574,7 @@ def test_v35_added_no_prohibited_integration() -> None:
 def test_the_package_still_has_no_runtime_dependency() -> None:
     import tomllib
 
-    pyproject = tomllib.loads((PACKAGE.parent / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((PACKAGE.parent / "pyproject.toml").read_text(encoding="utf-8"))
     assert pyproject["project"]["dependencies"] == []
 
 

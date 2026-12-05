@@ -120,7 +120,7 @@ def test_the_market_calendar_satisfies_the_settlement_protocol_structurally() ->
 
     from alphalab.conventions import settlement as module
 
-    source = pathlib.Path(inspect.getfile(module)).read_text()
+    source = pathlib.Path(inspect.getfile(module)).read_text(encoding="utf-8")
     imported = {
         node.module
         for node in ast.walk(ast.parse(source))
