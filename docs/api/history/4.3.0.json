@@ -1495,6 +1495,8 @@
       "ForwardReturnPanel": "class alphalab.factor_library.forward_returns.ForwardReturnPanel(horizon: 'int', rows: 'Mapping[float, Mapping[str, float]]', dataset_version: 'str | None', timezone_name: 'str', symbols: 'tuple[str, ...]', unrealized_instants: 'int', lag: 'int', delisted_instants: 'int', unenterable_instants: 'int', delistings: 'tuple[DelistingReturn, ...]') -> None",
       "FrameRatio": "class alphalab.factor_library.knowledge.FrameRatio(frame: 'ObservationFrame', undefined: 'int') -> None",
       "FundamentalSnapshot": "class alphalab.factor_library.inputs.FundamentalSnapshot(asset_id: str, timestamp: float, price: decimal.Decimal, earnings_per_share: decimal.Decimal, book_value_per_share: decimal.Decimal, dividend_per_share: decimal.Decimal) -> None",
+      "INCREMENTAL_STATE_SCHEME": "value builtins.str",
+      "IncrementalFeature": "class alphalab.factor_library.incremental.IncrementalFeature(definition: 'FeatureDefinition', timezone_name: 'str') -> 'None'",
       "InformationCoefficient": "class alphalab.factor_library.ic.InformationCoefficient(horizon: 'int', factor_lineage: 'str', dataset_version: 'str | None', instants_measured: 'int', instants_skipped: 'int', observations: 'int', minimum_assets: 'int', mean_pearson: 'float | None', mean_rank: 'float | None', hit_rate: 'float | None', per_instant_rank: 'tuple[tuple[float, float], ...]', lag: 'int', newey_west_lag: 'int', rank_standard_error: 'float | None', rank_t_statistic: 'float | None') -> None",
       "KIND_REQUIREMENTS": "value builtins.mappingproxy",
       "KNOWLEDGE_FRAME_SCHEME": "value builtins.str",

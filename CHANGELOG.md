@@ -2090,6 +2090,28 @@ entry below says otherwise.
   Parquet file or an Arrow table with pyarrow (`ArrowSource`); its suite holds
   each to row ingestion of the same rows.
 
+* **Incremental feature evaluation** [plan WS-25, GAP-47]. A strategy reading
+  its study's features no longer recomputes them over its whole history at
+  every bar: `alphalab.factor_library.IncrementalFeature` reads one series an
+  observation at a time and returns the value `compute_feature` gives at that
+  instant -- the same bits, and the same exception with the same message where
+  the batch raises, at every update after.
+  * **Constant time an update** for the returns, momentum, the rolling sum,
+    mean, ratio, minimum and maximum, the exponential mean and the calendar
+    kinds. The rolling sums are kept exactly, as an integer over a power of
+    two, and `sum`'s float is derived from the exact sum with a proven error
+    bound, summing the window itself only within that bound of a rounding
+    boundary. The dispersion kinds -- standard deviation, z-score, mean
+    reversion, realized volatility, the volatility regime -- take time linear
+    in their window and never in the history: their batch variance is not the
+    correctly rounded variance, and no running update reproduces it bit for
+    bit.
+  * **It captures and restores** with a strategy's state (`capture`,
+    `IncrementalFeature.restore`, `INCREMENTAL_STATE_SCHEME`): a window of
+    observations, not the history, and a run continued from it is the same
+    run.
+  * `compute_feature` is unchanged and remains the definition.
+
 * **`RiskEngine.refresh`** [plan WS-15, TD-112]. An exposure and a margin
   snapshot integrated and the book marked in one transition: the state
   `update_exposure`, `update_margin` and `mark` give in turn, the same two

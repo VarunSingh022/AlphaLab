@@ -247,11 +247,20 @@ the inputs a feature needs in the strategy's memory and declare that memory
 `alphalab.api.run_study`) and validation (`alphalab.research`: walk-forward,
 purged and embargoed time-series cross-validation, deflated Sharpe, multiple
 testing, regimes, event studies) measure a signal before it trades. Evaluate the
-study's own `FeatureDefinition`s in the strategy with `compute_feature` over the
-history it has been shown, as
+study's own `FeatureDefinition`s in the strategy: hold one
+`alphalab.factor_library.IncrementalFeature` per definition and update it with
+each observation. Its value at every instant is `compute_feature`'s over the
+history the strategy has been shown -- the same bits -- in constant time an
+update for most kinds and in time linear in the window for the dispersion kinds,
+never in the history; capture it with the strategy's state (`capture`, and
+`IncrementalFeature.restore` in `restore_state`), which then holds a window of
+each feature rather than the history.
 [`examples/73_train_and_trade_a_model.py`](../examples/73_train_and_trade_a_model.py)
-does: its test holds the traded values equal to the study's at every instant
-(each evaluation recomputes the window; there is no incremental evaluator). A
+evaluates its features with `compute_feature` over everything it has been shown,
+and its test holds the traded values equal to the study's at every instant;
+`tests/integration/test_incremental_features_on_the_execution_path.py` trades the
+same model with incremental features and holds every value, order and fill
+equal to that run. A
 model is any object the strategy holds: fit it only on samples whose label was
 known before the decision boundary (example 73 purges the rest), declare its
 fitted parameters as the strategy's parameters so the fingerprint hashes them,

@@ -63,6 +63,31 @@ NAMED: dict[str, tuple[str, ...]] = {
     "alphalab.instrument.margin.MarginBasis": ("VALUE_RATE", "PER_CONTRACT"),
     # v4.3.0 (ADR-0059): a historical universe's changes, by their kind.
     "alphalab.instrument.membership.MembershipKind": ("ADDITION", "REMOVAL", "DELISTING"),
+    # v4.3.0 (WS-25, GAP-47): an incremental feature evaluator's restore reads its
+    # definition's kind to rebuild what it keeps, and the captured state names the
+    # definition by its feature version, a digest over the kind's name: a renamed
+    # member leaves every captured evaluator unrestorable.
+    "alphalab.factor_library.definition.FeatureKind": (
+        "RETURN",
+        "LOG_RETURN",
+        "ROLLING_MEAN",
+        "ROLLING_STD",
+        "ROLLING_MIN",
+        "ROLLING_MAX",
+        "ROLLING_SUM",
+        "EXPONENTIAL_MEAN",
+        "REALIZED_VOLATILITY",
+        "MOMENTUM",
+        "MEAN_REVERSION",
+        "ROLLING_ZSCORE",
+        "ROLLING_RATIO",
+        "VOLATILITY_REGIME",
+        "TIME_OF_DAY",
+        "DAY_OF_WEEK",
+        "CROSS_SECTIONAL_RANK",
+        "CROSS_SECTIONAL_ZSCORE",
+        "CROSS_SECTIONAL_DEMEAN",
+    ),
     # v4.1.1 (ledger FUT-013), found by the v4.2.0 scanner, which reads
     # terms_from_primitives: an option's declared terms, by name.
     "alphalab.options.enums.ExerciseStyle": ("AMERICAN", "EUROPEAN", "BERMUDAN"),

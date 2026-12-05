@@ -37,6 +37,10 @@ layer already produces one at a time.
   across assets at each instant and averages the prices over time: each
   factor's premium with Newey and West's standard error, a class-2 estimate
   whose data identity covers every value read.
+* **Incremental evaluation** (v4.3, WS-25) -- `IncrementalFeature` reads one
+  series an observation at a time and returns `compute_feature`'s value at
+  each, the same bits, in constant time an update for every kind but the
+  dispersion kinds; it captures and restores with a strategy's state.
 """
 
 from alphalab.factor_library.applicability import (
@@ -101,6 +105,7 @@ from alphalab.factor_library.fundamentals import (
     share_count_changes,
 )
 from alphalab.factor_library.ic import InformationCoefficient, information_coefficient
+from alphalab.factor_library.incremental import INCREMENTAL_STATE_SCHEME, IncrementalFeature
 from alphalab.factor_library.inputs import FundamentalSnapshot, PriceSeries
 from alphalab.factor_library.knowledge import (
     KNOWLEDGE_FRAME_SCHEME,
@@ -168,6 +173,7 @@ __all__ = [
     "FEATURE_SERIES_KEY_SCHEME",
     "FIELD_AVAILABILITY",
     "FIELD_READERS",
+    "INCREMENTAL_STATE_SCHEME",
     "KIND_REQUIREMENTS",
     "KNOWLEDGE_FRAME_SCHEME",
     "MAXIMUM_EXPOSURE_CONDITION",
@@ -196,6 +202,7 @@ __all__ = [
     "ForwardReturnPanel",
     "FrameRatio",
     "FundamentalSnapshot",
+    "IncrementalFeature",
     "InformationCoefficient",
     "KindRequirement",
     "KnowledgeFrame",
