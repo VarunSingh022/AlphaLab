@@ -1860,7 +1860,7 @@
       "rationale": "A gate that never ran on a system says nothing about it. Three cells cost runner minutes; an unclaimed system costs its users every defect they find alone.",
       "compatibility": "CI and checkout only: no code, identity or format changes. Nothing tracked holds a carriage return, so the attribute changes no file's bytes.",
       "record": ".github/workflows/ci.yml; .gitattributes; tests/regression/test_release_gates_are_wired.py.",
-      "tests": "test_release_gates_are_wired holds the quality matrix's three systems under the three interpreters. The hosted Windows cells are read at the next boundary, and what they find is fixed and recorded here."
+      "tests": "test_release_gates_are_wired holds the quality matrix's three systems under the three interpreters. The hosted Windows cells are read at the next boundary, and what they find is fixed and recorded here. The first hosted run, 85ca612 (CI run 47510141627), passed all six Linux and macOS cells and failed the three Windows cells at mypy: 14 errors in 8 files, POSIX-only calls with no guard -- resource in two benchmarks and the v3.12 stress script, os.uname() in five tests. resource is now imported off Windows only and refused on Windows with the reason, the benchmarks and the stress programme running on Linux and macOS; os.uname().nodename is platform.node(), the same host name on POSIX. mypy --platform win32 reproduces the hosted errors locally and, after the change, finds none."
     },
     {
       "id": "TD-124",

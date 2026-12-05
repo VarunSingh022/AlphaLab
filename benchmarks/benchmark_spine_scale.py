@@ -27,10 +27,13 @@ takes minutes and gigabytes; run it alone.
 from __future__ import annotations
 
 import gc
-import resource
 import sys
 import time
 from pathlib import Path
+
+if sys.platform != "win32":
+    # Windows keeps no resource usage; the benchmarks run on Linux and macOS.
+    import resource
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -54,8 +57,12 @@ RESULT_IDS = {
 
 
 def _peak_mb() -> float:
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
+    if sys.platform != "win32":
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
+    raise RuntimeError(
+        "Windows keeps no resource usage for a process; the benchmarks run on Linux and macOS."
+    )
 
 
 def run_benchmark(bars: int, ceiling: float) -> None:

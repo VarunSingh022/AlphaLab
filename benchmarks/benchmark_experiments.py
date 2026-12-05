@@ -38,10 +38,13 @@ benchmark fails. Run from the repository root::
 
 from __future__ import annotations
 
-import resource
 import sys
 import time
 from pathlib import Path
+
+if sys.platform != "win32":
+    # Windows keeps no resource usage; the benchmarks run on Linux and macOS.
+    import resource
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -67,8 +70,12 @@ WHERE = "_experiment_workload:DEFINITION"
 def _cpu() -> float:
     """The CPU time of this process and of every child it has waited for."""
 
-    children = resource.getrusage(resource.RUSAGE_CHILDREN)
-    return time.process_time() + children.ru_utime + children.ru_stime
+    if sys.platform != "win32":
+        children = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return time.process_time() + children.ru_utime + children.ru_stime
+    raise RuntimeError(
+        "Windows keeps no resource usage for a process; the benchmarks run on Linux and macOS."
+    )
 
 
 def _run(executor: TrialExecutor) -> ExperimentRecord:

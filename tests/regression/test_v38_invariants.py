@@ -19,6 +19,7 @@ import json
 import math
 import os
 import pathlib
+import platform
 import random
 import re
 import subprocess
@@ -517,7 +518,7 @@ def test_every_v38_identity_is_the_same_across_hash_seeds_and_working_directorie
 
 def test_nothing_machine_local_reaches_a_v38_identity_or_artifact() -> None:
     rendered = "\n".join(identities())
-    local = {str(ROOT), str(pathlib.Path.home()), os.uname().nodename}
+    local = {str(ROOT), str(pathlib.Path.home()), platform.node()}
     user = os.environ.get("USER") or os.environ.get("USERNAME")
     if user:
         local.add(f"/{user}/")

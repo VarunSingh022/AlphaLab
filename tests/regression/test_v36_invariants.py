@@ -14,6 +14,7 @@ import ast
 import dataclasses
 import os
 import pathlib
+import platform
 import re
 import subprocess
 import sys
@@ -398,7 +399,7 @@ def test_nothing_machine_local_reaches_an_identity_or_an_artifact() -> None:
         ]
     )
 
-    local = {str(ROOT), str(pathlib.Path.home()), os.uname().nodename}
+    local = {str(ROOT), str(pathlib.Path.home()), platform.node()}
     user = os.environ.get("USER") or os.environ.get("USERNAME")
     if user:
         local.add(f"/{user}/")

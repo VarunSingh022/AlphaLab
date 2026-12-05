@@ -19,6 +19,7 @@ import itertools
 import json
 import os
 import pathlib
+import platform
 import random
 import re
 import subprocess
@@ -1013,7 +1014,7 @@ def test_every_v39_identity_is_the_same_across_hash_seeds_and_working_directorie
 
 def test_nothing_machine_local_reaches_a_v39_identity() -> None:
     rendered = "\n".join(identities())
-    local = {str(ROOT), str(pathlib.Path.home()), os.uname().nodename}
+    local = {str(ROOT), str(pathlib.Path.home()), platform.node()}
     for marker in local:
         assert marker not in rendered, f"{marker!r} leaked into an identity"
 
