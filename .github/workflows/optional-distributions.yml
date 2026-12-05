@@ -76,3 +76,69 @@ jobs:
       - name: Pytest
         working-directory: distributions/alphalab-models
         run: python -m pytest -W error
+
+  alphalab-compute:
+    # NumPy and SciPy behind the array backend (ADR-0057): its suite holds
+    # HiGHS's certified answers to the core's own and the core's numerics to
+    # SciPy's and NumPy's, and WS-12's budget is run and reported. The budget
+    # is judged on the reference machine (ADR-0063); these runners' timings
+    # are reported beside it.
+    name: alphalab-compute (${{ matrix.os }}, Python ${{ matrix.python-version }}, NumPy and SciPy ${{ matrix.libraries }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+        python-version:
+          - "3.12"
+          - "3.13"
+          - "3.14"
+        libraries:
+          - "latest"
+        include:
+          # The lowest NumPy and SciPy the distribution declares, on the lowest
+          # Python it supports.
+          - os: ubuntu-latest
+            python-version: "3.12"
+            libraries: "lowest"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install the core, and alphalab-compute with NumPy, SciPy and its test oracles
+        env:
+          LIBRARIES: ${{ matrix.libraries }}
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install -e . -e "distributions/alphalab-compute[dev,oracles]"
+          if [ "${LIBRARIES}" = "lowest" ]; then
+            python -m pip install "numpy==2.0.*" "scipy==1.14.*" "statsmodels==0.14.*" "arch==7.*"
+          fi
+          python -c "import numpy, scipy, statsmodels, arch; print('numpy', numpy.__version__, 'scipy', scipy.__version__, 'statsmodels', statsmodels.__version__, 'arch', arch.__version__)"
+
+      - name: Ruff (Lint and Format Check)
+        working-directory: distributions/alphalab-compute
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
+
+      - name: MyPy
+        working-directory: distributions/alphalab-compute
+        run: python -m mypy
+
+      - name: Pytest
+        working-directory: distributions/alphalab-compute
+        run: python -m pytest -W error
+
+      - name: WS-12's budget, reported
+        working-directory: distributions/alphalab-compute
+        run: python -W error benchmarks/benchmark_cvar_budget.py --report

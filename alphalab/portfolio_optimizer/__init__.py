@@ -33,6 +33,7 @@ from alphalab.portfolio_optimizer.construction import (
     CONSTRUCTION_RESULT_SCHEME,
     EXPECTED_RETURNS_SCHEME,
     SCENARIO_SET_SCHEME,
+    BackendConstructionResult,
     BoxUncertainty,
     CardinalityOutcome,
     CardinalityResult,
@@ -73,6 +74,7 @@ from alphalab.portfolio_optimizer.construction import (
     TurnoverLimit,
     WeightBounds,
     construct,
+    construct_cross_checked,
     construct_with_cardinality,
     weight_ranges,
 )
@@ -89,6 +91,7 @@ from alphalab.portfolio_optimizer.events import (
     WeightsCalculated,
 )
 from alphalab.portfolio_optimizer.exceptions import (
+    BackendDisagreementError,
     ConstraintViolationError,
     ConstructionInputError,
     InvalidPortfolioStateError,
@@ -138,6 +141,8 @@ __all__ = [
     "SCENARIO_SET_SCHEME",
     "AllocationChanged",
     "AlphaSignalProtocol",
+    "BackendConstructionResult",
+    "BackendDisagreementError",
     "BlackLittermanModel",
     "BlackLittermanPosterior",
     "BoxUncertainty",
@@ -219,6 +224,7 @@ __all__ = [
     "check_schedule_rebalance",
     "check_threshold_rebalance",
     "construct",
+    "construct_cross_checked",
     "construct_with_cardinality",
     "expected_costs",
     "exposure_report",

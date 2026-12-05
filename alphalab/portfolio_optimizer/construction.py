@@ -166,7 +166,12 @@ from alphalab.analytics.risk_model import (
     portfolio_factor_exposures,
 )
 from alphalab.common.arithmetic import canonical_text
-from alphalab.portfolio_optimizer.exceptions import ConstructionInputError, OptimizationError
+from alphalab.common.backend import ArrayBackend
+from alphalab.portfolio_optimizer.exceptions import (
+    BackendDisagreementError,
+    ConstructionInputError,
+    OptimizationError,
+)
 from alphalab.portfolio_optimizer.factor_quadratic import (
     FactorCurvature,
     FactorQuadraticProgram,
@@ -195,6 +200,7 @@ __all__ = [
     "EXPECTED_RETURNS_SCHEME",
     "FACTOR_STRUCTURED_MINIMUM_ASSETS",
     "SCENARIO_SET_SCHEME",
+    "BackendConstructionResult",
     "BoxUncertainty",
     "CDaRLimit",
     "CVaRLimit",
@@ -235,6 +241,7 @@ __all__ = [
     "TurnoverLimit",
     "WeightBounds",
     "construct",
+    "construct_cross_checked",
     "construct_with_cardinality",
     "weight_ranges",
 ]
@@ -2345,6 +2352,8 @@ class _Compiled:
     linear: tuple[LinearConstraint, ...]
     absolute: tuple[AbsoluteSumLimit, ...]
     unmet: tuple[str, ...]  # constraints with no variable that cannot hold: infeasible outright
+    #: Where the linear program goes instead of the core's method (v4.3, ADR-0057).
+    backend: ArrayBackend | None = None
 
 
 def _interval(
@@ -3523,13 +3532,20 @@ def _risk_parity(
 # --------------------------------------------------------------------------- #
 
 
-def construct(problem: ConstructionProblem) -> ConstructionResult:
+def construct(
+    problem: ConstructionProblem, *, backend: ArrayBackend | None = None
+) -> ConstructionResult:
     """Solve a construction problem and certify the answer. See the module docstring.
 
     A linear objective's weights must each have a finite range the
     constraints imply -- a weight bound, a concentration or notional limit, or
     the range ``c_k - L <= w_k <= c_k + L`` a gross-exposure or turnover limit
     implies -- since nothing else bounds its optimum (ADR-0063).
+
+    ``backend`` (v4.3, ADR-0057) solves a linear objective's program instead of
+    the core's method, and the core certifies its answer. The result is a
+    :class:`BackendConstructionResult`, which names the backend and mints no
+    identity. Only the linear method takes one.
 
     Raises:
         ConstructionInputError: If the problem is malformed: a covariance that
@@ -3538,12 +3554,18 @@ def construct(problem: ConstructionProblem) -> ConstructionResult:
             constraint the objective cannot express, or since v4.3 an objective
             of the protocol whose class no certified method takes, a linear
             objective with a weight no constraint bounds or under a volatility
-            cap (ADR-0063).
+            cap (ADR-0063). Also a backend under an objective that is not
+            linear (ADR-0057).
     """
 
     # An objective of the protocol is admitted, or refused, before anything is solved.
     admitted = None if isinstance(problem.objective, _SHIPPED) else _admitted(problem)
     linear = _is_linear(problem.objective)
+    if backend is not None and not linear:
+        raise ConstructionInputError(
+            f"{type(problem.objective).__name__} is not linear, and a backend solves the linear "
+            "method's program only (ADR-0057): solve it without one."
+        )
     if linear and problem.constraints.max_volatility is not None:
         raise ConstructionInputError(
             f"A volatility cap under {type(problem.objective).__name__} has no certified method: "
@@ -3583,6 +3605,8 @@ def construct(problem: ConstructionProblem) -> ConstructionResult:
             raise ConstructionInputError(str(error)) from error
     _require_universe(problem)
     compiled = _compile(problem)
+    if backend is not None:
+        compiled = replace(compiled, backend=backend)
     objective = problem.objective
     method = type(objective).__name__
 
@@ -3600,7 +3624,9 @@ def construct(problem: ConstructionProblem) -> ConstructionResult:
             0.0,
             "A constraint reaches no asset in the universe and cannot hold at zero.",
         )
-        return _result(stated, method, outcome, compiled, evidence.pivot_ratio, expected)
+        return _through(
+            _result(stated, method, outcome, compiled, evidence.pivot_ratio, expected), backend
+        )
 
     if isinstance(objective, MinimumVariance):
         outcome = _qp(problem, compiled, 1.0, [0.0] * len(covariance.assets), 0)
@@ -3633,7 +3659,71 @@ def construct(problem: ConstructionProblem) -> ConstructionResult:
     else:
         assert admitted is not None  # every objective not the package's was admitted above
         outcome = admitted(problem, compiled)
-    return _result(stated, method, outcome, compiled, evidence.pivot_ratio, expected)
+    return _through(
+        _result(stated, method, outcome, compiled, evidence.pivot_ratio, expected), backend
+    )
+
+
+def _through(result: ConstructionResult, backend: ArrayBackend | None) -> ConstructionResult:
+    """``result``, as the backend's when one solved it: it then names it and mints no identity."""
+
+    if backend is None:
+        return result
+    return BackendConstructionResult(
+        result.problem_id, result.status, result.weights, result.diagnostics, backend.name
+    )
+
+
+def construct_cross_checked(
+    problem: ConstructionProblem, *, backend: ArrayBackend, tolerance: float
+) -> ConstructionResult:
+    """Solve ``problem`` through ``backend`` and by the core, and require the two to agree.
+
+    ADR-0057's cross-check (v4.3): the core's result is returned, with its
+    identity, when the backend's agrees with it -- the same status and, when
+    optimal, every weight and the objective within ``tolerance`` of the core's.
+    It costs the core's own solve; what it buys is a backend held to the core's
+    reference on a problem of the researcher's choosing.
+
+    Raises:
+        ConstructionInputError: As :func:`construct` does, or if ``tolerance`` is
+            not a positive finite number.
+        BackendDisagreementError: If the two disagree: different statuses, an
+            objective, or a weight further apart than ``tolerance``. A backend
+            answer that is optimal but another point of an optimal face
+            disagrees too: it is not the core's answer.
+    """
+
+    if (
+        isinstance(tolerance, bool)
+        or not isinstance(tolerance, int | float)
+        or not math.isfinite(tolerance)
+        or tolerance <= 0.0
+    ):
+        raise ConstructionInputError(
+            f"A cross-check's tolerance must be a positive finite number, got {tolerance!r}."
+        )
+    through = construct(problem, backend=backend)
+    core = construct(problem)
+    if through.status is not core.status:
+        raise BackendDisagreementError(
+            f"{backend.name} ended {through.status.name} and the core {core.status.name}."
+        )
+    if core.weights is not None and through.weights is not None:
+        apart = max(abs(through.weights[asset] - core.weights[asset]) for asset in core.weights)
+        if apart > tolerance:
+            raise BackendDisagreementError(
+                f"{backend.name}'s weights differ from the core's by up to {apart:.3g}, beyond "
+                f"the tolerance {tolerance!r}."
+            )
+        ours = core.diagnostics.objective_value
+        theirs = through.diagnostics.objective_value
+        if ours is not None and theirs is not None and abs(theirs - ours) > tolerance:
+            raise BackendDisagreementError(
+                f"{backend.name}'s objective {theirs!r} differs from the core's {ours!r} by more "
+                f"than the tolerance {tolerance!r}."
+            )
+    return core
 
 
 def _admitted(problem: ConstructionProblem) -> Callable[[ConstructionProblem, _Compiled], _Outcome]:
@@ -3983,6 +4073,7 @@ def _linear(
         feasibility_tolerance=settings.feasibility_tolerance,
         convergence_tolerance=settings.convergence_tolerance,
         max_iterations=settings.max_iterations,
+        backend=compiled.backend,
     )
     if solution.status is SolveStatus.OPTIMAL and solution.x is not None:
         weights = solution.x[:size]
@@ -4165,6 +4256,41 @@ class CardinalityResult:
                 f"restricted={None if self.restricted is None else self.restricted.result_id}",
                 *(f"name={_render(name)}" for name in self.names),
             ]
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class BackendConstructionResult(ConstructionResult):
+    """A construction an array backend solved and the core certified (v4.3, ADR-0057).
+
+    Its weights are certified as every answer is -- each constraint met within
+    the feasibility tolerance and the objective within the convergence
+    tolerance of a bound the backend's multipliers prove -- but they are the
+    backend's arithmetic, not the core's, and not the same on every host. So it
+    mints no identity: :attr:`result_id` refuses. The problem's identity is the
+    problem's; the identity of its answer is the core's, solved without a
+    backend. :func:`construct_cross_checked` holds a backend to the core on a
+    problem of one's own.
+
+    Attributes:
+        backend: The backend's name, with the versions of what it computes with.
+    """
+
+    backend: str
+
+    @property
+    def result_id(self) -> str:
+        """Refused: a result computed through a backend mints no identity.
+
+        Raises:
+            OptimizationError: Always.
+        """
+
+        raise OptimizationError(
+            f"This construction was computed through {self.backend}, whose arithmetic is not "
+            "the core's: it mints no identity (ADR-0057). Solve the problem without a backend "
+            "for the identity of its answer, or hold the backend to the core with "
+            "construct_cross_checked."
         )
 
 

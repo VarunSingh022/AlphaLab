@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "alphalab-compute"
+version = "0.1.0"
+description = "NumPy and SciPy behind AlphaLab's array backend and screening evaluator: they propose, the core certifies (ADR-0057)."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [{ name = "AlphaLab contributors" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+# The core is installed from its release's wheel, not an index; install it
+# first, then this distribution beside it (README.md). NumPy and SciPy are what
+# this distribution is for, so they are its dependencies, in the range its
+# suite is run across, lowest and latest.
+dependencies = [
+  "alphalab>=4.3,<5",
+  "numpy>=2.0,<3",
+  "scipy>=1.14,<2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "mypy>=1.16,<3",
+  "pytest>=8.4,<10",
+  "ruff>=0.16,<0.18",
+]
+# Test oracles for the core's econometrics (ADR-0057 section 4): the suite
+# computes each statistic again with them. Nothing requires them at run time.
+oracles = [
+  "arch>=7.0,<10",
+  "statsmodels>=0.14,<0.16",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/alphalab_compute"]
+
+[tool.pytest.ini_options]
+addopts = ["--strict-config", "--strict-markers", "-ra"]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+show_error_codes = true
+files = ["src", "tests", "benchmarks"]
+
+[[tool.mypy.overrides]]
+# SciPy ships no complete annotations; its calls are checked at their boundary
+# in the backend instead. statsmodels, a test oracle, ships none.
+module = ["scipy", "scipy.*", "statsmodels.*"]
+ignore_missing_imports = true

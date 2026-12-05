@@ -162,9 +162,76 @@ release's contract: four verified assets (RQ-01 to RQ-09, ADR-0071).
      LightGBM releases with scikit-learn's estimator tags.
    - PyTorch remains M12's (deep learning, WS-16).
 
+# Settled at implementation (2026-12-01, M11)
+
+7. **The array backend's protocol.** `alphalab.common.backend.ArrayBackend` is a
+   `name` -- the distribution and its libraries' versions -- and the kernels the
+   core's certified methods spend their time in, each stated with plain
+   sequences, so the protocol holds no third-party type. The first is
+   `linear_program(costs, rows, bounds, equalities, lower, upper)`: a linear
+   program's optimum proposed as a `LinearProposal`, a point and one multiplier
+   per row, or `None`.
+8. **It proposes; the core certifies.** `solve_linear_program(..., backend=)`
+   hands the program to the backend instead of the interior point and checks
+   the proposal with the very certificate its own candidates must pass, on the
+   same standard form: every row and bound within the feasibility tolerance,
+   and the objective within the convergence tolerance of the bound the
+   multipliers prove by weak duality. A verified proposal is `OPTIMAL` with the
+   certificate `BACKEND`, its detail naming the backend. A proposal that does
+   not verify, or none, is `NUMERICAL_FAILURE`: a backend proves nothing, and
+   only the core's own method proves infeasibility. The core does not fall back
+   to its own method, which at the sizes a backend is for can take hours. A
+   proposal of the wrong shape is the backend's defect and raises.
+9. **A backend's result mints no identity** (section 4).
+   `construct(problem, *, backend=None)` gives a linear objective's program to
+   the backend; every other objective refuses one. The result is a
+   `BackendConstructionResult`, a `ConstructionResult` naming its backend whose
+   `result_id` refuses: its weights are the backend's arithmetic on that host,
+   not the core's. The problem's identity is unchanged, and the identity of its
+   answer is the core's, solved without a backend.
+10. **The cross-check.** `construct_cross_checked(problem, *, backend,
+    tolerance)` solves both ways and returns the core's result, with its
+    identity, when the backend's has the same status and, when optimal, every
+    weight and the objective within `tolerance`; otherwise it raises
+    `BackendDisagreementError`. A backend that reaches another point of an
+    optimal face disagrees: it is not the core's answer.
+11. **`alphalab-compute` 0.1.0.** `SciPyBackend` solves a linear program with
+    HiGHS through `scipy.optimize.linprog`. A `>=` row is handed over negated, as
+    `-a'x <= -b`, so its multiplier is the negation of SciPy's; a wrong sign
+    would fail the certificate, never pass it. It depends on NumPy `>=2.0,<3`
+    and SciPy `>=1.14,<2`; its `oracles` extra holds statsmodels and arch, test
+    oracles only. Its suite holds:
+    - the backend's certified optima to the core's own on twenty generated
+      programs, and minimum-CVaR and maximum-return constructions to the core's
+      through the cross-check, up to 40 assets;
+    - the core's distributions and its eigensystem, singular values, Cholesky
+      factor and least squares to SciPy's and NumPy's;
+    - the core's augmented Dickey-Fuller, KPSS, Phillips-Perron, Engle-Granger,
+      Johansen and VAR statistics to statsmodels' and arch's, to 1e-8
+      relative.
+
+    `optional-distributions.yml` runs it on CPython 3.12 to 3.14 with the latest
+    libraries, and on 3.12 with the lowest it declares (NumPy 2.0, SciPy 1.14,
+    statsmodels 0.14, arch 7).
+12. **WS-12's budget, met through the backend** (ADR-0063 section 7). The
+    problem `benchmarks/benchmark_construction_cvar.py --budget` builds --
+    minimum CVaR at 0.95 over 1,000 assets and 2,520 scenarios, fully invested,
+    capped at 5% -- constructed through `SciPyBackend` in 20.1 CPU seconds on
+    the reference machine (arm64, CPython 3.12.4), certified `OPTIMAL` with a
+    largest violation of 2.4e-15 and a gap of 6.5e-14 against tolerances of
+    1e-9. About 14 of those seconds are the core's own check that the
+    covariance is positive definite. The budget is judged on the reference
+    machine, as ADR-0063's measurements were; CI's cells run it and report
+    their figure. The answer mints no identity.
+
 # Compatibility
 
 - None for the core: no name, signature, identity or persisted format moves.
+  Since M11 the core adds names (`ArrayBackend`, `LinearProposal`,
+  `BackendConstructionResult`, `BackendDisagreementError`,
+  `construct_cross_checked`), the keyword-only `backend` of `construct` and
+  `solve_linear_program`, and `LinearCertificate.BACKEND`; nothing changes
+  unless a backend is given.
 - New distributions are new packages with their own versions.
 
 # Known limitations

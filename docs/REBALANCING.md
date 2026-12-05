@@ -314,10 +314,27 @@ Python. Measured at that size at M9's close, alone on the reference machine:
 | Certificate | `OPTIMAL` at a vertex |
 | Forming and factoring the 2,521-row normal equations | 9,958 s |
 
-That is 171 times the budget. The plan meets it with the compute backend
-(M11, WS-15), held to the pure-Python method by a cross-check (ADR-0063
-section 7). `benchmarks/benchmark_construction_cvar.py --budget` repeats the
-measurement; without the flag, the benchmark guards the method's growth in CI.
+That is 171 times the budget. Since M11 it is met through an array backend
+(ADR-0057, ADR-0063 section 7): `alphalab-compute`'s `SciPyBackend` solves the
+same program with HiGHS, and the core certifies its answer with the certificate
+its own method must pass.
+
+| | |
+| --- | --- |
+| Construction | The same problem, through `construct(problem, backend=SciPyBackend())` |
+| CPU time | 20.1 s, of which the core's own check that the 1,000-asset covariance is positive definite is about 14 |
+| Certificate | `OPTIMAL`: largest violation 2.4e-15, gap 6.5e-14, against tolerances of 1e-9 |
+
+A result computed through a backend mints no identity: its arithmetic is
+HiGHS's on that host, not the core's. It is a `BackendConstructionResult`, which
+names the backend and refuses a `result_id`; the identity of a problem's answer
+is the core's, solved without one. `construct_cross_checked` solves a problem
+both ways and returns the core's answer only when the backend's agrees within a
+stated tolerance -- `alphalab-compute`'s suite does so up to 40 assets.
+`benchmarks/benchmark_construction_cvar.py --budget` repeats the pure-Python
+measurement, and `distributions/alphalab-compute/benchmarks/benchmark_cvar_budget.py`
+the backend's; without the flag, the core's benchmark guards the method's
+growth in CI.
 
 ---
 

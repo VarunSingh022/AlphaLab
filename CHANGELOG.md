@@ -2042,6 +2042,29 @@ entry below says otherwise.
     any change of its bits. Two paths rebuilt by hand now hold its standard error
     and Heston's full truncation by their own effect.
 
+* **An array backend, and `alphalab-compute`** [plan WS-09, WS-15, ADR-0057
+  settled points 7 to 12, ADR-0063 section 7]. The core declares
+  `alphalab.common.ArrayBackend`: a name and the numerical kernels its
+  certified methods spend their time in, the first a linear program's optimum
+  proposed as a `LinearProposal`. A researcher passes one explicitly.
+  * **It proposes; the core certifies.** `solve_linear_program(..., backend=)`
+    checks the proposal with the certificate its own method must pass
+    (`LinearCertificate.BACKEND`). One that does not verify, or none, is
+    `NUMERICAL_FAILURE`: only the core proves infeasibility.
+  * **Its result mints no identity.** `construct(problem, backend=...)`, for a
+    linear objective only, gives a `BackendConstructionResult`, which names the
+    backend and refuses a `result_id`. `construct_cross_checked` solves both
+    ways and returns the core's answer only when the backend's agrees within a
+    stated tolerance, else `BackendDisagreementError`.
+  * **`distributions/alphalab-compute` 0.1.0**, with NumPy and SciPy:
+    `SciPyBackend` solves with HiGHS. Its suite holds its answers to the core's,
+    and the core's distributions, linear algebra and unit-root, cointegration
+    and VAR statistics to SciPy's, NumPy's, statsmodels' and arch's. Its CI
+    cells run CPython 3.12 to 3.14, lowest and latest.
+  * **WS-12's budget is met through it**: minimum CVaR over 1,000 assets and
+    2,520 scenarios in 20.1 CPU seconds on the reference machine, certified,
+    where the core's own linear program took 10,265.
+
 * **`RiskEngine.refresh`** [plan WS-15, TD-112]. An exposure and a margin
   snapshot integrated and the book marked in one transition: the state
   `update_exposure`, `update_margin` and `mark` give in turn, the same two

@@ -48,6 +48,13 @@ The method
    bound is ``b' y + sum_j min(d_j lower_j, d_j upper_j)`` -- valid for every
    ``y`` by weak duality, so nothing else need be trusted.
 
+**Through an array backend** (v4.3, ADR-0057): with ``backend`` given, the
+program goes to the backend instead of the interior point, and the point and
+multipliers it proposes are certified exactly as the core's own candidates are
+-- the same check, on the same standard form. A proposal the certificate does
+not verify, or none, is ``NUMERICAL_FAILURE``: the backend proves nothing, and
+only the core's own method, without a backend, proves infeasibility.
+
 ``INFEASIBLE`` only with a verified Farkas certificate. When the interior point
 does not reach a certified answer -- it fails to converge, or its primal
 residual stops halving for twenty iterations, as an infeasible program's does
@@ -72,10 +79,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Final
 
+from alphalab.common.backend import ArrayBackend, LinearProposal
 from alphalab.common.exceptions import AlphaLabValidationError
 from alphalab.common.linalg import CholeskyFactor, NotPositiveDefiniteError, cholesky
 from alphalab.portfolio_optimizer.exceptions import OptimizationError
@@ -181,6 +189,9 @@ class LinearCertificate(Enum):
     INTERIOR = "interior"
     #: Multipliers proving that no point satisfies every row within the box.
     FARKAS = "farkas"
+    #: A point and multipliers an array backend proposed, verified by the same
+    #: certificate as the core's own (v4.3, ADR-0057).
+    BACKEND = "backend"
 
 
 @dataclass(frozen=True, slots=True)
@@ -881,19 +892,108 @@ def _unshift(
     return tuple(values)
 
 
+def _standardized(form: _Standard, program: LinearProgram, x: Sequence[float]) -> list[float]:
+    """A point of ``program`` as a point of its standard form: shifted, each row's slack added.
+
+    A fixed variable has left the form and keeps its fixed value; a slack is
+    what its row's terms exceed its bound by, so a row the point misses shows
+    as a slack below zero, which the certificate reads as a violation.
+    """
+
+    point = [0.0] * len(form.origin)
+    for k, j in enumerate(form.origin):
+        if j >= 0:
+            point[k] = x[j] - program.lower[j]
+    for row, target in zip(form.rows, form.rhs, strict=True):
+        for k, _ in row:
+            if form.origin[k] == -1:
+                point[k] = math.fsum(a * point[q] for q, a in row if form.origin[q] >= 0) - target
+                break
+    return point
+
+
+def _proposed(context: _Context, backend: ArrayBackend) -> LinearSolution:
+    """The backend's proposed optimum, certified as the core's own candidates are (ADR-0057).
+
+    Raises:
+        OptimizationError: If the backend proposes something other than a
+            :class:`~alphalab.common.backend.LinearProposal` of the program's
+            shape: a defect of the backend, not an outcome of the program.
+    """
+
+    program, form = context.program, context.form
+    name = backend.name
+    proposal = backend.linear_program(
+        program.costs,
+        tuple(constraint.terms for constraint in program.constraints),
+        tuple(constraint.bound for constraint in program.constraints),
+        tuple(constraint.equality for constraint in program.constraints),
+        program.lower,
+        program.upper,
+    )
+    if proposal is None:
+        detail = f"{name} proposed no optimum."
+    else:
+        if not isinstance(proposal, LinearProposal):
+            raise OptimizationError(f"{name} proposed {proposal!r}, not a LinearProposal.")
+        if len(proposal.x) != len(program.costs) or len(proposal.multipliers) != len(
+            program.constraints
+        ):
+            raise OptimizationError(
+                f"{name} proposed {len(proposal.x)} values and {len(proposal.multipliers)} "
+                f"multipliers for a program of {len(program.costs)} variables and "
+                f"{len(program.constraints)} rows."
+            )
+        x = _standardized(form, program, proposal.x)
+        y = [proposal.multipliers[number] for number in form.source]
+        solution, _ = _certified(context, [(LinearCertificate.BACKEND, x, y)], 0)
+        if solution is not None:
+            return replace(
+                solution,
+                detail=f"Proposed by {name} and certified: feasible within the tolerance, its "
+                f"objective within {solution.gap:.3g} (relative) of a bound its multipliers prove.",
+            )
+        checked = _check(form, x, y, context.feasibility_tolerance, context.offset)
+        detail = (
+            f"{name} proposed a point the certificate does not verify: it misses a row or bound "
+            f"by {checked.violation:.3g}, and its objective is {checked.gap:.3g} (relative) from "
+            "the bound its multipliers prove."
+        )
+    return LinearSolution(
+        status=SolveStatus.NUMERICAL_FAILURE,
+        x=None,
+        objective=None,
+        bound=None,
+        multipliers=(),
+        conflict=(),
+        certificate=None,
+        iterations=0,
+        max_violation=math.inf,
+        gap=math.inf,
+        detail=f"{detail} A backend proves nothing by itself; the core's own method, without "
+        "one, reaches a certified optimum or proves the program infeasible.",
+    )
+
+
 def solve_linear_program(
     program: LinearProgram,
     *,
     feasibility_tolerance: float,
     convergence_tolerance: float,
     max_iterations: int,
+    backend: ArrayBackend | None = None,
 ) -> LinearSolution:
     """Solve ``program`` and certify the answer. See the module docstring.
 
+    ``backend`` (v4.3, ADR-0057) proposes the optimum instead of the interior
+    point; the core certifies the proposal, and the backend's name is in the
+    answer's detail. ``max_iterations`` bounds the core's own method only.
+
     Raises:
         OptimizationError: If a tolerance is not a positive finite number below
-            one, or ``max_iterations`` is not a positive integer. An infeasible
-            or unsolvable *program* is a status, not an exception.
+            one, or ``max_iterations`` is not a positive integer, or a backend
+            proposes something malformed. An infeasible or unsolvable *program*
+            is a status, not an exception.
     """
 
     _requires(feasibility_tolerance, convergence_tolerance, max_iterations)
@@ -942,6 +1042,8 @@ def solve_linear_program(
         solution, _ = _certified(context, [(LinearCertificate.VERTEX, preferred, [])], 0)
         assert solution is not None  # the bound equals the objective at this point
         return solution
+    if backend is not None:
+        return _proposed(context, backend)
     point, iterations, converged, stalled = _interior_point(
         form, tolerance, max_iterations, watch=True
     )

@@ -643,6 +643,12 @@ recorded below.
   measurement; without the flag the benchmark guards the method's growth in
   CI.
 
+  **Met at M11 through the backend** (ADR-0057 settled points 7 to 12): the
+  same problem, constructed through `alphalab-compute`'s `SciPyBackend` and
+  certified by the core, in 20.1 CPU seconds on the reference machine. The
+  pure-Python method's figure stands; a result computed through a backend
+  mints no identity.
+
 # Consequences
 
 - A construction rule can be backtested as a strategy, with its rebalances

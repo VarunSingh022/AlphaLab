@@ -1,6 +1,7 @@
 """Shared foundations for AlphaLab packages."""
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.backend import ArrayBackend, LinearProposal
 from alphalab.common.constants import DEFAULT_ENCODING, DEFAULT_SCHEMA_VERSION, PACKAGE_NAME
 from alphalab.common.convergence import ConvergenceReport
 from alphalab.common.currency import ConversionRecord, CurrencyConverter, RateRecord
@@ -108,6 +109,7 @@ __all__ = [
     "AlphaLabSerializationError",
     "AlphaLabValidationError",
     "AppendOnlyLog",
+    "ArrayBackend",
     "AvailabilityBasis",
     "BaseEvent",
     "ConvergenceError",
@@ -118,6 +120,7 @@ __all__ = [
     "Estimate",
     "Identifier",
     "LinearFit",
+    "LinearProposal",
     "Metadata",
     "MetadataMapping",
     "MetadataValue",

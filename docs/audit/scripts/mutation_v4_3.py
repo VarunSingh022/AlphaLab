@@ -23,7 +23,9 @@ gained its schedule, book and queue) and G02 (INTEGRATION's commands name
 4.2.1's assets). M8 re-targets a fourth, v3.12's V02: the held fill timings are
 a set since ``NEXT_OPEN`` joined ``NEXT_EVENT`` (ADR-0060). M9 re-targets a
 fifth, v3.13's Y50: ``construct``'s last branch is the objective protocol's
-(ADR-0063).
+(ADR-0063). M11 re-targets Y50 again, its result passing through ``_through``
+(TD-117), and a sixth, v3.12's V13: the daily loss is measured in
+``_day_after``, which ``mark`` and ``refresh`` both call (TD-112).
 
 M0's series:
 
@@ -941,21 +943,33 @@ RETARGETED: dict[str, Any] = {
     ),
     # M9 (ADR-0063): construct's last branch is the objective protocol's now --
     # the method an objective of the protocol was admitted to -- so the final
-    # result is anchored on that line.
+    # result is anchored on that line. M11 (TD-117): the result passes through
+    # _through, which names a backend's.
     "Y50": Mutation(
         "Y50",
         "a structure solved densely answers as the matrix's problem (PRF-013)",
         "alphalab/portfolio_optimizer/construction.py",
         (
             "        outcome = admitted(problem, compiled)\n"
-            "    return _result(stated, method, outcome, compiled, "
-            "evidence.pivot_ratio, expected)\n"
+            "    return _through(\n"
+            "        _result(stated, method, outcome, compiled, "
+            "evidence.pivot_ratio, expected), backend\n"
         ),
         (
             "        outcome = admitted(problem, compiled)\n"
-            "    return _result(problem, method, outcome, compiled, "
-            "evidence.pivot_ratio, expected)\n"
+            "    return _through(\n"
+            "        _result(problem, method, outcome, compiled, "
+            "evidence.pivot_ratio, expected), backend\n"
         ),
+    ),
+    # M11 (TD-112): the daily loss is measured in _day_after, which mark and
+    # refresh both call.
+    "V13": Mutation(
+        "V13",
+        "daily loss never maintained",
+        "alphalab/risk/engine.py",
+        '        daily_loss = max(Decimal("0.00"), day_start - nav)',
+        '        daily_loss = Decimal("0.00")',
     ),
     # M8 (ADR-0060): the held timings are a set since NEXT_OPEN joined NEXT_EVENT.
     "V02": Mutation(
