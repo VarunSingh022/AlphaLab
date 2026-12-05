@@ -181,7 +181,9 @@ the public API (`docs/api/PUBLIC_API.md`).
 
 A dataset is ingested, validated and given a version derived from its content.
 Rows already in memory go through `alphalab.api.ingest_rows`, files through
-`ingest_csv`; both take an `IngestionRequest` that states every decision the
+`ingest_csv`, and a Parquet file or Arrow table -- read by the optional
+`alphalab-columnar` distribution -- through `ingest_columns`, to the version its
+rows would have; each takes an `IngestionRequest` that states every decision the
 ingestion may not make on its own -- the frequency, which end of its interval a
 bar is stamped at, the asset class, the price basis, and a `CleaningPolicy`.
 Start from `REFUSE_EVERYTHING`: a duplicate, an out-of-order row, an impossible

@@ -1796,6 +1796,19 @@
       "compatibility": "Additive: nine names in alphalab.research (3,307 exports). No identity, run or persisted format is touched: screening mints none and enters none.",
       "record": "alphalab/research/screening.py and __init__.py; distributions/alphalab-compute/src/alphalab_compute/screening.py, tests/test_screening.py, benchmarks/benchmark_screening.py, README.md; .github/workflows/optional-distributions.yml; ADR-0057 settled points 13 and 14; docs/api (manifest and the release's copy); CHANGELOG (Added).",
       "tests": "tests/integration/test_screening_agrees_with_the_event_path.py: three seeds of a slice strategy trading three assets to a schedule of weights through the canonical path with a 7-basis-point ProportionalFee, 100,000,000 dollars of capital; the reference screening of the holdings it held reproduces the run's wealth before each instant's trades at every instant to 1e-9, growth included; at no fee each period returns its weighted returns and the fee only costs. tests/unit/research/test_screening.py, 31 cases: two assets over three periods worked by hand -- returns, drift, turnover, fees, growth, mean, volatility, Sharpe, drawdown -- a short book drifting, one period without volatility, a flat book without a Sharpe ratio; every refusal of a panel, a candidate and an evaluation; the cross-check returning the reference's scores, naming each figure that disagrees, a missing figure, another label and a missing score, and its tolerance stated. alphalab-compute's tests/test_screening.py: NumPyScreening cross-checked to 1e-10 over generated spaces of 1, 40 and 250 periods -- long, short, cash, flat -- with and without a fee, each period's return the reference's, refusals alike. benchmarks/benchmark_screening.py on the reference machine: 1.02 CPU s against 0.047, 22 times, cross-checked to 1e-9. The core's full suite: 15,169 passed, and the one-authority rule refused the reference's own spelling of the sample variance; it now calls common.statistics.sample_variance, and the rule and the screening tests pass."
+    },
+    {
+      "id": "TD-119",
+      "date": "2026-12-05",
+      "workstream": "WS-09",
+      "title": "A columnar source ingested as its rows are: ColumnarSource, RawTable.from_columns and ingest_columns in the core, and alphalab-columnar 0.1.0 reading Parquet and Arrow with pyarrow -- the same dataset version as row ingestion (WS-09, N11, ADR-0057 settled point 15)",
+      "problem": "The core reads delimited text and rows in memory; Parquet and Arrow, the formats research data mostly arrives in at scale, need pyarrow, which the core may not import (AC-38). The plan's N11: a reader implementing ColumnarSource, passed to ingest, its identity equal to row ingestion.",
+      "alternatives": "(a) Ingest a Parquet file by its bytes, as ingest_csv does a CSV's: two files of the same table written by different encoders or compression would be two datasets. (b) A columnar path of its own through detection and coercion: two paths that agreed only approximately would make identity depend on delivery. (c) Read the columns into the very table row ingestion builds, and ingest it as rows are.",
+      "decision": "(c). alphalab.data.columnar.ColumnarSource: a name, the columns, and each column's values in row order, None for a missing one. RawTable.from_columns(names, columns) builds the table RawTable.from_rows builds from the rows {names[k]: columns[k][i]}: str of each value, None as empty, names normalized as a header, line numbers as under a header; it refuses mismatched names and columns, columns of different lengths, no row, and blank or duplicated names. alphalab.api.ingest_columns(source, request) ingests that table with rows_content_hash and the request's source as given, as ingest_rows does. distributions/alphalab-columnar 0.1.0: ArrowSource over a pyarrow.Table, ArrowSource.read_parquet(path, columns=None), each column read with to_pylist; pyarrow >=18,<30; its own CI cells.",
+      "rationale": "Identity equal to row ingestion is easiest to keep by building the same table, which makes it true by construction rather than by a comparison.",
+      "compatibility": "Additive: ColumnarSource in alphalab.data, ingest_columns in alphalab.api (3,309 exports), and RawTable.from_columns. No existing ingestion, identity or format changes.",
+      "record": "alphalab/data/columnar.py, csv_source.py, __init__.py; alphalab/api.py; distributions/alphalab-columnar (pyproject, README, src, tests); .github/workflows/optional-distributions.yml; ADR-0057 settled point 15; docs/GETTING_STARTED.md; docs/api; CHANGELOG (Added).",
+      "tests": "tests/unit/data/test_columnar_ingestion.py, 10 cases: from_columns equal to from_rows over floats, strings, None, Decimals, booleans and a datetime; names normalized as a header; ingest_columns giving ingest_rows' dataset, quality report, transformations and version, a row with a missing close dropped and reported; another content another version; every refusal. alphalab-columnar's tests/test_source.py, 6 cases: a Parquet file with string and with typed timestamps, and an Arrow table with decimals, each ingested to the version, dataset, quality report and transformations of ingest_rows on the same rows; columns read as named and in that order; only a table read. At pyarrow 18.1.0 on CPython 3.12, the lowest cell's versions, the distribution's 6 cases, mypy and ruff pass. The core's full suite: 15,182 passed."
     }
   ],
   "plan_changes": [
@@ -2786,6 +2799,11 @@
         {
           "milestone": "M11",
           "item": "Screening (TD-118, GAP-32): ScreeningEvaluator, ReferenceScreening and cross_check_screening in the core, its accounting holding the canonical engine's wealth to 1e-9; alphalab-compute's NumPyScreening at 22 times the reference on the reference screening workload, cross-checked to 1e-9, judged at ten times in its CI cells",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "The columnar source (TD-119, N11): ColumnarSource, RawTable.from_columns and ingest_columns in the core, ingestion identical to the same rows'; alphalab-columnar 0.1.0 reading Parquet and Arrow with pyarrow, in CI cells of its own",
           "status": "Local validation passed"
         }
       ],

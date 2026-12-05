@@ -253,12 +253,31 @@ release's contract: four verified assets (RQ-01 to RQ-09, ADR-0071).
     cross-checked to 1e-9. The ratio is judged at ten times in every CI cell:
     both are measured on the same host.
 
+15. **The columnar source** (N11). `alphalab.data.ColumnarSource` is a
+    table held column by column: a `name`, its `columns` and each column's
+    `values` in row order, `None` for a missing one.
+    `alphalab.api.ingest_columns(source, request)` reads it into the very table
+    `ingest_rows` builds from the same values row by row --
+    `RawTable.from_columns` renders each value with `str`, `None` as empty,
+    names normalized as a header, line numbers as under a header -- and ingests
+    it as those rows are, the request's source used as given: the same
+    detection, coercion, findings, transformations and dataset version. The
+    plan's identity, "equal to row ingestion", holds by construction.
+    `alphalab-columnar` 0.1.0 implements it with pyarrow: `ArrowSource` over a
+    `pyarrow.Table`, or a Parquet file through `ArrowSource.read_parquet`, each
+    column read with `to_pylist`. Its suite holds a Parquet file -- with string
+    and with typed timestamps, a null dropped and reported -- and an Arrow
+    table with decimals to `ingest_rows` of the same rows: dataset, quality
+    report, transformations and version. Its cells run CPython 3.12 to 3.14
+    with the latest pyarrow, and 3.12 with the lowest it declares, 18.
+
 # Compatibility
 
 - None for the core: no name, signature, identity or persisted format moves.
   Since M11 the core adds names (`ArrayBackend`, `LinearProposal`,
   `BackendConstructionResult`, `BackendDisagreementError`,
-  `construct_cross_checked`, and in `alphalab.research` the screening names),
+  `construct_cross_checked`, in `alphalab.research` the screening names, and
+  `ColumnarSource`, `RawTable.from_columns` and `alphalab.api.ingest_columns`),
   the keyword-only `backend` of `construct` and `solve_linear_program`, and
   `LinearCertificate.BACKEND`; nothing changes unless a backend is given.
 - New distributions are new packages with their own versions.

@@ -2081,6 +2081,15 @@ entry below says otherwise.
     workload -- 100 momentum lookbacks over 50 assets and 1,260 daily periods --
     22 times as fast as the reference, cross-checked to 1e-9.
 
+* **A columnar source, and `alphalab-columnar`** [plan WS-09, N11, ADR-0057
+  settled point 15]. `alphalab.api.ingest_columns` ingests a table read column
+  by column -- an `alphalab.data.ColumnarSource` -- as its rows would be
+  ingested: `RawTable.from_columns` builds the very table `RawTable.from_rows`
+  builds from the same values, so the dataset, its quality report and its
+  version are the rows'. `distributions/alphalab-columnar` 0.1.0 reads a
+  Parquet file or an Arrow table with pyarrow (`ArrowSource`); its suite holds
+  each to row ingestion of the same rows.
+
 * **`RiskEngine.refresh`** [plan WS-15, TD-112]. An exposure and a margin
   snapshot integrated and the book marked in one transition: the state
   `update_exposure`, `update_margin` and `mark` give in turn, the same two

@@ -146,3 +146,63 @@ jobs:
       - name: The screening workload, at least ten times the reference, cross-checked
         working-directory: distributions/alphalab-compute
         run: python -W error benchmarks/benchmark_screening.py
+
+  alphalab-columnar:
+    # pyarrow behind the columnar source (ADR-0057, N11): its suite holds a
+    # Parquet file's and an Arrow table's ingestion to their rows' -- the same
+    # dataset version.
+    name: alphalab-columnar (${{ matrix.os }}, Python ${{ matrix.python-version }}, pyarrow ${{ matrix.libraries }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+        python-version:
+          - "3.12"
+          - "3.13"
+          - "3.14"
+        libraries:
+          - "latest"
+        include:
+          # The lowest pyarrow the distribution declares, on the lowest Python
+          # it supports.
+          - os: ubuntu-latest
+            python-version: "3.12"
+            libraries: "lowest"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install the core, and alphalab-columnar with pyarrow
+        env:
+          LIBRARIES: ${{ matrix.libraries }}
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install -e . -e "distributions/alphalab-columnar[dev]"
+          if [ "${LIBRARIES}" = "lowest" ]; then
+            python -m pip install "pyarrow==18.*"
+          fi
+          python -c "import pyarrow; print('pyarrow', pyarrow.__version__)"
+
+      - name: Ruff (Lint and Format Check)
+        working-directory: distributions/alphalab-columnar
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
+
+      - name: MyPy
+        working-directory: distributions/alphalab-columnar
+        run: python -m mypy
+
+      - name: Pytest
+        working-directory: distributions/alphalab-columnar
+        run: python -m pytest -W error

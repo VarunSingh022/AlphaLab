@@ -53,6 +53,7 @@ from alphalab.data.cleaning import (
     remove_duplicates,
     remove_invalid_ohlc,
 )
+from alphalab.data.columnar import ColumnarSource
 from alphalab.data.conversion import resample_bars
 from alphalab.data.corporate_actions import (
     AdjustmentOutcome,
@@ -223,6 +224,7 @@ __all__ = [
     "CatalogRecord",
     "CleaningOutcome",
     "CleaningPolicy",
+    "ColumnarSource",
     "CommoditySpec",
     "CorporateAction",
     "CryptoSpec",

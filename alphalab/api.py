@@ -147,6 +147,7 @@ from alphalab.conventions.tick import TickSchedule
 from alphalab.core.enums import AssetType
 from alphalab.data.assets import EquitySpec, FutureSpec, OptionSpec
 from alphalab.data.cleaning import CleaningPolicy, clean_records
+from alphalab.data.columnar import ColumnarSource
 from alphalab.data.corporate_actions import PriceBasis
 from alphalab.data.csv_source import CsvDialect, RawTable, decode_text, read_delimited
 from alphalab.data.dataset import Dataset
@@ -244,6 +245,7 @@ __all__ = [
     "convention_from_spec",
     "currency_classification",
     "future_contract_from_spec",
+    "ingest_columns",
     "ingest_csv",
     "ingest_events",
     "ingest_fundamentals",
@@ -353,6 +355,27 @@ def ingest_rows(
     table = RawTable.from_rows(rows)
     # Rows have no bytes behind them, so their identity is their own content
     # alongside the declared source (ledger KD-004).
+    return ingest_table(
+        table, request, content_hash=rows_content_hash(table, request.source.content_hash)
+    )
+
+
+def ingest_columns(source: ColumnarSource, request: IngestionRequest) -> IngestionResult:
+    """Ingest a table read column by column, through the same pipeline as its rows (v4.3).
+
+    ``source`` is a :class:`~alphalab.data.columnar.ColumnarSource` --
+    ``alphalab-columnar`` reads Parquet and Arrow into one (ADR-0057). Its
+    columns become the very table :func:`ingest_rows` builds from the same
+    values row by row (:meth:`~alphalab.data.csv_source.RawTable.from_columns`),
+    and are ingested as those rows are: the same detection, coercion,
+    findings, transformations and dataset version. ``request.source`` is used
+    as given, as :func:`ingest_rows` uses it: say where the table came from with
+    :func:`~alphalab.data.source.raw_source_from_path` or
+    :func:`~alphalab.data.source.raw_source_from_bytes`.
+    """
+
+    names = source.columns
+    table = RawTable.from_columns(names, [source.values(name) for name in names])
     return ingest_table(
         table, request, content_hash=rows_content_hash(table, request.source.content_hash)
     )
