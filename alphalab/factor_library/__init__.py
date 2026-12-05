@@ -33,6 +33,20 @@ layer already produces one at a time.
   cross-section of several panels into the risk model's `FactorLoadings`, with
   every panel's transform chain as the factor's lineage, for construction's
   factor constraints and cross-strategy crowding (ADR-0043).
+* **Fama-MacBeth** (v4.3, WS-25) -- `fama_macbeth` prices several panels
+  across assets at each instant and averages the prices over time: each
+  factor's premium with Newey and West's standard error, a class-2 estimate
+  whose data identity covers every value read.
+* **Characteristic portfolios** (v4.3, WS-25) -- `characteristic_portfolios`
+  sorts the assets into quantile portfolios by a characteristic at each
+  instant, equally or by stated weights, and reports what each portfolio and
+  the spread between the extremes returned over time, with Newey and West's
+  standard errors: a class-2 estimate whose data identity covers every value
+  read.
+* **Incremental evaluation** (v4.3, WS-25) -- `IncrementalFeature` reads one
+  series an observation at a time and returns `compute_feature`'s value at
+  each, the same bits, in constant time an update for every kind but the
+  dispersion kinds; it captures and restores with a strategy's state.
 """
 
 from alphalab.factor_library.applicability import (
@@ -51,6 +65,12 @@ from alphalab.factor_library.catalog import (
     FactorSpec,
     RequiredInput,
     get_spec,
+)
+from alphalab.factor_library.characteristic_portfolios import (
+    CHARACTERISTIC_PORTFOLIOS_DATA_SCHEME,
+    CHARACTERISTIC_PORTFOLIOS_METHOD,
+    CharacteristicPortfolios,
+    characteristic_portfolios,
 )
 from alphalab.factor_library.compute import (
     compute_feature,
@@ -77,6 +97,12 @@ from alphalab.factor_library.exceptions import (
     FactorLibraryError,
 )
 from alphalab.factor_library.exposure import ExposureReport, factor_exposure
+from alphalab.factor_library.fama_macbeth import (
+    FAMA_MACBETH_DATA_SCHEME,
+    FAMA_MACBETH_METHOD,
+    FamaMacBeth,
+    fama_macbeth,
+)
 from alphalab.factor_library.forward_returns import (
     DELISTING_SET_SCHEME,
     DelistingReturn,
@@ -91,6 +117,7 @@ from alphalab.factor_library.fundamentals import (
     share_count_changes,
 )
 from alphalab.factor_library.ic import InformationCoefficient, information_coefficient
+from alphalab.factor_library.incremental import INCREMENTAL_STATE_SCHEME, IncrementalFeature
 from alphalab.factor_library.inputs import FundamentalSnapshot, PriceSeries
 from alphalab.factor_library.knowledge import (
     KNOWLEDGE_FRAME_SCHEME,
@@ -150,18 +177,24 @@ from alphalab.factor_library.value import compute_value
 from alphalab.factor_library.volatility import compute_volatility
 
 __all__ = [
+    "CHARACTERISTIC_PORTFOLIOS_DATA_SCHEME",
+    "CHARACTERISTIC_PORTFOLIOS_METHOD",
     "DELISTING_SET_SCHEME",
     "FACTOR_CATALOG",
+    "FAMA_MACBETH_DATA_SCHEME",
+    "FAMA_MACBETH_METHOD",
     "FEATURE_KEY_SCHEME",
     "FEATURE_SERIES_KEY_SCHEME",
     "FIELD_AVAILABILITY",
     "FIELD_READERS",
+    "INCREMENTAL_STATE_SCHEME",
     "KIND_REQUIREMENTS",
     "KNOWLEDGE_FRAME_SCHEME",
     "MAXIMUM_EXPOSURE_CONDITION",
     "MULTIPLICATIVE_CLASSES",
     "RATIO_KINDS",
     "Applicability",
+    "CharacteristicPortfolios",
     "DecayProfile",
     "DelistingReturn",
     "ExposureReport",
@@ -174,6 +207,7 @@ __all__ = [
     "FactorSpec",
     "FactorTransform",
     "FactorTurnover",
+    "FamaMacBeth",
     "FeatureDefinition",
     "FeatureField",
     "FeatureKind",
@@ -183,6 +217,7 @@ __all__ = [
     "ForwardReturnPanel",
     "FrameRatio",
     "FundamentalSnapshot",
+    "IncrementalFeature",
     "InformationCoefficient",
     "KindRequirement",
     "KnowledgeFrame",
@@ -201,6 +236,7 @@ __all__ = [
     "bucket_panel",
     "canonical_feature_key",
     "canonical_series_key",
+    "characteristic_portfolios",
     "compute_carry",
     "compute_cross_section",
     "compute_feature",
@@ -221,6 +257,7 @@ __all__ = [
     "factor_decay",
     "factor_exposure",
     "factor_turnover",
+    "fama_macbeth",
     "feature_applicability",
     "forward_returns",
     "fundamental_frame",

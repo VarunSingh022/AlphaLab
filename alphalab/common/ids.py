@@ -45,12 +45,13 @@ one. See ADR-0022.
 """
 
 import os
+import threading
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from random import Random
-from typing import NewType
+from typing import Final, NewType
 from uuid import UUID
 
 from alphalab.common.exceptions import AlphaLabValidationError
@@ -157,20 +158,67 @@ class DeterministicIdSource:
         return _version_4_text(self._random.getrandbits(128))
 
 
+#: The bits :class:`uuid.UUID` clears for ``version=4`` -- the variant's two
+#: and the version's four -- and the bits it then sets: the RFC 4122 variant
+#: and version 4. Disjoint fields, so one mask and one setting give what its
+#: two steps give.
+_VERSION_4_CLEARED: Final = ~((0xC000 << 48) | (0xF000 << 64))
+_VERSION_4_SET: Final = (0x8000 << 48) | (4 << 76)
+
+
 def _version_4_text(bits: int) -> str:
     """``str(UUID(int=bits, version=4))``, without building the ``UUID``.
 
-    The same two bit operations :class:`uuid.UUID` applies for ``version=4`` --
-    the RFC 4122 variant, then the version -- and the same hexadecimal layout,
-    so the text is identical for every ``bits`` (a regression test compares
-    them). Every event, transaction and order mints one, and the ``UUID``
-    round trip was most of what minting cost (ledger PRF-006).
+    The same bits :class:`uuid.UUID` clears and sets for ``version=4`` -- the
+    RFC 4122 variant and the version, in one operation each since v4.3 -- and
+    the same hexadecimal layout, so the text is identical for every ``bits`` (a
+    regression test compares them). Every event, transaction and order mints
+    one, and the ``UUID`` round trip was most of what minting cost (ledger
+    PRF-006).
     """
 
-    bits = (bits & ~(0xC000 << 48)) | (0x8000 << 48)
-    bits = (bits & ~(0xF000 << 64)) | (4 << 76)
-    text = f"{bits:032x}"
+    text = f"{(bits & _VERSION_4_CLEARED) | _VERSION_4_SET:032x}"
     return f"{text[:8]}-{text[8:12]}-{text[12:16]}-{text[16:20]}-{text[20:]}"
+
+
+#: Bytes an unseeded identifier's draws are read from the OS in: sixteen an
+#: identifier, as ``uuid4`` draws, for 256 identifiers (v4.3, TD-114).
+_ENTROPY_BYTES: Final = 4096
+#: The draws read and not yet minted, each sixteen bytes read big-endian.
+_entropy: list[int] = []
+_entropy_lock = threading.Lock()
+
+
+def _random_bits() -> int:
+    """128 bits from the OS, as ``uuid4`` reads them: sixteen bytes, big-endian.
+
+    Read 4 KiB at a time. ``os.urandom(16)`` per identifier was a system call
+    each, most of what an unseeded identifier cost; the bytes are the OS's
+    either way. Under a lock, so no two threads mint from one draw; and a forked
+    child discards what it inherited (:func:`_forget_entropy`), so a parent and
+    its child never mint the same identifier.
+    """
+
+    with _entropy_lock:
+        if not _entropy:
+            block = os.urandom(_ENTROPY_BYTES)
+            _entropy.extend(
+                int.from_bytes(block[start : start + 16], "big")
+                for start in range(_ENTROPY_BYTES - 16, -16, -16)
+            )
+        return _entropy.pop()
+
+
+def _forget_entropy() -> None:
+    """In a forked child: discard the parent's unminted draws, and its lock."""
+
+    global _entropy_lock
+    _entropy.clear()
+    _entropy_lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forget_entropy)
 
 
 def new_id() -> Identifier:
@@ -179,7 +227,7 @@ def new_id() -> Identifier:
     source = _ID_SOURCE.get()
     if source is None:
         # What ``uuid4()`` draws -- sixteen bytes from the OS, read big-endian.
-        return Identifier(_version_4_text(int.from_bytes(os.urandom(16), "big")))
+        return Identifier(_version_4_text(_random_bits()))
     return Identifier(source())
 
 
@@ -251,10 +299,14 @@ def id_scope(seed: int | None) -> AbstractContextManager[None]:
     A seeded run mints reproducible ids; an unseeded one keeps ``uuid4``.
     Entering the scope is what makes "the same run twice" mean the same orders
     and fills, not merely the same P&L.
+
+    Either way the scope is the run's own. An unseeded scope installs ``uuid4``
+    rather than inheriting the stream around it, so a run declared unseeded but
+    started inside another seeded scope neither mints from that stream nor moves
+    it -- the rule ADR-0029 D6 set for persistence. Until v4.3 an unseeded scope
+    was a no-op, and such a run consumed the outer stream's identifiers (DET-007).
     """
 
-    if seed is None:
-        return nullcontext()
     return use_id_source(id_source(seed))
 
 

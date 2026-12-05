@@ -1,3 +1,6 @@
-# Every Python file is checked out with LF, on every platform: the engine's
-# source digest is over bytes (ledger REP-004), and ruff formats with LF.
+# Every text file is checked out with LF, on every platform (v4.3, GAP-35):
+# the engine's source digest is over bytes (ledger REP-004), ruff formats with
+# LF, and a fixture is read as the bytes it was written as. Git decides what is
+# text; nothing tracked holds a carriage return.
+* text=auto eol=lf
 *.py text eol=lf

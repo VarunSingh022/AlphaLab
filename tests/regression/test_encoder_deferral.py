@@ -1,0 +1,154 @@
+"""The encoder converts a collection's dataclasses as it reaches them (v4.3, TD-115).
+
+A run's digest serializes the run's whole record. Until M11 the encoder's hook
+converted the record's root dataclass -- and so, recursively, every dataclass
+in it -- before writing its first byte, holding the run converted whole beside
+the run. ``encoder_dict`` leaves a plain dataclass that is an item of a list,
+tuple or log, or a mapping's value, at any depth, for the encoder, which
+converts it when it reaches it. These hold that the text is the same and that
+the conversion is deferred; and that the digest's hash, fed in slices, is the
+hash of the whole.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from decimal import Decimal
+from types import MappingProxyType
+from typing import Any, NamedTuple
+
+import pytest
+
+from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.persistent_map import PersistentMap
+from alphalab.common.serialization import dataclass_to_dict, encoder_dict
+from alphalab.lifecycle import reproducibility
+from alphalab.persistence.serializer import serialize
+
+
+@dataclass(frozen=True, slots=True)
+class _Leaf:
+    name: str
+    amount: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class _Empty:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class _Projected:
+    a: int
+
+    def __serializable__(self) -> dict[str, Any]:
+        return {"projected": self.a, "leaf": _Leaf("in a projection", Decimal("1.5"))}
+
+
+class _Pair(NamedTuple):
+    left: _Leaf
+    right: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Branch:
+    leaf: _Leaf
+    leaves: tuple[_Leaf, ...]
+    listed: list[_Leaf]
+    log: AppendOnlyLog[_Leaf]
+    mapped: dict[str, _Leaf]
+    proxied: MappingProxyType[str, _Leaf]
+    persistent: PersistentMap[str, _Leaf]
+    pair: _Pair
+    projected: _Projected
+    nested: tuple[tuple[_Leaf, ...], dict[str, list[_Leaf]]]
+
+
+def _leaf(index: int) -> _Leaf:
+    return _Leaf(f"leaf-{index}", Decimal(index) / 4)
+
+
+def _branch() -> _Branch:
+    return _Branch(
+        leaf=_leaf(0),
+        leaves=(_leaf(1), _leaf(2)),
+        listed=[_leaf(3)],
+        log=AppendOnlyLog((_leaf(4), _leaf(5))),
+        mapped={"b": _leaf(6), "a": _leaf(7)},
+        proxied=MappingProxyType({"p": _leaf(8)}),
+        persistent=PersistentMap({"q": _leaf(9)}),
+        pair=_Pair(_leaf(10), "right"),
+        projected=_Projected(11),
+        nested=((_leaf(12),), {"deep": [_leaf(13)]}),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Root:
+    branches: AppendOnlyLog[_Branch]
+    label: str
+
+
+def _root() -> _Root:
+    return _Root(AppendOnlyLog((_branch(), _branch())), "root")
+
+
+def test_the_encoder_writes_the_text_a_whole_conversion_writes() -> None:
+    for value in (_leaf(1), _branch(), _root(), [_root(), {"k": _branch()}]):
+        assert serialize(value) == serialize(_converted_whole(value))
+
+
+def _converted_whole(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_converted_whole(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _converted_whole(item) for key, item in value.items()}
+    return dataclass_to_dict(value)
+
+
+def test_a_collection_s_plain_dataclass_items_are_left_for_the_encoder() -> None:
+    branch = _branch()
+
+    converted = encoder_dict(branch)
+
+    assert converted is not None
+    # A field holding one dataclass converts now: it is one value, not many;
+    # and a Decimal is the text the encoder's hook would write for it.
+    assert converted["leaf"] == {"name": "leaf-0", "amount": "0"}
+    # A list's, tuple's, log's and mapping's plain dataclass items are left.
+    assert all(a is b for a, b in zip(converted["leaves"], branch.leaves, strict=True))
+    assert converted["listed"][0] is branch.listed[0]
+    assert all(a is b for a, b in zip(converted["log"], branch.log, strict=True))
+    assert converted["mapped"]["b"] is branch.mapped["b"]
+    assert converted["proxied"]["p"] is branch.proxied["p"]
+    assert converted["persistent"]["q"] is branch.persistent["q"]
+    assert converted["pair"][0] is branch.pair.left
+    assert converted["nested"][0][0] is branch.nested[0][0]
+    assert converted["nested"][1]["deep"][0] is branch.nested[1]["deep"][0]
+    # A projection converts now, a plain dataclass inside it left as well.
+    assert converted["projected"]["projected"] == 11
+    assert isinstance(converted["projected"]["leaf"], _Leaf)
+    # And a log of branches holds the branches themselves.
+    root = _root()
+    rooted = encoder_dict(root)
+    assert rooted is not None
+    assert all(a is b for a, b in zip(rooted["branches"], root.branches, strict=True))
+
+
+def test_encoder_dict_answers_none_for_what_it_does_not_convert() -> None:
+    for value in (_Projected(1), object(), _Leaf, Decimal("1"), "text", AppendOnlyLog(())):
+        assert encoder_dict(value) is None
+    # And a plain dataclass with no fields is still one.
+    assert encoder_dict(_Empty()) == {}
+
+
+@pytest.mark.parametrize("at_a_time", [1, 2, 3, 7, 1 << 24])
+def test_the_digest_hashes_a_record_in_slices_as_one(
+    at_a_time: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = '{"a":"é日本😀","b":"' + "x" * 50 + '","c":"\\u00e9 ü"}'
+    monkeypatch.setattr(reproducibility, "_HASHED_AT_A_TIME", at_a_time)
+
+    assert reproducibility._sha256(text) == hashlib.sha256(text.encode("utf-8")).hexdigest()
+    assert reproducibility._sha256("") == hashlib.sha256(b"").hexdigest()

@@ -6,8 +6,10 @@ version wrote. These tests pin both halves -- the value semantics first,
 because a fast structure that quietly mutates history is worse than a slow one.
 """
 
+import random
 from collections.abc import Set as AbstractSet
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -249,3 +251,62 @@ def test_views_of_an_empty_map_are_empty() -> None:
 
     assert list(empty.values()) == []
     assert list(empty.items()) == []
+
+
+# ---------------------------------------------------------------------------
+# Reads on every version (v4.3, TD-113)
+# ---------------------------------------------------------------------------
+
+
+def _versions(seed: int) -> list[tuple[PersistentMap[str, int], dict[str, int]]]:
+    """Every view a run of writes leaves, newest and older, branches among them,
+    each beside the dict of its version: deletes, re-inserts and rebases included."""
+
+    rng = random.Random(seed)
+    keys = [f"k{i}" for i in range(8)]
+    views: list[tuple[PersistentMap[str, int], dict[str, int]]] = [(PersistentMap(), {})]
+    for _ in range(400):
+        view, model = views[rng.randrange(len(views))] if rng.random() < 0.2 else views[-1]
+        key = rng.choice(keys)
+        if key in model and rng.random() < 0.4:
+            views.append((view.delete(key), {k: v for k, v in model.items() if k != key}))
+        else:
+            value = rng.randrange(1000)
+            views.append((view.set(key, value), {**model, key: value}))
+    return views
+
+
+@pytest.mark.parametrize("seed", [113, 7])
+def test_every_view_reads_as_the_dict_of_its_version(seed: int) -> None:
+    """``get``, ``[]`` and ``in`` answer on each view as its version's dict does.
+
+    The newest write is read without a search, and ``get`` no longer goes through
+    ``Mapping.get``, which raised and caught a ``KeyError`` for every absent key:
+    so each is held to a dict on views at, before and beside the newest write.
+    """
+
+    absent = object()
+    for view, model in _versions(seed):
+        for key in [*(f"k{i}" for i in range(8)), "never"]:
+            assert view.get(key) == model.get(key)
+            assert view.get(key, absent) == model.get(key, absent)
+            # By keyword, as Mapping.get accepts it at run time.
+            assert getattr(view, "get")(key, default=absent) == model.get(key, absent)  # noqa: B009
+            assert (key in view) is (key in model)
+            if key in model:
+                assert view[key] == model[key]
+            else:
+                with pytest.raises(KeyError):
+                    _ = view[key]
+        assert list(view.items()) == list(model.items())
+        assert len(view) == len(model)
+
+
+def test_an_unhashable_key_is_refused_by_get_and_absent_from_in() -> None:
+    book: PersistentMap[str, int] = PersistentMap({"a": 1})
+
+    unhashable: Any = []
+
+    with pytest.raises(TypeError):
+        book.get(unhashable)
+    assert unhashable not in book

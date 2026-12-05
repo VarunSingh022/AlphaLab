@@ -72,11 +72,12 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Hashable, ItemsView, Iterable, Iterator, Mapping, ValuesView
 from collections.abc import Set as AbstractSet
-from typing import Any, Final, TypeVar, cast
+from typing import Any, Final, TypeVar, overload
 
 K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
 T = TypeVar("T", bound=Hashable)
+D = TypeVar("D")
 
 
 class _Missing:
@@ -232,16 +233,52 @@ class PersistentMap(Mapping[K, V]):
         return found
 
     def __getitem__(self, key: K) -> V:
-        value = self._lookup(key)
+        # The newest write's value, when this view is at or past it, is read
+        # here rather than through _lookup: the common case, without the frame
+        # (v4.3, TD-113).
+        chain = self._store.chains.get(key)
+        value: V | _Missing = (
+            chain[-1] if chain is not None and chain[-2] <= self._version else self._lookup(key)
+        )
         if isinstance(value, _Missing):
             raise KeyError(key)
         return value
 
+    @overload
+    def get(self, key: K, /) -> V | None: ...
+
+    @overload
+    def get(self, key: K, default: V, /) -> V: ...
+
+    @overload
+    def get(self, key: K, default: D, /) -> V | D: ...
+
+    def get(self, key: K, default: object = None) -> object:
+        """``self[key]``, or ``default`` when the key is absent.
+
+        ``Mapping.get``'s answer, read as :meth:`__getitem__` reads: the mixin
+        raised and caught a ``KeyError`` for every absent key, about a
+        microsecond each, and the pipeline asks after absent keys on every
+        event (v4.3, TD-113). An unhashable key raises ``TypeError``, as it did.
+        """
+
+        chain = self._store.chains.get(key)
+        value = chain[-1] if chain is not None and chain[-2] <= self._version else self._lookup(key)
+        return default if isinstance(value, _Missing) else value
+
     def __contains__(self, key: object) -> bool:
+        # An annotated local, not ``cast``, which is a call (v4.3, TD-116).
+        probe: Any = key
         try:
-            return not isinstance(self._lookup(cast(K, key)), _Missing)
+            chain = self._store.chains.get(probe)
         except TypeError:  # unhashable key
             return False
+        if chain is None:
+            # Never written: absent from every version.
+            return False
+        if chain[-2] <= self._version:
+            return not isinstance(chain[-1], _Missing)
+        return not isinstance(self._lookup(probe), _Missing)
 
     def __len__(self) -> int:
         return self._size
@@ -313,7 +350,13 @@ class PersistentMap(Mapping[K, V]):
         """Return a new map with ``key`` bound to ``value``."""
 
         store = self._store
-        if self._version != store.live_version or self._rebase_due():
+        size = self._size
+        # A rebase is due by the rule at _REBASE_FACTOR, read inline: this runs
+        # on every write (v4.3, TD-113).
+        if (
+            self._version != store.live_version
+            or store.entries > _REBASE_FACTOR * size + _REBASE_SLACK
+        ):
             return self._branch().set(key, value)
 
         version = self._version + 1
@@ -322,7 +365,7 @@ class PersistentMap(Mapping[K, V]):
             store.chains[key] = [version, value]
             store.keys.append(key)
             store.inserted_at.append(version)
-            size = self._size + 1
+            size += 1
         else:
             if isinstance(chain[-1], _Missing):
                 # A re-insert: the key moves to the end, as it would in a dict.
@@ -334,14 +377,17 @@ class PersistentMap(Mapping[K, V]):
                     store.reinsertions[key] = [chain[0], version]
                 else:
                     history.append(version)
-                size = self._size + 1
-            else:
-                size = self._size
+                size += 1
             chain.append(version)
             chain.append(value)
         store.entries += 1
         store.live_version = version
-        return PersistentMap._view(store, version, size)
+        # The new view, built inline rather than through _view.
+        view: PersistentMap[K, V] = PersistentMap.__new__(PersistentMap)
+        view._store = store
+        view._version = version
+        view._size = size
+        return view
 
     def delete(self, key: K) -> PersistentMap[K, V]:
         """Return a new map without ``key``. Raises ``KeyError`` if absent."""
@@ -350,7 +396,10 @@ class PersistentMap(Mapping[K, V]):
             raise KeyError(key)
 
         store = self._store
-        if self._version != store.live_version or self._rebase_due():
+        if (
+            self._version != store.live_version
+            or store.entries > _REBASE_FACTOR * self._size + _REBASE_SLACK
+        ):
             return self._branch().delete(key)
 
         version = self._version + 1
@@ -359,12 +408,11 @@ class PersistentMap(Mapping[K, V]):
         chain.append(_MISSING)
         store.entries += 1
         store.live_version = version
-        return PersistentMap._view(store, version, self._size - 1)
-
-    def _rebase_due(self) -> bool:
-        """Whether the store has accumulated enough history to rebase this view."""
-
-        return self._store.entries > _REBASE_FACTOR * self._size + _REBASE_SLACK
+        view: PersistentMap[K, V] = PersistentMap.__new__(PersistentMap)
+        view._store = store
+        view._version = version
+        view._size = self._size - 1
+        return view
 
     # -- conversion ---------------------------------------------------------
 
