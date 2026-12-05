@@ -121,7 +121,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e . -e "distributions/alphalab-compute[dev,oracles]"
           if [ "${LIBRARIES}" = "lowest" ]; then
-            python -m pip install "numpy==2.0.*" "scipy==1.14.*" "statsmodels==0.14.*" "arch==7.*"
+            # pandas is the oracles' dependency, not the distribution's: arch 7
+            # calls a pandas internal (deprecate_kwarg) whose signature pandas 3
+            # changed, so the lowest oracles run on the pandas of their time.
+            python -m pip install "numpy==2.0.*" "scipy==1.14.*" "statsmodels==0.14.*" "arch==7.*" "pandas==2.2.*"
           fi
           python -c "import numpy, scipy, statsmodels, arch; print('numpy', numpy.__version__, 'scipy', scipy.__version__, 'statsmodels', statsmodels.__version__, 'arch', arch.__version__)"
 
