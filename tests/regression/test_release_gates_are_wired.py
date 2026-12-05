@@ -115,11 +115,14 @@ def _matrix(text: str, axis: str) -> list[str]:
 
 
 def test_every_declared_interpreter_is_a_required_gate_on_every_supported_system() -> None:
-    """LIM-007 (v4.1): CPython 3.12, 3.13 and 3.14, on Linux and macOS, each cell required."""
+    """LIM-007 (v4.1): CPython 3.12, 3.13 and 3.14, each cell required.
+
+    On Linux and macOS since v4.1, and on Windows since v4.3 (GAP-35, GR-8).
+    """
 
     assert _CLASSIFIED == ["3.12", "3.13", "3.14"]
     assert _matrix(CI, "python-version") == _CLASSIFIED
-    assert _matrix(CI, "os") == ["ubuntu-latest", "macos-latest"]
+    assert _matrix(CI, "os") == ["ubuntu-latest", "macos-latest", "windows-latest"]
     assert "python-version: ${{ matrix.python-version }}" in CI
     assert "runs-on: ${{ matrix.os }}" in CI
     for workflow in ("benchmarks.yml", "release.yml"):

@@ -172,9 +172,9 @@
       "item": 18,
       "ref": "GR-8",
       "title": "Windows CI cell",
-      "status": "Delegated (2026-11-10): decided at its milestone",
+      "status": "Decided under delegation (2026-12-05)",
       "due": "M11",
-      "note": ""
+      "note": "TD-123: yes -- a windows-latest cell under CPython 3.12, 3.13 and 3.14, every gate; the core keeps zero runtime dependencies and the cell supplies tzdata as a caller would."
     },
     {
       "item": 19,
@@ -1848,6 +1848,19 @@
       "compatibility": "Documentation and a test; no code changes.",
       "record": "docs/FACTOR_RESEARCH.md; docs/README.md; tests/regression/test_factor_research_guide_runs.py; CHANGELOG (Added).",
       "tests": "tests/regression/test_factor_research_guide_runs.py, 2 cases: the guide's nine blocks run in order in 0.8 CPU s, each asserting what it computed -- the 63-day return's first instant; the information coefficient, the sort's spread and Fama-MacBeth's premium positive on the planted data (rank IC 0.13 with t 4.0, the spread's t 3.2, the premium's t 2.8); a loading read back from the ranked panel; the incremental evaluator equal to the batch; each recipe's first instant -- and the guide indexed. Writing it found the cross-sectional recipe needing its scope: FeatureDefinition refuses a scope its kind does not have, so the recipe states FeatureScope.CROSS_SECTIONAL. The core's full suite: 15,353 passed."
+    },
+    {
+      "id": "TD-123",
+      "date": "2026-12-05",
+      "workstream": "WS-21",
+      "title": "GR-8 decided under the delegation: a Windows cell in CI under CPython 3.12, 3.13 and 3.14, every gate -- the core keeps zero runtime dependencies and the cell supplies tzdata as a caller would (WS-21, GAP-35)",
+      "problem": "Windows had never run a gate (ledger BDY-027), and docs/INTEGRATION.md says it is not claimed. GR-8, delegated on 2026-11-10 to its milestone, asks whether to add a Windows cell; the plan recommends yes at M11, and GAP-35's acceptance is every gate on Windows.",
+      "alternatives": "(a) Leave Windows unclaimed: a researcher on Windows meets every portability defect alone. (b) One Windows cell under one interpreter: cheaper, but LIM-007 holds every supported interpreter to every supported system. (c) windows-latest under all three interpreters, every gate, with what Windows lacks supplied as a caller supplies it.",
+      "decision": "(c). ci.yml's quality matrix gains windows-latest beside ubuntu-latest and macos-latest under CPython 3.12, 3.13 and 3.14, every step the other cells run. The job's steps run in bash, which every hosted runner has. PYTHONIOENCODING is utf-8 for the standard streams only: output redirected to a pipe is written in cp1252 on Windows, and UTF-8 mode would also change open()'s default and hide a file read without its encoding. On Windows the cell installs tzdata, the IANA database Windows lacks: AlphaLab keeps zero runtime dependencies, and resolve_zone's refusal names the package. .gitattributes checks out every text file with LF on every platform, as it did Python files, so a fixture is read as the bytes it was written as. The benchmarks stay on Linux and macOS. docs/INTEGRATION.md claims Windows once every Windows cell has passed.",
+      "rationale": "A gate that never ran on a system says nothing about it. Three cells cost runner minutes; an unclaimed system costs its users every defect they find alone.",
+      "compatibility": "CI and checkout only: no code, identity or format changes. Nothing tracked holds a carriage return, so the attribute changes no file's bytes.",
+      "record": ".github/workflows/ci.yml; .gitattributes; tests/regression/test_release_gates_are_wired.py.",
+      "tests": "test_release_gates_are_wired holds the quality matrix's three systems under the three interpreters. The hosted Windows cells are read at the next boundary, and what they find is fixed and recorded here."
     }
   ],
   "plan_changes": [
@@ -3293,6 +3306,11 @@
           "milestone": "M0",
           "item": "v4.3 mutation and stress scaffolds, and M0's series",
           "status": "Hosted CI passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "A Windows cell (TD-123, GR-8 decided under the delegation, GAP-35): every gate on windows-latest under CPython 3.12, 3.13 and 3.14, tzdata supplied by the cell as a caller would; Windows claimed in docs/INTEGRATION.md once every cell passes",
+          "status": "In progress"
         }
       ],
       "evidence": [
@@ -4023,7 +4041,7 @@
       "problem": "Windows untested",
       "severity": "M/P2",
       "status": "Open",
-      "status_note": "",
+      "status_note": "In progress at M11 (TD-123): a Windows cell under every interpreter, every gate; closed when every Windows cell passes.",
       "workstreams": [
         "WS-21"
       ],

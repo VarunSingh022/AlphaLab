@@ -603,7 +603,7 @@ Never:
 | 15 | D-W3 | Residual UI-publish risk; release permissions; optional distributions | Delegated (2026-11-10): decided at its milestone | M13 | — |
 | 16 | ADR numbering | ADR numbers 0055-0071 are provisional | Decided under delegation (2026-11-10) | When the first new ADR is drafted | The plan's ADR numbers are final, because the plan, the audit, this register and the drafts already cite them: ADR-0053 and ADR-0055 to ADR-0071 as planned. Plan 0054A (selection statistics) is ADR-0054 and plan 0054B (experiments and trial ledger) is ADR-0072, one file per number. No test requires contiguous numbers; an ADR is created when it is drafted, so numbers may land out of order. |
 | 17 | Register | Progress register location and form | Applied; confirmed by delegation (2026-11-10) | M0 | The approved plan names docs/work/v4.3.0/PROGRESS.md (section U.5). This register adds the machine-readable progress.json and the brief's status vocabulary (G0 register C-03). |
-| 18 | GR-8 | Windows CI cell | Delegated (2026-11-10): decided at its milestone | M11 | — |
+| 18 | GR-8 | Windows CI cell | Decided under delegation (2026-12-05) | M11 | TD-123: yes -- a windows-latest cell under CPython 3.12, 3.13 and 3.14, every gate; the core keeps zero runtime dependencies and the cell supplies tzdata as a caller would. |
 | 19 | WS-17 | Depth and microstructure timing | Delegated (2026-11-10): decided at its milestone | Before M11 ends | — |
 | 20 | Memo | Decisions carried from the 2026-11-07 memo | Partly resolved; the rest delegated (2026-11-10) | M0 and later | Each part is listed with its own status. |
 | — | D-S1 | (part of item 20) | Resolved | — | Resolved by BDY-028 in v4.2.1. |
@@ -1842,6 +1842,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** docs/FACTOR_RESEARCH.md; docs/README.md; tests/regression/test_factor_research_guide_runs.py; CHANGELOG (Added).
 - **Tests:** tests/regression/test_factor_research_guide_runs.py, 2 cases: the guide's nine blocks run in order in 0.8 CPU s, each asserting what it computed -- the 63-day return's first instant; the information coefficient, the sort's spread and Fama-MacBeth's premium positive on the planted data (rank IC 0.13 with t 4.0, the spread's t 3.2, the premium's t 2.8); a loading read back from the ranked panel; the incremental evaluator equal to the batch; each recipe's first instant -- and the guide indexed. Writing it found the cross-sectional recipe needing its scope: FeatureDefinition refuses a scope its kind does not have, so the recipe states FeatureScope.CROSS_SECTIONAL. The core's full suite: 15,353 passed.
 
+### TD-123: GR-8 decided under the delegation: a Windows cell in CI under CPython 3.12, 3.13 and 3.14, every gate -- the core keeps zero runtime dependencies and the cell supplies tzdata as a caller would (WS-21, GAP-35) (WS-21, 2026-12-05)
+
+- **Problem:** Windows had never run a gate (ledger BDY-027), and docs/INTEGRATION.md says it is not claimed. GR-8, delegated on 2026-11-10 to its milestone, asks whether to add a Windows cell; the plan recommends yes at M11, and GAP-35's acceptance is every gate on Windows.
+- **Alternatives:** (a) Leave Windows unclaimed: a researcher on Windows meets every portability defect alone. (b) One Windows cell under one interpreter: cheaper, but LIM-007 holds every supported interpreter to every supported system. (c) windows-latest under all three interpreters, every gate, with what Windows lacks supplied as a caller supplies it.
+- **Decision:** (c). ci.yml's quality matrix gains windows-latest beside ubuntu-latest and macos-latest under CPython 3.12, 3.13 and 3.14, every step the other cells run. The job's steps run in bash, which every hosted runner has. PYTHONIOENCODING is utf-8 for the standard streams only: output redirected to a pipe is written in cp1252 on Windows, and UTF-8 mode would also change open()'s default and hide a file read without its encoding. On Windows the cell installs tzdata, the IANA database Windows lacks: AlphaLab keeps zero runtime dependencies, and resolve_zone's refusal names the package. .gitattributes checks out every text file with LF on every platform, as it did Python files, so a fixture is read as the bytes it was written as. The benchmarks stay on Linux and macOS. docs/INTEGRATION.md claims Windows once every Windows cell has passed.
+- **Rationale:** A gate that never ran on a system says nothing about it. Three cells cost runner minutes; an unclaimed system costs its users every defect they find alone.
+- **Compatibility:** CI and checkout only: no code, identity or format changes. Nothing tracked holds a carriage return, so the attribute changes no file's bytes.
+- **Recorded in:** .github/workflows/ci.yml; .gitattributes; tests/regression/test_release_gates_are_wired.py.
+- **Tests:** test_release_gates_are_wired holds the quality matrix's three systems under the three interpreters. The hosted Windows cells are read at the next boundary, and what they find is fixed and recorded here.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -2157,6 +2167,7 @@ Evidence:
 ### WS-21: Platform, CI and test infrastructure
 
 - [Hosted CI passed] M0: v4.3 mutation and stress scaffolds, and M0's series
+- [In progress] M11: A Windows cell (TD-123, GR-8 decided under the delegation, GAP-35): every gate on windows-latest under CPython 3.12, 3.13 and 3.14, tzdata supplied by the cell as a caller would; Windows claimed in docs/INTEGRATION.md once every cell passes
 
 Evidence:
 
@@ -2288,7 +2299,7 @@ Evidence:
 | GAP-32 | No vectorised screening | M/P3 | Closed at M11 (TD-118): screening in alphalab.research, its accounting reproducing the canonical engine's wealth to 1e-9 (the acceptance, agreement with the event path), and alphalab-compute's NumPyScreening at 22 times the reference on the reference workload, cross-checked. | WS-09, WS-15 | M11 |
 | GAP-33 | Non-normal distributions missing | M/P1 | Closed at M2's hosted exit gate (fe3c80b; WS-03): Student's t, chi-squared, F, gamma, beta, binomial and Poisson, held to published tables. | WS-03 | M2 |
 | GAP-34 | 9,248-line pipeline module | L/P3 | Open | WS-15 | M11 |
-| GAP-35 | Windows untested | M/P2 | Open | WS-21 | M11 [OD] |
+| GAP-35 | Windows untested | M/P2 | In progress at M11 (TD-123): a Windows cell under every interpreter, every gate; closed when every Windows cell passes. | WS-21 | M11 [OD] |
 | GAP-36 | US-centric day counts | H/P1 | Closed at M2's hosted exit gate (fe3c80b; N21, TD-14): the world's bond and swap day counts, each by its published definition, an instrument's terms explicit; GR-2's published worked examples matched. N21's other conventions in plan G.3 -- business-day conventions and FX value dates -- are where plan G.2 places them, at M10 with WS-14 (GR-6) and WS-27 (GR-3). | WS-13 | M2 |
 | GAP-37 | Closed construction objectives; one solver | M/P2 | Closed at M9's close: an open objective protocol (TD-70) and a certified linear program (TD-71, TD-72, TD-76) beside the two quadratic methods, with minimum CVaR and CVaR and conditional-drawdown limits on it (TD-73) and a cardinality relaxation with its gap stated (TD-74), each Hosted CI passed. Exact cardinality and multi-period construction stay boundaries (OFE-002). | WS-12 | M9 |
 | GAP-38 | Remainders cancelled; size-less fills | M/P2 | Closed at M8 (WS-11, ADR-0060, TD-61): RestRemainder keeps a partial fill's remainder working for a stated number of events or seconds, then cancels it; StrictLiquidityCappedFill refuses an event with no size instead of filling in full. Both opt-in; a run declaring neither is unchanged. | WS-11 | M8 |
