@@ -37,6 +37,12 @@ layer already produces one at a time.
   across assets at each instant and averages the prices over time: each
   factor's premium with Newey and West's standard error, a class-2 estimate
   whose data identity covers every value read.
+* **Characteristic portfolios** (v4.3, WS-25) -- `characteristic_portfolios`
+  sorts the assets into quantile portfolios by a characteristic at each
+  instant, equally or by stated weights, and reports what each portfolio and
+  the spread between the extremes returned over time, with Newey and West's
+  standard errors: a class-2 estimate whose data identity covers every value
+  read.
 * **Incremental evaluation** (v4.3, WS-25) -- `IncrementalFeature` reads one
   series an observation at a time and returns `compute_feature`'s value at
   each, the same bits, in constant time an update for every kind but the
@@ -59,6 +65,12 @@ from alphalab.factor_library.catalog import (
     FactorSpec,
     RequiredInput,
     get_spec,
+)
+from alphalab.factor_library.characteristic_portfolios import (
+    CHARACTERISTIC_PORTFOLIOS_DATA_SCHEME,
+    CHARACTERISTIC_PORTFOLIOS_METHOD,
+    CharacteristicPortfolios,
+    characteristic_portfolios,
 )
 from alphalab.factor_library.compute import (
     compute_feature,
@@ -165,6 +177,8 @@ from alphalab.factor_library.value import compute_value
 from alphalab.factor_library.volatility import compute_volatility
 
 __all__ = [
+    "CHARACTERISTIC_PORTFOLIOS_DATA_SCHEME",
+    "CHARACTERISTIC_PORTFOLIOS_METHOD",
     "DELISTING_SET_SCHEME",
     "FACTOR_CATALOG",
     "FAMA_MACBETH_DATA_SCHEME",
@@ -180,6 +194,7 @@ __all__ = [
     "MULTIPLICATIVE_CLASSES",
     "RATIO_KINDS",
     "Applicability",
+    "CharacteristicPortfolios",
     "DecayProfile",
     "DelistingReturn",
     "ExposureReport",
@@ -221,6 +236,7 @@ __all__ = [
     "bucket_panel",
     "canonical_feature_key",
     "canonical_series_key",
+    "characteristic_portfolios",
     "compute_carry",
     "compute_cross_section",
     "compute_feature",

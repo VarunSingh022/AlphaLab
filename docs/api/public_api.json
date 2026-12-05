@@ -1465,6 +1465,9 @@
     },
     "alphalab.factor_library": {
       "Applicability": "class alphalab.factor_library.applicability.Applicability(verdict: 'Verdict', reason: 'str') -> None",
+      "CHARACTERISTIC_PORTFOLIOS_DATA_SCHEME": "value builtins.str",
+      "CHARACTERISTIC_PORTFOLIOS_METHOD": "value builtins.str",
+      "CharacteristicPortfolios": "class alphalab.factor_library.characteristic_portfolios.CharacteristicPortfolios(estimate: 'Estimate', t_statistics: 'Mapping[str, float]', portfolios: 'tuple[str, ...]', per_instant: 'tuple[tuple[float, tuple[float, ...]], ...]', bucketed: 'FeaturePanel', instants_measured: 'int', instants_too_small: 'int', instants_with_an_empty_bucket: 'int', observations: 'int', unreturned: 'int', unweighted: 'int', buckets: 'int', tie_break: 'TieBreak', horizon: 'int', lag: 'int', newey_west_lag: 'int', characteristic_lineage: 'str', weight_lineage: 'str | None') -> None",
       "DELISTING_SET_SCHEME": "value builtins.str",
       "DecayProfile": "class alphalab.factor_library.decay.DecayProfile(factor_lineage: 'str', dataset_version: 'str | None', horizons: 'Mapping[int, InformationCoefficient]') -> None",
       "DelistingReturn": "class alphalab.factor_library.forward_returns.DelistingReturn(symbol: 'str', timestamp: 'float', terminal_return: 'float') -> None",
@@ -1520,6 +1523,7 @@
       "bucket_panel": "function alphalab.factor_library.ranking.bucket_panel(panel: 'FeaturePanel', buckets: 'int', tie_break: 'TieBreak' = <TieBreak.LOW: 1>) -> 'FeaturePanel'",
       "canonical_feature_key": "function alphalab.factor_library.definition.canonical_feature_key(definition: 'FeatureDefinition') -> 'str'",
       "canonical_series_key": "function alphalab.factor_library.series.canonical_series_key(feature_version: 'str', dataset_version: 'str', symbol: 'str', timezone_name: 'str') -> 'str'",
+      "characteristic_portfolios": "function alphalab.factor_library.characteristic_portfolios.characteristic_portfolios(characteristic: 'FeaturePanel', returns: 'ForwardReturnPanel', *, buckets: 'int', tie_break: 'TieBreak', weights: 'FeaturePanel | None', minimum_assets: 'int', newey_west_lag: 'int') -> 'CharacteristicPortfolios'",
       "compute_carry": "function alphalab.factor_library.carry.compute_carry(fundamentals: alphalab.factor_library.inputs.FundamentalSnapshot, feature_id: str, version: int, timestamp: float) -> alphalab.factor_library.result.FactorResult",
       "compute_cross_section": "function alphalab.factor_library.primitives.compute_cross_section(definition: 'FeatureDefinition', values: 'Mapping[str, float]') -> 'Mapping[str, float]'",
       "compute_feature": "function alphalab.factor_library.compute.compute_feature(definition: 'FeatureDefinition', frame: 'ObservationFrame') -> 'tuple[FeatureSeries, ...]'",

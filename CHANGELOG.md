@@ -2112,6 +2112,19 @@ entry below says otherwise.
     run.
   * `compute_feature` is unchanged and remains the definition.
 
+* **Characteristic-sorted portfolios** [plan WS-25, H.4].
+  `alphalab.factor_library.characteristic_portfolios` sorts the assets into
+  quantile portfolios by a characteristic at each instant -- `bucket_panel`'s
+  sort, over the assets holding a forward return -- and reports what each
+  portfolio returned over time and the spread, top less bottom, each mean with
+  Newey and West's standard error at a stated lag and its t-statistic.
+  Portfolios are equally weighted, or weighted by a stated panel such as a
+  market capitalisation. An instant with too few assets, or whose ties leave a
+  bucket empty, is skipped and counted, as is every asset sorted out for want
+  of a forward return or a weight. The estimate is class 2, and its data
+  identity covers every value read. The bucket panel it returns is the one
+  `weights_from_buckets` and `factor_turnover` read.
+
 * **`RiskEngine.refresh`** [plan WS-15, TD-112]. An exposure and a margin
   snapshot integrated and the book marked in one transition: the state
   `update_exposure`, `update_margin` and `mark` give in turn, the same two

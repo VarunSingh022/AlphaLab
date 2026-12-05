@@ -1,15 +1,18 @@
-"""Fama-MacBeth premiums and principal-component factors are pinned, as every host computes them.
+"""Fama-MacBeth premiums, principal-component factors and characteristic portfolios are pinned.
 
-Both are class 2 (WS-25): least squares by Householder QR, means by ``fsum``,
-Newey and West's standard error, and M2's symmetric eigensystem are correctly
-rounded operations in a fixed order. So the same inputs give the same bits on
-every IEEE-754 host. The inputs here are built by integer arithmetic and exact
-scaling, never by a seeded ``gauss``, whose logarithm and cosine are the
-host's.
+All three are class 2 (WS-25): least squares by Householder QR, means by
+``fsum``, Newey and West's standard error, and M2's symmetric eigensystem are
+correctly rounded operations in a fixed order. So the same inputs give the same
+bits on every IEEE-754 host. The inputs here are built by integer arithmetic
+and exact scaling, never by a seeded ``gauss``, whose logarithm and cosine are
+the host's.
 
-Each value below was computed identically under CPython 3.12, 3.13 and 3.14
-before it was pinned. A change here is a change to an estimator -- never a
-host's rounding -- and needs its own record.
+The Fama-MacBeth and principal-component values were computed identically
+under CPython 3.12, 3.13 and 3.14 before they were pinned. The characteristic
+portfolios' were computed under CPython 3.12 on the reference machine, and
+CI's six cells -- Linux and macOS under 3.12, 3.13 and 3.14 -- hold them on
+the other hosts. A change here is a change to an estimator -- never a host's
+rounding -- and needs its own record.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from collections.abc import Callable
 
 from alphalab.analytics.risk_model import CovarianceMatrix
 from alphalab.analytics.statistical_factors import principal_component_factors
+from alphalab.common.statistics import TieBreak
 from alphalab.factor_library import (
     FeatureDefinition,
     FeatureField,
@@ -25,6 +29,7 @@ from alphalab.factor_library import (
     FeaturePanel,
     ForwardReturnPanel,
 )
+from alphalab.factor_library.characteristic_portfolios import characteristic_portfolios
 from alphalab.factor_library.fama_macbeth import fama_macbeth
 
 START = 1_735_689_600.0
@@ -127,4 +132,87 @@ def test_principal_component_factors_and_their_identity_are_pinned() -> None:
     assert (
         result.structure.covariance_id
         == "65e4edee5672a0b2c82fd510d0d6d5883866e1d823ccde3cd834fbf242270337"
+    )
+
+
+def test_characteristic_portfolios_and_their_identities_are_pinned() -> None:
+    draw = _draws(4242)
+    scores: dict[float, dict[str, float]] = {}
+    sizes: dict[float, dict[str, float]] = {}
+    returns: dict[float, dict[str, float]] = {}
+    for t in range(40):
+        stamp = START + t * DAY
+        scores[stamp] = {n: (draw(64) - 32) / 16 for n in NAMES}
+        sizes[stamp] = {n: float(draw(8) + 1) for n in NAMES}
+        returns[stamp] = {n: (draw(512) - 256) / 4096 + scores[stamp][n] / 64 for n in NAMES}
+    forward = ForwardReturnPanel(
+        horizon=1,
+        rows=returns,
+        dataset_version="ds@v1",
+        timezone_name="UTC",
+        symbols=tuple(NAMES),
+        unrealized_instants=0,
+        lag=1,
+        delisted_instants=0,
+        unenterable_instants=0,
+        delistings=(),
+    )
+
+    def sorted_by(weights: FeaturePanel | None) -> tuple[dict[str, str], dict[str, str], list[str]]:
+        result = characteristic_portfolios(
+            _panel(scores, "value"),
+            forward,
+            buckets=4,
+            tie_break=TieBreak.LOW,
+            weights=weights,
+            minimum_assets=8,
+            newey_west_lag=1,
+        )
+        assert (result.instants_measured, result.observations) == (40, 480)
+        estimate = result.estimate
+        return (
+            {k: v.hex() for k, v in estimate.parameters.items()},
+            {k: v.hex() for k, v in estimate.standard_errors.items()},
+            [estimate.estimate_id, estimate.data_id],
+        )
+
+    assert sorted_by(None) == (
+        {
+            "bucket 0": "-0x1.6ae0000000000p-6",
+            "bucket 1": "-0x1.86f7777777778p-8",
+            "bucket 2": "0x1.ab33333333333p-9",
+            "bucket 3": "0x1.7855555555556p-6",
+            "spread": "0x1.719aaaaaaaaaap-5",
+        },
+        {
+            "bucket 0": "0x1.97d6a2b81dee3p-9",
+            "bucket 1": "0x1.e511b18ef475dp-9",
+            "bucket 2": "0x1.e74ccd6e3bc0dp-9",
+            "bucket 3": "0x1.60c77a1c159f4p-9",
+            "spread": "0x1.ebbdd89041affp-9",
+        },
+        [
+            "d875f08e6e0b50092628def37af16eafe359f772daf76d3ead91898a59752089",
+            "0528edf18deb4ce34c5944794349746e76060f5bcfb8d7d657ca6442cc9358e5",
+        ],
+    )
+    assert sorted_by(_panel(sizes, "size")) == (
+        {
+            "bucket 0": "-0x1.5b7f72011c951p-6",
+            "bucket 1": "-0x1.09988848cf40fp-8",
+            "bucket 2": "0x1.70f427dab8cf7p-9",
+            "bucket 3": "0x1.8bb90a34c1e7ap-6",
+            "spread": "0x1.739c3e1aef3e6p-5",
+        },
+        {
+            "bucket 0": "0x1.a60f513e49774p-9",
+            "bucket 1": "0x1.aea4cd341cdf8p-9",
+            "bucket 2": "0x1.0546dd2e9573ep-8",
+            "bucket 3": "0x1.a54255a92d35dp-9",
+            "spread": "0x1.0a541608e27a6p-8",
+        },
+        [
+            "305c9b3fc1dab7c044d71007bdcecb3b9765c3f8d4656fae034c7e772c641687",
+            "5c36ae154b5d7c66a4ef02a9c75406112c68c87322b1bee9f5e23b4d43ccf4d7",
+        ],
     )
