@@ -2125,6 +2125,21 @@ entry below says otherwise.
   identity covers every value read. The bucket panel it returns is the one
   `weights_from_buckets` and `factor_turnover` read.
 
+* **The factor-research guide** [plan WS-25]. `docs/FACTOR_RESEARCH.md`
+  follows one study from a point-in-time panel to a traded book:
+  * features computed point in time, and forward returns as the one quantity
+    that looks ahead, a training window ending where its labels end;
+  * the information coefficient, characteristic-sorted portfolios and
+    Fama-MacBeth side by side, and what to read in each;
+  * transforms and their lineage, a sort's book and its turnover;
+  * loadings feeding a construction, and features evaluated incrementally in
+    a strategy;
+  * recipes for common factors -- momentum 12-1, short-term reversal, low
+    volatility, trend, cross-sectional scores, value from point-in-time
+    fundamentals -- rather than a catalogue.
+
+  Its code blocks run in order as one script, and a test runs them.
+
 * **`RiskEngine.refresh`** [plan WS-15, TD-112]. An exposure and a margin
   snapshot integrated and the book marked in one transition: the state
   `update_exposure`, `update_margin` and `mark` give in turn, the same two
