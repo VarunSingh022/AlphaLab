@@ -2148,6 +2148,16 @@ entry below says otherwise.
 
 ## Changed
 
+* **The execution pipeline's module, decomposed** [plan WS-15, GAP-34].
+  `alphalab/runtime/execution_pipeline.py` held the step, its public types and
+  about 280 helpers in 11,231 lines. They now live in 26 internal modules under
+  `alphalab.runtime._pipeline`, one concern each, each importing only from the
+  modules below it, so the import graph stays acyclic. The pipeline module, now
+  2,499 lines, keeps the step and is where every public name is read from: each
+  public type keeps it as its module. Nothing an application imports has moved.
+  The public API manifest, every identity and every persisted format are
+  unchanged.
+
 * **The spine, faster, its identities identical** [plan WS-15, GAP-14]. Each
   change keeps every run's bytes, and so its identity, and states its delta on
   `benchmark_spine_set`:

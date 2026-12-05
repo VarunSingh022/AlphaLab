@@ -2314,6 +2314,18 @@ deprecated in v2.6 and **removed in v2.17** (ADR-0034).
 The execution foundation is `alphalab.runtime.execution_pipeline.ExecutionPipeline`
 for a step and `alphalab.runtime.run.RunEngine` for a run (ADR-0030).
 
+Since v4.3 (GAP-34) the step's code lives in layered internal modules under
+`alphalab.runtime._pipeline`, each importing only from the modules below it, so
+the import graph stays acyclic: at the bottom the public data types (`model`) and
+shared constants; then instrument lookups, economics, calendars, values, cash,
+margin and pre-trade risk; then venues, records, reports and working orders;
+then auctions and routing; and at the top margin calls, packages, amendments,
+exercises and feedback. `execution_pipeline` sits above them all. It keeps the
+step, `ExecutionPipeline`, and is where every public name is read from: each
+public type keeps `alphalab.runtime.execution_pipeline` as its module, so the
+manifest, every identity and every pickled reference name it there. Nothing
+under `_pipeline` is public API, and every persisted format is as it was.
+
 ---
 
 # Dependency Rules

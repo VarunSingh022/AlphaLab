@@ -105,9 +105,9 @@ def test_the_two_portfolio_engines_own_different_questions() -> None:
 def test_only_the_accounting_engine_is_reachable_from_the_execution_path() -> None:
     """The pipeline composes one of them. There is no ambiguity at run time."""
 
-    from alphalab.runtime import execution_pipeline
+    from tests.regression._pipeline_source import pipeline_source
 
-    source = inspect.getsource(execution_pipeline)
+    source = pipeline_source()
     assert "from alphalab.portfolio.engine import PortfolioEngine" in source
     assert "portfolio_optimizer" not in source
 

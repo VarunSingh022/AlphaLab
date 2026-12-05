@@ -1861,6 +1861,19 @@
       "compatibility": "CI and checkout only: no code, identity or format changes. Nothing tracked holds a carriage return, so the attribute changes no file's bytes.",
       "record": ".github/workflows/ci.yml; .gitattributes; tests/regression/test_release_gates_are_wired.py.",
       "tests": "test_release_gates_are_wired holds the quality matrix's three systems under the three interpreters. The hosted Windows cells are read at the next boundary, and what they find is fixed and recorded here."
+    },
+    {
+      "id": "TD-124",
+      "date": "2026-12-05",
+      "workstream": "WS-15",
+      "title": "The execution pipeline's module decomposed into 26 layered internal modules under alphalab.runtime._pipeline, every import pointing down: the pipeline module from 11,231 lines to 2,499, every public name, identity and format unchanged (WS-15, GAP-34)",
+      "problem": "GAP-34: one module, 9,248 lines when the plan was written and 11,231 by M11, held the step, its public types and about 280 helpers -- routing, margin, packages, auctions, settlement, records and the rest. WS-15 item 5 asks for its internal decomposition with no API change; GAP-34's acceptance is no API or identity change. tests/regression/test_import_graph_stays_acyclic.py allows a module-level import cycle only with a documented reason, and counts every import in a file -- deferred and type-checking ones too.",
+      "alternatives": "(a) Leave it whole. (b) Move the helpers into topic modules that import the pipeline module's public types and each other at their ends -- tried first: every module joined a cycle with the pipeline module and most with each other, 16 and more undocumented cycles, which the import-graph test refused. (c) Layer the modules: the public data types at the bottom, keeping the pipeline module as their module, the helpers in modules each importing only from the modules below it, and the pipeline module, with the step, above them all.",
+      "decision": "(c). The helpers' call graph is acyclic but for one class and its constant, so a layering exists; topics were split where a concern sits on two layers -- margin's checks below routing and its calls, buy-ins and liquidation above it, a venue's sessions and latency below working orders, an asset's economics below exercises, instrument lookups below deliveries, settlement calendars below FX booking -- and every remaining edge checked to point down. Bottom to top: model (the public data types), common, context, economics, instruments, calendars, retention, exchange, values, cash, margin, risk_checks, risk_sync, venues, lifecycle, settlement, records, reports, working, auctions, routing, margin_calls, packages, amendments, exercises, feedback: 285 definitions, 8,130 lines, moved with their text, decorators and comments unchanged, and imported at each module's top. execution_pipeline.py keeps the step (ExecutionPipeline), borrow_claims, wants_slices and the configuration checks the step's initialize runs, and imports from the internal modules at its top; every name another module imports from it is re-exported by name. Each public class and function that moved -- ExecutionRouting, ExecutionPipelineConfig, UnpricedReason, UnpricedAsset, SettlementRefusal, ChildTurn, ExecutionPipelineState, ExecutionPipelineResult, MarginHolding, MarginPosition, BorrowClaim, margin_position, retained, held_past_expiry, price_refusal, wants_observation -- keeps alphalab.runtime.execution_pipeline as its __module__, so the manifest, every identity naming a type by its module and every pickled reference name it where it is read from. _EXACT_SUM's Inexact trap moved beside its constant. Six tests read the pipeline's source; they now read the pipeline module and every internal module (tests/regression/_pipeline_source.py), so no moved line escapes a check of what the pipeline calls or never calls. The registry-read count is taken over that code without its import statements, which each module repeats: every count is the module's own before the split -- nine record_for reads, five .controls reads (counted 6 until now, with the one import of alphalab.instrument.controls) and the rest -- and a test that replaced two pre-trade helpers replaces them in risk_checks, where they are looked up. 51 mutations moved with their code: eleven v4.1 mutations retargeted, V02's path, and the M8 and M10 series' paths, each the same text in the module that now holds it.",
+      "rationale": "A reader finds a concern in a module of a few hundred lines; the layering is the dependency order the step already had, made visible and held by the import-graph test; and the public surface and every recorded name stay where they were read from, which is what makes the move unobservable.",
+      "compatibility": "No API, identity or format change: the manifest regenerates byte-identical (3,315 exports), every identity pin and golden payload holds, and an enum member pickled through the pipeline module unpickles to the same member.",
+      "record": "alphalab/runtime/execution_pipeline.py; alphalab/runtime/_pipeline/ (26 modules and the package); tests/regression/_pipeline_source.py; tests/regression/test_execution_report_idempotence.py, test_external_order_terminal_bridge.py, test_shared_names_stay_distinct.py, test_unpriced_requests_are_recorded.py, test_sector_classification_reaches_attribution.py; tests/integration/test_bucket_gross_kept_by_the_book.py; docs/audit/scripts/mutation_v4_3.py; docs/ARCHITECTURE.md; CHANGELOG (Changed).",
+      "tests": "The core's full suite: 15,353 passed -- the import-graph test among them, with no cycle added, and every identity pin and golden payload; mypy over 1,565 files; the manifest regenerated identically; mutation_v4_3.py --check: 726 mutations, each applying exactly once. The first attempt, (b), passed every behavioural test and failed only the import-graph test and the registry count, which is how the layering was found to be needed."
     }
   ],
   "plan_changes": [
@@ -3204,6 +3217,11 @@
           "milestone": "M11",
           "item": "The ScreeningEvaluator contract (WS-15 items 4 and 5), its implementation in alphalab-compute (TD-118)",
           "status": "Hosted CI passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "The pipeline module decomposed (TD-124, GAP-34): 26 layered internal modules under alphalab.runtime._pipeline, every import pointing down, the pipeline module 11,231 lines to 2,499; no API, identity or format change",
+          "status": "Local validation passed"
         }
       ],
       "evidence": []
@@ -4028,8 +4046,8 @@
       "id": "GAP-34",
       "problem": "9,248-line pipeline module",
       "severity": "L/P3",
-      "status": "Open",
-      "status_note": "",
+      "status": "Closed",
+      "status_note": "Closed at M11 (TD-124): the step's code in 26 layered internal modules under alphalab.runtime._pipeline, the import graph acyclic, the pipeline module from 11,231 lines to 2,499; the manifest byte-identical and every identity pin held (the acceptance).",
       "workstreams": [
         "WS-15"
       ],

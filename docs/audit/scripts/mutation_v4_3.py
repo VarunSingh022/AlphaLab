@@ -989,14 +989,119 @@ RETARGETED: dict[str, Any] = {
     "V02": Mutation(
         "V02",
         "NEXT_EVENT fills at the deciding event",
-        "alphalab/runtime/execution_pipeline.py",
+        "alphalab/runtime/_pipeline/routing.py",
         "        if rest or current.config.fill_timing in _HELD_TIMINGS:\n",
         "        if rest:\n",
+    ),
+    # M11 (GAP-34): moved with the execution pipeline's helpers to
+    # alphalab/runtime/_pipeline, the same text in the module that now holds it.
+    "M07": Mutation(
+        "M07",
+        "risk rejection does not release reservation",
+        "alphalab/runtime/_pipeline/routing.py",
+        (
+            "            dropped.append((request, decision.reason))\n"
+            "            current = _retire_dropped_request(current, request.order_id, instant)\n"
+            "            continue\n"
+        ),
+        "            dropped.append((request, decision.reason))\n            continue\n",
+    ),
+    "M08": Mutation(
+        "M08",
+        "quote price uses bid not mid",
+        "alphalab/runtime/_pipeline/records.py",
+        (
+            "mid = ACCOUNTING_CONTEXT.divide(ACCOUNTING_CONTEXT.add(quote.bid, quote.ask), Decima"
+            'l("2"))'
+        ),
+        "mid = quote.bid",
+    ),
+    "M20": Mutation(
+        "M20",
+        "unpriced request not dropped (price 0 order)",
+        "alphalab/runtime/_pipeline/routing.py",
+        "        if request.asset_id not in current.market_prices:",
+        "        if False and request.asset_id not in current.market_prices:",
+    ),
+    "V05": Mutation(
+        "V05",
+        "long-only ignores working orders",
+        "alphalab/runtime/_pipeline/risk_checks.py",
+        "                total, remaining if order.side is CoreSide.BUY else -remaining\n",
+        "                total, 0 * remaining\n",
+    ),
+    "V10": Mutation(
+        "V10",
+        "pipeline currency not the account's",
+        "alphalab/runtime/_pipeline/model.py",
+        '            object.__setattr__(self, "currency", self.account.base_currency)',
+        '            object.__setattr__(self, "currency", "USD")',
+    ),
+    "W08": Mutation(
+        "W08",
+        "a buy limit fills at an open above its limit (EXE-003)",
+        "alphalab/runtime/_pipeline/venues.py",
+        "            return min(bar.open, limit) if bar.low <= limit else None\n",
+        "            return max(bar.open, limit) if bar.low <= limit else None\n",
+    ),
+    "W09": Mutation(
+        "W09",
+        "a sell limit crosses on a lower bid (EXE-003)",
+        "alphalab/runtime/_pipeline/venues.py",
+        "        crossed = quote.ask <= limit if buy else quote.bid >= limit\n",
+        "        crossed = quote.ask <= limit if buy else quote.bid <= limit\n",
+    ),
+    "W10": Mutation(
+        "W10",
+        "a buy stop triggers below its stop (EXE-003)",
+        "alphalab/runtime/_pipeline/venues.py",
+        "    reached = observed >= stop if buy else observed <= stop\n",
+        "    reached = observed <= stop if buy else observed <= stop\n",
+    ),
+    "X43": Mutation(
+        "X43",
+        "a kept bucket gross leaves out working orders (v3.12 stress finding)",
+        "alphalab/runtime/_pipeline/risk_checks.py",
+        (
+            "        for asset_id in working:\n"
+            "            if instruments.label_of(asset_id, dimension) != label:\n"
+        ),
+        (
+            "        for asset_id in ():\n"
+            "            if instruments.label_of(asset_id, dimension) != label:\n"
+        ),
+    ),
+    "X44": Mutation(
+        "X44",
+        "totals kept for one registry read under another (v3.12 stress finding)",
+        "alphalab/runtime/_pipeline/risk_checks.py",
+        "    if groups is None or groups.source is not instruments:\n",
+        "    if groups is None:\n",
+    ),
+    "Z08": Mutation(
+        "Z08",
+        "a whole-unit run's partial fill left fractional (EXE-011)",
+        "alphalab/runtime/_pipeline/values.py",
+        "    if not whole_units or decision.status is not FillStatus.PARTIAL_FILL:\n",
+        "    if True:\n",
     ),
 }
 
 _RETENTION = "alphalab/runtime/retention.py"
 _PIPELINE = "alphalab/runtime/execution_pipeline.py"
+# M11 (GAP-34): the pipeline's helpers, in the modules that now hold them.
+_PIPE_AMENDMENTS = "alphalab/runtime/_pipeline/amendments.py"
+_PIPE_AUCTIONS = "alphalab/runtime/_pipeline/auctions.py"
+_PIPE_CALENDARS = "alphalab/runtime/_pipeline/calendars.py"
+_PIPE_CASH = "alphalab/runtime/_pipeline/cash.py"
+_PIPE_INSTRUMENTS = "alphalab/runtime/_pipeline/instruments.py"
+_PIPE_PACKAGES = "alphalab/runtime/_pipeline/packages.py"
+_PIPE_REPORTS = "alphalab/runtime/_pipeline/reports.py"
+_PIPE_RETENTION = "alphalab/runtime/_pipeline/retention.py"
+_PIPE_RISK_SYNC = "alphalab/runtime/_pipeline/risk_sync.py"
+_PIPE_ROUTING = "alphalab/runtime/_pipeline/routing.py"
+_PIPE_VENUES = "alphalab/runtime/_pipeline/venues.py"
+_PIPE_WORKING = "alphalab/runtime/_pipeline/working.py"
 _RUN_SNAPSHOT = "alphalab/runtime/snapshot.py"
 _CAPTURE = "alphalab/backtesting/capture.py"
 _ENGINE = "alphalab/backtesting/engine.py"
@@ -1013,7 +1118,7 @@ V43_M3: tuple[Any, ...] = (
     Mutation(
         "T01",
         "keep_equity is ignored: the equity curve is trimmed with the results",
-        _PIPELINE,
+        _PIPE_RETENTION,
         "        bound = policy.equity_bound if name == "
         '"portfolio_snapshots" else policy.results\n',
         "        bound = policy.results\n",
@@ -2453,14 +2558,14 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR01",
         "NEXT_OPEN fills a market order at the bar's close",
-        _EXEC_PIPE,
+        _PIPE_VENUES,
         ("        return event.bar.open\n    return None\n"),
         ("        return None\n    return None\n"),
     ),
     Mutation(
         "XR02",
         "a pre- or post-market bar gives orders their turn",
-        _EXEC_PIPE,
+        _PIPE_AUCTIONS,
         (
             "    if state.config.fill_timing is not FillTiming.NEXT_OPEN "
             "or not isinstance(event, BarClosed):\n"
@@ -2470,14 +2575,14 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR03",
         "a resting remainder's turn that fills nothing closes it",
-        _EXEC_PIPE,
+        _PIPE_WORKING,
         "        if decision.status is FillStatus.NO_FILL and _resting(order):\n",
         "        if False:\n",
     ),
     Mutation(
         "XR04",
         "a seconds rest is not checked before the turn",
-        _EXEC_PIPE,
+        _PIPE_WORKING,
         "    if state.config.remainder is not None and _rest_over(order, timestamp):\n",
         "    if False:\n",
     ),
@@ -2498,28 +2603,28 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR06",
         "latency pricing keeps no order from the market",
-        _EXEC_PIPE,
+        _PIPE_VENUES,
         ("    if ready <= now:\n        return state, None\n"),
         ("    if True:\n        return state, None\n"),
     ),
     Mutation(
         "XR07",
         "an order meets the market before its latency has passed",
-        _EXEC_PIPE,
+        _PIPE_VENUES,
         "    return ready is None or timestamp >= float(ready)\n",
         "    return True\n",
     ),
     Mutation(
         "XR08",
         "an order arriving within an intraday bar meets its open",
-        _EXEC_PIPE,
+        _PIPE_VENUES,
         "    return bar.timestamp - seconds < float(ready)\n",
         "    return False\n",
     ),
     Mutation(
         "XR09",
         "every later turn of a latency-kept order arrives too",
-        _EXEC_PIPE,
+        _PIPE_VENUES,
         (
             "    if ready is None or _FIRST_TURN in order.metadata or not"
             " isinstance(event, BarClosed):\n"
@@ -2529,21 +2634,21 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR10",
         "an order on its way joins a queue at the event it was placed on",
-        _EXEC_PIPE,
+        _PIPE_AUCTIONS,
         "        if not _queued(order) or not _ready(order, event.timestamp):\n",
         "        if not _queued(order):\n",
     ),
     Mutation(
         "XR11",
         "a computed auction counts an order by its placement, not its arrival",
-        _EXEC_PIPE,
+        _PIPE_AUCTIONS,
         "        if _arrived_at(order) < ended\n",
         "        if order.created_at < ended\n",
     ),
     Mutation(
         "XR12",
         "a latency-priced fill keeps its latency stamp",
-        _EXEC_PIPE,
+        _PIPE_VENUES,
         "    return state.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT\n",
         "    return False\n",
     ),
@@ -2630,35 +2735,35 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR21",
         "a package of one leg is placed",
-        _EXEC_PIPE,
+        _PIPE_PACKAGES,
         "    if len(legs) < 2:\n",
         "    if len(legs) < 1:\n",
     ),
     Mutation(
         "XR22",
         "a package naming a leg twice is placed",
-        _EXEC_PIPE,
+        _PIPE_PACKAGES,
         "        if leg.instrument in seen:\n",
         "        if False:\n",
     ),
     Mutation(
         "XR23",
         "a package fills when only some legs would fill in full",
-        _EXEC_PIPE,
+        _PIPE_PACKAGES,
         ("    if not all(\n        decision.status is FillStatus.FULL_FILL\n"),
         ("    if not any(\n        decision.status is FillStatus.FULL_FILL\n"),
     ),
     Mutation(
         "XR24",
         "a package fills at an instant that did not price every leg",
-        _EXEC_PIPE,
+        _PIPE_PACKAGES,
         "    if any(leg.asset_id not in assets or not _ready(leg, at) for leg in legs):\n",
         "    if any(not _ready(leg, at) for leg in legs):\n",
     ),
     Mutation(
         "XR25",
         "a package under NEXT_EVENT fills at the instant it was decided",
-        _EXEC_PIPE,
+        _PIPE_PACKAGES,
         (
             "    if (after is not None and at <= float(after)) or (from_ "
             "is not None and at < float(from_)):\n"
@@ -2668,7 +2773,7 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR26",
         "a leg takes a turn alone at its asset's event",
-        _EXEC_PIPE,
+        _PIPE_AUCTIONS,
         (
             "        if _PACKAGE in order.metadata:\n"
             "            # A leg is worked with its package, at a slice close (ADR-0062).\n"
@@ -2679,14 +2784,14 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR27",
         "a cancel withdraws one leg of a package",
-        _EXEC_PIPE,
+        _PIPE_AMENDMENTS,
         "            if _PACKAGE in current.oms.orders.find(order_id).metadata:\n",
         "            if False:\n",
     ),
     Mutation(
         "XR28",
         "risk refusing one leg leaves the package placed",
-        _EXEC_PIPE,
+        _PIPE_PACKAGES,
         ("        if not decision.approved:\n            return refuse("),
         ("        if False:\n            return refuse("),
     ),
@@ -2719,7 +2824,7 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR32",
         "an order's named venue is ignored",
-        _EXEC_PIPE,
+        _PIPE_REPORTS,
         "    named = request.terms.venue\n",
         "    named = None\n",
     ),
@@ -2740,7 +2845,7 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR35",
         "a routed order is filled by the run's own simulator",
-        _EXEC_PIPE,
+        _PIPE_VENUES,
         (
             "    return state.config.simulator if venue is None else stat"
             "e.config.venues[venue].simulator\n"
@@ -2750,7 +2855,7 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR36",
         "an order no venue routes is not refused",
-        _EXEC_PIPE,
+        _PIPE_ROUTING,
         (
             "        if isinstance(venue, str):\n"
             "            # No declared venue routes it: refused, never filled by a model\n"
@@ -2763,7 +2868,7 @@ V43_M8: tuple[Any, ...] = (
     Mutation(
         "XR37",
         "the report names the run's venue, not the routed one",
-        _EXEC_PIPE,
+        _PIPE_REPORTS,
         "        order.metadata.get(_VENUE, state.config.venue),\n",
         "        state.config.venue,\n",
     ),
@@ -3454,56 +3559,56 @@ V43_M10: tuple[Any, ...] = (
     Mutation(
         "MA23",
         "an outright before the trade day is dealt",
-        _PIPELINE,
+        _PIPE_CALENDARS,
         ("            if value < day:\n                raise RuntimeValidationError(\n"),
         "            if False:\n                raise RuntimeValidationError(\n",
     ),
     Mutation(
         "MA24",
         "an outright on a day a settlement calendar is closed is dealt",
-        _PIPELINE,
+        _PIPE_CALENDARS,
         "            if not is_business_day(value, dates.settles):\n",
         "            if False:\n",
     ),
     Mutation(
         "MA25",
         "an NDF that would fix before it is struck is dealt",
-        _PIPELINE,
+        _PIPE_CALENDARS,
         ("    if terms.kind is FxKind.NDF and _ndf_fixes_on(state, terms, value) < day:\n"),
         "    if False:\n",
     ),
     Mutation(
         "MA26",
         "an NDF unfixed at its value date runs on",
-        _PIPELINE,
+        _PIPE_CALENDARS,
         ("        if entry.fixes_on is None or entry.settles_at > at:\n            continue\n"),
         "        if True:\n            continue\n",
     ),
     Mutation(
         "MA27",
         "a swap's legs are booked in the order the strategy names them",
-        _PIPELINE,
+        _PIPE_PACKAGES,
         "    return tuple(sorted(requests, key=settles))\n",
         "    return tuple(requests)\n",
     ),
     Mutation(
         "MA28",
         "a forward delivers before its delivery instant",
-        _PIPELINE,
+        _PIPE_INSTRUMENTS,
         "    if timestamp < terms.delivers_at:\n",
         "    if False:\n",
     ),
     Mutation(
         "MA29",
         "a line bounds one deal, not what is owed outstanding",
-        _PIPELINE,
+        _PIPE_CASH,
         "        if ctx.add(owed, need) <= line:\n",
         "        if need <= line:\n",
     ),
     Mutation(
         "MA30",
         "a line in one currency pays another",
-        _PIPELINE,
+        _PIPE_CASH,
         ("    return line.amount if line is not None and line.currency == currency else None\n"),
         "    return line.amount if line is not None else None\n",
     ),
@@ -3533,7 +3638,7 @@ V43_M10: tuple[Any, ...] = (
     Mutation(
         "MA33",
         "buying power counts no line's owed legs back",
-        _PIPELINE,
+        _PIPE_RISK_SYNC,
         (
             "        elif entry.cash < 0 and _on_a_line(instruments, entry.asset_id, "
             "entry.currency):\n            owed += (\n"
@@ -3543,7 +3648,7 @@ V43_M10: tuple[Any, ...] = (
     Mutation(
         "MA34",
         "a pending debit falls due at the payment, whatever its date",
-        _PIPELINE,
+        _PIPE_CASH,
         (
             "        moves[entry.settles_at] = ctx.add(moves.get(entry.settles_at, ze"
             "ro), entry.cash)\n"
@@ -3557,7 +3662,7 @@ V43_M10: tuple[Any, ...] = (
     Mutation(
         "MA35",
         "a purchase holds every funded debit back",
-        _PIPELINE,
+        _PIPE_CASH,
         (
             "            state.portfolio.unsettled, state.config.instruments, currenc"
             "y, at, at\n        )\n"
@@ -3572,7 +3677,7 @@ V43_M10: tuple[Any, ...] = (
     Mutation(
         "MA36",
         "an FX deal reads the path from now, not its value date",
-        _PIPELINE,
+        _PIPE_CASH,
         (
             "            state.portfolio.unsettled, state.config.instruments, currenc"
             "y, at, settles_at\n"
@@ -3582,14 +3687,14 @@ V43_M10: tuple[Any, ...] = (
     Mutation(
         "MA37",
         "a pending entry's date is ignored",
-        _PIPELINE,
+        _PIPE_CASH,
         ("        if instant <= start:\n            running = ctx.add(running, moves[instant])\n"),
         "        if True:\n            running = ctx.add(running, moves[instant])\n",
     ),
     Mutation(
         "MA38",
         "a line's legs are paid from cash on the path",
-        _PIPELINE,
+        _PIPE_CASH,
         (
             "            if _on_a_line(registry, entry.asset_id, currency):\n"
             "                continue  # owed on the line, not paid from cash\n"
@@ -3599,7 +3704,7 @@ V43_M10: tuple[Any, ...] = (
     Mutation(
         "MA39",
         "buying power counts back nothing the credits pay",
-        _PIPELINE,
+        _PIPE_RISK_SYNC,
         "        if paid > 0:\n            owed += (\n",
         "        if False:\n            owed += (\n",
     ),

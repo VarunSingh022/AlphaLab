@@ -316,9 +316,10 @@ def test_the_sector_is_read_on_the_one_path_both_fills_take() -> None:
     """``_trade_record`` is a pure formatter; the read happens at its call site."""
 
     from alphalab.runtime import execution_pipeline as module
+    from alphalab.runtime._pipeline import records, reports
 
-    assert "sector" in inspect.signature(module._trade_record).parameters
-    source = inspect.getsource(module._apply_report_to_portfolio)
+    assert "sector" in inspect.signature(records._trade_record).parameters
+    source = inspect.getsource(reports._apply_report_to_portfolio)
 
     assert "_sector_for(state, report.asset_id)" in source
     assert "_sector_for" not in inspect.getsource(module.ExecutionPipeline.process_market_event)
@@ -666,9 +667,12 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     stress finding).
     """
 
-    from alphalab.runtime import execution_pipeline as module
+    from tests.regression._pipeline_source import pipeline_code
 
-    source = inspect.getsource(module)
+    # The pipeline module and its internal modules (GAP-34): every line of the
+    # step, its import statements aside -- each internal module repeats the
+    # imports it needs, and an import names a module rather than reading one.
+    source = pipeline_code()
 
     assert ".resolve(" not in source
     assert "register_instrument" not in source
@@ -712,7 +716,9 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     assert source.count(".funds") == 1
     assert source.count(".expiring") == 2
     assert source.count(".margined") == 10
-    assert source.count(".controls") == 6
+    # Five reads. Until v4.3 the count was taken over the whole module and was 6:
+    # it included the one import of alphalab.instrument.controls.
+    assert source.count(".controls") == 5
     assert source.count(".label_of(") == 2
     assert source.count(".bucket_members(") == 1
     assert source.count(".members") == 1
