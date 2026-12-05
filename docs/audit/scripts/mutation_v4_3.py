@@ -300,6 +300,20 @@ change of its bits. MA87 is caught by the price against Black and Scholes too, M
 and MA89 by a knock-in and its knock-out summing to the vanilla, and MA90 and MA91 by
 two paths rebuilt by hand, added for them. The test that caught each is recorded in
 the progress register, in M10's evidence.
+
+M11's series:
+
+* **SP** -- WS-15, WS-09 and WS-25; ADR-0057: the incremental evaluator's exact
+  window sum and its tiers, its kernels, its time order, its remembered failure
+  and its captured state; characteristic-sorted portfolios, their weights, skips,
+  identity and lag; the array backend's handoff and the cross-check; screening's
+  accounting and its cross-check; the columnar table; and the identifiers the
+  spine mints.
+
+Writing the series found one guard that no mutation could reach: the exact sum's
+second tier never meets a zero, so its signed-zero guard was unreachable (its
+bound is at least ``(n - 1) * 2**-1074`` there). The guard was removed, with the
+reason in its place, and SP03 mutates the third tier instead.
 """
 
 from __future__ import annotations
@@ -4030,6 +4044,304 @@ V43_M10: tuple[Any, ...] = (
     ),
 )
 
+_INCREMENTAL = "alphalab/factor_library/incremental.py"
+_SORTS = "alphalab/factor_library/characteristic_portfolios.py"
+_CONSTRUCTION = "alphalab/portfolio_optimizer/construction.py"
+_SCREENING = "alphalab/research/screening.py"
+_CSV_SOURCE = "alphalab/data/csv_source.py"
+_COMMON_IDS = "alphalab/common/ids.py"
+_CORE_IDS = "alphalab/core/ids.py"
+
+#: M11's behaviour, one rule each.
+V43_M11: tuple[Any, ...] = (
+    # --- SP: the spine and what M11 added beside it -- the incremental evaluator
+    # and characteristic-sorted portfolios (WS-25, TD-120, TD-121)
+    Mutation(
+        "SP01",
+        "the window's compensation taken as always exact",
+        _INCREMENTAL,
+        "        if not (2 * (count - 1) * absolute) >> _ROUNDOFF_BITS:\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "SP02",
+        "the second tier accepts a sum without its bracket",
+        _INCREMENTAL,
+        "            if low == (exact + bound) / unit:\n",
+        "            if True:\n",
+    ),
+    Mutation(
+        "SP03",
+        "the third tier sums with fsum, not sum",
+        _INCREMENTAL,
+        "        return sum(window)\n",
+        "        return math.fsum(window)\n",
+    ),
+    Mutation(
+        "SP04",
+        "the rolling minimum keeps the latest of equal values",
+        _INCREMENTAL,
+        "            while candidates and candidates[-1][1] > value:\n",
+        "            while candidates and candidates[-1][1] >= value:\n",
+    ),
+    Mutation(
+        "SP05",
+        "an extreme expires one observation late",
+        _INCREMENTAL,
+        "        if candidates[0][0] <= index - self._window:\n",
+        "        if candidates[0][0] < index - self._window:\n",
+    ),
+    Mutation(
+        "SP06",
+        "the exponential mean's weight is 2 / n",
+        _INCREMENTAL,
+        "        self._alpha = 2.0 / (window + 1.0)\n",
+        "        self._alpha = 2.0 / window\n",
+    ),
+    Mutation(
+        "SP07",
+        "momentum ignores its skipped periods",
+        _INCREMENTAL,
+        "        return values[-1 - self._skip] / base - 1.0\n",
+        "        return values[-1] / base - 1.0\n",
+    ),
+    Mutation(
+        "SP08",
+        "the volatility regime raises the long window's undefined return first",
+        _INCREMENTAL,
+        "                if at >= short_first:\n",
+        "                if False:\n",
+    ),
+    Mutation(
+        "SP09",
+        "an observation at the last instant is read",
+        _INCREMENTAL,
+        "        if not math.isfinite(stamp) or (last is not None and stamp <= last):\n",
+        "        if not math.isfinite(stamp) or (last is not None and stamp < last):\n",
+    ),
+    Mutation(
+        "SP10",
+        "a failure is forgotten after it is raised",
+        _INCREMENTAL,
+        "            self._failure = (type(error).__name__, str(error))\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "SP11",
+        "a state captured for another definition is restored",
+        _INCREMENTAL,
+        '    if state["feature_version"] != definition.feature_version:\n',
+        "    if False:\n",
+    ),
+    Mutation(
+        "SP12",
+        "the window's sum keeps one term too many",
+        _INCREMENTAL,
+        "        if len(values) == self._window:\n",
+        "        if len(values) > self._window:\n",
+    ),
+    Mutation(
+        "SP13",
+        "a ratio over a zero mean is divided anyway",
+        _INCREMENTAL,
+        "        if average == 0.0:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "SP14",
+        "the spread is the bottom less the top",
+        _SORTS,
+        "        measured.append((instant, (*series, series[-1] - series[0])))\n",
+        "        measured.append((instant, (*series, series[0] - series[-1])))\n",
+    ),
+    Mutation(
+        "SP15",
+        "an equal-weighted portfolio averages over every asset sorted",
+        _SORTS,
+        (
+            "            series = [math.fsum(outcomes[p] for p in group) / len(group) for group"
+            " in members]\n"
+        ),
+        (
+            "            series = [math.fsum(outcomes[p] for p in group) / len(assets) for grou"
+            "p in members]\n"
+        ),
+    ),
+    Mutation(
+        "SP16",
+        "a weighted portfolio divides by its members, not its weights",
+        _SORTS,
+        "                / math.fsum(masses[p] for p in group)\n",
+        "                / len(group)\n",
+    ),
+    Mutation(
+        "SP17",
+        "an instant holding exactly the minimum is skipped",
+        _SORTS,
+        "        if len(assets) < minimum:\n",
+        "        if len(assets) <= minimum:\n",
+    ),
+    Mutation(
+        "SP18",
+        "an asset with no forward return goes uncounted",
+        _SORTS,
+        "                unreturned += 1\n",
+        "                unreturned += 0\n",
+    ),
+    Mutation(
+        "SP19",
+        "the sorts' data identity leaves out the returns",
+        _SORTS,
+        '                f"{asset},{value!r},{outcome!r}"\n',
+        '                f"{asset},{value!r}"\n',
+    ),
+    Mutation(
+        "SP20",
+        "the sorts' standard errors ignore the stated lag",
+        _SORTS,
+        "            errors[name] = newey_west_standard_error(history, lag)\n",
+        "            errors[name] = newey_west_standard_error(history, 0)\n",
+    ),
+    Mutation(
+        "SP21",
+        "a zero weight is accepted",
+        _SORTS,
+        "            if not (math.isfinite(mass) and mass > 0.0):\n",
+        "            if not (math.isfinite(mass) and mass >= 0.0):\n",
+    ),
+    Mutation(
+        "SP22",
+        "the sort ignores the stated tie rule",
+        _SORTS,
+        "        placed = bucket_index(values, count, tie_break)\n",
+        "        placed = bucket_index(values, count, TieBreak.LOW)\n",
+    ),
+    # --- SP: the array backend, screening and the columnar source (WS-09,
+    # TD-117 to TD-119, ADR-0057)
+    Mutation(
+        "SP23",
+        "a backend's construction is returned as the core's, with an identity",
+        _CONSTRUCTION,
+        "    if backend is None:\n        return result\n    return BackendConstructionResult(\n",
+        "    if True:\n        return result\n    return BackendConstructionResult(\n",
+    ),
+    Mutation(
+        "SP24",
+        "the cross-check accepts a backend that ends in another status",
+        _CONSTRUCTION,
+        "    if through.status is not core.status:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "SP25",
+        "the cross-check accepts weights beyond its tolerance",
+        _CONSTRUCTION,
+        "        if apart > tolerance:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "SP26",
+        "the cross-check returns the backend's result",
+        _CONSTRUCTION,
+        "    return core\n",
+        "    return through\n",
+    ),
+    Mutation(
+        "SP27",
+        "a screened book does not drift with its returns",
+        _SCREENING,
+        ("            [w * (1.0 + ret) / grown for w, ret in zip(weights, period, strict=True)]\n"),
+        "            [w for w, ret in zip(weights, period, strict=True)]\n",
+    ),
+    Mutation(
+        "SP28",
+        "screening charges the cost rate whatever is traded",
+        _SCREENING,
+        "        r = gross - rate * turnover\n",
+        "        r = gross - rate\n",
+    ),
+    Mutation(
+        "SP29",
+        "screening measures drawdowns from the start, not the peak",
+        _SCREENING,
+        "        peak = max(peak, wealth)\n",
+        "        peak = peak\n",
+    ),
+    Mutation(
+        "SP30",
+        "screening's Sharpe ratio is not annualised",
+        _SCREENING,
+        "            sharpe = mean / volatility * math.sqrt(panel.periods_per_year)\n",
+        "            sharpe = mean / volatility\n",
+    ),
+    Mutation(
+        "SP31",
+        "the screening cross-check accepts any figure",
+        _SCREENING,
+        "            if abs(yours - mine) > limit * (1.0 + abs(mine)):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "SP32",
+        "the screening cross-check accepts a missing figure",
+        _SCREENING,
+        "                if mine is not yours:\n",
+        "                if False:\n",
+    ),
+    Mutation(
+        "SP33",
+        "a missing value in a column reads as the text None",
+        _CSV_SOURCE,
+        (
+            '        rendered = [["" if value is None else str(value) for value in column] for c'
+            "olumn in columns]\n"
+        ),
+        "        rendered = [[str(value) for value in column] for column in columns]\n",
+    ),
+    Mutation(
+        "SP34",
+        "a columnar table's rows are numbered from the header's line",
+        _CSV_SOURCE,
+        (
+            "            RawRow(line_number=index + 2, values=tuple(column[index] for column in r"
+            "endered))\n"
+        ),
+        (
+            "            RawRow(line_number=index + 1, values=tuple(column[index] for column in r"
+            "endered))\n"
+        ),
+    ),
+    Mutation(
+        "SP35",
+        "columns of different lengths are read",
+        _CSV_SOURCE,
+        "        if len(lengths) > 1:\n",
+        "        if False:\n",
+    ),
+    # --- SP: identifiers on the spine (WS-15, TD-114 and TD-116)
+    Mutation(
+        "SP36",
+        "a forked child keeps its parent's unminted draws",
+        _COMMON_IDS,
+        "    _entropy.clear()\n",
+        "    pass\n",
+    ),
+    Mutation(
+        "SP37",
+        "the version-4 bits are set a place off",
+        _COMMON_IDS,
+        "_VERSION_4_SET: Final = (0x8000 << 48) | (4 << 76)\n",
+        "_VERSION_4_SET: Final = (0x8000 << 48) | (4 << 75)\n",
+    ),
+    Mutation(
+        "SP38",
+        "the canonical shortcut accepts a short last group",
+        _CORE_IDS,
+        '    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"\n',
+        '    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{11,12}"\n',
+    ),
+)
+
 MUTATIONS: tuple[Any, ...] = (
     tuple(RETARGETED.get(mutation.ident, mutation) for mutation in V41.MUTATIONS)
     + V43_M0
@@ -4043,6 +4355,7 @@ MUTATIONS: tuple[Any, ...] = (
     + V43_M8
     + V43_M9
     + V43_M10
+    + V43_M11
 )
 
 

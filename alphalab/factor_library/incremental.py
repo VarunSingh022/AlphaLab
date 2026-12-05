@@ -194,8 +194,10 @@ class _ExactWindowSum:
             # Integer true division is correctly rounded, half to even.
             low = (exact - bound) / unit
             if low == (exact + bound) / unit:
-                # sum() never returns -0.0, and a zero here is an exact zero.
-                return low if low != 0.0 else 0.0
+                # Never a zero, so never a signed one: the first tier failed,
+                # so B >= (n - 1) * 2**-1074, and S - B and S + B round alike
+                # only away from zero.
+                return low
         self.fallbacks += 1
         return sum(window)
 
