@@ -1874,6 +1874,19 @@
       "compatibility": "No API, identity or format change: the manifest regenerates byte-identical (3,315 exports), every identity pin and golden payload holds, and an enum member pickled through the pipeline module unpickles to the same member.",
       "record": "alphalab/runtime/execution_pipeline.py; alphalab/runtime/_pipeline/ (26 modules and the package); tests/regression/_pipeline_source.py; tests/regression/test_execution_report_idempotence.py, test_external_order_terminal_bridge.py, test_shared_names_stay_distinct.py, test_unpriced_requests_are_recorded.py, test_sector_classification_reaches_attribution.py; tests/integration/test_bucket_gross_kept_by_the_book.py; docs/audit/scripts/mutation_v4_3.py; docs/ARCHITECTURE.md; CHANGELOG (Changed).",
       "tests": "The core's full suite: 15,353 passed -- the import-graph test among them, with no cycle added, and every identity pin and golden payload; mypy over 1,565 files; the manifest regenerated identically; mutation_v4_3.py --check: 726 mutations, each applying exactly once. The first attempt, (b), passed every behavioural test and failed only the import-graph test and the registry count, which is how the layering was found to be needed."
+    },
+    {
+      "id": "TD-125",
+      "date": "2026-12-05",
+      "workstream": "WS-15",
+      "title": "WS-15's speed-up judged side by side on one host, and the spine's memory budgets: benchmark_spine_set times M11's start beside its own tree; benchmark_spine_scale judges peak resident memory (WS-15 items 4 and 5, GAP-14)",
+      "problem": "WS-15's target is twice the speed on the spine set with identical identities, recorded (e91b125) as judged at M11's close on hosted Linux against BASELINE, the figures hosted cells read at M11's start. Benchmarks run 47508933987 at fed07e5 read, for the same code in one run, the pipeline at 1.81 times its baseline under CPython 3.12, 0.86 times under 3.13 and 1.42 times under 3.14 (marks 1.85, 0.85 and 1.34; the digest 3.33, 1.86 and 3.34). A hosted runner is another machine from run to run, so a figure divided by another day's is the two machines' ratio as much as the code's. WS-15 item 5 also asks for memory budgets, and no benchmark judged one.",
+      "alternatives": "(a) Keep judging against BASELINE: on hosted runners the ratio mixes two machines. (b) Pin a runner's hardware: hosted runners cannot be pinned. (c) Time M11's start beside the tree on the same host in the same job, the workload code identical and only the library differing.",
+      "decision": "(c). benchmark_spine_set checks 892470b, M11's start, out beside its own tree -- fetching it when the checkout is shallow -- and times both in fresh interpreters, in turn, three rounds each, each path's fastest; the workload code is the running tree's either way, unchanged since the baseline was measured (70d3ca3), and each interpreter asserts which library it imported. It reports each path's speed-up from that one host, the speed-up WS-15's target is judged by; the figures against BASELINE stay printed. benchmark_spine_scale judges peak resident memory where it prints it, after one run and its digest: the year within 800 MB in CI and the ten years within 6,144 MB under --budget -- 986 and 7,117 MB at M11's start -- so a return to the start fails with room for a host's allocator.",
+      "rationale": "A speed-up is a ratio of two measurements, and only two taken on one machine at one time measure the code. A memory budget set from what was measured fails a regression and nothing else.",
+      "compatibility": "Benchmarks only; no library change.",
+      "record": "benchmarks/benchmark_spine_set.py; benchmarks/benchmark_spine_scale.py.",
+      "tests": "On the reference machine (arm64, CPython 3.12.4, alone, on battery), side by side: the pipeline 1.17 times M11's start, a backtest 1.11, its replay 1.11, marks 1.10 and the digest 2.14 -- against BASELINE on the same machine 1.17, 1.12, 1.11, 1.12 and 2.12, the same within about a percent, as they should be on one machine. WS-15's 2x is met by the digest; the run paths stand at 1.10 to 1.17 times M11's start. The year at 500 assets: 11.9 CPU s against 90, a peak of 693 and 696 MB in two runs against 800 (669 MB on 85ca612's tree before the decomposition, the difference arising in the run and not at import, which reads 61 MB after the decomposition and 64 before; 595 to 611 MB on hosted Linux at fed07e5), its result_id pinned. test_benchmark_ceilings and test_workflow_environments hold. The hosted cells' side-by-side figures are read at the next boundary."
     }
   ],
   "plan_changes": [
@@ -3222,6 +3235,11 @@
           "milestone": "M11",
           "item": "The pipeline module decomposed (TD-124, GAP-34): 26 layered internal modules under alphalab.runtime._pipeline, every import pointing down, the pipeline module 11,231 lines to 2,499; no API, identity or format change",
           "status": "Local validation passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "Memory budgets and the side-by-side judgement (TD-125): the year within 800 MB in CI and the ten years within 6,144 MB; the spine set's speed-up measured beside M11's start on one host -- on the reference machine the run paths at 1.10 to 1.17 times and the digest at 2.14",
+          "status": "Local validation passed"
         }
       ],
       "evidence": []
@@ -3808,7 +3826,7 @@
       "problem": "Throughput",
       "severity": "H/P2",
       "status": "Open",
-      "status_note": "Baseline measured at M11's start (TD-109, 892470b, reference machine): a fill on every record costs about 300 microseconds through the pipeline, a backtest or its replay; a mark of a 400-asset book 87; a run's digest 82 a record. The plan's 465 to 505 microseconds a record was timed under tracemalloc. The target is twice the speed on that set with identical identities.",
+      "status_note": "Baseline measured at M11's start (TD-109, 892470b, reference machine): a fill on every record costs about 300 microseconds through the pipeline, a backtest or its replay; a mark of a 400-asset book 87; a run's digest 82 a record. The plan's 465 to 505 microseconds a record was timed under tracemalloc. The target is twice the speed on that set with identical identities. At M11 (TD-125), measured side by side with M11's start on the reference machine: the pipeline 1.17 times, a backtest 1.11, its replay 1.11, marks 1.10 and the digest 2.14 -- the 2x met by the digest and not by the run paths. Hosted ratios against BASELINE mix two machines (1.81 and 0.86 for the same code in one run), so hosted Linux is read side by side.",
       "workstreams": [
         "WS-15"
       ],

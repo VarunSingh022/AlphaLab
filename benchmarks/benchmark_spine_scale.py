@@ -17,10 +17,12 @@ asset bought on the first bar and held, so each bar is a mark through the
 canonical path, ``BacktestEngine`` to the run's digest.
 
 What this guards, in CI: a year of the same book, 126,000 records, runs with its
-digest within ``YEAR_BUDGET`` CPU seconds, judged by the stabilized method, and
-every run gives its pinned ``result_id``.
+digest within ``YEAR_BUDGET`` CPU seconds, judged by the stabilized method, its
+peak resident memory within ``MEMORY_BUDGET_MB``, and every run gives its pinned
+``result_id``.
 ``python benchmarks/benchmark_spine_scale.py --budget`` runs the full ten years:
-the run and its digest within ``TARGET_SECONDS``, its ``result_id`` pinned. It
+the run and its digest within ``TARGET_SECONDS`` and its memory within its
+budget, its ``result_id`` pinned. It
 takes minutes and gigabytes; run it alone.
 """
 
@@ -49,6 +51,12 @@ YEAR, DECADE = 252, 2520
 TARGET_SECONDS = 300.0
 #: The year's ceiling in CI: about 20 CPU seconds on the reference machine.
 YEAR_BUDGET = 90.0
+#: Peak resident memory in megabytes, judged where it is printed: after one run and
+#: its digest. The year's peak was 986 MB at M11's start and is about 610 on hosted
+#: Linux and 624 on the reference machine since TD-115; the ten years' was 7,117 and
+#: is 5,083. Each budget fails a return to the start, with room for a host's own
+#: allocator (WS-15 item 5).
+MEMORY_BUDGET_MB = {YEAR: 800.0, DECADE: 6144.0}
 #: Each run's identity, pinned: an optimisation that changes it fails here.
 RESULT_IDS = {
     YEAR: "f7184bccfe88a85008d4586bc4512dc33feabeee90486dc06892abfe2de69ee0",
@@ -79,9 +87,10 @@ def run_benchmark(bars: int, ceiling: float) -> None:
     result_id = digest_run(result).result_id
     digested = time.process_time() - start
     del result
+    peak = _peak_mb()
     print(
         f"  {records:,} records: run {ran:.1f} CPU s ({ran / records * 1e6:.0f} us/record), "
-        f"digest {digested:.1f} CPU s, peak resident {_peak_mb():,.0f} MB"
+        f"digest {digested:.1f} CPU s, peak resident {peak:,.0f} MB"
     )
     print(f"  result_id {result_id}")
     # The ceiling, judged by the stabilized method; every sample's identity held to its pin.
@@ -101,6 +110,11 @@ def run_benchmark(bars: int, ceiling: float) -> None:
     )
     if judged > ceiling:
         raise SystemExit(f"{records:,} records took {judged:.1f} CPU s, over {ceiling:.0f} s")
+    memory = MEMORY_BUDGET_MB[bars]
+    verdict = "ok" if peak <= memory else "OVER BUDGET"
+    print(f"  peak resident {peak:,.0f} MB against {memory:,.0f} MB: {verdict}")
+    if peak > memory:
+        raise SystemExit(f"{records:,} records peaked at {peak:,.0f} MB, over {memory:,.0f} MB")
 
 
 if __name__ == "__main__":
