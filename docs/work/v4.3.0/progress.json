@@ -1783,6 +1783,19 @@
       "compatibility": "Additive: five names, a keyword-only backend on construct and solve_linear_program (None by default, which computes as before), and LinearCertificate.BACKEND. No identity moves; the core still imports no third-party package (AC-38).",
       "record": "alphalab/common/backend.py; alphalab/portfolio_optimizer/linear.py, construction.py, exceptions.py, __init__.py; alphalab/common/__init__.py; distributions/alphalab-compute (pyproject, README, src, tests, benchmarks); .github/workflows/optional-distributions.yml; ADR-0057 settled points 7 to 12; ADR-0063 known limitations; docs/REBALANCING.md; docs/api (manifest, 3,298 exports, and the release's copy in docs/api/history/4.3.0.json); CHANGELOG (Added).",
       "tests": "The core's tests/unit/portfolio_optimizer/test_backend_construction.py, 19 cases with Python stand-in backends: a proposal of the core's own optimum certified as BACKEND, a moved point and no proposal NUMERICAL_FAILURE with the backend named, a short proposal raising, a proposal's values held finite; a backend's construction OPTIMAL with the core's weights and refusing its result_id; a quadratic objective refusing a backend; the cross-check returning the core's identity, refusing a moved backend and weights beyond the tolerance, and its tolerance stated. alphalab-compute's suite, 108 cases: twenty generated programs certified and agreeing with the core to 1e-8, a binding >= row's multiplier non-negative and exact, an infeasible program answered NUMERICAL_FAILURE through the backend and proved INFEASIBLE by the core, minimum-CVaR constructions at 10, 20 and 40 assets and a maximum-return one cross-checked to 1e-7; 54 checks of the core's distributions and linear algebra against SciPy and NumPy; 27 of its unit-root, cointegration and VAR statistics against statsmodels and arch to 1e-8 relative. WS-12's budget on the reference machine: 20.1 CPU s, OPTIMAL, violation 2.4e-15, gap 6.5e-14. The core's full suite: 15,134 passed and one failed -- the release's copy of the manifest, docs/api/history/4.3.0.json, not yet brought into step with the regenerated manifest (TST-024) -- which passes once it is; mutation_v4_3.py --check: V13 (broken unnoticed by TD-112's move of the daily loss into _day_after) and Y50 re-targeted, both caught alone by their tests."
+    },
+    {
+      "id": "TD-118",
+      "date": "2026-12-05",
+      "workstream": "WS-09",
+      "title": "Screening: many candidate weightings of a panel scored non-canonically, by an accounting the canonical engine's wealth reproduces to 1e-9; the ScreeningEvaluator protocol, the core's reference, a cross-check, and alphalab-compute's NumPyScreening at 22 times the reference on the reference workload (WS-09, WS-15, GAP-32, ADR-0057 settled points 13 and 14)",
+      "problem": "GAP-32: there was no vectorised screening, by ADR-0032's B9 (no numerical layer in a dependency-free core). The plan extends B9 outside the core: a non-canonical screening evaluator in alphalab-compute, cross-checked, minting no identities (WS-09, WS-15's ScreeningEvaluator contract), at least ten times the core on a reference screening workload, and in agreement with the event path (GAP-32's acceptance).",
+      "alternatives": "(a) A vectorised backtest that orders and fills: a second engine beside the canonical one, its semantics drifting from it. (b) Score signals with no stated accounting: nothing would say what a score means against a backtest. (c) Score weightings by one stated accounting -- the one the canonical engine applies to a book holding those weights -- with a reference implementation in the core, any other evaluator held to it, and the accounting held to the engine.",
+      "decision": "(c). alphalab.research.screening: ScreeningPanel (assets, each period's simple returns, periods per year stated), ScreeningCandidate (a label, weights per period as fractions of pre-trade wealth), ScreeningScore (growth, mean, sample volatility, annualised Sharpe or None, maximum drawdown, total turnover, fees, the period returns on request), the ScreeningEvaluator protocol, ReferenceScreening in pure Python (math.fsum per period, the volatility through common.statistics.sample_variance, the repository's one authority for it), validate_screening (the shared refusals) and cross_check_screening (the reference's scores when every figure of the evaluator's is within tolerance * (1 + |reference|), else ScreeningDisagreementError naming the candidate and figure). The accounting: the book drifts with each period's returns; trading to the next weights pays cost_rate times the turnover from cash; a period returns sum_j w R - cost_rate * turnover. A panel and a candidate also hold their values as one row-major array('d') (buffer, not a field), built as they are checked. alphalab-compute's NumPyScreening reads the buffers in place and computes every candidate and asset of a period at once.",
+      "rationale": "A score is only worth what its accounting says, and this one says what the engine would have recorded for the book; buffers let an array evaluator skip the conversion that otherwise costs more than the scoring.",
+      "compatibility": "Additive: nine names in alphalab.research (3,307 exports). No identity, run or persisted format is touched: screening mints none and enters none.",
+      "record": "alphalab/research/screening.py and __init__.py; distributions/alphalab-compute/src/alphalab_compute/screening.py, tests/test_screening.py, benchmarks/benchmark_screening.py, README.md; .github/workflows/optional-distributions.yml; ADR-0057 settled points 13 and 14; docs/api (manifest and the release's copy); CHANGELOG (Added).",
+      "tests": "tests/integration/test_screening_agrees_with_the_event_path.py: three seeds of a slice strategy trading three assets to a schedule of weights through the canonical path with a 7-basis-point ProportionalFee, 100,000,000 dollars of capital; the reference screening of the holdings it held reproduces the run's wealth before each instant's trades at every instant to 1e-9, growth included; at no fee each period returns its weighted returns and the fee only costs. tests/unit/research/test_screening.py, 31 cases: two assets over three periods worked by hand -- returns, drift, turnover, fees, growth, mean, volatility, Sharpe, drawdown -- a short book drifting, one period without volatility, a flat book without a Sharpe ratio; every refusal of a panel, a candidate and an evaluation; the cross-check returning the reference's scores, naming each figure that disagrees, a missing figure, another label and a missing score, and its tolerance stated. alphalab-compute's tests/test_screening.py: NumPyScreening cross-checked to 1e-10 over generated spaces of 1, 40 and 250 periods -- long, short, cash, flat -- with and without a fee, each period's return the reference's, refusals alike. benchmarks/benchmark_screening.py on the reference machine: 1.02 CPU s against 0.047, 22 times, cross-checked to 1e-9. The core's full suite: 15,169 passed, and the one-authority rule refused the reference's own spelling of the sample variance; it now calls common.statistics.sample_variance, and the rule and the screening tests pass."
     }
   ],
   "plan_changes": [
@@ -2769,6 +2782,11 @@
           "milestone": "M11",
           "item": "The array backend (TD-117): ArrayBackend in the core, proposals certified by the core's own certificate, backend results minting no identity, construct_cross_checked; alphalab-compute 0.1.0 with SciPy's HiGHS, its suite holding its answers to the core's and the core's numerics to SciPy, NumPy, statsmodels and arch, in CI cells of its own",
           "status": "Local validation passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "Screening (TD-118, GAP-32): ScreeningEvaluator, ReferenceScreening and cross_check_screening in the core, its accounting holding the canonical engine's wealth to 1e-9; alphalab-compute's NumPyScreening at 22 times the reference on the reference screening workload, cross-checked to 1e-9, judged at ten times in its CI cells",
+          "status": "Local validation passed"
         }
       ],
       "evidence": []
@@ -3110,6 +3128,11 @@
         {
           "milestone": "M11",
           "item": "Four shortcuts that change no answer -- canonical UUIDs unparsed, a submission in one state, an unwritten key in one lookup, no runtime cast (TD-116): about 2.6% on the trading paths",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "The ScreeningEvaluator contract (WS-15 items 4 and 5), its implementation in alphalab-compute (TD-118)",
           "status": "Local validation passed"
         }
       ],
@@ -3895,8 +3918,8 @@
       "id": "GAP-32",
       "problem": "No vectorised screening",
       "severity": "M/P3",
-      "status": "Open",
-      "status_note": "Open (D-V3 via L4)",
+      "status": "Closed",
+      "status_note": "Closed at M11 (TD-118): screening in alphalab.research, its accounting reproducing the canonical engine's wealth to 1e-9 (the acceptance, agreement with the event path), and alphalab-compute's NumPyScreening at 22 times the reference on the reference workload, cross-checked.",
       "workstreams": [
         "WS-09",
         "WS-15"
@@ -4201,7 +4224,7 @@
       "plan_section": "§P",
       "workstream": "WS-09",
       "needed": "G0",
-      "status": "Accepted (2026-11-16)"
+      "status": "Accepted (2026-11-16); settled at implementation 2026-11-17 (M7) and 2026-12-05 (M11)"
     },
     {
       "id": "ADR-0058",

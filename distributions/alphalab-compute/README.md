@@ -12,6 +12,7 @@ The core has no runtime dependency and never imports this distribution
 | What | Implements | Does |
 | --- | --- | --- |
 | `alphalab_compute.SciPyBackend` | `alphalab.common.ArrayBackend` | Solves a linear program with HiGHS and proposes its optimum, with a multiplier per row |
+| `alphalab_compute.NumPyScreening` | `alphalab.research.ScreeningEvaluator` | Scores many candidate weightings of a panel with arrays, by the reference's accounting |
 
 ## The rules
 
@@ -28,6 +29,29 @@ The core has no runtime dependency and never imports this distribution
 - **Cross-check it on your own problems.** `construct_cross_checked` solves a
   problem both ways and returns the core's answer, with its identity, only when
   the backend's agrees within the tolerance you state.
+
+## Screening
+
+A screening score says how a candidate weighting would have done over a panel
+of returns: its growth, mean, volatility, Sharpe ratio, drawdown, turnover and
+fees. Screening is non-canonical -- a shortlist, never evidence -- and its
+accounting is the canonical engine's for a book holding those weights
+(`alphalab.research.screening`). `NumPyScreening` applies it to every candidate
+and asset of a period at once:
+
+```python
+from alphalab.research import cross_check_screening
+from alphalab_compute import NumPyScreening
+
+screening = NumPyScreening()
+cross_check_screening(screening, small_panel, small_space, 0.0005, tolerance=1e-9)
+scores = screening.evaluate(panel, space, 0.0005)
+```
+
+On the reference screening workload -- 100 momentum lookbacks over 50 assets
+and 1,260 daily periods -- it is about 22 times the core's reference speed on
+the reference machine, its scores cross-checked to 1e-9
+(`benchmarks/benchmark_screening.py`, judged at ten times in every CI cell).
 
 ## Install
 

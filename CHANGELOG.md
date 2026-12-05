@@ -2065,6 +2065,22 @@ entry below says otherwise.
     2,520 scenarios in 20.1 CPU seconds on the reference machine, certified,
     where the core's own linear program took 10,265.
 
+* **Screening** [plan WS-09, WS-15, GAP-32, ADR-0057 settled points 13 and 14].
+  `alphalab.research.screening` scores many candidate weightings of one panel
+  of returns -- growth, mean, volatility, Sharpe ratio, drawdown, turnover and
+  fees -- quickly and non-canonically: a shortlist that mints no identity and
+  enters no run.
+  * **Its accounting is the engine's.** A slice strategy trading to a schedule
+    of weights through the canonical path, with a proportional fee, has its
+    wealth reproduced at every instant to 1e-9 by the reference screening of
+    the holdings it held.
+  * `ScreeningEvaluator` is the protocol, `ReferenceScreening` the core's own
+    and the reference, and `cross_check_screening` holds any evaluator to it
+    within a stated tolerance.
+  * `alphalab-compute`'s `NumPyScreening` scores the reference screening
+    workload -- 100 momentum lookbacks over 50 assets and 1,260 daily periods --
+    22 times as fast as the reference, cross-checked to 1e-9.
+
 * **`RiskEngine.refresh`** [plan WS-15, TD-112]. An exposure and a margin
   snapshot integrated and the book marked in one transition: the state
   `update_exposure`, `update_margin` and `mark` give in turn, the same two

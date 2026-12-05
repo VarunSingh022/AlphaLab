@@ -224,14 +224,43 @@ release's contract: four verified assets (RQ-01 to RQ-09, ADR-0071).
     machine, as ADR-0063's measurements were; CI's cells run it and report
     their figure. The answer mints no identity.
 
+13. **Screening** (ADR-0032's B9 extended outside the core, GAP-32).
+    `alphalab.research.screening` declares `ScreeningEvaluator`: scores of many
+    candidate weightings of one panel of returns -- growth, mean, volatility,
+    Sharpe ratio, drawdown, turnover and fees -- minting no identity, recording
+    nothing and entering no run. Its accounting is stated in the module:
+    weights are fractions of the wealth before a period's trades, the rest cash
+    earning nothing; the book drifts with each period's returns; trading to the
+    next weights pays `cost_rate` times the turnover from cash; a period
+    returns `sum_j w R - cost_rate * turnover`. That is the canonical engine's
+    accounting: `tests/integration/test_screening_agrees_with_the_event_path.py`
+    runs a slice strategy trading three assets to a schedule of weights, with a
+    proportional fee, through the canonical path, and the reference screening of
+    the holdings it held reproduces the run's wealth at every instant to 1e-9 --
+    GAP-32's acceptance. `ReferenceScreening`, in pure Python, is the
+    reference; `cross_check_screening` holds any evaluator to it, figure by
+    figure, within a stated tolerance; `validate_screening` is the check every
+    evaluator makes first, so each refuses the same inputs alike. A panel and a
+    candidate keep their values as tuples, and again as one row-major
+    `array('d')` (`buffer`, not a field) built as they are checked, so an array
+    evaluator reads them without converting each value.
+14. **`NumPyScreening`** in `alphalab-compute` applies that accounting to every
+    candidate and asset of a period at once, reading the buffers in place, the
+    periods in turn. The reference screening workload -- WS-09's [PR], stated in
+    `benchmarks/benchmark_screening.py`: 100 momentum lookbacks over 50 assets
+    and 1,260 daily periods, a 5-basis-point fee -- is scored in 0.047 CPU
+    seconds against the reference's 1.02 on the reference machine, 22 times,
+    cross-checked to 1e-9. The ratio is judged at ten times in every CI cell:
+    both are measured on the same host.
+
 # Compatibility
 
 - None for the core: no name, signature, identity or persisted format moves.
   Since M11 the core adds names (`ArrayBackend`, `LinearProposal`,
   `BackendConstructionResult`, `BackendDisagreementError`,
-  `construct_cross_checked`), the keyword-only `backend` of `construct` and
-  `solve_linear_program`, and `LinearCertificate.BACKEND`; nothing changes
-  unless a backend is given.
+  `construct_cross_checked`, and in `alphalab.research` the screening names),
+  the keyword-only `backend` of `construct` and `solve_linear_program`, and
+  `LinearCertificate.BACKEND`; nothing changes unless a backend is given.
 - New distributions are new packages with their own versions.
 
 # Known limitations

@@ -142,3 +142,7 @@ jobs:
       - name: WS-12's budget, reported
         working-directory: distributions/alphalab-compute
         run: python -W error benchmarks/benchmark_cvar_budget.py --report
+
+      - name: The screening workload, at least ten times the reference, cross-checked
+        working-directory: distributions/alphalab-compute
+        run: python -W error benchmarks/benchmark_screening.py
