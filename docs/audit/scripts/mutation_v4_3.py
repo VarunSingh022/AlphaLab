@@ -4563,22 +4563,24 @@ V43_M11: tuple[Any, ...] = (
         "SP51",
         "a kept cost model used whatever commission role it holds",
         "alphalab/execution/simulator.py",
-        "            or lifted.commission_model is not commission\n",
-        "            or False\n",
+        "            if lifted.commission_model is commission"
+        " and lifted.slippage_model is slippage:\n",
+        "            if lifted.slippage_model is slippage:\n",
     ),
     Mutation(
         "SP52",
         "a kept cost model used whatever slippage role it holds",
         "alphalab/execution/simulator.py",
-        "            or lifted.slippage_model is not slippage\n",
-        "            or False\n",
+        "            if lifted.commission_model is commission"
+        " and lifted.slippage_model is slippage:\n",
+        "            if lifted.commission_model is commission:\n",
     ),
     Mutation(
         "SP53",
         "the kept cost models never let go",
         "alphalab/execution/simulator.py",
-        "            if len(_LIFTED) >= _LIFTED_KEPT:\n",
-        "            if False:\n",
+        "        del _LIFTED[_LIFTED_KEPT:]\n",
+        "        pass\n",
     ),
     Mutation(
         "SP54",

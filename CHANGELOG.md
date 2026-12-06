@@ -2249,9 +2249,10 @@ entry below says otherwise.
     faster, a backtest 1.9%, its replay 2.3% and marks 0.4% (TD-130);
   * a step given no fill policy uses one frozen full fill rather than building
     one on every event; a simulator configured by its commission and slippage
-    roles prices every fill by one cost model, kept by the identities of the
-    two role objects it holds, rather than lifting them into a new one on each
-    read; and `record_fill` builds an empty holdings map only for a strategy
+    roles prices every fill by one cost model, found among the few kept by the
+    very role objects it holds (compared with `is`: `id()` raises an audit event
+    on every call, which a trial worker's network-refusing hook then ran on
+    every fill), rather than lifting them into a new one on each read; and `record_fill` builds an empty holdings map only for a strategy
     holding nothing. Beside its predecessor the pipeline is 0.9% faster, a
     backtest 0.8% and its replay 0.6%; marks, almost none of whose records
     places an order, measured 0.7% slower, within its noise (TD-131);

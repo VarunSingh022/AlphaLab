@@ -55,10 +55,13 @@ DEFAULT_SLIPPAGE = FixedSlippage(Decimal("0.00"))
 DEFAULT_LATENCY = ConstantLatency(0.0)
 
 
-#: The cost models the two legacy roles were lifted into, by the roles' identities
-#: (v4.3, WS-15); emptied when it reaches :data:`_LIFTED_KEPT`.
-_LIFTED: dict[tuple[int, int], ExecutionCostModel] = {}
-_LIFTED_KEPT: Final = 256
+#: The cost models the two legacy roles were lifted into, newest first, each found
+#: by the very role objects it holds (v4.3, WS-15); at most :data:`_LIFTED_KEPT`
+#: are kept. Searched with ``is`` rather than keyed by ``id()``: ``id`` raises an
+#: audit event on every call, and a trial worker refuses the network through an
+#: audit hook, which then ran twice on every fill (TD-131, amended).
+_LIFTED: list[ExecutionCostModel] = []
+_LIFTED_KEPT: Final = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,27 +118,22 @@ class ExecutionSimulator:
         if self.cost_model is not None:
             return self.cost_model
         commission, slippage = self.commission_model, self.slippage_model
-        key = (id(commission), id(slippage))
-        lifted = _LIFTED.get(key)
         # Built once per pair of legacy models rather than on every fill (v4.3,
-        # WS-15). Held by identity: the cached model holds the very models this
+        # WS-15). Found by identity: a kept model holds the very models this
         # simulator names, so it prices exactly as one built here would.
-        if (
-            lifted is None
-            or lifted.commission_model is not commission
-            or lifted.slippage_model is not slippage
-        ):
-            lifted = ExecutionCostModel(
-                spread_model=NoSpread(),
-                slippage_model=slippage,
-                impact_model=NoImpact(),
-                commission_model=commission,
-                fee_model=NoFee(),
-                tax_model=NoTax(),
-            )
-            if len(_LIFTED) >= _LIFTED_KEPT:
-                _LIFTED.clear()
-            _LIFTED[key] = lifted
+        for lifted in _LIFTED:
+            if lifted.commission_model is commission and lifted.slippage_model is slippage:
+                return lifted
+        lifted = ExecutionCostModel(
+            spread_model=NoSpread(),
+            slippage_model=slippage,
+            impact_model=NoImpact(),
+            commission_model=commission,
+            fee_model=NoFee(),
+            tax_model=NoTax(),
+        )
+        _LIFTED.insert(0, lifted)
+        del _LIFTED[_LIFTED_KEPT:]
         return lifted
 
     @property

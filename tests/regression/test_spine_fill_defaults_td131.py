@@ -205,7 +205,7 @@ def test_a_kept_model_not_holding_the_simulators_own_roles_is_never_used(
         fee_model=NoFee(),
         tax_model=NoTax(),
     )
-    monkeypatch.setitem(simulator_module._LIFTED, (id(commission), id(slippage)), impostor)
+    monkeypatch.setattr(simulator_module, "_LIFTED", [impostor])
 
     lifted = simulator.costs
     assert lifted is not impostor
@@ -213,7 +213,7 @@ def test_a_kept_model_not_holding_the_simulators_own_roles_is_never_used(
 
 
 def test_the_kept_models_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(simulator_module, "_LIFTED", {})
+    monkeypatch.setattr(simulator_module, "_LIFTED", [])
     kept = simulator_module._LIFTED_KEPT
     slippage = FixedSlippage(Decimal("0"))
     simulators = [
@@ -225,3 +225,50 @@ def test_the_kept_models_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
         assert len(simulator_module._LIFTED) <= kept
         assert lifted.commission_model is simulator.commission_model
     assert simulators[-1].costs is simulators[-1].costs
+
+
+_AUDITED_RUN = """
+import collections, json, sys
+from decimal import Decimal
+from alphalab.backtesting import BacktestEngine
+from tests.integration.harness import context_factory, scripted_run
+
+plan = {2.0 + i: Decimal("10") if i % 2 == 0 else Decimal("-10") for i in range(40)}
+mids = [Decimal("100") + Decimal(i % 5) for i in range(42)]
+config, dataset, state = scripted_run(
+    plan, mids, sys.argv[1], sys.argv[2], compile_analytics=False
+)
+BacktestEngine.run(config, dataset, state, context_factory)  # every import done
+events = collections.Counter()
+sys.addaudithook(lambda event, args: events.update([event]))
+result = BacktestEngine.run(config, dataset, state, context_factory)
+seen = dict(events)
+print(json.dumps({"events": seen, "fills": len(result.run.pipeline.fills)}))
+"""
+
+
+def test_a_run_with_fills_raises_no_audit_event() -> None:
+    """A trial worker refuses the network through an audit hook, run on every audit event.
+
+    ``id()`` raises one on every call, and TD-131 first keyed its cache by it, so
+    the hook ran twice a fill -- seen only as an executor's overhead (TD-131,
+    amended). The spine, once imported, raises none: an audit hook costs it
+    nothing. In a fresh interpreter, because a hook can never be removed.
+    """
+
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    done = subprocess.run(
+        [sys.executable, "-c", _AUDITED_RUN, STRATEGY, ASSET],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    outcome = json.loads(done.stdout.strip().splitlines()[-1])
+    assert outcome["fills"] >= 20
+    assert outcome["events"] == {}
