@@ -411,6 +411,21 @@ def _allocate(
     """
 
     constraints = state.config.allocation_constraints
+    if not intents:
+        # An empty batch is sized and netted against nothing: allocation records
+        # that it started and returns before reading positions, working shares
+        # or any asset's grid, each of which an empty batch leaves empty (v4.3,
+        # WS-15). The budget's prices are still read: converting them is what
+        # can refuse, in a multi-currency run, and a refusal is not skipped.
+        return AllocationEngine.allocate(
+            state.allocation,
+            intents,
+            market_prices,
+            state.config.sizing_model if sizing_model is None else sizing_model,
+            constraints,
+            timestamp,
+            _budget_prices(state, market_prices, rates, timestamp),
+        )
     lots, minimums, multipliers = _instrument_grid(state, intents)
     return AllocationEngine.allocate(
         state.allocation,

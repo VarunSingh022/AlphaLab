@@ -2278,7 +2278,13 @@ entry below says otherwise.
     result from 32-bit words, the first the least significant, so one draw of
     the batch's bits is its draws of 128 in turn, and written big-endian it is
     already in the order it is handed out -- the same stream and position,
-    about 60 ns an identifier less, within noise on every path (TD-134).
+    about 60 ns an identifier less, within noise on every path (TD-134);
+  * a record that asks nothing skips the calls an empty batch leaves undone --
+    the cancels, amends and packages, routing, exercises and elections, and
+    allocation's glue -- each replaced by what it returns for one; every call
+    that can act or refuse on a quiet record still runs, the budget's prices
+    among them. Marks are 5.7% faster under CPython 3.12 and 3.14, the fill
+    paths within their noise (TD-135).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

@@ -742,17 +742,29 @@ class ExecutionPipeline:
         strategy, intents = StrategyEngine.process_event(
             state.strategy, event, populated, event.timestamp
         )
-        current, ordered, amended = _instructions_requested(
-            evolve(current, strategy=strategy),
-            intents,
-            event.timestamp,
-            event=event,
-            policy=policy,
-            rates=rates,
-        )
+        if intents:
+            current, ordered, amended = _instructions_requested(
+                evolve(current, strategy=strategy),
+                intents,
+                event.timestamp,
+                event=event,
+                policy=policy,
+                rates=rates,
+            )
+        else:
+            # Nothing asked (v4.3, WS-15): for an empty batch _instructions_requested
+            # cancels, amends and packages nothing, and passes the empty batch on.
+            current, ordered, amended = evolve(current, strategy=strategy), intents, _NO_ROUTING
         allocation, requests = _allocate(current, ordered, market_prices, rates, event.timestamp)
         current = evolve(current, allocation=allocation)
-        current, routed = _route_requests(current, event, ordered, requests, policy, rates)
+        if ordered:
+            current, routed = _route_requests(current, event, ordered, requests, policy, rates)
+        else:
+            # An empty batch sizes no request -- allocation records only that it
+            # started -- and routing nothing records no unpriced asset and routes
+            # nothing (v4.3, WS-15). A batch whose every intent was refused is
+            # routed as ever: an unpriced one is recorded there.
+            routed = _NO_ROUTING
         routed = earlier.then(amended).then(routed)
 
         # The step's feedback: every fill, and what became of every order and
@@ -769,13 +781,15 @@ class ExecutionPipeline:
             contributions_before=contributions_before,
             records_before=records_before,
         )
-        # A strategy's exercise instructions take effect at the end of the step
-        # that asked for them, at its instant (FUT-014).
-        current = _exercises_requested(
-            current, (*intents, *feedback_intents), event.timestamp, rates
-        )
-        # A holder's elections are recorded for their actions (FUT-024).
-        current = _elections_requested(current, (*intents, *feedback_intents), event.timestamp)
+        asked = (*intents, *feedback_intents)
+        if asked:
+            # A strategy's exercise instructions take effect at the end of the step
+            # that asked for them, at its instant (FUT-014).
+            current = _exercises_requested(current, asked, event.timestamp, rates)
+            # A holder's elections are recorded for their actions (FUT-024).
+            current = _elections_requested(current, asked, event.timestamp)
+        # Nothing asked, nothing is exercised or elected: both leave the state as
+        # it was for an empty batch (v4.3, WS-15).
         # A recalled short past its buy-in deadline is covered (FUT-022), and
         # then the account's margin, after everything the step did (FUT-017).
         current, bought_in = _buy_ins(current, event, rates)
@@ -788,7 +802,7 @@ class ExecutionPipeline:
         return _step_result(
             current,
             event,
-            (*intents, *feedback_intents),
+            asked,
             (*requests, *feedback_requests),
             routed.then(feedback),
             rates,

@@ -4713,6 +4713,37 @@ V43_M11: tuple[Any, ...] = (
         '            self._random.getrandbits(128 * _BATCH).to_bytes(16 * _BATCH, "big")\n',
         '            self._random.getrandbits(128 * _BATCH).to_bytes(16 * _BATCH, "little")\n',
     ),
+    # TD-135: a record that asks nothing skips what an empty batch leaves undone.
+    Mutation(
+        "SP72",
+        "a batch whose every intent was refused goes unrouted",
+        _PIPELINE,
+        "        if ordered:\n"
+        "            current, routed = _route_requests("
+        "current, event, ordered, requests, policy, rates)\n",
+        "        if requests:\n"
+        "            current, routed = _route_requests("
+        "current, event, ordered, requests, policy, rates)\n",
+    ),
+    Mutation(
+        "SP73",
+        "what only feedback asked is neither exercised nor elected",
+        _PIPELINE,
+        "        asked = (*intents, *feedback_intents)\n        if asked:\n",
+        "        asked = (*intents, *feedback_intents)\n        if intents:\n",
+    ),
+    Mutation(
+        "SP74",
+        "an empty batch's budget prices left unread",
+        "alphalab/runtime/_pipeline/routing.py",
+        "            timestamp,\n"
+        "            _budget_prices(state, market_prices, rates, timestamp),\n"
+        "        )\n"
+        "    lots, minimums, multipliers = _instrument_grid(state, intents)\n",
+        "            timestamp,\n"
+        "        )\n"
+        "    lots, minimums, multipliers = _instrument_grid(state, intents)\n",
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (
