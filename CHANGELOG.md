@@ -2273,7 +2273,12 @@ entry below says otherwise.
     regrouped; and a mark with nothing pending sorts nothing. Beside its
     predecessor, under CPython 3.12 marks are 3.2% faster and the fill paths
     within their noise; under 3.14 marks 4.6% and the fill paths 1.2 to 1.3%
-    (TD-133).
+    (TD-133);
+  * a seeded source draws a batch's bits in one call: `getrandbits` builds its
+    result from 32-bit words, the first the least significant, so one draw of
+    the batch's bits is its draws of 128 in turn, and written big-endian it is
+    already in the order it is handed out -- the same stream and position,
+    about 60 ns an identifier less, within noise on every path (TD-134).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

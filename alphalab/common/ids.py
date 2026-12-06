@@ -174,9 +174,14 @@ class DeterministicIdSource:
             return minted.pop()
         if self._draws <= _ONE_AT_A_TIME:
             return _version_4_text(self._random.getrandbits(128))
-        draw = self._random.getrandbits
-        batch = _version_4_texts(b"".join([draw(128).to_bytes(16, "big") for _ in range(_BATCH)]))
-        batch.reverse()
+        # One draw of the batch's bits is its draws of 128 in turn: getrandbits
+        # fills its result from 32-bit words, the first the least significant, so
+        # the n-th 128 bits are the n-th draw's, from the same words, the
+        # generator left where they leave it. Written big-endian, the last draw's
+        # bytes come first -- the batch already in the order it is popped in.
+        batch = _version_4_texts(
+            self._random.getrandbits(128 * _BATCH).to_bytes(16 * _BATCH, "big")
+        )
         self._minted = batch
         return batch.pop()
 

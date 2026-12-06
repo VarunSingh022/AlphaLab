@@ -4518,8 +4518,9 @@ V43_M11: tuple[Any, ...] = (
         "SP45",
         "a seeded batch is handed out last draw first",
         _COMMON_IDS,
-        "        batch.reverse()\n        self._minted = batch\n",
-        "        self._minted = batch\n",
+        # Since TD-134 the batch is written in the order it is popped in.
+        "        self._minted = batch\n        return batch.pop()\n",
+        "        batch.reverse()\n        self._minted = batch\n        return batch.pop()\n",
     ),
     Mutation(
         "SP46",
@@ -4703,6 +4704,14 @@ V43_M11: tuple[Any, ...] = (
         "alphalab/risk/limits.py",
         "_ARITHMETIC_SPAN: Final = (0.0, 32_535_216_000.0)\n",
         "_ARITHMETIC_SPAN: Final = (0.0, 253_402_214_400.0)\n",
+    ),
+    # TD-134: a seeded batch's bits drawn in one call.
+    Mutation(
+        "SP71",
+        "a seeded batch's bytes written least significant first",
+        _COMMON_IDS,
+        '            self._random.getrandbits(128 * _BATCH).to_bytes(16 * _BATCH, "big")\n',
+        '            self._random.getrandbits(128 * _BATCH).to_bytes(16 * _BATCH, "little")\n',
     ),
 )
 
