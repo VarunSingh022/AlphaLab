@@ -18,6 +18,7 @@ import inspect
 import json
 import os
 import pathlib
+import platform
 import random
 import re
 import subprocess
@@ -57,7 +58,7 @@ def _sources() -> list[tuple[str, str]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        found.append((str(path.relative_to(ROOT)), path.read_text()))
+        found.append((path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")))
     return found
 
 
@@ -438,7 +439,7 @@ def test_no_v37_module_reads_a_clock_entropy_or_the_environment() -> None:
 
 
 def test_the_point_in_time_core_reads_no_clock_either() -> None:
-    source = (PACKAGE / "common" / "point_in_time.py").read_text()
+    source = (PACKAGE / "common" / "point_in_time.py").read_text(encoding="utf-8")
     imported = {
         node.module.split(".")[0] if isinstance(node, ast.ImportFrom) and node.module else ""
         for node in ast.walk(ast.parse(source))
@@ -644,7 +645,7 @@ def test_nothing_machine_local_reaches_a_v37_identity_or_artifact() -> None:
             *identities(),
         ]
     )
-    local = {str(ROOT), str(pathlib.Path.home()), os.uname().nodename}
+    local = {str(ROOT), str(pathlib.Path.home()), platform.node()}
     user = os.environ.get("USER") or os.environ.get("USERNAME")
     if user:
         local.add(f"/{user}/")
@@ -776,6 +777,8 @@ def test_v37_added_no_snapshot_owner_and_no_schema_constant() -> None:
     # snapshot (ledger FUT-001). v4.1.1 added an execution plan's algorithm book,
     # carried in a paused replay and stored beside a continued backtest's run
     # (ledger FUT-009), and a queue model's book on the same terms (ledger FUT-011).
+    # v4.3 added a run's provenance record, filed as evidence beside a run and part
+    # of no run's record (ADR-0053, ledger FUT-046).
     assert constants == [
         "ALGORITHM_BOOK_SCHEMA",
         "ALLOCATION_SNAPSHOT_SCHEMA",
@@ -791,6 +794,7 @@ def test_v37_added_no_snapshot_owner_and_no_schema_constant() -> None:
         "PORTFOLIO_SNAPSHOT_SCHEMA",
         "QUEUE_BOOK_SCHEMA",
         "REPLAY_SNAPSHOT_SCHEMA",
+        "RUN_PROVENANCE_SCHEMA",
         "RUN_SNAPSHOT_SCHEMA",
         "RUN_STATE_ENVELOPE_SCHEMA",
     ]
@@ -880,7 +884,12 @@ def test_no_v37_module_reaches_a_network_or_a_secret() -> None:
 def test_the_package_still_has_no_runtime_dependency() -> None:
     import tomllib
 
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"] == []
+    assert (
+        tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "dependencies"
+        ]
+        == []
+    )
 
 
 def test_the_public_surfaces_advertise_every_new_name() -> None:

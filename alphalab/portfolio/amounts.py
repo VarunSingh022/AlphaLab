@@ -53,6 +53,7 @@ from decimal import Decimal
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.currency_units import CurrencyUnits
+from alphalab.common.evolve import slot_init
 from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.fx import NO_RATES, FxConversion, FxRates
 from alphalab.portfolio.money import ZERO_MONEY
@@ -60,6 +61,7 @@ from alphalab.portfolio.money import ZERO_MONEY
 __all__ = ["CurrencyAmounts"]
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CurrencyAmounts(Mapping[str, Decimal]):
     """An immutable per-currency accumulation of exact monetary amounts.

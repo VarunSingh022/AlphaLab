@@ -3,13 +3,15 @@
 from dataclasses import dataclass, field
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.execution.auction import AuctionReopening
 from alphalab.execution.events import ExecutionEvent
 from alphalab.execution.report import ExecutionReport
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class ExecutionState:
     """Deterministic snapshot of execution history and generated reports.
 

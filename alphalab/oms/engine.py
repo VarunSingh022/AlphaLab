@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal
 
 from alphalab.common.evolve import evolve
@@ -33,23 +34,11 @@ class OMSEngine:
     # =====================================================
 
     @staticmethod
-    def _append_event(
-        state: OMSState,
-        event: OMSEvent,
-    ) -> OMSState:
-        """Append an event."""
-
-        return evolve(
-            state,
-            history=state.history.append(event),
-            events=state.events.append(event),
-        )
-
-    @staticmethod
     def _store(
         state: OMSState,
         order: Order,
         event: OMSEvent | None = None,
+        then: OMSEvent | None = None,
     ) -> OMSState:
         """Store an updated order -- and append ``event``, when given -- in one new state.
 
@@ -77,16 +66,15 @@ class OMSEngine:
             working = None if held is None else held.discard(order_id)
         if working is not held:
             index = index.set(asset_id, working) if working else index.delete(asset_id)
+        history = state.history if event is None else state.history.append(event)
+        events = state.events if event is None else state.events.append(event)
+        if then is not None:
+            # A second transition's event, after the first's (v4.3, WS-15).
+            history = history.append(then)
+            events = events.append(then)
         # Field by field rather than through ``dataclasses.replace``, which
         # introspects the class on every call: this runs on every transition.
-        return OMSState(
-            book,
-            active,
-            completed,
-            state.history if event is None else state.history.append(event),
-            state.events if event is None else state.events.append(event),
-            index,
-        )
+        return OMSState(book, active, completed, history, events, index)
 
     @staticmethod
     def _record(
@@ -129,11 +117,6 @@ class OMSEngine:
             current_timestamp,
         )
 
-        state = OMSEngine._store(
-            state,
-            order,
-        )
-
         event = OrderSubmitted(
             event_id=str(new_id()),
             timestamp=current_timestamp,
@@ -141,10 +124,44 @@ class OMSEngine:
             order=order,
         )
 
-        return OMSEngine._append_event(
-            state,
-            event,
+        # Stored and recorded in one state, as every other transition is: what
+        # storing the order and then appending its event built in two (v4.3,
+        # TD-116). Storing mints nothing and refuses nothing, so the event's
+        # identifier is the one it always drew.
+        return OMSEngine._store(state, order, event)
+
+    @staticmethod
+    def submit_and_accept(
+        state: OMSState,
+        order: Order,
+        timestamp: float,
+    ) -> tuple[OMSState, Order]:
+        """Submit ``order`` and accept it in one state, as :meth:`submit` then :meth:`accept` do.
+
+        The same checks in the same order -- a duplicate refused, the order
+        validated, its acceptance a legal transition -- and the same two events,
+        their identifiers minted in the same order; the book holds the accepted
+        order where the two steps added the submitted one and replaced it, and
+        the sets, the index and the logs are what the two steps leave (v4.3,
+        WS-15). Returns the state and the accepted order.
+        """
+
+        if state.orders.contains(order.order_id):
+            raise DuplicateOrderError(f"Order already exists: {order.order_id}")
+        validate_order(order, timestamp)
+        submitted = OrderSubmitted(
+            event_id=str(new_id()),
+            timestamp=timestamp,
+            order_id=order.order_id,
+            order=order,
         )
+        accepted = order.accept(timestamp)
+        event = OrderAccepted(
+            event_id=str(new_id()),
+            timestamp=timestamp,
+            order_id=order.order_id,
+        )
+        return OMSEngine._store(state, accepted, submitted, event), accepted
 
     # =====================================================
     # Accept
@@ -365,6 +382,19 @@ class OMSEngine:
     # =====================================================
     # Replace
     # =====================================================
+
+    @staticmethod
+    def annotate(state: OMSState, order_id: OrderId, entries: Mapping[str, str]) -> OMSState:
+        """Record ``entries`` in a working order's metadata, replacing what they name.
+
+        Not a lifecycle transition -- the order's status does not move -- so no
+        event is logged; the fact lives on the order, which a snapshot carries,
+        as :meth:`trigger`'s does. The pipeline records here how long a resting
+        remainder may still work (ADR-0060).
+        """
+
+        order = OMSEngine._get(state, order_id)
+        return OMSEngine._store(state, evolve(order, metadata={**order.metadata, **entries}))
 
     @staticmethod
     def trigger(state: OMSState, order_id: OrderId, timestamp: float) -> OMSState:

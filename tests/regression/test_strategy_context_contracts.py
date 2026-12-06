@@ -181,10 +181,10 @@ def test_no_construction_site_in_the_repository_passes_a_bare_object() -> None:
             continue
         if path.name == pathlib.Path(__file__).name:
             continue
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         for field, _protocol, _view, _null in SURFACES:
             if f"{field}=object()" in text:
-                offenders.append(f"{path.relative_to(root)}: {field}=object()")
+                offenders.append(f"{path.relative_to(root).as_posix()}: {field}=object()")
     assert offenders == [], (
         "a bare object() satisfies an empty protocol, raises AttributeError on "
         "every access, and is then reported as a strategy failure. Use the "

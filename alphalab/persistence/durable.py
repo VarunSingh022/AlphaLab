@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import errno
 import os
+import stat
 from pathlib import Path
 from typing import Final
 
@@ -36,14 +37,21 @@ def fsync_directory(directory: str | os.PathLike[str]) -> None:
 
     Call it after :func:`os.replace` into ``directory``. On Windows a directory
     cannot be opened for flushing, and a completed ``MoveFileEx`` rename is the
-    platform's durability guarantee, so there it does nothing.
+    platform's durability guarantee, so there it flushes nothing -- but refuses
+    what it refuses elsewhere: a path that is missing, or is not a directory.
 
     Raises:
         OSError: If the directory cannot be opened, or flushing it fails for a
             reason other than the filesystem not supporting it.
+        FileNotFoundError: If ``directory`` does not exist.
+        NotADirectoryError: If ``directory`` is not a directory.
     """
 
     if os.name == "nt":
+        if not stat.S_ISDIR(os.stat(directory).st_mode):
+            raise NotADirectoryError(
+                errno.ENOTDIR, os.strerror(errno.ENOTDIR), os.fspath(directory)
+            )
         return
     descriptor = os.open(directory, _DIRECTORY_FLAGS)
     try:

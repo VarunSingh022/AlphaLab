@@ -1,0 +1,463 @@
+"""Trade records, prices, snapshots and settlement refusals.
+
+Part of :mod:`alphalab.runtime.execution_pipeline`'s decomposition (v4.3, GAP-34):
+it imports only from the pipeline's lower modules, and the pipeline module
+imports what it needs from here. Nothing here is public API.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from decimal import Decimal
+
+from alphalab.analytics.attribution import TradeRecord
+from alphalab.analytics.engine import PortfolioSnapshot
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.evolve import evolve
+from alphalab.common.ids import current_id_position
+from alphalab.common.persistent_map import PersistentMap
+from alphalab.core.contribution import StrategyContribution
+from alphalab.core.enums import AssetType
+from alphalab.core.enums import Side as CoreSide
+from alphalab.core.order_request import OrderRequest
+from alphalab.execution.report import ExecutionReport
+from alphalab.instrument.economics import economics_for
+from alphalab.instrument.exceptions import InstrumentInputError
+from alphalab.instrument.terms import FxTerms
+from alphalab.market.bar import Bar
+from alphalab.market.events import BarClosed, MarketEvent, QuoteReceived, TickReceived
+from alphalab.market.quote import Quote
+from alphalab.market.tick import Tick
+from alphalab.oms.status import Side as OMSSide
+from alphalab.portfolio.engine import PortfolioState
+from alphalab.portfolio.events import (
+    PortfolioEvent,
+    PositionClosed,
+    PositionExchanged,
+    PositionReduced,
+)
+from alphalab.portfolio.fx import NO_RATES, FxRates
+from alphalab.portfolio.money import to_money
+from alphalab.portfolio.position import Position
+from alphalab.portfolio.valuation import PortfolioValuation, PortfolioValuationSnapshot
+from alphalab.runtime._pipeline.economics import _economics_of
+from alphalab.runtime._pipeline.instruments import _expired_at
+from alphalab.runtime._pipeline.model import ExecutionPipelineState, SettlementRefusal
+from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
+from alphalab.runtime._pipeline.settlement import _fx_refusal
+from alphalab.runtime.exceptions import RuntimeValidationError
+
+
+def _settlement_refusal(
+    state: ExecutionPipelineState, asset_id: str, timestamp: float
+) -> SettlementRefusal | None:
+    """Whether this run may trade ``asset_id``, and why not.
+
+    Seam 1 of ADR-0028, and the only place the authority is exercised. One
+    ``record_for`` lookup on the happy path, taken per *request* rather than per
+    event or per fill: per event would pay for instruments the run never names,
+    and per fill would be too late -- an order would already exist, holding a
+    reservation and a contribution entry.
+
+    Returns ``None`` -- meaning "trade it" -- in three situations that are
+    deliberately not distinguished, because a run that may trade an instrument
+    has no use for the reason:
+
+    * no registry is configured, so this run has no currency authority and books
+      in its settlement currency exactly as it did before v2.12;
+    * the registry does not hold the asset, which is
+      :attr:`UnpricedReason.NOT_REGISTERED`'s question, not this one;
+    * the instrument settles here, and declares economics the book can be kept
+      by -- or needs none, being fully paid (ledger ACC-005).
+
+    The one ``record_for`` answers both questions and names the instrument in a
+    refusal, rather than only its identifier.
+    """
+
+    registry = state.config.instruments
+    if registry is None:
+        return None
+
+    settlement = state.config.currency
+    permitted = state.config.settlement_currencies
+    record = registry.record_for(asset_id)
+    if record is None:
+        return None
+    currency = record.currency
+    named = f"{record.symbol} on {record.exchange}"
+    if record.asset_type is AssetType.INDEX:
+        # v4.1.1 (FUT-013): an index is a value contracts settle against.
+        return SettlementRefusal(
+            asset_id=asset_id,
+            instrument_currency=currency,
+            settlement_currency=settlement,
+            detail=(
+                f"{named} is an index: a reference value, not something held. Trade a "
+                "contract on it; the request was dropped before it reached the OMS."
+            ),
+            timestamp=timestamp,
+        )
+    if record.last_trade_at is not None and timestamp > record.last_trade_at:
+        # v4.1.1 (FUT-012): an expired contract trades no more, here or anywhere.
+        return SettlementRefusal(
+            asset_id=asset_id,
+            instrument_currency=currency,
+            settlement_currency=settlement,
+            detail=(
+                f"{named} stopped trading at {record.last_trade_at!r} and the request is at "
+                f"{timestamp!r}: an expired contract is not traded. The request was dropped "
+                "before it reached the OMS; a position still held is closed by its "
+                "ContractSettlement."
+            ),
+            timestamp=timestamp,
+        )
+    if isinstance(record.terms, FxTerms):
+        refused = _fx_refusal(state, record)
+        if refused is not None:
+            return SettlementRefusal(
+                asset_id=asset_id,
+                instrument_currency=currency,
+                settlement_currency=settlement,
+                detail=f"{refused} The request was dropped before it reached the OMS.",
+                timestamp=timestamp,
+            )
+    if currency in permitted:
+        # Since v3.11 a request must also be one the book can be kept by: a
+        # future or an option declaring no economics has a multiplier and a
+        # settlement nothing can supply (ACC-005), and is refused here, before
+        # an order exists, rather than booked as a share.
+        try:
+            economics_for(record.asset_type, record.economics, named)
+        except InstrumentInputError as exc:
+            return SettlementRefusal(
+                asset_id=asset_id,
+                instrument_currency=currency,
+                settlement_currency=settlement,
+                detail=f"{exc} The request was dropped before it reached the OMS.",
+                timestamp=timestamp,
+            )
+        return None
+
+    settles = ", ".join(repr(each) for each in sorted(permitted))
+    return SettlementRefusal(
+        asset_id=asset_id,
+        instrument_currency=currency,
+        settlement_currency=settlement,
+        detail=(
+            f"{named} trades in {currency!r} and this pipeline settles in "
+            f"{settles}, so it cannot be traded here. The request was dropped "
+            "before it reached the OMS and the capital it held was released. "
+            f"Add {currency!r} to ExecutionPipelineConfig.also_settles to trade it "
+            "here -- which makes this book multi-currency, so every valuation of it "
+            "then needs an FxRates table covering the pair -- or trade an instrument "
+            f"that settles in one of {settles}. This is a settlement boundary, not a "
+            "missing FX rate."
+        ),
+        timestamp=timestamp,
+    )
+
+
+def _trade_record(
+    report: ExecutionReport,
+    fill_events: Sequence[PortfolioEvent],
+    opened_at: float | None,
+    contributions: tuple[StrategyContribution, ...],
+    sector: str | None,
+) -> TradeRecord:
+    """Build the analytics trade record for one execution report.
+
+    A pure formatter: every fact it records is handed to it. ``sector`` is
+    resolved by :func:`_sector_for` at the call site, which is what keeps this
+    function free of the pipeline state and keeps the registry read at one
+    place.
+
+    ``fill_events`` are only the portfolio events this fill produced. Scanning
+    the whole portfolio history instead would attribute an earlier close's
+    realized P&L to an opening fill that realized nothing.
+
+    A fill that *reduced or closed* a position gets a holding period measured
+    from that position's ``opened_at``. A fill that opened or increased one gets
+    ``None``: it has held nothing, and the ``0.0`` this field carried until v2.6
+    was a measurement that was never made -- it made ``avg_holding_period`` a
+    mean of zeros.
+
+    ``sector`` is the classification **as of this fill**, and it is copied here
+    rather than referenced, which is what stops a later reclassification from
+    rewriting a completed run's attribution (ADR-0027 decision 5). ``None``
+    remains an honest absence; ``"UNCLASSIFIED"`` presented one fictional bucket
+    as though it were a breakdown and is not coming back.
+    """
+
+    realized = Decimal("0.00")
+    holding_period: float | None = None
+    for evt in fill_events:
+        # PositionReduced(timestamp, account_id, asset_id, reduced_quantity, price, realized_pnl)
+        # PositionClosed(timestamp, account_id, asset_id, price, realized_pnl)
+        if isinstance(evt, PositionReduced | PositionClosed):
+            realized = evt.realized_pnl
+            if opened_at is not None:
+                holding_period = report.timestamp - opened_at
+            break
+
+    return TradeRecord(
+        trade_id=report.execution_id,
+        asset_id=report.asset_id,
+        sector_id=sector,
+        realized_pnl=realized,
+        notional_value=ACCOUNTING_CONTEXT.multiply(report.fill_quantity, report.fill_price),
+        holding_period_seconds=holding_period,
+        contributions=contributions,
+    )
+
+
+def _market_prices_with_event(
+    prices: Mapping[str, Decimal], update: tuple[str, Decimal] | None
+) -> Mapping[str, Decimal]:
+    """``prices`` with the event's price set, sharing structure with ``prices``.
+
+    Until v3.10 every event copied the whole map to change one entry (PRF-001).
+    A map read back from a snapshot is a plain ``dict``, and becomes persistent
+    at its first event.
+    """
+
+    if update is None:
+        return prices
+    asset_id, price = update
+    persistent = prices if isinstance(prices, PersistentMap) else PersistentMap(prices)
+    return persistent.set(asset_id, price)
+
+
+def _event_payload(event: MarketEvent) -> object:
+    if isinstance(event, QuoteReceived):
+        return event.quote
+    if isinstance(event, BarClosed):
+        return event.bar
+    if isinstance(event, TickReceived):
+        return event.tick
+    return None
+
+
+def price_refusal(state: ExecutionPipelineState, payload: object) -> str | None:
+    """Why the prices ``payload`` carries cannot be used for its instrument, or ``None``.
+
+    The price gate (ledger ACC-007). Market data no longer refuses a negative
+    print -- a price is data -- so the question of whether one is usable moves
+    here, where the registry that declares each instrument's economics is. Every
+    instrument's mark must be positive and no price it shows negative, unless
+    its economics allow negative prices, and then every price need only be
+    finite. A quote's zero bid is still data -- no bids -- and is accepted.
+
+    Costs nothing for ordinary data: the registry is read only when a price is
+    not positive. :meth:`~alphalab.runtime.run.RunEngine.advance` asks before a
+    record is published and records a refused one as skipped; the pipeline
+    refuses one reaching it directly.
+    """
+
+    if isinstance(payload, Quote):
+        asset_id = payload.asset_id
+        mark = ACCOUNTING_CONTEXT.divide(
+            ACCOUNTING_CONTEXT.add(payload.bid, payload.ask), Decimal("2")
+        )
+        shown: tuple[Decimal, ...] = (payload.bid, payload.ask)
+    elif isinstance(payload, Bar):
+        asset_id = payload.asset_id
+        mark = payload.close
+        shown = (payload.open, payload.high, payload.low, payload.close)
+    elif isinstance(payload, Tick):
+        asset_id, mark, shown = payload.asset_id, payload.price, (payload.price,)
+    else:
+        return None
+    expired = _expired_at(state, asset_id)
+    if expired is not None and payload.timestamp > expired:
+        return (
+            f"{asset_id} stopped trading at {expired!r} and this record is at "
+            f"{payload.timestamp!r}: an expired contract has no price to mark or trade on "
+            "(FUT-012), so the record is refused."
+        )
+    if mark > 0 and all(price >= 0 for price in shown):
+        return None
+    economics = _economics_of(state, asset_id)
+    if economics is not None and economics.allows_negative_prices:
+        return None
+    return (
+        f"{asset_id} is priced at {mark} (showing {', '.join(str(p) for p in shown)}): its "
+        "prices must be positive unless its declared economics allow negative prices "
+        "(ACC-007), so the record is refused rather than marked or traded on."
+    )
+
+
+def _market_price(event: MarketEvent) -> tuple[str, Decimal] | None:
+    if isinstance(event, QuoteReceived):
+        quote = event.quote
+        # The midpoint, in the pinned context: a price the whole run reads must
+        # not depend on the caller's decimal precision (ACC-004).
+        mid = ACCOUNTING_CONTEXT.divide(ACCOUNTING_CONTEXT.add(quote.bid, quote.ask), Decimal("2"))
+        return quote.asset_id, mid
+    if isinstance(event, BarClosed):
+        return event.bar.asset_id, event.bar.close
+    if isinstance(event, TickReceived):
+        return event.tick.asset_id, event.tick.price
+    return None
+
+
+def _exchanged_part(
+    state: ExecutionPipelineState,
+    held: Position,
+    shares: tuple[tuple[str, Decimal], ...],
+    part: Mapping[str, Decimal],
+    timestamp: float,
+) -> tuple[Position, tuple[Decimal, Decimal] | None, tuple[tuple[str, Decimal], ...]]:
+    """The part of ``held`` an exchange takes, what it leaves, and whose it is (FUT-030).
+
+    Raises:
+        RuntimeValidationError: If a strategy's part is not of its own share --
+            another side, or more than it holds.
+    """
+
+    ctx = ACCOUNTING_CONTEXT
+    own = dict(shares)
+    for strategy_id, units in part.items():
+        share = own.get(strategy_id, Decimal("0"))
+        if units != 0 and ((units > 0) != (share > 0) or units.copy_abs() > share.copy_abs()):
+            raise RuntimeValidationError(
+                f"{strategy_id}'s part of {held.asset_id}, {units}, is not of its holding of "
+                f"{share}."
+            )
+    taken = tuple((sid, units) for sid, units in sorted(part.items()) if units != 0)
+    units = sum((u for _, u in taken), Decimal("0"))
+    if units == held.quantity:
+        return held, None, taken
+    basis = to_money(
+        ctx.divide(ctx.multiply(held.basis, units.copy_abs()), held.quantity.copy_abs()),
+        held.currency,
+        state.portfolio.account.currency_units,
+    )
+    exchanged = held._rebased(units, basis, held.realized_pnl, held.market_price, timestamp)
+    return exchanged, (ctx.subtract(held.quantity, units), ctx.subtract(held.basis, basis)), taken
+
+
+def _undelivered(state: ExecutionPipelineState, asset_id: str, at: float, use: str) -> Decimal:
+    """Units of ``asset_id`` an exchange owes, undelivered at ``at`` and not usable for ``use``.
+
+    The pending deliveries whose convention does not allow ``use`` -- "sellable"
+    or "collateral" (FUT-037).
+    """
+
+    total = Decimal("0")
+    for entry in state.portfolio.unsettled:
+        if (
+            entry.delivery is not None
+            and entry.asset_id == asset_id
+            and entry.pending_at(at)
+            and use not in entry.delivery.split(",")
+        ):
+            total = ACCOUNTING_CONTEXT.add(total, entry.quantity)
+    return total
+
+
+def _undelivered_refusal(
+    state: ExecutionPipelineState, request: OrderRequest, at: float
+) -> str | None:
+    """Why ``request`` would sell units an exchange has not yet delivered, or ``None`` (FUT-037).
+
+    Read only for a sale in an instrument with a delivery pending: the holding
+    after it -- filled, every working order and this one -- must keep the units
+    owed and not yet delivered, unless their convention lets them be sold.
+    """
+
+    if request.side is not CoreSide.SELL or not state.portfolio.unsettled:
+        return None
+    owed = _undelivered(state, request.asset_id, at, "sellable")
+    if owed <= 0:
+        return None
+    position = state.portfolio.positions.get(request.asset_id)
+    held = Decimal("0") if position is None else position.quantity
+    for order_id in state.oms.working_orders_for(request.asset_id):
+        order = state.oms.orders.find(order_id)
+        if order.side is OMSSide.SELL:
+            held = ACCOUNTING_CONTEXT.subtract(held, order.remaining_quantity)
+    after = ACCOUNTING_CONTEXT.subtract(held, request.quantity)
+    if after >= owed:
+        return None
+    return (
+        f"Selling {request.quantity} {request.asset_id} would sell units an exchange owes and "
+        f"has not delivered: {owed} are pending delivery, and are not sold before they arrive."
+    )
+
+
+def _units_exchanged(
+    portfolio: PortfolioState, holding: str, effective_at: float
+) -> Decimal | None:
+    """How many units of ``holding`` its exchange at ``effective_at`` exchanged, signed (FUT-034).
+
+    As the exchange's :class:`~alphalab.portfolio.events.PositionExchanged`
+    recorded them; ``None`` when the run's events hold none.
+    """
+
+    for event in reversed(portfolio.events.to_tuple()):
+        if (
+            isinstance(event, PositionExchanged)
+            and event.asset_id == holding
+            and event.timestamp == effective_at
+        ):
+            return event.quantity
+    return None
+
+
+def _after_book_change(
+    state: ExecutionPipelineState,
+    portfolio: PortfolioState,
+    timestamp: float,
+    rates: FxRates,
+) -> ExecutionPipelineState:
+    """``state`` with ``portfolio`` booked, risk resynced and an equity point recorded."""
+
+    risk = _sync_risk_from_portfolio(
+        state.risk, portfolio, state.config.instruments, rates, as_of=timestamp
+    )
+    snapshot = _portfolio_snapshot(portfolio, state.config.currency, timestamp, rates)
+    return evolve(
+        state,
+        portfolio=portfolio,
+        risk=risk,
+        portfolio_snapshots=state.portfolio_snapshots.append(snapshot),
+        id_position=current_id_position(),
+    )
+
+
+def _portfolio_snapshot(
+    portfolio: PortfolioState,
+    currency: str,
+    timestamp: float,
+    rates: FxRates = NO_RATES,
+) -> PortfolioSnapshot:
+    """Project the canonical portfolio valuation into the analytics snapshot.
+
+    ``rates`` is threaded rather than defaulted at the call sites, because a
+    multi-currency book cannot be valued without one and a snapshot that
+    silently dropped a currency is the v2.7 defect ADR-0020 removed. A
+    single-currency book converts nothing and never reads the table.
+    """
+
+    return _analytics_snapshot(
+        PortfolioValuation.snapshot(portfolio, timestamp, currency, rates), timestamp
+    )
+
+
+def _analytics_snapshot(
+    valuation: PortfolioValuationSnapshot, timestamp: float
+) -> PortfolioSnapshot:
+    """The analytics projection of one valuation."""
+
+    return PortfolioSnapshot(
+        timestamp,
+        valuation.equity,
+        valuation.cash,
+        valuation.long_value,
+        valuation.short_value,
+    )
+
+
+# Public names keep the module they are read from (GAP-34): the manifest, every
+# identity and every pickled reference name them there.
+price_refusal.__module__ = "alphalab.runtime.execution_pipeline"

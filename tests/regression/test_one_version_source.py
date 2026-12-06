@@ -41,7 +41,7 @@ def test_nothing_reads_installed_metadata_for_the_version() -> None:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module == "importlib.metadata":
-                offenders.append(str(path.relative_to(ROOT)))
+                offenders.append(path.relative_to(ROOT).as_posix())
     assert offenders == []
 
 

@@ -121,7 +121,7 @@ def test_the_transports_are_still_there_for_whoever_asks() -> None:
 
 def test_the_one_wall_clock_helper_is_called_by_nothing_in_the_package() -> None:
     callers = [
-        str(path.relative_to(ROOT))
+        path.relative_to(ROOT).as_posix()
         for path in sorted((ROOT / "alphalab").rglob("*.py"))
         if "utc_now(" in path.read_text(encoding="utf-8") and path.name != "time.py"
     ]

@@ -38,7 +38,7 @@ def _defaulted_seeds() -> list[str]:
             for argument, default in pairs:
                 is_none = isinstance(default, ast.Constant) and default.value is None
                 if "seed" in argument.arg and not is_none:
-                    where = path.relative_to(ROOT.parent)
+                    where = path.relative_to(ROOT.parent).as_posix()
                     found.append(f"{where}:{node.lineno} {node.name}({argument.arg}=...)")
     return found
 

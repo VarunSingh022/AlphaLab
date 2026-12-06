@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from decimal import Decimal
+from typing import Final
 
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.evolve import evolve
@@ -42,6 +43,10 @@ from alphalab.risk.projection import (
 )
 from alphalab.risk.state import RiskState
 from alphalab.risk.validation import validate_order_request
+
+#: No money, at the cent: the floor of buying power and of a day's loss -- one
+#: value, not a literal parsed on every refresh (v4.3, WS-15).
+_ZERO_MONEY: Final = Decimal("0.00")
 
 
 class RiskEngine:
@@ -233,22 +238,53 @@ class RiskEngine:
         Buying power is the cash available, never negative.
         """
 
-        limit = state.active_limits.daily_loss
-        trading_day = state.trading_day
-        day_start = state.day_start_nav
-        daily_loss = Decimal("0.00")
-        if limit is not None:
-            today = limit.trading_day(timestamp).isoformat()
-            if trading_day != today:
-                day_start = state.current_nav if trading_day is not None else nav
-                trading_day = today
-            assert day_start is not None  # set with the trading day, just above
-            daily_loss = max(Decimal("0.00"), day_start - nav)
-
+        daily_loss, trading_day, day_start = _day_after(state, nav, timestamp)
         return evolve(
             state,
             cash=cash,
-            buying_power=max(Decimal("0.00"), cash),
+            buying_power=max(_ZERO_MONEY, cash),
+            current_nav=nav,
+            peak_nav=max(state.peak_nav, nav),
+            daily_loss=daily_loss,
+            trading_day=trading_day,
+            day_start_nav=day_start,
+        )
+
+    @staticmethod
+    @in_accounting_context
+    def refresh(
+        state: RiskState,
+        *,
+        exposure: ExposureStatus,
+        margin: MarginStatus,
+        nav: Decimal,
+        cash: Decimal,
+        timestamp: float,
+    ) -> RiskState:
+        """Integrate an exposure and a margin snapshot, then mark the book, as one transition.
+
+        The state :meth:`update_exposure`, :meth:`update_margin` and :meth:`mark`
+        give in turn, built once rather than three times (v4.3, TD-112): the
+        exposure's event is minted and recorded first, the margin's second, and
+        the mark's figures are those it would compute, since neither update
+        changes what it reads. How a pipeline refreshes its risk state from a
+        marked book, on every event and every fill.
+        """
+
+        exposure_event = ExposureUpdated(
+            RiskEngine._create_id(), timestamp, exposure.gross_exposure, exposure.net_exposure
+        )
+        margin_event = MarginUpdated(
+            RiskEngine._create_id(), timestamp, margin.margin_used, margin.available_margin
+        )
+        daily_loss, trading_day, day_start = _day_after(state, nav, timestamp)
+        return evolve(
+            state,
+            exposure=exposure,
+            margin=margin,
+            events=state.events.append(exposure_event).append(margin_event),
+            cash=cash,
+            buying_power=max(_ZERO_MONEY, cash),
             current_nav=nav,
             peak_nav=max(state.peak_nav, nav),
             daily_loss=daily_loss,
@@ -279,3 +315,28 @@ class RiskEngine:
             exposure=exposure,
             events=state.events.append(event),
         )
+
+
+def _day_after(
+    state: RiskState, nav: Decimal, timestamp: float
+) -> tuple[Decimal, str | None, Decimal | None]:
+    """A mark's daily loss, trading day and the day's starting value, at ``timestamp``.
+
+    What :meth:`RiskEngine.mark` records, read from the state before the mark:
+    in a new trading day, the day starts from the value the book closed the
+    previous one at (its first mark, the first time). Called in the accounting
+    context, as the mark is.
+    """
+
+    limit = state.active_limits.daily_loss
+    trading_day = state.trading_day
+    day_start = state.day_start_nav
+    daily_loss = _ZERO_MONEY
+    if limit is not None:
+        today = limit.trading_day(timestamp).isoformat()
+        if trading_day != today:
+            day_start = state.current_nav if trading_day is not None else nav
+            trading_day = today
+        assert day_start is not None  # set with the trading day, just above
+        daily_loss = max(_ZERO_MONEY, day_start - nav)
+    return daily_loss, trading_day, day_start

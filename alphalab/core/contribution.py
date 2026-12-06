@@ -29,9 +29,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal
 
+from alphalab.common.evolve import slot_init
+
 __all__ = ["StrategyContribution", "contributions_from", "split_by_contribution"]
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class StrategyContribution:
     """One strategy's signed share of a netted order.

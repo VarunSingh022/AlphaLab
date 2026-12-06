@@ -296,9 +296,12 @@ V3_12_CHAIN = (
 def test_a_chain_v3_12_wrote_reads_back_as_its_full_capture() -> None:
     """Checkpoint schema 1 wrote every per-order map whole, and is read as such."""
 
-    chain = [(V3_12_CHAIN / f"chain_{index}.json").read_text().rstrip("\n") for index in range(3)]
+    chain = [
+        (V3_12_CHAIN / f"chain_{index}.json").read_text(encoding="utf-8").rstrip("\n")
+        for index in range(3)
+    ]
     assert {deserialize(payload)["schema_version"] for payload in chain} == {1}
-    full = deserialize((V3_12_CHAIN / "full_47.json").read_text())
+    full = deserialize((V3_12_CHAIN / "full_47.json").read_text(encoding="utf-8"))
 
     from_chain = read_checkpoints(chain)
     assert to_serializable(from_chain) == to_serializable(run_from_primitives(full))

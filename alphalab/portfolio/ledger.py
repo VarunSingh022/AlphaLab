@@ -1,9 +1,11 @@
 from dataclasses import dataclass, field
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.evolve import slot_init
 from alphalab.portfolio.transaction import Transaction
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class TransactionLedger:
     """Append-only ledger of every cash and position transaction."""

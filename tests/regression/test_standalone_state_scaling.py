@@ -285,10 +285,10 @@ def test_no_converted_package_still_splats_a_state_tuple() -> None:
     offenders: list[str] = []
     for package in converted:
         for path in sorted((package_root / package).rglob("*.py")):
-            relative = str(path.relative_to(package_root.parent))
+            relative = path.relative_to(package_root.parent).as_posix()
             if relative in BATCH_ASSIGNERS:
                 continue
-            tree = ast.parse(path.read_text())
+            tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 # ``dict(state.x)`` / ``tuple(state.x)``
                 if (

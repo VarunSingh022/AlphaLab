@@ -2,25 +2,31 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
+from alphalab.common.evolve import slot_init
 
+
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioEvent:
     timestamp: float
     account_id: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashDeposited(PortfolioEvent):
     amount: Decimal
     currency: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashWithdrawn(PortfolioEvent):
     amount: Decimal
     currency: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionOpened(PortfolioEvent):
     asset_id: str
@@ -28,6 +34,7 @@ class PositionOpened(PortfolioEvent):
     price: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionIncreased(PortfolioEvent):
     asset_id: str
@@ -35,6 +42,7 @@ class PositionIncreased(PortfolioEvent):
     price: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionReduced(PortfolioEvent):
     asset_id: str
@@ -43,6 +51,7 @@ class PositionReduced(PortfolioEvent):
     realized_pnl: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionClosed(PortfolioEvent):
     asset_id: str
@@ -50,16 +59,19 @@ class PositionClosed(PortfolioEvent):
     realized_pnl: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class MarketValueUpdated(PortfolioEvent):
     prices: Mapping[str, Decimal]
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioValuationUpdated(PortfolioEvent):
     nav: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashConverted(PortfolioEvent):
     """Cash moved from one settlement currency to another at a stated rate.
@@ -97,6 +109,7 @@ class CashConverted(PortfolioEvent):
     rate_derived: bool = False
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class VariationSettled(PortfolioEvent):
     """A position whose gains settle as cash was settled at a price (ledger ACC-005).
@@ -115,6 +128,7 @@ class VariationSettled(PortfolioEvent):
     currency: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashFlowBooked(PortfolioEvent):
     """Cash a holding earned or cost without a trade (ledger ACC-006).
@@ -135,6 +149,7 @@ class CashFlowBooked(PortfolioEvent):
     reference: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionExchanged(PortfolioEvent):
     """A holding exchanged by its issuer for other instruments and cash (ledger FUT-021).
@@ -162,6 +177,7 @@ class PositionExchanged(PortfolioEvent):
     reference: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PaymentAmended(PortfolioEvent):
     """A corporate action's payment amended by the issuer's later word (FUT-034, phase 4).
@@ -191,6 +207,7 @@ class PaymentAmended(PortfolioEvent):
     reference: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class DeliveryAmended(PortfolioEvent):
     """Units an exchange delivers later, amended by a later word (FUT-037, phase 5).
@@ -216,6 +233,7 @@ class DeliveryAmended(PortfolioEvent):
     reference: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionSplit(PortfolioEvent):
     """A split or stock dividend changed a position's quantity, not its value (ACC-006).
@@ -231,3 +249,98 @@ class PositionSplit(PortfolioEvent):
     asset_id: str
     ratio: Decimal
     quantity: Decimal
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class FxDealBooked(PortfolioEvent):
+    """An FX deal booked as the two currencies it exchanges (v4.3.0, ADR-0067).
+
+    The account holds currencies, not pairs: the deal moved two cash balances,
+    each pending until the value date, and opened, changed or closed no
+    position.
+
+    Attributes:
+        asset_id: The pair's record.
+        base: The currency one unit of the pair is.
+        base_amount: What the deal moved in ``base``, signed: received positive.
+        quote: The currency the price is in.
+        quote_amount: What the exchange moved in ``quote``, signed, before the
+            commission.
+        price: The deal's rate: ``quote`` per unit of ``base``.
+        commission: In ``quote``, debited with its leg; a negative one is a
+            rebate.
+        value_date: The value date, ISO 8601, by the pair's declared rule.
+        settles_at: The value date's instant. Both amounts are pending until
+            then.
+    """
+
+    asset_id: str
+    base: str
+    base_amount: Decimal
+    quote: str
+    quote_amount: Decimal
+    price: Decimal
+    commission: Decimal
+    value_date: str
+    settles_at: float
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class NdfDealt(PortfolioEvent):
+    """A non-deliverable forward dealt: no currency moves but its commission (v4.3.0, ADR-0067).
+
+    Attributes:
+        asset_id: The pair's record.
+        deal: The deal's ledger transaction, which its fixing names.
+        base: The currency one unit of the pair is.
+        quote: The currency the rate is in; the commission is paid in it.
+        notional: Units of the base, signed: a purchase positive.
+        rate: The contract rate, ``quote`` per unit of ``base``.
+        commission: In ``quote``; a negative one is a rebate.
+        settlement_currency: The one currency its difference is paid in.
+        fixes_on: The fixing date, ISO 8601.
+        value_date: The value date, ISO 8601.
+        settles_at: The value date's instant.
+    """
+
+    asset_id: str
+    deal: str
+    base: str
+    quote: str
+    notional: Decimal
+    rate: Decimal
+    commission: Decimal
+    settlement_currency: str
+    fixes_on: str
+    value_date: str
+    settles_at: float
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class NdfFixed(PortfolioEvent):
+    """A non-deliverable forward fixed at a supplied rate, its difference owed (v4.3.0, ADR-0067).
+
+    Attributes:
+        asset_id: The pair's record.
+        deal: The deal fixed.
+        fixing: The rate it was fixed at, ``quote`` per unit of ``base``.
+        source: The rate's named source -- the deal's own.
+        fixing_as_of: When the rate was true, in Unix seconds.
+        amount: The difference, signed: received positive. Realized.
+        currency: The settlement currency it is paid in.
+        value_date: When it is paid, ISO 8601.
+        settles_at: The value date's instant.
+    """
+
+    asset_id: str
+    deal: str
+    fixing: Decimal
+    source: str
+    fixing_as_of: float
+    amount: Decimal
+    currency: str
+    value_date: str
+    settles_at: float

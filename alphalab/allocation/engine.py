@@ -212,6 +212,19 @@ class AllocationEngine:
                     )
                 )
                 continue
+            if intent.kind is IntentKind.PACKAGE:
+                # Not one order but several, which the pipeline allocates as its
+                # legs, each package in a batch of its own (ADR-0062): sized
+                # here it would read as a delta of its label.
+                events = events.append(
+                    AllocationRejected(
+                        AllocationEngine._create_id(),
+                        timestamp,
+                        f"{intent.strategy_id}'s package {intent.instrument} is not one order "
+                        "and is not allocated whole: the execution pipeline allocates its legs.",
+                    )
+                )
+                continue
             key = _intent_key(intent)
             if key in seen:
                 events = events.append(
@@ -542,7 +555,10 @@ class AllocationEngine:
         for strategy_id, share in split_by_contribution(
             signed_quantity, contributions, _POSITION_QUANTUM
         ):
-            held = positions.get(strategy_id, PersistentMap())
+            held = positions.get(strategy_id)
+            if held is None:
+                # Built only when missing, not as get's default on every fill (v4.3, WS-15).
+                held = PersistentMap()
             before = held.get(asset_id, Decimal("0"))
             positions = positions.set(strategy_id, held.set(asset_id, before + share))
             if ceilinged and state.budget.strategy_ceiling(strategy_id) is not None:

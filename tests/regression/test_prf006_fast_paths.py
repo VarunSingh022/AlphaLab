@@ -103,15 +103,31 @@ class _Subclass(_Plain):
     pass
 
 
+@dataclass(frozen=True, slots=True)
+class _Empty:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class _One:
+    a: int
+
+
 @pytest.mark.parametrize(
     ("instance", "changes"),
     [
         (_Plain(1), {"a": 5}),
         (_Plain(1, "x", [1]), {}),
         (_Plain(1), {"b": "y", "c": [2]}),
+        (_Plain(1, "x", [1]), {"a": 2, "b": "z", "c": [3]}),
         (_KeywordOnly(1, b=2), {"a": 3}),
         (_WithInitVar(1), {"a": 2}),
         (_Subclass(4), {"a": 6}),
+        # Since M11 a class's fields are read in one call: none, one, and many
+        # take different readers (TD-111).
+        (_Empty(), {}),
+        (_One(1), {}),
+        (_One(1), {"a": 2}),
     ],
 )
 def test_evolve_builds_what_replace_builds(instance: Any, changes: dict[str, Any]) -> None:
@@ -125,7 +141,9 @@ def test_evolve_builds_what_replace_builds(instance: Any, changes: dict[str, Any
     ]
 
 
-@pytest.mark.parametrize("changes", [{"derived": 1}, {"missing": 1}])
+@pytest.mark.parametrize(
+    "changes", [{"derived": 1}, {"missing": 1}, {"a": 2, "missing": 1}, {"missing": 1, "a": 2}]
+)
 def test_evolve_refuses_what_replace_refuses_with_the_same_error(changes: dict[str, Any]) -> None:
     with pytest.raises(Exception) as replaced:
         dataclasses.replace(_Plain(1), **changes)

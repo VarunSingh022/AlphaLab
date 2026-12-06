@@ -17,11 +17,12 @@ amendment must leave something to work.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, plain
+from alphalab.common.evolve import evolve, slot_init
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.core.enums import OrderStatus, OrderType, Side
 from alphalab.core.lifecycle import (
@@ -33,6 +34,7 @@ from alphalab.oms.exceptions import InvalidTransitionError
 from alphalab.oms.ids import OrderId
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class Order:
     """Immutable snapshot of an order and its lifecycle state.
@@ -256,12 +258,13 @@ class Order:
 #: Every field of an order, in declaration order -- read once, so a transition
 #: builds its successor without ``dataclasses.replace`` re-reading the class
 #: on every call (ledger PRF-006).
-_ORDER_FIELDS: Final = tuple(item.name for item in fields(Order))
 
 
 def _evolved(order: Order, **changes: Any) -> Order:
-    """``dataclasses.replace(order, **changes)``, by a precomputed field list."""
+    """``dataclasses.replace(order, **changes)``: :func:`~alphalab.common.evolve.evolve`.
 
-    return type(order)(
-        *[changes[name] if name in changes else getattr(order, name) for name in _ORDER_FIELDS]
-    )
+    Its fields read in one call and only the changed ones overwritten, rather
+    than asked of each of the eighteen whether it changed (v4.3, WS-15).
+    """
+
+    return evolve(order, **changes)

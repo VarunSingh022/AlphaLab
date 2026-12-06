@@ -2,12 +2,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from alphalab.common.evolve import slot_init
 from alphalab.portfolio.exceptions import InsufficientFundsError
 from alphalab.portfolio.money import ZERO_MONEY
 
 __all__ = ["CashLedger"]
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashLedger:
     """Settled cash per currency, and what is reserved against it.

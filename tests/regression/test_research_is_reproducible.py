@@ -121,7 +121,7 @@ def test_no_research_key_rendering_reads_a_clock() -> None:
 
     for name in ("study.py", "splits.py", "purging.py"):
         path = ROOT / "alphalab" / "research" / name
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call):
                 target = node.func
                 called = (
@@ -136,7 +136,7 @@ def test_no_research_key_rendering_reads_a_clock() -> None:
 
     for name in ("definition.py", "series.py"):
         path = ROOT / "alphalab" / "factor_library" / name
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call):
                 target = node.func
                 called = (
@@ -164,7 +164,7 @@ def test_every_function_that_draws_a_random_number_takes_a_seed() -> None:
     """Enumerated from the source, so a new unseeded one cannot slip in."""
 
     path = ROOT / "alphalab" / "research" / "perturbation.py"
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     offenders: list[str] = []
 
     for node in tree.body:
@@ -190,7 +190,7 @@ def test_no_stochastic_perturbation_has_a_default_seed() -> None:
     """A hidden default makes a result reproducible only until it changes."""
 
     path = ROOT / "alphalab" / "research" / "perturbation.py"
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     offenders: list[str] = []
 
     for node in tree.body:

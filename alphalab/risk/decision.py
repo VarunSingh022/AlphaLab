@@ -3,10 +3,12 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from alphalab.common.evolve import slot_init
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.models import RiskViolation
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RiskDecision:
     """Deterministic output of a risk evaluation.

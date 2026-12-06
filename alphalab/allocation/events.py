@@ -4,24 +4,29 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from alphalab.common.events import BaseEvent
+from alphalab.common.evolve import slot_init
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class AllocationEvent(BaseEvent):
     pass
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class AllocationStarted(AllocationEvent):
     num_intents: int
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class AllocationCompleted(AllocationEvent):
     num_orders_generated: int
     total_notional: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class NettingCompleted(AllocationEvent):
     asset_id: str
@@ -29,6 +34,7 @@ class NettingCompleted(AllocationEvent):
     side: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class BudgetExceeded(AllocationEvent):
     """A batch was refused because it did not fit the remaining budget.
@@ -48,11 +54,13 @@ class BudgetExceeded(AllocationEvent):
     available_budget: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class AllocationRejected(AllocationEvent):
     reason: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class AllocationExecutionApplied(AllocationEvent):
     event_id: str
@@ -61,6 +69,7 @@ class AllocationExecutionApplied(AllocationEvent):
     executed_notional: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class AllocationReservationReleased(AllocationEvent):
     event_id: str

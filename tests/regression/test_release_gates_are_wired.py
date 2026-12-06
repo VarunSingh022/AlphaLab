@@ -20,8 +20,10 @@ CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 BENCHMARKS = ROOT / ".github" / "workflows" / "benchmarks.yml"
 PRE_COMMIT = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
 #: Modules in ``benchmarks/`` that are imported by benchmarks rather than run:
-#: the stabilized timing every ceiling is judged by (ledger TST-011).
-BENCHMARK_HELPERS = frozenset({"_stable_timing.py"})
+#: the stabilized timing every ceiling is judged by (ledger TST-011), and the
+#: experiment ``benchmark_experiments`` runs, in a module of its own because a
+#: spawned worker imports it by name (v4.3).
+BENCHMARK_HELPERS = frozenset({"_stable_timing.py", "_experiment_workload.py"})
 DEV = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
     "optional-dependencies"
 ]["dev"]
@@ -113,11 +115,14 @@ def _matrix(text: str, axis: str) -> list[str]:
 
 
 def test_every_declared_interpreter_is_a_required_gate_on_every_supported_system() -> None:
-    """LIM-007 (v4.1): CPython 3.12, 3.13 and 3.14, on Linux and macOS, each cell required."""
+    """LIM-007 (v4.1): CPython 3.12, 3.13 and 3.14, each cell required.
+
+    On Linux and macOS since v4.1, and on Windows since v4.3 (GAP-35, GR-8).
+    """
 
     assert _CLASSIFIED == ["3.12", "3.13", "3.14"]
     assert _matrix(CI, "python-version") == _CLASSIFIED
-    assert _matrix(CI, "os") == ["ubuntu-latest", "macos-latest"]
+    assert _matrix(CI, "os") == ["ubuntu-latest", "macos-latest", "windows-latest"]
     assert "python-version: ${{ matrix.python-version }}" in CI
     assert "runs-on: ${{ matrix.os }}" in CI
     for workflow in ("benchmarks.yml", "release.yml"):
@@ -162,3 +167,30 @@ def test_the_mypy_hook_checks_what_ci_checks_with_what_the_tests_import() -> Non
     assert "python -m mypy ." in CI
     assert 'args: ["."]' in hook
     assert re.search(r'additional_dependencies:\n\s+- "pytest', hook)
+
+
+def test_pc07_is_judged_on_hosted_linux_and_hosted_macos_timing_is_diagnostic() -> None:
+    """The owner's decision (2026-11-16): Linux decides PC-07; macOS timing reports only.
+
+    The benchmarks run on Linux and macOS under every interpreter. The Linux
+    cells are authoritative, and their limits fail the job. The macOS cells are
+    diagnostic: their figures are printed, an unreliable one named so, and none
+    fails the job. A run told nothing is authoritative, so the reference machine
+    is judged as Linux is. macOS stays in the functional CI matrix (above).
+    """
+
+    workflow = BENCHMARKS.read_text(encoding="utf-8")
+    assert _matrix(workflow, "os") == ["ubuntu-latest", "macos-latest"]
+    assert (
+        "        include:\n"
+        "          - os: ubuntu-latest\n"
+        "            role: authoritative\n"
+        "          - os: macos-latest\n"
+        "            role: diagnostic\n"
+    ) in workflow
+    assert "          ALPHALAB_BENCHMARK_ROLE: ${{ matrix.role }}\n" in workflow
+    capture = (ROOT / "benchmarks" / "benchmark_capture.py").read_text(encoding="utf-8")
+    assert 'os.environ.get("ALPHALAB_BENCHMARK_ROLE", "authoritative")' in capture
+    assert 'failures += ROLE == "authoritative" and bool(verdicts)' in capture
+    assert "UNRELIABLE MEASUREMENT" in capture
+    assert "MAX_SERIES_OVERHEAD = 0.10" in capture and "MAX_TRACED_OVERHEAD = 0.15" in capture

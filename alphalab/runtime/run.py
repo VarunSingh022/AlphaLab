@@ -59,7 +59,7 @@ from typing import Any
 from alphalab.alt_data.streaming import ObservationDelivery
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context
-from alphalab.common.evolve import evolve
+from alphalab.common.evolve import clonable, evolve, slot_init
 from alphalab.common.ids import IdStreamPosition, id_source_for, require_seed, use_id_source
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.policy import FillPolicy, ImmediateFill
@@ -78,11 +78,12 @@ from alphalab.portfolio.corporate_actions import (
     CashFlowKind,
     ContractSettlement,
     Exercise,
+    ForwardDelivery,
     HoldingExchange,
     OptionExpiry,
     Split,
 )
-from alphalab.portfolio.fx import NO_RATES, FxRates
+from alphalab.portfolio.fx import NO_RATES, FxRate, FxRates
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime.assumptions import ExecutionAssumptions, execution_assumptions
@@ -95,6 +96,8 @@ from alphalab.runtime.execution_pipeline import (
     ExecutionPipelineState,
     ExecutionRouting,
     UnpricedAsset,
+    _instant_assets,
+    _packages_working,
     held_past_expiry,
     price_refusal,
     retained,
@@ -172,6 +175,7 @@ class SkippedRecord:
     reason: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RunStep:
     """What one record produced when it went through the path.
@@ -295,7 +299,8 @@ class StrategyFailure:
     error: str
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class RunState:
     """Immutable snapshot of a run in progress.
 
@@ -762,9 +767,16 @@ class RunEngine:
             return state
         if state.last_slice_at is not None and at <= state.last_slice_at:
             return state
-        if not wants_slices(pipeline.strategy):
+        # A package works at a slice close whether or not a strategy wants the
+        # slice (ADR-0062); a run with neither closes nothing. With no order
+        # working at all, no package is: one test, which every run pays.
+        if not wants_slices(pipeline.strategy) and not (
+            pipeline.oms.active_orders and _packages_working(pipeline, _instant_assets(events, at))
+        ):
             return state
-        closed, _, _ = ExecutionPipeline.close_slice(pipeline, context_factory, rates)
+        closed, _, _ = ExecutionPipeline.close_slice(
+            pipeline, context_factory, rates, fill_policy=state.config.fill_policy
+        )
         return evolve(state, pipeline=closed, last_slice_at=at)
 
     @staticmethod
@@ -1034,12 +1046,14 @@ class RunEngine:
     @in_accounting_context
     def settle_contract(
         state: RunState,
-        settlement: ContractSettlement,
+        settlement: ContractSettlement | ForwardDelivery,
         timestamp: float | None = None,
         rates: FxRates = NO_RATES,
     ) -> RunState:
         """Close every position in an expired contract at its final settlement (FUT-012).
 
+        A :class:`~alphalab.portfolio.corporate_actions.ForwardDelivery` settles
+        a forward by its declared terms (v4.3.0, ADR-0066).
         ``timestamp`` defaults to the run's current instant. See
         :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.settle_contract`.
         """
@@ -1112,6 +1126,27 @@ class RunEngine:
 
     @staticmethod
     @in_accounting_context
+    def fix_ndf(
+        state: RunState,
+        asset_id: str,
+        fixing: FxRate,
+        timestamp: float | None = None,
+        rates: FxRates = NO_RATES,
+    ) -> RunState:
+        """Fix every open NDF in ``asset_id`` that fixes on ``fixing``'s day (v4.3.0, ADR-0067).
+
+        ``timestamp`` defaults to the run's current instant. See
+        :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.fix_ndf`.
+        """
+
+        clock = state.current_timestamp if timestamp is None else timestamp
+        pipeline = ExecutionPipeline.fix_ndf(state.pipeline, asset_id, fixing, clock, rates)
+        return evolve(
+            state, pipeline=pipeline, current_timestamp=max(state.current_timestamp, clock)
+        )
+
+    @staticmethod
+    @in_accounting_context
     def stop(
         state: RunState,
         context_factory: ContextFactory,
@@ -1163,7 +1198,8 @@ class RunEngine:
                 f"instant ({', '.join(expired)}) with no settlement: a position the contract "
                 "could not have had would be reported as held and marked at its last price. "
                 "Close it before expiry, or apply its ContractSettlement (FUT-012) -- or, for an "
-                "option whose terms are declared, its OptionExpiry (FUT-013)."
+                "option whose terms are declared, its OptionExpiry (FUT-013), and for a forward "
+                "its ForwardDelivery (ADR-0066)."
             )
         if not state.config.compile_analytics:
             return state

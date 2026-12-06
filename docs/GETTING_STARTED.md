@@ -181,7 +181,9 @@ the public API (`docs/api/PUBLIC_API.md`).
 
 A dataset is ingested, validated and given a version derived from its content.
 Rows already in memory go through `alphalab.api.ingest_rows`, files through
-`ingest_csv`; both take an `IngestionRequest` that states every decision the
+`ingest_csv`, and a Parquet file or Arrow table -- read by the optional
+`alphalab-columnar` distribution -- through `ingest_columns`, to the version its
+rows would have; each takes an `IngestionRequest` that states every decision the
 ingestion may not make on its own -- the frequency, which end of its interval a
 bar is stamped at, the asset class, the price basis, and a `CleaningPolicy`.
 Start from `REFUSE_EVERYTHING`: a duplicate, an out-of-order row, an impossible
@@ -257,6 +259,15 @@ built objects (`restore`) and continued under `BacktestEngine.resume`; the
 continued run has the same `result_id` as one that never stopped. A restore
 refuses a sizing model, simulator or fill policy configured otherwise than the
 one the run was captured with.
+
+A run's record does not name the schedule it was given -- its rates, funding and
+delivered observations -- so keep that beside it:
+`alphalab.backtesting.run_provenance(result, schedule=schedule)` binds the run's
+`result_id` to the schedule's digest and the registry it held, and
+`verify_provenance(result, provenance, schedule)` re-derives each. A manifest
+made with `manifest_for_run(..., provenance=provenance, identity_version=2)`
+records the registry and cites the provenance, and
+`lifecycle.rerun_from_manifest` reruns it under the same contract (ADR-0053).
 
 ---
 
