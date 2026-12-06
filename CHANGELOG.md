@@ -2223,7 +2223,15 @@ entry below says otherwise.
     without sorting them (`PositionBook.holds_only`); and the zero at the cent
     is one constant rather than a literal parsed on every refresh. Beside its
     predecessor the pipeline is 3.4% faster, a backtest 3.7%, its replay 3.6%
-    and marks 3.3% (TD-127).
+    and marks 3.3% (TD-127);
+  * identifiers are written a batch at a time: the OS's 4 KiB read becomes 256
+    identifiers' text at once, and a seeded source, after its first sixteen,
+    draws 256 at once by the same calls in the same order -- the same text, the
+    same stream, the same position when a run is stopped and resumed. Writing
+    each identifier's digits, version, variant and dashes on its own was most
+    of what minting cost. Beside its predecessor the pipeline, which mints
+    unseeded, is 7.0% faster, a backtest 3.5%, its replay 3.8% and marks 3.4%
+    (TD-128).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

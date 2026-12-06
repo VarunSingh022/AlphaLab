@@ -44,6 +44,7 @@ therefore a compatibility event to be versioned and decided rather than a free
 one. See ADR-0022.
 """
 
+import binascii
 import os
 import threading
 from collections.abc import Callable, Iterator
@@ -127,13 +128,15 @@ class DeterministicIdSource:
         AlphaLabValidationError: If ``seed`` is negative, or not an integer.
     """
 
-    __slots__ = ("_draws", "_random", "_seed")
+    __slots__ = ("_draws", "_minted", "_random", "_seed")
 
     def __init__(self, seed: int) -> None:
         require_seed(seed)
         self._seed = seed
         self._random = Random(seed)
         self._draws = 0
+        #: Identifiers drawn and not yet handed out, the next last (v4.3, WS-15).
+        self._minted: list[str] = []
 
     @property
     def seed(self) -> int:
@@ -154,8 +157,26 @@ class DeterministicIdSource:
         return IdStreamPosition(self._seed, self._draws)
 
     def __call__(self) -> str:
+        """The stream's next identifier: its next 128 bits, as a version-4 UUID's text.
+
+        The first :data:`_ONE_AT_A_TIME` are drawn one at a time; after them the
+        source draws :data:`_BATCH` at once and hands them out in turn (v4.3,
+        WS-15). The draws are the same calls in the same order either way, so
+        the stream is too; only when its text is written differs. ``draws``
+        counts what has been handed out, which is the position a run records.
+        """
+
         self._draws += 1
-        return _version_4_text(self._random.getrandbits(128))
+        minted = self._minted
+        if minted:
+            return minted.pop()
+        if self._draws <= _ONE_AT_A_TIME:
+            return _version_4_text(self._random.getrandbits(128))
+        draw = self._random.getrandbits
+        batch = _version_4_texts(b"".join([draw(128).to_bytes(16, "big") for _ in range(_BATCH)]))
+        batch.reverse()
+        self._minted = batch
+        return batch.pop()
 
 
 #: The bits :class:`uuid.UUID` clears for ``version=4`` -- the variant's two
@@ -181,31 +202,70 @@ def _version_4_text(bits: int) -> str:
     return f"{text[:8]}-{text[8:12]}-{text[12:16]}-{text[16:20]}-{text[20:]}"
 
 
+#: How many identifiers a batch writes, and how many a seeded source draws one
+#: at a time first: a batch's writing has a cost of its own, which a source that
+#: mints a handful never pays (v4.3, WS-15).
+_BATCH: Final = 256
+_ONE_AT_A_TIME: Final = 16
+#: Each of a hexadecimal identifier's 32 digits' column in its text, which is 36
+#: characters and a line break: 8-4-4-4-12, dashes between.
+_COLUMNS: Final = (*range(0, 8), *range(9, 13), *range(14, 18), *range(19, 23), *range(24, 36))
+#: The variant's digit: its two high bits made ``10``, as RFC 4122 sets them.
+_VARIANT_DIGITS: Final = bytes.maketrans(b"0123456789abcdef", b"89ab89ab89ab89ab")
+
+
+def _version_4_texts(block: bytes) -> list[str]:
+    """:func:`_version_4_text` of each sixteen bytes of ``block``, read big-endian, in order.
+
+    Written for the whole block at once: each digit's column is copied for every
+    identifier in one slice assignment, then the version's digit set to ``4`` and
+    the variant's mapped, then the block decoded and split -- about a fifth of
+    what writing each identifier on its own cost at 256 (v4.3, WS-15). The same
+    text for every block; a regression test compares them.
+    """
+
+    count = len(block) // 16
+    digits = binascii.hexlify(block)
+    text = bytearray(b"-" * (37 * count))
+    for digit, column in enumerate(_COLUMNS):
+        text[column::37] = digits[digit::32]
+    text[14::37] = b"4" * count
+    text[19::37] = digits[16::32].translate(_VARIANT_DIGITS)
+    text[36::37] = b"\n" * count
+    # Every line ends with its break, so the split's last piece is empty.
+    return text.decode("ascii").split("\n")[:-1]
+
+
 #: Bytes an unseeded identifier's draws are read from the OS in: sixteen an
 #: identifier, as ``uuid4`` draws, for 256 identifiers (v4.3, TD-114).
 _ENTROPY_BYTES: Final = 4096
-#: The draws read and not yet minted, each sixteen bytes read big-endian.
-_entropy: list[int] = []
+#: The identifiers read and written and not yet minted, the next last: each the
+#: text of sixteen bytes read big-endian (since v4.3, written a batch at a time).
+_entropy: list[str] = []
 _entropy_lock = threading.Lock()
 
 
-def _random_bits() -> int:
-    """128 bits from the OS, as ``uuid4`` reads them: sixteen bytes, big-endian.
+def _unseeded_text() -> str:
+    """An identifier of 128 bits from the OS, as ``uuid4`` draws them: sixteen bytes, big-endian.
 
     Read 4 KiB at a time. ``os.urandom(16)`` per identifier was a system call
     each, most of what an unseeded identifier cost; the bytes are the OS's
-    either way. Under a lock, so no two threads mint from one draw; and a forked
-    child discards what it inherited (:func:`_forget_entropy`), so a parent and
-    its child never mint the same identifier.
+    either way. Since v4.3 a read's 256 identifiers are written at once
+    (:func:`_version_4_texts`) and kept ready. Taking one is a list's ``pop``,
+    which no two threads can take the same item from; the refill is under a
+    lock, and a forked child discards what it inherited (:func:`_forget_entropy`),
+    so a parent and its child never mint the same identifier.
     """
 
+    try:
+        return _entropy.pop()
+    except IndexError:
+        pass
     with _entropy_lock:
         if not _entropy:
-            block = os.urandom(_ENTROPY_BYTES)
-            _entropy.extend(
-                int.from_bytes(block[start : start + 16], "big")
-                for start in range(_ENTROPY_BYTES - 16, -16, -16)
-            )
+            texts = _version_4_texts(os.urandom(_ENTROPY_BYTES))
+            texts.reverse()
+            _entropy.extend(texts)
         return _entropy.pop()
 
 
@@ -225,10 +285,12 @@ def new_id() -> Identifier:
     """Return a new identifier from the current source (``uuid4`` by default)."""
 
     source = _ID_SOURCE.get()
+    # ``Identifier`` is a NewType, the text itself at run time: not called here,
+    # where every identifier would pay the call (v4.3, WS-15).
     if source is None:
         # What ``uuid4()`` draws -- sixteen bytes from the OS, read big-endian.
-        return Identifier(_version_4_text(_random_bits()))
-    return Identifier(source())
+        return _unseeded_text()  # type: ignore[return-value]
+    return source()  # type: ignore[return-value]
 
 
 @contextmanager

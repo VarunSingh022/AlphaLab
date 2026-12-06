@@ -4445,6 +4445,65 @@ V43_M11: tuple[Any, ...] = (
         '    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"\n',
         '    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{11,12}"\n',
     ),
+    # TD-126: the execution path's states copied by their dictionary.
+    Mutation(
+        "SP39",
+        "clonable admits a class whose __post_init__ would not run",
+        "alphalab/common/evolve.py",
+        '    if "__slots__" in cls.__dict__ or hasattr(cls, "__post_init__"):\n',
+        '    if "__slots__" in cls.__dict__:\n',
+    ),
+    Mutation(
+        "SP40",
+        "a copy keeps the old values over the changed ones",
+        "alphalab/common/evolve.py",
+        "        state.update(instance.__dict__)\n        state.update(changes)\n",
+        "        state.update(changes)\n        state.update(instance.__dict__)\n",
+    ),
+    # TD-127: the risk refresh's per-call work.
+    Mutation(
+        "SP41",
+        "a UTC trading day is taken at a boundary's own instant",
+        "alphalab/risk/limits.py",
+        "            if _CLEAR_OF_A_BOUNDARY <= into <= _SECONDS_A_DAY - _CLEAR_OF_A_BOUNDARY:\n",
+        "            if 0 <= into <= _SECONDS_A_DAY:\n",
+    ),
+    Mutation(
+        "SP42",
+        "a one-currency book is any book holding its base currency",
+        "alphalab/portfolio/book.py",
+        "        return not totals or (len(totals) == 1 and currency in totals)\n",
+        "        return not totals or currency in totals\n",
+    ),
+    # TD-128: identifiers written a batch at a time.
+    Mutation(
+        "SP43",
+        "a batch writes the wrong version digit",
+        _COMMON_IDS,
+        '    text[14::37] = b"4" * count\n',
+        '    text[14::37] = b"1" * count\n',
+    ),
+    Mutation(
+        "SP44",
+        "a batch leaves the variant's digit as drawn",
+        _COMMON_IDS,
+        "    text[19::37] = digits[16::32].translate(_VARIANT_DIGITS)\n",
+        "    text[19::37] = digits[16::32]\n",
+    ),
+    Mutation(
+        "SP45",
+        "a seeded batch is handed out last draw first",
+        _COMMON_IDS,
+        "        batch.reverse()\n        self._minted = batch\n",
+        "        self._minted = batch\n",
+    ),
+    Mutation(
+        "SP46",
+        "an identifier's last group is written a column early",
+        _COMMON_IDS,
+        "*range(19, 23), *range(24, 36))\n",
+        "*range(19, 23), *range(23, 35))\n",
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (
