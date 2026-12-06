@@ -977,13 +977,13 @@ RETARGETED: dict[str, Any] = {
         ),
     ),
     # M11 (TD-112): the daily loss is measured in _day_after, which mark and
-    # refresh both call.
+    # refresh both call; since TD-127 its zero is the module's constant.
     "V13": Mutation(
         "V13",
         "daily loss never maintained",
         "alphalab/risk/engine.py",
-        '        daily_loss = max(Decimal("0.00"), day_start - nav)',
-        '        daily_loss = Decimal("0.00")',
+        "        daily_loss = max(_ZERO_MONEY, day_start - nav)",
+        "        daily_loss = _ZERO_MONEY",
     ),
     # M8 (ADR-0060): the held timings are a set since NEXT_OPEN joined NEXT_EVENT.
     "V02": Mutation(

@@ -2214,7 +2214,16 @@ entry below says otherwise.
     so the copy is what it would build; `common.evolve.clonable` admits no other
     kind. Beside its predecessor the pipeline is 7.5% faster, a backtest 7.6%,
     its replay 7.2% and marks 11.4%, the year at 500 assets peaking at 692 MB
-    as before (TD-126).
+    as before (TD-126);
+  * the risk refresh does its per-call work once where it can: in a UTC zone,
+    clear of a day's boundary by a millisecond, a daily loss limit's trading
+    day is arithmetic on the timestamp rather than a zone conversion -- the
+    conversion still taken near a boundary, outside 1970 to 9999, and in every
+    other zone; a one-currency book answers which other currencies it holds
+    without sorting them (`PositionBook.holds_only`); and the zero at the cent
+    is one constant rather than a literal parsed on every refresh. Beside its
+    predecessor the pipeline is 3.4% faster, a backtest 3.7%, its replay 3.6%
+    and marks 3.3% (TD-127).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

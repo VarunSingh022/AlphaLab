@@ -533,6 +533,15 @@ class PositionBook(Mapping[str, Position]):
 
         return tuple(sorted(self._totals))
 
+    def holds_only(self, currency: str) -> bool:
+        """Whether no position in the book declares a currency other than ``currency``.
+
+        :attr:`currencies` asked of a one-currency book without sorting it (v4.3, WS-15).
+        """
+
+        totals = self._totals
+        return not totals or (len(totals) == 1 and currency in totals)
+
     def totals(self, currency: str) -> CurrencyTotals:
         """The totals of the positions declaring ``currency``; empty ones if none do."""
 

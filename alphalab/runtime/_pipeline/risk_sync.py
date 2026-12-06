@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from decimal import Decimal
-from typing import Any
+from typing import Any, Final
 
 from alphalab.common.evolve import evolve
 from alphalab.instrument.registry import InstrumentRegistry
@@ -24,6 +24,9 @@ from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
 from alphalab.runtime._pipeline.cash import _on_a_line, _pending_path
 from alphalab.runtime._pipeline.instruments import _sector_of
+
+#: No money, at the cent: one value, not a literal parsed on every resync (v4.3, WS-15).
+_ZERO_MONEY: Final = Decimal("0.00")
 
 
 def _sync_risk_from_portfolio(
@@ -123,7 +126,7 @@ def _sync_risk_from_portfolio(
                     paid, currency, base, as_of, units=portfolio.account.currency_units
                 ).converted
             )
-    return evolve(marked, buying_power=max(Decimal("0.00"), marked.cash - credits + owed))
+    return evolve(marked, buying_power=max(_ZERO_MONEY, marked.cash - credits + owed))
 
 
 class _ValuesInBase(Mapping[str, Decimal]):
@@ -286,13 +289,13 @@ def _risk_exposure(
 
     base_currency = portfolio.account.base_currency
     book = portfolio.book
-    if book.currencies in ((), (base_currency,)):
+    if book.holds_only(base_currency):
         # Homogeneous: the book's own totals, kept as it changes, are the
         # figures -- no pass over the positions for them (PRF-001). The sums
         # start from 0.00 as the pass below does, so they are written the same.
         totals = book.totals(base_currency)
-        long_total = Decimal("0.00") + totals.long_value
-        short_total = Decimal("0.00") + totals.short_value
+        long_total = _ZERO_MONEY + totals.long_value
+        short_total = _ZERO_MONEY + totals.short_value
         values = book.market_values
         return ExposureStatus(
             gross_exposure=long_total + abs(short_total),
@@ -310,8 +313,8 @@ def _risk_exposure(
     # once, and the per-asset figures convert when read (PRF-001).
     assert_single_currency_book(portfolio.cash, portfolio.positions, base_currency, rates)
     long_value, short_value, _, _, _ = book_totals_in(book, base_currency, rates, as_of)
-    long_total = Decimal("0.00") + long_value
-    short_total = Decimal("0.00") + short_value
+    long_total = _ZERO_MONEY + long_value
+    short_total = _ZERO_MONEY + short_value
     converted = _ValuesInBase(book, base_currency, rates, as_of)
     return ExposureStatus(
         gross_exposure=long_total + abs(short_total),

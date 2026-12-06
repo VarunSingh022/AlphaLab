@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from decimal import Decimal
+from typing import Final
 
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.evolve import evolve
@@ -42,6 +43,10 @@ from alphalab.risk.projection import (
 )
 from alphalab.risk.state import RiskState
 from alphalab.risk.validation import validate_order_request
+
+#: No money, at the cent: the floor of buying power and of a day's loss -- one
+#: value, not a literal parsed on every refresh (v4.3, WS-15).
+_ZERO_MONEY: Final = Decimal("0.00")
 
 
 class RiskEngine:
@@ -237,7 +242,7 @@ class RiskEngine:
         return evolve(
             state,
             cash=cash,
-            buying_power=max(Decimal("0.00"), cash),
+            buying_power=max(_ZERO_MONEY, cash),
             current_nav=nav,
             peak_nav=max(state.peak_nav, nav),
             daily_loss=daily_loss,
@@ -279,7 +284,7 @@ class RiskEngine:
             margin=margin,
             events=state.events.append(exposure_event).append(margin_event),
             cash=cash,
-            buying_power=max(Decimal("0.00"), cash),
+            buying_power=max(_ZERO_MONEY, cash),
             current_nav=nav,
             peak_nav=max(state.peak_nav, nav),
             daily_loss=daily_loss,
@@ -326,12 +331,12 @@ def _day_after(
     limit = state.active_limits.daily_loss
     trading_day = state.trading_day
     day_start = state.day_start_nav
-    daily_loss = Decimal("0.00")
+    daily_loss = _ZERO_MONEY
     if limit is not None:
         today = limit.trading_day(timestamp).isoformat()
         if trading_day != today:
             day_start = state.current_nav if trading_day is not None else nav
             trading_day = today
         assert day_start is not None  # set with the trading day, just above
-        daily_loss = max(Decimal("0.00"), day_start - nav)
+        daily_loss = max(_ZERO_MONEY, day_start - nav)
     return daily_loss, trading_day, day_start

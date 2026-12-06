@@ -124,6 +124,14 @@ def foreign_currencies(
     fills arrived in.
     """
 
+    balances = cash.balances
+    if (
+        isinstance(positions, PositionBook)
+        and positions.holds_only(base_currency)
+        and (not balances or (len(balances) == 1 and base_currency in balances))
+    ):
+        # A one-currency book, as most are: nothing to sort (v4.3, WS-15).
+        return (), ()
     held = (
         positions.currencies
         if isinstance(positions, PositionBook)
@@ -132,7 +140,7 @@ def foreign_currencies(
     foreign_positions = sorted(set(held) - {base_currency})
     foreign_cash = sorted(
         currency
-        for currency, amount in cash.balances.items()
+        for currency, amount in balances.items()
         if currency != base_currency and amount != ZERO_MONEY
     )
     return tuple(foreign_positions), tuple(foreign_cash)
