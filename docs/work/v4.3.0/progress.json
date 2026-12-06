@@ -1926,6 +1926,19 @@
       "compatibility": "No identity, digest, schema or format moves: every identifier a run mints is the one it minted before, which the identity, determinism, stream and resume tests hold unchanged, and the certificate's evidence is unchanged. new_id's annotation is still Identifier; at run time it was always the text. A seeded source now holds up to 255 written identifiers ahead of its count. Mutations SP39 to SP46 hold TD-126 to TD-128's new code, each caught by its own test; SP37 is still caught.",
       "record": "alphalab/common/ids.py; tests/regression/test_spine_ids_batched_td128.py; docs/audit/scripts/mutation_v4_3.py; CHANGELOG.md.",
       "tests": "tests/regression/test_spine_ids_batched_td128.py, 39 cases: a block's texts equal uuid's for 0 to 1,000 identifiers, for all-zero, all-one and patterned bytes, and for every value of the variant's digit; six seeds' streams equal the one drawn an identifier at a time for 1,199 identifiers each, draws counting what was handed out; a stream restored at twelve positions around the batch boundaries continues as the original; a seeded run mints its stream through new_id, as plain text; 5,000 unseeded identifiers are distinct canonical version-4 UUIDs; a read is written whole and handed out from its first sixteen bytes; eight threads minting 3,000 each never mint the same identifier. Mutations SP39 to SP46 (TD-126 to TD-128), each caught by its test on this tree. Beside its predecessor (34b61b8), three alternating rounds on the reference machine: the pipeline 233.6 to 217.2 microseconds a record (7.0%), a backtest 237.4 to 229.1 (3.5%), its replay 245.8 to 236.4 (3.8%), marks 65.9 to 63.7 (3.4%), the digest unchanged."
+    },
+    {
+      "id": "TD-129",
+      "date": "2026-12-06",
+      "workstream": "WS-15",
+      "title": "The accounting context entered without a context manager, orders rebuilt by evolve, and a fill's allocation built once (WS-15, GAP-14)",
+      "problem": "in_accounting_context decorates every engine transition, about fourteen a record with a fill and ten a mark, and each entered localcontext(ACCOUNTING_CONTEXT): measured alone 0.44 microseconds a call over the bare call, for an object, two method calls and a with. oms.order._evolved rebuilt an order's eighteen fields by asking each whether it had changed. _apply_reports built the pipeline's state with a fill's allocation recorded, and again with it applied.",
+      "alternatives": "(a) Skip the context for a call already inside one: wrong if a strategy changed its context in place between two engine calls, which today cannot reach the engine. (b) Write localcontext's steps out: the same behaviour at less cost. (c) Leave them.",
+      "decision": "(b): in_accounting_context keeps the current context, makes a fresh copy of the accounting context current, and makes the kept one current again in a finally -- localcontext's own steps. _evolved is evolve, its fields read in one call. _apply_reports records the fill's allocation and applies the execution to that before building the state once.",
+      "rationale": "CPython's localcontext copies the context it is given, makes the copy current on entry and the context that was current on exit; nothing else. An order has no __post_init__ and every field is an __init__ parameter, so evolve builds what the field-by-field rebuild built. apply_execution reads the allocation record_fill returned, which is what the intermediate state held.",
+      "compatibility": "No identity, digest, schema or format moves; the certificate's evidence is unchanged and the API manifest is unchanged. A rebuilt order with a change naming no field is refused by evolve; every caller names fields.",
+      "record": "alphalab/common/arithmetic.py; alphalab/oms/order.py; alphalab/runtime/_pipeline/reports.py; tests/regression/test_spine_step_overheads_td129.py; CHANGELOG.md.",
+      "tests": "tests/regression/test_spine_step_overheads_td129.py, 12 cases, each context case run against the new decorator and the localcontext one: the body runs in a fresh copy of the accounting context, a new one each call; the caller's context is current again, unchanged, after a return and after a raise, the exception the same object; what a body does to its context -- its precision, traps and flags -- stays in it; a nested call has its own copy and restores its caller's; another thread's context is untouched; the two decorators agree on every observation; an order rebuilt equals replace's. The OMS, arithmetic and identity tests (964) pass. Beside its predecessor (5c2f17b), three alternating rounds on the reference machine: the pipeline 217.6 to 215.2 microseconds a record (1.1%), a backtest 229.3 to 226.1 (1.4%), its replay 237.1 to 232.9 (1.8%), marks 64.0 to 62.9 (1.7%)."
     }
   ],
   "plan_changes": [
@@ -3317,6 +3330,11 @@
         {
           "milestone": "M11",
           "item": "Identifiers written a batch at a time (TD-128): the pipeline 7.0% faster, a backtest 3.5%, its replay 3.8%, marks 3.4%, every identifier unchanged",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "The accounting context, order rebuilds and a fill's allocation (TD-129): the pipeline 1.1% faster, a backtest 1.4%, its replay 1.8%, marks 1.7%",
           "status": "Local validation passed"
         }
       ],

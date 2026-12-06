@@ -53,7 +53,9 @@ from decimal import (
     DivisionByZero,
     InvalidOperation,
     Overflow,
+    getcontext,
     localcontext,
+    setcontext,
 )
 from functools import wraps
 from typing import Final
@@ -97,12 +99,25 @@ def accounting_context() -> AbstractContextManager[Context]:
 
 
 def in_accounting_context[**P, R](function: Callable[P, R]) -> Callable[P, R]:
-    """Decorate ``function`` so its whole body runs in :func:`accounting_context`."""
+    """Decorate ``function`` so its whole body runs in :func:`accounting_context`.
+
+    What ``with localcontext(ACCOUNTING_CONTEXT)`` does, written out: the current
+    context is kept, a fresh copy of the accounting context is made current, and
+    the kept one is made current again however the body ends. Without the
+    context manager's object, its two method calls and its ``with`` (v4.3,
+    WS-15): every engine transition is decorated, about fourteen a record.
+    """
+
+    copy = ACCOUNTING_CONTEXT.copy
 
     @wraps(function)
     def pinned(*args: P.args, **kwargs: P.kwargs) -> R:
-        with localcontext(ACCOUNTING_CONTEXT):
+        saved = getcontext()
+        setcontext(copy())
+        try:
             return function(*args, **kwargs)
+        finally:
+            setcontext(saved)
 
     return pinned
 

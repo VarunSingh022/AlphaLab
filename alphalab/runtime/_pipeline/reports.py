@@ -163,16 +163,17 @@ def _apply_reports(
         # order's contributions are still on the ledger -- and, for a ceilinged
         # strategy, what its share deployed (OFE-003).
         signed = report.fill_quantity if order.side is OMSSide.BUY else -report.fill_quantity
+        # The fill recorded, then the execution applied to what that recorded: one
+        # state built rather than two (v4.3, WS-15).
+        recorded = AllocationEngine.record_fill(
+            current.allocation, report.order_id, report.asset_id, signed, executed_notional
+        )
         current = evolve(
             current,
-            allocation=AllocationEngine.record_fill(
-                current.allocation, report.order_id, report.asset_id, signed, executed_notional
+            allocation=AllocationEngine.apply_execution(
+                recorded, report.order_id, executed_notional, report.timestamp
             ),
         )
-        allocation_state = AllocationEngine.apply_execution(
-            current.allocation, report.order_id, executed_notional, report.timestamp
-        )
-        current = evolve(current, allocation=allocation_state)
         # If this report took the order terminal, whatever the reference price
         # reserved but the execution price did not consume is capital committed
         # to nothing. Free it here -- see _release_if_terminal.

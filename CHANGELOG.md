@@ -2231,7 +2231,15 @@ entry below says otherwise.
     each identifier's digits, version, variant and dashes on its own was most
     of what minting cost. Beside its predecessor the pipeline, which mints
     unseeded, is 7.0% faster, a backtest 3.5%, its replay 3.8% and marks 3.4%
-    (TD-128).
+    (TD-128);
+  * the accounting context is entered without a context manager -- the current
+    context kept, a fresh copy of the accounting context made current, the kept
+    one restored however the body ends, which is what `localcontext` does -- on
+    every decorated engine transition; an order's eighteen fields are rebuilt
+    by `evolve` rather than by asking each whether it changed; and a fill's
+    allocation is recorded and applied in one state rather than two. Beside its
+    predecessor the pipeline is 1.1% faster, a backtest 1.4%, its replay 1.8%
+    and marks 1.7% (TD-129).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point
