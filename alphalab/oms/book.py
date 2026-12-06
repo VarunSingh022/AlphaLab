@@ -19,14 +19,12 @@ semantics.
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from alphalab.common.evolve import slot_init
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.oms.exceptions import UnknownOrderError
 from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order
 
 
-@slot_init
 @dataclass(frozen=True, slots=True)
 class OrderBook:
     """Immutable mapping index representing the full collection of orders.
@@ -37,6 +35,10 @@ class OrderBook:
     _orders: PersistentMap[OrderId, Order] = field(default_factory=PersistentMap)
     _by_asset: PersistentMap[str, PersistentSet[OrderId]] = field(default_factory=PersistentMap)
     _by_strategy: PersistentMap[str, PersistentSet[OrderId]] = field(default_factory=PersistentMap)
+
+    def __reduce__(self) -> tuple[object, ...]:
+        # Native classes are rebuilt through __init__ (spike: native compilation).
+        return (OrderBook, (self._orders, self._by_asset, self._by_strategy,))
 
     def add(self, order: Order) -> "OrderBook":
         """Adds an order to the book and index mappings.

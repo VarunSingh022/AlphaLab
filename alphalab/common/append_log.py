@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
 from itertools import islice
-from typing import Final, TypeVar, overload
+from typing import Final, Generic, TypeVar, overload
 
 T = TypeVar("T")
 
@@ -54,10 +54,13 @@ T = TypeVar("T")
 _RELEASE_AFTER: Final = 32
 
 
-class AppendOnlyLog(Sequence[T]):
-    """Immutable append-only sequence with O(1) amortized append."""
+class AppendOnlyLog(Generic[T]):
+    """Immutable append-only sequence with O(1) amortized append.
 
-    __slots__ = ("_buffer", "_dropped", "_length", "_start")
+    Spike (native compilation): a native class cannot inherit the ABC, so this
+    one implements the protocol's mixin methods itself, as the ABC writes them,
+    and is registered with it at the end of the module.
+    """
 
     _buffer: list[T]
     #: Where this view starts in its buffer.
@@ -77,7 +80,7 @@ class AppendOnlyLog(Sequence[T]):
     def _view(cls, buffer: list[T], start: int, length: int, dropped: int) -> AppendOnlyLog[T]:
         """Build a log viewing ``length`` entries of ``buffer`` from ``start``."""
 
-        log: AppendOnlyLog[T] = cls.__new__(cls)
+        log: AppendOnlyLog[T] = AppendOnlyLog.__new__(AppendOnlyLog)
         log._buffer = buffer
         log._start = start
         log._length = length
@@ -169,6 +172,10 @@ class AppendOnlyLog(Sequence[T]):
     def __len__(self) -> int:
         return self._length
 
+    def __bool__(self) -> bool:
+        # Native classes take truthiness from __bool__ alone, never __len__ (spike).
+        return self._length != 0
+
     @overload
     def __getitem__(self, index: int) -> T: ...
 
@@ -238,6 +245,45 @@ class AppendOnlyLog(Sequence[T]):
 
     def __repr__(self) -> str:
         return f"AppendOnlyLog({list(self)!r})"
+
+    # -- collections.abc.Sequence's mixin methods ----------------------------
+
+    def __contains__(self, value: object) -> bool:
+        for item in self:
+            if item is value or item == value:
+                return True
+        return False
+
+    def index(self, value: object, start: int = 0, stop: int | None = None) -> int:
+        if start is not None and start < 0:
+            start = max(len(self) + start, 0)
+        if stop is not None and stop < 0:
+            stop += len(self)
+        position = start
+        while stop is None or position < stop:
+            try:
+                item = self[position]
+            except IndexError:
+                break
+            if item is value or item == value:
+                return position
+            position += 1
+        raise ValueError
+
+    def count(self, value: object) -> int:
+        return sum(1 for item in self if item is value or item == value)
+
+    def __reduce__(self) -> tuple[object, ...]:
+        return (_restore_log, (self.to_tuple(), self._dropped))
+
+
+def _restore_log(items: tuple[T, ...], dropped: int) -> AppendOnlyLog[T]:
+    """What a pickled log is rebuilt by: the entries it kept and what it dropped."""
+
+    return AppendOnlyLog.restored(items, dropped)
+
+
+Sequence.register(AppendOnlyLog)
 
 
 def _since[E](log: AppendOnlyLog[E], read: int) -> tuple[tuple[E, ...], int, int]:

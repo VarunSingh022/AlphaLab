@@ -1,0 +1,65 @@
+name: Native compilation spike
+
+# Experimental branch only (spike/native-compilation): never merged, and nothing
+# built here is published or uploaded. Builds the spike's mypyc modules on hosted
+# Linux, runs the suite against them, and times the four run paths for three
+# trees side by side on one runner: this native build, the pure development tree
+# it branched from (c6b16a4) and M11's start (892470b).
+
+on:
+  push:
+    branches:
+      - spike/native-compilation
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: Spike (ubuntu-latest, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+          - "3.12"
+          - "3.13"
+          - "3.14"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install the build and test tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "mypy==2.4.1" setuptools "pytest>=8.4,<10"
+
+      - name: Check out the pure tree and M11's start beside this one
+        run: |
+          git worktree add --detach ../pure c6b16a4
+          git worktree add --detach ../start 892470bb661c9aa10366d4e10085a46aedca967c
+
+      - name: Build the native modules (mypyc)
+        run: |
+          mv pyproject.toml pyproject.toml.aside
+          mypyc alphalab/common/persistent_map.py alphalab/common/append_log.py \
+            alphalab/oms/order.py alphalab/oms/book.py alphalab/oms/state.py \
+            alphalab/oms/engine.py alphalab/oms/validation.py
+          mv pyproject.toml.aside pyproject.toml
+          python -c "import alphalab.oms.engine as e, alphalab.common.persistent_map as m; print(e.__file__, m.__file__)"
+
+      - name: Run the suite against the native build
+        continue-on-error: true
+        run: python -m pytest -q -p no:cacheprovider -W error -rf --maxfail=200
+
+      - name: Time the four run paths side by side
+        run: python spike/measure_trees.py 3 native="$PWD" pure="$(cd ../pure && pwd)" start="$(cd ../start && pwd)"

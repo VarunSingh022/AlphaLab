@@ -4,14 +4,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.oms.book import OrderBook
 from alphalab.oms.events import OMSEvent
 from alphalab.oms.ids import OrderId
 
 
-@clonable
 @dataclass(frozen=True)
 class OMSState:
     """Deterministic snapshot of the OMS.
@@ -35,6 +33,10 @@ class OMSState:
     working_by_asset: PersistentMap[str, PersistentSet[OrderId]] = field(
         default_factory=PersistentMap, compare=False, repr=False
     )
+
+    def __reduce__(self) -> tuple[object, ...]:
+        # Native classes are rebuilt through __init__ (spike: native compilation).
+        return (OMSState, (self.orders, self.active_orders, self.completed_orders, self.history, self.events, self.working_by_asset,))
 
     def working_orders_for(self, asset_id: str) -> tuple[OrderId, ...]:
         """The orders still working in ``asset_id``, in the order they were placed."""

@@ -39,3 +39,10 @@ htmlcov/
 .vscode/
 *.swp
 *.swo
+
+# Native-compilation spike: build products of mypyc and Cython, never committed.
+*.so
+*.pyd
+*__mypyc*
+/alphalab/**/*.c
+/alphalab/**/*.html

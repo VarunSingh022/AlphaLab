@@ -70,9 +70,9 @@ nearly half its time in the collector.
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Hashable, ItemsView, Iterable, Iterator, Mapping, ValuesView
+from collections.abc import Hashable, ItemsView, Iterable, Iterator, KeysView, Mapping, ValuesView
 from collections.abc import Set as AbstractSet
-from typing import Any, Final, TypeVar, overload
+from typing import Any, Final, Generic, TypeVar, overload
 
 K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
@@ -98,10 +98,8 @@ _REBASE_FACTOR: Final = 2
 _REBASE_SLACK: Final = 64
 
 
-class _Store[K: Hashable, V]:
+class _Store(Generic[K, V]):
     """Append-only backing storage shared by every view of one lineage."""
-
-    __slots__ = ("chains", "entries", "inserted_at", "keys", "live_version", "reinsertions")
 
     #: Per key, the writes to it in ascending version order, flat: the version of
     #: write ``i`` at index ``2 * i`` and its value at ``2 * i + 1``.
@@ -138,10 +136,13 @@ class _Store[K: Hashable, V]:
         self.entries = entries
 
 
-class PersistentMap(Mapping[K, V]):
-    """Immutable mapping with O(1) amortized set/delete and structural sharing."""
+class PersistentMap(Generic[K, V]):
+    """Immutable mapping with O(1) amortized set/delete and structural sharing.
 
-    __slots__ = ("_size", "_store", "_version")
+    Spike (native compilation): a native class cannot inherit the ABC, so this
+    one implements the protocol's mixin methods itself, as the ABC writes them,
+    and is registered with it at the end of the module.
+    """
 
     _store: _Store[K, V]
     _version: int
@@ -165,7 +166,7 @@ class PersistentMap(Mapping[K, V]):
     def _view(cls, store: _Store[K, V], version: int, size: int) -> PersistentMap[K, V]:
         """Build a map viewing ``store`` as of ``version``."""
 
-        view: PersistentMap[K, V] = cls.__new__(cls)
+        view: PersistentMap[K, V] = PersistentMap.__new__(PersistentMap)
         view._store = store
         view._version = version
         view._size = size
@@ -282,6 +283,10 @@ class PersistentMap(Mapping[K, V]):
 
     def __len__(self) -> int:
         return self._size
+
+    def __bool__(self) -> bool:
+        # Native classes take truthiness from __bool__ alone, never __len__ (spike).
+        return self._size != 0
 
     def _live(self) -> Iterator[tuple[K, V | _Missing]]:
         """Each insertion this view can see that is still its key's current one.
@@ -434,6 +439,21 @@ class PersistentMap(Mapping[K, V]):
     def __repr__(self) -> str:
         return f"PersistentMap({self.to_dict()!r})"
 
+    # -- collections.abc.Mapping's mixin methods -----------------------------
+
+    def keys(self) -> KeysView[K]:
+        return KeysView(self)  # type: ignore[arg-type]
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Mapping):
+            return NotImplemented
+        return dict(self.items()) == dict(other.items())
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __reduce__(self) -> tuple[object, ...]:
+        return (PersistentMap, (self.to_dict(),))
+
 
 class _PersistentItemsView(ItemsView[K, V]):
     """``ItemsView`` that iterates a :class:`PersistentMap` in one pass."""
@@ -462,15 +482,13 @@ class _PersistentValuesView(ValuesView[V]):
             yield value
 
 
-class PersistentSet(AbstractSet[T]):
+class PersistentSet(Generic[T]):
     """Immutable set with O(1) amortized add/discard and structural sharing.
 
     The frozenset counterpart of :class:`PersistentMap`, and backed by one.
     Unlike ``frozenset`` it iterates in insertion order, so states holding one
     serialize deterministically.
     """
-
-    __slots__ = ("_members",)
 
     _members: PersistentMap[T, None]
 
@@ -479,7 +497,7 @@ class PersistentSet(AbstractSet[T]):
 
     @classmethod
     def _wrap(cls, members: PersistentMap[T, None]) -> PersistentSet[T]:
-        wrapped: PersistentSet[T] = cls.__new__(cls)
+        wrapped: PersistentSet[T] = PersistentSet.__new__(PersistentSet)
         wrapped._members = members
         return wrapped
 
@@ -506,6 +524,10 @@ class PersistentSet(AbstractSet[T]):
     def __len__(self) -> int:
         return len(self._members)
 
+    def __bool__(self) -> bool:
+        # Native classes take truthiness from __bool__ alone, never __len__ (spike).
+        return len(self._members) != 0
+
     def __serializable__(self) -> tuple[T, ...]:
         """Serialize as the ordered sequence of members.
 
@@ -518,3 +540,69 @@ class PersistentSet(AbstractSet[T]):
 
     def __repr__(self) -> str:
         return f"PersistentSet({list(self)!r})"
+
+    def __reduce__(self) -> tuple[object, ...]:
+        return (PersistentSet, (tuple(self),))
+
+    # -- collections.abc.Set's mixin methods ---------------------------------
+
+    def __le__(self, other: object) -> bool:
+        if not isinstance(other, AbstractSet):
+            return NotImplemented
+        if len(self) > len(other):
+            return False
+        for elem in self:
+            if elem not in other:
+                return False
+        return True
+
+    def __lt__(self, other: object) -> bool:
+        if not isinstance(other, AbstractSet):
+            return NotImplemented
+        return len(self) < len(other) and self.__le__(other)
+
+    def __gt__(self, other: object) -> bool:
+        if not isinstance(other, AbstractSet):
+            return NotImplemented
+        return len(self) > len(other) and self.__ge__(other)
+
+    def __ge__(self, other: object) -> bool:
+        if not isinstance(other, AbstractSet):
+            return NotImplemented
+        if len(self) < len(other):
+            return False
+        for elem in other:
+            if elem not in self:
+                return False
+        return True
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, AbstractSet):
+            return NotImplemented
+        return len(self) == len(other) and self.__le__(other)
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def isdisjoint(self, other: Iterable[object]) -> bool:
+        for value in other:
+            if value in self:
+                return False
+        return True
+
+    def __and__(self, other: Iterable[object]) -> PersistentSet[T]:
+        return PersistentSet(value for value in other if value in self)  # type: ignore[misc]
+
+    def __or__(self, other: Iterable[T]) -> PersistentSet[T]:
+        return PersistentSet(e for s in (self, other) for e in s)
+
+    def __sub__(self, other: Iterable[object]) -> PersistentSet[T]:
+        excluded = other if isinstance(other, AbstractSet) else PersistentSet(other)
+        return PersistentSet(value for value in self if value not in excluded)
+
+    def __xor__(self, other: Iterable[T]) -> PersistentSet[T]:
+        theirs = other if isinstance(other, AbstractSet) else PersistentSet(other)
+        return (self - theirs) | (theirs - self)  # type: ignore[operator]
+
+
+Mapping.register(PersistentMap)
+AbstractSet.register(PersistentSet)

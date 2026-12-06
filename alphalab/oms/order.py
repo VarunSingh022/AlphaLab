@@ -22,7 +22,7 @@ from decimal import Decimal
 from typing import Any
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, plain
-from alphalab.common.evolve import evolve, slot_init
+from alphalab.common.evolve import evolve
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.core.enums import OrderStatus, OrderType, Side
 from alphalab.core.lifecycle import (
@@ -34,7 +34,6 @@ from alphalab.oms.exceptions import InvalidTransitionError
 from alphalab.oms.ids import OrderId
 
 
-@slot_init
 @dataclass(frozen=True, slots=True)
 class Order:
     """Immutable snapshot of an order and its lifecycle state.
@@ -76,6 +75,10 @@ class Order:
     time_in_force: TimeInForce = TimeInForce.DAY
     expire_at: float | None = None
     triggered_at: float | None = None
+
+    def __reduce__(self) -> tuple[object, ...]:
+        # Native classes are rebuilt through __init__ (spike: native compilation).
+        return (Order, (self.order_id, self.strategy_id, self.asset_id, self.side, self.order_type, self.status, self.quantity, self.filled_quantity, self.remaining_quantity, self.limit_price, self.stop_price, self.average_fill_price, self.created_at, self.updated_at, self.metadata, self.time_in_force, self.expire_at, self.triggered_at,))
 
     @property
     def terms(self) -> OrderTerms:
