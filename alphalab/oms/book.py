@@ -19,12 +19,14 @@ semantics.
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from alphalab.common.evolve import slot_init
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.oms.exceptions import UnknownOrderError
 from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class OrderBook:
     """Immutable mapping index representing the full collection of orders.

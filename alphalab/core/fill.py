@@ -3,11 +3,13 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from alphalab.common.evolve import slot_init
 from alphalab.core.enums import Side
 from alphalab.core.exceptions import DomainValidationError
 from alphalab.core.ids import AssetId, FillId, OrderId, validate_uuid_id
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class Fill:
     """Immutable execution fill for an order.

@@ -90,6 +90,7 @@ from decimal import Decimal
 
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.currency_units import CurrencyUnits
+from alphalab.common.evolve import slot_init
 from alphalab.portfolio.book import PositionBook
 from alphalab.portfolio.cash import CashLedger
 from alphalab.portfolio.engine import PortfolioState
@@ -371,6 +372,7 @@ def book_totals_in(
     return long_value, short_value, unrealized, tuple(performed), uncarried
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioValuationSnapshot:
     """Deterministic mark-to-market valuation of a portfolio at one instant.

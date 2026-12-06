@@ -22,7 +22,7 @@ from decimal import Decimal
 from typing import Any
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, plain
-from alphalab.common.evolve import evolve
+from alphalab.common.evolve import evolve, slot_init
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.core.enums import OrderStatus, OrderType, Side
 from alphalab.core.lifecycle import (
@@ -34,6 +34,7 @@ from alphalab.oms.exceptions import InvalidTransitionError
 from alphalab.oms.ids import OrderId
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class Order:
     """Immutable snapshot of an order and its lifecycle state.

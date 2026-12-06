@@ -13,6 +13,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Final
 
+from alphalab.common.evolve import slot_init
 from alphalab.conventions.lot import LotSpecification
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.order_request import OrderRequest
@@ -27,6 +28,7 @@ from alphalab.runtime._pipeline.model import SettlementRefusal
 from alphalab.strategy.events import IntentKind
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class _Routed:
     """What routing a batch of requests produced, accumulated across one step."""

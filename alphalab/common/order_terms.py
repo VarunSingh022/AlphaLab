@@ -53,6 +53,7 @@ from enum import StrEnum, unique
 from typing import Any, Final
 
 from alphalab.common.arithmetic import canonical_text
+from alphalab.common.evolve import slot_init
 from alphalab.common.exceptions import AlphaLabValidationError
 
 __all__ = [
@@ -100,6 +101,7 @@ def _price(value: Decimal | None, name: str) -> None:
         raise AlphaLabValidationError(f"An order's {name} must be a finite Decimal, got {value!r}.")
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class OrderTerms:
     """How one order asks to be executed.

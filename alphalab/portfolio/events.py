@@ -2,25 +2,31 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
+from alphalab.common.evolve import slot_init
 
+
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioEvent:
     timestamp: float
     account_id: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashDeposited(PortfolioEvent):
     amount: Decimal
     currency: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashWithdrawn(PortfolioEvent):
     amount: Decimal
     currency: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionOpened(PortfolioEvent):
     asset_id: str
@@ -28,6 +34,7 @@ class PositionOpened(PortfolioEvent):
     price: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionIncreased(PortfolioEvent):
     asset_id: str
@@ -35,6 +42,7 @@ class PositionIncreased(PortfolioEvent):
     price: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionReduced(PortfolioEvent):
     asset_id: str
@@ -43,6 +51,7 @@ class PositionReduced(PortfolioEvent):
     realized_pnl: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionClosed(PortfolioEvent):
     asset_id: str
@@ -50,16 +59,19 @@ class PositionClosed(PortfolioEvent):
     realized_pnl: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class MarketValueUpdated(PortfolioEvent):
     prices: Mapping[str, Decimal]
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioValuationUpdated(PortfolioEvent):
     nav: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashConverted(PortfolioEvent):
     """Cash moved from one settlement currency to another at a stated rate.
@@ -97,6 +109,7 @@ class CashConverted(PortfolioEvent):
     rate_derived: bool = False
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class VariationSettled(PortfolioEvent):
     """A position whose gains settle as cash was settled at a price (ledger ACC-005).
@@ -115,6 +128,7 @@ class VariationSettled(PortfolioEvent):
     currency: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CashFlowBooked(PortfolioEvent):
     """Cash a holding earned or cost without a trade (ledger ACC-006).
@@ -135,6 +149,7 @@ class CashFlowBooked(PortfolioEvent):
     reference: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionExchanged(PortfolioEvent):
     """A holding exchanged by its issuer for other instruments and cash (ledger FUT-021).
@@ -162,6 +177,7 @@ class PositionExchanged(PortfolioEvent):
     reference: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PaymentAmended(PortfolioEvent):
     """A corporate action's payment amended by the issuer's later word (FUT-034, phase 4).
@@ -191,6 +207,7 @@ class PaymentAmended(PortfolioEvent):
     reference: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class DeliveryAmended(PortfolioEvent):
     """Units an exchange delivers later, amended by a later word (FUT-037, phase 5).
@@ -216,6 +233,7 @@ class DeliveryAmended(PortfolioEvent):
     reference: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PositionSplit(PortfolioEvent):
     """A split or stock dividend changed a position's quantity, not its value (ACC-006).
@@ -233,6 +251,7 @@ class PositionSplit(PortfolioEvent):
     quantity: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class FxDealBooked(PortfolioEvent):
     """An FX deal booked as the two currencies it exchanges (v4.3.0, ADR-0067).
@@ -267,6 +286,7 @@ class FxDealBooked(PortfolioEvent):
     settles_at: float
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class NdfDealt(PortfolioEvent):
     """A non-deliverable forward dealt: no currency moves but its commission (v4.3.0, ADR-0067).
@@ -298,6 +318,7 @@ class NdfDealt(PortfolioEvent):
     settles_at: float
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class NdfFixed(PortfolioEvent):
     """A non-deliverable forward fixed at a supplied rate, its difference owed (v4.3.0, ADR-0067).

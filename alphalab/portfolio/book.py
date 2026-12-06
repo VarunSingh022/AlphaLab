@@ -60,6 +60,7 @@ from types import MappingProxyType
 from typing import Any, TypeVar, overload
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.evolve import slot_init
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.money import ZERO_MONEY
@@ -75,6 +76,7 @@ _EXACT = ACCOUNTING_CONTEXT.copy()
 _EXACT.traps[decimal.Inexact] = True
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CurrencyTotals:
     """What the positions declaring one currency sum to.

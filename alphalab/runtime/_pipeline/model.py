@@ -23,7 +23,7 @@ from alphalab.analytics.engine import PortfolioSnapshot
 from alphalab.analytics.state import AnalyticsState
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
-from alphalab.common.evolve import clonable
+from alphalab.common.evolve import clonable, slot_init
 from alphalab.common.ids import IdStreamPosition
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.fill import Fill as CoreFill
@@ -431,6 +431,7 @@ class ExecutionPipelineState:
     id_position: IdStreamPosition = field(default_factory=IdStreamPosition)
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class ExecutionPipelineResult:
     """Result emitted after one market event moves through the execution path."""

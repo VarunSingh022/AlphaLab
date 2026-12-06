@@ -35,6 +35,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from alphalab.common.events import BaseEvent
+from alphalab.common.evolve import slot_init
 from alphalab.common.order_terms import MARKET, OrderTerms
 from alphalab.common.point_in_time import StampedRecord
 
@@ -159,6 +160,7 @@ class Leg:
     ratio: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class Intent:
     """What a strategy asks for: an order delta, or a position to hold.

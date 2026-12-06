@@ -59,7 +59,7 @@ from typing import Any
 from alphalab.alt_data.streaming import ObservationDelivery
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context
-from alphalab.common.evolve import clonable, evolve
+from alphalab.common.evolve import clonable, evolve, slot_init
 from alphalab.common.ids import IdStreamPosition, id_source_for, require_seed, use_id_source
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.policy import FillPolicy, ImmediateFill
@@ -175,6 +175,7 @@ class SkippedRecord:
     reason: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RunStep:
     """What one record produced when it went through the path.

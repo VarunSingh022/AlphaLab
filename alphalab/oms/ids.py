@@ -5,9 +5,11 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
+from alphalab.common.evolve import slot_init
 from alphalab.common.ids import new_id
 
 
+@slot_init
 @dataclass(frozen=True)
 class OrderId:
     """Typed UUID-backed identifier for an Order.

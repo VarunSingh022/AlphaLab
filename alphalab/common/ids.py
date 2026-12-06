@@ -55,6 +55,7 @@ from random import Random
 from typing import Final, NewType
 from uuid import UUID
 
+from alphalab.common.evolve import slot_init
 from alphalab.common.exceptions import AlphaLabValidationError
 
 Identifier = NewType("Identifier", str)
@@ -79,6 +80,7 @@ def require_seed(seed: object, where: str = "An identifier seed") -> int:
     return seed
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class IdStreamPosition:
     """How far a run's identifier stream has advanced.

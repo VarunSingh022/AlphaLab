@@ -23,6 +23,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 
+from alphalab.common.evolve import slot_init
 from alphalab.core.enums import Side
 from alphalab.execution.exceptions import ExecutionValidationError
 from alphalab.execution.fill import FillStatus
@@ -142,6 +143,7 @@ class RestRemainder:
             )
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class LiquidityContext:
     """What one order is asking of the venue at one market event.
@@ -164,6 +166,7 @@ class LiquidityContext:
     timestamp: float
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class FillDecision:
     """The venue's answer: what to fill, and how much of it.

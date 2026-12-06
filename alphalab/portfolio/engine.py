@@ -53,7 +53,7 @@ from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, require_finite
-from alphalab.common.evolve import evolve
+from alphalab.common.evolve import evolve, slot_init
 from alphalab.common.ids import new_id
 from alphalab.conventions.economics import CASH_EQUITY, InstrumentEconomics
 from alphalab.portfolio.account import Account
@@ -121,6 +121,7 @@ from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioState:
     """Canonical immutable portfolio state.

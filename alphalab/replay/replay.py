@@ -2,10 +2,12 @@
 
 from dataclasses import dataclass
 
+from alphalab.common.evolve import slot_init
 from alphalab.replay.loader import HistoricalEventProtocol
 from alphalab.replay.state import ReplayState
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class ReplayStepResult:
     """Deterministic output from a single event step."""

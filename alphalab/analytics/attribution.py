@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum, auto
 
+from alphalab.common.evolve import slot_init
 from alphalab.core.contribution import StrategyContribution, split_by_contribution
 
 __all__ = [
@@ -21,6 +22,7 @@ __all__ = [
 ]
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class TradeRecord:
     """Immutable analytics record for one execution.

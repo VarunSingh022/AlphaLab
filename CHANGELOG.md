@@ -2253,7 +2253,18 @@ entry below says otherwise.
     read; and `record_fill` builds an empty holdings map only for a strategy
     holding nothing. Beside its predecessor the pipeline is 0.9% faster, a
     backtest 0.8% and its replay 0.6%; marks, almost none of whose records
-    places an order, measured 0.7% slower, within its noise (TD-131).
+    places an order, measured 0.7% slower, within its noise (TD-131);
+  * a frozen dataclass's generated `__init__` writes each field with
+    `object.__setattr__`, looking the field up on the class every time, and a
+    record builds some eighty frozen slotted dataclasses. `common.evolve.slot_init`
+    gives a class the same `__init__` -- the same parameters, defaults and
+    annotations, so the same signature -- writing each field through its slot
+    descriptor, then calling `__post_init__` as before; it refuses any class it
+    cannot build identically. It marks 102 classes: every event of the
+    allocation, execution, market, OMS, portfolio and risk event modules and the
+    44 other classes a spine record builds. Beside its predecessor, under
+    CPython 3.12 the pipeline is 7.6% faster, a backtest and its replay 7.9% and
+    marks 7.6%; under 3.13 6.6 to 7.1%, under 3.14 4.9 to 5.5% (TD-132).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

@@ -4562,6 +4562,57 @@ V43_M11: tuple[Any, ...] = (
         "            held = positions.get(strategy_id)\n",
         "            held = None\n",
     ),
+    # TD-132: frozen slotted dataclasses built through their slots.
+    Mutation(
+        "SP55",
+        "a default_factory's marker kept as the field's value",
+        "alphalab/common/evolve.py",
+        '            value = f"__factory_{index}__() if {item.name} is __absent_{index}__ else'
+        ' {item.name}"\n',
+        "            value = item.name\n",
+    ),
+    Mutation(
+        "SP56",
+        "__post_init__ never called",
+        "alphalab/common/evolve.py",
+        '        body.append(f"        {this}.__post_init__()")\n',
+        "        pass\n",
+    ),
+    Mutation(
+        "SP57",
+        "the generated __init__'s defaults not kept",
+        "alphalab/common/evolve.py",
+        "    init.__defaults__ = generated.__defaults__  # type: ignore[union-attr]\n",
+        "    init.__defaults__ = None\n",
+    ),
+    Mutation(
+        "SP58",
+        "the generated __init__'s annotations not kept",
+        "alphalab/common/evolve.py",
+        "        init.__annotations__ = dict(generated.__annotations__)\n",
+        "        init.__annotations__ = {}\n",
+    ),
+    Mutation(
+        "SP59",
+        "a field outside the slots admitted",
+        "alphalab/common/evolve.py",
+        "        if type(slot) is not types.MemberDescriptorType:\n",
+        "        if slot is None:\n",
+    ),
+    Mutation(
+        "SP60",
+        "the __init__ left named as it was built",
+        "alphalab/common/evolve.py",
+        '    init.__qualname__ = f"{cls.__qualname__}.__init__"\n',
+        '    init.__qualname__ = "__init__"\n',
+    ),
+    Mutation(
+        "SP61",
+        "an order built by its generated __init__",
+        "alphalab/oms/order.py",
+        "@slot_init\n@dataclass(frozen=True, slots=True)\nclass Order:\n",
+        "@dataclass(frozen=True, slots=True)\nclass Order:\n",
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (

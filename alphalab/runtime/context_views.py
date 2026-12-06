@@ -59,6 +59,7 @@ from types import MappingProxyType
 from uuid import UUID
 
 from alphalab.allocation.state import AllocationState
+from alphalab.common.evolve import slot_init
 from alphalab.execution.auction import AuctionReopening
 from alphalab.instrument.borrow import BorrowAvailability, BorrowTerms
 from alphalab.instrument.controls import (
@@ -115,6 +116,7 @@ _NO_SHARES: Mapping[str, tuple[OrderShare, ...]] = MappingProxyType({})
 # ---------------------------------------------------------------------------
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioView:
     """The marked portfolio, as of the event being dispatched.
@@ -236,6 +238,7 @@ class OrderShare:
         return self.quantity == self.order.quantity
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class OrderView:
     """This strategy's live working orders, and nothing else.
@@ -354,6 +357,7 @@ def _order_key(order_id: str) -> OrderId | None:
 # ---------------------------------------------------------------------------
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RiskView:
     """Risk headroom, from the state resynced immediately before dispatch.
@@ -419,6 +423,7 @@ class RiskView:
 # ---------------------------------------------------------------------------
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class MarketView:
     """The market as of this event: latest indexes and the marking prices.
@@ -518,6 +523,7 @@ def _tick_of(event: MarketEvent) -> Tick | None:
     return event.tick if isinstance(event, TickReceived | TradeReceived) else None
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class HistoryView:
     """What the run has already seen, bounded so a strategy cannot see ahead.
@@ -702,6 +708,7 @@ def _announced_terms(record: InstrumentRecord, as_of: float) -> InstrumentRecord
     return replace(record, terms=replace(terms, adjustments=known))
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class UniverseView:
     """The instruments this run may trade, as its registry declares them.

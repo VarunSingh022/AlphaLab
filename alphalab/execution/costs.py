@@ -85,6 +85,7 @@ from typing import Protocol
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.currency_units import ISO_4217_MINOR_UNITS
+from alphalab.common.evolve import slot_init
 from alphalab.core.enums import Side
 from alphalab.execution.commission import CommissionModel, FixedCommission
 from alphalab.execution.exceptions import ExecutionValidationError
@@ -166,6 +167,7 @@ class CostSettlement(Enum):
     CASH_CHARGED = auto()
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class CostContext:
     """Everything a cost model is allowed to read about one fill.
@@ -240,6 +242,7 @@ class CostContext:
         return ACCOUNTING_CONTEXT.divide(self.quantity, available)
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class ExecutionCosts:
     """One fill's costs, itemized by role and separated by settlement.
