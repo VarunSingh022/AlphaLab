@@ -1912,6 +1912,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/common/arithmetic.py; alphalab/oms/order.py; alphalab/runtime/_pipeline/reports.py; tests/regression/test_spine_step_overheads_td129.py; CHANGELOG.md.
 - **Tests:** tests/regression/test_spine_step_overheads_td129.py, 12 cases, each context case run against the new decorator and the localcontext one: the body runs in a fresh copy of the accounting context, a new one each call; the caller's context is current again, unchanged, after a return and after a raise, the exception the same object; what a body does to its context -- its precision, traps and flags -- stays in it; a nested call has its own copy and restores its caller's; another thread's context is untouched; the two decorators agree on every observation; an order rebuilt equals replace's. The OMS, arithmetic and identity tests (964) pass. Beside its predecessor (5c2f17b), three alternating rounds on the reference machine: the pipeline 217.6 to 215.2 microseconds a record (1.1%), a backtest 229.3 to 226.1 (1.4%), its replay 237.1 to 232.9 (1.8%), marks 64.0 to 62.9 (1.7%).
 
+### TD-130: An order submitted and accepted in one OMS state: OMSEngine.submit_and_accept, the same checks, events and identifiers as the two transitions (WS-15, GAP-14) (WS-15, 2026-12-06)
+
+- **Problem:** Every simulated order the pipeline places is submitted to the OMS and accepted at once; each transition stored the order -- the book, the active and completed sets, the working index -- and built a state, and accept looked the order up again. Nothing is minted or refused between the two.
+- **Alternatives:** (a) Fuse the fill too: the simulator mints the report's and the execution's identifiers between acceptance and fill, so the fill cannot join without reordering identifiers. (b) Fuse submit and accept, minting in their order. (c) Leave them.
+- **Decision:** (b). OMSEngine.submit_and_accept refuses a duplicate, validates the order, mints the submitted event, accepts the order (an illegal transition raising there, as accept did), mints the accepted event, and stores the accepted order once with both events appended in order (_store takes a second event). The pipeline's _submit_and_accept_order calls it.
+- **Rationale:** The book's indexes are keyed by asset and strategy, which acceptance does not change, so adding the accepted order yields the book that adding the submitted one and replacing it did: the same orders in the same order, the same indexes. The sets and the working index end where the two transitions left them, and the events are the same objects' values with the same identifiers.
+- **Compatibility:** No identity, digest, schema or format moves; the OMS, snapshot and identity tests (1,032) pass unchanged. submit and accept are unchanged and still public; submit_and_accept is new and not in the public API manifest, which is unchanged.
+- **Recorded in:** alphalab/oms/engine.py; alphalab/runtime/_pipeline/reports.py; tests/regression/test_spine_oms_fused_td130.py; docs/audit/scripts/mutation_v4_3.py; CHANGELOG.md.
+- **Tests:** tests/regression/test_spine_oms_fused_td130.py, 10 cases: from one seeded identifier stream, the fused transition and submit-then-accept leave the same book, asset and strategy indexes, active and completed sets, history, events and working index, and the same accepted order -- for a market and a limit order, after none to three orders already booked in the same asset, another asset and with no owning strategy; the submitted event carries the order as submitted; a duplicate is refused by both before an identifier is minted. Mutations SP47 and SP48 (the submitted order stored; the acceptance recorded first) are caught by them. Beside its predecessor (3fd0df4), three alternating rounds on the reference machine: the pipeline 214.0 to 210.0 microseconds a record (1.9%), a backtest 225.8 to 221.4 (1.9%), its replay 232.7 to 227.3 (2.3%), marks 62.4 to 62.2 (0.4%).
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -2215,6 +2225,7 @@ Evidence:
 - [Local validation passed] M11: The risk refresh's per-call work done once (TD-127): the pipeline 3.4% faster, a backtest 3.7%, its replay 3.6%, marks 3.3%, every identity unchanged
 - [Local validation passed] M11: Identifiers written a batch at a time (TD-128): the pipeline 7.0% faster, a backtest 3.5%, its replay 3.8%, marks 3.4%, every identifier unchanged
 - [Local validation passed] M11: The accounting context, order rebuilds and a fill's allocation (TD-129): the pipeline 1.1% faster, a backtest 1.4%, its replay 1.8%, marks 1.7%
+- [Local validation passed] M11: An order submitted and accepted in one OMS state (TD-130): the pipeline 1.9% faster, a backtest 1.9%, its replay 2.3%, marks 0.4%
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 

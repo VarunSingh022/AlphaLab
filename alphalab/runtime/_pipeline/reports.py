@@ -71,10 +71,9 @@ def _submit_and_accept_order(
     ):
         # _terms_refusal already refused the order when this has no answer.
         expire_at, _ = _day_order_close(state, request.asset_id, timestamp)
-    submitted_order = _oms_order(request, expire_at)
-    oms = OMSEngine.submit(state.oms, submitted_order, timestamp)
-    oms = OMSEngine.accept(oms, submitted_order.order_id, timestamp)
-    accepted = oms.orders.find(submitted_order.order_id)
+    oms, accepted = OMSEngine.submit_and_accept(
+        state.oms, _oms_order(request, expire_at), timestamp
+    )
     return evolve(state, oms=oms), accepted
 
 

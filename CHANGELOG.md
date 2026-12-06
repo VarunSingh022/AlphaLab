@@ -2239,7 +2239,13 @@ entry below says otherwise.
     by `evolve` rather than by asking each whether it changed; and a fill's
     allocation is recorded and applied in one state rather than two. Beside its
     predecessor the pipeline is 1.1% faster, a backtest 1.4%, its replay 1.8%
-    and marks 1.7% (TD-129).
+    and marks 1.7% (TD-129);
+  * an order the execution pipeline places is submitted and accepted in one
+    OMS state, `OMSEngine.submit_and_accept`: the same checks in the same
+    order, the same two events with their identifiers minted in the same
+    order, the accepted order stored once where the two transitions added the
+    submitted one and replaced it. Beside its predecessor the pipeline is 1.9%
+    faster, a backtest 1.9%, its replay 2.3% and marks 0.4% (TD-130).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

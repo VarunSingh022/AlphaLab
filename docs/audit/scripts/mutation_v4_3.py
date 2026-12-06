@@ -4504,6 +4504,21 @@ V43_M11: tuple[Any, ...] = (
         "*range(19, 23), *range(24, 36))\n",
         "*range(19, 23), *range(23, 35))\n",
     ),
+    # TD-130: an order submitted and accepted in one state.
+    Mutation(
+        "SP47",
+        "the fused transition stores the order as submitted",
+        "alphalab/oms/engine.py",
+        "        return OMSEngine._store(state, accepted, submitted, event), accepted\n",
+        "        return OMSEngine._store(state, order, submitted, event), accepted\n",
+    ),
+    Mutation(
+        "SP48",
+        "the fused transition records the acceptance first",
+        "alphalab/oms/engine.py",
+        "        return OMSEngine._store(state, accepted, submitted, event), accepted\n",
+        "        return OMSEngine._store(state, accepted, event, submitted), accepted\n",
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (
