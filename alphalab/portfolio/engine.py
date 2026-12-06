@@ -457,8 +457,9 @@ class PortfolioEngine:
                 "accrues, and no currency can be assumed for it."
             )
 
-        for label, value in (("quantity", quantity), ("price", price), ("commission", commission)):
-            require_finite(value, f"A fill's {label}", exception_type=InvalidTransactionError)
+        require_finite(quantity, "A fill's quantity", exception_type=InvalidTransactionError)
+        require_finite(price, "A fill's price", exception_type=InvalidTransactionError)
+        require_finite(commission, "A fill's commission", exception_type=InvalidTransactionError)
         # Booked by the economics the position already has, or those declared --
         # a fully paid unit of one is recorded as no declaration at all, which
         # is what it was before v3.11.
@@ -1095,16 +1096,19 @@ class PortfolioEngine:
         :meth:`update_market_prices`.
         """
 
-        assets = (
-            state.pending_marks
-            if changed is None
-            else _pending(state.pending_marks, add=(changed,))
-        )
+        pending = state.pending_marks
+        if changed is None:
+            assets = pending
+        elif not pending:
+            # What _pending would sort out of nothing pending and one asset.
+            assets = (changed,)
+        else:
+            assets = _pending(pending, add=(changed,))
         if not assets:
             return state
 
         book = state.book
-        held = ((asset, book[asset]) for asset in assets if asset in book)
+        held = [(asset, position) for asset in assets if (position := book.get(asset)) is not None]
         return _marked(state, held, prices, timestamp)
 
     @staticmethod
@@ -1897,7 +1901,7 @@ def _marked(
     return evolve(
         state,
         positions=positions,
-        pending_marks=_pending(state.pending_marks, remove=marked),
+        pending_marks=(_pending(state.pending_marks, remove=marked) if state.pending_marks else ()),
         cash=cash,
         realized_pnl=realized,
         ledger=ledger,

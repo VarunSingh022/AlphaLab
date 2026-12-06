@@ -2264,7 +2264,15 @@ entry below says otherwise.
     allocation, execution, market, OMS, portfolio and risk event modules and the
     44 other classes a spine record builds. Beside its predecessor, under
     CPython 3.12 the pipeline is 7.6% faster, a backtest and its replay 7.9% and
-    marks 7.6%; under 3.13 6.6 to 7.1%, under 3.14 4.9 to 5.5% (TD-132).
+    marks 7.6%; under 3.13 6.6 to 7.1%, under 3.14 4.9 to 5.5% (TD-132);
+  * a re-mark on the same side of the book moves its totals by six exact
+    operations taken inline, in the order the stepwise form takes them, which
+    still refuses in the same words when one cannot be exact; the old entry is
+    read once, from the book's own view, and a book without groups is not
+    regrouped; and a mark with nothing pending sorts nothing. Beside its
+    predecessor, under CPython 3.12 marks are 3.2% faster and the fill paths
+    within their noise; under 3.14 marks 4.6% and the fill paths 1.2 to 1.3%
+    (TD-133).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

@@ -4613,6 +4613,65 @@ V43_M11: tuple[Any, ...] = (
         "@slot_init\n@dataclass(frozen=True, slots=True)\nclass Order:\n",
         "@dataclass(frozen=True, slots=True)\nclass Order:\n",
     ),
+    # TD-133: the position book's same-side change and a single mark.
+    Mutation(
+        "SP62",
+        "the inline move adds a long's change to the short total",
+        "alphalab/portfolio/book.py",
+        "            long_value = ZERO_MONEY if longs == 0 else add(long_value, change)\n",
+        "            short_value = ZERO_MONEY if longs == 0 else add(short_value, change)\n",
+    ),
+    Mutation(
+        "SP63",
+        "the inline move sums a side nobody holds",
+        "alphalab/portfolio/book.py",
+        "            long_value = ZERO_MONEY if longs == 0 else add(long_value, change)\n",
+        "            long_value = add(long_value, change)\n",
+    ),
+    Mutation(
+        "SP64",
+        "an inexact move raised as decimal's own signal",
+        "alphalab/portfolio/book.py",
+        "    except decimal.Inexact:\n        pass\n",
+        "    except decimal.Inexact:\n        raise\n",
+    ),
+    Mutation(
+        "SP65",
+        "the old entry taken as nothing",
+        "alphalab/portfolio/book.py",
+        "        old_entry = _NO_ENTRY if previous is None else entries[asset_id]\n",
+        "        old_entry = _NO_ENTRY\n",
+    ),
+    Mutation(
+        "SP66",
+        "a grouped book's groups left as they were",
+        "alphalab/portfolio/book.py",
+        "            if groups is None\n            else _regrouped(\n",
+        "            if groups is not None\n            else _regrouped(\n",
+    ),
+    Mutation(
+        "SP67",
+        "a mark with nothing pending re-marks nothing",
+        "alphalab/portfolio/engine.py",
+        "            assets = (changed,)\n",
+        "            assets = ()\n",
+    ),
+    Mutation(
+        "SP68",
+        "a mark clears every pending mark",
+        "alphalab/portfolio/engine.py",
+        "        pending_marks=(_pending(state.pending_marks, remove=marked) if state.pending_marks"
+        " else ()),\n",
+        "        pending_marks=(),\n",
+    ),
+    Mutation(
+        "SP69",
+        "a fill's commission not checked finite",
+        "alphalab/portfolio/engine.py",
+        '        require_finite(commission, "A fill\'s commission", '
+        "exception_type=InvalidTransactionError)\n",
+        "        pass\n",
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (

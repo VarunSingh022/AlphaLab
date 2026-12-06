@@ -107,6 +107,10 @@ class CurrencyTotals:
 
 _NO_TOTALS = CurrencyTotals()
 
+#: The entry :meth:`PositionBook.set` holds for an asset the book has no position
+#: in: a placeholder, read by nothing.
+_NO_ENTRY: tuple[Decimal, Decimal, Decimal] = (ZERO_MONEY, ZERO_MONEY, ZERO_MONEY)
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class BookGroups:
@@ -231,7 +235,45 @@ def _moved(
     removing the old entry and adding the new one: both are exact, and the
     exponent of an exact sum is the smallest of its operands' either way. One
     update instead of two (ledger PRF-006).
+
+    The six exact operations are taken here, in the order :func:`_moved_stepwise`
+    takes them, without a call for each (v4.3, WS-15); one that cannot be exact
+    is taken again by :func:`_moved_stepwise`, which raises naming it.
     """
+
+    add = _EXACT.add
+    subtract = _EXACT.subtract
+    longs = totals.longs
+    shorts = totals.shorts
+    open_positions = longs + shorts
+    long_value = totals.long_value
+    short_value = totals.short_value
+    try:
+        change = subtract(new[0], old[0])
+        if long:
+            long_value = ZERO_MONEY if longs == 0 else add(long_value, change)
+        else:
+            short_value = ZERO_MONEY if shorts == 0 else add(short_value, change)
+        change = subtract(new[1], old[1])
+        unrealized = ZERO_MONEY if open_positions == 0 else add(totals.unrealized_pnl, change)
+        change = subtract(new[2], old[2])
+        uncarried = ZERO_MONEY if open_positions == 0 else add(totals.uncarried_value, change)
+    except decimal.Inexact:
+        pass
+    else:
+        return CurrencyTotals(
+            totals.positions, longs, shorts, long_value, short_value, unrealized, uncarried
+        )
+    return _moved_stepwise(totals, long, old, new)
+
+
+def _moved_stepwise(
+    totals: CurrencyTotals,
+    long: bool,
+    old: tuple[Decimal, Decimal, Decimal],
+    new: tuple[Decimal, Decimal, Decimal],
+) -> CurrencyTotals:
+    """:func:`_moved` an operation at a time, each refusal naming the figure it could not keep."""
 
     open_positions = totals.longs + totals.shorts
     long_value = totals.long_value
@@ -452,12 +494,20 @@ class PositionBook(Mapping[str, Position]):
         entries = self._entries
         previous = self._positions.get(asset_id)
         entry = _entry(position)
-        group_totals = _regrouped(
-            self._groups,
-            self._group_totals,
-            asset_id,
-            None if previous is None else (previous.currency, entries[asset_id][0]),
-            (position.currency, entry[0]),
+        # Read from this book's own view, before either map is written: a read of
+        # an older view after a write resolves its key by version (v4.3, WS-15).
+        old_entry = _NO_ENTRY if previous is None else entries[asset_id]
+        groups = self._groups
+        group_totals = (
+            self._group_totals
+            if groups is None
+            else _regrouped(
+                groups,
+                self._group_totals,
+                asset_id,
+                None if previous is None else (previous.currency, old_entry[0]),
+                (position.currency, entry[0]),
+            )
         )
         if (
             previous is not None
@@ -479,19 +529,17 @@ class PositionBook(Mapping[str, Position]):
                         currency: _moved(
                             self._totals[currency],
                             position.quantity > 0,
-                            entries[asset_id],
+                            old_entry,
                             entry,
                         ),
                     }
                 ),
-                self._groups,
+                groups,
                 group_totals,
             )
         totals = dict(self._totals)
         if previous is not None:
-            totals[previous.currency] = _apply(
-                totals[previous.currency], previous, entries[asset_id], -1
-            )
+            totals[previous.currency] = _apply(totals[previous.currency], previous, old_entry, -1)
         totals[position.currency] = _apply(
             totals.get(position.currency, _NO_TOTALS), position, entry, 1
         )
@@ -499,7 +547,7 @@ class PositionBook(Mapping[str, Position]):
             self._positions.set(asset_id, position),
             entries.set(asset_id, entry),
             MappingProxyType({c: t for c, t in totals.items() if t.positions}),
-            self._groups,
+            groups,
             group_totals,
         )
 
