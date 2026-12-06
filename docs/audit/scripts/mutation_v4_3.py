@@ -976,6 +976,30 @@ RETARGETED: dict[str, Any] = {
             "evidence.pivot_ratio, expected), backend\n"
         ),
     ),
+    # M11 (TD-133): a mark takes nothing pending without sorting it, and the
+    # book reads a replaced or re-marked position's old entry once, as old_entry.
+    "V01": Mutation(
+        "V01",
+        "incremental marking forgets pending marks",
+        "alphalab/portfolio/engine.py",
+        "        pending = state.pending_marks\n        if changed is None:\n",
+        "        pending = ()\n        if changed is None:\n",
+    ),
+    "V15": Mutation(
+        "V15",
+        "position book keeps a replaced position's totals",
+        "alphalab/portfolio/book.py",
+        "            totals[previous.currency] = _apply(totals[previous.currency], previous, "
+        "old_entry, -1)\n",
+        "            pass\n",
+    ),
+    "W35": Mutation(
+        "W35",
+        "a same-side re-mark leaves the book's totals (PRF-006)",
+        "alphalab/portfolio/book.py",
+        "                            old_entry,\n                            entry,\n",
+        "                            entry,\n                            entry,\n",
+    ),
     # M11 (TD-112): the daily loss is measured in _day_after, which mark and
     # refresh both call; since TD-127 its zero is the module's constant.
     "V13": Mutation(
