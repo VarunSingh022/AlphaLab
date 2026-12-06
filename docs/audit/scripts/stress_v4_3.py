@@ -20,7 +20,7 @@ per-venue execution.
             place, never drawn -- and the cost of a start must stay flat as the
             tracker grows.
 
-``venues`` (M8, ADR-0061 and GR-4)
+``routing`` (M8, ADR-0061 and GR-4)
             Backtest 2,000 and then 20,000 quotes, an order at every fifth, of
             1 to 100 shares, between two declared venues and a router: ALPHA
             charges a cent a share and BETA a flat quarter an order, so the
@@ -28,7 +28,12 @@ per-venue execution.
             size makes it cheapest, a tie to ALPHA, and record so. Each venue's
             commission must be its own rule's, and their sum the run's. The cost
             of a record must stay flat as the run grows; what routing costs over
-            the same run with one model is printed.
+            the same run with one model is printed. Registered as ``venues``
+            until M11, where the full run found that the name shadowed v3.12's
+            ``venues`` scenario -- 100 venues' expiries and a reconciliation --
+            which the programme had stopped running since M8. Each runs under
+            its own name now, and no scenario of this programme may take an
+            earlier one's (tests/regression/test_stress_programmes_keep_their_scenarios.py).
 """
 
 from __future__ import annotations
@@ -166,8 +171,8 @@ def _routed(records: int, venues: bool) -> tuple[float, dict[str, tuple[int, Dec
     return cpu / records * 1e6, by_venue
 
 
-def scenario_venues() -> None:
-    print("== venues: every order routed between two declared venues by its size (ADR-0061)")
+def scenario_routing() -> None:
+    print("== routing: every order routed between two declared venues by its size (ADR-0061)")
     routed = {records: _routed(records, venues=True) for records in (2_000, 20_000)}
     for records, (micros, by_venue) in routed.items():
         costs = ", ".join(
@@ -186,7 +191,7 @@ def scenario_venues() -> None:
 SCENARIOS: dict[str, Callable[[], None]] = {
     **V41.SCENARIOS,
     "registries": scenario_registries,
-    "venues": scenario_venues,
+    "routing": scenario_routing,
 }
 
 if __name__ == "__main__":

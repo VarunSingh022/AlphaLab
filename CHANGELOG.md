@@ -2165,8 +2165,8 @@ entry below says otherwise.
   lacks, as a caller would: the core keeps zero runtime dependencies, and
   `resolve_zone`'s refusal names the package. `.gitattributes` checks every
   text file out with LF on every platform. The benchmarks stay on Linux and
-  macOS. Windows is claimed in `docs/INTEGRATION.md` once every Windows cell
-  passes; until then it is not.
+  macOS. Windows is stated supported once every Windows cell passes, and not
+  before.
 
 * **The spine, faster, its identities identical** [plan WS-15, GAP-14]. Each
   change keeps every run's bytes, and so its identity, and states its delta on
@@ -2376,6 +2376,15 @@ entry below says otherwise.
     commit's `.gitattributes` did not pin came back with CRLF, and neither
     artifact rebuilt to the same bytes. The archive is now taken with that
     conversion off; the commit's own `.gitattributes` still apply.
+  * **The release preflight supplies a time-zone database where the platform
+    has none.** It installs each artifact alone into a fresh environment and
+    runs the installed smoke test there. On Windows, which has no IANA
+    database, that environment could resolve no time zone, and example 11's
+    `"UTC"` was refused -- naming `tzdata`, as `resolve_zone` does. On Windows
+    the environment now gets `tzdata` first, at the version the interpreter
+    making it has installed, as a caller there installs it; an interpreter
+    without it is refused by name. On Linux and macOS the environment holds
+    the artifact alone, as before.
   * **The suite runs on Windows.** It read files in the platform's default
     encoding, which is cp1252 on Windows; it compared paths written with the
     platform's separator against paths written with `/`; and it ran `bash`

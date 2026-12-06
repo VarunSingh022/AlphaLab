@@ -415,6 +415,93 @@ def test_only_this_release_s_artifacts_are_installed(
     assert ran == []
 
 
+def test_off_windows_a_fresh_environment_holds_the_artifact_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Linux and macOS ship an IANA time-zone database: nothing is supplied, nothing asked."""
+
+    script = _script()
+    ran: list[Sequence[str]] = []
+    monkeypatch.setattr(script, "_run", _recorder(ran))
+
+    for platform in ("linux", "darwin"):
+        assert script.time_zone_requirements(sys.executable, platform) == ((), [])
+    assert ran == []
+
+
+def test_on_windows_the_interpreter_s_tzdata_is_installed_before_each_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows has no IANA database: a caller there installs tzdata, and so does the check (TD-123).
+
+    The first hosted Windows cells to reach this step failed it: each artifact,
+    alone in its environment, refused example 11's "UTC" and named the package.
+    """
+
+    work = tmp_path / "work"
+    _build(work / "dist")
+    monkeypatch.chdir(work)
+    script = _script()
+    calls: list[tuple[list[str], Path]] = []
+
+    def run(command: Sequence[str], cwd: Path) -> tuple[int, str]:
+        calls.append((list(command), cwd))
+        return (0, "2025.2\n") if "-c" in command else (0, "")
+
+    monkeypatch.setattr(script, "_run", run)
+
+    requirements, refused = script.time_zone_requirements(sys.executable, "win32")
+    assert (requirements, refused) == (("tzdata==2025.2",), [])
+    asked, _ = calls.pop()
+    assert asked[0] == sys.executable, "the version is the outer interpreter's"
+
+    name = script.artifact_names(VERSION)[0]
+    problems, log = script.install_and_smoke(
+        Path("dist") / name, VERSION, sys.executable, requirements=requirements
+    )
+
+    assert problems == []
+    installs = [command for command, _ in calls if command[1:4] == ["-m", "pip", "install"]]
+    assert [command[-1] for command in installs] == [
+        "tzdata==2025.2",
+        str((work / "dist" / name).resolve()),
+    ], "the database is supplied first, then the artifact"
+    assert all(cwd.name == "outside" for command, cwd in calls if command in installs)
+    assert log[0] == f"{name} supplied: exit 0; "
+
+
+def test_on_windows_an_interpreter_without_tzdata_is_refused_and_nothing_is_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = tmp_path / "work"
+    _build(work / "dist")
+    monkeypatch.chdir(work)
+    script = _script()
+    ran: list[Sequence[str]] = []
+
+    def run(command: Sequence[str], cwd: Path) -> tuple[int, str]:
+        ran.append(command)
+        return (
+            1,
+            "importlib.metadata.PackageNotFoundError: No package metadata was found for tzdata",
+        )
+
+    monkeypatch.setattr(script, "_run", run)
+    on_this_platform = script.time_zone_requirements
+    monkeypatch.setattr(
+        script, "time_zone_requirements", lambda python: on_this_platform(python, "win32")
+    )
+
+    problems = script.distributions(work / "dist", VERSION, None, sys.executable)
+
+    assert problems[-1] == (
+        f"Windows has no IANA time zone database, and {script.interpreter(sys.executable)} has "
+        "no tzdata to supply one to a fresh environment: install tzdata, as a caller on Windows "
+        "must"
+    )
+    assert not [command for command in ran if "venv" in command], "no environment was made"
+
+
 def test_a_directory_named_like_an_artifact_is_not_installed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

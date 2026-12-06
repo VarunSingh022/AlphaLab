@@ -766,8 +766,16 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   a paused replay's checkpoint: a flat 3.2 KB and about 0.15 ms of capture a
   record replayed with every history kept, and falling to under 300 bytes a
   record at 32,000 records with a retention policy (`docs/audit/V4_1_RELEASE_AUDIT.md`).
-  Beyond the measured sizes is extrapolation. A run is single-threaded by design;
-  parallelism is one run per process, which the host owns.
+  Since v4.3 (M11), a 500-asset book held over ten years of daily bars --
+  1,260,000 records -- runs and gives its `result_id` in 115 CPU seconds with
+  the collector paused (140 with it running) within a peak of 5.3 GB on the
+  reference machine, against five minutes and 6 GB
+  (`benchmarks/benchmark_spine_scale.py --budget`, which fails over either), and
+  CI holds a year of it within 90 CPU seconds and 800 MB under every
+  interpreter. The stress programme re-run at M11 (`docs/audit/scripts/stress_v4_3.py`)
+  ran every scenario above, each passing its checks. Beyond the measured sizes
+  is extrapolation. A run is single-threaded by design; parallelism is one run
+  per process, which the host owns.
 - **A strategy's configuration is read back as JSON reads it** (LIM-004): a
   `Decimal` in `configure`'s value reads back as its exact text, a tuple as a
   list, a non-string mapping key as its text, an enum, `UUID` or dataclass as its

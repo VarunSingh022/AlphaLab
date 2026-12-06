@@ -538,19 +538,62 @@ def isolated_environment() -> dict[str, str]:
 
 
 def _run(command: Sequence[str], cwd: Path) -> tuple[int, str]:
+    # UTF-8, what CI's interpreters write (PYTHONIOENCODING), and a byte it cannot
+    # read replaced rather than raised: the platform's default is cp1252 on Windows,
+    # which cannot decode every byte a child writes.
     done = subprocess.run(
         command,
         cwd=cwd,
         env=isolated_environment(),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
+#: What Windows lacks and a caller there supplies: the IANA time-zone database.
+#: Linux and macOS ship one; AlphaLab keeps zero runtime dependencies, and
+#: ``resolve_zone``'s refusal names the package (TD-123).
+TIME_ZONE_PACKAGE = "tzdata"
+_TIME_ZONE_VERSION = re.compile(r"\d{4}\.\d+")
+
+
+def time_zone_requirements(
+    python: str, platform: str = sys.platform
+) -> tuple[tuple[str, ...], Problems]:
+    """What a fresh environment holds beside an artifact so it can resolve a time zone.
+
+    Nothing on Linux or macOS. On Windows, ``tzdata`` at the version installed for
+    ``python``, the interpreter the environments are made from, as a caller there
+    installs it: so the smoke test resolves its zones from the database the checks
+    before it used. An interpreter without it is refused by name.
+    """
+
+    if platform != "win32":
+        return (), []
+    code, output = _run(
+        [python, "-c", f"import importlib.metadata as m; print(m.version({TIME_ZONE_PACKAGE!r}))"],
+        Path.cwd(),
+    )
+    found = output.splitlines()[-1].strip() if output else ""
+    if code != 0 or _TIME_ZONE_VERSION.fullmatch(found) is None:
+        return (), [
+            f"Windows has no IANA time zone database, and {python} has no {TIME_ZONE_PACKAGE} "
+            f"to supply one to a fresh environment: install {TIME_ZONE_PACKAGE}, as a caller on "
+            "Windows must"
+        ]
+    return (f"{TIME_ZONE_PACKAGE}=={found}",), []
+
+
 def install_and_smoke(
-    artifact: Path, version: str, python: str, smoke: Path | None = None
+    artifact: Path,
+    version: str,
+    python: str,
+    smoke: Path | None = None,
+    requirements: Sequence[str] = (),
 ) -> tuple[Problems, list[str]]:
     """Install ``artifact`` alone into a fresh environment and run the installed smoke test.
 
@@ -560,7 +603,8 @@ def install_and_smoke(
     is never handed a path that names nothing from where it runs, and never one
     that names something else. ``smoke`` is the script run inside the
     environment (:data:`SMOKE`, the installed smoke test, unless a test passes
-    its own).
+    its own). ``requirements`` are installed first, each named in the log: what
+    :func:`time_zone_requirements` finds the platform lacks, and nothing else.
     """
 
     problems: Problems = []
@@ -589,7 +633,18 @@ def install_and_smoke(
         environment_python = str(
             environment / ("Scripts" if sys.platform == "win32" else "bin") / "python"
         )
+        supplied = (
+            (
+                (
+                    "supplied",
+                    [environment_python, "-m", "pip", "install", "--no-cache-dir", *requirements],
+                ),
+            )
+            if requirements
+            else ()
+        )
         steps = (
+            *supplied,
             (
                 "install",
                 [environment_python, "-m", "pip", "install", "--no-cache-dir", str(artifact)],
@@ -864,10 +919,18 @@ def distributions(
             found, log = reproduction_problems(dist, version, source[0], sys.executable, root=root)
             problems += found
             lines += log
-    for name in artifact_names(version):
-        found, log = install_and_smoke(dist / name, version, python, smoke)
-        problems += found
-        lines += log
+    requirements, refused = time_zone_requirements(python)
+    problems += refused
+    if requirements:
+        lines.append(
+            f"time zones: {', '.join(requirements)} beside each artifact -- this platform has no "
+            "IANA database, and a caller here supplies one"
+        )
+    if not refused:
+        for name in artifact_names(version):
+            found, log = install_and_smoke(dist / name, version, python, smoke, requirements)
+            problems += found
+            lines += log
     if record is not None:
         _record(record, version, dist, lines, problems, source)
     for line in lines:
