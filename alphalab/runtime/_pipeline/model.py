@@ -23,6 +23,7 @@ from alphalab.analytics.engine import PortfolioSnapshot
 from alphalab.analytics.state import AnalyticsState
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.evolve import clonable
 from alphalab.common.ids import IdStreamPosition
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.fill import Fill as CoreFill
@@ -386,7 +387,8 @@ class ChildTurn:
     outcome: OrderStatus | None
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class ExecutionPipelineState:
     """Immutable snapshot of all subsystems in the execution path."""
 

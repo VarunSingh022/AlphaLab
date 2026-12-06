@@ -40,6 +40,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Any, Protocol
 
+from alphalab.common.evolve import clonable
 from alphalab.common.time import ClockProtocol
 
 
@@ -662,7 +663,8 @@ class NoUniverse:
         return None
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class StrategyContext:
     """
     The single object through which a strategy observes the outside world.

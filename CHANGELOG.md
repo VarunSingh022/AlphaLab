@@ -2204,7 +2204,17 @@ entry below says otherwise.
     one state; a key never written is absent from a persistent map without a
     second lookup; and three hot reads no longer call `typing.cast`: the
     pipeline 2.5% faster, a backtest 2.7%, its replay 2.6%, marks 1.1%
-    (TD-116).
+    (TD-116);
+  * the execution path's eight states -- the pipeline's, the run's, and the
+    allocation, execution, market, OMS, risk and strategy-context states -- are
+    copied by their instance dictionary when one changes, rather than rebuilt
+    through a constructor that sets each field in turn: the pipeline's
+    sixteen-field state was rebuilt fourteen times a record with a fill. Each
+    is a frozen dataclass whose generated `__init__` only assigns its fields,
+    so the copy is what it would build; `common.evolve.clonable` admits no other
+    kind. Beside its predecessor the pipeline is 7.5% faster, a backtest 7.6%,
+    its replay 7.2% and marks 11.4%, the year at 500 assets peaking at 692 MB
+    as before (TD-126).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.instrument.controls import DeliveredAuction
 from alphalab.market.bar import Bar
@@ -12,7 +13,8 @@ from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.tick import Tick
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class MarketState:
     """Deterministic snapshot of recent market environment.
 

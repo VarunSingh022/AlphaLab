@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.risk.decision import RiskDecision
 from alphalab.risk.events import RiskEvent
@@ -16,7 +17,8 @@ from alphalab.risk.surfaces import ObservedSurface
 _ZERO = Decimal("0")
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class RiskState:
     """Deterministic snapshot of account risk limits and utilization.
 

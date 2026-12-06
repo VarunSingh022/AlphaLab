@@ -59,7 +59,7 @@ from typing import Any
 from alphalab.alt_data.streaming import ObservationDelivery
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context
-from alphalab.common.evolve import evolve
+from alphalab.common.evolve import clonable, evolve
 from alphalab.common.ids import IdStreamPosition, id_source_for, require_seed, use_id_source
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.policy import FillPolicy, ImmediateFill
@@ -298,7 +298,8 @@ class StrategyFailure:
     error: str
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class RunState:
     """Immutable snapshot of a run in progress.
 
