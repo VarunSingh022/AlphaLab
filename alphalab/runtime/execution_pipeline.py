@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
+from typing import Final
 from uuid import UUID
 
 from alphalab.allocation.engine import AllocationEngine
@@ -350,6 +351,11 @@ def _require_settleable_budget(config: ExecutionPipelineConfig) -> None:
         )
 
 
+#: The fill policy a step uses when it is given none: one frozen value rather than
+#: one built on every event (v4.3, WS-15).
+_FULL_FILL: Final = StaticFill(FillStatus.FULL_FILL, None)
+
+
 class ExecutionPipeline:
     """Pure functional facade for the real AlphaLab execution path.
 
@@ -673,9 +679,13 @@ class ExecutionPipeline:
         risk = _sync_risk_from_portfolio(
             state.risk, portfolio, state.config.instruments, rates, as_of=event.timestamp
         )
-        policy: FillPolicy = (
-            fill_policy if fill_policy is not None else StaticFill(fill_status, fill_quantity)
-        )
+        policy: FillPolicy
+        if fill_policy is not None:
+            policy = fill_policy
+        elif fill_status is FillStatus.FULL_FILL and fill_quantity is None:
+            policy = _FULL_FILL
+        else:
+            policy = StaticFill(fill_status, fill_quantity)
         current = evolve(state, market_prices=market_prices, portfolio=portfolio, risk=risk)
 
         # What the step starts from, kept for the feedback it delivers at its end:

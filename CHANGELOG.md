@@ -2245,7 +2245,15 @@ entry below says otherwise.
     order, the same two events with their identifiers minted in the same
     order, the accepted order stored once where the two transitions added the
     submitted one and replaced it. Beside its predecessor the pipeline is 1.9%
-    faster, a backtest 1.9%, its replay 2.3% and marks 0.4% (TD-130).
+    faster, a backtest 1.9%, its replay 2.3% and marks 0.4% (TD-130);
+  * a step given no fill policy uses one frozen full fill rather than building
+    one on every event; a simulator configured by its commission and slippage
+    roles prices every fill by one cost model, kept by the identities of the
+    two role objects it holds, rather than lifting them into a new one on each
+    read; and `record_fill` builds an empty holdings map only for a strategy
+    holding nothing. Beside its predecessor the pipeline is 0.9% faster, a
+    backtest 0.8% and its replay 0.6%; marks, almost none of whose records
+    places an order, measured 0.7% slower, within its noise (TD-131).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

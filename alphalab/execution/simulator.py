@@ -29,6 +29,7 @@ thing that can disagree.
 
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Final
 
 from alphalab.common.ids import new_id
 from alphalab.core.enums import Side
@@ -52,6 +53,12 @@ from alphalab.execution.validation import validate_execution_parameters
 DEFAULT_COMMISSION = FixedCommission(Decimal("0.00"))
 DEFAULT_SLIPPAGE = FixedSlippage(Decimal("0.00"))
 DEFAULT_LATENCY = ConstantLatency(0.0)
+
+
+#: The cost models the two legacy roles were lifted into, by the roles' identities
+#: (v4.3, WS-15); emptied when it reaches :data:`_LIFTED_KEPT`.
+_LIFTED: dict[tuple[int, int], ExecutionCostModel] = {}
+_LIFTED_KEPT: Final = 256
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,14 +114,29 @@ class ExecutionSimulator:
 
         if self.cost_model is not None:
             return self.cost_model
-        return ExecutionCostModel(
-            spread_model=NoSpread(),
-            slippage_model=self.slippage_model,
-            impact_model=NoImpact(),
-            commission_model=self.commission_model,
-            fee_model=NoFee(),
-            tax_model=NoTax(),
-        )
+        commission, slippage = self.commission_model, self.slippage_model
+        key = (id(commission), id(slippage))
+        lifted = _LIFTED.get(key)
+        # Built once per pair of legacy models rather than on every fill (v4.3,
+        # WS-15). Held by identity: the cached model holds the very models this
+        # simulator names, so it prices exactly as one built here would.
+        if (
+            lifted is None
+            or lifted.commission_model is not commission
+            or lifted.slippage_model is not slippage
+        ):
+            lifted = ExecutionCostModel(
+                spread_model=NoSpread(),
+                slippage_model=slippage,
+                impact_model=NoImpact(),
+                commission_model=commission,
+                fee_model=NoFee(),
+                tax_model=NoTax(),
+            )
+            if len(_LIFTED) >= _LIFTED_KEPT:
+                _LIFTED.clear()
+            _LIFTED[key] = lifted
+        return lifted
 
     @property
     def passive_costs(self) -> ExecutionCostModel:

@@ -4519,6 +4519,49 @@ V43_M11: tuple[Any, ...] = (
         "        return OMSEngine._store(state, accepted, submitted, event), accepted\n",
         "        return OMSEngine._store(state, accepted, event, submitted), accepted\n",
     ),
+    # TD-131: the default fill policy and the lifted cost model built once.
+    Mutation(
+        "SP49",
+        "the default full fill used whatever quantity was stated",
+        _PIPELINE,
+        "        elif fill_status is FillStatus.FULL_FILL and fill_quantity is None:\n",
+        "        elif fill_status is FillStatus.FULL_FILL:\n",
+    ),
+    Mutation(
+        "SP50",
+        "the default full fill used whatever outcome was stated",
+        _PIPELINE,
+        "        elif fill_status is FillStatus.FULL_FILL and fill_quantity is None:\n",
+        "        elif fill_quantity is None:\n",
+    ),
+    Mutation(
+        "SP51",
+        "a kept cost model used whatever commission role it holds",
+        "alphalab/execution/simulator.py",
+        "            or lifted.commission_model is not commission\n",
+        "            or False\n",
+    ),
+    Mutation(
+        "SP52",
+        "a kept cost model used whatever slippage role it holds",
+        "alphalab/execution/simulator.py",
+        "            or lifted.slippage_model is not slippage\n",
+        "            or False\n",
+    ),
+    Mutation(
+        "SP53",
+        "the kept cost models never let go",
+        "alphalab/execution/simulator.py",
+        "            if len(_LIFTED) >= _LIFTED_KEPT:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "SP54",
+        "a strategy's holdings start afresh at every fill",
+        "alphalab/allocation/engine.py",
+        "            held = positions.get(strategy_id)\n",
+        "            held = None\n",
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (

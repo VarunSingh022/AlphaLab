@@ -555,7 +555,10 @@ class AllocationEngine:
         for strategy_id, share in split_by_contribution(
             signed_quantity, contributions, _POSITION_QUANTUM
         ):
-            held = positions.get(strategy_id, PersistentMap())
+            held = positions.get(strategy_id)
+            if held is None:
+                # Built only when missing, not as get's default on every fill (v4.3, WS-15).
+                held = PersistentMap()
             before = held.get(asset_id, Decimal("0"))
             positions = positions.set(strategy_id, held.set(asset_id, before + share))
             if ceilinged and state.budget.strategy_ceiling(strategy_id) is not None:
