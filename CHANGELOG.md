@@ -2218,8 +2218,9 @@ entry below says otherwise.
   * the risk refresh does its per-call work once where it can: in a UTC zone,
     clear of a day's boundary by a millisecond, a daily loss limit's trading
     day is arithmetic on the timestamp rather than a zone conversion -- the
-    conversion still taken near a boundary, outside 1970 to 9999, and in every
-    other zone; a one-currency book answers which other currencies it holds
+    conversion still taken near a boundary, before 1970 or after 3000 (where
+    Windows' conversion ends, so no platform answers otherwise than it did),
+    and in every other zone; a one-currency book answers which other currencies it holds
     without sorting them (`PositionBook.holds_only`); and the zero at the cent
     is one constant rather than a literal parsed on every refresh. Beside its
     predecessor the pipeline is 3.4% faster, a backtest 3.7%, its replay 3.6%

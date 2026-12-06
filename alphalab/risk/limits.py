@@ -66,9 +66,12 @@ _EPOCH_ORDINAL: Final = date(1970, 1, 1).toordinal()
 #: and a float of this size carries about a tenth of one, so a millisecond
 #: clears both. Nearer a boundary the trading day is computed as it always was.
 _CLEAR_OF_A_BOUNDARY: Final = 0.001
-#: The timestamps the arithmetic is taken for: from 1970, as Windows converts
-#: nothing earlier, to before 9999's last day.
-_ARITHMETIC_SPAN: Final = (0.0, 253_402_214_400.0)
+#: The timestamps the arithmetic is taken for: the instants every supported
+#: platform converts -- from 1970, as Windows converts nothing earlier, to the end
+#: of the year 3000, where its conversion ends (3001-01-01T00:00:00Z). Outside
+#: them a trading day is converted, so each platform answers there, or refuses,
+#: exactly as it did before the arithmetic.
+_ARITHMETIC_SPAN: Final = (0.0, 32_535_216_000.0)
 
 
 @dataclass(frozen=True, slots=True)

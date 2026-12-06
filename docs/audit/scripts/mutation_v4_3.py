@@ -4696,6 +4696,14 @@ V43_M11: tuple[Any, ...] = (
         "exception_type=InvalidTransactionError)\n",
         "        pass\n",
     ),
+    # TD-127, amended: the arithmetic ends where Windows' conversion does.
+    Mutation(
+        "SP70",
+        "the trading day's arithmetic past the year 3000",
+        "alphalab/risk/limits.py",
+        "_ARITHMETIC_SPAN: Final = (0.0, 32_535_216_000.0)\n",
+        "_ARITHMETIC_SPAN: Final = (0.0, 253_402_214_400.0)\n",
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (
