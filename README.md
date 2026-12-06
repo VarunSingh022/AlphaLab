@@ -255,7 +255,7 @@ python docs/audit/scripts/certify_release.py --check
 - Each built distribution is installed into a clean environment and exercised
   from outside the checkout (`tests/installed_smoke.py`), the consumer contract
   an application relies on included (`tests/consumer_contract.py`), on CPython
-  3.12, 3.13 and 3.14 on Linux and macOS.
+  3.12, 3.13 and 3.14 on Linux and macOS, and since v4.3 on Windows.
 - Before a release is published, **Release Preflight**
   ([`.github/workflows/preflight.yml`](.github/workflows/preflight.yml)) runs
   every gate above, CodeQL and the benchmarks against the exact candidate

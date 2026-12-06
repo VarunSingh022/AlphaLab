@@ -1425,8 +1425,9 @@ python -W error docs/audit/scripts/certify_release.py --check # the release cert
 `make check` runs the first four. Since v3.10 CI also installs the wheel and
 the sdist, each into a fresh environment, and runs `tests/installed_smoke.py`
 against them from outside the checkout; the benchmarks run weekly. Since v4.1
-CI runs every gate on CPython 3.12, 3.13 and 3.14, on Linux and macOS, and
-verifies the built artifacts with the command release validation runs.
+CI runs every gate on CPython 3.12, 3.13 and 3.14, on Linux and macOS -- and
+since v4.3 on Windows -- and verifies the built artifacts with the command
+release validation runs.
 
 **9,672 tests** at v4.1.0 — 4,858 unit, 658 integration, 4,156 regression (9,325 at
 v4.0.0). The

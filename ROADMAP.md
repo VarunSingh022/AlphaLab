@@ -831,9 +831,13 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   microseconds of resolution today).
 - **Persisted enum names** (PER-004): a plain enum persists by its class and
   member names, which are therefore part of the format, pinned by a test.
-- **Linux and macOS** (BDY-027): the supported systems, each a required CI cell
-  under CPython 3.12, 3.13 and 3.14 (LIM-007, closed in v4.1). Windows has never
-  run a gate and is not claimed; adding it is the maintainer's decision.
+- **Linux, macOS and Windows** (BDY-027): the supported systems, each a required
+  CI cell under CPython 3.12, 3.13 and 3.14 (LIM-007, closed in v4.1). Windows
+  since v4.3 (GR-8, GAP-35): every gate passes there, the release's own checks
+  included. Windows ships no IANA time-zone database, and the core declares no
+  runtime dependency, so a caller there installs `tzdata`; without it a time
+  zone is refused with that advice (`data.time.resolve_zone`). Until v4.3
+  Windows had never run a gate and was not claimed.
 - **The release ADRs' limitations** (LIM-001, LIM-002, LIM-003): each re-read
   against the code and kept with its reason -- among them maximum diversification
   without a turnover limit, risk parity's exact long-only budgets, and a VWAP's

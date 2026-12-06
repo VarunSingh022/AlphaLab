@@ -2165,8 +2165,8 @@ entry below says otherwise.
   lacks, as a caller would: the core keeps zero runtime dependencies, and
   `resolve_zone`'s refusal names the package. `.gitattributes` checks every
   text file out with LF on every platform. The benchmarks stay on Linux and
-  macOS. Windows is stated supported once every Windows cell passes, and not
-  before.
+  macOS. Every Windows cell passed at M11, and Windows is supported: a caller
+  there installs `tzdata` (*Fixed*, below, records what the cells found).
 
 * **The spine, faster, its identities identical** [plan WS-15, GAP-14]. Each
   change keeps every run's bytes, and so its identity, and states its delta on

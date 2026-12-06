@@ -10,9 +10,9 @@ the host's.
 The Fama-MacBeth and principal-component values were computed identically
 under CPython 3.12, 3.13 and 3.14 before they were pinned. The characteristic
 portfolios' were computed under CPython 3.12 on the reference machine, and
-CI's six cells -- Linux and macOS under 3.12, 3.13 and 3.14 -- hold them on
-the other hosts. A change here is a change to an estimator -- never a host's
-rounding -- and needs its own record.
+CI's cells -- Linux, macOS and, since M11, Windows under 3.12, 3.13 and 3.14 --
+hold them on the other hosts. A change here is a change to an estimator --
+never a host's rounding -- and needs its own record.
 """
 
 from __future__ import annotations
