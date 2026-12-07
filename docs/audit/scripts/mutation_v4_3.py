@@ -4715,6 +4715,15 @@ V43_M11: tuple[Any, ...] = (
         '            self._random.getrandbits(128 * _BATCH).to_bytes(16 * _BATCH, "big")\n',
         '            self._random.getrandbits(128 * _BATCH).to_bytes(16 * _BATCH, "little")\n',
     ),
+    # A CVaR tail emptied by the interpolation's rounding (fixed at M11).
+    Mutation(
+        "SP75",
+        "a CVaR tail rounded empty left empty",
+        "alphalab/analytics/metrics.py",
+        "    tail = [r for r in ordered if r <= threshold]"
+        " or [r for r in ordered if r <= ordered[0]]\n",
+        "    tail = [r for r in ordered if r <= threshold]\n",
+    ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(
         "SP72",

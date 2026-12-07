@@ -2357,6 +2357,14 @@ entry below says otherwise.
 
 ## Fixed
 
+* **Conditional VaR reports, never divides by an empty tail** [ANA-007]. Its tail
+  is the returns at or below the interpolated historical quantile, never empty
+  in exact arithmetic; with returns tied at the minimum the interpolation could
+  round a unit in the last place below every return, and a backtest with
+  analytics on raised `ZeroDivisionError`. An empty tail is now the lowest
+  returns, which is what it holds exactly. No tail that was not empty changes,
+  so no figure a run reported before moves.
+
 * **A design with a dependent column is refused as ill-conditioned** [NUM-018].
   `common.linalg.least_squares` documents that a rank-deficient design -- a
   regressor beside a multiple of itself -- is refused with
