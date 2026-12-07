@@ -773,9 +773,15 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   (`benchmarks/benchmark_spine_scale.py --budget`, which fails over either), and
   CI holds a year of it within 90 CPU seconds and 800 MB under every
   interpreter. The stress programme re-run at M11 (`docs/audit/scripts/stress_v4_3.py`)
-  ran every scenario above, each passing its checks. Beyond the measured sizes
-  is extrapolation. A run is single-threaded by design; parallelism is one run
-  per process, which the host owns.
+  ran every scenario above, each passing its checks. Throughput: M11 requires
+  each of the spine set's four run paths -- the execution pipeline, a backtest,
+  its replay and marks -- to run at least 1.50 times as fast as at M11's start,
+  side by side on one runner in every authoritative hosted Linux cell
+  (`benchmarks/benchmark_spine_set.py`; the owner's revision of 2026-12-06);
+  twice is v4.4's objective (FUT-054, below). The engine stays pure Python: a
+  native-compilation spike was evaluated and not adopted. Beyond the measured
+  sizes is extrapolation. A run is single-threaded by design; parallelism is
+  one run per process, which the host owns.
 - **A strategy's configuration is read back as JSON reads it** (LIM-004): a
   `Decimal` in `configure`'s value reads back as its exact text, a tuple as a
   list, a non-string mapping key as its text, an enum, `UUID` or dataclass as its
@@ -885,6 +891,7 @@ Every horizon is a proposal for the maintainer to confirm.
 | FUT-051 | **The deflated Sharpe ratio in promotion evidence** | the assessment reports it; a policy thresholds the exact statistics | v4.4 | a class-2 normal CDF and quantile (ADR-0058); selection-aware evidence (ADR-0073, delivered in v4.3) |
 | FUT-052 | **A hidden Markov model over several series** | model one series at a time, or a switching regression of one on the others | v4.4 | statistical regime models (ADR-0075, delivered in v4.3); the Cholesky factor |
 | FUT-053 | **A small-sample correction for Johansen's tests** | read the asymptotic tables, knowing a small sample over-rejects; or test on more data | v4.4 | Johansen's tests (ADR-0074, delivered in v4.3); MacKinnon, Haug and Michelis's finite-sample response surfaces |
+| FUT-054 | **Twice the speed of M11's start on every run path** (WS-15's original objective; the owner moved it from M11 to v4.4 on 2026-12-06) | M11's requirement: the pipeline, a backtest, its replay and marks each at least 1.50 times M11's start, side by side, in every authoritative hosted Linux cell | v4.4 | M11's speed-ups and the side-by-side method; the structural items of `docs/work/v4.4.0/PERFORMANCE_BACKLOG.md`, in pure Python |
 
 ---
 

@@ -2011,8 +2011,8 @@ entry below says otherwise.
     digest, 2,890 MB before it. CI runs a year of the same book, its identity
     pinned; `--budget` runs the ten years.
   * `benchmarks/benchmark_spine_set.py` reports the five per-record costs that
-    WS-15's target of twice the speed is judged on, against M11's start: the
-    pipeline, a backtest and its replay, marks, and a run's digest.
+    WS-15's target is judged on, against M11's start: the pipeline, a
+    backtest and its replay, marks, and a run's digest.
   * `benchmark_universe_scaling` times its table untraced now: 87 to 91
     microseconds a record.
 
@@ -2168,8 +2168,14 @@ entry below says otherwise.
   macOS. Every Windows cell passed at M11, and Windows is supported: a caller
   there installs `tzdata` (*Fixed*, below, records what the cells found).
 
-* **The spine, faster, its identities identical** [plan WS-15, GAP-14]. Each
-  change keeps every run's bytes, and so its identity, and states its delta on
+* **The spine, faster, its identities identical** [plan WS-15, GAP-14]. M11
+  requires each of the four run paths -- the pipeline, a backtest, its replay
+  and marks -- at least 1.50 times as fast as M11's start, side by side on one
+  runner in every authoritative hosted Linux cell: the owner's revision of
+  WS-15's original twice, which moves to v4.4 (FUT-054). `benchmark_spine_set`
+  prints each path's two figures and their ratio to three places beside the
+  requirement, which it reports and does not gate (TD-136). Each change keeps
+  every run's bytes, and so its identity, and states its delta on
   `benchmark_spine_set`:
   * a run's digest converts each class by a plan decided once, not by five type
     tests and a field-table walk per value: 82.1 to 41.7 microseconds a record

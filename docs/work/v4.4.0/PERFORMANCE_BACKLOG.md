@@ -1,0 +1,238 @@
+# v4.4.0 performance backlog: twice the speed of M11's start (FUT-054)
+
+This backlog is planned engineering, not a commitment of scope or a release
+date. It records what v4.3.0 left for WS-15's original objective, so that work
+starts from the evidence rather than from scratch.
+
+## The objective, and where it came from
+
+v4.3.0's plan set WS-15's M11 target at twice the speed on the spine set, with
+identical identities (GAP-14). On 2026-12-06 the owner made a final decision
+(PC-09 in `docs/work/v4.3.0/progress.json`):
+
+- **M11 requires 1.50 times.** M11 is accepted at 1.50 times M11's start on
+  each run path in every authoritative hosted Linux cell.
+- **2.00 times moves to v4.4.0** as planned follow-on work.
+- **AlphaLab stays pure Python.** There is no mypyc or Cython extension in
+  production and no platform-specific wheel, and the core keeps zero mandatory
+  runtime dependencies.
+
+**Completion criteria (FUT-054).** The four run paths are:
+
+- the execution pipeline;
+- a backtest;
+- its replay;
+- marks.
+
+Each must be at least 2.00 times as fast as M11's start (`892470b`). The
+measurement is:
+
+- in every authoritative hosted Linux cell, under CPython 3.12, 3.13 and 3.14;
+- side by side on one runner with identical workloads
+  (`benchmarks/benchmark_spine_set.py`, `side_by_side`);
+- never averaged over paths or interpreters;
+- with the digest compensating for no path;
+- with every identity unchanged.
+
+**The baseline is kept.** Every figure is a ratio against `892470b`. The
+historical figures are recorded with their runs in the register: TD-109's
+baseline, then each speed-up from TD-110 onwards with its delta.
+
+The side-by-side readings on hosted Linux before M11's last optimisations, at
+`c6b16a4` (benchmarks run 47675179138), under 3.12, 3.13 and 3.14:
+
+| Path | 3.12 | 3.13 | 3.14 |
+| --- | --- | --- | --- |
+| pipeline | 1.50 | 1.52 | 1.47 |
+| backtest | 1.47 | 1.47 | 1.46 |
+| replay | 1.46 | 1.47 | 1.46 |
+| marks | 1.63 | 1.59 | 1.67 |
+| digest (reported separately) | 2.17 | 2.22 | 2.61 |
+
+M11's close record states the figures M11 ends at. v4.4.0 starts from those.
+
+**Runner variance.** Two runs whose libraries differed only by changes measured
+within noise on the fill paths (`0a0906f`, `c6b16a4`) read a backtest under
+3.14 at 1.34 and 1.46 times. A target is met with margin, or it is not reliably
+met.
+
+## Where a record's time goes
+
+The backtest path, with a fill on every record, at `f660d07`. Conditions:
+
+- the reference machine (an Apple M2), CPython 3.12.4, on battery power;
+- each stage timed by an instrumenting profiler, with the wrapper's own cost
+  taken off each call;
+- the instrumented record cost 273 microseconds, against about 200
+  uninstrumented (`benchmark_spine_set.measure()` read 199.8 at the same
+  commit), so shares matter more than the absolute figures.
+
+| Layer | Own µs a record | What it is |
+| --- | ---: | --- |
+| Orchestration (the step's glue) | ~83 | `process_market_event` 16.7; `_apply_reports` 10.5; `_route_requests` 8.3; `evolve` 8.4 over 27.5 calls; `RunEngine.advance` 6.7; `_step_result` 5.6; `_apply_report_to_portfolio` 5.3; `_execute_order` 4.3; `_simulate_fill` 3.3; the rest 1 to 3 each |
+| Risk | ~32 | `RiskEngine.evaluate` 13.4; `RiskEngine.refresh` 10.7 over 2 calls; `_sync_risk_from_portfolio` 7.8 over 2 calls |
+| OMS | ~27 | `_submit_and_accept_order` 16.4; `OMSEngine.fill` 10.6 |
+| Allocation | ~24 | `AllocationEngine.allocate` 17.6 for one intent; `record_fill` 3.5; `apply_execution` 2.9 |
+| Portfolio | ~24 | `PortfolioEngine.apply_fill` 18.4; `mark_changed` 5.5 |
+| Execution | ~19 | `ExecutionEngine.simulate` 11.5; `_canonical_execution` 5.2; `execute` 2.5 |
+| Strategy | ~8 | `StrategyEngine.process_event` 7.7 |
+| Market | ~3 | `MarketEngine.publish_quote` 2.7 |
+
+**Marks** (a 400-asset book held; most records place no order) cost 79
+microseconds a record instrumented:
+
+- `process_market_event`'s own glue: 12.4;
+- `PortfolioEngine.mark_changed`: 7.6;
+- `RunEngine.advance`: 5.7;
+- the strategy: 4.6;
+- `_step_result`: 4.6;
+- the risk refresh and its sync: 7.0;
+- `evolve`: 2.9 over 11.9 calls.
+
+**No single hotspot remains.** Twice needs a quarter of a record's time
+removed again, after M11's. That is about 50 microseconds of a backtest's
+record on the reference machine. It will not come from local rewrites alone.
+
+## Native compilation, already evaluated (not adopted)
+
+The spike ran on branch `spike/native-compilation`. It was never merged, and
+its evaluation is `spike/EVALUATION.md` at `d5163c7`, kept as evidence.
+
+**Cython 3.3.2, compiling the code as written.** It cannot parse PEP 695
+generics. Once those were downgraded, the untyped compiled containers were no
+faster than CPython 3.12's specialising interpreter: `map.set` went from 336 to
+377 ns, and `log.append` from 198 to 183.
+
+**mypyc, with the persistent containers and the OMS ported to native
+classes.** Every identity was identical under 3.12, 3.13 and 3.14, and 15,965
+tests passed. The 14 failures were structural: introspected signatures, the
+certificate, and TD-126/TD-132 on native classes.
+
+Side by side on hosted Linux (run 47677375883), the native build gained over
+the pure tree it branched from:
+
+- 4.8 to 9.0% a path under 3.12;
+- nothing under 3.13;
+- 1.9 to 4.5% under 3.14.
+
+No cell came near twice M11's start.
+
+**Its costs.** Native compilation would bring:
+
+- about 15 platform wheels in place of one;
+- a pinned compiler toolchain at build time;
+- mutation testing that edits `.py` sources (763 mutants);
+- native classes without `__dict__` or a replaceable `__init__`, so TD-126 and
+  TD-132 would each need a second implementation;
+- harder byte-for-byte reproducible artifacts;
+- binary artifacts that are harder to audit.
+
+PC-09 keeps the engine pure Python. Revisiting this is the owner's decision
+alone.
+
+## Remaining pure-Python opportunities
+
+These were measured or located during M11 and not yet taken. M11's close
+removes those it took.
+
+- **The step's intermediate states.** A record with a fill clones the
+  pipeline's sixteen-field state about 13 times, and `evolve` runs 27.5 times
+  a record in all. Many of the intermediate states are read by nothing but the
+  next transition.
+- **Risk twice a record.** `_sync_risk_from_portfolio` and `RiskEngine.refresh`
+  run before routing and again after the fill, each re-deriving exposure and
+  margin from the marked book.
+- **Allocation for one intent.** It costs 17.6 µs:
+  - netting, hashing and the budget's prices for a batch of one;
+  - `available_global_capital` read twice.
+- **`price_refusal`** runs twice a record, once in `RunEngine.advance` and once
+  in `process_market_event`.
+- **The OMS's submit-and-accept and fill.** `_store`, which keeps the order
+  book and its indexes, measured about 15 µs a record instrumented.
+- **The portfolio's `apply_fill`.** Its 18.4 µs is exact `Decimal`
+  accounting, which stays. How much of it a book without lot relief, margin or
+  a second currency needs has not been measured.
+- **The step result** (`_step_result`, 5.6 µs) values the book and appends
+  the analytics snapshot on every record. The equity curve needs the
+  snapshot, so the candidate is a cheaper valuation -- from the totals the
+  book already maintains -- not skipping it.
+- **The persistent containers** still check membership twice in `add` and
+  `discard`, and build single-member sets through the general path.
+
+## Structural execution-engine improvements
+
+Each item below keeps every identity and is measured side by side.
+
+1. **One state per engine per record.** Accumulate a record's changes to each
+   engine's state in a working copy that is private to the step. Publish each
+   state once at the record's end.
+   - States stay immutable values to every reader.
+   - Intermediate states are never observed, so none needs building.
+   - This needs a rule, written in an ADR, for which reads inside a step see
+     the working copy.
+2. **One pass over a record's reports.** A fill is applied to the OMS, the
+   portfolio, allocation and risk in turn, each walking the report. A single
+   dispatch per report would apply all four.
+3. **Incremental risk.** Move exposure and margin by the fill's delta, the way
+   the position book's totals already move (TD-133), instead of refreshing
+   them from the book twice.
+4. **Derived views on read.** Snapshots, valuations and trade records could be
+   computed when a caller asks, not on every record, where the run's identity
+   does not hash them.
+5. **Per-run plans.** Compile, once per run, the dispatch that validation,
+   accounting and risk decide per call, as TD-110 did for the digest.
+
+## OMS, portfolio, state-transition and orchestration costs
+
+From the breakdown above, for a backtest with a fill on every record:
+
+- **Orchestration (~38%).** The step's glue and its transitions, about 83 of
+  ~220 µs of own time. It is the largest single share, and items 1 and 2 above
+  target it.
+- **OMS (~12%).** `submit_and_accept` and `fill` hold the order's lifecycle
+  and its events. Their identity-bearing events must be kept, but their
+  construction and indexing are candidates.
+- **Portfolio (~11%).** Exact accounting stays. The per-fill context and
+  re-valuation can shrink.
+- **State transitions.** `evolve` costs 8.4 µs over 27.5 calls. On top of that,
+  each engine transition enters the accounting context and builds its event.
+  This is the cost item 1 removes.
+- **Risk (~14%) and allocation (~11%).** Items 3 and 5 above, and the
+  allocation for one intent.
+
+## Possible architectural changes
+
+Each would need its own ADR, and the owner's decision where it reopens:
+
+- the step ADR-0030 froze;
+- the execution path's state budget (AC-07: `ExecutionPipelineState` 16
+  fields, `RunState` 11);
+- a persisted format.
+
+The changes:
+
+- **A transient step.** Mutable working copies inside `process_market_event`,
+  with immutable states at its boundary. This is item 1 above made structural.
+- **Columnar books.** Many-asset portfolios and marks held as parallel arrays
+  of exact values. Marks would then cost per changed asset, not per position
+  object.
+- **Batched events.** A record's events kept per engine as one tuple rather
+  than appended one by one.
+- **Fewer, wider engines.** Merge the risk refresh into the portfolio's mark,
+  and allocation's glue into routing, where the split is historical rather than
+  a boundary.
+
+Compiled extensions stay out unless the owner decides otherwise (PC-09).
+
+## Method
+
+Every change in this backlog is held to the following:
+
+- It is measured side by side with M11's start and with its predecessor
+  (`benchmark_spine_set`), on the reference machine and then on hosted Linux.
+- It keeps every `result_id`, `configuration_id`, `manifest_id` and digest.
+- It keeps the certificate's evidence, the mutation coverage and the
+  regression tests, which are never weakened to pass.
+- Its delta is recorded with its run.
+
+Local figures never stand in for the authoritative cells.

@@ -1,8 +1,12 @@
 """The spine set: what a record costs on each path WS-15's target is judged on (v4.3, M11).
 
-WS-15 asks for twice the speed on the spine's benchmark set with identical
-identities. This is the set: five per-record costs, each the fastest of several
-untraced samples with the collector paused (``_stable_timing``):
+M11 requires each of the four run paths -- the pipeline, a backtest, its replay
+and marks -- at least 1.50 times as fast as M11's start, with identical
+identities, in every authoritative hosted Linux cell: the owner's revision of
+2026-12-06 (PC-09). WS-15's original objective, twice, is v4.4.0's (FUT-054).
+The digest is reported on its own and compensates for no run path. This is the
+set: five per-record costs, each the fastest of several untraced samples with
+the collector paused (``_stable_timing``):
 
 * the pipeline, a fill on every quote (``benchmark_execution_pipeline``'s);
 * a backtest with a fill on every record, and its replay
@@ -19,6 +23,10 @@ machines' as much as the code's: in one run at ``fed07e5`` the same code read
 1.81 times its baseline under CPython 3.12 and 0.86 times under 3.13. So the run
 also checks M11's start out beside its own tree and times both, in turn, on the
 one host (:func:`side_by_side`): the speed-up WS-15's target is judged by (TD-125).
+Each path's two figures and their ratio are printed unrounded enough to judge
+against ``REQUIRED`` -- a ratio printed to two places can round up to it -- and
+the run reports, never fails, on the requirement: a shared runner is too noisy
+to gate on, so the requirement is read from the authoritative cells (TD-136).
 Every identity is held by the suite's pins and ``benchmark_spine_scale``'s.
 """
 
@@ -118,6 +126,10 @@ def measure() -> dict[str, float]:
 START_COMMIT = "892470bb661c9aa10366d4e10085a46aedca967c"
 #: Rounds of the side-by-side measurement, each timing both trees once, alternating.
 ROUNDS = 3
+#: M11's requirement on each run path, side by side with M11's start (PC-09).
+REQUIRED = 1.50
+#: The paths the requirement holds; the digest is reported on its own.
+RUN_PATHS = ("pipeline", "backtest", "replay", "marks")
 
 
 def _measured_in(root: Path) -> dict[str, float]:
@@ -171,14 +183,15 @@ def _start_tree(scratch: Path) -> Path | None:
     return tree
 
 
-def side_by_side() -> dict[str, float] | None:
-    """Each path's speed-up over M11's start, both trees timed here, alternating.
+def side_by_side() -> dict[str, tuple[float, float]] | None:
+    """Each path's microseconds a record at M11's start and now, both trees timed here.
 
     A figure measured on another day is another machine's on a hosted runner: in
     one run at fed07e5 the same code read 1.81 times M11's start under CPython
     3.12 and 0.86 times under 3.13. So the start is checked out beside this tree
     and the two are timed in turn, ``ROUNDS`` times each, each path's fastest
-    kept. ``None`` when the start cannot be checked out.
+    kept: ``(start, now)``, whose ratio is the speed-up. ``None`` when the start
+    cannot be checked out.
     """
 
     repo = Path(__file__).resolve().parents[1]
@@ -198,7 +211,7 @@ def side_by_side() -> dict[str, float] | None:
                 ["git", "-C", str(repo), "worktree", "remove", "--force", str(start)],
                 capture_output=True,
             )
-    return {name: best_start[name] / best_now[name] for name in best_now}
+    return {name: (best_start[name], best_now[name]) for name in best_now}
 
 
 def run_benchmark() -> None:
@@ -220,12 +233,23 @@ def run_benchmark() -> None:
         f"Side by side with M11's start ({START_COMMIT[:7]}) on this host: each tree timed "
         f"{ROUNDS} times in turn, each path's fastest"
     )
-    ratios = side_by_side()
-    if ratios is None:
+    pairs = side_by_side()
+    if pairs is None:
         print("  M11's start could not be checked out here: no side-by-side figure")
         return
-    for name, ratio in ratios.items():
-        print(f"  {name:10} {ratio:.2f}x")
+    print(f"  {'path':10} {'start':>8} {'now':>8} {'speed-up':>9}")
+    for name, (then, now) in pairs.items():
+        ratio = then / now
+        if name in RUN_PATHS:
+            verdict = "met" if ratio >= REQUIRED else "short"
+            note = f"at least {REQUIRED:.2f}x: {verdict}"
+        else:
+            note = "reported on its own"
+        print(f"  {name:10} {then:8.1f} {now:8.1f} {ratio:8.3f}x  {note}")
+    print(
+        f"M11 requires each run path at least {REQUIRED:.2f}x in every authoritative "
+        "hosted Linux cell (PC-09); reported here, not gated"
+    )
 
 
 if __name__ == "__main__":
