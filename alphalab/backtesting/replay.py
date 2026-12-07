@@ -124,7 +124,7 @@ from alphalab.replay.session import ReplaySession
 from alphalab.replay.state import ReplayState, ReplayStatus
 from alphalab.runtime.execution_pipeline import ContextFactory
 from alphalab.runtime.retention import trimmed
-from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
+from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState, _nothing_to_close
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = [
@@ -536,7 +536,10 @@ def _drive(
                 f"Replay yielded {type(record).__name__}, not a MarketRecord"
             )
         inputs, state = inputs.before(state, record.timestamp, context_factory)
-        state = RunEngine.close_slice(state, context_factory, inputs.rates, before=record.timestamp)
+        if not _nothing_to_close(state, record.timestamp):  # most records: nothing (TD-137)
+            state = RunEngine.close_slice(
+                state, context_factory, inputs.rates, before=record.timestamp
+            )
         # Under a plan the queue book is the children's (ADR-0061), as in the backtest.
         state, result = RunEngine.advance(
             state,

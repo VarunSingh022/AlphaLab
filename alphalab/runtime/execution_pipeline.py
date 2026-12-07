@@ -17,7 +17,7 @@ from alphalab.allocation.engine import AllocationEngine
 from alphalab.analytics.attribution import TradeRecord
 from alphalab.analytics.engine import AnalyticsEngine
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import current_id_position, new_id
 from alphalab.common.order_terms import TimeInForce
@@ -542,7 +542,8 @@ class ExecutionPipeline:
 
         market = MarketEngine.publish_quote(state.market, quote)
         event = market.events[-1]
-        return ExecutionPipeline.process_market_event(
+        # In this transition's context, which nothing has changed (TD-137).
+        return _process_market_event(
             evolve(state, market=market),
             event,
             context_factory,
@@ -595,7 +596,8 @@ class ExecutionPipeline:
         """
 
         market = ExecutionPipeline.publish_record(state.market, record)
-        return ExecutionPipeline.process_market_event(
+        # In this transition's context, which nothing has changed (TD-137).
+        return _process_market_event(
             evolve(state, market=market),
             market.events[-1],
             context_factory,
@@ -670,14 +672,22 @@ class ExecutionPipeline:
         market_prices = _market_prices_with_event(state.market_prices, update)
         # One event moves at most one price, so the book re-marks that asset and
         # the positions a fill priced since, not every position it holds (PRF-001).
-        portfolio = PortfolioEngine.mark_changed(
+        # Marked and resynced before any strategy, context factory or fill policy
+        # has run in this step, so in this transition's own context: what a fresh
+        # copy of it would compute (v4.3, WS-15, TD-137).
+        portfolio = _mark_changed(
             state.portfolio,
             market_prices,
             event.timestamp,
             update[0] if update is not None else None,
         )
         risk = _sync_risk_from_portfolio(
-            state.risk, portfolio, state.config.instruments, rates, as_of=event.timestamp
+            state.risk,
+            portfolio,
+            state.config.instruments,
+            rates,
+            as_of=event.timestamp,
+            context_kept=True,
         )
         policy: FillPolicy
         if fill_policy is not None:
@@ -2471,6 +2481,14 @@ class ExecutionPipeline:
             periods_per_year,
         )
         return evolve(state, analytics=analytics, id_position=current_id_position())
+
+
+#: The event step and the step's marking without their own switch of decimal
+#: context, for a caller whose context is already the accounting one and that
+#: no user code has changed: :meth:`ExecutionPipeline.process_record` and
+#: :meth:`ExecutionPipeline.process_quote` (v4.3, WS-15, TD-137).
+_process_market_event = unpinned(ExecutionPipeline.process_market_event)
+_mark_changed = unpinned(PortfolioEngine.mark_changed)
 
 
 def borrow_claims(

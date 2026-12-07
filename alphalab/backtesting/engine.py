@@ -56,7 +56,7 @@ from alphalab.execution.queue import QueueModel
 from alphalab.market.state import MarketState
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime.execution_pipeline import ContextFactory, ExecutionPipelineResult
-from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
+from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState, _nothing_to_close
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = [
@@ -376,10 +376,12 @@ def _drive(
             cursor, state = schedule_before(
                 cursor, state, record.timestamp, context_factory, observe
             )
-            # The first record of an instant completes the one before it.
-            state = RunEngine.close_slice(
-                state, context_factory, cursor.rates, before=record.timestamp
-            )
+            # The first record of an instant completes the one before it; most
+            # records find nothing to close, answered without arithmetic (TD-137).
+            if not _nothing_to_close(state, record.timestamp):
+                state = RunEngine.close_slice(
+                    state, context_factory, cursor.rates, before=record.timestamp
+                )
             if observe is not None:
                 observe(state, cursor.rates)
             # Under a plan the run's own orders are parents, which never rest: the

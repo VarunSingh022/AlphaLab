@@ -52,7 +52,12 @@ from itertools import pairwise
 from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, require_finite
+from alphalab.common.arithmetic import (
+    ACCOUNTING_CONTEXT,
+    in_accounting_context,
+    require_finite,
+    unpinned,
+)
 from alphalab.common.evolve import evolve, slot_init
 from alphalab.common.ids import new_id
 from alphalab.conventions.economics import CASH_EQUITY, InstrumentEconomics
@@ -526,7 +531,8 @@ class PortfolioEngine:
 
         is_opening = pos.quantity == 0
 
-        new_pos, pnl = pos.apply_fill(quantity, price, timestamp)
+        # In this transition's context, which nothing here changes (TD-137).
+        new_pos, pnl = _apply_position_fill(pos, quantity, price, timestamp)
 
         if new_pos.quantity == 0:
             positions = positions.delete(asset_id)
@@ -1833,6 +1839,13 @@ _CASH_FLOW_TRANSACTIONS: Mapping[CashFlowKind, TransactionType] = {
 }
 
 
+#: A position's fill and settlement without their own switch of decimal context,
+#: for the portfolio transitions that call them: each runs in the accounting
+#: context already, and nothing before the call changes it (v4.3, WS-15, TD-137).
+_apply_position_fill = unpinned(Position.apply_fill)
+_settle = unpinned(Position.settle)
+
+
 def _marked(
     state: PortfolioState,
     held: Iterable[tuple[str, Position]],
@@ -1866,7 +1879,8 @@ def _marked(
                 "economics declare that it may not be (ACC-007). A mark is refused, not "
                 "skipped, so no position goes on carrying a price nothing says is stale."
             )
-        after, amount = position.settle(price, timestamp)
+        # In the marking transition's context, which nothing here changes (TD-137).
+        after, amount = _settle(position, price, timestamp)
         positions = positions.set(asset, after)
         marked[asset] = price
         if amount != 0:

@@ -11,6 +11,7 @@ from collections.abc import Iterator, Mapping
 from decimal import Decimal
 from typing import Any, Final
 
+from alphalab.common.arithmetic import unpinned
 from alphalab.common.evolve import evolve
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.portfolio.book import PositionBook
@@ -36,6 +37,7 @@ def _sync_risk_from_portfolio(
     rates: FxRates = NO_RATES,
     *,
     as_of: float,
+    context_kept: bool = False,
 ) -> RiskState:
     """Refresh the risk state from a marked book.
 
@@ -57,6 +59,12 @@ def _sync_risk_from_portfolio(
     A single-currency book takes the same addition it always did and touches no
     rate, which is what keeps the per-event risk resync at the cost ADR-0028
     decision 7 measured.
+
+    ``context_kept`` says the current decimal context is a copy of the
+    accounting context that nothing has changed -- the step's resync before
+    any strategy runs -- so net asset value and the refresh are computed in it
+    rather than each in a fresh copy, which computes the same (v4.3, WS-15,
+    TD-137). Every resync after user code has run keeps the copies.
     """
 
     base = portfolio.account.base_currency
@@ -66,7 +74,9 @@ def _sync_risk_from_portfolio(
     # v3.10 this resync converted with no instant, so the guards never ran on the
     # figures every pre-trade check reads (ledger EXE-008).
     cash, _ = cash_in(portfolio.cash, base, rates, as_of, portfolio.account.currency_units)
-    nav = NAVCalculator.calculate(portfolio.cash, portfolio.positions, base, rates, as_of)
+    nav = (_nav if context_kept else NAVCalculator.calculate)(
+        portfolio.cash, portfolio.positions, base, rates, as_of
+    )
     exposure = _risk_exposure(portfolio, instruments, rates, as_of)
 
     # Exposure and margin through the RiskEngine, so risk events are produced
@@ -75,7 +85,7 @@ def _sync_risk_from_portfolio(
     # transition, as update_exposure, update_margin and mark give in turn
     # (TD-112). Margin is full-notional: gross exposure against net asset value.
     margin = MarginStatus(available_margin=nav, margin_used=exposure.gross_exposure)
-    marked = RiskEngine.refresh(
+    marked = (_refresh if context_kept else RiskEngine.refresh)(
         risk, exposure=exposure, margin=margin, nav=nav, cash=cash, timestamp=as_of
     )
     if not portfolio.unsettled:
@@ -127,6 +137,12 @@ def _sync_risk_from_portfolio(
                 ).converted
             )
     return evolve(marked, buying_power=max(_ZERO_MONEY, marked.cash - credits + owed))
+
+
+#: Net asset value and the risk refresh without their own switch of decimal
+#: context, for a resync whose context nothing has changed (TD-137).
+_nav = unpinned(NAVCalculator.calculate)
+_refresh = unpinned(RiskEngine.refresh)
 
 
 class _ValuesInBase(Mapping[str, Decimal]):

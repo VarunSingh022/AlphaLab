@@ -2292,6 +2292,25 @@ entry below says otherwise.
     that can act or refuse on a quiet record still runs, the budget's prices
     among them. Marks are 5.7% faster under CPython 3.12 and 3.14, the fill
     paths within their noise (TD-135).
+  * the accounting context is switched once where switching again changes
+    nothing. Every engine transition runs in a fresh copy of it, about 0.4
+    microseconds a switch, sixteen a record with a fill. Inside another
+    transition, before anything that could change the context has run in it,
+    the copy already current is the one a switch would install, so the body
+    is called directly there: the event step from `RunEngine.advance`,
+    `process_record` and `process_quote`; the step's marking and first risk
+    resync, before any strategy runs; a position's fill and settlement inside
+    the portfolio's transitions; and the backtest and replay drivers ask
+    whether a slice could close before calling `RunEngine.close_slice`, which
+    still switches, as every run entry point does. Every transition after
+    user code -- a
+    strategy, a context factory, a fill policy -- still switches, so a
+    strategy that changes the decimal context changes a run exactly as it did;
+    a test pins such a run's identity from before. A record with a fill
+    switches nine times rather than sixteen, a mark seven fewer. Beside its
+    predecessor, under CPython 3.12 marks are 6.3% faster, a backtest 1.3%,
+    its replay 1.6% and the pipeline 0.4%; under 3.14 marks 7.7%, a backtest
+    2.2%, its replay 2.0% and the pipeline 1.3% (TD-137).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

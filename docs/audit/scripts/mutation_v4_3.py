@@ -4724,6 +4724,44 @@ V43_M11: tuple[Any, ...] = (
         " or [r for r in ordered if r <= ordered[0]]\n",
         "    tail = [r for r in ordered if r <= threshold]\n",
     ),
+    # TD-137: the accounting context switched once where switching again changes nothing.
+    Mutation(
+        "SP76",
+        "the resync after a fill keeps a context user code may have changed",
+        _PIPE_REPORTS,
+        "        state.risk, portfolio, state.config.instruments, rates, as_of=report.timestamp\n",
+        "        state.risk, portfolio, state.config.instruments, rates, as_of=report.timestamp,"
+        " context_kept=True\n",
+    ),
+    Mutation(
+        "SP77",
+        "a resync told to switch computes its net asset value without switching",
+        "alphalab/runtime/_pipeline/risk_sync.py",
+        "    nav = (_nav if context_kept else NAVCalculator.calculate)(\n",
+        "    nav = _nav(\n",
+    ),
+    Mutation(
+        "SP78",
+        "a slice close with an order working answered as nothing to close",
+        "alphalab/runtime/run.py",
+        "    return not wants_slices(pipeline.strategy) and not pipeline.oms.active_orders\n",
+        "    return not wants_slices(pipeline.strategy)\n",
+    ),
+    Mutation(
+        "SP79",
+        "a function the decorator never wrapped taken as its body",
+        "alphalab/common/arithmetic.py",
+        '        raise TypeError(f"{pinned!r} is not a function in_accounting_context decorated")'
+        " from None\n",
+        "        return pinned\n",
+    ),
+    Mutation(
+        "SP80",
+        "a portfolio fill computed in its caller's context",
+        "alphalab/portfolio/engine.py",
+        "    @staticmethod\n    @in_accounting_context\n    def apply_fill(\n",
+        "    @staticmethod\n    def apply_fill(\n",
+    ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(
         "SP72",

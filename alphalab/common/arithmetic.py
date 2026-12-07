@@ -119,7 +119,39 @@ def in_accounting_context[**P, R](function: Callable[P, R]) -> Callable[P, R]:
         finally:
             setcontext(saved)
 
+    _BODIES[pinned] = function
     return pinned
+
+
+#: Each function :func:`in_accounting_context` decorated, by its decorated form.
+_BODIES: dict[Callable[..., object], Callable[..., object]] = {}
+
+
+def unpinned[**P, R](pinned: Callable[P, R]) -> Callable[P, R]:
+    """The function :func:`in_accounting_context` decorated, without the switch.
+
+    For a call made where the current context is already a copy of
+    :data:`ACCOUNTING_CONTEXT` that nothing has changed: from the body of another
+    decorated transition, before anything that could change the context has run
+    in it. There the body computes exactly what it computes in a fresh copy, and
+    the switch -- about 0.4 microseconds, some sixteen times a record -- buys
+    nothing (v4.3, WS-15, TD-137). Never after user code in the same transition
+    -- a strategy, a context factory, a fill policy, a sizing model or a cost
+    role -- which may change the context: the fresh copy is what keeps the
+    engine's arithmetic from seeing that. A context's flags are not carried
+    between the two: nothing in AlphaLab reads them, and the accounting context's
+    own collect every explicit operation's.
+
+    Raises:
+        TypeError: If ``pinned`` is not a function :func:`in_accounting_context`
+            decorated.
+    """
+
+    try:
+        body = _BODIES[pinned]
+    except (KeyError, TypeError):
+        raise TypeError(f"{pinned!r} is not a function in_accounting_context decorated") from None
+    return body  # type: ignore[return-value]
 
 
 _ONE: Final = Decimal(1)

@@ -58,7 +58,7 @@ from typing import Any
 
 from alphalab.alt_data.streaming import ObservationDelivery
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.arithmetic import in_accounting_context
+from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.common.evolve import clonable, evolve, slot_init
 from alphalab.common.ids import IdStreamPosition, id_source_for, require_seed, use_id_source
 from alphalab.core.fill import Fill as CoreFill
@@ -442,6 +442,29 @@ def _out_of_order(
     return evolve(state, skipped=state.skipped.append(SkippedRecord(record, detail))), None
 
 
+def _nothing_to_close(state: RunState, before: float | None = None) -> bool:
+    """Whether :meth:`RunEngine.close_slice` would return ``state`` as it is.
+
+    Its first answers -- nothing published, the instant not yet complete, a
+    slice already closed, no strategy wanting a slice and no order working --
+    read timestamps and the run's subscriptions and compute nothing. A driver
+    that asks before every record asks this first, and calls ``close_slice``,
+    which enters the accounting context, only when it might close something
+    (v4.3, WS-15, TD-137). ``False`` is not a promise that a slice closes.
+    """
+
+    pipeline = state.pipeline
+    events = pipeline.market.events
+    if not len(events):
+        return True
+    at = events[-1].timestamp
+    if before is not None and at >= before:
+        return True
+    if state.last_slice_at is not None and at <= state.last_slice_at:
+        return True
+    return not wants_slices(pipeline.strategy) and not pipeline.oms.active_orders
+
+
 def _retained(state: RunState) -> RunState:
     """``state`` with its derived histories held to the configured retention (PRF-004)."""
 
@@ -570,7 +593,10 @@ class RunEngine:
                 None,
             )
 
-        result = ExecutionPipeline.process_record(
+        # The pipeline's step, in this transition's own context: nothing above
+        # changed it, and nothing below computes in it -- the run step and the
+        # retention (v4.3, WS-15, TD-137).
+        result = unpinned(ExecutionPipeline.process_record)(
             state.pipeline, record, context_factory, state.config.fill_policy, rates, queue=queue
         )
         step = RunStep(
