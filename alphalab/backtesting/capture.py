@@ -103,11 +103,10 @@ from dataclasses import dataclass, fields, is_dataclass, replace
 from decimal import Decimal
 from enum import Enum, auto, unique
 from fractions import Fraction
-from itertools import pairwise
 from json.encoder import encode_basestring_ascii as _quote
-from operator import attrgetter
+from operator import attrgetter, le
 from types import MappingProxyType
-from typing import Any, Final, overload
+from typing import Any, Final, get_type_hints, overload
 from uuid import UUID
 
 from alphalab.alt_data.streaming import ObservationDelivery
@@ -399,6 +398,26 @@ def canonical_captured_series_key(
     )
 
 
+#: The series :meth:`_Capture.finish` last identified: its instants, returns and
+#: insolvency, and its id. The record ``finish`` builds checks its ``series_id``
+#: against the same objects, and is answered from here rather than by writing
+#: the series a second time (v4.3, WS-15, TD-143). Held by identity, and only
+#: for the tuples ``finish`` built: immutable, and kept alive by this reference,
+#: so no other sequence can be mistaken for them.
+_IDENTIFIED: list[tuple[object, object, object, str] | None] = [None]
+
+
+def _series_id(
+    instants: Sequence[float], returns: Sequence[float], insolvent_at: float | None
+) -> str:
+    """SHA-256 of :func:`canonical_captured_series_key`, unwritten when ``finish`` just wrote it."""
+
+    held = _IDENTIFIED[0]
+    if held is not None and held[0] is instants and held[1] is returns and held[2] is insolvent_at:
+        return held[3]
+    return _sha256(canonical_captured_series_key(instants, returns, insolvent_at))
+
+
 @dataclass(frozen=True, slots=True)
 class CaptureRecord:
     """What a captured run recorded beside its result (ADR-0055 section 3).
@@ -445,9 +464,12 @@ class CaptureRecord:
                 f"{max(len(self.instants) - 1, 0)} periods, not {len(self.returns)} returns."
             )
         for name in ("instants", "returns"):
-            if not all(math.isfinite(value) for value in getattr(self, name)):
+            # The same test of each value, in order, stopping at the first that
+            # fails, without a generator (v4.3, WS-15, TD-143).
+            if not all(map(math.isfinite, getattr(self, name))):
                 raise CaptureError(f"CaptureRecord.{name} must be finite.")
-        if any(later <= earlier for earlier, later in pairwise(self.instants)):
+        instants = self.instants
+        if any(map(le, instants[1:], instants)):
             raise CaptureError("CaptureRecord.instants must be strictly ascending.")
         if self.insolvent_at is not None and (
             not self.instants or self.insolvent_at != self.instants[-1]
@@ -456,9 +478,7 @@ class CaptureRecord:
                 "A series ended at insolvency ends at that instant: insolvent_at must be its "
                 "last instant."
             )
-        if self.series_id != _sha256(
-            canonical_captured_series_key(self.instants, self.returns, self.insolvent_at)
-        ):
+        if self.series_id != _series_id(self.instants, self.returns, self.insolvent_at):
             raise CaptureError("CaptureRecord.series_id is not this series' identity.")
         traced = (self.configuration_id, self.trace_id, self.traced)
         if any(part is None for part in traced) and any(part is not None for part in traced):
@@ -699,16 +719,30 @@ class _Series:
         previous = self._previous
         equity = point[1]
         if previous is not None:
-            # Analytics' arithmetic, under its context: (E_t - E_s - F) / E_s.
-            change = _ACCOUNTING.subtract(equity, previous[1])
-            if self._excluded:
-                change = _ACCOUNTING.subtract(change, self._flows_between(previous, point))
-            value = float(_ACCOUNTING.divide(change, previous[1]))
-            if not math.isfinite(value):
-                raise CaptureError(
-                    f"The return into {instant} is {value}: it has no finite float form."
-                )
-            self.returns.append(value)
+            before = previous[1]
+            if (
+                equity == before
+                and not self._excluded
+                and type(equity) is Decimal
+                and equity.is_finite()
+            ):
+                # Equity that did not move: E - E is +0 under the context's
+                # half-even rounding, and +0 over the positive equity every
+                # earlier point holds (one at or below zero ends the series) is
+                # +0, whose float is 0.0 -- what the arithmetic below gives, for
+                # a third of its cost (v4.3, WS-15, TD-143).
+                self.returns.append(0.0)
+            else:
+                # Analytics' arithmetic, under its context: (E_t - E_s - F) / E_s.
+                change = _ACCOUNTING.subtract(equity, before)
+                if self._excluded:
+                    change = _ACCOUNTING.subtract(change, self._flows_between(previous, point))
+                value = float(_ACCOUNTING.divide(change, before))
+                if not math.isfinite(value):
+                    raise CaptureError(
+                        f"The return into {instant} is {value}: it has no finite float form."
+                    )
+                self.returns.append(value)
         self.instants.append(instant)
         self._previous = point
         if equity <= 0:
@@ -828,12 +862,78 @@ def _record_writer(kind: type, opening: str = "", closing: str = "") -> Callable
         + "}"
         + escaped[1]
     )
-    if len(names) == 1:
-        (name,) = names
-        return lambda value: template % (_write(getattr(value, name)),)
-    read = attrgetter(*names)
     writers = _WRITERS
-    return lambda value: template % tuple([writers[type(item)](item) for item in read(value)])
+    if len(names) == 1:
+        # The one field's writer found by its exact type, as _write finds it,
+        # without the call to _write (TD-143).
+        read_one = attrgetter(names[0])
+
+        def write_one(value: Any) -> str:
+            item = read_one(value)
+            return template % (writers[type(item)](item),)
+
+        return write_one
+    read = attrgetter(*names)
+    numeric = _numeric_fields(kind, names)
+    if numeric is None:
+        return lambda value: template % tuple([writers[type(item)](item) for item in read(value)])
+    # Every field declared a Decimal, a float or an int -- an equity point's are:
+    # one template writes them all when each value is of its declared exact type,
+    # each float finite (TD-143). A Decimal's text is str's, quoted; a float's
+    # and an int's their repr's: what _QUOTED, _exact_float and int.__repr__
+    # write. Anything else is written field by field, as before.
+    signature, floats = numeric
+    fast = (
+        escaped[0]
+        + "{"
+        + ",".join(
+            _quote(name).replace("%", "%%") + _NUMERIC_FORMS[declared]
+            for name, declared in zip(names, signature, strict=True)
+        )
+        + "}"
+        + escaped[1]
+    )
+
+    def write_numeric(value: Any) -> str:
+        values = read(value)
+        if tuple(map(type, values)) == signature:
+            for index in floats:
+                item = values[index]
+                if item - item != 0.0:
+                    break
+            else:
+                return fast % values
+        return template % tuple([writers[type(item)](item) for item in values])
+
+    return write_numeric
+
+
+#: How a field of each numeric exact type is written in a numeric record's template.
+_NUMERIC_FORMS: Final[Mapping[type, str]] = {Decimal: ':"%s"', float: ":%r", int: ":%d"}
+
+
+def _numeric_fields(
+    kind: type, names: Sequence[str]
+) -> tuple[tuple[type, ...], tuple[int, ...]] | None:
+    """The exact types ``kind``'s fields declare, in ``names``' order, if all are numeric.
+
+    With the positions of the floats among them. ``None`` when a field declares
+    anything else, or the declarations cannot be resolved: such a record is
+    written field by field.
+    """
+
+    try:
+        hints = get_type_hints(kind)
+    except Exception:
+        return None
+    signature: list[type] = []
+    for name in names:
+        declared = hints.get(name)
+        if declared is None or declared not in _NUMERIC_FORMS:
+            return None
+        signature.append(declared)
+    floats = tuple(index for index, declared in enumerate(signature) if declared is float)
+    return tuple(signature), floats
 
 
 def _float(value: float) -> str:
@@ -842,7 +942,25 @@ def _float(value: float) -> str:
     return float.__repr__(value)
 
 
-_WRITERS[float] = _float
+_FLOAT_TEXT: Final = float.__repr__
+
+
+def _exact_float(value: float) -> str:
+    """An exact float's text, as :func:`_float` writes it (v4.3, WS-15, TD-143).
+
+    ``value - value`` is ``0.0`` for every finite float and NaN for an infinity
+    or a NaN, which compares unequal to ``0.0``: one subtraction where
+    :func:`_float` made three comparisons and built a tuple. A float's own
+    arithmetic is fixed; a subclass, whose operators could be its own, is still
+    written by :func:`_float`.
+    """
+
+    if value - value == 0.0:
+        return _FLOAT_TEXT(value)
+    raise ValueError(f"Out of range float values are not JSON compliant: {value!r}")
+
+
+_WRITERS[float] = _exact_float
 
 
 def _quoted_text(value: Any) -> str:
@@ -864,9 +982,17 @@ def _array(value: Any) -> str:
 def _object(value: Any) -> str:
     if not value:
         return "{}"
+    # A text key quoted and an item's writer found by its exact type, as _key and
+    # _write would, without calling either (TD-143); any other key through _key.
+    writers = _WRITERS
     return (
         "{"
-        + ",".join([_key(key) + ":" + _write(item) for key, item in sorted(value.items())])
+        + ",".join(
+            [
+                (_quote(key) if type(key) is str else _key(key)) + ":" + writers[type(item)](item)
+                for key, item in sorted(value.items())
+            ]
+        )
         + "}"
     )
 
@@ -911,6 +1037,10 @@ _ENTRIES: Final = _EntryWriters()
 
 def _entries(log: Sequence[Any]) -> str:
     entries = _ENTRIES
+    if len(log) == 1:
+        # Most logs a step adds to gain one entry: written without a join (TD-143).
+        entry = log[0]
+        return "[" + entries[type(entry)](entry) + "]"
     return "[" + ",".join([entries[type(entry)](entry) for entry in log]) + "]"
 
 
@@ -929,6 +1059,9 @@ def _payload(
     try:
         if not (fills or transactions or order_events):
             # Most steps add an equity point and nothing else.
+            if len(points) == 1:
+                point = points[0]
+                return "[[],[],[],[" + _ENTRIES[type(point)](point) + "]]"
             return "[[],[],[]," + (_entries(points) if points else "[]") + "]"
         return (
             "["
@@ -1187,20 +1320,26 @@ class _Capture:
         series = self._series
         series.end()
         instants, returns = tuple(series.instants), tuple(series.returns)
+        insolvent_at = series.insolvent_at
+        series_id = _sha256(canonical_captured_series_key(instants, returns, insolvent_at))
         trace = self._trace
-        return CaptureRecord(
-            extractor_id=self._extractor.extractor_id,
-            instants=instants,
-            returns=returns,
-            series_id=_sha256(
-                canonical_captured_series_key(instants, returns, series.insolvent_at)
-            ),
-            insolvent_at=series.insolvent_at,
-            steps=self._steps,
-            configuration_id=None if trace is None else self._configuration_id,
-            trace_id=None if trace is None else trace.link.hex(),
-            traced=None if trace is None else TraceCounts(*trace.counts),
-        )
+        # The record checks its series_id against these very tuples: answered by
+        # the id just computed, not by writing the series again (TD-143).
+        _IDENTIFIED[0] = (instants, returns, insolvent_at, series_id)
+        try:
+            return CaptureRecord(
+                extractor_id=self._extractor.extractor_id,
+                instants=instants,
+                returns=returns,
+                series_id=series_id,
+                insolvent_at=insolvent_at,
+                steps=self._steps,
+                configuration_id=None if trace is None else self._configuration_id,
+                trace_id=None if trace is None else trace.link.hex(),
+                traced=None if trace is None else TraceCounts(*trace.counts),
+            )
+        finally:
+            _IDENTIFIED[0] = None
 
 
 def _sha256(text: str) -> str:

@@ -382,8 +382,10 @@ def _drive(
                 state = RunEngine.close_slice(
                     state, context_factory, cursor.rates, before=record.timestamp
                 )
-            if observe is not None:
-                observe(state, cursor.rates)
+                # Told only of a close that ran: with none, the state is the one
+                # the observer was last told of (TD-143).
+                if observe is not None:
+                    observe(state, cursor.rates)
             # Under a plan the run's own orders are parents, which never rest: the
             # queue book is the children's, worked beside them (ADR-0061).
             state, result = RunEngine.advance(

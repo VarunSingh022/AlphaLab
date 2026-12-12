@@ -1199,8 +1199,9 @@ V43_M3: tuple[Any, ...] = (
         "T08",
         "a return is taken over its end, not its start",
         _CAPTURE,
-        "            value = float(_ACCOUNTING.divide(change, previous[1]))\n",
-        "            value = float(_ACCOUNTING.divide(change, equity))\n",
+        # TD-143: the period's start is read once, as before.
+        "                value = float(_ACCOUNTING.divide(change, before))\n",
+        "                value = float(_ACCOUNTING.divide(change, equity))\n",
     ),
     Mutation(
         "T09",
@@ -4922,6 +4923,140 @@ V43_M11: tuple[Any, ...] = (
         "alphalab/runtime/_pipeline/routing.py",
         "        if current.config.instruments is not None and _increases(current, request):\n",
         "        if current.config.instruments is None and _increases(current, request):\n",
+    ),
+    # TD-143: a capture's writing and its series made cheaper, every output the same.
+    Mutation(
+        "SP102",
+        "an exact float's infinity written as a number",
+        _CAPTURE,
+        "    if value - value == 0.0:\n",
+        "    if value == value:\n",
+    ),
+    Mutation(
+        "SP103",
+        "a mapping's key quoted whatever its type",
+        _CAPTURE,
+        '                (_quote(key) if type(key) is str else _key(key)) + ":" + '
+        "writers[type(item)](item)\n",
+        '                _quote(key) + ":" + writers[type(item)](item)\n',
+    ),
+    Mutation(
+        "SP104",
+        "a log of one entry written without its brackets",
+        _CAPTURE,
+        '        return "[" + entries[type(entry)](entry) + "]"\n',
+        "        return entries[type(entry)](entry)\n",
+    ),
+    Mutation(
+        "SP105",
+        "a step of one equity point written without the fourth log's brackets",
+        _CAPTURE,
+        '                return "[[],[],[],[" + _ENTRIES[type(point)](point) + "]]"\n',
+        '                return "[[],[],[]," + _ENTRIES[type(point)](point) + "]"\n',
+    ),
+    Mutation(
+        "SP106",
+        "an unmoved period's return written as -0.0",
+        _CAPTURE,
+        "                self.returns.append(0.0)\n",
+        "                self.returns.append(-0.0)\n",
+    ),
+    Mutation(
+        "SP107",
+        "an excluded series' flows short-cut away",
+        _CAPTURE,
+        "                and not self._excluded\n",
+        "                and True\n",
+    ),
+    Mutation(
+        "SP108",
+        "an infinite unmoved equity short-cut",
+        _CAPTURE,
+        "                and equity.is_finite()\n",
+        "                and True\n",
+    ),
+    Mutation(
+        "SP109",
+        "an equity that is not a Decimal asked whether it is finite",
+        _CAPTURE,
+        "                and type(equity) is Decimal\n",
+        "                and True\n",
+    ),
+    Mutation(
+        "SP110",
+        "a record's series id taken from another series' identification",
+        _CAPTURE,
+        "    if held is not None and held[0] is instants and held[1] is returns and held[2] is "
+        "insolvent_at:\n",
+        "    if held is not None and held[1] is returns and held[2] is insolvent_at:\n",
+    ),
+    Mutation(
+        "SP111",
+        "a finished capture's identification kept",
+        _CAPTURE,
+        "            _IDENTIFIED[0] = None\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "SP112",
+        "a record's instants checked for order the wrong way round",
+        _CAPTURE,
+        "        if any(map(le, instants[1:], instants)):\n",
+        "        if any(map(le, instants, instants[1:])):\n",
+    ),
+    Mutation(
+        "SP113",
+        "a record's values asked whether any is finite, not all",
+        _CAPTURE,
+        "            if not all(map(math.isfinite, getattr(self, name))):\n",
+        "            if not any(map(math.isfinite, getattr(self, name))):\n",
+    ),
+    Mutation(
+        "SP114",
+        "the observer not told of a slice close",
+        _ENGINE,
+        "                # the observer was last told of (TD-143).\n                if observe "
+        "is not None:\n                    observe(state, cursor.rates)\n",
+        "                # the observer was last told of (TD-143).\n",
+    ),
+    Mutation(
+        "SP115",
+        "the observer told again of the state it was last told of",
+        _ENGINE,
+        "                # the observer was last told of (TD-143).\n                if observe "
+        "is not None:\n                    observe(state, cursor.rates)\n",
+        "                # the observer was last told of (TD-143).\n            if observe is "
+        "not None:\n                observe(state, cursor.rates)\n",
+    ),
+    Mutation(
+        "SP116",
+        "a one-field record's field read off the record itself",
+        _CAPTURE,
+        "            item = read_one(value)\n",
+        "            item = value\n",
+    ),
+    Mutation(
+        "SP117",
+        "a numeric record's values written by its template whatever their types",
+        _CAPTURE,
+        "        if tuple(map(type, values)) == signature:\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "SP118",
+        "a numeric record's infinite float written by its template",
+        _CAPTURE,
+        "                if item - item != 0.0:\n",
+        "                if False:\n",
+    ),
+    Mutation(
+        "SP119",
+        "a numeric record's float quoted as a Decimal is",
+        _CAPTURE,
+        '_NUMERIC_FORMS: Final[Mapping[type, str]] = {Decimal: \':"%s"\', float: ":%r", int: '
+        '":%d"}\n',
+        "_NUMERIC_FORMS: Final[Mapping[type, str]] = {Decimal: ':\"%s\"', float: ':\"%r\"', "
+        'int: ":%d"}\n',
     ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(

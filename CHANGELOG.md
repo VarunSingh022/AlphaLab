@@ -2354,6 +2354,20 @@ entry below says otherwise.
     it grows a position. Beside its predecessor, under CPython 3.14 the
     pipeline is 1.8% faster, a backtest 2.0% and its replay 1.9%; under 3.12
     0.8 to 1.3%; marks within noise (TD-142).
+  * a capture's own work made cheaper, every output the same, because the
+    run it captures got faster: PC-07 holds series and trace to 15 percent
+    of the run, and benchmarks run 48941612641 read 15.34 and 16.23 percent
+    on hosted Linux under CPython 3.12 at `0299dd9`, a failed gate. An exact
+    float is checked finite by one subtraction; a record of numbers -- the
+    equity point every step records -- is written by one template; a
+    mapping's text key, a one-field record, a one-entry log and a step of
+    equity points alone skip the generic calls; a period whose equity did
+    not move returns +0.0 without the arithmetic; a series' id is written
+    once, not again for the record's check; and the step loop tells the
+    observer of a slice close only when one ran. Every `trace_id` and
+    `series_id` is the one it was; PC-07's limits and what the trace covers
+    are unchanged. On the reference machine series and trace read 11.1 to
+    12.4 percent, from 12.3 to 14.6 (TD-143).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point
