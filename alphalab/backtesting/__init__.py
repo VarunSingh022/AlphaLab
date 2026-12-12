@@ -38,7 +38,6 @@ As of v2.14 neither owns run state. A run is a
 ``BacktestStep`` is :class:`~alphalab.runtime.run.RunStep`. See ADR-0030.
 """
 
-import importlib
 from typing import TYPE_CHECKING, Any, Final
 
 from alphalab.backtesting.algorithmic import (
@@ -186,20 +185,20 @@ if TYPE_CHECKING:
     from alphalab.backtesting.stress import StressError, stressed
 
 #: Exported, and imported on first use, by the module they live in (see the
-#: module docstring).
-_ON_USE: Final = {
-    "ENVIRONMENT_SCHEME": "episodes",
-    "EpisodeEnvironment": "episodes",
-    "EpisodeSpec": "episodes",
-    "StressError": "stress",
-    "stressed": "stress",
-}
+#: module docstring). Each import is written out, so no name becomes code.
+_EPISODES: Final = frozenset({"ENVIRONMENT_SCHEME", "EpisodeEnvironment", "EpisodeSpec"})
+_STRESS: Final = frozenset({"StressError", "stressed"})
 
 
 def __getattr__(name: str) -> Any:
-    module = _ON_USE.get(name)
-    if module is not None:
-        return getattr(importlib.import_module(f"{__name__}.{module}"), name)
+    if name in _EPISODES:
+        from alphalab.backtesting import episodes
+
+        return getattr(episodes, name)
+    if name in _STRESS:
+        from alphalab.backtesting import stress
+
+        return getattr(stress, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
