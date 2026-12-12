@@ -25,8 +25,6 @@ import math
 from collections.abc import Mapping
 from typing import Any, Final
 
-from sklearn.utils.validation import has_fit_parameter
-
 from alphalab.common.types import ParamValue
 from alphalab.ml.exceptions import MLInputError
 from alphalab.ml.protocol import FeatureMatrix, TrainingSet
@@ -70,6 +68,10 @@ def require_training(training: object, seed: object) -> TrainingSet:
 
 def require_weights(estimator: object, training: TrainingSet, kind: str) -> None:
     """Refuse a weighted training set for an estimator whose ``fit`` takes no sample weights."""
+
+    # Imported here, not above: the torch adapter shares this module, and a
+    # network needs no scikit-learn.
+    from sklearn.utils.validation import has_fit_parameter
 
     if training.weights is not None and not has_fit_parameter(estimator, "sample_weight"):
         raise MLInputError(

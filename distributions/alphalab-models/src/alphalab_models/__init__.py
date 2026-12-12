@@ -17,9 +17,13 @@ the core: a researcher imports an adapter and passes it in, as any other object.
 * :mod:`alphalab_models.lightgbm` -- LightGBM's classifier and regressor
   (``pip install "alphalab-models[lightgbm]"``), captured as LightGBM's model
   text.
+* :mod:`alphalab_models.torch` -- a feed-forward network of declared layers
+  (``pip install "alphalab-models[torch]"``, torch's CPU wheels first),
+  fitted deterministically on its host and captured as its parameters' values.
 
-An XGBoost or LightGBM restore unpickles nothing: it parses the framework's
-model format and constructs the estimator from parameters stated as values.
+An XGBoost, LightGBM or PyTorch restore unpickles nothing: it parses the
+framework's model format, or the network's values, and constructs the model from
+parameters stated as values.
 """
 
 from __future__ import annotations

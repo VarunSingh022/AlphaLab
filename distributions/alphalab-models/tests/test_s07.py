@@ -1,11 +1,12 @@
-"""S-07 with each boosting adapter: a framework's model searched, filed and traded (plan S-07).
+"""S-07 with each adapter: a framework's model searched, filed and traded (plan S-07).
 
 The core's ``examples/81_search_train_and_trade_a_model.py`` runs the scenario
 with the core's reference ensemble. Here the same example, loaded afresh for
 each framework, trains a framework's boosting classifier through its adapter
 instead -- scikit-learn's ``GradientBoostingClassifier``, XGBoost's
-``XGBClassifier`` and LightGBM's ``LGBMClassifier`` -- and the plan's
-acceptance holds for each adapter's model:
+``XGBClassifier`` and LightGBM's ``LGBMClassifier`` -- or a feed-forward
+network through the PyTorch adapter, whose 33 trials are ADR-0072's deep-learning
+trial at M12 -- and the plan's acceptance holds for each adapter's model:
 
 * **Every configuration the search evaluated is a counted trial**: 33 trials
   over 6 configurations, every one completed, the lockbox read once.
@@ -27,6 +28,7 @@ from typing import Any
 import pytest
 from alphalab_models.lightgbm import LightGBMModel
 from alphalab_models.sklearn import SklearnModel
+from alphalab_models.torch import FeedForwardNetwork
 from alphalab_models.xgboost import XGBoostModel
 from lightgbm import LGBMClassifier
 from sklearn.ensemble import GradientBoostingClassifier
@@ -82,11 +84,25 @@ def _lightgbm(search: Any) -> LightGBMModel:
     )
 
 
+def _torch(search: Any) -> FeedForwardNetwork:
+    return FeedForwardNetwork(
+        task="classification",
+        hidden=(8,) * search.depth,
+        activation="tanh",
+        optimiser="adam",
+        learning_rate=search.learning_rate / 10,
+        epochs=search.trees,
+        batch_size=16,
+        weight_decay=0.0,
+    )
+
+
 #: Each framework's adapter, its model of a search's configuration, and its kind.
 ADAPTERS: dict[str, tuple[type[Any], Callable[[Any], Any], str]] = {
     "sklearn": (SklearnModel, _sklearn, "sklearn:GradientBoostingClassifier"),
     "xgboost": (XGBoostModel, _xgboost, "xgboost:XGBClassifier"),
     "lightgbm": (LightGBMModel, _lightgbm, "lightgbm:LGBMClassifier"),
+    "torch": (FeedForwardNetwork, _torch, "torch:FeedForwardNetwork"),
 }
 
 

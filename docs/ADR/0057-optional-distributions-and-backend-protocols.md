@@ -271,6 +271,20 @@ release's contract: four verified assets (RQ-01 to RQ-09, ADR-0071).
     report, transformations and version. Its cells run CPython 3.12 to 3.14
     with the latest pyarrow, and 3.12 with the lowest it declares, 18.
 
+# Settled at implementation (2026-12-13, M12)
+
+16. **PyTorch joins `alphalab-models` at M12, as section 1's table has it.**
+    `alphalab_models.torch.FeedForwardNetwork` is a network of declared layers,
+    fitted deterministically on its host and captured as its parameter values
+    (ADR-0069 section 5).
+    - The `torch` extra declares `>=2.9,<3`: 2.9 is the first torch with
+      wheels for CPython 3.12, 3.13 and 3.14.
+    - The cells install torch from its own index's CPU wheels before the
+      extra, so no runner pulls a GPU runtime it never uses: the latest on
+      each Python, and 2.9 on 3.12.
+    - The adapters' shared capture module imports scikit-learn only where
+      sample weights are checked, so the torch adapter needs no scikit-learn.
+
 # Compatibility
 
 - None for the core: no name, signature, identity or persisted format moves.

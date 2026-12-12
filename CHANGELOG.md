@@ -2198,6 +2198,13 @@ entry below says otherwise.
   * An episode step costs 2.86 percent less than a plain backtest step of
     the same run, against the plan's budget of 10 percent more
     (`benchmarks/benchmark_episodes.py`).
+  * **Deep learning through the model protocol.** `alphalab-models` gains
+    `alphalab_models.torch.FeedForwardNetwork` and a `torch` extra
+    (`>=2.9,<3`, from torch's CPU wheels). It is a network of declared layers,
+    fitted deterministically on its host, its artifact every parameter's
+    value as canonical JSON, and a restore that unpickles nothing. Example
+    81's S-07 runs with it: 33 deep-learning trials counted in the ledger, and
+    the network traded and restored by its artifact.
 
 ## Changed
 

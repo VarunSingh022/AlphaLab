@@ -14,6 +14,7 @@ distribution (AC-38). You import an adapter and pass it in, as any other object.
 | `alphalab_models.sklearn.SklearnModel` | Any scikit-learn estimator | scikit-learn's pickle |
 | `alphalab_models.xgboost.XGBoostModel` | `XGBClassifier`, `XGBRegressor` | XGBoost's JSON model |
 | `alphalab_models.lightgbm.LightGBMModel` | `LGBMClassifier`, `LGBMRegressor` | LightGBM's model text |
+| `alphalab_models.torch.FeedForwardNetwork` | A feed-forward network of declared layers, built by the adapter | Every parameter tensor's values, as canonical JSON |
 
 Each artifact is one line of canonical JSON naming the scheme, the model's
 kind, its features, the framework's and the adapter's versions and the
@@ -32,14 +33,18 @@ pip install "alphalab @ https://github.com/VarunSingh022/AlphaLab/releases/downl
 pip install "alphalab-models[sklearn]"
 pip install "alphalab-models[xgboost]"
 pip install "alphalab-models[lightgbm]"
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install "alphalab-models[torch]"
 ```
 
 The `xgboost` and `lightgbm` extras bring scikit-learn too: the adapters wrap
-those frameworks' scikit-learn estimators. From a checkout, install both in
+those frameworks' scikit-learn estimators. Install torch from its own index's CPU
+wheels before the `torch` extra, as the line above does, or pip resolves the
+default wheel and the GPU runtime beside it. From a checkout, install both in
 editable mode:
 
 ```bash
-pip install -e . -e "distributions/alphalab-models[sklearn,xgboost,lightgbm,dev]"
+pip install -e . -e "distributions/alphalab-models[sklearn,xgboost,lightgbm,torch,dev]"
 ```
 
 ## Use
@@ -69,6 +74,9 @@ again = restore_model(XGBoostModel, store, record.artifact_id)
   stated in the header as values. A parameter that is code -- a callable
   objective, a callback -- or a mapping such as `class_weight` is refused when
   the model is made, because bytes cannot carry it.
+- **PyTorch.** A restore builds the declared network and loads its parameter
+  values from the payload's JSON; it unpickles nothing, and `torch.load` is
+  never called.
 
 The core never unpickles; the scikit-learn adapter does, when you ask it to.
 
@@ -84,18 +92,25 @@ The core never unpickles; the scikit-learn adapter does, when you ask it to.
   the thread count among them. State `n_jobs`: an unstated one records the
   cores of the host that ran the fit, so the same training would be other bytes
   on another host.
+- **PyTorch** fits in 64-bit floats, on one CPU thread, with torch's
+  deterministic algorithms, its initial weights and each epoch's batch order
+  drawn from a generator seeded by the fit's seed modulo 2**64. The process's
+  thread count, deterministic-algorithms setting and global generator are put
+  back as they were. Another host's arithmetic may differ in the last bit, and
+  then its bytes do too: the artifact, not the training run, is the model.
 
 ## Compatibility
 
-| alphalab-models | alphalab | Python | scikit-learn | XGBoost | LightGBM |
-| --- | --- | --- | --- | --- | --- |
-| 0.1.0 | >=4.3, <5 | 3.12, 3.13, 3.14 | >=1.7, <2 | >=3.0, <4 | >=4.6, <5 |
+| alphalab-models | alphalab | Python | scikit-learn | XGBoost | LightGBM | PyTorch |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.1.0 | >=4.3, <5 | 3.12, 3.13, 3.14 | >=1.7, <2 | >=3.0, <4 | >=4.6, <5 | >=2.9, <3 |
 
 An artifact is restored only under the framework version that captured it, and
 by the adapter version that captured it:
 - scikit-learn promises its pickles only within a version;
 - XGBoost and LightGBM read their models across versions, but a model's
-  predictions are its version's.
+  predictions are its version's;
+- a network's arithmetic is its torch's.
 
 The suite runs in this distribution's own CI cells
 (`.github/workflows/optional-distributions.yml`), never in the core's. Each

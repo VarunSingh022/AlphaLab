@@ -256,6 +256,21 @@ run (WS-16 item 15). A benchmark measures both on one machine, paired.
    the median of nine paired rounds), against the plan's 10 percent over. The
    agent's strategy receives slices only, while a backtest's strategy is
    dispatched every bar.
+10. **The PyTorch adapter, as built** (`alphalab-models`, ADR-0057 settled
+    point 16). `FeedForwardNetwork` declares its task, hidden widths,
+    activation, optimiser, learning rate, epochs, batch size and weight decay.
+    - **A fit:** 64-bit floats on one CPU thread, under torch's deterministic
+      algorithms. Its initial weights and every epoch's batch order come from
+      a generator seeded by the fit's seed. Torch's thread count, its
+      deterministic setting and its global generator are restored after.
+    - **The artifact:** the adapters' canonical header, then every parameter
+      tensor's name, shape and values as canonical JSON, each value written
+      exactly. A restore builds the declared network and loads them; nothing
+      is unpickled.
+    - **The deep-learning trial:** the distribution's S-07 suite runs example
+      81 with the network in place of the core's ensemble. Its 33 trials are
+      counted in the ledger, the lockbox is read once, the traded network
+      restores byte for byte, and another artifact is `INPUTS_DIFFER`.
 
 ---
 
