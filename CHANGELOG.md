@@ -2346,6 +2346,14 @@ entry below says otherwise.
     copies two dozen states. Beside its predecessor, under CPython 3.14 the
     pipeline is 2.2% faster, a backtest 2.0%, its replay 1.9% and marks 3.1%;
     under 3.12 0.8 to 1.6% (TD-141).
+  * after a fill, the allocation the fill leaves and, its order terminal, the
+    release of what the reservation still held and the retirement of its
+    contributions are taken into one pipeline state rather than two; and a
+    run that declares no instruments -- so no margin, initial margin or
+    borrow to refuse an order by -- is no longer asked of each order whether
+    it grows a position. Beside its predecessor, under CPython 3.14 the
+    pipeline is 1.8% faster, a backtest 2.0% and its replay 1.9%; under 3.12
+    0.8 to 1.3%; marks within noise (TD-142).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

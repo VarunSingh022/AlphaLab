@@ -4892,6 +4892,37 @@ V43_M11: tuple[Any, ...] = (
         '        _set(clone, "__dict__", instance.__dict__ | changes)\n',
         '        _set(clone, "__dict__", instance.__dict__.__ior__(changes))\n',
     ),
+    # TD-142: a fill's allocation and its release in one state; no growth asked without
+    # a registry.
+    Mutation(
+        "SP98",
+        "a terminal order's reservation released whether or not it is held",
+        "alphalab/runtime/_pipeline/risk_checks.py",
+        "    if text in allocation.reservations:\n",
+        "    if True:\n",
+    ),
+    Mutation(
+        "SP99",
+        "a terminal order's contributions kept",
+        "alphalab/runtime/_pipeline/risk_checks.py",
+        "    return AllocationEngine.retire_contributions(allocation, text)\n",
+        "    return allocation\n",
+    ),
+    Mutation(
+        "SP100",
+        "a fill's release left out of the state its allocation is taken into",
+        _PIPE_REPORTS,
+        "        current = evolve(current, allocation=allocation if released is None else"
+        " released)\n",
+        "        current = evolve(current, allocation=allocation)\n",
+    ),
+    Mutation(
+        "SP101",
+        "growth left unasked of a run that declares instruments",
+        "alphalab/runtime/_pipeline/routing.py",
+        "        if current.config.instruments is not None and _increases(current, request):\n",
+        "        if current.config.instruments is None and _increases(current, request):\n",
+    ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(
         "SP72",

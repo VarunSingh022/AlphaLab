@@ -13,12 +13,14 @@ from collections.abc import Mapping
 from decimal import Decimal
 
 from alphalab.allocation.engine import AllocationEngine
+from alphalab.allocation.state import AllocationState
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.order_request import OrderRequest
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.oms.ids import OrderId, order_text
+from alphalab.oms.state import OMSState
 from alphalab.portfolio.book import BookGroups, BookMarketValues
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.fx import NO_RATES, FxRates
@@ -469,13 +471,26 @@ def _release_if_terminal(
     retires exactly once.
     """
 
-    if not state.oms.orders.contains(order_id):
-        return state
-    if state.oms.orders.find(order_id).is_open:
-        return state
+    allocation = _released_allocation(state.oms, state.allocation, order_id, timestamp)
+    return state if allocation is None else evolve(state, allocation=allocation)
+
+
+def _released_allocation(
+    oms: OMSState, allocation: AllocationState, order_id: OrderId, timestamp: float
+) -> AllocationState | None:
+    """The allocation :func:`_release_if_terminal` leaves, or ``None`` when it leaves the state.
+
+    The reservation released, when one is held, and the contributions retired,
+    for an order the book holds terminal: the two ledgers' changes in one
+    allocation state, which the caller takes into the pipeline's in one (v4.3,
+    WS-15, TD-142).
+    """
+
+    if not oms.orders.contains(order_id):
+        return None
+    if oms.orders.find(order_id).is_open:
+        return None
     text = order_text(order_id)
-    released = _release_reservation(state, text, timestamp)
-    return evolve(
-        released,
-        allocation=AllocationEngine.retire_contributions(released.allocation, text),
-    )
+    if text in allocation.reservations:
+        allocation = AllocationEngine.release_reservation(allocation, text, timestamp)
+    return AllocationEngine.retire_contributions(allocation, text)

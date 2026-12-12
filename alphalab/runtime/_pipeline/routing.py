@@ -181,7 +181,10 @@ def _route_requests(
         # An order that would increase a position while the account is below
         # its maintenance margin is refused: only reductions trade while a
         # margin call is open (FUT-017). Asked once, and only when one would.
-        if _increases(current, request):
+        # Margin, an initial margin and a borrow are an instrument's declarations:
+        # a run that declares no instruments refuses no growth, and is not asked
+        # whether this order grows a position (v4.3, WS-15, TD-142).
+        if current.config.instruments is not None and _increases(current, request):
             if breached is False:
                 margin = margin_position(current, rates, instant)
                 breached = margin if margin is not None and margin.in_breach else None

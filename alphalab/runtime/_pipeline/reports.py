@@ -41,7 +41,7 @@ from alphalab.runtime._pipeline.instruments import _fx_record, _opened_at, _sect
 from alphalab.runtime._pipeline.margin import _buy_in_charges
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
 from alphalab.runtime._pipeline.records import _market_price, _trade_record
-from alphalab.runtime._pipeline.risk_checks import _release_if_terminal
+from alphalab.runtime._pipeline.risk_checks import _release_if_terminal, _released_allocation
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime._pipeline.settlement import _book_fx_deal
 from alphalab.runtime._pipeline.values import (
@@ -165,21 +165,20 @@ def _apply_reports(
         signed = report.fill_quantity if order.side is OMSSide.BUY else -report.fill_quantity
         # The fill recorded, then the execution applied to what that recorded: one
         # state built rather than two (v4.3, WS-15).
-        current = evolve(
-            current,
-            allocation=_fill_allocated(
-                current.allocation,
-                report.order_id,
-                report.asset_id,
-                signed,
-                executed_notional,
-                report.timestamp,
-            ),
+        allocation = _fill_allocated(
+            current.allocation,
+            report.order_id,
+            report.asset_id,
+            signed,
+            executed_notional,
+            report.timestamp,
         )
         # If this report took the order terminal, whatever the reference price
         # reserved but the execution price did not consume is capital committed
-        # to nothing. Free it here -- see _release_if_terminal.
-        current = _release_if_terminal(current, order.order_id, report.timestamp)
+        # to nothing. Free it here -- see _release_if_terminal -- in the same
+        # pipeline state as the fill's allocation (v4.3, WS-15, TD-142).
+        released = _released_allocation(current.oms, allocation, order.order_id, report.timestamp)
+        current = evolve(current, allocation=allocation if released is None else released)
         fills.append(fill)
         trades.append(trade)
 
