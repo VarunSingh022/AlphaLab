@@ -2146,6 +2146,25 @@ entry below says otherwise.
   events minted and recorded in the same order. The pipeline refreshes its risk
   state through it on every event and every fill.
 
+* **M11's mutation series** [plan WS-15, WS-09, WS-25, WS-21]. `mutation_v4_3.py`
+  gains the SP series: 141 mutations over M11's code, run with the six earlier
+  mutations whose code M11 rewrote.
+  * They cover the incremental evaluator, characteristic-sorted portfolios, the
+    array backend, screening, the columnar table and the identifiers the spine
+    mints, and one defect for each rule a speed-up of the spine keeps (TD-126 to
+    TD-145).
+  * All 147 are caught on the final tree, each by a test that exercises what it
+    breaks. Every catcher, replayed alone, fails by the defect's own effect.
+  * **Tests added with it.** Three mutations were caught only by pinned
+    identities, which move for any change of a run's bits. The new tests hold
+    that:
+    * a resync not told the decimal context is kept values the book in the
+      accounting context, whatever its caller left;
+    * a fill after a strategy changed the context is valued in the accounting
+      context;
+    * every order a run routes keeps its risk judgement: its decision in the
+      risk history, its approval among the risk events.
+
 ## Changed
 
 * **The execution pipeline's module, decomposed** [plan WS-15, GAP-34].
@@ -2386,6 +2405,12 @@ entry below says otherwise.
     allocation with the fills and trades. Beside its predecessor, under
     CPython 3.14 the pipeline is 1.4% faster, its replay 1.0% and a
     backtest 0.7%; under 3.12 0.8 to 0.9% (TD-145).
+  * **Met on hosted Linux.** In three consecutive benchmark runs -- two on
+    `339fa5f`, one on `f929cfb` -- every run path read at least 1.50 times
+    M11's start in every authoritative cell, side by side on one runner: the
+    least 1.563 (CPython 3.14, a backtest's replay), the most 1.966 (3.12,
+    marks). Every identity is identical, and PC-07's capture limits and the
+    executor's budget held in each run.
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

@@ -38,6 +38,7 @@ from alphalab.lifecycle.reproducibility import digest_run
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import NO_RATES, FxRates
+from alphalab.risk.events import RiskApproved
 from alphalab.runtime import execution_pipeline
 from alphalab.runtime._pipeline import amendments, packages, reports, working
 from alphalab.runtime._pipeline.common import _NOT_ORDERS, BUY_IN
@@ -64,6 +65,30 @@ def _scripted() -> Any:
     mids = [Decimal("100") + Decimal(i % 5) for i in range(16)]
     plan = {4.0: Decimal(3), 7.0: Decimal(-2), 11.0: Decimal(1), 14.0: Decimal(0)}
     return scripted_run(plan, mids, STRATEGY_ID, ASSET_ID)
+
+
+def test_every_order_routed_keeps_its_risk_judgement() -> None:
+    """An approved order's risk state is taken in with its OMS, in one state.
+
+    Each order the run filled was judged once and approved: its decision is in the
+    risk history, and its approval among the risk events under the decision's id.
+    """
+
+    config, dataset, strategies = _scripted()
+    result = BacktestEngine.run(config, dataset, strategies, context_factory)
+    filled = {str(fill.order_id) for fill in result.state.fills}
+    decisions = {decision.order_id: decision for decision in result.state.risk.history}
+    approvals = {
+        event.order_id: event.decision_id
+        for event in result.state.risk.events
+        if isinstance(event, RiskApproved)
+    }
+    assert len(filled) == 3, "the plan's three trades"
+    assert len(decisions) == len(result.state.risk.history), "each order judged once"
+    for order_id in filled:
+        decision = decisions.get(order_id)
+        assert decision is not None and decision.approved, "its judgement is in the history"
+        assert approvals.get(order_id) == decision.decision_id
 
 
 def test_a_batch_of_orders_is_allocated_without_the_instructions_step(

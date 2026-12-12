@@ -45,6 +45,7 @@ from alphalab.portfolio.engine import PortfolioEngine
 from alphalab.portfolio.nav import NAVCalculator
 from alphalab.risk.engine import RiskEngine
 from alphalab.runtime import run as run_module
+from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime.execution_pipeline import ExecutionPipeline
 from alphalab.runtime.run import RunEngine
 from tests.integration.harness import (
@@ -164,6 +165,50 @@ def test_a_transition_called_from_outside_still_switches() -> None:
         assert NAVCalculator.calculate(filled.cash, filled.positions, "USD") == expected
         assert hostile.prec == 3, "the caller's context is its own again"
     assert len(str(expected).replace(".", "").lstrip("0")) > 3, "a figure three digits cannot hold"
+
+
+def test_a_resync_not_told_the_context_is_kept_values_the_book_in_the_accounting_one() -> None:
+    """Net asset value, its margin and the refresh switch, whatever the caller's context."""
+
+    state = ExecutionPipeline.initialize(
+        pipeline_config(STRATEGY),
+        running_strategy_state(STRATEGY, ScriptedStrategy(STRATEGY, ASSET, PLAN)),
+        1.0,
+    )
+    filled = PortfolioEngine.apply_fill(
+        state.portfolio, ASSET, Decimal("7.123"), Decimal("101.37"), Decimal("1.11"), 2.0, "USD"
+    )
+    expected = NAVCalculator.calculate(filled.cash, filled.positions, "USD")
+    with localcontext() as hostile:
+        hostile.prec = 3
+        hostile.rounding = decimal.ROUND_DOWN
+        synced = _sync_risk_from_portfolio(state.risk, filled, None, as_of=2.0)
+    assert synced.current_nav == expected and synced.margin.available_margin == expected
+    assert len(str(expected).replace(".", "").lstrip("0")) > 3, "a figure three digits cannot hold"
+
+
+def test_a_fill_after_a_strategy_changed_the_context_is_valued_in_the_accounting_one() -> None:
+    """The step's resync after a fill switches: the strategy before it changed the context."""
+
+    filled = 0
+    with use_id_source(DeterministicIdSource(137)):
+        state = ExecutionPipeline.initialize(
+            pipeline_config(STRATEGY),
+            running_strategy_state(STRATEGY, _ContextChanging(STRATEGY, ASSET, PLAN)),
+            1.0,
+        )
+        for index, mid in enumerate(MIDS[:6]):
+            fills = len(state.fills)
+            state = ExecutionPipeline.process_quote(
+                state, quote(ASSET, 2.0 + index, mid), context_factory
+            ).state
+            if len(state.fills) == fills:
+                continue
+            filled += 1
+            nav = NAVCalculator.calculate(state.portfolio.cash, state.portfolio.positions, "USD")
+            assert state.risk.current_nav == nav
+            assert len(str(nav).replace(".", "").lstrip("0")) > 3, "three digits cannot hold it"
+    assert filled == 6, "every quote is a trade"
 
 
 def test_unpinned_is_the_body_its_decorator_wrapped() -> None:

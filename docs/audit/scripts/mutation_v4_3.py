@@ -308,12 +308,40 @@ M11's series:
   and its captured state; characteristic-sorted portfolios, their weights, skips,
   identity and lag; the array backend's handoff and the cross-check; screening's
   accounting and its cross-check; the columnar table; and the identifiers the
-  spine mints.
+  spine mints (SP01 to SP38). SP39 to SP141 are the spine's speed-ups, TD-126 to
+  TD-145, one defect for each rule a speed-up keeps: a state copied by its
+  dictionary and built through its slots, the risk refresh's day, identifiers
+  drawn a batch at a time, an order submitted and accepted in one state, the cost
+  model kept for a simulator's roles, the book's marks, the accounting context's
+  switches, what a quiet record skips, a capture's writing and its series, what
+  a run asks of every record, and the states a record fuses.
 
 Writing the series found one guard that no mutation could reach: the exact sum's
 second tier never meets a zero, so its signed-zero guard was unreachable (its
 bound is at least ``(n - 1) * 2**-1074`` there). The guard was removed, with the
 reason in its place, and SP03 mutates the third tier instead.
+
+The series ran on ``f929cfb``'s tree, the final one, with the six earlier
+mutations whose code M11 rewrote (M08, T08, V01, V13, W01 and Y50, re-targeted
+above): 147 of 147 caught. Every first failure was replayed alone under its
+mutant and read. Each passes on the clean tree and fails by the defect's own
+effect, and none is a ``NameError`` or reads a clock. Eight were first caught
+as ``test_phase5_interactions``' collection: it imports, through the surface
+feeds, the option book ``test_margin_option_repricing`` runs at import, and that
+run fails. SP57 fails ``alphalab``'s own import, where ``order_terms`` builds its
+default terms. Two fail their first catcher only once earlier tests have left
+state -- SP36 a forked child's leftover draws, SP51 a kept cost model -- and the
+tests named for each catch it alone.
+
+Twenty-seven were first caught by a pin -- a pinned identity or value table,
+which moves for any change of its bits. Each was replayed with every pin it
+reached deselected, frozen payloads among them, or against the tests written
+for its rule. Twenty-four are caught by a test of behaviour. SP76, SP77 and SP135 were
+caught by pins alone -- a resync that computes in a context user code changed,
+and an approved order's judgement dropped from the state -- and each now has a
+test that fails by its own effect: a book valued at three digits, and an order
+whose decision the risk history lacks. The test that caught each is recorded in
+the progress register, in M11's evidence.
 """
 
 from __future__ import annotations
