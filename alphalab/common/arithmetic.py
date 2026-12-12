@@ -53,7 +53,9 @@ from decimal import (
     DivisionByZero,
     InvalidOperation,
     Overflow,
+    getcontext,
     localcontext,
+    setcontext,
 )
 from functools import wraps
 from typing import Final
@@ -97,14 +99,59 @@ def accounting_context() -> AbstractContextManager[Context]:
 
 
 def in_accounting_context[**P, R](function: Callable[P, R]) -> Callable[P, R]:
-    """Decorate ``function`` so its whole body runs in :func:`accounting_context`."""
+    """Decorate ``function`` so its whole body runs in :func:`accounting_context`.
+
+    What ``with localcontext(ACCOUNTING_CONTEXT)`` does, written out: the current
+    context is kept, a fresh copy of the accounting context is made current, and
+    the kept one is made current again however the body ends. Without the
+    context manager's object, its two method calls and its ``with`` (v4.3,
+    WS-15): every engine transition is decorated, about fourteen a record.
+    """
+
+    copy = ACCOUNTING_CONTEXT.copy
 
     @wraps(function)
     def pinned(*args: P.args, **kwargs: P.kwargs) -> R:
-        with localcontext(ACCOUNTING_CONTEXT):
+        saved = getcontext()
+        setcontext(copy())
+        try:
             return function(*args, **kwargs)
+        finally:
+            setcontext(saved)
 
+    _BODIES[pinned] = function
     return pinned
+
+
+#: Each function :func:`in_accounting_context` decorated, by its decorated form.
+_BODIES: dict[Callable[..., object], Callable[..., object]] = {}
+
+
+def unpinned[**P, R](pinned: Callable[P, R]) -> Callable[P, R]:
+    """The function :func:`in_accounting_context` decorated, without the switch.
+
+    For a call made where the current context is already a copy of
+    :data:`ACCOUNTING_CONTEXT` that nothing has changed: from the body of another
+    decorated transition, before anything that could change the context has run
+    in it. There the body computes exactly what it computes in a fresh copy, and
+    the switch -- about 0.4 microseconds, some sixteen times a record -- buys
+    nothing (v4.3, WS-15, TD-137). Never after user code in the same transition
+    -- a strategy, a context factory, a fill policy, a sizing model or a cost
+    role -- which may change the context: the fresh copy is what keeps the
+    engine's arithmetic from seeing that. A context's flags are not carried
+    between the two: nothing in AlphaLab reads them, and the accounting context's
+    own collect every explicit operation's.
+
+    Raises:
+        TypeError: If ``pinned`` is not a function :func:`in_accounting_context`
+            decorated.
+    """
+
+    try:
+        body = _BODIES[pinned]
+    except (KeyError, TypeError):
+        raise TypeError(f"{pinned!r} is not a function in_accounting_context decorated") from None
+    return body  # type: ignore[return-value]
 
 
 _ONE: Final = Decimal(1)

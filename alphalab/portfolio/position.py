@@ -9,6 +9,7 @@ from alphalab.common.currency_units import (
     MINOR_UNIT_QUANTA,
     STANDARD_CURRENCY_UNITS,
 )
+from alphalab.common.evolve import slot_init
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.money import ZERO_MONEY
@@ -34,6 +35,7 @@ _KEEP_OPENED_AT = _KeepOpenedAt()
 _ONE = Decimal("1")
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class Position:
     """

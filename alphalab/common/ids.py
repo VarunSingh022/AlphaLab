@@ -44,15 +44,18 @@ therefore a compatibility event to be versioned and decided rather than a free
 one. See ADR-0022.
 """
 
+import binascii
 import os
+import threading
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from random import Random
-from typing import NewType
+from typing import Final, NewType
 from uuid import UUID
 
+from alphalab.common.evolve import slot_init
 from alphalab.common.exceptions import AlphaLabValidationError
 
 Identifier = NewType("Identifier", str)
@@ -77,6 +80,7 @@ def require_seed(seed: object, where: str = "An identifier seed") -> int:
     return seed
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class IdStreamPosition:
     """How far a run's identifier stream has advanced.
@@ -126,13 +130,15 @@ class DeterministicIdSource:
         AlphaLabValidationError: If ``seed`` is negative, or not an integer.
     """
 
-    __slots__ = ("_draws", "_random", "_seed")
+    __slots__ = ("_draws", "_minted", "_random", "_seed")
 
     def __init__(self, seed: int) -> None:
         require_seed(seed)
         self._seed = seed
         self._random = Random(seed)
         self._draws = 0
+        #: Identifiers drawn and not yet handed out, the next last (v4.3, WS-15).
+        self._minted: list[str] = []
 
     @property
     def seed(self) -> int:
@@ -153,34 +159,145 @@ class DeterministicIdSource:
         return IdStreamPosition(self._seed, self._draws)
 
     def __call__(self) -> str:
+        """The stream's next identifier: its next 128 bits, as a version-4 UUID's text.
+
+        The first :data:`_ONE_AT_A_TIME` are drawn one at a time; after them the
+        source draws :data:`_BATCH` at once and hands them out in turn (v4.3,
+        WS-15). The draws are the same calls in the same order either way, so
+        the stream is too; only when its text is written differs. ``draws``
+        counts what has been handed out, which is the position a run records.
+        """
+
         self._draws += 1
-        return _version_4_text(self._random.getrandbits(128))
+        minted = self._minted
+        if minted:
+            return minted.pop()
+        if self._draws <= _ONE_AT_A_TIME:
+            return _version_4_text(self._random.getrandbits(128))
+        # One draw of the batch's bits is its draws of 128 in turn: getrandbits
+        # fills its result from 32-bit words, the first the least significant, so
+        # the n-th 128 bits are the n-th draw's, from the same words, the
+        # generator left where they leave it. Written big-endian, the last draw's
+        # bytes come first -- the batch already in the order it is popped in.
+        batch = _version_4_texts(
+            self._random.getrandbits(128 * _BATCH).to_bytes(16 * _BATCH, "big")
+        )
+        self._minted = batch
+        return batch.pop()
+
+
+#: The bits :class:`uuid.UUID` clears for ``version=4`` -- the variant's two
+#: and the version's four -- and the bits it then sets: the RFC 4122 variant
+#: and version 4. Disjoint fields, so one mask and one setting give what its
+#: two steps give.
+_VERSION_4_CLEARED: Final = ~((0xC000 << 48) | (0xF000 << 64))
+_VERSION_4_SET: Final = (0x8000 << 48) | (4 << 76)
 
 
 def _version_4_text(bits: int) -> str:
     """``str(UUID(int=bits, version=4))``, without building the ``UUID``.
 
-    The same two bit operations :class:`uuid.UUID` applies for ``version=4`` --
-    the RFC 4122 variant, then the version -- and the same hexadecimal layout,
-    so the text is identical for every ``bits`` (a regression test compares
-    them). Every event, transaction and order mints one, and the ``UUID``
-    round trip was most of what minting cost (ledger PRF-006).
+    The same bits :class:`uuid.UUID` clears and sets for ``version=4`` -- the
+    RFC 4122 variant and the version, in one operation each since v4.3 -- and
+    the same hexadecimal layout, so the text is identical for every ``bits`` (a
+    regression test compares them). Every event, transaction and order mints
+    one, and the ``UUID`` round trip was most of what minting cost (ledger
+    PRF-006).
     """
 
-    bits = (bits & ~(0xC000 << 48)) | (0x8000 << 48)
-    bits = (bits & ~(0xF000 << 64)) | (4 << 76)
-    text = f"{bits:032x}"
+    text = f"{(bits & _VERSION_4_CLEARED) | _VERSION_4_SET:032x}"
     return f"{text[:8]}-{text[8:12]}-{text[12:16]}-{text[16:20]}-{text[20:]}"
+
+
+#: How many identifiers a batch writes, and how many a seeded source draws one
+#: at a time first: a batch's writing has a cost of its own, which a source that
+#: mints a handful never pays (v4.3, WS-15).
+_BATCH: Final = 256
+_ONE_AT_A_TIME: Final = 16
+#: Each of a hexadecimal identifier's 32 digits' column in its text, which is 36
+#: characters and a line break: 8-4-4-4-12, dashes between.
+_COLUMNS: Final = (*range(0, 8), *range(9, 13), *range(14, 18), *range(19, 23), *range(24, 36))
+#: The variant's digit: its two high bits made ``10``, as RFC 4122 sets them.
+_VARIANT_DIGITS: Final = bytes.maketrans(b"0123456789abcdef", b"89ab89ab89ab89ab")
+
+
+def _version_4_texts(block: bytes) -> list[str]:
+    """:func:`_version_4_text` of each sixteen bytes of ``block``, read big-endian, in order.
+
+    Written for the whole block at once: each digit's column is copied for every
+    identifier in one slice assignment, then the version's digit set to ``4`` and
+    the variant's mapped, then the block decoded and split -- about a fifth of
+    what writing each identifier on its own cost at 256 (v4.3, WS-15). The same
+    text for every block; a regression test compares them.
+    """
+
+    count = len(block) // 16
+    digits = binascii.hexlify(block)
+    text = bytearray(b"-" * (37 * count))
+    for digit, column in enumerate(_COLUMNS):
+        text[column::37] = digits[digit::32]
+    text[14::37] = b"4" * count
+    text[19::37] = digits[16::32].translate(_VARIANT_DIGITS)
+    text[36::37] = b"\n" * count
+    # Every line ends with its break, so the split's last piece is empty.
+    return text.decode("ascii").split("\n")[:-1]
+
+
+#: Bytes an unseeded identifier's draws are read from the OS in: sixteen an
+#: identifier, as ``uuid4`` draws, for 256 identifiers (v4.3, TD-114).
+_ENTROPY_BYTES: Final = 4096
+#: The identifiers read and written and not yet minted, the next last: each the
+#: text of sixteen bytes read big-endian (since v4.3, written a batch at a time).
+_entropy: list[str] = []
+_entropy_lock = threading.Lock()
+
+
+def _unseeded_text() -> str:
+    """An identifier of 128 bits from the OS, as ``uuid4`` draws them: sixteen bytes, big-endian.
+
+    Read 4 KiB at a time. ``os.urandom(16)`` per identifier was a system call
+    each, most of what an unseeded identifier cost; the bytes are the OS's
+    either way. Since v4.3 a read's 256 identifiers are written at once
+    (:func:`_version_4_texts`) and kept ready. Taking one is a list's ``pop``,
+    which no two threads can take the same item from; the refill is under a
+    lock, and a forked child discards what it inherited (:func:`_forget_entropy`),
+    so a parent and its child never mint the same identifier.
+    """
+
+    try:
+        return _entropy.pop()
+    except IndexError:
+        pass
+    with _entropy_lock:
+        if not _entropy:
+            texts = _version_4_texts(os.urandom(_ENTROPY_BYTES))
+            texts.reverse()
+            _entropy.extend(texts)
+        return _entropy.pop()
+
+
+def _forget_entropy() -> None:
+    """In a forked child: discard the parent's unminted draws, and its lock."""
+
+    global _entropy_lock
+    _entropy.clear()
+    _entropy_lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forget_entropy)
 
 
 def new_id() -> Identifier:
     """Return a new identifier from the current source (``uuid4`` by default)."""
 
     source = _ID_SOURCE.get()
+    # ``Identifier`` is a NewType, the text itself at run time: not called here,
+    # where every identifier would pay the call (v4.3, WS-15).
     if source is None:
         # What ``uuid4()`` draws -- sixteen bytes from the OS, read big-endian.
-        return Identifier(_version_4_text(int.from_bytes(os.urandom(16), "big")))
-    return Identifier(source())
+        return _unseeded_text()  # type: ignore[return-value]
+    return source()  # type: ignore[return-value]
 
 
 @contextmanager
@@ -251,10 +368,14 @@ def id_scope(seed: int | None) -> AbstractContextManager[None]:
     A seeded run mints reproducible ids; an unseeded one keeps ``uuid4``.
     Entering the scope is what makes "the same run twice" mean the same orders
     and fills, not merely the same P&L.
+
+    Either way the scope is the run's own. An unseeded scope installs ``uuid4``
+    rather than inheriting the stream around it, so a run declared unseeded but
+    started inside another seeded scope neither mints from that stream nor moves
+    it -- the rule ADR-0029 D6 set for persistence. Until v4.3 an unseeded scope
+    was a no-op, and such a run consumed the outer stream's identifiers (DET-007).
     """
 
-    if seed is None:
-        return nullcontext()
     return use_id_source(id_source(seed))
 
 

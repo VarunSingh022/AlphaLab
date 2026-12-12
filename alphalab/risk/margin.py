@@ -4,8 +4,10 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.evolve import slot_init
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class MarginStatus:
     """Immutable snapshot of margin requirements and utilization."""

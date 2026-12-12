@@ -29,6 +29,7 @@ thing that can disagree.
 
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Final
 
 from alphalab.common.ids import new_id
 from alphalab.core.enums import Side
@@ -52,6 +53,15 @@ from alphalab.execution.validation import validate_execution_parameters
 DEFAULT_COMMISSION = FixedCommission(Decimal("0.00"))
 DEFAULT_SLIPPAGE = FixedSlippage(Decimal("0.00"))
 DEFAULT_LATENCY = ConstantLatency(0.0)
+
+
+#: The cost models the two legacy roles were lifted into, newest first, each found
+#: by the very role objects it holds (v4.3, WS-15); at most :data:`_LIFTED_KEPT`
+#: are kept. Searched with ``is`` rather than keyed by ``id()``: ``id`` raises an
+#: audit event on every call, and a trial worker refuses the network through an
+#: audit hook, which then ran twice on every fill (TD-131, amended).
+_LIFTED: list[ExecutionCostModel] = []
+_LIFTED_KEPT: Final = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,14 +117,24 @@ class ExecutionSimulator:
 
         if self.cost_model is not None:
             return self.cost_model
-        return ExecutionCostModel(
+        commission, slippage = self.commission_model, self.slippage_model
+        # Built once per pair of legacy models rather than on every fill (v4.3,
+        # WS-15). Found by identity: a kept model holds the very models this
+        # simulator names, so it prices exactly as one built here would.
+        for lifted in _LIFTED:
+            if lifted.commission_model is commission and lifted.slippage_model is slippage:
+                return lifted
+        lifted = ExecutionCostModel(
             spread_model=NoSpread(),
-            slippage_model=self.slippage_model,
+            slippage_model=slippage,
             impact_model=NoImpact(),
-            commission_model=self.commission_model,
+            commission_model=commission,
             fee_model=NoFee(),
             tax_model=NoTax(),
         )
+        _LIFTED.insert(0, lifted)
+        del _LIFTED[_LIFTED_KEPT:]
+        return lifted
 
     @property
     def passive_costs(self) -> ExecutionCostModel:

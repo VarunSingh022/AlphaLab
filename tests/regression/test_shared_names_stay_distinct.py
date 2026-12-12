@@ -105,9 +105,9 @@ def test_the_two_portfolio_engines_own_different_questions() -> None:
 def test_only_the_accounting_engine_is_reachable_from_the_execution_path() -> None:
     """The pipeline composes one of them. There is no ambiguity at run time."""
 
-    from alphalab.runtime import execution_pipeline
+    from tests.regression._pipeline_source import pipeline_source
 
-    source = inspect.getsource(execution_pipeline)
+    source = pipeline_source()
     assert "from alphalab.portfolio.engine import PortfolioEngine" in source
     assert "portfolio_optimizer" not in source
 
@@ -254,7 +254,7 @@ def test_the_package_declares_no_entry_point() -> None:
     import tomllib
 
     root = pathlib.Path(__file__).resolve().parents[2]
-    pyproject = tomllib.loads((root / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert "scripts" not in pyproject["project"]
     assert "gui-scripts" not in pyproject["project"]
 
@@ -271,7 +271,7 @@ def test_the_library_still_has_no_runtime_dependency() -> None:
     import tomllib
 
     root = pathlib.Path(__file__).resolve().parents[2]
-    pyproject = tomllib.loads((root / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert pyproject["project"]["dependencies"] == []
 
 
@@ -298,9 +298,10 @@ def test_the_two_matrix_inversions_are_not_a_shared_numerical_layer() -> None:
     general-purpose linear algebra library".
 
     v3.8's constrained construction does not invert at all: it factors the
-    Hessian by Cholesky (``quadratic._cholesky``), below. The v1 closed forms
-    keep their Gauss-Jordan inverse, because their published weights are
-    pinned float for float and a different factorization would move them.
+    Hessian by Cholesky (``quadratic._cholesky``, since v4.3 a call to
+    ``common.linalg.cholesky``), below. The v1 closed forms keep their
+    Gauss-Jordan inverse, because their published weights are pinned float for
+    float and a different factorization would move them.
     """
 
     import alphalab.portfolio_optimizer.optimizer as construction
@@ -343,24 +344,36 @@ def test_each_inversion_is_correct_on_the_input_it_documents() -> None:
     assert residual(construction._invert_matrix(ill_conditioned), ill_conditioned) > 0.5
 
 
-def test_the_two_cholesky_factorizations_do_two_jobs() -> None:
-    """``analytics.risk_model`` **diagnoses** a covariance; ``quadratic`` **solves** with one.
+def test_the_three_cholesky_factorizations_do_three_jobs() -> None:
+    """One **solves**, one **diagnoses**, one **skips** -- and the one that solves is shared.
 
-    The risk model's factorization pivots on the largest remaining diagonal and
-    stops at the ``n * eps * max(diag)`` floor, so it reveals a rank and says
-    *which* kind of matrix it was given -- positive definite, singular, or
-    indefinite -- for ``CovarianceMatrix.definiteness()``. The solver's
-    factorization keeps the natural order, because the dual active-set method
-    starts from ``J = L^-T`` of the Hessian it is handed -- which is not always a
-    covariance (maximum diversification solves in a homogenized space) -- and it
-    refuses outright, returning nothing, on a Hessian that is not positive
-    definite. Black-Litterman reuses the solver's factor rather than keeping a
-    third one.
+    ``common.linalg.cholesky`` (v4.3, ADR-0058) solves with a positive definite
+    matrix. It keeps the natural order, because the dual active-set method
+    starts from ``J = L^-T`` of the Hessian it is handed -- which is not always
+    a covariance (maximum diversification solves in a homogenized space) -- and
+    it refuses outright on a matrix that is not positive definite. It was
+    ``quadratic._cholesky`` from v3.8 and moved unchanged; the optimizer and
+    Black-Litterman both call it, so the library holds one such factorization.
+
+    ``analytics.risk_model`` **diagnoses** a covariance: it pivots on the largest
+    remaining diagonal and stops at the ``n * eps * max(diag)`` floor, so it
+    reveals a rank and says *which* kind of matrix it was given -- positive
+    definite, singular, or indefinite -- for ``CovarianceMatrix.definiteness()``.
+
+    ``factor_quadratic._Cholesky`` **skips**: it factors the Gram matrix of a
+    set of binding constraint rows, which is only semidefinite when one row
+    repeats the others, and treats a row whose pivot falls to a fraction of its
+    own diagonal as redundant, its unknown zero. That is the standard treatment
+    of a dependent constraint, and the wrong one for a covariance, where it
+    would hide a singular matrix. Its arithmetic (``math.sumprod`` in a fixed
+    order) is part of the factor optimizer's pinned results.
     """
 
     import importlib
 
     from alphalab.analytics.risk_model import DefinitenessKind, _definiteness
+    from alphalab.common.linalg import NotPositiveDefiniteError, cholesky
+    from alphalab.portfolio_optimizer.factor_quadratic import _Cholesky
     from alphalab.portfolio_optimizer.quadratic import _cholesky
 
     covariance = ((0.04, 0.01), (0.01, 0.09))
@@ -371,19 +384,60 @@ def test_the_two_cholesky_factorizations_do_two_jobs() -> None:
     assert _definiteness(("A", "B"), singular).kind is DefinitenessKind.SINGULAR
     assert _definiteness(("A", "B"), singular).rank == 1
 
-    factored = _cholesky(covariance)
-    assert factored is not None
-    lower, _ = factored
+    factored = cholesky(covariance)
+    lower = factored.lower
     rebuilt = [sum(lower[i][k] * lower[j][k] for k in range(2)) for i in range(2) for j in range(2)]
     assert rebuilt == pytest.approx([value for row in covariance for value in row], rel=1e-15)
-    assert _cholesky(singular) is None
+    with pytest.raises(NotPositiveDefiniteError):
+        cholesky(singular)
 
-    # The package re-exports the function under the module's name, so the
-    # module is read from the import system rather than as an attribute.
+    # The optimizer's own name is the shared factorization, refusal for refusal.
+    assert _cholesky(covariance) == factored
+    assert _cholesky(singular) is None
+    assert "math.sqrt" not in inspect.getsource(_cholesky)
+
+    # The constraint factorization skips the repeated row instead of refusing it.
+    skipping = _Cholesky.of(singular)
+    assert skipping.skipped == [False, True]
+
+    # Black-Litterman calls the shared one and keeps none of its own. The
+    # package re-exports a function under the module's name, so the module is
+    # read from the import system rather than as an attribute.
     source = inspect.getsource(
         importlib.import_module("alphalab.portfolio_optimizer.black_litterman")
     )
-    assert "_cholesky" in source and "def _cholesky" not in source
+    assert "from alphalab.common.linalg import" in source
+    assert "def _cholesky" not in source and "math.sqrt(total)" not in source
+
+
+def test_the_two_numerical_gradients_answer_different_questions() -> None:
+    """``deep_learning`` **checks** a backward pass; ``common.optimize`` **estimates** a gradient.
+
+    The gradient check takes an absolute step with a default and divides by
+    ``2 * epsilon``; ``gradients_match`` then compares it to the analytical
+    gradient at ``rtol=1e-2``, so its last digits never mattered, and every
+    layer's test was written against its figures. The research estimate (v4.3,
+    ADR-0058) takes a required step relative to each coordinate and divides by
+    the difference of the two points as represented, which removes the rounding
+    of ``x +- h``. Far from the origin the two take different steps; near it
+    the research one is the more accurate. The check keeps its figures until
+    GAP-48 deprecates it, with ``ml.linalg``, in 5.0.
+    """
+
+    from alphalab.common.optimize import numerical_gradient as estimate
+    from alphalab.deep_learning.gradient_check import numerical_gradient as check
+
+    def cubic(v: Sequence[float]) -> float:
+        return v[0] * v[0] * v[0]
+
+    # Near the origin both approximate 3 x^2 closely ...
+    assert check(cubic, (0.7,)) == pytest.approx((1.47,), rel=1e-8)
+    assert estimate(cubic, (0.7,), step=1e-5) == pytest.approx((1.47,), rel=1e-8)
+    # ... far from it the check's absolute step is lost in the coordinate's rounding.
+    far = (1e9,)
+    exact = 3e18
+    assert abs(estimate(cubic, far, step=1e-5)[0] - exact) < abs(check(cubic, far)[0] - exact)
+    assert inspect.signature(check).parameters["epsilon"].default == 1e-5
 
 
 # --------------------------------------------------------------------------- #
@@ -637,7 +691,7 @@ def test_the_data_future_spec_and_the_futures_contract_are_wire_and_domain() -> 
     module = pathlib.Path(inspect.getfile(FutureSpec))
     imported = {
         node.module
-        for node in ast.walk(ast.parse(module.read_text()))
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8")))
         if isinstance(node, ast.ImportFrom) and node.module
     }
     assert not [name for name in imported if name.startswith("alphalab.portfolio")]
@@ -1056,7 +1110,7 @@ def test_the_scenario_package_is_reusable_because_it_names_no_portfolio_class() 
     root = pathlib.Path(__file__).resolve().parents[2] / "alphalab"
     imported: set[str] = set()
     for path in sorted((root / "scenario").rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.ImportFrom)
                 and node.module
@@ -1149,6 +1203,27 @@ def test_the_third_calendar_shaped_thing_is_a_protocol_not_a_calendar() -> None:
     assert owns_the_data <= set(MarketCalendar.__dataclass_fields__)
     for protocol in (TradingDayCalendar, SessionCalendar):
         assert not hasattr(protocol, "holidays")
+
+
+def test_a_calendar_trigger_reads_a_trading_day_and_owns_no_calendar() -> None:
+    """v4.3 (ADR-0063 section 6): a calendar trigger asks one question of a calendar.
+
+    ``alphalab.rebalancing.SessionCalendar`` declares a calendar's identity and
+    the trading day an instant belongs to -- what a trigger's period is read by
+    and its rendering names -- and nothing a calendar owns. ``MarketCalendar``
+    satisfies it, as it does the two above; a researcher's calendar may too.
+    """
+
+    from alphalab.data.calendar import MarketCalendar
+    from alphalab.rebalancing import SessionCalendar
+
+    declared = {name for name in vars(SessionCalendar) if not name.startswith("_")}
+    assert declared == {"calendar_id", "trading_day_of"}, (
+        "rebalancing's SessionCalendar grew beyond the trading day it reads; a protocol "
+        "with sessions and holidays on it is a second calendar in all but name."
+    )
+    assert not hasattr(SessionCalendar, "holidays")
+    assert {"calendar_id", "trading_day_of"} <= set(dir(MarketCalendar))
 
 
 # --------------------------------------------------------------------------- #
@@ -1292,7 +1367,7 @@ def test_the_two_currency_breakdowns_measure_different_things() -> None:
     module = pathlib.Path(inspect.getfile(fx_research))
     imported = {
         node.module
-        for node in ast.walk(ast.parse(module.read_text()))
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8")))
         if isinstance(node, ast.ImportFrom) and node.module
     }
     assert not [name for name in imported if name.startswith("alphalab.analytics")]
@@ -1763,7 +1838,7 @@ def test_the_three_new_states_are_not_the_runtime_state() -> None:
     assert "status" in runtime and "status" not in learned
     assert "lineage" in learned and "lineage" not in detector
     assert "candidate" in detector
-    assert PIPELINE_SNAPSHOT_SCHEMA == 8  # moved by v3.10 to v4.0, not by adaptive state
+    assert PIPELINE_SNAPSHOT_SCHEMA == 9  # moved by v3.10 to v4.3, not by adaptive state
 
 
 # --------------------------------------------------------------------------- #

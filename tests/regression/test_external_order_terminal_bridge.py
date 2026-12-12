@@ -480,15 +480,15 @@ def test_the_bridge_touches_no_venue_state() -> None:
     import ast
     import inspect
 
-    from alphalab.runtime import execution_pipeline
+    from tests.regression._pipeline_source import pipeline_modules
 
-    tree = ast.parse(inspect.getsource(execution_pipeline))
     imported: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module)
+    for module in pipeline_modules():
+        for node in ast.walk(ast.parse(inspect.getsource(module))):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
 
     assert imported
     assert not [name for name in imported if name.startswith("alphalab.broker")]

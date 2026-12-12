@@ -30,7 +30,6 @@ What each one measures
 from __future__ import annotations
 
 import gc
-import resource
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -40,6 +39,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
+
+if sys.platform != "win32":
+    # Windows keeps no resource usage; the stress programme runs on Linux and macOS.
+    import resource
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
@@ -99,8 +102,13 @@ def _peak_mb() -> float:
     divided by 1024 on both, so a run on macOS printed kilobytes as megabytes.
     """
 
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak / (1024.0 * 1024.0) if sys.platform == "darwin" else peak / 1024.0
+    if sys.platform != "win32":
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return peak / (1024.0 * 1024.0) if sys.platform == "darwin" else peak / 1024.0
+    raise RuntimeError(
+        "Windows keeps no resource usage for a process; the stress programme runs on "
+        "Linux and macOS."
+    )
 
 
 def _timed(work: Callable[[], Any]) -> tuple[Any, float]:

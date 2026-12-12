@@ -90,6 +90,7 @@ from decimal import Decimal
 
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.currency_units import CurrencyUnits
+from alphalab.common.evolve import slot_init
 from alphalab.portfolio.book import PositionBook
 from alphalab.portfolio.cash import CashLedger
 from alphalab.portfolio.engine import PortfolioState
@@ -124,6 +125,14 @@ def foreign_currencies(
     fills arrived in.
     """
 
+    balances = cash.balances
+    if (
+        isinstance(positions, PositionBook)
+        and positions.holds_only(base_currency)
+        and (not balances or (len(balances) == 1 and base_currency in balances))
+    ):
+        # A one-currency book, as most are: nothing to sort (v4.3, WS-15).
+        return (), ()
     held = (
         positions.currencies
         if isinstance(positions, PositionBook)
@@ -132,7 +141,7 @@ def foreign_currencies(
     foreign_positions = sorted(set(held) - {base_currency})
     foreign_cash = sorted(
         currency
-        for currency, amount in cash.balances.items()
+        for currency, amount in balances.items()
         if currency != base_currency and amount != ZERO_MONEY
     )
     return tuple(foreign_positions), tuple(foreign_cash)
@@ -363,6 +372,7 @@ def book_totals_in(
     return long_value, short_value, unrealized, tuple(performed), uncarried
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioValuationSnapshot:
     """Deterministic mark-to-market valuation of a portfolio at one instant.

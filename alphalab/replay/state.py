@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.evolve import slot_init
 from alphalab.replay.events import ReplaySystemEvent
 from alphalab.replay.loader import HistoricalEventProtocol
 from alphalab.replay.metrics import ReplayMetrics
@@ -28,6 +29,7 @@ class ReplayStatus(Enum):
     COMPLETED = auto()
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class ReplayState:
     """Deterministic snapshot of an active historical replay sequence."""

@@ -3,7 +3,10 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from alphalab.common.evolve import slot_init
 
+
+@slot_init
 @dataclass(frozen=True, slots=True)
 class Quote:
     """Immutable Top of Book Quote containing best bid and best ask."""

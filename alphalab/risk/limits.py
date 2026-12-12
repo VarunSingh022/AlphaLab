@@ -36,6 +36,7 @@ says the order's price.
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Final
 
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
@@ -43,6 +44,34 @@ from alphalab.instrument.classification import normalize_dimension
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.record import normalize_sector_label
 from alphalab.risk.exceptions import RiskValidationError
+
+#: The zone names whose clock is UTC's at every instant: tzdata's ``UTC`` and its
+#: links. In one of them a trading day is arithmetic on the timestamp (v4.3, WS-15).
+_UTC_ZONES: Final = frozenset(
+    {
+        "UTC",
+        "Etc/UTC",
+        "Etc/UCT",
+        "UCT",
+        "Universal",
+        "Etc/Universal",
+        "Zulu",
+        "Etc/Zulu",
+    }
+)
+_SECONDS_A_DAY: Final = 86_400
+_EPOCH_ORDINAL: Final = date(1970, 1, 1).toordinal()
+#: How far into a day a timestamp must lie, from either boundary, for the
+#: arithmetic to be taken: ``datetime`` rounds a timestamp to the microsecond,
+#: and a float of this size carries about a tenth of one, so a millisecond
+#: clears both. Nearer a boundary the trading day is computed as it always was.
+_CLEAR_OF_A_BOUNDARY: Final = 0.001
+#: The timestamps the arithmetic is taken for: the instants every supported
+#: platform converts -- from 1970, as Windows converts nothing earlier, to the end
+#: of the year 3000, where its conversion ends (3001-01-01T00:00:00Z). Outside
+#: them a trading day is converted, so each platform answers there, or refuses,
+#: exactly as it did before the arithmetic.
+_ARITHMETIC_SPAN: Final = (0.0, 32_535_216_000.0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,8 +174,22 @@ class DailyLossLimit:
         }
 
     def trading_day(self, timestamp: float) -> date:
-        """The trading day ``timestamp`` (Unix seconds) falls in, in the declared zone."""
+        """The trading day ``timestamp`` (Unix seconds) falls in, in the declared zone.
 
+        In a UTC zone, clear of a day's boundary, it is the day the timestamp's
+        whole days since 1970 name, the day's start subtracted first: what the
+        conversion below gives there, without converting (v4.3, WS-15).
+        """
+
+        if self.zone in _UTC_ZONES and _ARITHMETIC_SPAN[0] <= timestamp < _ARITHMETIC_SPAN[1]:
+            start = self.day_start
+            shifted = timestamp - (
+                start.hour * 3600 + start.minute * 60 + start.second + start.microsecond / 1_000_000
+            )
+            days = int(shifted // _SECONDS_A_DAY)
+            into = shifted - days * _SECONDS_A_DAY
+            if _CLEAR_OF_A_BOUNDARY <= into <= _SECONDS_A_DAY - _CLEAR_OF_A_BOUNDARY:
+                return date.fromordinal(_EPOCH_ORDINAL + days)
         local = datetime.fromtimestamp(timestamp, tz=UTC).astimezone(resolve_zone(self.zone))
         offset = timedelta(
             hours=self.day_start.hour,

@@ -16,6 +16,14 @@ is when each handover happened and why, and `continuous_segments` turns those
 into the segments `build_continuous_series` has always taken. The adjustment
 method stays a separate, explicit argument, so a continuous series is
 reproducible from four stated things and nothing else.
+
+What v4.3 added
+---------------
+
+A continuous series as an identified dataset transform (`ContinuousFutures`,
+`continuous_series`), and a non-FX forward's value before its delivery as a
+stated valuation (`value_forward`), the forward itself declared by
+`alphalab.instrument.terms.ForwardContractTerms` (ADR-0066).
 """
 
 from alphalab.futures.chain import (
@@ -27,6 +35,12 @@ from alphalab.futures.chain import (
     active_contract_at,
     continuous_segments,
     roll_schedule,
+)
+from alphalab.futures.continuous import (
+    CONTINUOUS_SCHEME,
+    ContinuousFutures,
+    ContinuousSeries,
+    continuous_series,
 )
 from alphalab.futures.contract import (
     FutureContract,
@@ -47,6 +61,7 @@ from alphalab.futures.curve import (
     sorted_by_month,
 )
 from alphalab.futures.exceptions import FuturesComputationError, FuturesError, FuturesInputError
+from alphalab.futures.forward import FORWARD_VALUATION_SCHEME, ForwardValuation, value_forward
 from alphalab.futures.margin import ContractMarginSpec, MarginPosture, position_margin
 from alphalab.futures.roll import AdjustmentMethod, RollSegment, build_continuous_series
 from alphalab.futures.spread import (
@@ -57,13 +72,18 @@ from alphalab.futures.spread import (
 )
 
 __all__ = [
+    "CONTINUOUS_SCHEME",
+    "FORWARD_VALUATION_SCHEME",
     "SECONDS_PER_YEAR",
     "AdjustmentMethod",
     "CalendarSpread",
     "CalendarSpreadLeg",
+    "ContinuousFutures",
+    "ContinuousSeries",
     "ContractChain",
     "ContractMarginSpec",
     "CurveShape",
+    "ForwardValuation",
     "FutureContract",
     "FuturesComputationError",
     "FuturesCurve",
@@ -81,6 +101,7 @@ __all__ = [
     "compute_pnl",
     "compute_spread_value",
     "continuous_segments",
+    "continuous_series",
     "contract_tick_value",
     "curve_shape",
     "curve_slope",
@@ -92,4 +113,5 @@ __all__ = [
     "roll_schedule",
     "roll_yield",
     "sorted_by_month",
+    "value_forward",
 ]

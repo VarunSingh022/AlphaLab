@@ -35,6 +35,7 @@ from types import MappingProxyType
 from typing import Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.evolve import slot_init
 from alphalab.core.enums import Side
 from alphalab.core.order_request import OrderRequest
 from alphalab.risk.state import RiskState
@@ -94,6 +95,7 @@ class BucketExposure:
     projected_gross: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RiskProjection:
     """One order's effect on the book, in the base currency.

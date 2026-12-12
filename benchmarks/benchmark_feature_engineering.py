@@ -12,11 +12,14 @@ What is being measured, and what to expect
   records: one pass, one sort per symbol.
 * **A fixed-window feature** is linear in observations and linear in the window
   -- ``O(n * w)`` -- because each observation re-reads its own trailing slice.
-  That is a deliberate trade: an incremental formulation would be ``O(n)`` and
+  That is a deliberate trade: a running update in floats would be ``O(n)`` and
   would accumulate floating-point drift across a million updates, so the same
   window computed at the start and the end of a long series would not agree.
-  ``EXPONENTIAL_MEAN`` is the one kind that *is* incremental, because an EWMA
-  has no windowed form.
+  ``EXPONENTIAL_MEAN`` is the one kind that *is* recursive, because an EWMA
+  has no windowed form. Since v4.3 ``IncrementalFeature`` evaluates these
+  kinds observation by observation with no drift -- it keeps rolling sums
+  exactly and equals this batch bit for bit
+  (``benchmarks/benchmark_incremental_features.py``).
 * **Ten features over one frame** cost one read of the records, not ten. That
   is the whole reason ``compute_feature`` takes a frame rather than a dataset,
   and the ratio printed below is what makes it visible.

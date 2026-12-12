@@ -316,9 +316,10 @@ def test_the_sector_is_read_on_the_one_path_both_fills_take() -> None:
     """``_trade_record`` is a pure formatter; the read happens at its call site."""
 
     from alphalab.runtime import execution_pipeline as module
+    from alphalab.runtime._pipeline import records, reports
 
-    assert "sector" in inspect.signature(module._trade_record).parameters
-    source = inspect.getsource(module._apply_report_to_portfolio)
+    assert "sector" in inspect.signature(records._trade_record).parameters
+    source = inspect.getsource(reports._apply_report_to_portfolio)
 
     assert "_sector_for(state, report.asset_id)" in source
     assert "_sector_for" not in inspect.getsource(module.ExecutionPipeline.process_market_event)
@@ -534,7 +535,8 @@ def test_a_payload_carrying_a_null_sector_still_restores() -> None:
     state = _run(_ROUND_TRIP, None, _APPLE.asset_id)
     payload = deserialize(serialize(capture_pipeline(state)))
 
-    assert payload["schema_version"] == PIPELINE_SNAPSHOT_SCHEMA
+    # Version 8: the run declares none of M8's execution options (ADR-0060).
+    assert payload["schema_version"] == 8 == PIPELINE_SNAPSHOT_SCHEMA - 1
     assert [record["sector_id"] for record in payload["trade_records"]] == [None, None]
 
     objects = RuntimeObjects(
@@ -665,9 +667,12 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     stress finding).
     """
 
-    from alphalab.runtime import execution_pipeline as module
+    from tests.regression._pipeline_source import pipeline_code
 
-    source = inspect.getsource(module)
+    # The pipeline module and its internal modules (GAP-34): every line of the
+    # step, its import statements aside -- each internal module repeats the
+    # imports it needs, and an import names a module rather than reading one.
+    source = pipeline_code()
 
     assert ".resolve(" not in source
     assert "register_instrument" not in source
@@ -698,11 +703,22 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     # an order's turn reads them once more for an auction-reopened halt, by its
     # own indexed lookup -- a test that none are declared, then the halt; and
     # (phase 4, FUT-033) every auction check reads them through `_controls`,
-    # once, where FUT-027's reopening read them twice.
-    assert source.count("record_for(") == 8
+    # once, where FUT-027's reopening read them twice. (v4.3.0) One in
+    # `_indexed_record`, for an instrument one of the registry's own indexes
+    # holds: `fx_pairs` for an FX deal (ADR-0067), read by `_fx_record`, and
+    # `funds` for an open-ended fund (ADR-0076), read by `_fund_record`. The
+    # index is read first -- an emptiness test and a membership test -- so a
+    # run declaring no FX pair and no fund reads no record for either. And once
+    # per market step, an emptiness test of `fx_pairs` before any NDF is
+    # checked for a missing fixing.
+    assert source.count("record_for(") == 9
+    assert source.count(".fx_pairs") == 2
+    assert source.count(".funds") == 1
     assert source.count(".expiring") == 2
     assert source.count(".margined") == 10
-    assert source.count(".controls") == 6
+    # Five reads. Until v4.3 the count was taken over the whole module and was 6:
+    # it included the one import of alphalab.instrument.controls.
+    assert source.count(".controls") == 5
     assert source.count(".label_of(") == 2
     assert source.count(".bucket_members(") == 1
     assert source.count(".members") == 1
@@ -867,7 +883,7 @@ def test_sector_exposure_survives_a_round_trip_without_moving_the_schema() -> No
     payload = deserialize(serialize(capture_pipeline(state)))
     restored = restore_pipeline(pipeline_from_primitives(payload), objects)
 
-    assert payload["schema_version"] == PIPELINE_SNAPSHOT_SCHEMA == 8
+    assert payload["schema_version"] == 8, "no M8 execution option declared (ADR-0060)"
     assert payload["risk"]["exposure"]["sector_exposure"] == {
         "Technology": "1000.00",
         "Financials": "-400.00",

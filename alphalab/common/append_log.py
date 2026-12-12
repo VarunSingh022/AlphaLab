@@ -112,14 +112,22 @@ class AppendOnlyLog(Sequence[T]):
         O(len(self)) when branching from an older version.
         """
 
-        end = self._start + self._length
-        if end == len(self._buffer):
-            self._buffer.append(item)
-            return AppendOnlyLog._view(self._buffer, self._start, self._length + 1, self._dropped)
-
-        buffer = self._buffer[self._start : end]
-        buffer.append(item)
-        return AppendOnlyLog._view(buffer, 0, self._length + 1, self._dropped)
+        buffer = self._buffer
+        start = self._start
+        length = self._length
+        if start + length == len(buffer):
+            buffer.append(item)
+        else:
+            buffer = buffer[start : start + length]
+            buffer.append(item)
+            start = 0
+        # _view, inline: every engine appends on every transition (v4.3, TD-113).
+        log: AppendOnlyLog[T] = AppendOnlyLog.__new__(AppendOnlyLog)
+        log._buffer = buffer
+        log._start = start
+        log._length = length + 1
+        log._dropped = self._dropped
+        return log
 
     def retain_last(self, count: int) -> AppendOnlyLog[T]:
         """This log with only its newest ``count`` entries; the rest are counted as dropped.
@@ -146,11 +154,30 @@ class AppendOnlyLog(Sequence[T]):
         return AppendOnlyLog._view(self._buffer, start, count, self._dropped + excess)
 
     def extend(self, items: Iterable[T]) -> AppendOnlyLog[T]:
-        """Return a new log with every element of ``items`` appended in order."""
+        """Return a new log with every element of ``items`` appended in order.
 
-        log = self
-        for item in items:
-            log = log.append(item)
+        What appending each in turn leaves -- the same buffer, copied first when
+        this is not the newest view, and this log itself when ``items`` is empty --
+        built as one view rather than one an element (v4.3, WS-15, TD-140).
+        """
+
+        added = list(items)
+        if not added:
+            return self
+        buffer = self._buffer
+        start = self._start
+        length = self._length
+        if start + length == len(buffer):
+            buffer.extend(added)
+        else:
+            buffer = buffer[start : start + length]
+            buffer.extend(added)
+            start = 0
+        log: AppendOnlyLog[T] = AppendOnlyLog.__new__(AppendOnlyLog)
+        log._buffer = buffer
+        log._start = start
+        log._length = length + len(added)
+        log._dropped = self._dropped
         return log
 
     def to_tuple(self) -> tuple[T, ...]:
@@ -230,3 +257,27 @@ class AppendOnlyLog(Sequence[T]):
 
     def __repr__(self) -> str:
         return f"AppendOnlyLog({list(self)!r})"
+
+
+def _since[E](log: AppendOnlyLog[E], read: int) -> tuple[tuple[E, ...], int, int]:
+    """``(entries, total, kept)`` for a reader that follows ``log`` as it grows.
+
+    ``total`` is how many entries the log's history ever held -- what it keeps
+    plus what it dropped -- and ``kept`` how many it keeps. ``entries`` are those
+    appended after the first ``read`` of that history, oldest first: none when
+    nothing was appended, and only those the log still keeps when retention
+    dropped some of them, which the reader tells by ``total - read > kept``.
+
+    One call where a reader would otherwise ask the length, the dropped count
+    and a slice in turn. A run's capture reads every log it follows after
+    every operation, so the three calls were most of what reading cost
+    (ADR-0055).
+    """
+
+    kept = log._length
+    total = kept + log._dropped
+    added = total - read
+    if added <= 0:
+        return (), total, kept
+    end = log._start + kept
+    return tuple(log._buffer[end - min(added, kept) : end]), total, kept

@@ -34,7 +34,7 @@ from alphalab.persistence import deserialize, serialize
 from alphalab.portfolio.book import BookMarketValues
 from alphalab.risk import ClassificationLimit
 from alphalab.risk.projection import BucketExposure, WorkingExposure
-from alphalab.runtime import execution_pipeline
+from alphalab.runtime._pipeline import risk_checks
 from alphalab.runtime.execution_pipeline import ExecutionPipeline, ExecutionPipelineState
 from alphalab.runtime.snapshot import RuntimeObjects, capture, from_primitives, restore
 from alphalab.strategy.context import StrategyContext
@@ -164,8 +164,10 @@ def _play(
 def test_every_order_reads_the_gross_the_member_sum_gives(
     seed: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    judged = _Judged(execution_pipeline._bucket_exposures)
-    monkeypatch.setattr(execution_pipeline, "_bucket_exposures", judged)
+    # The pre-trade checks live in risk_checks since the pipeline module was
+    # decomposed (GAP-34); a helper is replaced where it is looked up.
+    judged = _Judged(risk_checks._bucket_exposures)
+    monkeypatch.setattr(risk_checks, "_bucket_exposures", judged)
     rng = random.Random(seed)
 
     state, strategy = _initialized(seed)
@@ -214,15 +216,15 @@ def test_a_registry_other_than_the_one_grouped_by_is_summed_instead(
     other = evolve(state, config=replace(state.config, instruments=_registry()))
     request = OrderRequest("O-1", "R", RECORDS[1].asset_id, Side.BUY, Decimal("1"), Decimal("100"))
     called: list[str] = []
-    original = execution_pipeline._kept_bucket_gross
+    original = risk_checks._kept_bucket_gross
 
     def kept(*args: Any) -> Decimal | None:
         found = original(*args)
         called.append("summed" if found is None else "kept")
         return found
 
-    monkeypatch.setattr(execution_pipeline, "_kept_bucket_gross", kept)
-    execution_pipeline._bucket_exposures(other, request, Decimal("100"), {})
-    execution_pipeline._bucket_exposures(state, request, Decimal("100"), {})
+    monkeypatch.setattr(risk_checks, "_kept_bucket_gross", kept)
+    risk_checks._bucket_exposures(other, request, Decimal("100"), {})
+    risk_checks._bucket_exposures(state, request, Decimal("100"), {})
 
     assert called == ["summed", "summed", "kept", "kept"]

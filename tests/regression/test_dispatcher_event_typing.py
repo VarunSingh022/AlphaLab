@@ -104,7 +104,7 @@ def test_the_dispatcher_return_type_is_not_any_either() -> None:
 def test_no_any_survives_in_the_dispatcher_module() -> None:
     """The narrowing is the point; a leftover ``Any`` import would undercut it."""
 
-    source = (PACKAGE / "strategy" / "dispatcher.py").read_text()
+    source = (PACKAGE / "strategy" / "dispatcher.py").read_text(encoding="utf-8")
     imported = {
         alias.name
         for node in ast.walk(ast.parse(source))
@@ -175,9 +175,10 @@ def test_exactly_one_module_holds_a_market_hook_table() -> None:
     """A second table anywhere would be the duplicate authority to avoid."""
 
     holders = [
-        str(path.relative_to(PACKAGE.parent))
+        path.relative_to(PACKAGE.parent).as_posix()
         for path in sorted(PACKAGE.rglob("*.py"))
-        if "__pycache__" not in str(path) and "MARKET_EVENT_HOOKS" in path.read_text()
+        if "__pycache__" not in str(path)
+        and "MARKET_EVENT_HOOKS" in path.read_text(encoding="utf-8")
     ]
 
     assert holders == ["alphalab/strategy/dispatcher.py"], holders
@@ -188,7 +189,7 @@ def test_the_strategy_package_still_imports_no_market_type() -> None:
 
     offenders: list[str] = []
     for path in sorted((PACKAGE / "strategy").rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and node.module:
                 if node.module.startswith(("alphalab.market", "alphalab.instrument")):
                     offenders.append(f"{path.name}: {node.module}")
