@@ -50,7 +50,11 @@ def _cancels_requested(
     ask for no cancel takes one test per intent.
     """
 
-    if not any(intent.kind is IntentKind.CANCEL for intent in intents):
+    # any() over the intents, in order, without a generator (v4.3, WS-15, TD-144).
+    for intent in intents:
+        if intent.kind is IntentKind.CANCEL:
+            break
+    else:
         return state
     current = state
     for intent in intents:
@@ -155,7 +159,11 @@ def _amends_requested(
     event yet to route at, a replacement is refused the same way.
     """
 
-    if not any(intent.kind is IntentKind.AMEND for intent in intents):
+    # any() over the intents, in order, without a generator (v4.3, WS-15, TD-144).
+    for intent in intents:
+        if intent.kind is IntentKind.AMEND:
+            break
+    else:
         return state, _NO_ROUTING
     current, routed = state, _NO_ROUTING
     for intent in intents:

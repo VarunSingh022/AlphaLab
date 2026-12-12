@@ -48,7 +48,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from itertools import pairwise
+from operator import le
 from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
@@ -168,7 +168,9 @@ class PortfolioState:
         pending = self.pending_marks
         # Checked before it is rebuilt: every fill builds a state, and its
         # pending marks are almost always already sorted and unique (PRF-006).
-        if type(pending) is not tuple or any(b <= a for a, b in pairwise(pending)):
+        # Each mark against the one before it, in order, stopping at the first out
+        # of order, without a generator (v4.3, WS-15, TD-144).
+        if type(pending) is not tuple or any(map(le, pending[1:], pending)):
             object.__setattr__(self, "pending_marks", _pending(pending))
 
     @property

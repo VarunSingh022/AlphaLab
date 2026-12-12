@@ -2542,8 +2542,11 @@ def wants_slices(strategies: StrategyRuntimeState) -> bool:
     """
 
     held = strategies.strategies
-    return any(
-        held[strategy_id].status is StrategyStatus.RUNNING
-        and defines_on_slice(held[strategy_id].instance)
-        for strategy_id in strategies.reach.reaching(Topic.SLICES)
-    )
+    # any() over the reach, in its order, without the generator (v4.3, WS-15,
+    # TD-144): asked before every record.
+    for strategy_id in strategies.reach.reaching(Topic.SLICES):
+        if held[strategy_id].status is StrategyStatus.RUNNING and defines_on_slice(
+            held[strategy_id].instance
+        ):
+            return True
+    return False

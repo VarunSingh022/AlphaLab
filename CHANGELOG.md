@@ -2368,6 +2368,16 @@ entry below says otherwise.
     `series_id` is the one it was; PC-07's limits and what the trace covers
     are unchanged. On the reference machine series and trace read 11.1 to
     12.4 percent, from 12.3 to 14.6 (TD-143).
+  * the questions a run asks of every record -- whether a strategy wants
+    slices, fills, orders or child fills; whether an intent is unpriced, a
+    cancel, an amend, an exercise or an election; which strategies a topic
+    reaches; whether pending marks are in order; which limits are breached
+    -- are asked by loops, lists and `map` where each built a generator: the
+    same question of the same values, in the same order, stopping where it
+    stopped. A backtest started 12.5 generators a record and starts none.
+    Beside its predecessor, under CPython 3.14 the pipeline is 2.6% faster,
+    a backtest 2.5%, its replay 2.1% and marks 1.0%; under 3.12 1.2 to 1.8%
+    (TD-144).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

@@ -823,6 +823,10 @@ def _instant_events(events: AppendOnlyLog[MarketEvent], at: float) -> dict[str, 
 def _for_orders(intents: tuple[Intent, ...]) -> tuple[Intent, ...]:
     """The intents allocation sizes into orders: every one but an exercise instruction (FUT-014)."""
 
-    if not any(intent.kind in _NOT_ORDERS for intent in intents):
+    # any() over the intents, in order, without a generator (v4.3, WS-15, TD-144).
+    for intent in intents:
+        if intent.kind in _NOT_ORDERS:
+            break
+    else:
         return intents
     return tuple(intent for intent in intents if intent.kind not in _NOT_ORDERS)

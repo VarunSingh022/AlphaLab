@@ -2121,6 +2121,19 @@
       "compatibility": "No identity, digest, schema or format moves: every trace_id, series_id and configuration_id is the one it was. PC-07's limits, its workload and what the trace covers are unchanged. No public signature changes.",
       "record": "alphalab/backtesting/capture.py; alphalab/backtesting/engine.py; tests/regression/test_capture_costs_td143.py; docs/audit/scripts/mutation_v4_3.py; CHANGELOG.md.",
       "tests": "tests/regression/test_capture_costs_td143.py, 48 cases: an exact float written as json writes it and refused as it was; only the exact float takes the subtraction; a step of equity points, a mapping whatever its keys, a one-field record, a log of one entry and a record of numbers written as serialize writes them, an equity point at a non-finite float failing as serialize fails; a flat period's return +0.0 in a real run, the context's rounding pinned, a flow between unmoved equity not short-cut, an int or an infinite equity taking the arithmetic; a record checking its series_id against its own series whatever was identified, a capture leaving nothing identified; the loop telling the observer of no state twice, and of every state a slice close leaves; a GROSS capture of a package filled at its close equal to the NET one. Mutations SP102 to SP119 are each caught -- SP113 by test_capture_types::test_an_empty_series_is_one -- and T08 is re-targeted to the return's named start and caught. benchmark_capture.py on the reference machine, two alternating pairs beside 94f2657: series and trace 12.33/12.34, 12.29/12.44, 13.18/13.20 and 14.64/14.26 percent at a trade every 1, 2, 4 and 8 records, against 11.45/11.24, 11.41/11.13, 11.64/11.64 and 12.44/12.18; the series alone at every 8, 5.85/5.80 against 4.77/4.78."
+    },
+    {
+      "id": "TD-144",
+      "date": "2026-12-12",
+      "workstream": "WS-15",
+      "title": "Generators taken out of what a run asks of every record -- 3.14's fill paths 2.1 to 2.6% faster (WS-15, GAP-14)",
+      "problem": "A record asked a dozen questions as any(... for ...) or tuple(... for ...): whether a running strategy wants slices (before every record), fills or orders (every record) or child fills (every fill); whether an intent is unpriced, a cancel, an amend, an exercise or an election; which strategies a topic reaches; whether a portfolio's pending marks are in order (every state built); which account limits are breached; which of a decision's checks found a violation; a contribution split's order. A census of the backtest found 12.5 generators started a record. Each costs more than the question it answers on CPython 3.12 to 3.14, most on 3.14.",
+      "alternatives": "(a) Ask each with a loop that stops where any() stopped, a list made a tuple, or map over C callables: the same question of the same values in the same order. (b) Compute the intents' kinds once a record and pass them down: signatures change through four modules, for little more. (c) Leave them.",
+      "decision": "(a). wants_slices, _wants_child_fills and _wants_feedback loop over the reach and return at the first running strategy that qualifies; the unpriced, cancel, amend and exercise scans loop with for/else; RiskEngine.breaches asks the drawdown and then the daily loss and keeps the present ones; RoutingIndex.reaching maps the ids' __getitem__ over the positions; PortfolioState checks its pending marks with map(le, marks[1:], marks); evaluate's violations, _ordered's contributions and _elections_requested's events are lists made tuples.",
+      "rationale": "A loop with an early return asks what any() asked, stopping where it stopped; a list comprehension evaluates what the generator did, in order -- the elections' identifiers are minted in the same order -- and is inlined on CPython 3.12 and later; map(le, marks[1:], marks) compares each mark with the one before it, as the pairwise generator did. The census after the change: none started a record in the backtest, from 12.5.",
+      "compatibility": "No identity, digest, schema or format moves; no public signature changes.",
+      "record": "alphalab/runtime/execution_pipeline.py; alphalab/runtime/_pipeline/feedback.py; alphalab/runtime/_pipeline/routing.py; alphalab/runtime/_pipeline/amendments.py; alphalab/runtime/_pipeline/packages.py; alphalab/runtime/_pipeline/exercises.py; alphalab/risk/engine.py; alphalab/strategy/subscription.py; alphalab/portfolio/engine.py; alphalab/core/contribution.py; tests/regression/test_spine_generators_td144.py; docs/audit/scripts/mutation_v4_3.py; CHANGELOG.md.",
+      "tests": "tests/regression/test_spine_generators_td144.py, 18 cases: the breaches asked in order and the present ones kept, for each of the four combinations; what a run wants -- slices, child fills, feedback -- equal to the generators' answer over more than a thousand runtimes of up to three strategies; a stopped strategy first not hiding a running one after it; a topic's strategies in registration order; pending marks sorted and unique, a sorted tuple kept as given; contributions ordered by strategy. Mutations SP120 to SP133 are each caught: SP120 to SP124, SP129, SP131 and SP132 by that file; SP125 by test_allocation_semantics; SP126 and SP128 by the v4.2.1 paused-replay fixtures; SP127 by test_phase4_interactions; SP130 and SP133 by every run with an intent. Beside its predecessor (1643d97) on the reference machine, four alternating rounds: under 3.14 the pipeline 182.8 to 178.1 microseconds a record (2.6%), a backtest 191.3 to 186.5 (2.5%), its replay 196.4 to 192.2 (2.1%), marks 46.0 to 45.5 (1.0%); under 3.12 178.4 to 176.3 (1.2%), 187.6 to 184.3 (1.8%), 193.2 to 189.9 (1.7%), marks 46.2 to 46.1."
     }
   ],
   "plan_changes": [
@@ -3584,6 +3597,11 @@
         {
           "milestone": "M11",
           "item": "PC-07 under M11's speed-ups (TD-143): a capture's writing and its series made cheaper, output-identical; on the reference machine series and trace 11.1 to 12.4 percent, from 12.3 to 14.6",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M11",
+          "item": "Generators taken out of what a run asks of every record (TD-144): under 3.14 the fill paths 2.1 to 2.6% faster, marks 1.0%; under 3.12 1.2 to 1.8%",
           "status": "Local validation passed"
         }
       ],

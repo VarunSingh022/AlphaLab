@@ -331,8 +331,8 @@ class RoutingIndex:
         if not lists:
             return ()
         positions = lists[0] if len(lists) == 1 else sorted(set().union(*lists))
-        ids = self.ids
-        return tuple(ids[position] for position in positions)
+        # Each position's id, in order, without a generator (v4.3, WS-15, TD-144).
+        return tuple(map(self.ids.__getitem__, positions))
 
 
 def _routing_index(

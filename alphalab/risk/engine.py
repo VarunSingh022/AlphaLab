@@ -129,7 +129,7 @@ class RiskEngine:
             check_leverage(request, state, projection),
             check_classification(state, projection, buckets) if buckets else None,
         )
-        violations = tuple(result for result in checks if result is not None)
+        violations = tuple([result for result in checks if result is not None])
         breaches = RiskEngine.breaches(state)
 
         decision_id = RiskEngine._create_id()
@@ -162,11 +162,14 @@ class RiskEngine:
     def breaches(state: RiskState) -> tuple[RiskViolation, ...]:
         """The account-level limits the account is currently in breach of."""
 
-        return tuple(
-            breach
-            for breach in (drawdown_breach(state), daily_loss_breach(state))
-            if breach is not None
-        )
+        # Both asked, in this order, then the present ones kept -- what the tuple
+        # of a generator over the pair gave, without the generator (v4.3, WS-15,
+        # TD-144).
+        drawdown = drawdown_breach(state)
+        daily = daily_loss_breach(state)
+        if drawdown is None:
+            return () if daily is None else (daily,)
+        return (drawdown,) if daily is None else (drawdown, daily)
 
     @staticmethod
     def approve(

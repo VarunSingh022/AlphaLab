@@ -73,8 +73,10 @@ def contributions_from(
 
 
 def _ordered(totals: Mapping[str, Decimal]) -> tuple[StrategyContribution, ...]:
+    # A list built and made a tuple: the same contributions in the same order,
+    # without a generator (v4.3, WS-15, TD-144).
     return tuple(
-        StrategyContribution(strategy_id, totals[strategy_id]) for strategy_id in sorted(totals)
+        [StrategyContribution(strategy_id, totals[strategy_id]) for strategy_id in sorted(totals)]
     )
 
 

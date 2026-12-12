@@ -74,28 +74,32 @@ def _elections_requested(
     by its announcement, its deadline and its alternatives.
     """
 
+    # A list built and made a tuple: the same events in the same order, their
+    # identifiers minted in the same order, without a generator (v4.3, WS-15, TD-144).
     made = tuple(
-        ElectionMade(
-            event_id=str(new_id()),
-            timestamp=timestamp,
-            strategy_id=intent.strategy_id,
-            asset_id=intent.instrument,
-            action=str(intent.metadata["action"]),
-            alternative=int(intent.target),
-        )
-        if "units" not in intent.metadata
-        # Part of the holding (FUT-030): the units the election names.
-        else UnitsElected(
-            event_id=str(new_id()),
-            timestamp=timestamp,
-            strategy_id=intent.strategy_id,
-            asset_id=intent.instrument,
-            action=str(intent.metadata["action"]),
-            alternative=int(intent.target),
-            units=Decimal(str(intent.metadata["units"])),
-        )
-        for intent in intents
-        if intent.kind is IntentKind.ELECT
+        [
+            ElectionMade(
+                event_id=str(new_id()),
+                timestamp=timestamp,
+                strategy_id=intent.strategy_id,
+                asset_id=intent.instrument,
+                action=str(intent.metadata["action"]),
+                alternative=int(intent.target),
+            )
+            if "units" not in intent.metadata
+            # Part of the holding (FUT-030): the units the election names.
+            else UnitsElected(
+                event_id=str(new_id()),
+                timestamp=timestamp,
+                strategy_id=intent.strategy_id,
+                asset_id=intent.instrument,
+                action=str(intent.metadata["action"]),
+                alternative=int(intent.target),
+                units=Decimal(str(intent.metadata["units"])),
+            )
+            for intent in intents
+            if intent.kind is IntentKind.ELECT
+        ]
     )
     if not made:
         return state

@@ -157,11 +157,13 @@ def _wants_child_fills(strategies: StrategyRuntimeState) -> bool:
     """Whether a running strategy subscribed to child fills defines ``on_child_fill`` (ADR-0061)."""
 
     held = strategies.strategies
-    return any(
-        held[strategy_id].status is StrategyStatus.RUNNING
-        and defines_on_child_fill(held[strategy_id].instance)
-        for strategy_id in strategies.reach.reaching(Topic.CHILD_FILLS)
-    )
+    # any() over the reach, in its order, without the generator (v4.3, WS-15, TD-144).
+    for strategy_id in strategies.reach.reaching(Topic.CHILD_FILLS):
+        if held[strategy_id].status is StrategyStatus.RUNNING and defines_on_child_fill(
+            held[strategy_id].instance
+        ):
+            return True
+    return False
 
 
 def _wants_feedback(strategies: StrategyRuntimeState) -> bool:
@@ -169,11 +171,13 @@ def _wants_feedback(strategies: StrategyRuntimeState) -> bool:
 
     held = strategies.strategies
     reach = strategies.reach
-    return any(
-        held[strategy_id].status is StrategyStatus.RUNNING
-        for topic in (Topic.FILLS, Topic.ORDERS)
-        for strategy_id in reach.reaching(topic)
-    )
+    # any() over both topics' reach, in order, without the generator (v4.3, WS-15,
+    # TD-144): asked of every record.
+    for topic in (Topic.FILLS, Topic.ORDERS):
+        for strategy_id in reach.reaching(topic):
+            if held[strategy_id].status is StrategyStatus.RUNNING:
+                return True
+    return False
 
 
 def _contributors(

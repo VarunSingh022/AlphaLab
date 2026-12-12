@@ -5058,6 +5058,113 @@ V43_M11: tuple[Any, ...] = (
         "_NUMERIC_FORMS: Final[Mapping[type, str]] = {Decimal: ':\"%s\"', float: ':\"%r\"', "
         'int: ":%d"}\n',
     ),
+    # TD-144: generators taken out of what a run asks of every record.
+    Mutation(
+        "SP120",
+        "a daily loss breach dropped when no drawdown is breached",
+        "alphalab/risk/engine.py",
+        "            return () if daily is None else (daily,)\n",
+        "            return ()\n",
+    ),
+    Mutation(
+        "SP121",
+        "the two breaches given the other way round",
+        "alphalab/risk/engine.py",
+        "        return (drawdown,) if daily is None else (drawdown, daily)\n",
+        "        return (drawdown,) if daily is None else (daily, drawdown)\n",
+    ),
+    Mutation(
+        "SP122",
+        "feedback wanted by the first strategy a topic reaches alone",
+        "alphalab/runtime/_pipeline/feedback.py",
+        "            if held[strategy_id].status is StrategyStatus.RUNNING:\n                "
+        "return True\n",
+        "            return held[strategy_id].status is StrategyStatus.RUNNING\n",
+    ),
+    Mutation(
+        "SP123",
+        "slices wanted by the first strategy they reach alone",
+        "alphalab/runtime/execution_pipeline.py",
+        "        if held[strategy_id].status is StrategyStatus.RUNNING and defines_on_slice(\n "
+        "           held[strategy_id].instance\n        ):\n            return True\n",
+        "        return held[strategy_id].status is StrategyStatus.RUNNING and "
+        "defines_on_slice(\n            held[strategy_id].instance\n        )\n",
+    ),
+    Mutation(
+        "SP124",
+        "child fills wanted by the first strategy they reach alone",
+        "alphalab/runtime/_pipeline/feedback.py",
+        "        if held[strategy_id].status is StrategyStatus.RUNNING and "
+        "defines_on_child_fill(\n            held[strategy_id].instance\n        ):\n          "
+        "  return True\n",
+        "        return held[strategy_id].status is StrategyStatus.RUNNING and "
+        "defines_on_child_fill(\n            held[strategy_id].instance\n        )\n",
+    ),
+    Mutation(
+        "SP125",
+        "an unpriced intent's finding cleared by the loop's end",
+        "alphalab/runtime/_pipeline/routing.py",
+        "            unpriced_intents = True\n            break\n",
+        "            unpriced_intents = True\n",
+    ),
+    Mutation(
+        "SP126",
+        "a run's cancels skipped when one is asked for",
+        "alphalab/runtime/_pipeline/amendments.py",
+        "        if intent.kind is IntentKind.CANCEL:\n            break\n",
+        "        if intent.kind is IntentKind.CANCEL:\n            return state\n",
+    ),
+    Mutation(
+        "SP127",
+        "a run's amends skipped when one is asked for",
+        "alphalab/runtime/_pipeline/amendments.py",
+        "        if intent.kind is IntentKind.AMEND:\n            break\n",
+        "        if intent.kind is IntentKind.AMEND:\n            return state, _NO_ROUTING\n",
+    ),
+    Mutation(
+        "SP128",
+        "an exercise left among the intents sized into orders",
+        "alphalab/runtime/_pipeline/packages.py",
+        "        if intent.kind in _NOT_ORDERS:\n            break\n",
+        "        if intent.kind in _NOT_ORDERS:\n            return intents\n",
+    ),
+    Mutation(
+        "SP129",
+        "contributions in the order they were met, not by strategy",
+        "alphalab/core/contribution.py",
+        "        [StrategyContribution(strategy_id, totals[strategy_id]) for strategy_id in "
+        "sorted(totals)]\n",
+        "        [StrategyContribution(strategy_id, totals[strategy_id]) for strategy_id in "
+        "totals]\n",
+    ),
+    Mutation(
+        "SP130",
+        "an election recorded for every intent but an election",
+        "alphalab/runtime/_pipeline/exercises.py",
+        "            if intent.kind is IntentKind.ELECT\n",
+        "            if intent.kind is not IntentKind.ELECT\n",
+    ),
+    Mutation(
+        "SP131",
+        "pending marks asked whether each is after the next",
+        "alphalab/portfolio/engine.py",
+        "        if type(pending) is not tuple or any(map(le, pending[1:], pending)):\n",
+        "        if type(pending) is not tuple or any(map(le, pending, pending[1:])):\n",
+    ),
+    Mutation(
+        "SP132",
+        "a topic's strategies given in reverse",
+        "alphalab/strategy/subscription.py",
+        "        return tuple(map(self.ids.__getitem__, positions))\n",
+        "        return tuple(map(self.ids.__getitem__, reversed(positions)))\n",
+    ),
+    Mutation(
+        "SP133",
+        "a record's violations kept whether or not found",
+        "alphalab/risk/engine.py",
+        "        violations = tuple([result for result in checks if result is not None])\n",
+        "        violations = tuple([result for result in checks])\n",
+    ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(
         "SP72",

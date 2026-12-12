@@ -167,7 +167,15 @@ def _route_requests(
     # the loop below never sees it. Its asset is recorded here, once per event
     # as a netted request would be, so the run can still say why it did not
     # trade. Until v3.10 such an intent was sized to zero and left no trace.
-    if any(intent.instrument not in current.market_prices for intent in intents):
+    # any() over the intents, in order, stopping at the first unpriced one, without
+    # building a generator (v4.3, WS-15, TD-144).
+    for intent in intents:
+        if intent.instrument not in current.market_prices:
+            unpriced_intents = True
+            break
+    else:
+        unpriced_intents = False
+    if unpriced_intents:
         requested = {request.asset_id for request in requests}
         for asset_id in dict.fromkeys(
             intent.instrument
