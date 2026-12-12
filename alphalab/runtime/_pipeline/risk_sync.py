@@ -11,7 +11,7 @@ from collections.abc import Iterator, Mapping
 from decimal import Decimal
 from typing import Any, Final
 
-from alphalab.common.arithmetic import unpinned
+from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.portfolio.book import PositionBook
@@ -63,8 +63,8 @@ def _sync_risk_from_portfolio(
     ``context_kept`` says the current decimal context is a copy of the
     accounting context that nothing has changed -- the step's resync before
     any strategy runs -- so net asset value and the refresh are computed in it
-    rather than each in a fresh copy, which computes the same (v4.3, WS-15,
-    TD-137). Every resync after user code has run keeps the copies.
+    rather than in a fresh copy, which computes the same (v4.3, WS-15, TD-137).
+    Every resync after user code has run switches, once for both (TD-138).
     """
 
     base = portfolio.account.base_currency
@@ -74,19 +74,13 @@ def _sync_risk_from_portfolio(
     # v3.10 this resync converted with no instant, so the guards never ran on the
     # figures every pre-trade check reads (ledger EXE-008).
     cash, _ = cash_in(portfolio.cash, base, rates, as_of, portfolio.account.currency_units)
-    nav = (_nav if context_kept else NAVCalculator.calculate)(
-        portfolio.cash, portfolio.positions, base, rates, as_of
-    )
     exposure = _risk_exposure(portfolio, instruments, rates, as_of)
-
-    # Exposure and margin through the RiskEngine, so risk events are produced
-    # consistently with other codepaths, and the engine marks NAV and cash,
-    # which is where the high-water mark and the daily loss are maintained: one
-    # transition, as update_exposure, update_margin and mark give in turn
-    # (TD-112). Margin is full-notional: gross exposure against net asset value.
-    margin = MarginStatus(available_margin=nav, margin_used=exposure.gross_exposure)
-    marked = (_refresh if context_kept else RiskEngine.refresh)(
-        risk, exposure=exposure, margin=margin, nav=nav, cash=cash, timestamp=as_of
+    # Net asset value, its margin and the refresh in one accounting context;
+    # cash and exposure, as before, in the caller's (v4.3, WS-15, TD-138). A
+    # book they would refuse is refused by cash_in first, and net asset value
+    # and exposure refuse a mixed book through the one rule, in the same words.
+    marked = (_valued_and_refreshed_body if context_kept else _valued_and_refreshed)(
+        risk, portfolio, base, rates, as_of, exposure, cash
     )
     if not portfolio.unsettled:
         return marked
@@ -139,10 +133,42 @@ def _sync_risk_from_portfolio(
     return evolve(marked, buying_power=max(_ZERO_MONEY, marked.cash - credits + owed))
 
 
-#: Net asset value and the risk refresh without their own switch of decimal
-#: context, for a resync whose context nothing has changed (TD-137).
 _nav = unpinned(NAVCalculator.calculate)
 _refresh = unpinned(RiskEngine.refresh)
+
+
+@in_accounting_context
+def _valued_and_refreshed(
+    risk: RiskState,
+    portfolio: PortfolioState,
+    base: str,
+    rates: FxRates,
+    as_of: float,
+    exposure: ExposureStatus,
+    cash: Decimal,
+) -> RiskState:
+    """Net asset value, the margin it backs, and the refresh: one switch for two transitions.
+
+    :meth:`NAVCalculator.calculate <alphalab.portfolio.nav.NAVCalculator.calculate>`
+    and :meth:`RiskEngine.refresh <alphalab.risk.engine.RiskEngine.refresh>` each
+    switched to a fresh copy of the accounting context until v4.3; the first
+    changes no context, so the second computes the same in the first's (WS-15,
+    TD-138).
+    """
+
+    nav = _nav(portfolio.cash, portfolio.positions, base, rates, as_of)
+    # Exposure and margin through the RiskEngine, so risk events are produced
+    # consistently with other codepaths, and the engine marks NAV and cash,
+    # which is where the high-water mark and the daily loss are maintained: one
+    # transition, as update_exposure, update_margin and mark give in turn
+    # (TD-112). Margin is full-notional: gross exposure against net asset value.
+    margin = MarginStatus(available_margin=nav, margin_used=exposure.gross_exposure)
+    return _refresh(risk, exposure=exposure, margin=margin, nav=nav, cash=cash, timestamp=as_of)
+
+
+#: The same, in a context that is already the accounting one and nothing has
+#: changed: the step's resync before any strategy runs (TD-137).
+_valued_and_refreshed_body = unpinned(_valued_and_refreshed)
 
 
 class _ValuesInBase(Mapping[str, Decimal]):

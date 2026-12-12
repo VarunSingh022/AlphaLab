@@ -2311,6 +2311,22 @@ entry below says otherwise.
     predecessor, under CPython 3.12 marks are 6.3% faster, a backtest 1.3%,
     its replay 1.6% and the pipeline 0.4%; under 3.14 marks 7.7%, a backtest
     2.2%, its replay 2.0% and the pipeline 1.3% (TD-137).
+  * transitions that ran back to back share one switch of the accounting
+    context: after a fill, recording it in the allocation ledger and applying
+    its execution, and the risk resync's net asset value and refresh -- the
+    first of each pair changes no context, so the second computes the same in
+    its copy. The resync's cash and exposure are still summed in the caller's
+    context, as before. A simulated full fill builds one execution state
+    rather than one holding its submission alone and another on top of it;
+    allocation reads its budget once, sorts a batch of one order not at all,
+    and parses no literal on each call. Beside its predecessor, under CPython
+    3.12 the pipeline is 2.5% faster with TD-139, a backtest 1.9% and its
+    replay 1.8%; under 3.14 2.5%, 2.7% and 2.7%; marks within noise (TD-138);
+  * an order id's text is written once and kept on the id, outside its
+    fields -- the pipeline wrote it from the UUID three times an order, about
+    0.4 microseconds each -- and the OMS starts an asset's working set, for
+    each order placed where none is working, by building the one-entry store
+    directly rather than through the constructor's loop (TD-139).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

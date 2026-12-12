@@ -12,7 +12,8 @@ from decimal import Decimal
 from uuid import UUID
 
 from alphalab.allocation.engine import AllocationEngine
-from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.allocation.state import AllocationState
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.fill import Fill as CoreFill
@@ -25,7 +26,7 @@ from alphalab.execution.report import ExecutionReport
 from alphalab.instrument.terms import FxTerms
 from alphalab.market.events import MarketEvent
 from alphalab.oms.engine import OMSEngine
-from alphalab.oms.ids import OrderId
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.state import OMSState
 from alphalab.oms.status import OrderStatus
@@ -164,13 +165,15 @@ def _apply_reports(
         signed = report.fill_quantity if order.side is OMSSide.BUY else -report.fill_quantity
         # The fill recorded, then the execution applied to what that recorded: one
         # state built rather than two (v4.3, WS-15).
-        recorded = AllocationEngine.record_fill(
-            current.allocation, report.order_id, report.asset_id, signed, executed_notional
-        )
         current = evolve(
             current,
-            allocation=AllocationEngine.apply_execution(
-                recorded, report.order_id, executed_notional, report.timestamp
+            allocation=_fill_allocated(
+                current.allocation,
+                report.order_id,
+                report.asset_id,
+                signed,
+                executed_notional,
+                report.timestamp,
             ),
         )
         # If this report took the order terminal, whatever the reference price
@@ -189,6 +192,32 @@ def _apply_reports(
         tuple(fills),
         tuple(trades),
     )
+
+
+_record_fill = unpinned(AllocationEngine.record_fill)
+_apply_execution = unpinned(AllocationEngine.apply_execution)
+
+
+@in_accounting_context
+def _fill_allocated(
+    allocation: AllocationState,
+    order_id: str,
+    asset_id: str,
+    signed: Decimal,
+    executed_notional: Decimal,
+    timestamp: float,
+) -> AllocationState:
+    """A fill recorded in the allocation ledger and its execution applied, in one context.
+
+    :meth:`~alphalab.allocation.engine.AllocationEngine.record_fill` and then
+    :meth:`~alphalab.allocation.engine.AllocationEngine.apply_execution`, each
+    in a fresh copy of the accounting context until v4.3: the first changes no
+    context, so the second computes the same in the copy the first ran in, and
+    one switch serves both (WS-15, TD-138).
+    """
+
+    recorded = _record_fill(allocation, order_id, asset_id, signed, executed_notional)
+    return _apply_execution(recorded, order_id, executed_notional, timestamp)
 
 
 def _record_venue_execution(
@@ -454,7 +483,7 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
 def _instruction(order: OMSOrder, state: ExecutionPipelineState) -> OrderInstruction:
     currency = _settlement_currency_for(state, order.asset_id)
     return OrderInstruction(
-        str(order.order_id.value),
+        order_text(order.order_id),
         order.strategy_id,
         order.asset_id,
         order.remaining_quantity,

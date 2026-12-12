@@ -289,7 +289,7 @@ class AllocationEngine:
         contributions_by_key = NettingEngine.contributions_by_terms(sized_deltas)
 
         # 4. Enforce constraints & Budget Pre-check
-        total_notional = Decimal("0.00")
+        total_notional = _ZERO_MONEY
         # Each emitted request, what it commits against the budget, and whether
         # it reduces the account's committed position.
         emitted: list[tuple[OrderRequest, Decimal, bool]] = []
@@ -315,7 +315,7 @@ class AllocationEngine:
                         f"{lot.lot_size} lots at or above {lot.minimum_quantity}; it is "
                         "refused rather than rounded to an order nobody asked for."
                     )
-                held = None if projected is None else projected.get(asset_id, Decimal("0"))
+                held = None if projected is None else projected.get(asset_id, _ZERO)
                 if not constraints.allow_shorting:
                     if held is None:
                         validate_net_quantity(net_qty, enforce_long_only=True)
@@ -329,9 +329,9 @@ class AllocationEngine:
             if projected is not None and held is not None:
                 projected[asset_id] = held + net_qty
 
-            side = Side.BUY if net_qty > Decimal("0") else Side.SELL
+            side = Side.BUY if net_qty > _ZERO else Side.SELL
             abs_qty = abs(net_qty)
-            price = market_prices.get(asset_id, Decimal("0.00"))
+            price = market_prices.get(asset_id, _ZERO_MONEY)
 
             # Two prices, two questions. ``price`` denominates the order;
             # ``budget_price`` denominates the comparison against the budget --
@@ -352,7 +352,7 @@ class AllocationEngine:
                 adding, reduces = abs_qty, False
             else:
                 after = abs(held + net_qty)
-                adding = max(Decimal("0"), after - abs(held))
+                adding = max(_ZERO, after - abs(held))
                 reduces = after < abs(held)
             commitment = adding * budget_price.copy_abs()
             total_notional += commitment
@@ -391,7 +391,8 @@ class AllocationEngine:
         # sequenced before the purchase it funds frees the exposure the
         # purchase needs. Stable within each group, so a batch of only one
         # kind is sent exactly as before.
-        emitted.sort(key=lambda item: not item[2])
+        if len(emitted) > 1:
+            emitted.sort(key=lambda item: not item[2])
         orders = [item[0] for item in emitted]
 
         # 5. Budget Application
@@ -410,10 +411,10 @@ class AllocationEngine:
         # ADR-0015 decision 1 for why the budget is not made consumable.
         outstanding = state.notional_allocated
         committed = outstanding + total_notional
-        remaining = state.budget.available_global_capital - outstanding
-        if committed > state.budget.available_global_capital or (
-            committed > state.budget.maximum_exposure
-        ):
+        # Read once: a property computing the same figure each time (v4.3, TD-138).
+        available = state.budget.available_global_capital
+        remaining = available - outstanding
+        if committed > available or (committed > state.budget.maximum_exposure):
             reason = (
                 "Requested notional plus outstanding commitment exceeds global "
                 "capital or exposure limits."
@@ -811,6 +812,11 @@ _NO_COMMITMENTS: Mapping[tuple[str, str, OrderTerms], Decimal] = MappingProxyTyp
 
 #: A ceilinged strategy that has committed nothing yet.
 _NO_CAPITAL: Final = StrategyCapital()
+
+#: Zero, and zero at the cent: one value each rather than a literal parsed on
+#: every allocation -- the same values, so the same arithmetic (v4.3, WS-15, TD-138).
+_ZERO: Final = Decimal("0")
+_ZERO_MONEY: Final = Decimal("0.00")
 
 
 def _within_ceilings(

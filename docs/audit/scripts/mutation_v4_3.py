@@ -1109,6 +1109,14 @@ RETARGETED: dict[str, Any] = {
         "    if not whole_units or decision.status is not FillStatus.PARTIAL_FILL:\n",
         "    if True:\n",
     ),
+    # M11 (TD-138): allocation's zero is the module's constant.
+    "W01": Mutation(
+        "W01",
+        "a reduction commits its whole notional (ALC-007)",
+        "alphalab/allocation/engine.py",
+        "                adding = max(_ZERO, after - abs(held))\n",
+        "                adding = abs_qty\n",
+    ),
 }
 
 _RETENTION = "alphalab/runtime/retention.py"
@@ -4735,10 +4743,10 @@ V43_M11: tuple[Any, ...] = (
     ),
     Mutation(
         "SP77",
-        "a resync told to switch computes its net asset value without switching",
+        "a resync told to switch computes its net asset value and refresh without switching",
         "alphalab/runtime/_pipeline/risk_sync.py",
-        "    nav = (_nav if context_kept else NAVCalculator.calculate)(\n",
-        "    nav = _nav(\n",
+        "    marked = (_valued_and_refreshed_body if context_kept else _valued_and_refreshed)(\n",
+        "    marked = _valued_and_refreshed_body(\n",
     ),
     Mutation(
         "SP78",
@@ -4761,6 +4769,64 @@ V43_M11: tuple[Any, ...] = (
         "alphalab/portfolio/engine.py",
         "    @staticmethod\n    @in_accounting_context\n    def apply_fill(\n",
         "    @staticmethod\n    def apply_fill(\n",
+    ),
+    # TD-138: transitions that ran back to back share one switch; one execution state a fill.
+    Mutation(
+        "SP81",
+        "a fill's execution left unapplied to the allocation ledger",
+        _PIPE_REPORTS,
+        "    return _apply_execution(recorded, order_id, executed_notional, timestamp)\n",
+        "    return recorded\n",
+    ),
+    Mutation(
+        "SP82",
+        "a fill's allocation recorded in its caller's context",
+        _PIPE_REPORTS,
+        "@in_accounting_context\ndef _fill_allocated(\n",
+        "def _fill_allocated(\n",
+    ),
+    Mutation(
+        "SP83",
+        "the merged resync's margin taken as exposure and used as net asset value",
+        "alphalab/runtime/_pipeline/risk_sync.py",
+        "    margin = MarginStatus(available_margin=nav, margin_used=exposure.gross_exposure)\n",
+        "    margin = MarginStatus(available_margin=exposure.gross_exposure, margin_used=nav)\n",
+    ),
+    Mutation(
+        "SP84",
+        "a simulated full fill recorded without its submission",
+        "alphalab/execution/engine.py",
+        "            return _executed(state, submitted, report)\n",
+        "            return _executed(state, state.events, report)\n",
+    ),
+    Mutation(
+        "SP85",
+        "a batch of two orders sent without its reductions first",
+        "alphalab/allocation/engine.py",
+        "        if len(emitted) > 1:\n",
+        "        if len(emitted) > 2:\n",
+    ),
+    Mutation(
+        "SP86",
+        "the budget read without its cash buffer",
+        "alphalab/allocation/engine.py",
+        "        available = state.budget.available_global_capital\n",
+        "        available = state.budget.global_capital\n",
+    ),
+    # TD-139: an order id's text kept; a first working order's set built directly.
+    Mutation(
+        "SP87",
+        "an order id's kept text not its UUID's",
+        "alphalab/oms/ids.py",
+        "        text = str(order_id.value)\n",
+        "        text = order_id.value.hex\n",
+    ),
+    Mutation(
+        "SP88",
+        "a one-member set's size recorded as none",
+        "alphalab/common/persistent_map.py",
+        "        members._size = 1\n",
+        "        members._size = 0\n",
     ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(

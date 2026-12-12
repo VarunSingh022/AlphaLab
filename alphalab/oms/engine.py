@@ -59,7 +59,7 @@ class OMSEngine:
         if order.is_open:
             active = state.active_orders.add(order_id)
             completed = state.completed_orders.discard(order_id)
-            working = PersistentSet((order_id,)) if held is None else held.add(order_id)
+            working = PersistentSet._single(order_id) if held is None else held.add(order_id)
         else:
             active = state.active_orders.discard(order_id)
             completed = state.completed_orders.add(order_id)

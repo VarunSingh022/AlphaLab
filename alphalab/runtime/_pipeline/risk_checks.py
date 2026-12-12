@@ -18,7 +18,7 @@ from alphalab.common.evolve import evolve
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.order_request import OrderRequest
 from alphalab.instrument.registry import InstrumentRegistry
-from alphalab.oms.ids import OrderId
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.portfolio.book import BookGroups, BookMarketValues
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.fx import NO_RATES, FxRates
@@ -473,8 +473,9 @@ def _release_if_terminal(
         return state
     if state.oms.orders.find(order_id).is_open:
         return state
-    released = _release_reservation(state, str(order_id.value), timestamp)
+    text = order_text(order_id)
+    released = _release_reservation(state, text, timestamp)
     return evolve(
         released,
-        allocation=AllocationEngine.retire_contributions(released.allocation, str(order_id.value)),
+        allocation=AllocationEngine.retire_contributions(released.allocation, text),
     )

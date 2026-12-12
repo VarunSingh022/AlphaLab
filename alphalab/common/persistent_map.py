@@ -483,6 +483,22 @@ class PersistentSet(AbstractSet[T]):
         wrapped._members = members
         return wrapped
 
+    @classmethod
+    def _single(cls, member: T) -> PersistentSet[T]:
+        """``PersistentSet((member,))``, its one-entry store built directly.
+
+        The store, the view and the set :class:`PersistentMap`'s constructor
+        builds from one pair, without the generator, the ``Mapping`` test and the
+        loop: the OMS starts an asset's working set this way for every order
+        placed in an asset with none working (v4.3, WS-15, TD-139).
+        """
+
+        members: PersistentMap[T, None] = PersistentMap.__new__(PersistentMap)
+        members._store = _Store({member: [0, None]}, [member], [0], 0, 1)
+        members._version = 0
+        members._size = 1
+        return cls._wrap(members)
+
     def add(self, member: T) -> PersistentSet[T]:
         """Return a new set containing ``member``."""
 
