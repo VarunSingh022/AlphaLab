@@ -259,15 +259,18 @@ MarketDataset (MarketRecord: Quote | Bar | Tick + event_id + timestamp)
 ```
 
 `backtesting.engine.advance` wraps `RunEngine.advance` with the run's own
-bookkeeping, and two of AlphaLab's four drivers live in this package:
+bookkeeping, and three of AlphaLab's five drivers live in this package:
 
 | Driver | Cursor | Everything else |
 | --- | --- | --- |
 | `BacktestEngine.run` | iterates `dataset.records` | `advance` |
 | `ReplayBacktest.run` | `ReplayEngine.step_one_event` | `advance` |
+| `EpisodeEnvironment.step` | a window of `dataset.records`, an instant per decision (ADR-0069) | `RunEngine.advance` |
 
 The other two are `runtime.session.TradingSession` over any `MarketDataSource`
-and `runtime.live.LiveSession` over a venue. All four call the same step.
+and `runtime.live.LiveSession` over a venue. All five call the same step. An
+episode's agent decides at each slice and the run's own pipeline fills and
+accounts, so an episode and a backtest of the policy it trained agree.
 
 Because both call the same function, backtest/replay parity is structural rather
 than a coincidence the tests happen to observe. `MarketRecord` satisfies
@@ -2168,7 +2171,8 @@ functions over one immutable `ExecutionPipelineState`. `RunEngine` owns the
 produced, and the identifier scope a stopped run continues in.
 
 Around them sit **drivers**, which own the input and the clock and nothing else —
-`TradingSession`, `BacktestEngine`, `ReplayBacktest` and `LiveSession`. A driver
+`TradingSession`, `BacktestEngine`, `ReplayBacktest`, `LiveSession` and, since
+v4.3, `EpisodeEnvironment` (ADR-0069). A driver
 holds no execution state and no run state; that is what makes backtest, replay,
 paper and live one loop rather than four. `runtime.broker_routing` is the
 boundary an order crosses to reach a venue and its fills cross to come back.

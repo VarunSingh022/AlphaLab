@@ -2165,6 +2165,32 @@ entry below says otherwise.
     * every order a run routes keeps its risk judgement: its decision in the
       risk history, its approval among the risk events.
 
+* **Episodes over datasets, and every evaluated policy a trial** [plan WS-16,
+  N24, GAP-21, GAP-46, ADR-0069]. `alphalab.backtesting.episodes.EpisodeEnvironment`
+  trains a reinforcement-learning agent on runs the data could have been.
+  * An `EpisodeSpec` declares every choice: the dataset, the caller's
+    `RunConfig` (its limits, costs, simulator and fill policy), the traded
+    assets, the observation, the action space, the period, the length and the
+    warm-up. Anything that is not a declared `RunConfig` is refused (GAP-46).
+  * The observation is each asset's declared features, evaluated
+    incrementally from the records, and the account's weights when declared
+    (`ObservationSpec`).
+  * Actions are target weights in a declared space: `DiscreteActions`
+    (choices) or `ContinuousActions` (bounded weights). An action outside its
+    space is refused, never clipped.
+  * `reset(seed)` draws a window by its seed. `step(action)` asks for the
+    action's weights at the instant's slice and advances the next instant; the
+    run's own pipeline fills and accounts. Rewards are the account's net asset
+    value moving, so they sum to the run's P&L.
+  * `PolicyStrategy` trades a policy restored by its artifact, with the same
+    observation and action space. An episode and a backtest of its policy
+    leave the same fills and net asset value, so evaluating a policy is a
+    ledger trial like any other. `file_policy`, `record_policy`,
+    `restore_policy` and `PolicyRecord` file a trained policy and what it was
+    trained on.
+  * `reinforcement_learning.protocol` states the `Environment` and `Policy`
+    protocols. The old environment stays as a teaching example.
+
 ## Changed
 
 * **The execution pipeline's module, decomposed** [plan WS-15, GAP-34].
@@ -2479,6 +2505,14 @@ entry below says otherwise.
   until 5.0. The replacements are `alphalab.rebalancing`'s triggers, which
   state every parameter, and `RebalancingStrategy`. Like `ml`'s, the change is
   documented, not warned.
+* **The reinforcement-learning environment's invented limits** [plan WS-16,
+  GAP-46, ADR-0069]. `reinforcement_learning`'s `_default_pipeline_config`
+  builds an environment's limits itself: ten times the starting cash of
+  headroom, leverage of ten, a 100 percent drawdown limit and no daily loss.
+  It is deprecated since 4.3 and removed in 5.0. The replacement is
+  `backtesting.episodes.EpisodeSpec` with the caller's own `RunConfig`. The teaching
+  environment, `create_environment` and `step_environment`, is unchanged.
+  Like the others, the deprecation is documented, not warned.
 
 ## Fixed
 

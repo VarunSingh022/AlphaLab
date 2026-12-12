@@ -22,7 +22,11 @@ Since v4.3 a third entry drives the backtest's own step loop:
 :func:`~alphalab.backtesting.capture.run_captured` returns the result
 :meth:`~alphalab.backtesting.engine.BacktestEngine.run` returns, beside the
 run's return series and an identity of its history that no retention moves
-(ADR-0055).
+(ADR-0055). And :class:`~alphalab.backtesting.episodes.EpisodeEnvironment`
+drives episodes over a dataset's windows for an agent that decides at each
+slice (ADR-0069). Its three names are exported and imported on first use: they
+read the reinforcement-learning package, which a backtest's own path never
+needs and every trial worker would otherwise import at its start.
 
 As of v2.14 neither owns run state. A run is a
 :class:`~alphalab.runtime.run.RunState` configured by a
@@ -30,6 +34,8 @@ As of v2.14 neither owns run state. A run is a
 ``BacktestConfig``, ``BacktestState`` and ``BacktestStep`` are gone, and
 ``BacktestStep`` is :class:`~alphalab.runtime.run.RunStep`. See ADR-0030.
 """
+
+from typing import TYPE_CHECKING, Any, Final
 
 from alphalab.backtesting.algorithmic import (
     AlgorithmAssignment,
@@ -79,6 +85,7 @@ from alphalab.backtesting.engine import (
 from alphalab.backtesting.exceptions import (
     BacktestError,
     DatasetValidationError,
+    EpisodeError,
     UnsupportedRecordError,
 )
 from alphalab.backtesting.provenance import (
@@ -170,11 +177,27 @@ from alphalab.execution.queue import PriceTimeQueue, QueueBook, QueueModel
 from alphalab.runtime.execution_pipeline import UnpricedAsset, UnpricedReason
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunState, RunStep
 
+if TYPE_CHECKING:
+    from alphalab.backtesting.episodes import ENVIRONMENT_SCHEME, EpisodeEnvironment, EpisodeSpec
+
+#: Exported, and imported on first use (see the module docstring).
+_EPISODES: Final = frozenset({"ENVIRONMENT_SCHEME", "EpisodeEnvironment", "EpisodeSpec"})
+
+
+def __getattr__(name: str) -> Any:
+    if name in _EPISODES:
+        from alphalab.backtesting import episodes
+
+        return getattr(episodes, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "CAPTURE_EXTRACTOR_SCHEME",
     "CAPTURE_SERIES_SCHEME",
     "CAPTURE_TRACE_SCHEME",
     "EMPTY_SCHEDULE",
+    "ENVIRONMENT_SCHEME",
     "EVERY_INSTANT",
     "RUN_PROVENANCE_SCHEMA",
     "RUN_PROVENANCE_SCHEME",
@@ -202,6 +225,9 @@ __all__ = [
     "EarlierElections",
     "ElectiveExchange",
     "ElectiveTerms",
+    "EpisodeEnvironment",
+    "EpisodeError",
+    "EpisodeSpec",
     "EveryInstant",
     "ExecutionMode",
     "ExecutionPlan",

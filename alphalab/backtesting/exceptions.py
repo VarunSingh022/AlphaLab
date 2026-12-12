@@ -12,4 +12,8 @@ class DatasetValidationError(BacktestError):
     """Raised when a market dataset is empty, unordered, or ambiguous."""
 
 
-__all__ = ["BacktestError", "DatasetValidationError", "UnsupportedRecordError"]
+class EpisodeError(BacktestError):
+    """Raised when an episode is refused: its spec, its seed, or a step (ADR-0069)."""
+
+
+__all__ = ["BacktestError", "DatasetValidationError", "EpisodeError", "UnsupportedRecordError"]

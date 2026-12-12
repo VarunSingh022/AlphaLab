@@ -41,7 +41,7 @@ Never:
 - Deleting Git history or force-pushing.
 - Disabling security controls or rulesets to bypass a failure.
 
-## Current state (2026-12-12)
+## Current state (2026-12-13)
 
 | | |
 | --- | --- |
@@ -585,6 +585,8 @@ Never:
 - **2026-12-12** 339fa5f (TD-144) and f929cfb (TD-145) pushed, each passing all nine quality-gate cells, CodeQL and the distributions. M11's requirement met: every run path at least 1.50 times M11's start in every authoritative hosted Linux cell in three consecutive benchmark runs (48965038979 and 48968572022 on 339fa5f, 48971580252 on f929cfb), the least 1.563; GAP-14 closed. The stress programme re-ran green on f929cfb. M11's mutation series runs on the final tree before the close is recorded; the milestone's acceptance remains the owner's.
 - **2026-12-12** M11's mutation series (141 SP mutations and six re-targeted) caught 147 of 147 on f929cfb's tree. Every first failure was replayed alone and read; the 27 caught first by a pin were replayed without their pins or against the tests written for their rules, and 24 are caught by a test of behaviour. SP76, SP77 and SP135 were caught by pins alone and each now has its test. M11's close committed; its hosted CI is read at the next boundary, and the milestone's acceptance remains the owner's.
 - **2026-12-12** 465794b pushed: M11's close. It passed hosted CI on all nine cells (49002752554), CodeQL and the distributions; it changes no file under alphalab/, so its code's benchmarks are f929cfb's, whose three runs met M11's requirement. The ten years re-ran on the final code, the reference machine alone on AC power: judged at 78.9 CPU s against 300, a peak of 5,059 MB against 6,144, the pinned result_id. M11 is technically complete and awaits the owner's acceptance.
+- **2026-12-12** M12 begun at the owner's word. Its scope is listed in M12's evidence before the first commit. ADR-0069 accepted under the delegation (TD-146): episodes over dataset windows, decided at slices and accounted by the run's own pipeline; every evaluated policy a ledger trial; deep learning through the model protocol with a torch adapter; undeclared limits refused. WS-16 is in progress.
+- **2026-12-13** WS-16's first group: the environment protocol, the observation, the episode driver and PolicyStrategy (ADR-0069, settled at implementation the same day). An episode and a backtest of its policy leave the same fills and net asset value; the teaching environment's invented limits are deprecated. Gated locally before its push.
 
 ## Milestones
 
@@ -603,7 +605,7 @@ Never:
 | M9 | Hosted CI passed | WS-12 | A rebalancing backtest with CVaR, certified |
 | M10 | Hosted CI passed | WS-13, WS-27, WS-14, WS-28 | S-03, S-04, S-05, S-06, S-14; GR-1, GR-3, GR-6 |
 | M11 | Hosted CI passed | WS-15, WS-09, WS-25, WS-21 | Benchmarks; the 500-asset × 10-year run ≤ 5 minutes with the same `result_id` |
-| M12 | Not started | WS-16, WS-18, WS-20 | S-08; a stress family reproduced |
+| M12 | In progress | WS-16, WS-18, WS-20 | S-08; a stress family reproduced |
 | M13 | Not started | WS-19, WS-22, WS-29, WS-20, WS-01, WS-10 | S-01, S-10, S-12; FUT-044 criteria; RQ-01..09 rehearsal |
 | After M13 | Not started | WS-17 | Depth oracles |
 
@@ -2103,6 +2105,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/runtime/execution_pipeline.py; alphalab/runtime/_pipeline/amendments.py; alphalab/runtime/_pipeline/routing.py; alphalab/runtime/_pipeline/risk_checks.py; alphalab/runtime/_pipeline/reports.py; tests/regression/test_spine_fused_states_td145.py; docs/audit/scripts/mutation_v4_3.py; CHANGELOG.md.
 - **Tests:** tests/regression/test_spine_fused_states_td145.py, 7 cases: a batch instructs exactly when an intent is not an order, over every batch of up to three kinds; a batch of orders allocated without the instructions step; a run through the report path as it was, step by step, with the same result_id; and an order filled by two reports in one call -- no run applies two, so one is built from a run's full fill -- taking the states it took. Mutations SP134 to SP141 are each caught: SP134 and SP137 to SP140 by that file, SP135 by test_experiment_identities_are_pinned, SP136 by test_financed_delivery, SP141 by TD-143's package capture; SP100 re-targeted to the release's line. Beside its predecessor (339fa5f) on the reference machine, four alternating rounds: under 3.14 the pipeline 181.8 to 179.3 microseconds a record (1.4%), a backtest 189.8 to 188.5 (0.7%), its replay 195.6 to 193.5 (1.0%), marks 46.0 at both; under 3.12 175.9 to 174.4 (0.9%), 183.9 to 182.4 (0.8%), 189.6 to 188.2 (0.8%), marks 46.0 to 45.7.
 
+### TD-146: ADR-0069 accepted: episodes over datasets -- an agent trained on declared runs, every evaluated policy a trial, deep learning through the model protocol (N24, GAP-21, GAP-46) (WS-16, 2026-12-12)
+
+- **Problem:** The reinforcement-learning environment trades one asset with three actions, at a price the caller passes, under limits _default_pipeline_config invents: ten times the starting cash of headroom, leverage of ten, a 100 percent drawdown limit and no daily loss (GAP-46). Nothing connects it to a dataset, a feature or the ledger, and no test runs it end to end (GAP-21). ADR-0030 kept it off the run because it had no records; deep learning reaches no backtest.
+- **Alternatives:** (a) Widen the caller-fed environment: prices and limits stay the caller's. (b) An environment-only accounting: two accountings drift, as v2.0's double-counted P&L showed when the environment was built. (c) Decide at each record: a cross-sectional action needs the instant complete. (d) Invert control, the agent called from a strategy hook or another thread: the step would be the engine's and the order of work the scheduler's. (e) A Tier-3 driver over dataset windows: the agent decides at slices, the run's own pipeline fills and accounts, and a trained policy is evaluated as a strategy in an ordinary captured backtest.
+- **Decision:** (e). alphalab.reinforcement_learning.protocol: Environment (reset(seed) -> Observation, step(action) -> Transition), Policy (policy_kind, hyperparameters, a deterministic act, capture, restore), and the declared action spaces DiscreteActions and ContinuousActions, both TARGET_WEIGHT intents, an out-of-bounds action refused. alphalab.backtesting.episodes: an EpisodeSpec requiring the dataset, the caller's RunConfig, the strategy and assets, the observation (declared features by IncrementalFeature, and the weights if declared), the actions, the period, length and warm-up; EpisodeEnvironment draws an episode by its seed, steps by closing the slice with the action and advancing the next instant, and rewards the account's net asset value moving, so an episode's rewards sum to the run's P&L. environment_id names an environment. PolicyStrategy trades a policy restored by its artifact, with the driver's observation builder and action space, so every evaluated policy is a trial (ADR-0072). file_policy and PolicyRecord record training. alphalab-models gains a torch adapter, a feed-forward network as an ADR-0064 Model fitted deterministically and captured with its framework's version. _default_pipeline_config is deprecated in its docstring and the CHANGELOG, kept with the teaching environment until 5.0.
+- **Rationale:** Declared choices (AC-12) and one accounting are the engine's invariants; a slice is the one moment a cross-sectional decision sees every price, and the driver closes it without looking ahead, so an episode and a backtest of the same policy take the same decisions. The ledger already counts every evaluated configuration, and example 81 trains inside a trial's runner (S-07). The model protocol names a model by its artifact; incremental features are bit-equal to compute_feature.
+- **Compatibility:** Additive: new modules and names, recorded in the API manifest; no schema, identity, digest or strategy protocol moves. The teaching environment keeps its behaviour and its tests. The torch extra is optional and no alphalab module imports it.
+- **Recorded in:** docs/ADR/0069-episodes-over-datasets-and-deep-learning-through-the-model-protocol.md.
+- **Tests:** To be built with M12's commits: an environment refusing an undeclared configuration (GAP-46); an episode reproduced by its seed; rewards summing to the run's P&L; an episode and a PolicyStrategy backtest of one policy taking the same decisions; multi-asset and continuous actions, an out-of-bounds action refused; an agent's evaluation counted in the ledger; the torch model restored identically; S-08; the step overhead within 10 percent.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -2137,7 +2149,7 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 | WS-13 | Global conventions, reference data and historical universes | M2, M3, M10 | In progress |
 | WS-14 | Fixed income and rates | M10 | In progress |
 | WS-15 | Performance and scale | M11 | In progress |
-| WS-16 | ML/DL/RL research environments | M12 | Not started |
+| WS-16 | ML/DL/RL research environments | M12 | In progress |
 | WS-17 | Market microstructure (depth, L2/L3) | After M13 | Not started |
 | WS-18 | Robustness, stress and regime analysis | M12 | Not started |
 | WS-19 | Researcher entry points, composition, reproducibility APIs | M4, M13 | In progress |
@@ -2422,6 +2434,10 @@ Evidence:
 - [Hosted CI passed] M11: Generators taken out of what a run asks of every record (TD-144): under 3.14 the fill paths 2.1 to 2.6% faster, marks 1.0%; under 3.12 1.2 to 1.8%
 - [Hosted CI passed] M11: A record's pipeline states fused where nothing reads between them (TD-145): under 3.14 the pipeline 1.4% faster, its replay 1.0%, a backtest 0.7%; under 3.12 0.8 to 0.9%
 
+### WS-16: ML/DL/RL research environments
+
+- [Local validation passed] M12: The environment protocol, the observation and the episode driver (ADR-0069, TD-146): reinforcement_learning.protocol -- Environment, Policy, Observation, Transition, DiscreteActions, ContinuousActions, weight_intents; reinforcement_learning.observing -- ObservationSpec, ObservationBuilder (IncrementalFeature per declared feature), account_weights; backtesting.episodes -- EpisodeSpec, EpisodeEnvironment, environment_id over the run's own configuration identity; reinforcement_learning.strategy -- PolicyStrategy, file_policy, record_policy, restore_policy, PolicyRecord; _default_pipeline_config deprecated in its docstring. Tests (tests/unit/reinforcement_learning/test_protocol.py and test_observing.py, tests/integration/test_episodes_over_datasets.py): an undeclared configuration refused (GAP-46); an episode reproduced by its seed; rewards the change in net asset value; an episode and a PolicyStrategy backtest of one policy leaving the same fills and net asset value for both spaces; the declared limits binding, every refusal counted; an out-of-bounds action refused, never clipped; insolvency ending an episode; features equal to compute_feature at every instant.
+
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 
 - [Hosted CI passed] M4: lifecycle.experiments documented as a public module (R54-6): exported from alphalab.lifecycle and described in docs/COMPOSING_STRATEGIES.md
@@ -2617,7 +2633,7 @@ Numbers are final (G0 item 16): the plan's, with plan 0054A as ADR-0054 and plan
 | ADR-0066 | Volatility models (reopens BDY-015) | WS-28 | Before M10 | Accepted (2026-11-23) |
 | ADR-0067 | FX instruments and value dates (N15) | WS-27 | Before M10 | Accepted (2026-11-23) |
 | ADR-0068 | Researcher entry module `alphalab.lab` (D-54-R3, N20) | WS-19 | Before M13 (its documented-module part before M4) | Not drafted in the repository |
-| ADR-0069 | RL and DL episode driver (N24) | WS-16 | Before M12 | Not drafted in the repository |
+| ADR-0069 | RL and DL episode driver (N24) | WS-16 | Before M12 | Accepted (2026-12-12) |
 | ADR-0070 | Depth protocol and microstructure (reopens BDY-003; ns time stays 5.0) | WS-17 | After M13 | Not drafted in the repository |
 | ADR-0071 | Release integrity and guarded publication | WS-29 | G0 | Not drafted in the repository |
 | ADR-0073 | Validation over backtests: designs, folds, a declared warm-up and selection-aware evidence | WS-24 | Before M5 | Accepted (2026-11-15) |
