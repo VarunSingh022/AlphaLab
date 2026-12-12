@@ -3650,7 +3650,17 @@
       "items": [
         {
           "milestone": "M12",
-          "item": "The environment protocol, the observation and the episode driver (ADR-0069, TD-146): reinforcement_learning.protocol -- Environment, Policy, Observation, Transition, DiscreteActions, ContinuousActions, weight_intents; reinforcement_learning.observing -- ObservationSpec, ObservationBuilder (IncrementalFeature per declared feature), account_weights; backtesting.episodes -- EpisodeSpec, EpisodeEnvironment, environment_id over the run's own configuration identity; reinforcement_learning.strategy -- PolicyStrategy, file_policy, record_policy, restore_policy, PolicyRecord; _default_pipeline_config deprecated in its docstring. Tests (tests/unit/reinforcement_learning/test_protocol.py and test_observing.py, tests/integration/test_episodes_over_datasets.py): an undeclared configuration refused (GAP-46); an episode reproduced by its seed; rewards the change in net asset value; an episode and a PolicyStrategy backtest of one policy leaving the same fills and net asset value for both spaces; the declared limits binding, every refusal counted; an out-of-bounds action refused, never clipped; insolvency ending an episode; features equal to compute_feature at every instant.",
+          "item": "The environment protocol, the observation and the episode driver (ADR-0069, TD-146): reinforcement_learning.protocol -- Environment, Policy, Observation, Transition, DiscreteActions, ContinuousActions, weight_intents; reinforcement_learning.observing -- ObservationSpec, ObservationBuilder (IncrementalFeature per declared feature), account_weights; backtesting.episodes -- EpisodeSpec, EpisodeEnvironment, environment_id over the run's own configuration identity; reinforcement_learning.strategy -- PolicyStrategy, file_policy, record_policy, restore_policy, PolicyRecord; _default_pipeline_config deprecated in its docstring. Tests (tests/unit/reinforcement_learning/test_protocol.py and test_observing.py, tests/integration/test_episodes_over_datasets.py): an undeclared configuration refused (GAP-46); an episode reproduced by its seed; rewards the change in net asset value; an episode and a PolicyStrategy backtest of one policy leaving the same fills and net asset value for both spaces; the declared limits binding, every refusal counted; an out-of-bounds action refused, never clipped; insolvency ending an episode; features equal to compute_feature at every instant. Hosted on 217fa2c: all nine quality-gate cells (49013759584), CodeQL and Optional Distributions; benchmarks run 49013755960 passed all six cells, the executor's overhead 1.9 to 3.5 percent against 5 with the episode driver imported on first use.",
+          "status": "Hosted CI passed"
+        },
+        {
+          "milestone": "M12",
+          "item": "S-08 end to end (WS-16 items 13, 14 and 18): examples/89_train_select_and_evaluate_a_reinforcement_learning_agent.py -- three equities' daily bars 2015-2023 from integer basis-point returns, a cross-entropy agent over a linear policy (the researcher's, deterministic on every host), a one-fold walk-forward experiment: every configuration a counted trial trained on 2015-2020 episodes by its trial seed and traded by PolicyStrategy on 2021 to November, the selection reported on December 2021, the 2022-2023 lockbox read once. tests/integration/test_reinforcement_research_end_to_end.py: the environment refusing limits it was not given; 5 trials counted; every policy's record naming the 2015-2020 environment; no trial's series reaching the lockbox, the read's doing, a second read refused; each policy recorded with its trial's seed and restored byte for byte; the same seed retraining the same artifact and another seed another; a trial rerun reproducing its record.",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M12",
+          "item": "The episode step's overhead (WS-16 item 15): benchmarks/benchmark_episodes.py times an episode stepped with a policy against a backtest of PolicyStrategy trading it over the same window and configuration, refusing to time them unless their fills are identical; the median of paired ratios over nine rounds, CPU time, collector paused, against the plan's 10 percent. Locally: an episode step 2.86 percent cheaper than a backtest step (rounds -5.2 to -1.8), 658 fills, a backtest step 502 us -- the agent receives slices only, where the backtest's strategy is dispatched every bar.",
           "status": "Local validation passed"
         }
       ],
@@ -4603,8 +4613,8 @@
       "id": "GAP-46",
       "problem": "RL environment invents limits",
       "severity": "M/P2",
-      "status": "Open",
-      "status_note": "",
+      "status": "Closed",
+      "status_note": "Closed at M12 (WS-16, ADR-0069): backtesting.episodes refuses any configuration that is not a declared RunConfig -- the teaching environment's, a bare pipeline configuration, one without its RiskLimits, one not a backtest -- and runs an agent under the caller's limits, costs and fill policy unchanged; the teaching environment's _default_pipeline_config is deprecated since 4.3. The refusal tests passed hosted CI on 217fa2c (49013759584).",
       "workstreams": [
         "WS-16"
       ],
@@ -4929,7 +4939,7 @@
   },
   "state": {
     "updated": "2026-12-13",
-    "remote_head": "465794b",
+    "remote_head": "217fa2c",
     "pull_request": "#22, Draft, mergeable",
     "hosted_ci": [
       {
@@ -7163,6 +7173,48 @@
         "workflow": "Optional Distributions",
         "run": 49002752549,
         "result": "success"
+      },
+      {
+        "sha": "9fbc123",
+        "workflow": "Continuous Integration",
+        "run": 49007043996,
+        "result": "success: all nine quality-gate cells, M11's hosted record"
+      },
+      {
+        "sha": "9fbc123",
+        "workflow": "CodeQL",
+        "run": 49007044036,
+        "result": "success"
+      },
+      {
+        "sha": "9fbc123",
+        "workflow": "Optional Distributions",
+        "run": 49007044000,
+        "result": "success"
+      },
+      {
+        "sha": "217fa2c",
+        "workflow": "Continuous Integration",
+        "run": 49013759584,
+        "result": "success: all nine quality-gate cells, M12's first group"
+      },
+      {
+        "sha": "217fa2c",
+        "workflow": "CodeQL",
+        "run": 49013759657,
+        "result": "success"
+      },
+      {
+        "sha": "217fa2c",
+        "workflow": "Optional Distributions",
+        "run": 49013759768,
+        "result": "success"
+      },
+      {
+        "sha": "217fa2c",
+        "workflow": "Benchmarks",
+        "run": 49013755960,
+        "result": "success: all six cells; PC-07 at most 12.31 percent, the executor at most +3.5"
       }
     ],
     "monitoring": "Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead.",
@@ -7809,6 +7861,10 @@
     {
       "date": "2026-12-13",
       "entry": "WS-16's first group: the environment protocol, the observation, the episode driver and PolicyStrategy (ADR-0069, settled at implementation the same day). An episode and a backtest of its policy leave the same fills and net asset value; the teaching environment's invented limits are deprecated. Gated locally before its push."
+    },
+    {
+      "date": "2026-12-13",
+      "entry": "217fa2c pushed: M12's first group. It passed hosted CI on all nine cells, CodeQL, the distributions and the benchmarks; GAP-46 closed. The owner authorised autonomous development through M12, M13 and After M13 (2026-12-13). S-08 built: example 89 and its end-to-end test, and the episode step's benchmark, 2.86 percent under a backtest step locally."
     }
   ]
 }

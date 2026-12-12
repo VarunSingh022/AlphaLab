@@ -243,6 +243,19 @@ run (WS-16 item 15). A benchmark measures both on one machine, paired.
    with a policy and a backtest of `PolicyStrategy` trading it leave the same
    fills and the same net asset value, for both spaces
    (`tests/integration/test_episodes_over_datasets.py`).
+8. **S-08 on the ledger's walk-forward design** (example 89). Each fold of the
+   ledger's walk-forward design reports its selection on a test window. So S-08
+   is one fold over 2015-2021: train on 2015-2020, select on 2021 to November,
+   report on December 2021. The lockbox, every record of 2022 and 2023, is
+   read once. A trial's runner trains on its fit window with its trial seed and
+   trades the filed policy from its scored window. The lockbox read, which has
+   no window, trains on the same window and trades from the lockbox's first
+   instant.
+9. **The step's cost.** An episode step was measured 2.86 percent cheaper than
+   a plain backtest step of the same run (`benchmarks/benchmark_episodes.py`,
+   the median of nine paired rounds), against the plan's 10 percent over. The
+   agent's strategy receives slices only, while a backtest's strategy is
+   dispatched every bar.
 
 ---
 

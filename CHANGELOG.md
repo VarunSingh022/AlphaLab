@@ -2190,6 +2190,14 @@ entry below says otherwise.
     trained on.
   * `reinforcement_learning.protocol` states the `Environment` and `Policy`
     protocols. The old environment stays as a teaching example.
+  * **S-08 end to end.** `examples/89_train_select_and_evaluate_a_reinforcement_learning_agent.py`
+    trains a cross-entropy agent on 2015-2020 episodes of three equities and
+    selects it on 2021 through the ledger. Every policy is a counted trial,
+    filed by its artifact with its seed and environment, and the 2022-2023
+    lockbox is read once. Its test holds the plan's S-08 to it.
+  * An episode step costs 2.86 percent less than a plain backtest step of
+    the same run, against the plan's budget of 10 percent more
+    (`benchmarks/benchmark_episodes.py`).
 
 ## Changed
 

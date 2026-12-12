@@ -45,7 +45,7 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | `465794b` |
+| Remote head | `217fa2c` |
 | Pull request | #22, Draft, mergeable |
 | Monitoring | Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead. |
 | Next | M11 (WS-15, PC-09): pure-Python optimisation until the pipeline, a backtest, its replay and marks each read at least 1.50 times M11's start in every authoritative hosted Linux cell under CPython 3.12, 3.13 and 3.14, with margin for a runner's variation; each commit with its delta and every identity pinned; then the hosted benchmarks, M11's series and close. M12 next. |
@@ -424,6 +424,13 @@ Never:
 | `465794b` | Continuous Integration | 49002752554 | success: all nine quality-gate cells, M11's close |
 | `465794b` | CodeQL | 49002752518 | success |
 | `465794b` | Optional Distributions | 49002752549 | success |
+| `9fbc123` | Continuous Integration | 49007043996 | success: all nine quality-gate cells, M11's hosted record |
+| `9fbc123` | CodeQL | 49007044036 | success |
+| `9fbc123` | Optional Distributions | 49007044000 | success |
+| `217fa2c` | Continuous Integration | 49013759584 | success: all nine quality-gate cells, M12's first group |
+| `217fa2c` | CodeQL | 49013759657 | success |
+| `217fa2c` | Optional Distributions | 49013759768 | success |
+| `217fa2c` | Benchmarks | 49013755960 | success: all six cells; PC-07 at most 12.31 percent, the executor at most +3.5 |
 
 ## Continuation log
 
@@ -587,6 +594,7 @@ Never:
 - **2026-12-12** 465794b pushed: M11's close. It passed hosted CI on all nine cells (49002752554), CodeQL and the distributions; it changes no file under alphalab/, so its code's benchmarks are f929cfb's, whose three runs met M11's requirement. The ten years re-ran on the final code, the reference machine alone on AC power: judged at 78.9 CPU s against 300, a peak of 5,059 MB against 6,144, the pinned result_id. M11 is technically complete and awaits the owner's acceptance.
 - **2026-12-12** M12 begun at the owner's word. Its scope is listed in M12's evidence before the first commit. ADR-0069 accepted under the delegation (TD-146): episodes over dataset windows, decided at slices and accounted by the run's own pipeline; every evaluated policy a ledger trial; deep learning through the model protocol with a torch adapter; undeclared limits refused. WS-16 is in progress.
 - **2026-12-13** WS-16's first group: the environment protocol, the observation, the episode driver and PolicyStrategy (ADR-0069, settled at implementation the same day). An episode and a backtest of its policy leave the same fills and net asset value; the teaching environment's invented limits are deprecated. Gated locally before its push.
+- **2026-12-13** 217fa2c pushed: M12's first group. It passed hosted CI on all nine cells, CodeQL, the distributions and the benchmarks; GAP-46 closed. The owner authorised autonomous development through M12, M13 and After M13 (2026-12-13). S-08 built: example 89 and its end-to-end test, and the episode step's benchmark, 2.86 percent under a backtest step locally.
 
 ## Milestones
 
@@ -2436,7 +2444,9 @@ Evidence:
 
 ### WS-16: ML/DL/RL research environments
 
-- [Local validation passed] M12: The environment protocol, the observation and the episode driver (ADR-0069, TD-146): reinforcement_learning.protocol -- Environment, Policy, Observation, Transition, DiscreteActions, ContinuousActions, weight_intents; reinforcement_learning.observing -- ObservationSpec, ObservationBuilder (IncrementalFeature per declared feature), account_weights; backtesting.episodes -- EpisodeSpec, EpisodeEnvironment, environment_id over the run's own configuration identity; reinforcement_learning.strategy -- PolicyStrategy, file_policy, record_policy, restore_policy, PolicyRecord; _default_pipeline_config deprecated in its docstring. Tests (tests/unit/reinforcement_learning/test_protocol.py and test_observing.py, tests/integration/test_episodes_over_datasets.py): an undeclared configuration refused (GAP-46); an episode reproduced by its seed; rewards the change in net asset value; an episode and a PolicyStrategy backtest of one policy leaving the same fills and net asset value for both spaces; the declared limits binding, every refusal counted; an out-of-bounds action refused, never clipped; insolvency ending an episode; features equal to compute_feature at every instant.
+- [Hosted CI passed] M12: The environment protocol, the observation and the episode driver (ADR-0069, TD-146): reinforcement_learning.protocol -- Environment, Policy, Observation, Transition, DiscreteActions, ContinuousActions, weight_intents; reinforcement_learning.observing -- ObservationSpec, ObservationBuilder (IncrementalFeature per declared feature), account_weights; backtesting.episodes -- EpisodeSpec, EpisodeEnvironment, environment_id over the run's own configuration identity; reinforcement_learning.strategy -- PolicyStrategy, file_policy, record_policy, restore_policy, PolicyRecord; _default_pipeline_config deprecated in its docstring. Tests (tests/unit/reinforcement_learning/test_protocol.py and test_observing.py, tests/integration/test_episodes_over_datasets.py): an undeclared configuration refused (GAP-46); an episode reproduced by its seed; rewards the change in net asset value; an episode and a PolicyStrategy backtest of one policy leaving the same fills and net asset value for both spaces; the declared limits binding, every refusal counted; an out-of-bounds action refused, never clipped; insolvency ending an episode; features equal to compute_feature at every instant. Hosted on 217fa2c: all nine quality-gate cells (49013759584), CodeQL and Optional Distributions; benchmarks run 49013755960 passed all six cells, the executor's overhead 1.9 to 3.5 percent against 5 with the episode driver imported on first use.
+- [Local validation passed] M12: S-08 end to end (WS-16 items 13, 14 and 18): examples/89_train_select_and_evaluate_a_reinforcement_learning_agent.py -- three equities' daily bars 2015-2023 from integer basis-point returns, a cross-entropy agent over a linear policy (the researcher's, deterministic on every host), a one-fold walk-forward experiment: every configuration a counted trial trained on 2015-2020 episodes by its trial seed and traded by PolicyStrategy on 2021 to November, the selection reported on December 2021, the 2022-2023 lockbox read once. tests/integration/test_reinforcement_research_end_to_end.py: the environment refusing limits it was not given; 5 trials counted; every policy's record naming the 2015-2020 environment; no trial's series reaching the lockbox, the read's doing, a second read refused; each policy recorded with its trial's seed and restored byte for byte; the same seed retraining the same artifact and another seed another; a trial rerun reproducing its record.
+- [Local validation passed] M12: The episode step's overhead (WS-16 item 15): benchmarks/benchmark_episodes.py times an episode stepped with a policy against a backtest of PolicyStrategy trading it over the same window and configuration, refusing to time them unless their fills are identical; the median of paired ratios over nine rounds, CPU time, collector paused, against the plan's 10 percent. Locally: an episode step 2.86 percent cheaper than a backtest step (rounds -5.2 to -1.8), 658 fills, a backtest step 502 us -- the agent receives slices only, where the backtest's strategy is dispatched every bar.
 
 ### WS-19: Researcher entry points, composition, reproducibility APIs
 
@@ -2552,7 +2562,7 @@ Evidence:
 
 ## Gaps
 
-13 open, 36 closed, 4 discarded.
+12 open, 37 closed, 4 discarded.
 
 | Gap | Problem | Severity | Status | Workstreams | Milestone |
 | --- | --- | --- | --- | --- | --- |
@@ -2601,7 +2611,7 @@ Evidence:
 | GAP-43 | No PIT universe membership | H/P1 | Closed at M3 (WS-13, ADR-0059, TD-18): dated membership carried by the registry and read as known through the strategy's context, the survivorship review and the reference-pack format; GR-5 holds exactly on hosted CI (acf4ce4). | WS-13 | M3 |
 | GAP-44 | Plan + queue mutually exclusive | M/P2 | Closed at M8 (WS-11, ADR-0061, TD-63): an execution plan and a queue model run together. The plan's limit children rest in the queue book, each joined at its release event, and fill only as far as the model allows; AlgorithmicQueuedResult holds both books, and a paused replay resumes to the same ones. | WS-11 | M8 |
 | GAP-45 | Child fills don't reach `on_fill` | L-M/P2 | Closed at M8 (WS-10, ADR-0061, TD-64): a strategy that defines on_child_fill and subscribes to child_fills hears each child's fill at the event it happened, its share signed, and what it answers routes as any intent. StrategyProtocol is unchanged, and the optional-protocol pattern is codified. | WS-10, WS-11 | M8 |
-| GAP-46 | RL environment invents limits | M/P2 | Open | WS-16 | M12 |
+| GAP-46 | RL environment invents limits | M/P2 | Closed at M12 (WS-16, ADR-0069): backtesting.episodes refuses any configuration that is not a declared RunConfig -- the teaching environment's, a bare pipeline configuration, one without its RiskLimits, one not a backtest -- and runs an agent under the caller's limits, costs and fill policy unchanged; the teaching environment's _default_pipeline_config is deprecated since 4.3. The refusal tests passed hosted CI on 217fa2c (49013759584). | WS-16 | M12 |
 | GAP-47 | No incremental feature evaluator | M/P2 | Closed at M11 (TD-120): IncrementalFeature in alphalab.factor_library, equal to compute_feature at every instant as bits (the acceptance), constant time an update for every kind but the dispersion kinds, which are linear in the window; its state captured and restored; held on the execution path by example 73's model. | WS-25 | M11 |
 | GAP-48 | → Expanded: duplicate authorities in `ml`: `ml.linalg` *and* a second walk-forward splitter | L/P3 | M2 (PC-05): the duplicates in ml (ml.linalg's four helpers, ml.cross_validation's two splitters) and deep_learning.gradient_check.numerical_gradient are documented and recorded, kept unchanged, and nothing outside ml may compute through ml's (a regression test). Closed at M7 (WS-08, TD-55, ADR-0064 settled point 23): the six are deprecated in documentation, each docstring naming its replacement in common.linalg or research, and kept until 5.0 removes them (plan V.3); the package raises no warning, as its suite has held since v2.17. The deep-learning gradient check keeps its own central difference, recorded for deprecation in 5.0 (M2). | WS-03, WS-08 | M7 |
 | GAP-49 | No ML/DL/RL/distributed guides | M/P2 | M7's part delivered: docs/ML.md, the machine-learning guide, and example 81 (S-07). The deep-learning, reinforcement-learning and distributed guides and their examples are M12's (WS-16, WS-20). | WS-20 | M7, M12 |

@@ -60,6 +60,7 @@ EXAMPLES = (
     "86_trade_a_global_futures_trend_and_carry.py",
     "87_delta_hedge_an_options_book_on_fitted_surfaces.py",
     "88_construct_a_currency_hedged_book_across_markets.py",
+    "89_train_select_and_evaluate_a_reinforcement_learning_agent.py",
 )
 
 
