@@ -2206,6 +2206,30 @@ entry below says otherwise.
     81's S-07 runs with it: 33 deep-learning trials counted in the ledger, and
     the network traded and restored by its artifact.
 
+* **Stress families over backtests, and evaluation by regime** [plan WS-18,
+  N25, S-10, ADR-0078]. A strategy is measured against paths it never saw,
+  every scenario counted.
+  * `alphalab.scenario` declares path stresses, every magnitude, window and
+    seed the researcher's: `PriceGap`, `LiquidityDrought`, `CorrelationBreak`,
+    `RateShock` and `DistributionCut`, gathered in a `StressScenario` named by
+    its keys. The package still imports `alphalab.common` alone.
+  * `alphalab.backtesting.stressed` applies a scenario to a backtest's
+    dataset and schedule, leaving both as they were. Every price stays on its
+    own decimal grid, and every draw is the seed's on every host.
+  * `alphalab.lifecycle.run_stress_family` runs an experiment once per
+    scenario, each an experiment of its own over its stressed data, its
+    parent the base. The ledger's refusals are unchanged, and a family's
+    record reproduces byte for byte.
+  * `alphalab.research.regime_conditioned_evaluation` reads a return series
+    regime by regime: each regime's compounded return, annualised mean,
+    volatility and Sharpe ratio, drawdown and hit rate. Labels come from
+    declared regimes, or from an estimated fit through `labels_from_fit`,
+    filtered (point in time) or Viterbi (ex post), the decoding named.
+  * `examples/90_stress_a_strategy_and_read_it_by_regime.py` runs a
+    12-scenario family through the ledger, reproduces it on a new ledger and
+    reads the book by regimes estimated from the market. Its test holds
+    S-10's stress stage to it.
+
 ## Changed
 
 * **The execution pipeline's module, decomposed** [plan WS-15, GAP-34].

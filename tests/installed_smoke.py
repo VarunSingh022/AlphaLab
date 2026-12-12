@@ -61,6 +61,7 @@ EXAMPLES = (
     "87_delta_hedge_an_options_book_on_fitted_surfaces.py",
     "88_construct_a_currency_hedged_book_across_markets.py",
     "89_train_select_and_evaluate_a_reinforcement_learning_agent.py",
+    "90_stress_a_strategy_and_read_it_by_regime.py",
 )
 
 

@@ -141,6 +141,14 @@ from alphalab.research.purging import (
     label_ends_from_horizon,
 )
 from alphalab.research.regime import RegimeReport, analyze_regimes
+from alphalab.research.regime_evaluation import (
+    REGIME_REPORT_SCHEME,
+    Decoding,
+    RegimeConditionedReport,
+    RegimeEvaluation,
+    labels_from_fit,
+    regime_conditioned_evaluation,
+)
 from alphalab.research.regimes import (
     REGIME_DEFINITION_SCHEME,
     REGIME_SERIES_SCHEME,
@@ -256,6 +264,7 @@ __all__ = [
     "EVENT_STUDY_SCHEME",
     "REFERENCE_SCREENING",
     "REGIME_DEFINITION_SCHEME",
+    "REGIME_REPORT_SCHEME",
     "REGIME_SERIES_SCHEME",
     "RESULT_KEY_SCHEME",
     "SCREEN_SCHEME",
@@ -275,6 +284,7 @@ __all__ = [
     "CombinatorialSplitReport",
     "CompositeRule",
     "Correction",
+    "Decoding",
     "DeflatedSharpe",
     "DiagnosticReport",
     "DiagnosticsGenerated",
@@ -308,7 +318,9 @@ __all__ = [
     "ReferenceScreening",
     "Refit",
     "RegimeCell",
+    "RegimeConditionedReport",
     "RegimeDefinition",
+    "RegimeEvaluation",
     "RegimeProfile",
     "RegimeReport",
     "RegimeRule",
@@ -400,6 +412,7 @@ __all__ = [
     "generate_diagnostics",
     "initial_regime_state",
     "label_ends_from_horizon",
+    "labels_from_fit",
     "latin_hypercube_space",
     "membership_review",
     "minimum_track_record_length",
@@ -415,6 +428,7 @@ __all__ = [
     "probability_of_backtest_overfitting",
     "random_space",
     "reality_check",
+    "regime_conditioned_evaluation",
     "regime_profile",
     "regime_series_from_features",
     "require_chronological",

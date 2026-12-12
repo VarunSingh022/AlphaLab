@@ -200,6 +200,8 @@ when either changes, and no fingerprint key moved. It reads both through
 structural protocols and imports neither package (ADR-0043).
 """
 
+from typing import TYPE_CHECKING, Any, Final
+
 from alphalab.lifecycle.assessment import (
     ASSESSMENT_SCHEME,
     EffectiveTrials,
@@ -543,6 +545,39 @@ from alphalab.lifecycle.views import (
     live_environments,
 )
 
+if TYPE_CHECKING:
+    from alphalab.lifecycle.stress import (
+        STRESS_FAMILY_SCHEME,
+        ScenarioRecord,
+        StressFamily,
+        StressFamilyRecord,
+        run_stress_family,
+        scenario_experiment,
+    )
+
+#: Exported, and imported on first use: a stress family reads the backtest's
+#: stresses and the scenario package, which no trial worker needs at its start
+#: (ADR-0078).
+_ON_USE: Final = frozenset(
+    {
+        "STRESS_FAMILY_SCHEME",
+        "ScenarioRecord",
+        "StressFamily",
+        "StressFamilyRecord",
+        "run_stress_family",
+        "scenario_experiment",
+    }
+)
+
+
+def __getattr__(name: str) -> Any:
+    if name in _ON_USE:
+        from alphalab.lifecycle import stress
+
+        return getattr(stress, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "ADAPTIVE_SETTING_PREFIX",
     "ASSESSMENT_SCHEME",
@@ -584,6 +619,7 @@ __all__ = [
     "STAGEABLE_MODEL_STAGES",
     "STRATEGY_FINGERPRINT_SCHEME",
     "STRATEGY_SOURCE_SCHEME",
+    "STRESS_FAMILY_SCHEME",
     "TEST",
     "TRIAL_MATRIX_SCHEME",
     "TRIAL_RECORD_SCHEME",
@@ -691,6 +727,7 @@ __all__ = [
     "RuntimeObservation",
     "RuntimeProfile",
     "RuntimeRequirements",
+    "ScenarioRecord",
     "SeedRole",
     "SequentialExecutor",
     "SourceBytesView",
@@ -706,6 +743,8 @@ __all__ = [
     "StrategyVersion",
     "StrategyVersionRef",
     "StrategyVersionRegistry",
+    "StressFamily",
+    "StressFamilyRecord",
     "StudyIdentity",
     "SymbolMapping",
     "TargetEnvironment",
@@ -824,10 +863,12 @@ __all__ = [
     "rollback_environment",
     "run_experiment",
     "run_plan",
+    "run_stress_family",
     "run_successive_halving",
     "run_trial",
     "running_build",
     "running_engine",
+    "scenario_experiment",
     "source_digest",
     "source_tree_digest",
     "specification_for_version",

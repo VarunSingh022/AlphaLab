@@ -2160,6 +2160,19 @@
       "compatibility": "Additive: new modules and names, recorded in the API manifest; no schema, identity, digest or strategy protocol moves. The teaching environment keeps its behaviour and its tests. The torch extra is optional and no alphalab module imports it.",
       "record": "docs/ADR/0069-episodes-over-datasets-and-deep-learning-through-the-model-protocol.md.",
       "tests": "To be built with M12's commits: an environment refusing an undeclared configuration (GAP-46); an episode reproduced by its seed; rewards summing to the run's P&L; an episode and a PolicyStrategy backtest of one policy taking the same decisions; multi-asset and continuous actions, an out-of-bounds action refused; an agent's evaluation counted in the ledger; the torch model restored identically; S-08; the step overhead within 10 percent."
+    },
+    {
+      "id": "TD-147",
+      "date": "2026-12-13",
+      "workstream": "WS-18",
+      "title": "ADR-0078 accepted and implemented: stress families over backtests, one experiment a scenario, and regime-conditioned evaluation (N25)",
+      "problem": "AlphaLab stressed a book at an instant (scenario's static shocks), a finished return series (research.stress) and research panels (research.perturbation), never the path a strategy runs over; a strategy's answer to a gap, a drought, a broken correlation or a cut dividend is path-dependent (N25). Regimes were profiled, but no backtest was evaluated regime by regime, nor read by ADR-0075's estimated regimes. The ledger holds a trial to the experiment's data by identity.",
+      "alternatives": "(a) Let the ledger accept a transformed dataset: a second identity scheme and a weaker refusal. (b) Stress inside the strategy or the simulator: a strategy that knows the stress is not stressed, and the simulator models execution, not the market's path. (c) Generators in scenario importing backtesting: breaks v3.3's contract that scenario imports common alone. (d) One experiment per scenario over its stressed data, the declarations in scenario and their application beside the inputs they transform.",
+      "decision": "(d). scenario.paths declares PriceGap, LiquidityDrought, CorrelationBreak, RateShock and DistributionCut, gathered in a StressScenario with a scenario_id; backtesting.stress applies one to a dataset and a schedule -- prices on their own decimal grids, a correlation break's path continuing from its window's end, schedule entries keeping their instants and identities; lifecycle.stress runs the base spec once per scenario with the stressed dataset's identity, the stressed schedule's binding and the base experiment as parent, its runner the base runner over the stressed data, in this process; a StressFamilyRecord's identity digests every scenario's record. research.regime_evaluation conditions each return period on the regime at its start and reports each regime's compounded return, annualised mean, volatility, Sharpe ratio, drawdown and hit rate; labels_from_fit names its decoding, FILTERED or VITERBI. The new names are exported, backtesting's and lifecycle's on first use.",
+      "rationale": "Declared magnitudes keep AC-33; one experiment per scenario keeps the ledger's refusals and identities exactly; scenario keeps importing common alone; research.metrics and research.regimes are reused, not duplicated.",
+      "compatibility": "Additive: new modules and names in the API manifest (3,360 exports); no schema, identity or digest moves; the ledger, scenario's static shocks and research.regimes are unchanged.",
+      "record": "docs/ADR/0078-stress-families-over-backtests-and-regime-conditioned-evaluation.md.",
+      "tests": "tests/unit/scenario/test_paths.py (16), tests/unit/backtesting/test_stress.py (6), tests/unit/research/test_regime_evaluation.py (10), tests/integration/test_stress_families_end_to_end.py (6: twelve scenarios each an experiment, the family reproduced byte for byte, each trial over its stressed data and the base data refused for it, eleven stresses moving the outcome, a family in this process over its own data, the book read by estimated regimes)."
     }
   ],
   "plan_changes": [
@@ -3666,7 +3679,7 @@
         {
           "milestone": "M12",
           "item": "Deep learning through the model protocol (WS-16 item 5, ADR-0069 section 5, ADR-0057 settled point 16): alphalab-models' torch adapter, FeedForwardNetwork -- declared task, hidden widths, activation, optimiser, learning rate, epochs, batch size and weight decay; fitted in 64-bit floats on one CPU thread under torch's deterministic algorithms, its draws from the fit's seed, torch's process-wide settings and global generator restored; its artifact every parameter tensor's values as canonical JSON, restored without unpickling. The torch extra (>=2.9,<3) from torch's CPU wheels in the optional-distributions cells. Tests: tests/test_torch.py (19: determinism by seed, settings and generator untouched, byte-identical restore and predictions, classification and regression learning, weights, every refusal) and tests/test_s07.py's torch cell -- example 81 with the network, 33 deep-learning trials counted, the lockbox read once, the network traded and restored by its artifact, another artifact INPUTS_DIFFER (ADR-0072's deep-learning trial at M12). Locally the distribution's 70 tests pass with scikit-learn 1.10, XGBoost 3.4.1, LightGBM 4.7.0 and torch 2.15.0.",
-          "status": "Local validation passed"
+          "status": "Pushed"
         }
       ],
       "evidence": []
@@ -3687,8 +3700,24 @@
       "milestones": [
         "M12"
       ],
-      "status": "Not started",
-      "items": [],
+      "status": "In progress",
+      "items": [
+        {
+          "milestone": "M12",
+          "item": "Path stresses and their application (WS-18 items 5 and 12, ADR-0078, TD-147): scenario.paths -- PriceGap, LiquidityDrought, CorrelationBreak, RateShock, DistributionCut, StressScenario; backtesting.stress.stressed over a dataset's bars, quotes and ticks and a schedule's rates and distributions, deterministic given a seed. tests/unit/scenario/test_paths.py and tests/unit/backtesting/test_stress.py.",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M12",
+          "item": "Stress families as experiments (WS-18 items 5, 13 and 14, S-10's stress stage): lifecycle.stress.run_stress_family, one experiment per scenario, its parent the base, StressFamilyRecord reproduced byte for byte. examples/90_stress_a_strategy_and_read_it_by_regime.py -- a 12-scenario family through the ledger, reproduced on a new ledger -- and tests/integration/test_stress_families_end_to_end.py.",
+          "status": "Local validation passed"
+        },
+        {
+          "milestone": "M12",
+          "item": "Regime-conditioned evaluation (WS-18 items 4, 5 and 18): research.regime_evaluation -- regime_conditioned_evaluation per regime (compounded return, annualised mean, volatility, Sharpe ratio, drawdown, hit rate, report_id) and labels_from_fit (FILTERED, VITERBI) over ADR-0075's fits. tests/unit/research/test_regime_evaluation.py; example 90 reads its base and a stressed book by a two-state HMM of the index.",
+          "status": "Local validation passed"
+        }
+      ],
       "evidence": []
     },
     {
@@ -4915,6 +4944,14 @@
       "workstream": "WS-27",
       "needed": "M10",
       "status": "Accepted (2026-11-29)"
+    },
+    {
+      "id": "ADR-0078",
+      "subject": "Stress families over backtests and regime-conditioned evaluation (N25)",
+      "plan_section": "§J, §H.3",
+      "workstream": "WS-18",
+      "needed": "M12",
+      "status": "Accepted (2026-12-13)"
     }
   ],
   "authority": {
@@ -7874,6 +7911,10 @@
     {
       "date": "2026-12-13",
       "entry": "967e575 pushed: S-08 end to end and the episode benchmark, gated in full (16,182 tests, every example, the built wheel's smoke). alphalab-models' torch adapter built: the deep-learning trial runs as example 81's S-07 with a feed-forward network."
+    },
+    {
+      "date": "2026-12-13",
+      "entry": "65bfcc5 pushed: alphalab-models' torch adapter and the deep-learning trial. ADR-0078 accepted under the delegation (TD-147) and implemented: path stresses declared in scenario and applied in backtesting, stress families as one experiment a scenario, and regime-conditioned evaluation; example 90's 12-scenario family reproduces byte for byte."
     }
   ]
 }

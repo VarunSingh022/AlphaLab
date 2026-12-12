@@ -24,9 +24,12 @@ Since v4.3 a third entry drives the backtest's own step loop:
 run's return series and an identity of its history that no retention moves
 (ADR-0055). And :class:`~alphalab.backtesting.episodes.EpisodeEnvironment`
 drives episodes over a dataset's windows for an agent that decides at each
-slice (ADR-0069). Its three names are exported and imported on first use: they
-read the reinforcement-learning package, which a backtest's own path never
-needs and every trial worker would otherwise import at its start.
+slice (ADR-0069), and :func:`~alphalab.backtesting.stress.stressed` applies a
+declared stress scenario to a backtest's dataset and schedule (ADR-0078). Their
+names are exported and imported on first use: the episode driver reads the
+reinforcement-learning package and the stresses the scenario package, which a
+backtest's own path never needs and every trial worker would otherwise import
+at its start.
 
 As of v2.14 neither owns run state. A run is a
 :class:`~alphalab.runtime.run.RunState` configured by a
@@ -35,6 +38,7 @@ As of v2.14 neither owns run state. A run is a
 ``BacktestStep`` is :class:`~alphalab.runtime.run.RunStep`. See ADR-0030.
 """
 
+import importlib
 from typing import TYPE_CHECKING, Any, Final
 
 from alphalab.backtesting.algorithmic import (
@@ -179,16 +183,23 @@ from alphalab.runtime.run import ExecutionMode, RunConfig, RunState, RunStep
 
 if TYPE_CHECKING:
     from alphalab.backtesting.episodes import ENVIRONMENT_SCHEME, EpisodeEnvironment, EpisodeSpec
+    from alphalab.backtesting.stress import StressError, stressed
 
-#: Exported, and imported on first use (see the module docstring).
-_EPISODES: Final = frozenset({"ENVIRONMENT_SCHEME", "EpisodeEnvironment", "EpisodeSpec"})
+#: Exported, and imported on first use, by the module they live in (see the
+#: module docstring).
+_ON_USE: Final = {
+    "ENVIRONMENT_SCHEME": "episodes",
+    "EpisodeEnvironment": "episodes",
+    "EpisodeSpec": "episodes",
+    "StressError": "stress",
+    "stressed": "stress",
+}
 
 
 def __getattr__(name: str) -> Any:
-    if name in _EPISODES:
-        from alphalab.backtesting import episodes
-
-        return getattr(episodes, name)
+    module = _ON_USE.get(name)
+    if module is not None:
+        return getattr(importlib.import_module(f"{__name__}.{module}"), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -285,6 +296,7 @@ __all__ = [
     "ScheduledSettlement",
     "ScheduledSplit",
     "StaticFill",
+    "StressError",
     "StrictLiquidityCappedFill",
     "TraceCounts",
     "UnpricedAsset",
@@ -313,6 +325,7 @@ __all__ = [
     "run_provenance",
     "session_for",
     "steps_with_fills",
+    "stressed",
     "submitted_orders",
     "unrealized_pnl",
     "validate_dataset",
