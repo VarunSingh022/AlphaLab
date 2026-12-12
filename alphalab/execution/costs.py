@@ -91,6 +91,9 @@ from alphalab.execution.commission import CommissionModel, FixedCommission
 from alphalab.execution.exceptions import ExecutionValidationError
 from alphalab.execution.slippage import SlippageModel
 
+#: One unit of each minor-unit count a cost was rounded to: ``Decimal(1).scaleb(-units)``.
+_MINOR_UNIT: dict[int, Decimal] = {}
+
 __all__ = [
     "CONCESSION_DIGITS",
     "FREE",
@@ -224,9 +227,12 @@ class CostContext:
             units = ISO_4217_MINOR_UNITS.get(self.currency)
         if units is None:
             return amount
-        return amount.quantize(
-            Decimal(1).scaleb(-units), rounding=ROUND_HALF_EVEN, context=ACCOUNTING_CONTEXT
-        )
+        quantum = _MINOR_UNIT.get(units)
+        if quantum is None:
+            # Built once a unit and kept: the same exact value every time (v4.3,
+            # WS-15, TD-140), where it was built three times a fill.
+            quantum = _MINOR_UNIT[units] = Decimal(1).scaleb(-units)
+        return amount.quantize(quantum, rounding=ROUND_HALF_EVEN, context=ACCOUNTING_CONTEXT)
 
     @property
     def participation(self) -> Decimal | None:

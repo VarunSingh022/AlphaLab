@@ -28,6 +28,7 @@ allocation is what produces it.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal
+from typing import Final
 
 from alphalab.common.evolve import slot_init
 
@@ -108,7 +109,7 @@ def split_by_contribution(
         return ()
 
     ctx = _SPLIT_CONTEXT
-    net = Decimal("0")
+    net = _ZERO
     for c in contributions:
         net = ctx.add(net, c.quantity)
     if net == 0:
@@ -118,7 +119,7 @@ def split_by_contribution(
         return (*head, (contributions[-1].strategy_id, remainder))
 
     parts: list[tuple[str, Decimal]] = []
-    assigned = Decimal("0")
+    assigned = _ZERO
     for contribution in contributions[:-1]:
         share = ctx.quantize(ctx.divide(ctx.multiply(amount, contribution.quantity), net), quantum)
         parts.append((contribution.strategy_id, share))
@@ -132,3 +133,7 @@ def split_by_contribution(
 #: when a caller's thread changes its own. Every figure the v2.6 arithmetic
 #: produced under the default context is reproduced exactly.
 _SPLIT_CONTEXT = Context(prec=28, rounding=ROUND_HALF_EVEN)
+
+#: Zero, a split's start: one value rather than a literal parsed on every split
+#: (v4.3, WS-15, TD-140).
+_ZERO: Final = Decimal("0")

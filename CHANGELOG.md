@@ -2327,6 +2327,18 @@ entry below says otherwise.
     0.4 microseconds each -- and the OMS starts an asset's working set, for
     each order placed where none is working, by building the one-entry store
     directly rather than through the constructor's loop (TD-139).
+  * work a record did twice, or rebuilt where nothing changed, is done once:
+    the risk refresh names a daily loss limit's trading day once for the same
+    limit at the same instant -- the resync after a fill asked what the
+    step's first asked, and every record of one instant asks alike; the price
+    gate compares a record's prices without a generator, in the same order;
+    a log is extended as one view, and the OMS appends a fused transition's
+    two events as one extension; an order's refusal text is formatted only
+    when a transition is refused; order validation, a contribution split and
+    a cost's rounding read constants and a kept quantum; and a record that
+    asks nothing takes the strategies and the allocation's start in one
+    state. Beside its predecessor, under CPython 3.12 every path 1.9 to 2.1%
+    faster; under 3.14 1.6 to 2.7% (TD-140).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

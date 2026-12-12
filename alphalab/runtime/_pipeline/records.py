@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
+from typing import Final
 
 from alphalab.analytics.attribution import TradeRecord
 from alphalab.analytics.engine import PortfolioSnapshot
@@ -46,6 +47,10 @@ from alphalab.runtime._pipeline.model import ExecutionPipelineState, SettlementR
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime._pipeline.settlement import _fx_refusal
 from alphalab.runtime.exceptions import RuntimeValidationError
+
+#: Two, the divisor of a quote's mid: one value rather than a literal parsed on
+#: every record (v4.3, WS-15, TD-140).
+_TWO: Final = Decimal("2")
 
 
 def _settlement_refusal(
@@ -255,9 +260,7 @@ def price_refusal(state: ExecutionPipelineState, payload: object) -> str | None:
 
     if isinstance(payload, Quote):
         asset_id = payload.asset_id
-        mark = ACCOUNTING_CONTEXT.divide(
-            ACCOUNTING_CONTEXT.add(payload.bid, payload.ask), Decimal("2")
-        )
+        mark = ACCOUNTING_CONTEXT.divide(ACCOUNTING_CONTEXT.add(payload.bid, payload.ask), _TWO)
         shown: tuple[Decimal, ...] = (payload.bid, payload.ask)
     elif isinstance(payload, Bar):
         asset_id = payload.asset_id
@@ -274,8 +277,14 @@ def price_refusal(state: ExecutionPipelineState, payload: object) -> str | None:
             f"{payload.timestamp!r}: an expired contract has no price to mark or trade on "
             "(FUT-012), so the record is refused."
         )
-    if mark > 0 and all(price >= 0 for price in shown):
-        return None
+    if mark > 0:
+        # all() over ``shown``, its comparisons in the same order and stopping
+        # at the same one, without building a generator (v4.3, WS-15, TD-140).
+        for price in shown:
+            if not price >= 0:
+                break
+        else:
+            return None
     economics = _economics_of(state, asset_id)
     if economics is not None and economics.allows_negative_prices:
         return None
@@ -291,7 +300,7 @@ def _market_price(event: MarketEvent) -> tuple[str, Decimal] | None:
         quote = event.quote
         # The midpoint, in the pinned context: a price the whole run reads must
         # not depend on the caller's decimal precision (ACC-004).
-        mid = ACCOUNTING_CONTEXT.divide(ACCOUNTING_CONTEXT.add(quote.bid, quote.ask), Decimal("2"))
+        mid = ACCOUNTING_CONTEXT.divide(ACCOUNTING_CONTEXT.add(quote.bid, quote.ask), _TWO)
         return quote.asset_id, mid
     if isinstance(event, BarClosed):
         return event.bar.asset_id, event.bar.close

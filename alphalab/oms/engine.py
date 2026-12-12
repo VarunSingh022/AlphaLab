@@ -39,6 +39,8 @@ class OMSEngine:
         order: Order,
         event: OMSEvent | None = None,
         then: OMSEvent | None = None,
+        *,
+        new: bool = False,
     ) -> OMSState:
         """Store an updated order -- and append ``event``, when given -- in one new state.
 
@@ -50,7 +52,13 @@ class OMSEngine:
         """
 
         orders = state.orders
-        book = orders.replace(order) if orders.contains(order.order_id) else orders.add(order)
+        # ``new``: the caller refused a duplicate just now, so the order is added
+        # without asking again (v4.3, WS-15, TD-140).
+        book = (
+            orders.add(order)
+            if new or not orders.contains(order.order_id)
+            else orders.replace(order)
+        )
         order_id = order.order_id
         asset_id = order.asset_id
         index = state.working_by_asset
@@ -66,12 +74,18 @@ class OMSEngine:
             working = None if held is None else held.discard(order_id)
         if working is not held:
             index = index.set(asset_id, working) if working else index.delete(asset_id)
-        history = state.history if event is None else state.history.append(event)
-        events = state.events if event is None else state.events.append(event)
-        if then is not None:
-            # A second transition's event, after the first's (v4.3, WS-15).
-            history = history.append(then)
-            events = events.append(then)
+        if event is not None and then is not None:
+            # A second transition's event, after the first's (v4.3, WS-15): the
+            # pair appended to each log as one extension (TD-140).
+            pair = (event, then)
+            history = state.history.extend(pair)
+            events = state.events.extend(pair)
+        else:
+            history = state.history if event is None else state.history.append(event)
+            events = state.events if event is None else state.events.append(event)
+            if then is not None:
+                history = history.append(then)
+                events = events.append(then)
         # Field by field rather than through ``dataclasses.replace``, which
         # introspects the class on every call: this runs on every transition.
         return OMSState(book, active, completed, history, events, index)
@@ -161,7 +175,7 @@ class OMSEngine:
             timestamp=timestamp,
             order_id=order.order_id,
         )
-        return OMSEngine._store(state, accepted, submitted, event), accepted
+        return OMSEngine._store(state, accepted, submitted, event, new=True), accepted
 
     # =====================================================
     # Accept

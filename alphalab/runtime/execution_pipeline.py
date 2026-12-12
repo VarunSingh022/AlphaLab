@@ -761,12 +761,20 @@ class ExecutionPipeline:
                 policy=policy,
                 rates=rates,
             )
+            allocation, requests = _allocate(
+                current, ordered, market_prices, rates, event.timestamp
+            )
+            current = evolve(current, allocation=allocation)
         else:
             # Nothing asked (v4.3, WS-15): for an empty batch _instructions_requested
             # cancels, amends and packages nothing, and passes the empty batch on.
-            current, ordered, amended = evolve(current, strategy=strategy), intents, _NO_ROUTING
-        allocation, requests = _allocate(current, ordered, market_prices, rates, event.timestamp)
-        current = evolve(current, allocation=allocation)
+            # Allocation reads nothing of the strategies' state, so the strategies
+            # and the allocation's start are taken in one state, not two (TD-140).
+            ordered, amended = intents, _NO_ROUTING
+            allocation, requests = _allocate(
+                current, ordered, market_prices, rates, event.timestamp
+            )
+            current = evolve(current, strategy=strategy, allocation=allocation)
         if ordered:
             current, routed = _route_requests(current, event, ordered, requests, policy, rates)
         else:

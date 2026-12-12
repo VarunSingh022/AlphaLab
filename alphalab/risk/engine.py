@@ -31,7 +31,7 @@ from alphalab.risk.events import (
     RiskRejected,
 )
 from alphalab.risk.exposure import ExposureStatus
-from alphalab.risk.limits import RiskLimits
+from alphalab.risk.limits import DailyLossLimit, RiskLimits
 from alphalab.risk.margin import MarginStatus
 from alphalab.risk.models import RiskViolation
 from alphalab.risk.projection import (
@@ -47,6 +47,10 @@ from alphalab.risk.validation import validate_order_request
 #: No money, at the cent: the floor of buying power and of a day's loss -- one
 #: value, not a literal parsed on every refresh (v4.3, WS-15).
 _ZERO_MONEY: Final = Decimal("0.00")
+
+#: The last trading day a daily loss limit named: the limit, the instant, and the
+#: day's ISO text -- replaced whole, so a reader sees one answer or the next.
+_LAST_DAY: tuple[DailyLossLimit | None, float, str] = (None, 0.0, "")
 
 
 class RiskEngine:
@@ -328,12 +332,21 @@ def _day_after(
     context, as the mark is.
     """
 
+    global _LAST_DAY
     limit = state.active_limits.daily_loss
     trading_day = state.trading_day
     day_start = state.day_start_nav
     daily_loss = _ZERO_MONEY
     if limit is not None:
-        today = limit.trading_day(timestamp).isoformat()
+        # The same limit at the same instant names the same day: a step's resync
+        # after a fill asks what its first asked, and every record of one instant
+        # asks alike (v4.3, WS-15, TD-140).
+        last = _LAST_DAY
+        if last[0] is limit and last[1] == timestamp:
+            today = last[2]
+        else:
+            today = limit.trading_day(timestamp).isoformat()
+            _LAST_DAY = (limit, timestamp, today)
         if trading_day != today:
             day_start = state.current_nav if trading_day is not None else nav
             trading_day = today

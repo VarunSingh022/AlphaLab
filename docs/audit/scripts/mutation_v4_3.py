@@ -1034,10 +1034,8 @@ RETARGETED: dict[str, Any] = {
         "M08",
         "quote price uses bid not mid",
         "alphalab/runtime/_pipeline/records.py",
-        (
-            "mid = ACCOUNTING_CONTEXT.divide(ACCOUNTING_CONTEXT.add(quote.bid, quote.ask), Decima"
-            'l("2"))'
-        ),
+        # TD-140: the divisor is the module's constant.
+        "mid = ACCOUNTING_CONTEXT.divide(ACCOUNTING_CONTEXT.add(quote.bid, quote.ask), _TWO)",
         "mid = quote.bid",
     ),
     "M20": Mutation(
@@ -4542,15 +4540,15 @@ V43_M11: tuple[Any, ...] = (
         "SP47",
         "the fused transition stores the order as submitted",
         "alphalab/oms/engine.py",
-        "        return OMSEngine._store(state, accepted, submitted, event), accepted\n",
-        "        return OMSEngine._store(state, order, submitted, event), accepted\n",
+        "        return OMSEngine._store(state, accepted, submitted, event, new=True), accepted\n",
+        "        return OMSEngine._store(state, order, submitted, event, new=True), accepted\n",
     ),
     Mutation(
         "SP48",
         "the fused transition records the acceptance first",
         "alphalab/oms/engine.py",
-        "        return OMSEngine._store(state, accepted, submitted, event), accepted\n",
-        "        return OMSEngine._store(state, accepted, event, submitted), accepted\n",
+        "        return OMSEngine._store(state, accepted, submitted, event, new=True), accepted\n",
+        "        return OMSEngine._store(state, accepted, event, submitted, new=True), accepted\n",
     ),
     # TD-131: the default fill policy and the lifted cost model built once.
     Mutation(
@@ -4827,6 +4825,63 @@ V43_M11: tuple[Any, ...] = (
         "alphalab/common/persistent_map.py",
         "        members._size = 1\n",
         "        members._size = 0\n",
+    ),
+    # TD-140: work a record did twice, or rebuilt where nothing changed, done once.
+    Mutation(
+        "SP89",
+        "a kept trading day read for another limit at the same instant",
+        "alphalab/risk/engine.py",
+        "        if last[0] is limit and last[1] == timestamp:\n",
+        "        if last[1] == timestamp:\n",
+    ),
+    Mutation(
+        "SP90",
+        "a zero price shown refused as a negative one",
+        "alphalab/runtime/_pipeline/records.py",
+        "            if not price >= 0:\n",
+        "            if not price > 0:\n",
+    ),
+    Mutation(
+        "SP91",
+        "a log extended from an older view keeps the entries past its end",
+        "alphalab/common/append_log.py",
+        "            buffer = buffer[start : start + length]\n            buffer.extend(added)\n",
+        "            buffer = buffer[:]\n            buffer.extend(added)\n",
+    ),
+    Mutation(
+        "SP92",
+        "a fused transition's acceptance logged before its submission",
+        "alphalab/oms/engine.py",
+        "            pair = (event, then)\n",
+        "            pair = (then, event)\n",
+    ),
+    Mutation(
+        "SP93",
+        "a refused transition's text left unformatted",
+        "alphalab/oms/order.py",
+        "            raise InvalidTransitionError(refusal.format(self.status))\n",
+        "            raise InvalidTransitionError(refusal)\n",
+    ),
+    Mutation(
+        "SP94",
+        "a stop-limit order validated without its stop",
+        "alphalab/oms/validation.py",
+        "_STOPS: Final = frozenset({OrderType.STOP, OrderType.STOP_LIMIT})\n",
+        "_STOPS: Final = frozenset({OrderType.STOP})\n",
+    ),
+    Mutation(
+        "SP95",
+        "a cost rounded to the unit kept for another currency",
+        "alphalab/execution/costs.py",
+        "        quantum = _MINOR_UNIT.get(units)\n",
+        "        quantum = _MINOR_UNIT.get(2)\n",
+    ),
+    Mutation(
+        "SP96",
+        "a quiet record's allocation start dropped",
+        _PIPELINE,
+        "            current = evolve(current, strategy=strategy, allocation=allocation)\n",
+        "            current = evolve(current, strategy=strategy)\n",
     ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(

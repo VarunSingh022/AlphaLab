@@ -154,11 +154,30 @@ class AppendOnlyLog(Sequence[T]):
         return AppendOnlyLog._view(self._buffer, start, count, self._dropped + excess)
 
     def extend(self, items: Iterable[T]) -> AppendOnlyLog[T]:
-        """Return a new log with every element of ``items`` appended in order."""
+        """Return a new log with every element of ``items`` appended in order.
 
-        log = self
-        for item in items:
-            log = log.append(item)
+        What appending each in turn leaves -- the same buffer, copied first when
+        this is not the newest view, and this log itself when ``items`` is empty --
+        built as one view rather than one an element (v4.3, WS-15, TD-140).
+        """
+
+        added = list(items)
+        if not added:
+            return self
+        buffer = self._buffer
+        start = self._start
+        length = self._length
+        if start + length == len(buffer):
+            buffer.extend(added)
+        else:
+            buffer = buffer[start : start + length]
+            buffer.extend(added)
+            start = 0
+        log: AppendOnlyLog[T] = AppendOnlyLog.__new__(AppendOnlyLog)
+        log._buffer = buffer
+        log._start = start
+        log._length = length + len(added)
+        log._dropped = self._dropped
         return log
 
     def to_tuple(self) -> tuple[T, ...]:
