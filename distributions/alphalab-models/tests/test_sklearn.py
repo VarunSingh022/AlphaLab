@@ -55,7 +55,9 @@ def _data(classes: bool) -> TrainingSet:
 
 MODELS: list[tuple[str, Callable[[], Any], bool]] = [
     ("ridge", lambda: Ridge(alpha=0.5), False),
-    ("logistic", lambda: LogisticRegression(C=1.0), True),
+    # Stated by max_iter, which every supported scikit-learn reads alike: 1.10
+    # deprecated C, warning whenever it is given, and 1.7 has no alpha for it.
+    ("logistic", lambda: LogisticRegression(max_iter=200), True),
     ("boosted regressor", lambda: GradientBoostingRegressor(n_estimators=20, subsample=0.8), False),
     (
         "boosted classifier",
