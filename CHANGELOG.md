@@ -2230,6 +2230,28 @@ entry below says otherwise.
     reads the book by regimes estimated from the market. Its test holds
     S-10's stress stage to it.
 
+* **Guides for reinforcement and deep learning, robustness, and distributed
+  research** [plan WS-20, WS-16, WS-18, GAP-49].
+  * `docs/REINFORCEMENT_AND_DEEP_LEARNING.md`: episodes over declared runs,
+    action spaces refused rather than clipped, observations computed point in
+    time, policies traded by `PolicyStrategy` as counted trials, S-08 end to
+    end, PyTorch networks through the model protocol, and what an episode step
+    costs.
+  * `docs/ROBUSTNESS.md`: path stresses, their application and stress families
+    as experiments, and returns read by declared or estimated regimes with the
+    decoding named. Its code runs as one script in
+    `tests/regression/test_robustness_guide_runs.py`.
+  * `docs/DISTRIBUTED.md`: where an experiment's trials run -- in this process,
+    in spawned workers, or on a research cluster under a scheduler policy --
+    and the one record they leave. Also covers time limits, interruptions and
+    resumption, the trust boundary, the cluster's own tasks, and what an
+    executor costs.
+  * `examples/91_run_trials_anywhere_one_record.py` runs one sweep under six
+    executors, three of them on a research cluster, and leaves one record.
+  * `examples/README.md` lists every example again: it had stopped at 83. A
+    new guard, `tests/regression/test_every_example_is_listed.py`, holds both
+    example indexes and the stated count to the scripts.
+
 ## Changed
 
 * **The execution pipeline's module, decomposed** [plan WS-15, GAP-34].

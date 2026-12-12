@@ -72,6 +72,7 @@ The `examples/` directory contains:
 | `88_construct_a_currency_hedged_book_across_markets.py` | **Construct a currency-hedged book across markets** (v4.3, S-14, ADR-0077): two equities in each of New York, London and Tokyo on the pack's calendars, a two-year US Treasury note and a December index future, constructed every month at minimum variance in dollars and certified, each foreign price converted at the slice by a stated spot pair's declared quotation; the model reading each foreign asset's return in its own currency, and a hedging rule beside it keeping each foreign currency's net holding within a stated tolerance of nothing with forwards on each pair's line, to a value date after the year's last close; the forwards held as two currencies each, pending, and no position; the same book unhedged, filling its construction alike, the currencies held differing by exactly the hedge's legs |
 | `89_train_select_and_evaluate_a_reinforcement_learning_agent.py` | **Train, select and evaluate a reinforcement-learning agent** (v4.3, S-08, ADR-0069): three synthetic equities' daily bars, 2015 to 2023, from integer basis-point returns; an episode environment over the training window under a run the researcher declared -- limits, costs, fill timing -- observing each equity's 20-day momentum and the agent's weights, and choosing among five target-weight vectors; a cross-entropy learner over a linear policy, the researcher's own, deterministic by its seed on every host; a walk-forward experiment in which every configuration is a counted trial, trained on 2015-2020 episodes by its trial seed and traded by `PolicyStrategy` on 2021 to November, the selection reported on December 2021 and the 2022-2023 lockbox read once; every policy filed by its artifact with its seed and the environment it was trained on, restored byte for byte, the same seed retraining the same artifact |
 | `90_stress_a_strategy_and_read_it_by_regime.py` | **Stress a strategy, and read it by regime** (v4.3, S-10's stress stage, ADR-0078): a momentum rotation over three synthetic equities' daily bars, 2019 to 2023, each quarter calm or turbulent, one equity paying a declared quarterly dividend, its fills capped at a tenth of each bar's volume; a family of twelve declared scenarios -- the base path, three price gaps, two liquidity droughts, three correlation breaks each from its own seed, the dividend cut to nothing, and two combinations -- each run through the ledger as an experiment of its own over its stressed data, and the family run again on a new ledger reproducing its record byte for byte; a two-state hidden Markov model of the equal-weighted index's daily return labelling each day by its filtered state, recovering the market's calm and turbulent quarters, and the base book and a stressed one read regime by regime |
+| `91_run_trials_anywhere_one_record.py` | **Run the trials anywhere, leave one record** (v4.3, ADR-0072, GAP-31): example 80's nine-trial sweep run six ways -- in this process, in two reused spawned workers, in a fresh interpreter per trial, on a `cloud_research` cluster under its own scheduler, and on one worker placed by `cluster_scheduler`'s aging and affinity policies -- each leaving the same experiment record, its identity and its two failed trials included; the example exits with an error if any executor leaves another |
 
 ---
 
@@ -473,13 +474,14 @@ Every price, rate and term is synthetic.
 
 # Additional engines
 
-Most of the engines added in v1.34.0–v2.0.0 -- machine learning, deep and
-reinforcement learning, cloud research, cluster scheduling -- have no example
-script of their own; the feature store, the experiment tracker and the model
+The engines added in v1.34.0–v2.0.0 had no example script of their own until
+v4.3, which gave each one: machine learning `81` (S-07), reinforcement learning
+`89` (S-08), deep learning `81`'s S-07 run with a PyTorch network in
+`alphalab-models`' suite, and cloud research with cluster scheduling `91`. Each
+has a guide: `docs/ML.md`, `docs/REINFORCEMENT_AND_DEEP_LEARNING.md` and
+`docs/DISTRIBUTED.md`. The feature store, the experiment tracker and the model
 registry appear where the lifecycle and research paths use them (`12`, `17`,
-`41`, `42`). Their usage is covered by the unit tests under
-`tests/unit/<package>/` and by the benchmarks under `benchmarks/`; ROADMAP lists
-no example for them as future work.
+`41`, `42`).
 
 The **factor library** did not have one either until v3.2, which gave it
 examples `17` and `18`.

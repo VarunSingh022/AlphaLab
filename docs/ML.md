@@ -246,8 +246,9 @@ The research splitters split instants into windows, not indices into tuples:
 `PointInTimePanel.at` takes a window's instants, and `purge_policy` gives the
 splitters each instant's label end.
 
-## Not here yet
+## Deep learning and reinforcement learning
 
-Deep-learning and reinforcement-learning research are M12's: an episode driver
-and a PyTorch adapter (plan WS-16). Array backends and screening evaluators are
-`alphalab-compute`'s, at M11.
+A PyTorch network is a model like any other here, through `alphalab-models`'
+`torch` extra. Episodes over datasets, declared action spaces and policies
+traded as strategies are `docs/REINFORCEMENT_AND_DEEP_LEARNING.md`'s. Array
+backends and screening evaluators are `alphalab-compute`'s.
