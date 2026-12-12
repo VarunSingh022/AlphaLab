@@ -25,7 +25,7 @@ from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
-from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, _Routed
+from alphalab.runtime._pipeline.common import _NO_ROUTING, _NOT_ORDERS, _PACKAGE, _Routed
 from alphalab.runtime._pipeline.economics import _working_shares
 from alphalab.runtime._pipeline.margin import _forced_target
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
@@ -98,6 +98,24 @@ def _cancels_requested(
                 continue
             current = _end_unfilled(current, current.oms.orders.find(order_id), timestamp)
     return current
+
+
+def _instructs(intents: tuple[Intent, ...]) -> bool:
+    """Whether any of ``intents`` is an instruction rather than an order.
+
+    A cancel, an amend, a package, an exercise or an election: what
+    :func:`_instructions_requested` carries out or sets aside. For a batch with
+    none it cancels, amends and packages nothing and passes the batch on, so a
+    caller may skip it (v4.3, WS-15, TD-145). Asked with a loop that stops at
+    the first, in order.
+    """
+
+    for intent in intents:
+        if intent.kind in _NOT_ORDERS:
+            break
+    else:
+        return False
+    return True
 
 
 def _instructions_requested(

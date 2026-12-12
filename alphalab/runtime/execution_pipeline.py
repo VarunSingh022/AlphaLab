@@ -93,7 +93,7 @@ from alphalab.portfolio.settlement import (
 )
 from alphalab.risk.engine import RiskEngine
 from alphalab.risk.surfaces import ObservedSurface
-from alphalab.runtime._pipeline.amendments import _instructions_requested
+from alphalab.runtime._pipeline.amendments import _instructions_requested, _instructs
 from alphalab.runtime._pipeline.auctions import (
     _auctions_declared,
     _fill_working_orders,
@@ -752,7 +752,7 @@ class ExecutionPipeline:
         strategy, intents = StrategyEngine.process_event(
             state.strategy, event, populated, event.timestamp
         )
-        if intents:
+        if _instructs(intents):
             current, ordered, amended = _instructions_requested(
                 evolve(current, strategy=strategy),
                 intents,
@@ -766,10 +766,11 @@ class ExecutionPipeline:
             )
             current = evolve(current, allocation=allocation)
         else:
-            # Nothing asked (v4.3, WS-15): for an empty batch _instructions_requested
-            # cancels, amends and packages nothing, and passes the empty batch on.
-            # Allocation reads nothing of the strategies' state, so the strategies
-            # and the allocation's start are taken in one state, not two (TD-140).
+            # Nothing asked, or nothing but orders (v4.3, WS-15): for a batch with
+            # no instruction _instructions_requested cancels, amends and packages
+            # nothing, and passes the batch on. Allocation reads nothing of the
+            # strategies' state, so the strategies and the allocation are taken in
+            # one state, not two (TD-140 for an empty batch, TD-145 for orders).
             ordered, amended = intents, _NO_ROUTING
             allocation, requests = _allocate(
                 current, ordered, market_prices, rates, event.timestamp

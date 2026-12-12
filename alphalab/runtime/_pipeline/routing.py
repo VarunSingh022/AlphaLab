@@ -60,12 +60,12 @@ from alphalab.runtime._pipeline.records import (
     _settlement_refusal,
     _undelivered_refusal,
 )
-from alphalab.runtime._pipeline.reports import _record_venue, _submit_and_accept_order, _venue_for
+from alphalab.runtime._pipeline.reports import _accepted, _record_venue, _venue_for
 from alphalab.runtime._pipeline.risk_checks import (
     _committed_positions,
-    _evaluate_risk,
     _record_unpriced,
     _retire_dropped_request,
+    _risk_decision,
 )
 from alphalab.runtime._pipeline.settlement import _terms_refusal
 from alphalab.runtime._pipeline.venues import _await_latency
@@ -291,17 +291,22 @@ def _route_requests(
             dropped.append((request, venue))
             current = _retire_dropped_request(current, request.order_id, instant)
             continue
-        current, decision = _evaluate_risk(current, request, instant, rates)
+        risk, decision = _risk_decision(current, request, instant, rates)
         decisions.append(decision)
         if not decision.approved:
             # Allocation reserved this request's notional when it sized it.
             # Risk refused it, so it will never reach the OMS and never
             # execute: the capital it holds is freed here, at the point its
             # lifecycle ends, and exactly once.
+            current = evolve(current, risk=risk)
             dropped.append((request, decision.reason))
             current = _retire_dropped_request(current, request.order_id, instant)
             continue
-        current, order = _submit_and_accept_order(current, request, instant)
+        # The judgement's risk state and the accepted order's OMS in one state:
+        # acceptance reads the configuration and the OMS, never the risk state
+        # (v4.3, WS-15, TD-145).
+        oms, order = _accepted(current, request, instant)
+        current = evolve(current, risk=risk, oms=oms)
         if venue is not None:
             current, order = _record_venue(current, order, venue, instant)
         if (

@@ -2378,6 +2378,14 @@ entry below says otherwise.
     Beside its predecessor, under CPython 3.14 the pipeline is 2.6% faster,
     a backtest 2.5%, its replay 2.1% and marks 1.0%; under 3.12 1.2 to 1.8%
     (TD-144).
+  * three pairs of a record's pipeline states with nothing between them
+    reading what the first changed are taken as one: the strategies and the
+    allocation for a batch of orders, which skips the instructions step it
+    has nothing for; an approved order's risk judgement and its acceptance;
+    and a report's fill with the portfolio it books, the last report's
+    allocation with the fills and trades. Beside its predecessor, under
+    CPython 3.14 the pipeline is 1.4% faster, its replay 1.0% and a
+    backtest 0.7%; under 3.12 0.8 to 0.9% (TD-145).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

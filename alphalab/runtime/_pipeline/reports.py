@@ -66,16 +66,27 @@ from alphalab.runtime.execution_adapters import canonical_execution_from_report
 def _submit_and_accept_order(
     state: ExecutionPipelineState, request: OrderRequest, timestamp: float
 ) -> tuple[ExecutionPipelineState, OMSOrder]:
+    oms, accepted = _accepted(state, request, timestamp)
+    return evolve(state, oms=oms), accepted
+
+
+def _accepted(
+    state: ExecutionPipelineState, request: OrderRequest, timestamp: float
+) -> tuple[OMSState, OMSOrder]:
+    """The OMS with ``request`` submitted and accepted, and the accepted order.
+
+    What :func:`_submit_and_accept_order` takes into the pipeline's state, for a
+    caller that takes it in with another change (v4.3, WS-15, TD-145). Reads
+    the configuration and the OMS, and nothing else of the state.
+    """
+
     expire_at = request.terms.expire_at
     if state.config.routing is not ExecutionRouting.EXTERNAL and _needs_session_close(
         request.terms
     ):
         # _terms_refusal already refused the order when this has no answer.
         expire_at, _ = _day_order_close(state, request.asset_id, timestamp)
-    oms, accepted = OMSEngine.submit_and_accept(
-        state.oms, _oms_order(request, expire_at), timestamp
-    )
-    return evolve(state, oms=oms), accepted
+    return OMSEngine.submit_and_accept(state.oms, _oms_order(request, expire_at), timestamp)
 
 
 def _execute_order(
@@ -136,12 +147,20 @@ def _apply_reports(
     current = state
     fills: list[CoreFill] = []
     trades: list[CoreTrade] = []
+    # The allocation the last report left, taken into the state with the next
+    # report -- whose booking reads it -- or with the fills and trades at the
+    # end (v4.3, WS-15, TD-145).
+    allocation: AllocationState | None = None
 
     for report in reports:
+        if allocation is not None:
+            current = evolve(current, allocation=allocation)
         before = current.oms.orders.find(order.order_id)
-        current = _apply_report_to_oms(current, order.order_id, report)
+        # The OMS the report leaves, taken in with the portfolio it books: the
+        # booking reads nothing of the OMS (TD-145).
+        oms = _oms_after(current.oms, order.order_id, report)
         fill, trade = _canonical_execution(report, order.side)
-        current = _apply_report_to_portfolio(current, report, order.side, rates)
+        current = _apply_report_to_portfolio(current, report, order.side, rates, oms=oms)
         if BUY_IN in before.metadata:
             current = _buy_in_charges(current, before, report)
         # Reconcile allocation budgets with executed notional, expressed in the
@@ -178,19 +197,23 @@ def _apply_reports(
         # to nothing. Free it here -- see _release_if_terminal -- in the same
         # pipeline state as the fill's allocation (v4.3, WS-15, TD-142).
         released = _released_allocation(current.oms, allocation, order.order_id, report.timestamp)
-        current = evolve(current, allocation=allocation if released is None else released)
+        if released is not None:
+            allocation = released
         fills.append(fill)
         trades.append(trade)
 
-    return (
-        evolve(
+    if allocation is None:
+        applied = evolve(
+            current, fills=current.fills.extend(fills), trades=current.trades.extend(trades)
+        )
+    else:
+        applied = evolve(
             current,
+            allocation=allocation,
             fills=current.fills.extend(fills),
             trades=current.trades.extend(trades),
-        ),
-        tuple(fills),
-        tuple(trades),
-    )
+        )
+    return applied, tuple(fills), tuple(trades)
 
 
 _record_fill = unpinned(AllocationEngine.record_fill)
@@ -251,20 +274,22 @@ def _record_venue_execution(
     return evolve(state, execution=execution)
 
 
-def _apply_report_to_oms(
-    state: ExecutionPipelineState, order_id: OrderId, report: ExecutionReport
-) -> ExecutionPipelineState:
+def _oms_after(oms: OMSState, order_id: OrderId, report: ExecutionReport) -> OMSState | None:
+    """The OMS ``report`` leaves: its order filled in full or in part; ``None`` if it fills nothing.
+
+    Taken into the pipeline's state as a step of its own until v4.3; now taken
+    in with the portfolio the report books (WS-15, TD-145).
+    """
+
     if report.status is FillStatus.FULL_FILL:
-        oms = OMSEngine.fill(
-            state.oms, order_id, report.fill_quantity, report.fill_price, report.timestamp
+        return OMSEngine.fill(
+            oms, order_id, report.fill_quantity, report.fill_price, report.timestamp
         )
-    elif report.status is FillStatus.PARTIAL_FILL:
-        oms = OMSEngine.partial_fill(
-            state.oms, order_id, report.fill_quantity, report.fill_price, report.timestamp
+    if report.status is FillStatus.PARTIAL_FILL:
+        return OMSEngine.partial_fill(
+            oms, order_id, report.fill_quantity, report.fill_price, report.timestamp
         )
-    else:
-        return state
-    return evolve(state, oms=oms)
+    return None
 
 
 def _require_settlement_currency(state: ExecutionPipelineState, report: ExecutionReport) -> None:
@@ -329,6 +354,8 @@ def _apply_report_to_portfolio(
     report: ExecutionReport,
     side: OMSSide,
     rates: FxRates = NO_RATES,
+    *,
+    oms: OMSState | None = None,
 ) -> ExecutionPipelineState:
     # Seam 2 of ADR-0028, before anything is read or applied, on the one path a
     # simulated fill and a venue fill both take -- the site ADR-0027 decision 6
@@ -368,12 +395,11 @@ def _apply_report_to_portfolio(
         state.risk, portfolio, state.config.instruments, rates, as_of=report.timestamp
     )
     record = _trade_record(report, portfolio.events[before:], opened_at, contributions, sector)
-    return evolve(
-        state,
-        portfolio=portfolio,
-        risk=risk,
-        trade_records=state.trade_records.append(record),
-    )
+    trade_records = state.trade_records.append(record)
+    if oms is None:
+        return evolve(state, portfolio=portfolio, risk=risk, trade_records=trade_records)
+    # The OMS the report left, which nothing above read (TD-145).
+    return evolve(state, oms=oms, portfolio=portfolio, risk=risk, trade_records=trade_records)
 
 
 def _withdraw_partial_remainder(

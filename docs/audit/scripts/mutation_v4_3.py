@@ -4913,9 +4913,9 @@ V43_M11: tuple[Any, ...] = (
         "SP100",
         "a fill's release left out of the state its allocation is taken into",
         _PIPE_REPORTS,
-        "        current = evolve(current, allocation=allocation if released is None else"
-        " released)\n",
-        "        current = evolve(current, allocation=allocation)\n",
+        # TD-145: the release is kept in the allocation the state takes in later.
+        "            allocation = released\n",
+        "            pass\n",
     ),
     Mutation(
         "SP101",
@@ -5164,6 +5164,66 @@ V43_M11: tuple[Any, ...] = (
         "alphalab/risk/engine.py",
         "        violations = tuple([result for result in checks if result is not None])\n",
         "        violations = tuple([result for result in checks])\n",
+    ),
+    # TD-145: a record's pipeline states fused where nothing reads between them.
+    Mutation(
+        "SP134",
+        "no batch taken for an instruction",
+        "alphalab/runtime/_pipeline/amendments.py",
+        "    else:\n        return False\n    return True\n",
+        "    else:\n        return False\n    return False\n",
+    ),
+    Mutation(
+        "SP135",
+        "an approved order's risk judgement left out of its state",
+        "alphalab/runtime/_pipeline/routing.py",
+        "        current = evolve(current, risk=risk, oms=oms)\n",
+        "        current = evolve(current, oms=oms)\n",
+    ),
+    Mutation(
+        "SP136",
+        "a refused order's risk judgement left out of the state",
+        "alphalab/runtime/_pipeline/routing.py",
+        "            current = evolve(current, risk=risk)\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "SP137",
+        "a report's fill left out of the OMS the state takes in",
+        _PIPE_REPORTS,
+        "        current = _apply_report_to_portfolio(current, report, order.side, rates, "
+        "oms=oms)\n",
+        "        current = _apply_report_to_portfolio(current, report, order.side, rates)\n",
+    ),
+    Mutation(
+        "SP138",
+        "an earlier report's allocation not taken in before the next is booked",
+        _PIPE_REPORTS,
+        "        if allocation is not None:\n            current = evolve(current, "
+        "allocation=allocation)\n",
+        "        if False:\n            current = evolve(current, allocation=allocation)\n",
+    ),
+    Mutation(
+        "SP139",
+        "the last report's allocation left out of the reports' state",
+        _PIPE_REPORTS,
+        "            allocation=allocation,\n            fills=current.fills.extend(fills),\n",
+        "            fills=current.fills.extend(fills),\n",
+    ),
+    Mutation(
+        "SP140",
+        "the OMS a report left dropped by the portfolio's state",
+        _PIPE_REPORTS,
+        "    return evolve(state, oms=oms, portfolio=portfolio, risk=risk, "
+        "trade_records=trade_records)\n",
+        "    return evolve(state, portfolio=portfolio, risk=risk, trade_records=trade_records)\n",
+    ),
+    Mutation(
+        "SP141",
+        "a batch with an instruction allocated without the instructions step",
+        "alphalab/runtime/execution_pipeline.py",
+        "        if _instructs(intents):\n",
+        "        if False:\n",
     ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(

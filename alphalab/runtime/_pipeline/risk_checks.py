@@ -27,6 +27,7 @@ from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.risk.decision import RiskDecision
 from alphalab.risk.engine import RiskEngine
 from alphalab.risk.projection import NO_WORKING_ORDERS, BucketExposure, WorkingExposure
+from alphalab.risk.state import RiskState
 from alphalab.runtime._pipeline.economics import _unit_value
 from alphalab.runtime._pipeline.margin import _buying_power_charge, _projected_margin
 from alphalab.runtime._pipeline.model import (
@@ -139,7 +140,22 @@ def _evaluate_risk(
     timestamp: float,
     rates: FxRates = NO_RATES,
 ) -> tuple[ExecutionPipelineState, RiskDecision]:
+    """Judge ``request`` on the book it would leave: :func:`_risk_decision`, in the state."""
+
+    risk, decision = _risk_decision(state, request, timestamp, rates)
+    return evolve(state, risk=risk), decision
+
+
+def _risk_decision(
+    state: ExecutionPipelineState,
+    request: OrderRequest,
+    timestamp: float,
+    rates: FxRates = NO_RATES,
+) -> tuple[RiskState, RiskDecision]:
     """Judge ``request`` on the book it would leave, counting working orders.
+
+    The risk state the judgement leaves and the decision, for a caller that
+    takes the state in with another change (v4.3, WS-15, TD-145).
 
     The gate is given what it needs to project the order (see
     :mod:`alphalab.risk.projection`): the asset's filled position, the order's
@@ -157,7 +173,7 @@ def _evaluate_risk(
         _price_in_base(state, request.asset_id, request.price, rates, timestamp),
     ).copy_abs()
     working = _working_exposure(state, rates, timestamp)
-    risk, decision = RiskEngine.evaluate(
+    return RiskEngine.evaluate(
         state.risk,
         request,
         timestamp,
@@ -170,7 +186,6 @@ def _evaluate_risk(
         ),
         margin=_gate_margin(state, request, rates, timestamp),
     )
-    return evolve(state, risk=risk), decision
 
 
 def _gate_margin(
