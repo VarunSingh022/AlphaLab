@@ -4487,8 +4487,9 @@ V43_M11: tuple[Any, ...] = (
         "SP40",
         "a copy keeps the old values over the changed ones",
         "alphalab/common/evolve.py",
-        "        state.update(instance.__dict__)\n        state.update(changes)\n",
-        "        state.update(changes)\n        state.update(instance.__dict__)\n",
+        # TD-141: the copy's dictionary is one merge.
+        '        _set(clone, "__dict__", instance.__dict__ | changes)\n',
+        '        _set(clone, "__dict__", changes | instance.__dict__)\n',
     ),
     # TD-127: the risk refresh's per-call work.
     Mutation(
@@ -4882,6 +4883,14 @@ V43_M11: tuple[Any, ...] = (
         _PIPELINE,
         "            current = evolve(current, strategy=strategy, allocation=allocation)\n",
         "            current = evolve(current, strategy=strategy)\n",
+    ),
+    # TD-141: a clonable state's copy given its dictionary whole.
+    Mutation(
+        "SP97",
+        "a copy shares its dictionary with the original",
+        "alphalab/common/evolve.py",
+        '        _set(clone, "__dict__", instance.__dict__ | changes)\n',
+        '        _set(clone, "__dict__", instance.__dict__.__ior__(changes))\n',
     ),
     # TD-135: a record that asks nothing skips what an empty batch leaves undone.
     Mutation(

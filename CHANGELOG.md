@@ -2339,6 +2339,13 @@ entry below says otherwise.
     asks nothing takes the strategies and the allocation's start in one
     state. Beside its predecessor, under CPython 3.12 every path 1.9 to 2.1%
     faster; under 3.14 1.6 to 2.7% (TD-140).
+  * a state copied by its dictionary (TD-126) is given the dictionary whole --
+    one merge of the original's and the changes, in its fields' order -- where
+    a new instance was asked for its dictionary and it was filled: on CPython
+    3.13 and 3.14 that cost half again as much, and a record with a fill
+    copies two dozen states. Beside its predecessor, under CPython 3.14 the
+    pipeline is 2.2% faster, a backtest 2.0%, its replay 1.9% and marks 3.1%;
+    under 3.12 0.8 to 1.6% (TD-141).
 
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point

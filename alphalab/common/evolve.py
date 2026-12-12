@@ -87,6 +87,7 @@ def _plan(cls: type) -> tuple[Callable[[Any], tuple[Any, ...]], dict[str, int]] 
 #: Per :func:`clonable` class, the names of its fields.
 _CLONABLE: Final[dict[type, frozenset[str]]] = {}
 _new: Final = object.__new__
+_set: Final = object.__setattr__
 
 
 def clonable[C: type](cls: C) -> C:
@@ -213,10 +214,12 @@ def evolve[T](instance: T, /, **changes: Any) -> T:
     cls = type(instance)
     names = _CLONABLE.get(cls)
     if names is not None and changes.keys() <= names:
+        # The copy's dictionary is the instance's merged with the changes, in its
+        # fields' order, given to it whole: on CPython 3.13 and 3.14 asking a new
+        # instance for its dictionary and filling it cost half again as much
+        # (v4.3, WS-15, TD-141).
         clone = _new(cls)
-        state = clone.__dict__
-        state.update(instance.__dict__)
-        state.update(changes)
+        _set(clone, "__dict__", instance.__dict__ | changes)
         return clone
     try:
         plan = _PLANS[cls]
