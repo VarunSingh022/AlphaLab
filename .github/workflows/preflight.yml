@@ -240,8 +240,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
 
+      # SOURCE_DATE_EPOCH at the candidate's time, the pinned backend (RQ-01).
       - name: Build the sdist and the wheel
-        run: python -m build --outdir "${RUNNER_TEMP}/dist" .
+        run: python docs/audit/scripts/release_preflight.py build "${RUNNER_TEMP}/dist"
 
       - name: Validate the metadata strictly
         run: python -m twine check --strict "${RUNNER_TEMP}"/dist/*
@@ -258,6 +259,17 @@ jobs:
             cat "${RUNNER_TEMP}/dist/VERIFICATION-${VERSION}.txt"
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
+
+      # The four files kept below are what the draft release must carry; the
+      # guard release-publish.yml runs must pass them, and refuse every wrong
+      # release (ADR-0071). Nothing is published; GitHub is not called.
+      - name: Rehearse the guarded publication on what is kept
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+        run: |
+          set -euo pipefail
+          python docs/audit/scripts/release_preflight.py rehearse "${RUNNER_TEMP}/dist" \
+            --version "${VERSION}"
 
       - name: Keep the artifacts
         uses: actions/upload-artifact@v7

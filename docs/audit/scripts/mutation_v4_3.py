@@ -1005,6 +1005,14 @@ V43_M2: tuple[Any, ...] = (
 
 #: v4.1's mutations whose patterns v4.2.0's restructuring moved: the same defect, now.
 RETARGETED: dict[str, Any] = {
+    # M13 (ADR-0071): a release build's settings join the isolated environment.
+    "B06": Mutation(
+        "B06",
+        "an inherited PYTHONPATH reaches the fresh environment's interpreter (PKG-003)",
+        "docs/audit/scripts/release_preflight.py",
+        "        env={**isolated_environment(), **(settings or {})},\n",
+        "        env={**os.environ, **(settings or {})},\n",
+    ),
     "X15": Mutation(
         "X15",
         "an observation delivered before the records of its own instant (OFE-009)",
@@ -6012,6 +6020,221 @@ V43_M12: tuple[Any, ...] = (
     ),
 )
 
+V43_M13: tuple[Any, ...] = (
+    # --- RL: the guarded release -- the draft-assets guard, the release
+    # environment, the rehearsal, release builds and the record (WS-29, ADR-0071)
+    Mutation(
+        "RL01",
+        "a release that is not a draft is published",
+        _PREFLIGHT,
+        '    elif not published and release.get("draft") is not True:\n',
+        "    elif False:\n",
+    ),
+    Mutation(
+        "RL02",
+        "a release still a draft passes the post-publication check",
+        _PREFLIGHT,
+        '    if published and release.get("draft") is not False:\n',
+        "    if False:\n",
+    ),
+    Mutation(
+        "RL03",
+        "a draft lacking an asset passes",
+        _PREFLIGHT,
+        '    if missing:\n        problems.append(f"the release lacks',
+        '    if False:\n        problems.append(f"the release lacks',
+    ),
+    Mutation(
+        "RL04",
+        "a draft carrying an extra asset passes",
+        _PREFLIGHT,
+        '    if extra:\n        problems.append(\n            f"the release carries',
+        '    if False:\n        problems.append(\n            f"the release carries',
+    ),
+    Mutation(
+        "RL05",
+        "a draft carrying an asset twice passes",
+        _PREFLIGHT,
+        "    if len(names) != len(set(names)):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "RL06",
+        "no approving preflight's artifact, and nothing said",
+        _PREFLIGHT,
+        "    if preflight is None:\n        problems.append(\n",
+        "    if False:\n        problems.append(\n",
+    ),
+    Mutation(
+        "RL07",
+        "an asset that is not the approving preflight's file passes",
+        _PREFLIGHT,
+        "            elif hashlib.sha256(content).digest() != hashlib.sha256(kept).digest():\n",
+        "            elif False:\n",
+    ),
+    Mutation(
+        "RL08",
+        "a file the preflight's artifact lacks passes",
+        _PREFLIGHT,
+        "            if kept is None:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "RL09",
+        "an asset that could not be downloaded passes",
+        _PREFLIGHT,
+        "            if name in names:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "RL10",
+        "an artifact not hashing to SHA256SUMS passes",
+        _PREFLIGHT,
+        "            if hashed is not None and name in stated and hashed != stated[name]:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "RL11",
+        "a SHA256SUMS naming other files passes",
+        _PREFLIGHT,
+        "        if set(stated) != {wheel, sdist}:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "RL12",
+        "a record that does not read PASSED passes",
+        _PREFLIGHT,
+        '        if first != f"AlphaLab {version} -- distribution verification: PASSED":\n',
+        "        if False:\n",
+    ),
+    Mutation(
+        "RL13",
+        "a record lacking an RQ-04 field passes",
+        _PREFLIGHT,
+        "        if absent:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "RL14",
+        "a record naming another tree passes",
+        _PREFLIGHT,
+        '        elif fields.get("Tree") != tagged[1]:\n',
+        "        elif False:\n",
+    ),
+    Mutation(
+        "RL15",
+        "a record naming another commit than the approving run's passes",
+        _PREFLIGHT,
+        '        if approved_head is not None and fields.get("Commit") != approved_head:\n',
+        "        if False:\n",
+    ),
+    Mutation(
+        "RL16",
+        "a record stating other checksums passes",
+        _PREFLIGHT,
+        "        if sums_text is not None and sums_text.rstrip() not in text:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "RL17",
+        "an unapproved tree's release passes the guard",
+        _PREFLIGHT,
+        "    return [*problems, *approval]\n",
+        "    return problems\n",
+    ),
+    Mutation(
+        "RL18",
+        "a tag naming another version than the package's passes",
+        _PREFLIGHT,
+        '    if version != package:\n        problems.append(f"the tag {tag} names',
+        '    if False:\n        problems.append(f"the tag {tag} names',
+    ),
+    Mutation(
+        "RL19",
+        "a release for another tag passes",
+        _PREFLIGHT,
+        '    if release.get("tag_name") != tag:\n',
+        "    if False:\n",
+    ),
+    Mutation(
+        "RL20",
+        "a team named like the owner stands in for the owner's review",
+        _PREFLIGHT,
+        '        if reviewer.get("type") == "User"\n',
+        "        if True\n",
+    ),
+    Mutation(
+        "RL21",
+        "an environment that does not require the owner's review passes",
+        _PREFLIGHT,
+        "    if owner not in reviewers:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "RL22",
+        "the rehearsal does not name a guard that lets a wrong release through",
+        _PREFLIGHT,
+        '        if not refused:\n            problems.append(f"the guard let through {what}")\n',
+        '        if False:\n            problems.append(f"the guard let through {what}")\n',
+    ),
+    Mutation(
+        "RL23",
+        "a release build stamped with the backend's default instant, not the commit's",
+        _PREFLIGHT,
+        '    settings = {"SOURCE_DATE_EPOCH": str(epoch)}\n',
+        "    settings: dict[str, str] = {}\n",
+    ),
+    Mutation(
+        "RL24",
+        "a release build not held to the pinned backend",
+        _PREFLIGHT,
+        '        settings["PIP_CONSTRAINT"] = str(constraints.resolve())\n',
+        "        pass\n",
+    ),
+    Mutation(
+        "RL25",
+        "a wheel another backend built passes",
+        _PREFLIGHT,
+        "            if pin is not None and generator != pin:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "RL26",
+        "a wheel's backend is never read",
+        _PREFLIGHT,
+        '                        if line.startswith("Generator:"):\n',
+        "                        if False:\n",
+    ),
+    Mutation(
+        "RL27",
+        "a record reads PASSED whatever was found",
+        _PREFLIGHT,
+        '    fields["Verdict"] = "PASSED" if not problems else "FAILED"\n',
+        '    fields["Verdict"] = "PASSED"\n',
+    ),
+    Mutation(
+        "RL28",
+        "a failed install or smoke recorded as passed",
+        _PREFLIGHT,
+        '            return "passed" if line.startswith(f"{name} {step}: exit 0;") else "failed"\n',
+        '            return "passed"\n',
+    ),
+    Mutation(
+        "RL29",
+        "the Record block read past its end",
+        _PREFLIGHT,
+        "        if not line.strip():\n            break\n",
+        "        if False:\n            break\n",
+    ),
+    Mutation(
+        "RL32",
+        "the reproducibility rebuild made at another instant than a release build",
+        _PREFLIGHT,
+        "        settings = build_settings(source, source_date_epoch(commit, root))\n",
+        "        settings = build_settings(source, 0)\n",
+    ),
+)
+
 MUTATIONS: tuple[Any, ...] = (
     tuple(RETARGETED.get(mutation.ident, mutation) for mutation in V41.MUTATIONS)
     + V43_M0
@@ -6027,6 +6250,7 @@ MUTATIONS: tuple[Any, ...] = (
     + V43_M10
     + V43_M11
     + V43_M12
+    + V43_M13
 )
 
 

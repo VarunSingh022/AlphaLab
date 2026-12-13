@@ -110,8 +110,11 @@ jobs:
       - name: Release certification
         run: python -W error docs/audit/scripts/certify_release.py --check
 
+      # As every release artifact is built (ADR-0071, RQ-01): SOURCE_DATE_EPOCH at
+      # the commit's time and the backend docs/audit/release-build-constraints.txt
+      # pins -- so the rebuild the distributions check makes can match it.
       - name: Build package
-        run: python -m build
+        run: python docs/audit/scripts/release_preflight.py build dist
 
       # --strict: a warning in the metadata a release would publish is an error.
       - name: Validate distributions
@@ -129,3 +132,12 @@ jobs:
           python docs/audit/scripts/release_preflight.py distributions dist \
             --version "${version}" --record "dist/VERIFICATION-${version}.txt"
           cat "dist/VERIFICATION-${version}.txt"
+
+      # The guard release-publish.yml runs before it publishes, rehearsed on the
+      # four files just verified: they must pass it, and every wrong release must
+      # be refused (ADR-0071, plan D-W2). Nothing is published; GitHub is not called.
+      - name: Rehearse the guarded publication
+        run: |
+          set -euo pipefail
+          version="$(python docs/audit/scripts/release_preflight.py package-version)"
+          python docs/audit/scripts/release_preflight.py rehearse dist --version "${version}"

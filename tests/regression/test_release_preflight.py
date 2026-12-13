@@ -388,7 +388,9 @@ def test_the_preflight_hands_every_job_the_candidate_commit() -> None:
 def test_every_release_gate_runs_before_publication() -> None:
     assert "release_preflight.py version" in _job("candidate")
     distributions = _job("distributions")
-    assert "python -m build" in distributions
+    # Since v4.3 as every release artifact is built (ADR-0071, RQ-01).
+    assert "release_preflight.py build" in distributions
+    assert "release_preflight.py rehearse" in distributions
     assert "twine check --strict" in distributions
     assert "release_preflight.py distributions" in distributions
     assert "retention-days:" in distributions and "if-no-files-found: error" in distributions
@@ -494,8 +496,12 @@ def test_release_validation_reads_and_writes_nothing_it_need_not() -> None:
         "actions",
         "contents",
     ]
-    for forbidden in ("gh release", "git push", "git tag ", "twine upload", "secrets."):
+    for forbidden in ("git push", "git tag ", "twine upload", "secrets."):
         assert forbidden not in RELEASE, forbidden
+    # Since v4.3 (ADR-0071) it reads what was published -- downloads the assets,
+    # verifies GitHub's attestation -- and changes nothing of the release.
+    used = set(re.findall(r"gh release ([a-z-]+)", RELEASE))
+    assert used == {"download", "verify", "verify-asset"}, used
 
 
 def test_ci_runs_the_distributions_command_release_validation_runs() -> None:

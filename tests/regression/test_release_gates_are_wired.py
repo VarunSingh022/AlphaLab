@@ -80,7 +80,7 @@ def test_ci_installs_what_it_built_into_clean_environments() -> None:
     installs real artifacts through it).
     """
 
-    assert "python -m build" in CI and "twine check --strict dist/*" in CI
+    assert "release_preflight.py build dist" in CI and "twine check --strict dist/*" in CI
     assert "release_preflight.py distributions dist \\\n" in CI
     script = (ROOT / "docs" / "audit" / "scripts" / "release_preflight.py").read_text(
         encoding="utf-8"
@@ -194,3 +194,134 @@ def test_pc07_is_judged_on_hosted_linux_and_hosted_macos_timing_is_diagnostic() 
     assert 'failures += ROLE == "authoritative" and bool(verdicts)' in capture
     assert "UNRELIABLE MEASUREMENT" in capture
     assert "MAX_SERIES_OVERHEAD = 0.10" in capture and "MAX_TRACED_OVERHEAD = 0.15" in capture
+
+
+# --------------------------------------------------------------------------- #
+# v4.3 (ADR-0071, plan WS-29, RQ-01..RQ-09): the guarded path to publication.
+# --------------------------------------------------------------------------- #
+
+RUNBOOK = (ROOT / "docs" / "audit" / "RELEASE_RUNBOOK.md").read_text(encoding="utf-8")
+WORKFLOWS = {
+    path.name: path.read_text(encoding="utf-8")
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+}
+PUBLISH = WORKFLOWS["release-publish.yml"]
+
+
+def _workflow_job(text: str, name: str) -> str:
+    """One job of a workflow: its lines, from its key to the next job's."""
+
+    match = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", text, re.M | re.S)
+    assert match, f"no job {name}"
+    return match.group(1)
+
+
+def _commands(text: str, program: str) -> list[str]:
+    """Each command line calling ``program``, its continuations joined."""
+
+    joined = re.sub(r"\\\n\s*", " ", text)
+    return [line.strip() for line in joined.splitlines() if program in line]
+
+
+def test_no_documented_command_creates_a_published_release() -> None:
+    """RQ-08: a release is created only as a draft, by the runbook, with its four assets."""
+
+    for where, text in [("RELEASE_RUNBOOK.md", RUNBOOK), *WORKFLOWS.items()]:
+        for command in _commands(text, "gh release create"):
+            assert "--draft" in command and "--verify-tag" in command, (where, command)
+        for forbidden in ("gh release upload", "gh release delete", "create-release"):
+            assert forbidden not in text, (where, forbidden)
+        assert "action-gh-release" not in text, where
+    (created,) = _commands(RUNBOOK, "gh release create")
+    for asset in ("alphalab-4.3.0-py3-none-any.whl", "alphalab-4.3.0.tar.gz"):
+        assert asset in created, asset
+    assert "SHA256SUMS-4.3.0" in created and "VERIFICATION-4.3.0.txt" in created
+
+
+def test_only_the_guarded_job_publishes_and_only_it_can_write() -> None:
+    """RQ-09: publication is one job's, behind the owner's approval, after the guard."""
+
+    for where, text in WORKFLOWS.items():
+        edits = _commands(text, "gh release edit")
+        written = re.findall(r"^\s+contents: write$", text, re.M)
+        if where == "release-publish.yml":
+            continue
+        assert edits == [] and written == [], where
+    assert "permissions:\n  contents: read\n" in PUBLISH
+    assert re.findall(r"^\s+contents: write$", PUBLISH, re.M) == ["      contents: write"]
+    approval, publish = _workflow_job(PUBLISH, "approval"), _workflow_job(PUBLISH, "publish")
+    assert "contents: write" not in approval
+    assert "contents: write" in publish and "    environment: release\n" in publish
+    assert "    needs: approval\n" in publish
+    assert "    if: github.actor == github.repository_owner\n" in publish
+    assert "release_preflight.py release-environment" in approval
+    assert "release_preflight.py approval" in approval
+    # The guard and the publication in one job, the guard first: nothing can
+    # change between the check and the publication.
+    guard = publish.index("release_preflight.py draft-assets")
+    (edit,) = _commands(publish, "gh release edit")
+    assert edit == 'gh release edit "${TAG}" --repo "${REPO}" --draft=false'
+    assert guard < publish.index("gh release edit")
+    assert "workflow_dispatch:" in PUBLISH and "${{ inputs.tag }}" not in "".join(
+        line for line in PUBLISH.splitlines() if line.strip().startswith(("run:", "gh ", "python"))
+    )
+
+
+def test_a_published_release_is_held_to_its_assets_after_the_fact() -> None:
+    """RQ-06, RQ-07, RQ-09: after publication, the assets are checked, rebuilt and attested."""
+
+    release = WORKFLOWS["release.yml"]
+    assets = _workflow_job(release, "assets")
+    assert "    needs: approval\n" in assets
+    assert "release_preflight.py published-assets" in assets
+    assert "release_preflight.py distributions published" in assets
+    assert 'gh release verify "${TAG}"' in assets
+    assert 'gh release verify-asset "${TAG}"' in assets
+    validate = _workflow_job(release, "validate")
+    assert all(f'- "{version}"' in validate for version in ("3.12", "3.13", "3.14"))
+
+
+def test_every_artifact_is_built_as_a_release_builds_it() -> None:
+    """RQ-01: the commit's time and the pinned backend, wherever an artifact is built."""
+
+    for name in ("ci.yml", "preflight.yml", "release.yml"):
+        text = WORKFLOWS[name]
+        assert "python -m build" not in text, name
+        assert "release_preflight.py build " in text, name
+    pins = (ROOT / "docs" / "audit" / "release-build-constraints.txt").read_text(encoding="utf-8")
+    pinned = dict(
+        line.split("==") for line in pins.splitlines() if line and not line.startswith("#")
+    )
+    assert set(pinned) >= {"hatchling", "packaging", "pathspec", "pluggy", "trove-classifiers"}
+    assert all(re.fullmatch(r"[0-9][0-9.]*", version) for version in pinned.values()), pinned
+    backend = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["build-system"]
+    assert backend["build-backend"] == "hatchling.build"
+    (requirement,) = backend["requires"]
+    assert _satisfies(pinned["hatchling"], requirement), (pinned["hatchling"], requirement)
+    assert _satisfies(pinned["hatchling"], _requirement("hatchling"))
+
+
+def test_the_runbook_publishes_only_through_the_guard() -> None:
+    """Plan section W.3: draft, guard, the owner's approval; never from the UI."""
+
+    assert RUNBOOK.startswith("# Release runbook: tagging and publishing AlphaLab 4.3.0\n")
+    order = [
+        "gh workflow run preflight.yml",
+        "gh pr merge",
+        "git tag -a v4.3.0",
+        "shasum -a 256 -c SHA256SUMS-4.3.0",
+        "release_preflight.py rehearse release-assets",
+        "gh release create v4.3.0 --draft",
+        "release_preflight.py draft-assets --tag v4.3.0",
+        "gh workflow run release-publish.yml",
+        'gh run watch "${PUBLISH_RUN}"',
+        'gh run watch "${VALIDATION_RUN}"',
+    ]
+    positions = [RUNBOOK.index(step) for step in order]
+    assert positions == sorted(positions), dict(zip(order, positions, strict=True))
+    for rule in (
+        "**Never** publish from the GitHub interface",
+        "**Never** create a release that is not a draft",
+        "**Never** move or delete a tag",
+    ):
+        assert rule in RUNBOOK, rule

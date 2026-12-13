@@ -1,0 +1,19 @@
+# The build backend every release build uses, pinned (ADR-0071, plan RQ-01).
+#
+# pyproject.toml asks for hatchling>=1.26 so that anyone can build the sdist.
+# A release is built with exactly these versions: `release_preflight.py build`
+# hands this file to the isolated build environment as PIP_CONSTRAINT, with
+# SOURCE_DATE_EPOCH at the commit's time. The rebuild that proves an artifact
+# reproducible (`release_preflight.py distributions --commit`) reads the
+# commit's own copy of this file, so an artifact is always rebuilt with the
+# backend it was built with. The wheel names its backend (`Generator:` in its
+# WHEEL file); the verification record repeats it and refuses any other.
+#
+# Moving a pin is a change like any other: it lands in a commit, and every
+# artifact built from that commit on is built and rebuilt with the new pin.
+hatchling==1.33.0
+packaging==26.4
+pathspec==1.1.1
+pluggy==1.7.0
+tomlkit==0.15.3
+trove-classifiers==2026.9.21.13

@@ -2177,6 +2177,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/instrument/controls.py; docs/LIVE_SESSIONS.md; examples/93; ledger FUT-044 (implemented, v4.3.0).
 - **Tests:** tests/unit/instrument/test_delivered_controls.py (13), tests/integration/test_live_controls.py (10), tests/regression/test_schedule_digest_pins.py (the control kind), example 93 (a live session's record replayed to the same decisions).
 
+### TD-152: The guarded release: the guard runs in the publishing job; the record names the approving commit and the tag's tree; the release environment checked before it is used; one release build everywhere (WS-29, 2026-12-13)
+
+- **Problem:** RQ-01 to RQ-09 (plan section W.2) and the runbook of section W.3, against four facts the plan's sketch did not meet: a draft release is listed only to a token with push access, which only the publishing job may hold; the runbook tags main's merge commit while the preflight builds at the candidate, so a record naming the tag's commit would refuse the documented path; GitHub creates an environment a job names, unprotected, when it does not exist; and SOURCE_DATE_EPOCH at the commit's time makes every build that is compared with another a release build.
+- **Alternatives:** (a) As sketched: the guard in a read-only job 1, the publication alone in job 2 -- job 1 would see no draft. (b) The guard and the publication in job 2, the one job with contents: write, in the protected environment, the guard first; job 1 keeps every check a read-only token can make. For the record: (c) the tag's commit, refusing the merge-commit path, or (d) the approving run's commit and the tag's tree. For the environment: (e) trust it, or (f) refuse unless it exists and requires the owner. For builds: (g) set the epoch only in the preflight, so CI's distributions check would compare unlike builds, or (h) one command for every build.
+- **Decision:** (b), (d), (f), (h). release_preflight.py gains build, draft-assets, published-assets, release-environment and rehearse; release-publish.yml's job 1 runs the version, environment and approval checks, its job 2 (environment release, the repository owner's dispatch only) runs the guard then gh release edit --draft=false; release.yml gains an assets job (published-assets, a rebuild at the record's commit, gh release verify and verify-asset); ci.yml, preflight.yml and release.yml build through release_preflight.py build and rehearse the guard on what they verified; the record gains its Record block; approval_problems and approved_run share one candidate-run rule; release notes are the CHANGELOG section's opening (the section is about 181,000 characters, beyond the 125,000 a release's notes may hold).
+- **Rationale:** Each point keeps the plan's intent where its sketch could not work: the check and the publication in one job leave no window between them; the record held to the tag's tree and the approving run's commit admits exactly the source the preflight approved; an unprotected environment would make the owner's approval silent; and one build command makes every comparison between builds meaningful.
+- **Compatibility:** No alphalab/ file changes. Builds now carry the commit's time where hatchling's default instant was. A record from before v4.3 has no Record block and would be refused, which no later release meets. v4.2.1 is untouched (D-V5). The pre-existing mutations C01 and C03 now target the shared candidate-run rule, and B06 is retargeted to the isolated environment a release build's settings join.
+- **Recorded in:** docs/ADR/0071-release-integrity-and-guarded-publication.md; docs/audit/RELEASE_RUNBOOK.md; docs/audit/release-build-constraints.txt; .github/workflows/release-publish.yml, release.yml, preflight.yml, ci.yml; docs/audit/scripts/release_preflight.py.
+- **Tests:** tests/regression/test_release_draft_guard.py (fake API: 18 refusals, the published variant, the approving run, the environment, the rehearsal both ways), test_release_gates_are_wired.py (no published release created, one job writes, the guard before publication, the post-publication job, every build a release build, the runbook's order and rules), test_release_correspondence.py (the commit's time in both artifacts, the pins read, a wheel of another backend refused, the Record block written and read back), test_release_preflight.py; read-only runs against this repository (the environment check refuses: no release environment yet; the guard refuses v4.3.0: no tag, no release; v4.2.1's published listing refused for lacking all four assets).
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -2621,6 +2631,8 @@ Evidence:
 
 - [Hosted CI passed] M0: VERIFICATION record names the commit and tree; reproducible build
 - [Hosted CI passed] M0: The development-version state: the package is 4.3.0 while 4.3.0 is developed; the release gate refuses the tree; release-facing documents describe the published release (TD-05, PC-04)
+- [Local validation passed] M13: RQ-01 to RQ-09 (ADR-0071, TD-152): release builds (SOURCE_DATE_EPOCH, the pinned backend) everywhere an artifact is built; the record's Record block (RQ-04); the draft-assets guard; release-publish.yml (job 1 read-only checks, job 2 the guard then publication, environment release, the owner's dispatch); release.yml's assets job; the rehearsal in CI, the preflight and the gate; the runbook v4.3.0; the guard run read-only against this repository.
+- [Not started] M13: The owner's steps, which no workflow may take (D-W2, D-W3): create the release environment with the owner as its required reviewer (runbook step 0), and rehearse the whole path in a scratch repository (the runbook's 'Rehearsing without publishing').
 
 Evidence:
 
@@ -2716,7 +2728,7 @@ Numbers are final (G0 item 16): the plan's, with plan 0054A as ADR-0054 and plan
 | ADR-0068 | Researcher entry module `alphalab.lab` (D-54-R3, N20) | WS-19 | Before M13 (its documented-module part before M4) | Accepted (2026-12-13) |
 | ADR-0069 | RL and DL episode driver (N24) | WS-16 | Before M12 | Accepted (2026-12-12) |
 | ADR-0070 | Depth protocol and microstructure (reopens BDY-003; ns time stays 5.0) | WS-17 | After M13 | Not drafted in the repository |
-| ADR-0071 | Release integrity and guarded publication | WS-29 | G0 | Not drafted in the repository |
+| ADR-0071 | Release integrity and guarded publication | WS-29 | G0 | Accepted (2026-12-13) |
 | ADR-0073 | Validation over backtests: designs, folds, a declared warm-up and selection-aware evidence | WS-24 | Before M5 | Accepted (2026-11-15) |
 | ADR-0074 | Econometrics: time-series estimation with an identity, and the fitted half-life (OFE-007 reopened) | WS-07 | Before M6 | Accepted (2026-11-16) |
 | ADR-0075 | Statistical regime models: hidden Markov and Markov-switching estimation with an identity (OFE-010 reopened) | WS-07 | Before M6 | Accepted (2026-11-16) |

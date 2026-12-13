@@ -22,6 +22,7 @@ import os
 import subprocess
 import sys
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 from types import ModuleType
@@ -168,14 +169,11 @@ def test_an_artifact_that_differs_from_its_commit_is_refused(
     assert any(found in problem for problem in problems), problems
 
 
-def _built(repository: Path) -> Path:
+def _built(script: ModuleType, repository: Path) -> Path:
+    """Built as every release artifact is: ``release_preflight.py build`` (ADR-0071, RQ-01)."""
+
     dist = repository / "dist"
-    subprocess.run(
-        [sys.executable, "-m", "build", "--no-isolation", "--outdir", str(dist), str(repository)],
-        cwd=repository,
-        capture_output=True,
-        check=True,
-    )
+    assert script.build(dist, root=repository, isolation=False) == []
     return dist
 
 
@@ -184,7 +182,7 @@ def test_artifacts_rebuild_from_the_commit_alone_to_the_same_bytes(
 ) -> None:
     repository = tmp_path / "repo"
     commit = _project(repository, FILES)
-    dist = _built(repository)
+    dist = _built(script, repository)
 
     problems, lines = script.reproduction_problems(
         dist, VERSION, commit, sys.executable, root=repository, isolation=False
@@ -213,7 +211,7 @@ def test_the_rebuild_takes_the_commits_bytes_whatever_the_hosts_line_endings(
 
     repository = tmp_path / "repo"
     commit = _project(repository, FILES)
-    dist = _built(repository)
+    dist = _built(script, repository)
     _git(repository, "config", "core.autocrlf", "true")
 
     problems, lines = script.reproduction_problems(
@@ -334,3 +332,144 @@ def test_the_distributions_check_holds_and_rebuilds_from_the_commit_it_names(
     assert "- wheel: 3 package files, each the commit's, none missing" in text
     assert "- rebuilt from the commit alone: recorded" in text
     assert text.startswith(f"AlphaLab {VERSION} -- distribution verification: FAILED")
+
+
+# --------------------------------------------------------------------------- #
+# v4.3 (ADR-0071, RQ-01, RQ-04): release builds, and the record's Record block.
+# --------------------------------------------------------------------------- #
+
+
+def test_a_release_build_stamps_the_commit_s_time_and_reads_its_own_pins(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    repository = tmp_path / "repo"
+    _project(repository, FILES)
+    epoch = int(_git(repository, "show", "-s", "--format=%ct", "HEAD"))
+    dist = _built(script, repository)
+
+    stamped = time.gmtime(epoch)
+    expected = (*stamped[:5], stamped[5] - stamped[5] % 2)
+    with zipfile.ZipFile(dist / f"alphalab-{VERSION}-py3-none-any.whl") as wheel:
+        assert {info.date_time for info in wheel.infolist()} == {expected}
+    with tarfile.open(dist / f"alphalab-{VERSION}.tar.gz") as sdist:
+        assert {member.mtime for member in sdist.getmembers()} == {epoch}
+    generator = script.wheel_generator(dist / f"alphalab-{VERSION}-py3-none-any.whl")
+    assert generator is not None and generator.startswith("hatchling "), generator
+
+    assert script.build_settings(repository, 7) == {"SOURCE_DATE_EPOCH": "7"}
+    pins = repository / script.BUILD_CONSTRAINTS
+    pins.parent.mkdir(parents=True)
+    pins.write_text("hatchling==1.33.0\n", encoding="utf-8")
+    assert script.build_settings(repository, 7) == {
+        "SOURCE_DATE_EPOCH": "7",
+        "PIP_CONSTRAINT": str(pins.resolve()),
+    }
+    assert script.pinned_backend("# a note\nhatchling==1.33.0\npathspec==1.1.1\n") == (
+        "hatchling 1.33.0"
+    )
+    assert script.pinned_backend("# hatchling==1.0\n") is None
+    assert script.pinned_backend(None) is None
+
+
+def _generated(generator: str) -> dict[str, bytes]:
+    return {
+        **PACKAGE,
+        f"alphalab-{VERSION}.dist-info/WHEEL": (
+            f"Wheel-Version: 1.0\nGenerator: {generator}\n".encode()
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    ("pinned", "refused"),
+    [("hatchling==1.33.0", False), ("hatchling==0.0.1", True), (None, False)],
+    ids=["the pinned backend", "another backend", "a commit that pins none"],
+)
+def test_the_distributions_check_refuses_a_wheel_another_backend_built(
+    script: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pinned: str | None,
+    refused: bool,
+) -> None:
+    files = dict(FILES)
+    if pinned is not None:
+        files[script.BUILD_CONSTRAINTS.as_posix()] = f"{pinned}\n".encode()
+    repository = tmp_path / "repo"
+    _project(repository, files)
+    dist = tmp_path / "dist"
+    _artifacts(dist, _generated("hatchling 1.33.0"), SOURCE)
+    monkeypatch.setattr(script, "reproduction_problems", lambda *a, **k: ([], ["rebuilt"]))
+    monkeypatch.setattr(script, "archive_problems", lambda dist, version: [])
+    monkeypatch.setattr(
+        script,
+        "install_and_smoke",
+        lambda artifact, *rest: ([], [f"{artifact.name} smoke: exit 0; smoked"]),
+    )
+    record = tmp_path / "VERIFICATION.txt"
+
+    problems = script.distributions(
+        dist, VERSION, record, sys.executable, commit="HEAD", root=repository
+    )
+
+    backend = [problem for problem in problems if "was built by" in problem]
+    assert bool(backend) is refused, problems
+    if refused:
+        assert "was built by hatchling 1.33.0, not by hatchling 0.0.1" in backend[0]
+    fields = script.verification_fields(record.read_text(encoding="utf-8"))
+    assert fields["Build backend"] == "hatchling 1.33.0"
+    assert fields["Source date epoch"] == (
+        f"{_git(repository, 'show', '-s', '--format=%ct', 'HEAD')} (the commit's time)"
+    )
+
+
+def test_the_record_states_every_field_and_reads_back_as_written(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dist = tmp_path / "dist"
+    _artifacts(dist, _generated("hatchling 1.33.0"), SOURCE)
+    wheel, sdist = f"alphalab-{VERSION}-py3-none-any.whl", f"alphalab-{VERSION}.tar.gz"
+    log = [
+        f"{wheel} install: exit 0; installed",
+        f"{wheel} smoke: exit 0; ran",
+        f"{sdist} install: exit 0; installed",
+        f"{sdist} smoke: exit 1; the examples failed",
+    ]
+    for variable in ("GITHUB_RUN_ID", "GITHUB_WORKFLOW", "GITHUB_REPOSITORY", "GITHUB_RUN_ATTEMPT"):
+        monkeypatch.delenv(variable, raising=False)
+    source = ("c" * 40, "t" * 40)
+
+    fields = script.record_fields(VERSION, dist, source, 1_700_000_000, log, ["a problem"])
+
+    assert set(script.RECORD_FIELDS) <= set(fields)
+    assert fields["Verdict"] == "FAILED"
+    assert (fields["Commit"], fields["Tree"]) == source
+    assert fields["Workflow run"] == "none -- not run by a GitHub workflow"
+    assert fields["Build backend"] == "hatchling 1.33.0"
+    assert fields["Source date epoch"] == "1700000000 (the commit's time)"
+    assert (fields[f"Install {wheel}"], fields[f"Smoke {wheel}"]) == ("passed", "passed")
+    assert (fields[f"Install {sdist}"], fields[f"Smoke {sdist}"]) == ("passed", "failed")
+    assert fields["Consumer contract"] == "see the smokes"
+    content = (dist / wheel).read_bytes()
+    assert fields[f"Artifact {wheel}"] == (
+        f"{len(content)} bytes, sha256 {hashlib.sha256(content).hexdigest()}"
+    )
+
+    passing = script.record_fields(VERSION, dist, source, 1, log[:2] + log[2:3], [])
+    assert passing["Verdict"] == "PASSED"
+    assert passing[f"Smoke {sdist}"] == "not run"
+    both = [*log[:3], f"{sdist} smoke: exit 0; ran"]
+    assert script.record_fields(VERSION, dist, source, 1, both, [])["Consumer contract"] == (
+        "passed in both artifacts' smoke"
+    )
+    unchecked = script.record_fields(VERSION, dist, None, None, log, [])
+    assert unchecked["Commit"].startswith("not checked")
+
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("GITHUB_WORKFLOW", "Release Preflight")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    assert script.workflow_run() == "Release Preflight, owner/repo run 42 attempt 1"
+
+    text = script.record_text(VERSION, "digests", ["a check: done", "b: c"], [], source, fields)
+    assert script.verification_fields(text) == fields
+    assert script.verification_fields("no block here\n") == {}

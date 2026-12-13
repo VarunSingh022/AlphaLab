@@ -82,6 +82,36 @@ entry below says otherwise.
   (`tests/regression/test_release_correspondence.py`). `--no-source` checks
   artifacts away from their source -- downloaded assets -- and the record then
   says the source was not checked; no workflow may pass it.
+* **A release published only as a draft carrying exactly its verified assets**
+  [ADR-0071, plan WS-29, RQ-01 to RQ-09]. v4.2.1 was published with no assets,
+  and a published release here can never take one. Now:
+  * **Reproducible builds.** Every artifact CI, the preflight or release
+    validation builds is built by `release_preflight.py build`:
+    `SOURCE_DATE_EPOCH` at the commit's time, and the build backend
+    `docs/audit/release-build-constraints.txt` pins. The rebuild that proves
+    an artifact reproducible reads the commit's own pins, and `distributions`
+    refuses a wheel another backend built.
+  * **The record.** `VERIFICATION-<version>.txt` gains a `Record` block: the
+    version, commit, tree, workflow run, platform, every tool's version, each
+    artifact's size and digest, each install and smoke, the consumer contract,
+    the network refused and the verdict.
+  * **The guard.** `release_preflight.py draft-assets` refuses a release
+    unless it is a draft carrying exactly the four assets, each the file the
+    approving preflight kept, the artifacts hashing to `SHA256SUMS`, and the
+    record PASSED, complete and naming the approving commit and the tag's tree.
+  * **The only path to publication.** `.github/workflows/release-publish.yml`
+    first checks the tag, its approval and that the `release` environment
+    requires the owner's review. Then its one job that can write waits for the
+    owner's approval, runs the guard, and publishes only if it passes.
+  * **After publication.** `release.yml` holds a published release to the
+    same assets, rebuilds them from the approved commit to the same bytes, and
+    checks GitHub's attestation of the tag and of each asset.
+  * **Rehearsed, never published.** `release_preflight.py rehearse` runs the
+    guard on the files just verified, in every CI cell and every preflight:
+    they must pass, and five wrong releases must each be refused.
+  * `docs/audit/RELEASE_RUNBOOK.md` is rewritten for 4.3.0: a draft, the
+    guard, the owner's approval. It never publishes from the interface, never
+    creates a release that is not a draft, and never moves or deletes a tag.
 * **A run held to the schedule it was given, and its provenance** [ADR-0053,
   plan WS-02, FUT-046]. A backtest's schedule is a driver input its record
   does not name, so a checkpoint chain could be continued under another
