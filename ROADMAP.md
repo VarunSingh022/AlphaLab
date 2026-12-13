@@ -706,9 +706,10 @@ Real, and not AlphaLab's engineering to complete.
   dependency, and AlphaLab has none.
 - **Classification data.** v2.11 supplies the security master's *mechanism* and
   v2.15 its provenance. AlphaLab ships no taxonomy and no reference-data feed, so
-  a sector breakdown requires an operator who declares one. Sector is also the
-  registry's only dimension: industry, country, issuer and rating are each a
-  separate decision with their own consumers. v3.8's risk budgets and
+  a sector breakdown requires an operator who declares one. Since v3.12 the
+  registry classifies along any dimension the caller names -- industry,
+  country, issuer, rating -- by the sector's rules (`DimensionHistory`), each
+  with its own provenance and consumers. v3.8's risk budgets and
   construction read any classification a caller supplies with a named source —
   a country file, say — and AlphaLab holds none.
 - **What a rerun needs.** A reproducibility manifest identifies the dataset

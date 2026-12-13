@@ -476,8 +476,9 @@ per-environment promotion policy" boundary is unchanged.
 ### Where the v3.5 values live, and why it is nowhere
 
 Not on `LifecycleState`. That state has one snapshot owner and one module-local
-schema literal, AlphaLab has no migration framework, and a new field there would
-make every payload written before this release unreadable — to serve a value the
+schema literal, AlphaLab had no migration framework then (v3.10 added versioned
+upgrades), and a new field there would have made every payload written before
+that release unreadable — to serve a value the
 caller can simply hold. It is the same decision ADR-0030 decision 2 records for
 `RunState`, and the same shape `RunAuthorization` already has.
 
@@ -750,7 +751,8 @@ removes no public name. Three things make it the stable release:
 
 **"Frozen" does not mean finished.** It means the bar for a particular kind of
 change is now an ADR and a major release. Section 14 lists exactly what is
-frozen; section 17 lists what can still be added freely.
+frozen; `ROADMAP.md`'s *Future work* lists what is planned, and section 17
+what was planned before v4 and how each item was disposed of.
 
 ---
 
@@ -848,14 +850,15 @@ all. (v3.10 removed `feed` and `live`; v3.11 `studio`, `workbench` and
 
 ## Standalone engines — reached by neither path
 
-`portfolio_optimizer`, `reporting`, `feature_store`,
-`ml`, `deep_learning`, `reinforcement_learning`,
-`options`, `futures`, `crypto`, `macro`, `cluster_scheduler`,
-`research_assistant`, `brokers`,
-`scheduler`, `scenario`. (`scenario`, added in v3.3, imports only `common` and
-was missing from this list until v3.10; `live` and `feed` were removed in v3.10,
-and `workbench`, `studio` and `enterprise` in v3.11 — ADR-0046; `cloud_research`
-and `distributed` left it in v4.3, below.)
+`portfolio_optimizer`, `reporting`, `futures`, `crypto`, `macro`,
+`cluster_scheduler`, `research_assistant`, `brokers`, `scheduler`. (`live` and
+`feed` were removed in v3.10, and `workbench`, `studio` and `enterprise` in
+v3.11 — ADR-0046. `cloud_research` and `distributed` left the list in v4.3,
+below, and with them `ml` and the `feature_store` it reads; `reinforcement_learning`
+and `deep_learning` left it through `backtesting.episodes` (ADR-0069), and
+`scenario` -- which imports only `common` -- through `lifecycle.stress` (WS-18).
+`options` was listed until v4.3, though the execution path has always read it.
+`docs/ARCHITECTURE.md` says which edge reaches each, and a test measures it.)
 
 Each is deterministic, individually tested and individually benchmarked. **A
 package with no in-repo consumer is a standalone engine by design, not an
@@ -1273,9 +1276,11 @@ stays readable.
 never re-identify an instrument and orphan its fills — guaranteed three ways, and
 ADR-0016's golden identifier is re-derived from a classified record.
 
-**AlphaLab ships no taxonomy and no reference data.** EXTERNAL. Sector is also
-the only dimension; industry, country, issuer and rating are each a separate
-decision.
+**AlphaLab ships no taxonomy and no reference data.** EXTERNAL. Since v3.12 an
+instrument is classified along any dimension the caller names -- industry,
+country, issuer, rating -- by the sector's rules: an append-only
+`DimensionHistory` per instrument and dimension, each act carrying its label,
+its source and its effective date.
 
 ---
 
@@ -1413,12 +1418,12 @@ retry-on-older-protocol fallback exists.
 ```bash
 ruff check .                              # lint
 ruff format --check .                     # format
-mypy .                                    # strict, 1,170 source files (what CI runs)
-pytest -q -W error                        # 9,672 tests, 0 skipped, 0 warnings (what CI runs)
+mypy .                                    # strict, every source file (what CI runs)
+pytest -q -W error                        # every test; none skipped, none warning (what CI runs)
 git diff --check
 python -m build && twine check --strict dist/*
-for f in examples/[0-9]*.py; do python -W error "$f"; done    # 70
-for f in benchmarks/benchmark_*.py; do python -W error "$f"; done  # 53
+for f in examples/[0-9]*.py; do python -W error "$f"; done    # every example
+for f in benchmarks/benchmark_*.py; do python -W error "$f"; done  # every benchmark
 python -W error docs/audit/scripts/certify_release.py --check # the release certificate
 ```
 
@@ -1580,7 +1585,10 @@ binds every such decision to; capability grows around them.
 1. **One owner per responsibility.** The step is `ExecutionPipeline`'s, the run is
    `RunEngine`'s, and drivers hold no state. Do not give a driver a field.
 2. **One snapshot owner and one module-local schema literal per state.** Do not
-   alias `DEFAULT_SCHEMA_VERSION`. Do not add a migration framework.
+   alias `DEFAULT_SCHEMA_VERSION`. An older version is read only through its
+   owner's `SchemaHistory` -- one step per version a release wrote, each
+   supplying only what the older payload meant (ADR-0045) -- and a version no
+   release wrote is refused.
 3. **The accounting identity, and one rounding site.** `to_money` is the only
    place rounding happens. Do not add a second.
 4. **Settlement truth is per-currency and permanent; reporting converts on
@@ -2008,11 +2016,15 @@ delivered by v3.13 or is kept, with its reason**; what is planned now is in
 | **v3.10.0** | **The first pre-v4 release: risk on the projected book, never refusing a reduction; money exact at each currency's minor unit; analytics per instant with stated annualization; next-event fills and recorded execution assumptions; a canonical path linear in the universe; bars stamped at their close; upgradeable snapshots (portfolio 4, pipeline 4, run 2); vendor code, `feed`, `live` and silent defaults removed (ADR-0045)** |
 | **v3.11.0** | **The second pre-v4 release: instrument economics, corporate actions and negative prices; order terms and resting orders; target positions against each strategy's own position; enforced subscriptions, slices and feedback; leak-proof research, walk-forward optimization and multiple-testing corrections; construction with costs and lots; `studio`, `workbench`, `enterprise` and venue credentials moved to the application; snapshots pipeline 5, run 3, portfolio 5 (ADR-0046)** |
 | **v3.12.0** | **The third pre-v4 release: numerics right at the edges of their range; durable writes and exact restores; calendars inside simulation; strategy capital ceilings; classification limits along any dimension; external information on the execution path; retention and incremental checkpoints; an evidence store; multi-account reconciliation; declared trade prints; LSTM and attention backpropagation; factor-structured construction; a stress program at 10,000 assets, 1,000 strategies and 100 venues; snapshots pipeline 6, run 4, allocation 3, instrument 3 (ADR-0047)** |
-| **v4.0.0** | **The freeze of the universal engine contract: the v2.0–v3.13 history read and classified; a restore that refuses a differently configured live object, ingestion that refuses or records an unreadable row, option pricing that refuses a non-finite input, whole-unit fills; a strategy built end to end through the public API; the public API stable until 5.0; snapshots pipeline 8, run 5 (ADR-0049)** |
 | **v3.13.0** | **The final pre-v4 release: American options and a volatility term structure; the optimal split; an estimated urgency, the shortfall its model expects and seeded iceberg tranches; a rerun from a manifest and a lock-file reader; cron timers; an exact liquidation price; exchange-rate risk as factors; a factor model constructed over by its structure; checkpoint segments that carry only what changed; one name for one contract, the public API and persisted names as data, every ADR limitation held to the ledger, and a release certificate; snapshots pipeline 7, checkpoint 2 (ADR-0048)** |
+| **v4.0.0** | **The freeze of the universal engine contract: the v2.0–v3.13 history read and classified; a restore that refuses a differently configured live object, ingestion that refuses or records an unreadable row, option pricing that refuses a non-finite input, whole-unit fills; a strategy built end to end through the public API; the public API stable until 5.0; snapshots pipeline 8, run 5 (ADR-0049)** |
+| **v4.1.0** | **A replay that pauses and resumes to the identical result; CPython 3.12 to 3.14 on Linux and macOS; run identities that do not depend on the host; the release verification fixed at its root; snapshots replay 1 (ADR-0050)** |
+| **v4.2.0** | **Information on every driver and several datasets in one run; contracts that expire, are exercised, assigned and delivered by their declared terms; execution algorithms on the historical drivers; a queue model for resting limit orders; financing, borrow and recalls; auctions, bands and halts; snapshots instrument 4, replay 3, live 3 (ADR-0051)** |
+| v4.2.1 | A documentation and release-integrity patch: the engine's behaviour, its public API, its persisted formats and every identity 4.2.0's |
 
-49 ADRs, in `docs/ADR/`. Every supersession is stated explicitly in the
-superseding ADR's Status block; read the Status block first.
+Every architecture decision is an ADR in `docs/ADR/`, numbered in order. Every
+supersession is stated explicitly in the superseding ADR's Status block; read
+the Status block first.
 
 ---
 
@@ -2146,7 +2158,7 @@ with a measured envelope (LIM-006, `docs/audit/V4_RELEASE_AUDIT.md`).
 
 ---
 
-*Written at v3.0.0 and updated at each release since, through v4.0.0. At
+*Written at v3.0.0 and updated at each release since, through v4.2.1. At
 v3.13.0 its identity table was found still reading 3.9.0 (DOC-008), and
 `tests/regression/test_version_markers_agree.py` now holds it to the code. If you
 are reading this long after, check the version in `alphalab/common/_version.py`

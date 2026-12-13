@@ -3864,6 +3864,11 @@
           "milestone": "M12",
           "item": "A count guard for the example indexes (WS-20 item 5): tests/regression/test_every_example_is_listed.py holds examples/README.md -- which had stopped at 83 of 91 and stated seventy and seventy-five -- and docs/EXAMPLES.md to the scripts, and the README's stated count to their number.",
           "status": "Local validation passed"
+        },
+        {
+          "milestone": "M13",
+          "item": "Every remaining CON item closed (GAP-30's Medium and Low; D-K3), each re-read against the code: ARCHITECTURE -- diagrams naming only what exists, the host owning presentation, orchestration and hosting (CON-A13); the source layout naming all 47 packages (A9); the standalone list measured against the import graph -- options never belonged (A3), and ml, feature_store, reinforcement_learning, deep_learning and scenario left it through v4.3's own edges; the upgrade path (A2); A1, A4, A6-A8, A10-A12, A14; nowandfuture N1, N3 (count-free), N4, N5, N6; README X10, X12; CONTRIBUTING X13; X3, X5, X6, X7, X8, X9, X15; ADR-0006 and ADR-0007 superseded by ADR-0046 (D-K3). Already correct, checked again: X2, X11, V1, VISION's transport line, the transport docstring. Guards: test_architecture_names_what_exists.py (3) and test_documents_count_the_tree.py (5), each shown to fail on the old documents.",
+          "status": "Local validation passed"
         }
       ],
       "evidence": [
@@ -4580,7 +4585,7 @@
       "problem": "Stale documentation (CON-A/N/V/X)",
       "severity": "M/P1",
       "status": "Open",
-      "status_note": "Open: the seven High items corrected and guarded in M0; Medium and Low items follow by M13",
+      "status_note": "All 38 CON items corrected: the seven High at M0 (hosted CI passed), the 31 Medium and Low at M13, with D-K3's ADR status notes; counts and lists held by tests (test_corrected_statements_stay_corrected.py, test_every_example_is_listed.py, test_architecture_names_what_exists.py, test_documents_count_the_tree.py). It closes when M13's commit passes hosted CI.",
       "workstreams": [
         "WS-20"
       ],

@@ -141,7 +141,7 @@ lint, type-check, test and build toolchain.
 **Depending on AlphaLab from an application?** Install the release's wheel by a
 pinned direct reference, not a checkout and not a bare name from a public index
 (AlphaLab is not on PyPI): [`docs/INTEGRATION.md`](docs/INTEGRATION.md) gives
-the requirement line, the tested Python (CPython 3.12) and what the application
+the requirement line, the tested Pythons (CPython 3.12, 3.13 and 3.14) and what the application
 may rely on.
 
 ---
@@ -221,7 +221,7 @@ P&L, and reproducing the run. The other 92 examples cover one capability each
 # API stability
 
 The public API is every name a package lists in `__all__`, and every name
-`alphalab.api` and the snapshot modules list in theirs -- 2,617 names, recorded
+`alphalab.api` and the snapshot modules list in theirs -- 3,398 names, recorded
 as data in [`docs/api/public_api.json`](docs/api/public_api.json) and held to the
 package by a test. From v4.0 a minor release adds and corrects but does not break; an
 incompatible change waits for 5.0 with an ADR and a migration, and a persisted

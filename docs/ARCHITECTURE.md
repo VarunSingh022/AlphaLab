@@ -2,7 +2,7 @@
 
 ## Overview
 
-AlphaLab is an institutional-grade quantitative research and algorithmic trading platform built around deterministic execution, immutable state, and event-driven architecture.
+AlphaLab is a library for quantitative research and algorithmic trading, built around deterministic execution, immutable state, and event-driven architecture.
 
 Every subsystem follows the same engineering principles (immutable state, pure functional engines, deterministic execution). They are designed to compose through well-defined interfaces, but only `alphalab.runtime.ExecutionPipeline`, the `alphalab.runtime.run.RunEngine` that owns a run over it, and the drivers that feed it — `alphalab.runtime.session`, `alphalab.backtesting`, `alphalab.backtesting.replay` and `alphalab.runtime.live` — together with `alphalab.lifecycle`, which v2.16 joined to it, actually wire a group of them together. See the **Implementation Status (v4.2)** section below.
 
@@ -777,7 +777,8 @@ missing key gets caught.
 | String where an array belongs | Refused (a `str` is a `Sequence` in Python) |
 | Unknown event type / enum member | Refused, listing what was expected |
 | `"STAGING"` where `"ModelStage.STAGING"` is written | Refused — one encoding, one decoder |
-| Unknown `schema_version` | Refused. There is no migration path (v2.6 refuses portfolio v1) |
+| A `schema_version` no release wrote | Refused, naming the versions this build reads |
+| An older version a release wrote | Upgraded through its owner's `SchemaHistory`, or refused with the reason its step documents (v3.10, above; v2.6's refusal of portfolio v1 is such a step) |
 | Unread extra field | Ignored, and not carried into the restored state |
 
 ### Live objects are referenced, not reconstructed
@@ -1059,15 +1060,25 @@ portfolio was supplied* stays distinguishable from *the book is empty*.
 ## Standalone engine libraries
 
 An independent, deterministic, individually tested library that is reached by
-**neither** wired path: `portfolio_optimizer`, `reporting`,
-`feature_store`, `ml`, `deep_learning`,
-`reinforcement_learning`, `options`, `futures`, `crypto`, `macro`,
-`cluster_scheduler`, `research_assistant`, `brokers`, `scheduler`, `scenario`.
+**neither** wired path: `portfolio_optimizer`, `reporting`, `futures`, `crypto`,
+`macro`, `cluster_scheduler`, `research_assistant`, `brokers`, `scheduler`.
 (`plugins` and `optimizer` were on it until v3.12 — see ADR-0047;
 `cloud_research` and `distributed` until v4.3, below.)
 (`production`, `integrations` and `kernel` were on this list until v2.17, which
 removed them — see ADR-0034; `live` and `feed` until v3.10 — see ADR-0045;
 `workbench` until v3.11 — see ADR-0046.)
+
+**Five more left the list in v4.3, each by an edge the import graph shows,
+and `options` never belonged on it.** The lifecycle path imports
+`cloud_research`, whose tasks import `ml`, which reads `feature_store`;
+`backtesting.episodes`, which the lifecycle reaches through `backtesting`,
+drives `reinforcement_learning` and, through its policies, `deep_learning`
+(ADR-0069); and `lifecycle.stress` applies `scenario`'s stresses as families
+(WS-18). The execution path has always read `options` -- the pipeline,
+`instrument`'s terms and margin, `risk.surfaces` and `data` import its enums,
+expirations and pricing -- and the list carried it until v4.3 corrected it
+(CON-A3). `tests/regression/test_architecture_names_what_exists.py` measures the
+list against the import graph, so it cannot drift again.
 
 **`conventions` (v3.4) is on neither path and is not a standalone engine
 either.** It is a leaf *library* imported by other packages rather than one
@@ -1095,8 +1106,9 @@ what `instrument` reaches.
 `tests/regression/test_documented_dependencies_are_measured.py` holds its
 edges.
 
-**`scenario` joined this list in v3.3**, and its being there is the design
-rather than an omission. A `Scenario` applies to a `ScenarioState` — a flat
+**`scenario` joined this list in v3.3 and left it in v4.3**, when
+`lifecycle.stress` began applying its stresses as families; its design is
+unchanged. A `Scenario` applies to a `ScenarioState` — a flat
 projection any holder of positions can produce — rather than to a portfolio
 class, which is what lets one contract stress a backtest book, a live book, an
 optimizer target and a hand-built one. A scenario package that imported
@@ -1161,11 +1173,10 @@ imports either package. A construction reaches a run only as a strategy's
 `TARGET_QUANTITY` intents, which allocation, risk and the OMS turn into orders;
 the optimizer still generates none.
 
-`feature_store` stayed on the list, and that is the architecture working rather
-than an oversight: it owns registration, versioning and caching and computes
-nothing, so the computation engine writes *through* it via
-`FeatureValueProtocol` without either package importing the other. Its only
-importer remains `ml`.
+`feature_store` is reached only through `ml`, its one importer, and that is the
+architecture working rather than an oversight: it owns registration, versioning
+and caching and computes nothing, so the computation engine writes *through* it
+via `FeatureValueProtocol` without either package importing the other.
 
 Six packages often listed as standalone are **not**, and the import graph is the
 authority. `alphalab.broker` is reached from the execution path through
@@ -1684,7 +1695,7 @@ Benefits include:
 
 - Predictable behavior
 - Simplified debugging
-- Safe parallel execution
+- Runs that share no mutable state, so separate runs and trials can proceed side by side -- each run itself single-threaded (LIM-006)
 - Easier testing
 - Complete auditability
 
@@ -2779,7 +2790,7 @@ Portfolio
 Replay Result
         │
         ▼
-Production State
+Live session state
 ```
 
 Objects are never shared through mutable references.
@@ -2829,27 +2840,19 @@ Every transformation is deterministic.
 Every result in AlphaLab can be traced back to its origin.
 
 ```
-Broker Fill
+A run's result (its result_id)
 
 ↓
 
-Portfolio
+Its reproducibility manifest: the configuration, the dataset version and the code identity (v3.6, ADR-0041)
 
 ↓
 
-Research Result
+The dataset version's lineage: each derived version to its parent (v3.1, ADR-0036)
 
 ↓
 
-Canonical Dataset
-
-↓
-
-Raw Dataset
-
-↓
-
-Provider
+The raw ingestion and the source it declared
 ```
 
 This enables
@@ -2896,7 +2899,7 @@ The data flow architecture provides several guarantees.
 - Production readiness
 - Extensibility for future modules
 
-These guarantees form the foundation upon which future capabilities—such as the Feature Store, Machine Learning, and Cloud Research—will be built.
+These guarantees are what the Feature Store, the machine-learning packages and cloud research were built on (v1.34 to v2.0), each a standalone engine (ADR-0009).
 
 # Event Flow & State Lifecycle
 
@@ -3623,7 +3626,7 @@ The event and state architecture provides the following guarantees.
 - Immutable state transitions
 - Predictable debugging
 - Event traceability
-- Safe concurrency
+- No mutable state shared between runs (each run is single-threaded, LIM-006)
 - Replay compatibility
 - Production reliability
 
@@ -3635,7 +3638,7 @@ AlphaLab is organized as a collection of independent, domain-driven packages.
 
 Each package owns a single business capability and exposes a well-defined public interface.
 
-The project intentionally avoids large monolithic modules in favor of smaller, focused components with explicit responsibilities.
+The project keeps one concern per module. The execution pipeline's step module was the exception until v4.3 split it into 26 internal modules under `alphalab.runtime._pipeline`, one concern each (GAP-34).
 
 ---
 
@@ -3682,6 +3685,9 @@ api.py  lab/
 # Shared infrastructure
 common/  persistence/  scheduler/
 
+# Leaf libraries -- imported by others, reached from neither path
+conventions/  econometrics/  rates/
+
 # The lifecycle path — composed by alphalab.lifecycle
 lifecycle/  experiment_tracking/  model_registry/  deployment_manager/
 research/  factor_library/  alt_data/
@@ -3689,13 +3695,16 @@ research/  factor_library/  alt_data/
 # Data and venue surfaces reached from the execution path
 data/  marketdata/  broker/
 
-# Standalone engines
-portfolio_optimizer/  reporting/
+# Engines, each a library of its own (which path reaches each: Standalone engine libraries)
+portfolio_optimizer/  reporting/  scenario/
 feature_store/
 ml/  deep_learning/  reinforcement_learning/
 options/  futures/  crypto/  macro/
 cloud_research/  cluster_scheduler/  distributed/
 research_assistant/  brokers/
+
+# A strategy library: a run reaches it as a strategy (ADR-0063)
+rebalancing/
 ```
 
 Every package follows a consistent internal organization.
@@ -3868,13 +3877,11 @@ Views simplify inspection while preserving encapsulation.
 
 # Package Categories
 
-AlphaLab packages fall into five architectural categories.
+AlphaLab packages fall into three architectural categories, beside the
+composition tops nothing imports (`alphalab.api`, and since v4.3 `alphalab.lab`).
+Presentation and orchestration are the host application's.
 
 ```
-Presentation
-
-Orchestration
-
 Domain
 
 Infrastructure
@@ -3884,7 +3891,7 @@ Integration
 
 ---
 
-## Presentation and orchestration
+## Presentation and orchestration -- the host's
 
 Not in the library since v3.11: `workbench/` and `studio/` were removed, with
 `enterprise/`, to the host application (ADR-0046).
@@ -3931,13 +3938,12 @@ Infrastructure packages support other domains without owning business workflows.
 marketdata/
 
 broker/  brokers/
-
-feed/  live/
 ```
 
 Connects AlphaLab to external systems.
 
-Provider-specific logic is isolated here.
+Provider-specific logic is isolated here. `feed/` and `live/` were removed in
+v3.10 (ADR-0045).
 
 ---
 
@@ -4667,13 +4673,15 @@ Research Engine
 
 Responsibilities include
 
-- Feature computation
+- Feature registration
 - Feature versioning
 - Feature metadata
 - Feature validation
 - Feature caching
 
-The Feature Store becomes the single source of truth for engineered features.
+The Feature Store computes nothing: the factor library computes, and writes
+through `FeatureValueProtocol` (below). It is the single source of truth for
+engineered features once computed.
 
 ---
 
@@ -4726,7 +4734,6 @@ Examples
 - Volatility
 - Carry
 - Liquidity
-- Seasonality
 
 Factors remain provider-independent.
 
@@ -4875,12 +4882,12 @@ The Research Engine remains responsible for strategy evaluation.
 
 Deep Learning extends Machine Learning.
 
-Examples
+Examples, each built in `alphalab.deep_learning`
 
-- LSTM
-- Transformer
-- Temporal CNN
-- Autoencoder
+- LSTM (`LSTMRegressor`)
+- Self-attention (`SelfAttentionLayer`)
+- Temporal convolution (one-dimensional)
+- Dense networks (`Sequential`)
 
 Architecture
 
@@ -4935,26 +4942,19 @@ The execution path remains unchanged.
 Cloud Research enables distributed execution.
 
 ```
-Workbench
+The host application, or a researcher's script
 
 ↓
 
-Strategy Studio
+alphalab.cloud_research: a research cluster -- jobs, queues, workers
 
 ↓
 
-Cloud Scheduler
-
-↓
-
-Distributed Workers
-
-↓
-
-Results
+Results, kept by the caller
 ```
 
-Cloud execution becomes another orchestration backend.
+Cloud execution is another backend the caller chooses, not a runtime AlphaLab
+spans (ADR-0009).
 
 ---
 
@@ -5024,69 +5024,48 @@ Registry responsibilities include
 
 # AI Research Assistant
 
-The AI Assistant becomes another client of Strategy Studio.
+`alphalab.research_assistant` is a deterministic research driver -- candidates
+from a researcher's grid, evaluated and ranked, every search counted. It has no
+model and no network: an AI service, if a host wants one, is the host's
+(BDY-023).
 
 ```
-Workbench
+The host application (and any AI service it chooses)
 
 ↓
 
-AI Assistant
-
-↓
-
-Strategy Studio
+alphalab.research_assistant: deterministic candidates, evaluation and ranking
 
 ↓
 
 Research
 ```
 
-The assistant orchestrates workflows using existing APIs rather than bypassing them.
+The assistant works through the existing APIs rather than bypassing them.
 
 ---
 
 # Deployment Manager
 
-Deployment becomes an orchestration concern.
+`alphalab.deployment_manager` records deployments; running them is the host's.
 
 Responsibilities include
 
-- Packaging
-- Validation
-- Release management
-- Rollback
-- Monitoring
+- Packaging: a versioned, checksummed release package
+- Validation: a checksum that detects a manifest's drift
+- Release management: which release is active in which environment
+- Rollback: back to an earlier release, recorded
 
 Deployment does not modify research logic.
 
 ---
 
-# AlphaLab Cloud
+# Hosting -- the Host's
 
-Cloud introduces managed infrastructure.
-
-```
-Workbench
-
-↓
-
-Cloud API
-
-↓
-
-Strategy Studio
-
-↓
-
-Cloud Runtime
-
-↓
-
-Workers
-```
-
-The same workflows operate locally and in the cloud.
+AlphaLab hosts nothing. Managed infrastructure, a cloud API and the processes a
+deployment runs in are the application's (the charter, ADR-0056). The same
+workflows operate wherever a host runs them, because the library holds no
+process or connection of its own.
 
 ---
 
@@ -5150,10 +5129,10 @@ This architecture allows the platform to evolve while remaining maintainable, te
 # Architecture at a Glance
 
 ```
-                          AlphaLab Workbench
+      The host application: presentation, orchestration, accounts, vendors
                                    │
                                    ▼
-                          Strategy Studio
+          Composition tops: alphalab.api, alphalab.lab (v4.3)
                                    │
       ┌───────────────┬────────────┴────────────┬───────────────┐
       ▼               ▼                         ▼               ▼
@@ -5169,7 +5148,7 @@ This architecture allows the platform to evolve while remaining maintainable, te
 
 Every layer has a clearly defined purpose.
 
-Higher layers coordinate workflows.
+The host coordinates workflows; the composition tops compose the library for it.
 
 Lower layers implement deterministic domain logic.
 
@@ -5189,7 +5168,7 @@ Examples
 - Universal Data normalizes datasets.
 - Portfolio Optimizer constructs portfolios.
 - The lifecycle decides what should be running, and records who decided.
-- Workbench presents information.
+- The host application presents information; AlphaLab has no presentation layer (ADR-0046).
 
 Responsibilities should never overlap.
 
@@ -5258,14 +5237,6 @@ Reporting
 
 ↓
 
-Studio
-
-↓
-
-Workbench
-
-↓
-
 Lifecycle
 ```
 
@@ -5278,11 +5249,11 @@ Modules never bypass intermediate layers.
 Dependencies always point downward.
 
 ```
-Presentation
+The host application (presentation, orchestration)
 
 ↓
 
-Orchestration
+Composition tops (alphalab.api, alphalab.lab)
 
 ↓
 
@@ -5312,7 +5283,7 @@ Examples include
 - Broker providers
 - Market data providers
 - Portfolio optimizers
-- Future machine learning engines
+- Machine-learning models, through the model protocol (v4.3, ADR-0064)
 
 This allows implementations to evolve independently from the platform.
 
@@ -5432,6 +5403,13 @@ These principles are considered architectural contracts rather than implementati
 | v3.8.0 | Advanced portfolio and risk: the risk model, constrained construction, Black–Litterman, risk budgets, multi-strategy books, cross-strategy risk, capital allocation (ADR-0043) |
 | v3.9.0 | The universal execution contract: capabilities, the normalized lifecycle, execution algorithms, smart routing, execution analytics, snapshot reconciliation (ADR-0044) |
 | v3.10.0 | The first pre-v4 release: risk on the projected book, per-currency minor units and exact prices, analytics per instant, next-event fills, linear marking, bars stamped at their close, upgradeable snapshots, vendor code and silent defaults removed (ADR-0045) |
+| v3.11.0 | The second pre-v4 release: instrument economics, corporate actions, order types and resting orders, target positions, lifecycle hooks; presentation and orchestration left to the application (ADR-0046) |
+| v3.12.0 | The pre-v4 hardening release: numerics at the edges of their range, durable state, costs at scale, consolidation (ADR-0047) |
+| v3.13.0 | The final pre-v4 release: American options, an order split across venues, reruns that say whether they reproduced, the freeze (ADR-0048) |
+| **v4.0.0** | **The universal engine contract frozen: the history classified, the engine re-audited, the public API held stable (ADR-0049)** |
+| v4.1.0 | A replay that pauses and resumes to the identical result; CPython 3.12 to 3.14; release verification at its root (ADR-0050) |
+| v4.2.0 | Information on every driver and several datasets in one run, contracts carried through their lifecycles, execution algorithms on the historical drivers, a queue model (ADR-0051) |
+| v4.2.1 | A documentation and release-integrity patch: the engine, its public API, its formats and every identity 4.2.0's |
 
 ---
 
@@ -5439,9 +5417,9 @@ These principles are considered architectural contracts rather than implementati
 
 AlphaLab is more than a collection of trading utilities.
 
-It is a modular, deterministic, event-driven platform for quantitative research and algorithmic trading.
+It is a modular, deterministic, event-driven library for quantitative research and algorithmic trading.
 
-By enforcing immutable state, explicit interfaces, layered dependencies, and comprehensive testing, AlphaLab establishes a stable architectural foundation capable of supporting future innovations in quantitative finance, machine learning, distributed computing, and enterprise-scale deployments.
+By enforcing immutable state, explicit interfaces, layered dependencies, and comprehensive testing, AlphaLab establishes a stable architectural foundation capable of supporting future work in quantitative finance, machine learning and distributed research, in the applications built on it.
 
 The architecture documented here serves as the reference implementation for all future development. Any new subsystem should integrate into this framework while preserving the principles that define AlphaLab.
 

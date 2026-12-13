@@ -102,15 +102,15 @@ All three commands must complete successfully before code is submitted.
 # Repository Structure
 
 ```
-alphalab/      Framework source code — 50 packages
+alphalab/      Framework source code — 47 packages
 
 tests/         Unit, integration and regression tests
 
-examples/      65 runnable examples
+examples/      93 runnable examples
 
-docs/          Project documentation and 44 ADRs
+docs/          Project documentation and 77 ADRs
 
-benchmarks/    59 performance benchmarks
+benchmarks/    67 performance benchmarks
 
 configs/       Reference configuration files
 ```

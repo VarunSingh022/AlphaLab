@@ -498,7 +498,12 @@ After completing this guide, consider exploring
   `alphalab.lifecycle`
 - Durable run state — `examples/13_durable_run_state.py`
 - Multi-currency settlement and the FX feed — `examples/14_multi_currency_settlement.py`
+- A replay paused and resumed to the same result — `examples/71_pause_and_resume_a_replay.py`
+- A model trained and traded — `examples/73_train_and_trade_a_model.py`
 - The standalone engines — Research, Universal Data, Portfolio Optimizer
+- Every example, by subsystem — [`EXAMPLES.md`](EXAMPLES.md), which lists them all
+- (v4.3) A whole research session, from an idea to a counted, assessed and
+  exported experiment — [`RESEARCH_WITH_ALPHALAB.md`](RESEARCH_WITH_ALPHALAB.md)
 
 `../nowandfuture.md` is the long-form reference for who owns what, which
 invariants are frozen, and what must not be changed casually.
@@ -512,8 +517,10 @@ Congratulations!
 You have set up AlphaLab and built a strategy on it.
 
 The advanced capabilities — machine learning, distributed research and cloud
-execution — ship as standalone packages; their
-usage is covered by the unit tests under `tests/unit/<package>/` and the
-benchmarks under `benchmarks/`.
+execution — ship as standalone packages; their usage is covered by the unit
+tests under `tests/unit/<package>/` and the benchmarks under `benchmarks/`, and
+(v4.3) by their guides: [`ML.md`](ML.md),
+[`REINFORCEMENT_AND_DEEP_LEARNING.md`](REINFORCEMENT_AND_DEEP_LEARNING.md) and
+[`DISTRIBUTED.md`](DISTRIBUTED.md).
 
 Welcome to AlphaLab.

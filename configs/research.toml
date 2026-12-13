@@ -1,16 +1,21 @@
-# AlphaLab Research Configuration
+# AlphaLab Research Configuration -- a reference, not a set of defaults.
+#
+# AlphaLab supplies no default seed, time zone or currency (the charter,
+# ADR-0056; GR-7): each is the researcher's choice, stated where a run is
+# configured and recorded with it. State every value below for your own
+# research; none is a recommendation.
 
 [research]
 engine = "default"
 
 [random]
-seed = 42
+# seed = ...                  # the run's seed: recorded with the run
 
 [data]
-timezone = "UTC"
+# timezone = "..."            # the time zone your data's instants are stated in
 
 [portfolio]
-base_currency = "USD"
+# base_currency = "..."       # your account's base currency
 
 [validation]
 strict = true

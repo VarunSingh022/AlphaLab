@@ -213,28 +213,25 @@ Validation should never be duplicated across managers.
 The following diagram illustrates communication between major subsystems.
 
 ```
-alphalab.api   (what a host application imports)
+The host application (imports alphalab.api, and since v4.3 alphalab.lab)
 
 ↓
 
-Research
+Drivers: backtesting, replay, the live session
 
 ↓
 
-Portfolio
+runtime: RunEngine (the run) → ExecutionPipeline (the step):
+strategy → allocation → risk → OMS → execution → portfolio → analytics
 
 ↓
 
-Replay
-
-↓
-
-Lifecycle
-
-↓
-
-Adapters (broker, marketdata)
+Adapters at the boundary (broker, marketdata)
 ```
+
+Beside the path, research and the lifecycle -- experiments, the trial ledger,
+the model registry -- compose runs and record them, and a standalone engine is
+called by the code that uses it (ADR-0009).
 
 Communication always follows public APIs. The top of both diagrams was
 `workbench` and `studio` until v3.11, when they moved to the host application

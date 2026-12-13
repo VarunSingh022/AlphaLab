@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted, and **superseded in v3.11 by ADR-0046**, which removed `alphalab.studio`
+to the host application: orchestration -- projects and pipelines are the application's, and AlphaLab has no
+such layer. Kept as the record of the decision it was (plan D-K3).
 
 ---
 

@@ -560,10 +560,11 @@ Before creating a release, verify
   --check` reports the inventory and its `HIS-xxx` ledger entries current, and an
   entry left open is **accepted future work** listed in ROADMAP's *Future work*
   (since v4.0, ADR-0049)
-- The release's stress and mutation programs run when the engine changed:
-  `docs/audit/scripts/stress_v4_0.py` (minutes), and
-  `docs/audit/scripts/mutation_v4_0.py <scratch> --worktree` against the
-  working tree, each surviving mutation explained or caught by a new test
+- The release's own stress and mutation programs run when the engine changed --
+  for 4.3, `docs/audit/scripts/stress_v4_3.py` (minutes) and
+  `docs/audit/scripts/mutation_v4_3.py <scratch> --worktree` against the
+  working tree, one mutation series per milestone (`v4_0` and `v4_1` are the
+  earlier releases') -- each surviving mutation explained or caught by a new test
 - The release certificate is regenerated **last**
   (`python -W error docs/audit/scripts/certify_release.py`), and `--check`
   passes on the tree that is tagged (CI runs it). Since v3.13 `--check` also

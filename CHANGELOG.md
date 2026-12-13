@@ -2791,6 +2791,45 @@ entry below says otherwise.
   `tests/regression/test_corrected_statements_stay_corrected.py` keeps the
   false ones out and requires the status section to describe the current
   minor release.
+* **Every remaining documentation contradiction, closed** [plan WS-20, GAP-30's
+  Medium and Low items, D-K3]. The 31 statements the v4.2.1 audit found stale
+  are corrected against the code:
+  * **ARCHITECTURE.** Its diagrams drew the Workbench, Strategy Studio and a
+    cloud runtime as layers above the library, six releases after v3.11
+    removed them; each diagram now names what exists, with presentation,
+    orchestration and hosting the host's (CON-A13). Its source layout had lost
+    five packages (CON-A9). Its standalone-engine list carried `options`, which
+    the execution path has always read (CON-A3), and five packages v4.3's own
+    edges brought onto the lifecycle path. "No migration path" contradicted its
+    own section on upgrades (CON-A2). Smaller claims were corrected: a
+    platform that is a library, safe concurrency that is single-threaded runs,
+    traceability that was never built, a Feature Store that computes, factor
+    and network examples never built, a version history that ended at v3.10
+    (CON-A1, A4, A6 to A12, A14).
+  * **nowandfuture.** Invariant 2 forbade the migration framework v3.10 built
+    (CON-N4). Classification has had other dimensions since v3.12 (CON-N1). The
+    verification block's counts went stale, and are now count-free (CON-N3).
+    Section 2 pointed at a section 17 that no longer lists what may be added
+    (CON-N5). The release history ended at v4.0.0, out of order, counting 49
+    ADRs, and the footer said "through v4.0.0" (CON-N6).
+  * **The rest.** README's public names and tested Pythons (CON-X10, X12),
+    CONTRIBUTING's counts (X13), the release checklist's script names (X5),
+    GETTING_STARTED's examples (X6), EXAMPLES' count (X7), the documentation
+    index's audit reports (X8), ROADMAP's dimensions (X9), SYSTEM_DESIGN's
+    interaction diagram (X3), and a reference configuration that suggested a
+    seed, a time zone and a currency the engine refuses to assume (X15).
+  * **ADR-0006 and ADR-0007** now say they were superseded by ADR-0046 (D-K3).
+
+  CON-X2, CON-X11 and CON-V1 were already corrected, and VISION's transport
+  line and the transport's docstring already true; each was checked again.
+  `tests/regression/test_architecture_names_what_exists.py` and
+  `test_documents_count_the_tree.py` hold every count and list read here:
+  * ARCHITECTURE's diagrams name no removed package, and its layout names
+    every package;
+  * the standalone list in both documents is measured against the import
+    graph;
+  * README and CONTRIBUTING count the tree, the index names every audit
+    report, and no reference configuration suggests a default.
 
 * **The normal CDF keeps its lower tail** [NUM-017]. `common.statistics.normal_cdf`
   was the standard library's `NormalDist.cdf`, `(1 + erf(x / √2)) / 2`, whose
