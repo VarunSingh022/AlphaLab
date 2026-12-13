@@ -50,6 +50,10 @@ def test_the_view_answers_the_run_s_measure_and_says_when_there_is_none() -> Non
     assert (view.quantity("A"), view.quantity("B"), view.quantity("Z")) == (D("5"), D("-2"), D(0))
     assert view.items() == (("A", D("5")), ("B", D("-2")))
 
+    flat = HoldingsView({"A": D("0"), "B": D("0.00")})
+    assert flat.available and not flat, "held at zero is a flat book, not an unknown one"
+    assert bool(HoldingsView({"A": D("0"), "B": D("-1")})), "a short is held"
+
     for unknown in (HoldingsView(None), NoHoldings()):
         assert not unknown.available and not unknown
         assert unknown.quantity("A") == 0

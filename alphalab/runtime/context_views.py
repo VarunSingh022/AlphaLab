@@ -140,7 +140,9 @@ class HoldingsView:
         return self._positions is not None
 
     def __bool__(self) -> bool:
-        return bool(self.items())
+        # Whether any position is held: the first non-zero ends the search, where
+        # items() would sort them all.
+        return self._positions is not None and any(self._positions.values())
 
     def quantity(self, asset_id: str) -> Decimal:
         if self._positions is None:
