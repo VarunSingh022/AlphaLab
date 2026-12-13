@@ -2300,6 +2300,31 @@ entry below says otherwise.
   * Each guide's code runs as one script in its test. The README counts its
     other examples again, held by the example guard.
 
+* **Venue controls delivered during a run** [ledger FUT-044, plan WS-22,
+  S-10]. A venue's halts, price bands and band references can now be
+  announced while a run is under way, as well as declared before it. Each
+  `DeliveredControl` is a halt, a band or a reference with the source,
+  notice and version it came under; a later version of a notice replaces it,
+  which is how a halt's end arrives.
+  * **From the knowledge instant.** The order gate applies each one from when
+    the run knew of it, never before, however early its stated start, and
+    `context.universe.halted` and `price_band` show it from then.
+  * **Bands and references.** A delivered band is read before a declared one.
+    A delivered reference moves a declared band rule.
+  * **Three paths in.** `LiveSession.deliver_halt`, `deliver_band` and
+    `deliver_reference` record a control as known when it arrived and refuse
+    one claiming to be known later. `RunSchedule.of(controls=)` delivers each
+    at its knowledge instant in a backtest or replay, as a new
+    `ScheduleKind.CONTROL`, pinned at 4.3.0.
+  * **Kept and replayed.** Deliveries are kept on the market state and written
+    with the pipeline's market record only when there are some, so a live
+    session's record replays to the same decisions. The live envelope stays at
+    schema 3.
+  * **Limits.** A halt that reopens by auction is declared before the run.
+  * **Unchanged.** Runs that declare their controls compute what they did.
+  * `examples/93_a_live_session_told_of_a_halt_and_a_band.py` is S-10's live
+    leg, and `docs/LIVE_SESSIONS.md` is the live guide.
+
 ## Changed
 
 * **The execution pipeline's module, decomposed** [plan WS-15, GAP-34].

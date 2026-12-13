@@ -43,6 +43,8 @@ __all__ = [
     "BandAction",
     "BandReference",
     "DeliveredAuction",
+    "DeliveredControl",
+    "KnownControls",
     "PriceBand",
     "PublishedAuction",
     "ReferenceBand",
@@ -50,6 +52,8 @@ __all__ = [
     "TradingHalt",
     "controls_from_primitives",
     "controls_to_primitives",
+    "delivered_controls_from_primitives",
+    "delivered_controls_to_primitives",
     "delivered_from_primitives",
     "delivered_to_primitives",
     "published",
@@ -1143,3 +1147,267 @@ def controls_from_primitives(value: Any, where: str = "controls") -> TradingCont
         )
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} is not trading controls: {exc}.") from exc
+
+
+# --------------------------------------------------------------------------- #
+# Controls delivered during a run (v4.3, FUT-044)
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True, slots=True)
+class DeliveredControl:
+    """A halt, a band or a reference a venue announced during a run, as the run received it.
+
+    What a live session hears from the venue -- or a replay re-delivers from its
+    record -- rather than what was declared before the run (ledger FUT-044).
+
+    Attributes:
+        control: The halt, the band or the reference, as announced.
+        known_at: When the run received it. It applies from then on and never
+            earlier: a halt stated to start before ``known_at`` stops trading
+            from ``known_at``, since what traded before it was announced has
+            traded.
+        source: Who announced it, for the record.
+        notice: The announcement it belongs to. A later version of the same
+            notice from the same source replaces it: a halt's end, a band
+            corrected.
+        version: Its version within the notice; a correction is a version of
+            its own.
+    """
+
+    control: TradingHalt | PriceBand | BandReference
+    known_at: float
+    source: str
+    notice: str
+    version: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.control, TradingHalt | PriceBand | BandReference):
+            raise InstrumentInputError(
+                "A delivered control is a TradingHalt, a PriceBand or a BandReference."
+            )
+        if isinstance(self.control, TradingHalt) and self.control.auction:
+            raise InstrumentInputError(
+                "A halt delivered during a run reopens by continuous trading: a halt that "
+                "reopens by auction is declared before the run, with its books."
+            )
+        object.__setattr__(self, "known_at", _instant(self.known_at, "A delivery's knowledge"))
+        named = {"source": self.source, "notice": self.notice, "version": self.version}
+        for what, value in named.items():
+            if not isinstance(value, str) or not value:
+                raise InstrumentInputError(f"A delivered control names its {what}.")
+
+    @property
+    def key(self) -> tuple[str, str, str]:
+        """``(source, notice, version)``: one delivery, once."""
+
+        return (self.source, self.notice, self.version)
+
+    def applies_from(self) -> float:
+        """When it takes effect: its own instant or its knowledge, whichever is later."""
+
+        control = self.control
+        own = control.effective_at if isinstance(control, BandReference) else control.start
+        return max(own, self.known_at)
+
+
+def _known(delivered: tuple[DeliveredControl, ...], at: float) -> list[DeliveredControl]:
+    """Each notice's latest version known by ``at``, in the order the notices were first heard."""
+
+    latest: dict[tuple[str, str], DeliveredControl] = {}
+    for item in delivered:
+        if item.known_at > at:
+            break  # deliveries arrive in time order
+        latest[(item.source, item.notice)] = item
+    return list(latest.values())
+
+
+@dataclass(frozen=True, slots=True)
+class KnownControls:
+    """What was declared before a run, with what was delivered during it, as known at each instant.
+
+    Read as :class:`TradingControls` is -- ``halt``, ``band``, ``unbanded`` and
+    ``reference`` -- by the order gate and by what strategies are shown. A
+    delivery counts from :meth:`DeliveredControl.applies_from`, and only its
+    notice's latest version known then. A delivered band in force is the
+    venue's latest word and is read before a declared one; a delivered
+    reference joins the declared ones, and a band rule is computed around
+    whichever took effect last.
+
+    Attributes:
+        declared: The controls declared before the run, or ``None``.
+        delivered: What was delivered during it, in the order it arrived.
+    """
+
+    declared: TradingControls | None
+    delivered: tuple[DeliveredControl, ...]
+
+    def halt(self, asset_id: str, venue: str, at: float) -> TradingHalt | None:
+        """The halt in force on ``asset_id`` or its listing ``venue`` at ``at``, or ``None``."""
+
+        if self.declared is not None:
+            halted = self.declared.halt(asset_id, venue, at)
+            if halted is not None:
+                return halted
+        for item in _known(self.delivered, at):
+            halt = item.control
+            if not isinstance(halt, TradingHalt):
+                continue
+            if halt.asset_id != asset_id and (halt.venue is None or halt.venue != venue):
+                continue
+            if item.applies_from() <= at and (halt.end is None or at < halt.end):
+                return halt
+        return None
+
+    def band(self, asset_id: str, at: float, tick: TickSchedule | None = None) -> PriceBand | None:
+        """The band in force for ``asset_id`` at ``at``, or ``None``: a delivered one first."""
+
+        found = None
+        for item in _known(self.delivered, at):
+            band = item.control
+            if (
+                isinstance(band, PriceBand)
+                and band.asset_id == asset_id
+                and item.applies_from() <= at
+                and (band.end is None or at < band.end)
+            ):
+                found = band
+        if found is not None or self.declared is None:
+            return found
+        for declared in self.declared._bands_by_asset.get(asset_id, ()):
+            if declared.in_force(at):
+                return declared
+        rule = self.declared._rule(asset_id, at)
+        if rule is None:
+            return None
+        reference = self._current(asset_id, at, rule)
+        return None if reference is None else rule.band(reference, tick)
+
+    def unbanded(self, asset_id: str, at: float) -> str | None:
+        """Why a band rule in force at ``at`` gives no band, or ``None``."""
+
+        if self.declared is None or self.band(asset_id, at) is not None:
+            return None
+        rule = self.declared._rule(asset_id, at)
+        if rule is None or self._current(asset_id, at, rule) is not None:
+            return None
+        latest = self.reference(asset_id, at)
+        if latest is None:
+            return f"No reference price is in effect for {asset_id} at {at!r}."
+        return (
+            f"The reference price for {asset_id} in effect at {at!r} took effect at "
+            f"{latest.effective_at!r}, more than {rule.stale_after!r} seconds before."
+        )
+
+    def reference(self, asset_id: str, at: float) -> BandReference | None:
+        """The reference for ``asset_id`` that took effect last by ``at``, declared or delivered."""
+
+        found: tuple[float, int, BandReference] | None = None
+        declared = None if self.declared is None else self.declared.reference(asset_id, at)
+        if declared is not None:
+            found = (declared.effective_at, 0, declared)
+        for item in _known(self.delivered, at):
+            reference = item.control
+            if not isinstance(reference, BandReference) or reference.asset_id != asset_id:
+                continue
+            applies = item.applies_from()
+            if applies <= at and (found is None or (applies, 1) >= found[:2]):
+                found = (applies, 1, reference)
+        return None if found is None else found[2]
+
+    def _current(self, asset_id: str, at: float, rule: ReferenceBand) -> BandReference | None:
+        reference = self.reference(asset_id, at)
+        if reference is None:
+            return None
+        if rule.stale_after is not None and at - reference.effective_at > rule.stale_after:
+            return None
+        return reference
+
+
+def delivered_controls_to_primitives(
+    delivered: tuple[DeliveredControl, ...],
+) -> list[dict[str, Any]]:
+    """Delivered controls as primitives (FUT-044): a halt, a band or a reference each."""
+
+    out: list[dict[str, Any]] = []
+    for item in delivered:
+        control = item.control
+        if isinstance(control, TradingHalt):
+            body: dict[str, Any] = {
+                "halt": {
+                    "start": control.start,
+                    "end": control.end,
+                    "asset_id": control.asset_id,
+                    "venue": control.venue,
+                    "reason": control.reason,
+                }
+            }
+        elif isinstance(control, PriceBand):
+            body = {
+                "band": {
+                    "asset_id": control.asset_id,
+                    "start": control.start,
+                    "end": control.end,
+                    "lower": str(control.lower),
+                    "upper": str(control.upper),
+                    "beyond": control.beyond.name,
+                }
+            }
+        else:
+            body = {
+                "reference": {
+                    "asset_id": control.asset_id,
+                    "effective_at": control.effective_at,
+                    "price": str(control.price),
+                    "source": control.source,
+                }
+            }
+        out.append(
+            {
+                "known_at": item.known_at,
+                "source": item.source,
+                "notice": item.notice,
+                "version": item.version,
+                **body,
+            }
+        )
+    return out
+
+
+def delivered_controls_from_primitives(value: Any) -> tuple[DeliveredControl, ...]:
+    """Read controls :func:`delivered_controls_to_primitives` wrote.
+
+    Raises:
+        InstrumentInputError: If the value is not that shape or does not validate.
+    """
+
+    try:
+        read: list[DeliveredControl] = []
+        for item in value:
+            control: TradingHalt | PriceBand | BandReference
+            if "halt" in item:
+                h = item["halt"]
+                control = TradingHalt(h["start"], h["end"], h["asset_id"], h["venue"], h["reason"])
+            elif "band" in item:
+                b = item["band"]
+                control = PriceBand(
+                    b["asset_id"], b["start"], b["end"], Decimal(b["lower"]),
+                    Decimal(b["upper"]), BandAction[b["beyond"]],
+                )  # fmt: skip
+            else:
+                r = item["reference"]
+                control = BandReference(
+                    r["asset_id"], r["effective_at"], Decimal(r["price"]), r["source"]
+                )
+            read.append(
+                DeliveredControl(
+                    control,
+                    float(item["known_at"]),
+                    item["source"],
+                    item["notice"],
+                    item["version"],
+                )
+            )
+        return tuple(read)
+    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+        raise InstrumentInputError(f"delivered controls are not readable: {exc}.") from exc

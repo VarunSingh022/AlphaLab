@@ -83,7 +83,7 @@ def _populate_context(
     risk_view = RiskView(risk)
     market_view = MarketView(market, market_prices)
     history_view = HistoryView(market, as_of, window)
-    universe_view = UniverseView(instruments, as_of, reopened, market.auctions)
+    universe_view = UniverseView(instruments, as_of, reopened, market.auctions, market.controls)
 
     def populate(strategy_id: str) -> StrategyContext:
         supplied = context_factory(strategy_id)

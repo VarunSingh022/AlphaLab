@@ -98,6 +98,20 @@ def test_the_year_and_the_rate_are_declared_and_valid() -> None:
             )
 
 
+def test_the_year_and_the_rate_are_refused_where_no_statistic_reads_them() -> None:
+    """One period a regime computes no dispersion, so these checks are the only ones."""
+
+    for year, rate in ((True, 0.0), (12, math.inf), (12, math.nan)):
+        with pytest.raises(ResearchValidationError):
+            regime_conditioned_evaluation(
+                (0.0, 1.0, 2.0),
+                (0.01, -0.02),
+                {0.0: "a", 1.0: "b"},
+                periods_per_year=year,
+                risk_free_rate=rate,
+            )
+
+
 def _two_regimes(count: int = 240) -> tuple[list[float], list[int]]:
     rng = random.Random(75)
     values, truth, state = [], [], 0

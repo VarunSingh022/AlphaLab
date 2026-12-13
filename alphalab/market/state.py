@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap
-from alphalab.instrument.controls import DeliveredAuction
+from alphalab.instrument.controls import DeliveredAuction, DeliveredControl
 from alphalab.market.bar import Bar
 from alphalab.market.events import MarketEvent
 from alphalab.market.quote import Quote
@@ -42,3 +42,7 @@ class MarketState:
     auctions: PersistentMap[str, tuple[DeliveredAuction, ...]] = field(
         default_factory=PersistentMap
     )
+    #: The halts, bands and references the venues announced during the run,
+    #: each as it arrived, in time order (FUT-044); empty for a run delivered
+    #: none, whose order gate reads only what was declared.
+    controls: tuple[DeliveredControl, ...] = ()

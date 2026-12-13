@@ -130,6 +130,9 @@ from alphalab.execution.state import ExecutionState
 from alphalab.execution.venue_models import VenueExecution
 from alphalab.instrument.controls import (
     DeliveredAuction,
+    DeliveredControl,
+    delivered_controls_from_primitives,
+    delivered_controls_to_primitives,
     delivered_from_primitives,
     delivered_to_primitives,
 )
@@ -1119,9 +1122,12 @@ class MarketRecord:
     #: payload keeps its form and its identity, and one written before reads as
     #: none.
     auctions: Mapping[str, tuple[DeliveredAuction, ...]] = field(default_factory=dict)
+    #: The halts, bands and references announced during the run (FUT-044).
+    #: Written only when a run was delivered some, as ``auctions`` is.
+    controls: tuple[DeliveredControl, ...] = ()
 
     def __serializable__(self) -> dict[str, Any]:
-        """The record's fields, ``auctions`` among them only when there are any."""
+        """The record's fields, ``auctions`` and ``controls`` among them only when there are any."""
 
         return {
             "latest_quotes": self.latest_quotes,
@@ -1131,6 +1137,11 @@ class MarketRecord:
             "history": self.history,
             "events": self.events,
             **({"auctions": delivered_to_primitives(self.auctions)} if self.auctions else {}),
+            **(
+                {"controls": delivered_controls_to_primitives(self.controls)}
+                if self.controls
+                else {}
+            ),
         }
 
 
@@ -1496,6 +1507,7 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
             history=_tagged(state.market.history, MarketEventRecord),
             events=_tagged(state.market.events, MarketEventRecord),
             auctions=dict(state.market.auctions),
+            controls=state.market.controls,
         ),
         strategy=_capture_strategies(state.strategy),
         strategy_events=_tagged(state.strategy.events, StrategyEventRecord),
@@ -1827,6 +1839,7 @@ def restore(
             history=AppendOnlyLog(record.event for record in snapshot.market.history),
             events=AppendOnlyLog(record.event for record in snapshot.market.events),
             auctions=PersistentMap(snapshot.market.auctions),
+            controls=snapshot.market.controls,
         ),
         strategy=_restore_strategies(snapshot.strategy, snapshot.strategy_events, objects),
         allocation=restore_allocation(snapshot.allocation),
@@ -2780,7 +2793,17 @@ def _market(value: Any) -> MarketRecord:
         history=log("history"),
         events=log("events"),
         auctions=_delivered_auctions(payload.get("auctions", {}), f"{where}.auctions"),
+        controls=_delivered_controls(payload.get("controls", ()), f"{where}.controls"),
     )
+
+
+def _delivered_controls(value: Any, where: str) -> tuple[DeliveredControl, ...]:
+    """Controls announced during the run (FUT-044); a payload written before records none."""
+
+    try:
+        return delivered_controls_from_primitives(as_sequence(value, where))
+    except InstrumentInputError as refused:
+        raise StateDecodeError(f"{where}: {refused}") from refused
 
 
 def _delivered_auctions(value: Any, where: str) -> dict[str, tuple[DeliveredAuction, ...]]:

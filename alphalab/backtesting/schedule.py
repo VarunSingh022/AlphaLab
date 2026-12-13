@@ -76,7 +76,7 @@ from alphalab.common.constants import DEFAULT_ENCODING
 from alphalab.conventions.daycount import DayCount, day_count_days, days_in_year
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
-from alphalab.instrument.controls import DeliveredAuction
+from alphalab.instrument.controls import DeliveredAuction, DeliveredControl
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
 from alphalab.portfolio.corporate_actions import (
@@ -213,6 +213,10 @@ class ScheduleKind(StrEnum):
     #: v4.3.0 (ADR-0067): an NDF's fixing, a supplied rate -- after the
     #: instant's records, as an expiry is resolved against its settlement value.
     FIXING = "fixing"
+    #: v4.3.0 (FUT-044): a venue's halt, band or reference announced during a
+    #: run -- before the instant's records, so the order gate and the strategies
+    #: at the instant read it, as a live session delivers it before its next event.
+    CONTROL = "control"
 
 
 _PLACE: Final = {
@@ -237,6 +241,7 @@ _PLACE: Final = {
     ScheduleKind.SURFACE: SchedulePlace.BEFORE_RECORDS,
     ScheduleKind.AUCTION: SchedulePlace.BEFORE_RECORDS,
     ScheduleKind.FIXING: SchedulePlace.AFTER_RECORDS,
+    ScheduleKind.CONTROL: SchedulePlace.BEFORE_RECORDS,
 }
 _RANK: Final = {kind: rank for rank, kind in enumerate(ScheduleKind)}
 
@@ -1218,6 +1223,7 @@ class RunSchedule:
         surfaces: Iterable[ObservedSurface] = (),
         auctions: Iterable[DeliveredAuction] = (),
         fixings: Iterable[ScheduledFixing] = (),
+        controls: Iterable[DeliveredControl] = (),
         deliveries: Iterable[ScheduledDelivery] = (),
     ) -> RunSchedule:
         """A schedule of the inputs given, placed and ordered.
@@ -1309,6 +1315,12 @@ class RunSchedule:
                     d,
                 )
                 for d in auctions
+            ),
+            # A venue's halt, band or reference delivered at its knowledge instant
+            # (FUT-044): one source's one notice's one version once.
+            *(
+                _entry(ScheduleKind.CONTROL, c.known_at, f"{c.source}|{c.notice}|{c.version}", c)
+                for c in controls
             ),
             # One word on one payment at an instant: two are two answers.
             *(_entry(ScheduleKind.PAYMENT, p.at, p.key, p) for p in payments),
@@ -1650,6 +1662,8 @@ def _apply(
         return rates, RunEngine.deliver_surface(state, item)
     if kind is ScheduleKind.AUCTION:
         return rates, RunEngine.deliver_auction(state, item)
+    if kind is ScheduleKind.CONTROL:
+        return rates, RunEngine.deliver_control(state, item)
     if kind is ScheduleKind.PAYMENT and isinstance(item, DeliveryAmendment):
         return rates, RunEngine.amend_delivery(
             state, item.holding, item.effective_at, item.asset_id, item.change, item.at, rates,

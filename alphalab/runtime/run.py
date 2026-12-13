@@ -65,7 +65,7 @@ from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.policy import FillPolicy, ImmediateFill
 from alphalab.execution.queue import QueueBook
 from alphalab.execution.report import ExecutionReport
-from alphalab.instrument.controls import DeliveredAuction
+from alphalab.instrument.controls import DeliveredAuction, DeliveredControl
 from alphalab.market.exceptions import MarketValidationError
 from alphalab.market.normalization import is_stale
 from alphalab.market.record import MarketRecord
@@ -943,6 +943,21 @@ class RunEngine:
         """
 
         pipeline = ExecutionPipeline.deliver_auction(state.pipeline, delivered)
+        return evolve(
+            state,
+            pipeline=pipeline,
+            current_timestamp=max(state.current_timestamp, delivered.known_at),
+        )
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_control(state: RunState, delivered: DeliveredControl) -> RunState:
+        """Receive a venue's halt, band or reference as data at its knowledge instant (FUT-044).
+
+        See :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.deliver_control`.
+        """
+
+        pipeline = ExecutionPipeline.deliver_control(state.pipeline, delivered)
         return evolve(
             state,
             pipeline=pipeline,

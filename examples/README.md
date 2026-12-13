@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-Ninety-two runnable scripts, each demonstrating one part of AlphaLab against
+Ninety-three runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all ninety-two are executed as a
+paths far more thoroughly under `tests/` — but all ninety-three are executed as a
 release gate, and a change that breaks one is a change that breaks a documented
 API.
 
@@ -110,6 +110,7 @@ API.
 | 90 | `90_stress_a_strategy_and_read_it_by_regime.py` | **Stress a strategy, and read it by regime** (v4.3, S-10's stress stage): a twelve-scenario stress family run through the ledger and reproduced byte for byte, and the book read by regimes a hidden Markov model estimates from the market |
 | 91 | `91_run_trials_anywhere_one_record.py` | **Run the trials anywhere, leave one record** (v4.3): example 80's sweep run in this process, in spawned workers and on a research cluster under two scheduler policies, each leaving the same experiment record |
 | 92 | `92_an_unanticipated_idea_in_a_lab_session.py` | **An unanticipated idea in a lab session** (v4.3, S-12): a signal no part of AlphaLab anticipates, composed into a strategy and run through `alphalab.lab` in a session of at most 60 lines -- a declared configuration, four counted trials, the family assessed, the lockbox read once and refused a second time, and an export |
+| 93 | `93_a_live_session_told_of_a_halt_and_a_band.py` | **A live session told of a halt and a band** (v4.3, S-10's live leg, FUT-044): announcements delivered as they arrive -- a halt, its end, a new band -- each applied by the order gate and shown to the strategy from when it was heard, and what the session heard replayed to the same decisions |
 
 ## Reading order
 

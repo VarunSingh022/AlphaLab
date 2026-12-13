@@ -2167,6 +2167,16 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/strategy/compose.py; alphalab/ml/strategy.py; alphalab/factor_library/market_fields.py; docs/AUTHORING_STRATEGIES.md.
 - **Tests:** tests/unit/strategy/test_compose.py (17), tests/integration/test_strategy_ensembles.py (2: three members netted into one order attributed by share, equal to starting them one by one), tests/unit/ml/test_model_signal.py (7), tests/regression/test_authoring_guide_runs.py.
 
+### TD-151: FUT-044: venue controls delivered during a run, kept on the market state beside delivered auctions, applied and shown from their knowledge instants, replayed through the schedule (WS-22, 2026-12-13)
+
+- **Problem:** FUT-044: halts, bands and references were declared before a run, so a live session could not be told of one as the venue announced it; the plan's completion criteria: a halt, its end, a band and a reference delivered during a run, kept with provenance, applied by the order gate and shown to strategies from their knowledge instants, recorded by a live session as arrived and replayed to the same, runs declaring their controls unchanged. The plan's WS-22 named the live schema 3 to 4, written only when delivered.
+- **Alternatives:** (a) A live-envelope field (live schema 4), as the plan sketched: the order gate runs in the pipeline, so the deliveries would need a second home in the pipeline too -- one fact in two places that could disagree after a restore. (b) Deliveries on the pipeline's market state beside FUT-043's auctions, written in the market record only when there are some, as auctions are -- no schema version moves and a run delivered none writes the payload it always has. (c) Deliveries as observations to strategies: the gate would not apply them.
+- **Decision:** (b). DeliveredControl (a TradingHalt, PriceBand or BandReference with known_at, source, notice and version; a later version of a notice replaces it); KnownControls joins the declared controls with each notice's latest version known by an instant, each applying from max(its own instant, known_at), a delivered band read before a declared one, a delivered reference moving a declared rule's band. The order gate (_venue_blocks, _band_terms) and UniverseView.halted and price_band read KnownControls only when something was delivered. ExecutionPipeline and RunEngine.deliver_control; LiveSession.deliver_halt, deliver_band, deliver_reference (known at arrival, the future refused, the kind checked); ScheduleKind.CONTROL before the instant's records, appended last so no rank moves; MarketState.controls; the market record's optional controls field. A halt delivered with auction=True is refused: a reopening auction's books are declared.
+- **Rationale:** The plan's intent -- nothing written unless delivered, old payloads unchanged -- is met without a second home; FUT-043's pattern, already proven and replayed, is reused; the live envelope keeps its schema 3, which the restart test holds.
+- **Compatibility:** Additive. No schema version moves: a pipeline payload carries controls only when delivered; the schedule's existing kinds keep their ranks and digests; the control kind's golden digest is pinned at 4.3.0. Runs declaring their controls are unchanged: the trading-controls, delivered-auction and identity suites pass untouched.
+- **Recorded in:** alphalab/instrument/controls.py; docs/LIVE_SESSIONS.md; examples/93; ledger FUT-044 (implemented, v4.3.0).
+- **Tests:** tests/unit/instrument/test_delivered_controls.py (13), tests/integration/test_live_controls.py (10), tests/regression/test_schedule_digest_pins.py (the control kind), example 93 (a live session's record replayed to the same decisions).
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -2207,7 +2217,7 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 | WS-19 | Researcher entry points, composition, reproducibility APIs | M4, M13 | In progress |
 | WS-20 | Documentation, guides and examples | M0, M7, M12, M13 | In progress |
 | WS-21 | Platform, CI and test infrastructure | M0, M11 | In progress |
-| WS-22 | Live venue controls (FUT-044) | M13 | Not started |
+| WS-22 | Live venue controls (FUT-044) | M13 | In progress |
 | WS-23 | Security and trust boundaries | M0, M4 | In progress |
 | WS-24 | Validation over actual backtests | M5 | In progress |
 | WS-25 | Factor and feature research | M6, M11 | In progress |
@@ -2533,6 +2543,11 @@ Evidence:
 - The run's first attempt was refused at its baseline: its scratch copies are not git checkouts, which exposed the distributions path-ordering defect, fixed in 7dacb33.
 - docs/audit/scripts/stress_v4_3.py (1593381): v4.1's scenarios and M0's registries scenario. 10,000 and 100,000 experiment-run starts in one seeded scope: 12.2 and 12.1 microseconds of CPU a start, every id distinct, the scope's stream unmoved, a cost ratio of 0.99 at ten times the tracker.
 - Hosted CI passed on 1593381 (CI run 42813534367): both scripts held to ruff, format and strict mypy with the rest of the tree.
+
+### WS-22: Live venue controls (FUT-044)
+
+- [Local validation passed] M13: FUT-044 (TD-151): delivered halts, their ends, bands and references -- kept with provenance on the market state, applied by the order gate and shown by context.universe from their knowledge instants, delivered live (LiveSession.deliver_halt, deliver_band, deliver_reference) or through RunSchedule.of(controls=), written only when delivered, a live record replayed to the same decisions, declared-control runs unchanged; the ledger entry closed.
+- [Local validation passed] M13: S-10's live leg (WS-22 item 14): example 93 -- a live session against a paper venue told of a halt, its end and a band, the strategy standing aside and then bidding at the limit up, and the session's record replayed to the same decisions; docs/LIVE_SESSIONS.md, the live guide. INTEGRATION.md's host-adapter line belongs to the release commit's move of the release-facing documents (WS-20's M13 item).
 
 ### WS-23: Security and trust boundaries
 

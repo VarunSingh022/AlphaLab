@@ -64,6 +64,7 @@ EXAMPLES = (
     "90_stress_a_strategy_and_read_it_by_regime.py",
     "91_run_trials_anywhere_one_record.py",
     "92_an_unanticipated_idea_in_a_lab_session.py",
+    "93_a_live_session_told_of_a_halt_and_a_band.py",
 )
 
 

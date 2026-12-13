@@ -44,6 +44,7 @@ from alphalab.backtesting.schedule import (
     ScheduleKind,
 )
 from alphalab.common.constants import DEFAULT_ENCODING
+from alphalab.instrument.controls import DeliveredControl, TradingHalt
 from alphalab.persistence import serialize
 from alphalab.portfolio.corporate_actions import (
     Assignment,
@@ -83,10 +84,12 @@ PERSISTED_KINDS = {
     "AUCTION": "auction",
     # v4.3.0 (ADR-0067): an NDF's fixing.
     "FIXING": "fixing",
+    # v4.3.0 (FUT-044): a venue's halt, band or reference delivered during a run.
+    "CONTROL": "control",
 }
 
 #: The kinds added since v4.2.1, by the release that added each.
-ADDED_SINCE = {ScheduleKind.FIXING: "4.3.0"}
+ADDED_SINCE = {ScheduleKind.FIXING: "4.3.0", ScheduleKind.CONTROL: "4.3.0"}
 
 #: The frozen workload each kind no hand-built entry covers is taken from.
 FROM_WORKLOADS = {
@@ -128,6 +131,7 @@ GOLDEN: dict[str, str] = {
     "auction": "240dff21f4b268e2b6b0d651b7aaba4aa20f15b6dad730c73382d3bbb85316af",
     # What v4.3.0 computed, the release that added it.
     "fixing": "ec61b3f2af060200132068e68f155084ab5a2ad218adeba272c3a99a3e72c869",
+    "control": "aa787f563b487252c8f3a3b094f072cf77e82a7a143cf6dbf61cdffbd535b75e",
 }
 
 #: An empty schedule, and one stating only a maximum rate age: the age enters the digest.
@@ -170,6 +174,17 @@ def built() -> dict[ScheduleKind, RunSchedule]:
         ScheduleKind.FIXING: RunSchedule.of(
             fixings=[
                 ScheduledFixing(ASSET, FxRate("USD", "INR", Decimal("84.00"), 4.0, "RBI"), 4.0)
+            ]
+        ),
+        ScheduleKind.CONTROL: RunSchedule.of(
+            controls=[
+                DeliveredControl(
+                    TradingHalt(4.0, 6.0, ASSET, None, "pending news"),
+                    4.5,
+                    "venue-feed",
+                    "N-1",
+                    "1",
+                )
             ]
         ),
     }

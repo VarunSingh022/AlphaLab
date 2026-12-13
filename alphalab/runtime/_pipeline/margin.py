@@ -24,7 +24,7 @@ from alphalab.core.enums import Side as CoreSide
 from alphalab.core.order_request import OrderRequest
 from alphalab.execution.report import ExecutionReport
 from alphalab.instrument.borrow import BorrowAvailability
-from alphalab.instrument.controls import BandAction
+from alphalab.instrument.controls import BandAction, KnownControls, TradingControls
 from alphalab.instrument.margin import (
     MarginBasis,
     MarginTerms,
@@ -586,17 +586,31 @@ def _trading_step(
     return lot.lot_size if lot is not None else (Decimal("1") if whole else None)
 
 
-def _venue_blocks(state: ExecutionPipelineState, asset_id: str, at: float, price: Decimal) -> bool:
-    """Whether the venue's declared controls stop a trade in ``asset_id`` at ``price`` (FUT-020).
+def _known_controls(state: ExecutionPipelineState) -> TradingControls | KnownControls | None:
+    """The controls the order gate reads: the declared ones, with any delivered (FUT-044).
 
-    Halted -- the instrument, or its listing venue -- or ``price`` outside the
-    band in force. A registry declaring no controls costs one test.
+    A run delivered none reads the declared controls as it always has.
     """
 
     registry = state.config.instruments
-    if registry is None or registry.controls is None:
+    declared = None if registry is None else registry.controls
+    delivered = state.market.controls
+    if not delivered:
+        return declared
+    return KnownControls(declared, delivered)
+
+
+def _venue_blocks(state: ExecutionPipelineState, asset_id: str, at: float, price: Decimal) -> bool:
+    """Whether the venue's controls stop a trade in ``asset_id`` at ``price`` (FUT-020, FUT-044).
+
+    Halted -- the instrument, or its listing venue -- or ``price`` outside the
+    band in force, by what was declared and what was delivered by ``at``. A
+    run with neither costs one test.
+    """
+
+    controls = _known_controls(state)
+    if controls is None:
         return False
-    controls = registry.controls
     record = _declared(state, asset_id)
     venue = "" if record is None else record.exchange
     if controls.halt(asset_id, venue, at) is not None:
@@ -626,14 +640,14 @@ def _band_terms(
     in an instrument with no band in force, is returned as it is.
     """
 
-    registry = state.config.instruments
-    if registry is None or registry.controls is None:
+    controls = _known_controls(state)
+    if controls is None:
         return None, request
     limit = request.terms.limit_price
     if limit is None:
         return None, request
     declared = _declared(state, request.asset_id)
-    band = registry.controls.band(request.asset_id, at, None if declared is None else declared.tick)
+    band = controls.band(request.asset_id, at, None if declared is None else declared.tick)
     if band is None or band.admits(limit):
         return None, request
     if band.beyond is BandAction.REFUSE:

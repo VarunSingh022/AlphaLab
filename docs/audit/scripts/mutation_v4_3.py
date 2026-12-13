@@ -373,6 +373,21 @@ experiment does not bind (EP75), its identity blind to its scenarios' records
 higher state (EP78), and a flat period counted as a hit (EP86). Each has a
 test, written before the run, that passes on the clean tree and fails under its
 mutant. EP92 and EP93 are caught by the test written with TD-148.
+
+The series ran on ``44eaada``'s tree: 91 of 93 caught. Every first failure was
+replayed alone under its mutant, on the tree after it, and read. Each passes on
+the clean tree and fails by the defect's own effect -- a refusal no longer
+made, a value moved, a refusal's message changed, EP36's book weighed at no
+value dividing by zero -- and none is a ``NameError``, a pin or a clock. Every
+first failure is in a test of the mutated module's own rules.
+
+The two survivors were checks that a second validator also made. A regime's
+volatility and Sharpe ratio go through ``research.metrics``, which refuses a
+bool year and a rate that is not finite, so the tests, whose regimes each held
+two periods or more, passed under EP90 and EP91. Where every regime holds one
+period, no statistic reads them and these checks stand alone. A test of that
+case now catches both: EP90 by an infinite rate reaching the report's identity,
+EP91 by a bool taken as one period a year.
 """
 
 from __future__ import annotations

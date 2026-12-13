@@ -37,6 +37,7 @@ from alphalab.execution.report import ExecutionReport
 from alphalab.execution.state import ExecutionState
 from alphalab.instrument.controls import (
     DeliveredAuction,
+    DeliveredControl,
 )
 from alphalab.instrument.economics import economics_for
 from alphalab.instrument.terms import (
@@ -1555,6 +1556,34 @@ class ExecutionPipeline:
         market = evolve(
             state.market, auctions=state.market.auctions.set(asset, (*earlier, delivered))
         )
+        return evolve(state, market=market, id_position=current_id_position())
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_control(
+        state: ExecutionPipelineState, delivered: DeliveredControl
+    ) -> ExecutionPipelineState:
+        """Receive a venue's halt, band or reference as data, at its knowledge instant (FUT-044).
+
+        Kept on the market state as it arrived -- the control, its instant,
+        source, notice and version -- beside every one before. From
+        :meth:`~alphalab.instrument.controls.DeliveredControl.applies_from` on,
+        the order gate applies its notice's latest version known, and a
+        strategy's ``context.universe`` shows it; never before.
+
+        Raises:
+            RuntimeValidationError: If its knowledge instant is before the last
+                event, or the same delivery was received already.
+        """
+
+        _require_not_before_last_event(state, delivered.known_at, "A control's delivery")
+        earlier = state.market.controls
+        if any(item.key == delivered.key for item in earlier):
+            raise RuntimeValidationError(
+                f"{delivered.source}'s notice {delivered.notice!r} version {delivered.version!r} "
+                "was delivered already; a correction is a version of its own."
+            )
+        market = evolve(state.market, controls=(*earlier, delivered))
         return evolve(state, market=market, id_position=current_id_position())
 
     @staticmethod

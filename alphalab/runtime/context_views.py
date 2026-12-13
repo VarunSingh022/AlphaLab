@@ -66,7 +66,10 @@ from alphalab.instrument.controls import (
     AuctionIndication,
     AuctionInterest,
     DeliveredAuction,
+    DeliveredControl,
+    KnownControls,
     PublishedAuction,
+    TradingControls,
     published,
 )
 from alphalab.instrument.record import InstrumentRecord
@@ -750,15 +753,26 @@ class UniverseView:
     _reopened: Mapping[str, AuctionReopening] = field(default_factory=dict)
     #: What the venues published of their auctions during the run (FUT-043).
     _delivered: Mapping[str, tuple[DeliveredAuction, ...]] = field(default_factory=dict)
+    #: The halts, bands and references announced during the run (FUT-044).
+    _controls: tuple[DeliveredControl, ...] = ()
+
+    def _known(self) -> TradingControls | KnownControls | None:
+        """The declared controls, with what was delivered (FUT-044): read as of the view."""
+
+        declared = None if self._registry is None else self._registry.controls
+        if not self._controls:
+            return declared
+        return KnownControls(declared, self._controls)
 
     def halted(self, asset_id: str) -> bool:
-        """Whether ``asset_id`` is halted now, by its venue's declared halts (FUT-020).
+        """Whether ``asset_id`` is halted now, by its venue's halts (FUT-020, FUT-044).
 
-        Now only: when a halt ends is the venue's announcement to come, and not
-        a strategy's to read before it is made.
+        Declared before the run, or announced during it and known by now. Now
+        only: when a halt ends is the venue's announcement to come, and not a
+        strategy's to read before it is made.
         """
 
-        controls = None if self._registry is None else self._registry.controls
+        controls = self._known()
         if controls is None or self._as_of is None:
             return False
         if self._reopened:
@@ -830,9 +844,9 @@ class UniverseView:
         return self._reopened.get(asset_id)
 
     def price_band(self, asset_id: str) -> tuple[Decimal, Decimal] | None:
-        """The limit down and up in force for ``asset_id`` now, or ``None`` (FUT-020)."""
+        """The limit down and up in force for ``asset_id`` now, or ``None`` (FUT-020, FUT-044)."""
 
-        controls = None if self._registry is None else self._registry.controls
+        controls = self._known()
         if controls is None or self._as_of is None:
             return None
         record = self._registry.record_for(asset_id) if self._registry is not None else None

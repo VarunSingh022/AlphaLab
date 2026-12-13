@@ -193,7 +193,7 @@ python examples/70_build_a_strategy.py
 
 [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) walks through every step --
 ingesting data, stating capital, limits and costs, running, inspecting fills and
-P&L, and reproducing the run. The other 91 examples cover one capability each
+P&L, and reproducing the run. The other 92 examples cover one capability each
 ([`examples/README.md`](examples/README.md)).
 
 ---
