@@ -379,7 +379,13 @@ class RebalancingStrategy(BaseStrategy):
 
     @property
     def holdings(self) -> Mapping[str, Decimal]:
-        """Its own book: asset -> its share of every fill, for each asset it holds."""
+        """Its own book: asset -> its share of every fill, for each asset it holds.
+
+        At each slice it is the run's own measure (``context.holdings``), so a
+        split, a stock dividend or an issuer's exchange of an asset it holds --
+        none of which is a fill -- restates it as it restates the account's
+        position (v4.3).
+        """
 
         return MappingProxyType(dict(sorted(self._holdings.items())))
 
@@ -413,6 +419,7 @@ class RebalancingStrategy(BaseStrategy):
 
     def on_slice(self, context: StrategyContext, event: SliceClosed) -> Iterable[Intent]:
         instant = float(event.timestamp)
+        self._reconcile(context)
         decided = self._decide(context, instant)
         if decided is not None:
             return decided
@@ -656,6 +663,26 @@ class RebalancingStrategy(BaseStrategy):
             )
             for asset, quantity in sorted(targets.items())
         ]
+
+    def _reconcile(self, context: StrategyContext) -> None:
+        """Its book, as the run measures it, wherever the context carries that measure (v4.3).
+
+        Its share of every fill is what it hears; a split, a stock dividend and
+        an issuer's exchange restate the position without one, and only the
+        run's measure carries them. Until v4.3 a 2-for-1 split of a held asset
+        left this book at half the shares the account held, and every later
+        rebalance sized its orders from it; a cash merger closed a holding this
+        book still counted, with no price left to value it, and the strategy
+        declined every rebalance after. A context built outside the pipeline
+        carries no measure (:class:`~alphalab.strategy.NoHoldings`), and the
+        book is then its fills' alone.
+        """
+
+        holdings = context.holdings
+        if not holdings.known:
+            return
+        assets = set(self._assets)
+        self._holdings = {asset: held for asset, held in holdings.items() if asset in assets}
 
     def _release(self, instant: float) -> list[Intent]:
         """The purchases a rebalance held back, once every one of its sales has filled."""

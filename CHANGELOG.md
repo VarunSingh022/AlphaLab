@@ -2719,6 +2719,25 @@ entry below says otherwise.
 
 ## Fixed
 
+* **A rebalancing strategy's book through a split or an issuer's exchange**
+  [found composing scenario S-01 whole, M13]. `RebalancingStrategy` kept its
+  book from its fills alone. A split, a stock dividend and an issuer's
+  exchange restate a held position without a fill, so its book drifted from
+  the run's measure. A 2-for-1 split of a held asset left the book at half the
+  shares the account held, and every later rebalance sized its orders from
+  it. A cash merger closed a holding the book still counted. The strategy
+  context now carries the run's measure: `alphalab.strategy.StrategyContext`
+  gains `holdings`, a `HoldingsProtocol` -- the strategy's own signed
+  position per asset, its share of every fill, restated with the account. The
+  pipeline overlays it on every dispatch from allocation's
+  `strategy_positions`, through `alphalab.runtime.context_views.HoldingsView`.
+  A context built outside the pipeline defaults to `NoHoldings`, which says
+  nothing was supplied. At each slice the rebalancer reconciles its book to
+  the measure. A run that restates nothing decides exactly as before: example
+  83's pinned record and every rebalancing test are unchanged.
+  `tests/integration/test_strategy_holdings.py` holds it through a split and
+  through a cash merger beside a second strategy.
+
 * **Conditional VaR reports, never divides by an empty tail** [ANA-007]. Its tail
   is the returns at or below the interpolated historical quantile, never empty
   in exact arithmetic; with returns tied at the minimum the interpolation could

@@ -21,6 +21,7 @@ from alphalab.risk.state import RiskState
 from alphalab.runtime._pipeline.model import ContextFactory
 from alphalab.runtime.context_views import (
     HistoryView,
+    HoldingsView,
     MarketView,
     OrderShare,
     OrderView,
@@ -30,6 +31,9 @@ from alphalab.runtime.context_views import (
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.context import StrategyContext
+
+#: A strategy that holds nothing.
+_NO_HOLDINGS: Final[Mapping[str, Decimal]] = MappingProxyType({})
 
 #: No instrument has reopened by auction.
 _NO_REOPENINGS: Final[Mapping[str, AuctionReopening]] = MappingProxyType({})
@@ -47,18 +51,20 @@ def _populate_context(
     as_of: float,
     window: int | None,
     reopened: Mapping[str, AuctionReopening] = _NO_REOPENINGS,
+    holdings: Mapping[str, Mapping[str, Decimal]] | None = None,
 ) -> ContextFactory:
     """Wrap a caller's factory so the pipeline owns what only it can know.
 
     The caller's :data:`ContextFactory` signature is unchanged and every
-    existing factory keeps working: this calls it, then overlays the six fields
+    existing factory keeps working: this calls it, then overlays the seven fields
     the pipeline is authoritative for. ``clock``, ``logger`` and ``config`` are
     passed through exactly as supplied -- which is what keeps
     :mod:`alphalab.reinforcement_learning`'s ``_PendingDecision`` channel, which
     rides on ``config``, working untouched.
 
     ``history`` and ``universe`` joined the overlay in v2.15, completing the
-    boundary ADR-0026 deferred them from. Both are references to state already in
+    boundary ADR-0026 deferred them from, and ``holdings`` -- the strategy's own
+    position as allocation measures it -- in v4.3. Both are references to state already in
     scope -- the market engine's event log and the config's registry -- so
     neither changes what this function costs.
 
@@ -104,6 +110,9 @@ def _populate_context(
             market=market_view,
             history=history_view,
             universe=universe_view,
+            holdings=HoldingsView(
+                None if holdings is None else holdings.get(strategy_id, _NO_HOLDINGS)
+            ),
         )
 
     return populate

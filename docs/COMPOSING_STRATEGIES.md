@@ -82,6 +82,14 @@ reservations held, and an `AmendRefused` records why (FUT-031).
   marking price, `context.market.bar(asset_id)` the latest bar (corrected in
   v4.1.1: until then it returned `None`), and `context.history.bars(asset_id,
   limit)` the bars up to the event, never after.
+* **Read your own position from the context.** `context.portfolio` is the
+  account's book; `context.holdings` (v4.3) is the strategy's own signed
+  position per asset -- its share of every fill, as allocation measures its
+  targets -- restated by a split, a stock dividend or an issuer's exchange as
+  the account's is. A strategy that keeps its own book from its fills misses
+  those restatements, which no fill reports: reconcile it to
+  `context.holdings` at each decision, as `RebalancingStrategy` does. Outside
+  the pipeline the context carries `NoHoldings`, whose `known` is `False`.
 * **Missing data is yours to treat.** A missing bar is a missing record; compare
   a bar's timestamp with the decision instant and decide, as example 72's hedge
   does, rather than trading on a stale price.

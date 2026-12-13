@@ -101,6 +101,7 @@ from alphalab.runtime.exceptions import HistoryNotRetainedError, RuntimeValidati
 
 __all__ = [
     "HistoryView",
+    "HoldingsView",
     "MarketView",
     "OrderShare",
     "OrderView",
@@ -112,6 +113,41 @@ __all__ = [
 
 _EMPTY_DECIMALS: Mapping[str, Decimal] = MappingProxyType({})
 _NO_SHARES: Mapping[str, tuple[OrderShare, ...]] = MappingProxyType({})
+
+
+# ---------------------------------------------------------------------------
+# Holdings
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class HoldingsView:
+    """This strategy's own position per asset, as allocation measures its targets (v4.3).
+
+    Read from ``AllocationState.strategy_positions``: the strategy's share of
+    every fill of an order it contributed to (ledger FEA-001), restated by a
+    split, a stock dividend or an issuer's exchange as the account's position
+    is (ACC-006, FUT-021) -- which is why a strategy that keeps its own book
+    from its fills alone drifts from it. ``positions`` is ``None`` for a run
+    whose positions were never recorded -- one upgraded from before v3.11 --
+    and :attr:`known` then says so.
+    """
+
+    _positions: Mapping[str, Decimal] | None
+
+    @property
+    def known(self) -> bool:
+        return self._positions is not None
+
+    def quantity(self, asset_id: str) -> Decimal:
+        if self._positions is None:
+            return Decimal("0")
+        return self._positions.get(asset_id, Decimal("0"))
+
+    def items(self) -> tuple[tuple[str, Decimal], ...]:
+        if self._positions is None:
+            return ()
+        return tuple(sorted((asset, held) for asset, held in self._positions.items() if held))
 
 
 # ---------------------------------------------------------------------------

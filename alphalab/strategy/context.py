@@ -610,6 +610,50 @@ class NoHistory:
         return False
 
 
+class HoldingsProtocol(Protocol):
+    """This strategy's own position per asset, as allocation measures its targets (v4.3).
+
+    Its share of every fill of an order it contributed to -- and what a split,
+    a stock dividend or an issuer's exchange makes of that share, which no
+    fill reports. A strategy that keeps its own book from its fills misses
+    those restatements; this is the run's measure, restated with the account.
+    :class:`~alphalab.runtime.context_views.HoldingsView` implements it, and
+    the pipeline overlays it on every dispatch.
+    """
+
+    @property
+    def known(self) -> bool:
+        """Whether the run measures this strategy's positions at all."""
+        ...
+
+    def quantity(self, asset_id: str) -> Decimal:
+        """Its signed position in ``asset_id``; zero when it holds none."""
+        ...
+
+    def items(self) -> tuple[tuple[str, Decimal], ...]:
+        """Each asset it holds and its signed position, by asset; none that is zero."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class NoHoldings:
+    """Holdings for a context built outside the execution pipeline (v4.3).
+
+    The counterpart of :class:`NoHistory`, and the same rule: :attr:`known` says
+    nothing was supplied, so an empty answer is never mistaken for a flat book.
+    """
+
+    @property
+    def known(self) -> bool:
+        return False
+
+    def quantity(self, asset_id: str) -> Decimal:
+        return Decimal("0")
+
+    def items(self) -> tuple[tuple[str, Decimal], ...]:
+        return ()
+
+
 @dataclass(frozen=True, slots=True)
 class NoUniverse:
     """A universe for a context built outside the execution pipeline.
@@ -670,8 +714,9 @@ class StrategyContext:
     The single object through which a strategy observes the outside world.
     Constructed or pooled per hook invocation. Purely immutable and read-only.
 
-    ``history`` and ``universe`` default to :class:`NoHistory` and
-    :class:`NoUniverse`. A caller building a context outside the execution
+    ``history``, ``universe`` and, since v4.3, ``holdings`` default to
+    :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`. A caller
+    building a context outside the execution
     pipeline -- a test, the reinforcement-learning environment -- omits them
     rather than fabricating a placeholder, and gets a value that *says* it
     supplies nothing instead of one that quietly looks empty. On the execution
@@ -696,6 +741,7 @@ class StrategyContext:
     orders: OrderFacadeProtocol
     history: HistoryAccessorProtocol = field(default_factory=NoHistory)
     universe: UniverseProtocol = field(default_factory=NoUniverse)
+    holdings: HoldingsProtocol = field(default_factory=NoHoldings)
 
 
 @dataclass(frozen=True, slots=True)
