@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -127,3 +128,26 @@ def test_labels_from_a_fit_name_each_state_and_say_their_decoding() -> None:
         labels_from_fit(fit, instants, ("low", "low"), Decoding.VITERBI)
     with pytest.raises(ResearchValidationError, match="Decoding"):
         labels_from_fit(fit, instants, ("low", "high"), "viterbi")  # type: ignore[arg-type]
+
+
+def test_a_tie_between_filtered_probabilities_goes_to_the_lower_state() -> None:
+    values, _ = _two_regimes()
+    fit = fit_gaussian_hmm(
+        values, states=2, start=QuantileStart(0.9), tolerance=1e-9, max_iterations=500, step=1e-5
+    )
+    tied = replace(fit, filtered=((0.5, 0.5),) * len(fit.filtered))
+    instants = [float(i) for i in range(len(values))]
+    labels = labels_from_fit(tied, instants, ("low", "high"), Decoding.FILTERED)
+    assert set(labels.values()) == {"low"}
+
+
+def test_a_flat_period_is_not_a_hit() -> None:
+    report = regime_conditioned_evaluation(
+        (0.0, 1.0, 2.0, 3.0),
+        (0.01, 0.0, -0.01),
+        {0.0: "a", 1.0: "a", 2.0: "a"},
+        periods_per_year=12,
+        risk_free_rate=0.0,
+    )
+    (regime,) = report.regimes
+    assert regime.hit_rate == 1 / 3

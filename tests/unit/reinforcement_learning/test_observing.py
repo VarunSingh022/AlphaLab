@@ -115,6 +115,29 @@ def test_weights_are_market_values_over_net_asset_value_and_follow_the_features(
     assert observation.values[-2:] == (float(Decimal(500) / Decimal(1300)), 0.0)
 
 
+def test_values_are_named_and_held_asset_by_asset_each_assets_features_in_order() -> None:
+    spec = ObservationSpec(FEATURES, True, "UTC")
+    assert spec.names(("A", "B")) == (
+        "A:mom_3",
+        "A:z_5",
+        "B:mom_3",
+        "B:z_5",
+        "A:weight",
+        "B:weight",
+    )
+    builder = ObservationBuilder(spec, ("A", "B"))
+    alone = {asset: ObservationBuilder(SPEC, (asset,)) for asset in ("A", "B")}
+    for index, close in enumerate(_closes(8)):
+        for asset, scale in (("A", 1), ("B", 3)):
+            builder.read(_bar(asset, index, close * scale))
+            alone[asset].read(_bar(asset, index, close * scale))
+    at = T0 + 7 * DAY
+    observed = builder.observe(at, {}, Decimal(1), "USD")
+    each = [alone[asset].observe(at, {}, Decimal(1), "USD").values for asset in ("A", "B")]
+    assert observed.names == builder.names
+    assert observed.values == (*each[0], *each[1], 0.0, 0.0)
+
+
 def test_weights_are_refused_in_a_mixed_book_and_without_positive_net_asset_value() -> None:
     with pytest.raises(RLInputError, match="held in EUR"):
         account_weights({"A": _position("A", "1", "10", "EUR")}, Decimal(100), "USD", ("A",))

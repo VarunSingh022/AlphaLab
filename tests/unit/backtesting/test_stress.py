@@ -151,6 +151,28 @@ def test_a_correlation_break_reorders_each_assets_moves_and_breaks_their_alignme
     assert stressed(base, EMPTY, other)[0] != data
 
 
+def test_a_stressed_price_on_a_half_is_rounded_to_even() -> None:
+    base = _dataset(_bar("A", 1.0, "100.25"), _bar("A", 2.0, "100.45"))
+    data, _ = stressed(base, EMPTY, StressScenario("tie", (PriceGap("A", 0.0, D("-0.1")),)))
+    first, second = (record.payload for record in data.records)
+    assert isinstance(first, Bar) and isinstance(second, Bar)
+    # 90.225, 91.125 and 89.325; then 90.405: each a half, each to its even neighbour.
+    assert (first.close, first.high, first.low) == (D("90.22"), D("91.12"), D("89.32"))
+    assert second.close == D("90.40")
+
+
+def test_a_break_opening_at_an_assets_first_record_anchors_its_path_there() -> None:
+    base = _together(30)
+    brk = StressScenario("break", (CorrelationBreak(("A", "B"), 0.0, 29.0, 3),))
+    data, _ = stressed(base, EMPTY, brk)
+    for asset in ("A", "B"):
+        before, after = _closes(base, asset), _closes(data, asset)
+        assert after[0] == before[0], "the first record anchors the path"
+        assert after != before
+        assert sorted(_returns(after)) == pytest.approx(sorted(_returns(before)), abs=2e-4)
+        assert after[-1] == before[-1]
+
+
 def test_schedule_shocks_touch_their_pair_or_asset_within_their_window_alone() -> None:
     schedule = RunSchedule.of(
         rates=[

@@ -31,6 +31,8 @@ def test_a_scenario_is_named_by_its_stresses_keys_in_order() -> None:
     assert first.scenario_id != StressScenario("both", (gap,)).scenario_id
     assert StressScenario("base", ()).key()["stresses"] == []
     assert gap.key() == {"kind": "price_gap", "asset_id": "A", "at": 5.0, "move": "-0.2"}
+    seeded = [StressScenario("b", (CorrelationBreak(("A", "B"), 1.0, 2.0, s),)) for s in (7, 8)]
+    assert seeded[0].scenario_id != seeded[1].scenario_id, "a break's seed is part of its name"
 
 
 @pytest.mark.parametrize(

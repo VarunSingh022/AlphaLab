@@ -20,21 +20,35 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import pytest
 
+from alphalab.backtesting.schedule import EMPTY_SCHEDULE
 from alphalab.lifecycle.designs import ExperimentError
 from alphalab.lifecycle.experiments import (
+    SequentialExecutor,
     SpawnExecutor,
     TrialLedger,
     TrialOutcome,
     dataset_identity,
     run_experiment,
 )
-from alphalab.lifecycle.stress import StressFamilyRecord, run_stress_family, scenario_experiment
+from alphalab.lifecycle.stress import (
+    ScenarioRecord,
+    StressFamily,
+    StressFamilyRecord,
+    run_stress_family,
+    scenario_experiment,
+)
+from alphalab.model_registry.artifact_store import MemoryArtifactStore
+from alphalab.model_registry.evidence import EvidenceStore, MemoryEvidenceIndex
+from alphalab.scenario import PriceGap, StressScenario
+from tests.integration import experiment_workload as workload
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "examples" / "90_stress_a_strategy_and_read_it_by_regime.py"
@@ -135,6 +149,44 @@ def test_a_family_runs_in_this_process_over_the_base_experiments_own_data(
             example.SPEC, example.FAMILY, example.RUNNERS, "s10", example.ledger(),
             example.SequentialExecutor(), dataset=other, schedule=example.SCHEDULE,
         )  # fmt: skip
+    with pytest.raises(ExperimentError, match="schedule is not the one"):
+        run_stress_family(
+            example.SPEC, example.FAMILY, example.RUNNERS, "s10", example.ledger(),
+            example.SequentialExecutor(), dataset=example.MARKET, schedule=example.RunSchedule.of(),
+        )  # fmt: skip
+
+
+def test_a_scenarios_record_counts_its_completed_trials_apart_from_its_recorded_ones() -> None:
+    """The reference experiment's trials fail in every way a trial can: a scenario records each."""
+
+    reference = workload.spec()
+    at = workload.DATASET.records[30].timestamp
+    family = StressFamily(
+        "reference", (StressScenario("dip", (PriceGap(workload.ASSET_ID, at, Decimal("-0.05")),)),)
+    )
+    trials = TrialLedger(EvidenceStore(MemoryArtifactStore(), MemoryEvidenceIndex()))
+    record = run_stress_family(
+        reference, family, workload.REGISTRY, "reference", trials, SequentialExecutor(),
+        dataset=workload.DATASET, schedule=EMPTY_SCHEDULE,
+    )  # fmt: skip
+    (scenario,) = record.scenarios
+    assert scenario.recorded == len(reference.trials())
+    assert 0 < scenario.completed < scenario.recorded
+
+
+def test_a_familys_identity_covers_every_scenarios_record() -> None:
+    one = ScenarioRecord("dip", "a" * 64, "base+aaaaaaaaaaaa", "e" * 64, "f" * 64, 1, 1)
+    named = StressFamilyRecord("family", "b" * 64, (one,)).family_record_id
+    others = [
+        StressFamilyRecord("family", "b" * 64, (replace(one, experiment_record_id="0" * 64),)),
+        StressFamilyRecord("family", "b" * 64, (replace(one, experiment_id="0" * 64),)),
+        StressFamilyRecord("family", "b" * 64, (replace(one, scenario_id="0" * 64),)),
+        StressFamilyRecord("family", "b" * 64, (replace(one, scenario="other"),)),
+        StressFamilyRecord("family", "0" * 64, (one,)),
+        StressFamilyRecord("other", "b" * 64, (one,)),
+    ]
+    ids = {other.family_record_id for other in others}
+    assert named not in ids and len(ids) == len(others)
 
 
 def test_the_book_is_read_regime_by_regime_under_estimated_regimes(

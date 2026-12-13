@@ -315,6 +315,48 @@ def test_an_environment_is_named_by_its_data_its_configuration_and_its_choices()
     assert named not in names and len(names) == len(others)
 
 
+def test_an_environment_is_named_by_its_datas_content_not_its_name() -> None:
+    """Two datasets under one name are two environments."""
+
+    bars = [record.payload for record in DATASET.records]
+    last = bars[-1]
+    assert isinstance(last, Bar)
+    moved = last.close + Decimal("0.01")
+    bars[-1] = replace(last, open=moved, high=moved, low=moved, close=moved)
+    renamed = MarketDataset.of(DATASET.dataset_id, bars)
+    assert renamed.dataset_id == DATASET.dataset_id
+    assert (
+        EpisodeEnvironment(_spec(dataset=renamed)).environment_id
+        != EpisodeEnvironment(_spec()).environment_id
+    )
+
+
+def test_an_environment_draws_its_episodes_from_its_period_alone() -> None:
+    """The period's instants, and never one past its end."""
+
+    period = (T0 + 10 * DAY, T0 + 45 * DAY)
+    environment = EpisodeEnvironment(_spec(period=period))
+    inside = sorted({r.timestamp for r in DATASET.records if period[0] <= r.timestamp <= period[1]})
+    span = 5 + 20 + 1
+    assert environment.episodes == len(inside) - span + 1
+    firsts = set()
+    for seed in range(40):
+        environment.reset(seed)
+        firsts.add(environment.first_instant)
+    assert firsts <= set(inside[: len(inside) - span + 1])
+
+
+def test_a_steps_fills_are_its_own_and_sum_to_the_episodes() -> None:
+    """Each step counts the fills it made, not the run's since it began."""
+
+    environment = EpisodeEnvironment(_spec())
+    transitions = _play(environment, _Leaning(WEIGHTS), 9)
+    counts = [transition.info["fills"] for transition in transitions]
+    fills = environment.state.pipeline.fills
+    assert sum(counts) == len(fills) + fills.dropped
+    assert sum(1 for count in counts if count) >= 2, "fills on more than one step"
+
+
 def test_a_step_that_leaves_the_account_insolvent_ends_the_episode() -> None:
     prices = [Decimal(p) for p in ("100",) * 9 + ("150", "250", "400", "400")]
     bars = [

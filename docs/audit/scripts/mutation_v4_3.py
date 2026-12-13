@@ -342,6 +342,37 @@ and an approved order's judgement dropped from the state -- and each now has a
 test that fails by its own effect: a book valued at three digits, and an order
 whose decision the risk history lacks. The test that caught each is recorded in
 the progress register, in M11's evidence.
+
+M12's series:
+
+* **EP** -- WS-16, WS-18 and WS-05; ADR-0069, ADR-0078 and TD-148: the episode
+  driver's refusals of what it was not given, its name, its period, its draw,
+  its warm-up, its reward, its insolvency and its counts (EP01 to EP21); the
+  protocol's observations, action spaces and intents, an observation's values
+  and weights, and a policy traded, recorded and restored (EP22 to EP46); path
+  stresses' declarations and names, their application on a price's grid, a
+  break's anchor, permutations and moves, schedule shocks, the stressed data's
+  name, and a stress family's experiments, refusals, identity and counts (EP47
+  to EP77); evaluation by regime, its decodings, labels, figures and name (EP78
+  to EP91); and a spawned worker's collector, back on and its start frozen (EP92
+  and EP93).
+
+Writing the series found one defect no mutation could reach: a correlation
+break scaled the path after its window by the window's end over the base's, a
+factor of one by construction, since the rebuilt path is carried at full
+precision. EP64 mutates the break's moves instead. Fifteen mutations were
+predicted to survive the tests then written -- an environment named by its
+data's name (EP07) or drawing past its period (EP11), a step's fills counted
+from the run's start (EP19), values named feature by feature (EP38), a restored
+policy strategy's lost observations (EP43), a policy recorded beside a name
+that is not a digest (EP44) or restored by one that is not an artifact id
+(EP46), a break's seed outside its name (EP54), a price rounded half up (EP56),
+a break anchored at the last price (EP62), a family over a schedule its
+experiment does not bind (EP75), its identity blind to its scenarios' records
+(EP76) or counting recorded trials as completed (EP77), a tie going to the
+higher state (EP78), and a flat period counted as a hit (EP86). Each has a
+test, written before the run, that passes on the clean tree and fails under its
+mutant. EP92 and EP93 are caught by the test written with TD-148.
 """
 
 from __future__ import annotations
@@ -5286,6 +5317,686 @@ V43_M11: tuple[Any, ...] = (
     ),
 )
 
+
+_EPISODES = "alphalab/backtesting/episodes.py"
+_RL_PROTOCOL = "alphalab/reinforcement_learning/protocol.py"
+_RL_OBSERVING = "alphalab/reinforcement_learning/observing.py"
+_RL_STRATEGY = "alphalab/reinforcement_learning/strategy.py"
+_PATHS = "alphalab/scenario/paths.py"
+_STRESS = "alphalab/backtesting/stress.py"
+_FAMILIES = "alphalab/lifecycle/stress.py"
+_REGIME_EVALUATION = "alphalab/research/regime_evaluation.py"
+
+#: M12's behaviour, one rule each.
+V43_M12: tuple[Any, ...] = (
+    # --- EP: episodes over datasets, the protocol, observations and policies
+    # (WS-16, ADR-0069, TD-146)
+    Mutation(
+        "EP01",
+        "an episode runs under a configuration that is not a RunConfig",
+        _EPISODES,
+        "        if not isinstance(self.config, RunConfig):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP02",
+        "an episode runs with no RiskLimits declared",
+        _EPISODES,
+        "        if not isinstance(self.config.pipeline.risk_limits, RiskLimits):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP03",
+        "an episode runs in a mode other than a backtest",
+        _EPISODES,
+        "        if self.config.mode is not ExecutionMode.BACKTEST:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP04",
+        "an episode trades an asset no record is about",
+        _EPISODES,
+        "        if absent:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP05",
+        "an action space weighing other assets than the episode trades",
+        _EPISODES,
+        "        if self.actions.width != len(assets):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP06",
+        "a period whose first instant is after its last",
+        _EPISODES,
+        "        if first > last:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP07",
+        "an environment named by its dataset's id, not its content",
+        _EPISODES,
+        '                "digest": dataset_digest(self.dataset),\n',
+        '                "digest": self.dataset.dataset_id,\n',
+    ),
+    Mutation(
+        "EP08",
+        "an environment's name blind to its warm-up",
+        _EPISODES,
+        '            "warm_up": self.warm_up,\n',
+        '            "warm_up": 0,\n',
+    ),
+    Mutation(
+        "EP09",
+        "an environment's name blind to its period",
+        _EPISODES,
+        '            "period": [float(self.period[0]), float(self.period[1])],\n',
+        '            "period": [],\n',
+    ),
+    Mutation(
+        "EP10",
+        "an environment's name blind to its run's configuration",
+        _EPISODES,
+        "        text = serialize(spec.key(configuration_id))\n",
+        '        text = serialize(spec.key(""))\n',
+    ),
+    Mutation(
+        "EP11",
+        "episodes drawn past the period's last instant",
+        _EPISODES,
+        "        if instant < first or instant > last:\n",
+        "        if instant < first:\n",
+    ),
+    Mutation(
+        "EP12",
+        "a period one instant too short for an episode accepted",
+        _EPISODES,
+        "        span = spec.warm_up + spec.length + 1\n        if len(slices) < span:\n",
+        "        span = spec.warm_up + spec.length\n        if len(slices) < span:\n",
+    ),
+    Mutation(
+        "EP13",
+        "a configuration funded inside the period accepted",
+        _EPISODES,
+        "        if spec.config.start_timestamp >= slices[0][0]:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP14",
+        "the episode drawn without its seed",
+        _EPISODES,
+        "        start = random.Random(seed).randrange(self.episodes)\n",
+        "        start = random.Random(0).randrange(self.episodes)\n",
+    ),
+    Mutation(
+        "EP15",
+        "the warm-up one instant short of the first decision",
+        _EPISODES,
+        "        for instant, records in window[: spec.warm_up + 1]:\n",
+        "        for instant, records in window[: spec.warm_up]:\n",
+    ),
+    Mutation(
+        "EP16",
+        "the reward's sign reversed",
+        _EPISODES,
+        "        reward = ACCOUNTING_CONTEXT.subtract(nav, episode.nav)\n",
+        "        reward = ACCOUNTING_CONTEXT.subtract(episode.nav, nav)\n",
+    ),
+    Mutation(
+        "EP17",
+        "an insolvent step does not end the episode",
+        _EPISODES,
+        "        episode.done = insolvent or episode.index == len(episode.window) - 1\n",
+        "        episode.done = episode.index == len(episode.window) - 1\n",
+    ),
+    Mutation(
+        "EP18",
+        "the approved orders counted as the refused",
+        _EPISODES,
+        "        refused = sum(1 for decision in judged if not decision.approved)\n",
+        "        refused = sum(1 for decision in judged if decision.approved)\n",
+    ),
+    Mutation(
+        "EP19",
+        "a step's fills counted from the run's start",
+        _EPISODES,
+        "        fills = len(state.pipeline.fills) + state.pipeline.fills.dropped - filled\n",
+        "        fills = len(state.pipeline.fills) + state.pipeline.fills.dropped\n",
+    ),
+    Mutation(
+        "EP20",
+        "a done episode steps on",
+        _EPISODES,
+        "        if episode.done:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP21",
+        "an insolvent book observed",
+        _EPISODES,
+        "        if insolvent:\n            observation = episode.observation\n",
+        "        if False:\n            observation = episode.observation\n",
+    ),
+    Mutation(
+        "EP22",
+        "an observation holding a value that is not finite",
+        _RL_PROTOCOL,
+        "            if type(value) is not float or not math.isfinite(value):\n",
+        "            if type(value) is not float:\n",
+    ),
+    Mutation(
+        "EP23",
+        "an observation naming a value twice",
+        _RL_PROTOCOL,
+        "        if len(set(self.names)) != len(self.names):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP24",
+        "a discrete action given as a bool",
+        _RL_PROTOCOL,
+        "        if isinstance(action, bool) or not isinstance(action, int):\n",
+        "        if not isinstance(action, int):\n",
+    ),
+    Mutation(
+        "EP25",
+        "a negative index chooses from the end",
+        _RL_PROTOCOL,
+        "        if not 0 <= action < len(self.choices):\n",
+        "        if not action < len(self.choices):\n",
+    ),
+    Mutation(
+        "EP26",
+        "choices weighing different numbers of assets",
+        _RL_PROTOCOL,
+        "            if width is not None and len(choice) != width:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "EP27",
+        "a weight on its bound refused",
+        _RL_PROTOCOL,
+        "            if not self.lower <= weight <= self.upper:\n",
+        "            if not self.lower < weight < self.upper:\n",
+    ),
+    Mutation(
+        "EP28",
+        "a weight outside its bounds accepted",
+        _RL_PROTOCOL,
+        "            if not self.lower <= weight <= self.upper:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "EP29",
+        "the gross bound never checked",
+        _RL_PROTOCOL,
+        "        if total > self.gross:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP30",
+        "the gross bound measured on signed weights",
+        _RL_PROTOCOL,
+        "        total = math.fsum(abs(weight) for weight in weights)\n",
+        "        total = math.fsum(weights)\n",
+    ),
+    Mutation(
+        "EP31",
+        "a weight written as its binary expansion",
+        _RL_PROTOCOL,
+        "            target=Decimal(repr(weight)),\n",
+        "            target=Decimal(weight),\n",
+    ),
+    Mutation(
+        "EP32",
+        "an action's intents asking for quantities, not weights",
+        _RL_PROTOCOL,
+        "            kind=IntentKind.TARGET_WEIGHT,\n",
+        "            kind=IntentKind.TARGET_QUANTITY,\n",
+    ),
+    Mutation(
+        "EP33",
+        "a gross bound of zero accepted",
+        _RL_PROTOCOL,
+        "        if gross <= 0.0:\n",
+        "        if gross < 0.0:\n",
+    ),
+    Mutation(
+        "EP34",
+        "a lower bound above the upper accepted",
+        _RL_PROTOCOL,
+        "        if lower > upper:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP35",
+        "a position in another currency weighed as if in the book's",
+        _RL_OBSERVING,
+        "        if position.currency != currency:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP36",
+        "weights read from a book at or below zero",
+        _RL_OBSERVING,
+        "    if nav <= 0:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "EP37",
+        "net asset value without the cash",
+        _RL_OBSERVING,
+        "    nav = cash\n",
+        "    nav = Decimal(0)\n",
+    ),
+    Mutation(
+        "EP38",
+        "the values named feature by feature, held asset by asset",
+        _RL_OBSERVING,
+        '        names = [f"{asset}:{d.feature_id}" for asset in assets for d in self.features]\n',
+        '        names = [f"{asset}:{d.feature_id}" for d in self.features for asset in assets]\n',
+    ),
+    Mutation(
+        "EP39",
+        "a feature with no value yet observed",
+        _RL_OBSERVING,
+        "                if value is None:\n",
+        "                if False:\n",
+    ),
+    Mutation(
+        "EP40",
+        "a record of an asset not traded read",
+        _RL_OBSERVING,
+        "        if features is None:\n            return\n",
+        "        if False:\n            return\n",
+    ),
+    Mutation(
+        "EP41",
+        "a policy deciding before it may trade",
+        _RL_STRATEGY,
+        "        if event.timestamp < self._trade_from:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP42",
+        "a policy's first decision skipped",
+        _RL_STRATEGY,
+        "        if event.timestamp < self._trade_from:\n",
+        "        if event.timestamp <= self._trade_from:\n",
+    ),
+    Mutation(
+        "EP43",
+        "a restored policy strategy forgetting what it observed",
+        _RL_STRATEGY,
+        "        self._builder = ObservationBuilder.restore(\n",
+        "        self._builder = ObservationBuilder(self._observation, self._assets)\n"
+        "        ObservationBuilder.restore(\n",
+    ),
+    Mutation(
+        "EP44",
+        "a policy recorded beside an environment that is not a digest",
+        _RL_STRATEGY,
+        "    if not isinstance(environment_id, str) or len(environment_id) != 64:\n",
+        "    if not isinstance(environment_id, str):\n",
+    ),
+    Mutation(
+        "EP45",
+        "a policy recorded beside another seed",
+        _RL_STRATEGY,
+        "        seed=seed,\n",
+        "        seed=0,\n",
+    ),
+    Mutation(
+        "EP46",
+        "a policy restored by a name that is not an artifact id",
+        _RL_STRATEGY,
+        "    if not isinstance(artifact_id, str) or not"
+        " artifact_id.startswith(ARTIFACT_URI_SCHEME):\n",
+        "    if not isinstance(artifact_id, str):\n",
+    ),
+    # --- EP: path stresses, stress families and evaluation by regime (WS-18,
+    # ADR-0078, TD-147)
+    Mutation(
+        "EP47",
+        "a gap that takes a price to zero accepted",
+        _PATHS,
+        '        if _decimal(self.move, "PriceGap.move") <= Decimal(-1):\n',
+        '        if _decimal(self.move, "PriceGap.move") < Decimal(-1):\n',
+    ),
+    Mutation(
+        "EP48",
+        "a drought that narrows the spread accepted",
+        _PATHS,
+        '        if _decimal(self.spread, "LiquidityDrought.spread") < Decimal(1):\n',
+        '        if _decimal(self.spread, "LiquidityDrought.spread") < Decimal(0):\n',
+    ),
+    Mutation(
+        "EP49",
+        "a drought leaving no depth accepted",
+        _PATHS,
+        "        if not Decimal(0) < depth <= Decimal(1):\n",
+        "        if not Decimal(0) <= depth <= Decimal(1):\n",
+    ),
+    Mutation(
+        "EP50",
+        "a correlation break of one asset accepted",
+        _PATHS,
+        "        if not isinstance(self.assets, tuple) or len(self.assets) < 2:\n",
+        "        if not isinstance(self.assets, tuple) or len(self.assets) < 1:\n",
+    ),
+    Mutation(
+        "EP51",
+        "a correlation break naming an asset twice",
+        _PATHS,
+        "        if len(set(self.assets)) != len(self.assets):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP52",
+        "a window that ends before it starts",
+        _PATHS,
+        '    if _instant(start, f"{owner}.start") > _instant(end, f"{owner}.end"):\n',
+        "    if False:\n",
+    ),
+    Mutation(
+        "EP53",
+        "a scenario named regardless of its stresses' order",
+        _PATHS,
+        '            "stresses": [stress.key() for stress in self.stresses],\n',
+        '            "stresses": sorted((stress.key() for stress in self.stresses), key=str),\n',
+    ),
+    Mutation(
+        "EP54",
+        "a break named without its seed",
+        _PATHS,
+        '            "seed": self.seed,\n',
+        '            "seed": 0,\n',
+    ),
+    Mutation(
+        "EP55",
+        "a negative distribution scale accepted",
+        _PATHS,
+        '        if _decimal(self.scale, "DistributionCut.scale") < Decimal(0):\n',
+        "        if False:\n",
+    ),
+    Mutation(
+        "EP56",
+        "a stressed price rounded half up",
+        _STRESS,
+        "    return value.quantize(Decimal(1).scaleb(like.as_tuple().exponent), ROUND_HALF_EVEN)",
+        '    return value.quantize(Decimal(1).scaleb(like.as_tuple().exponent), "ROUND_HALF_UP")',
+    ),
+    Mutation(
+        "EP57",
+        "a stressed price left off its grid",
+        _STRESS,
+        "    return value.quantize(Decimal(1).scaleb(like.as_tuple().exponent), ROUND_HALF_EVEN)",
+        "    return value + 0 * like",
+    ),
+    Mutation(
+        "EP58",
+        "a gap leaving the record at its own instant",
+        _STRESS,
+        "        _scaled(p, factor) if p.asset_id == stress.asset_id"
+        " and p.timestamp >= stress.at else p\n",
+        "        _scaled(p, factor) if p.asset_id == stress.asset_id"
+        " and p.timestamp > stress.at else p\n",
+    ),
+    Mutation(
+        "EP59",
+        "a drought's spread widened around the bid, not the mid",
+        _STRESS,
+        "        mid = (payload.bid + payload.ask) / 2\n",
+        "        mid = payload.bid\n",
+    ),
+    Mutation(
+        "EP60",
+        "a drought leaving a bar's volume",
+        _STRESS,
+        "        return replace(payload,"
+        " volume=_on_grid(payload.volume * stress.depth, payload.volume))\n",
+        "        return payload\n",
+    ),
+    Mutation(
+        "EP61",
+        "a drought running past its window",
+        _STRESS,
+        "        if p.asset_id == stress.asset_id and stress.start <= p.timestamp <= stress.end\n",
+        "        if p.asset_id == stress.asset_id and stress.start <= p.timestamp\n",
+    ),
+    Mutation(
+        "EP62",
+        "a break reordering its asset's first return from the last price",
+        _STRESS,
+        "            if k > 0 and stress.start <= payloads[i].timestamp <= stress.end\n",
+        "            if stress.start <= payloads[i].timestamp <= stress.end\n",
+    ),
+    Mutation(
+        "EP63",
+        "every asset of a break reordered by one permutation",
+        _STRESS,
+        "        order = random.Random(draws.getrandbits(64))\n",
+        "        order = random.Random(stress.seed)\n",
+    ),
+    Mutation(
+        "EP64",
+        "a break's moves inverted",
+        _STRESS,
+        "        ratios = [prices[k] / prices[k - 1] for k in inside]\n",
+        "        ratios = [prices[k - 1] / prices[k] for k in inside]\n",
+    ),
+    Mutation(
+        "EP65",
+        "a rate shock running past its window",
+        _STRESS,
+        "            and stress.start <= item.as_of <= stress.end\n",
+        "            and stress.start <= item.as_of\n",
+    ),
+    Mutation(
+        "EP66",
+        "a rate shock moving the rate the other way",
+        _STRESS,
+        "            entry = replace(entry, item=replace(item,"
+        " rate=item.rate * (Decimal(1) + stress.move)))\n",
+        "            entry = replace(entry, item=replace(item,"
+        " rate=item.rate * (Decimal(1) - stress.move)))\n",
+    ),
+    Mutation(
+        "EP67",
+        "a distribution cut applied to every other asset",
+        _STRESS,
+        "            and item.asset_id == stress.asset_id\n",
+        "            and item.asset_id != stress.asset_id\n",
+    ),
+    Mutation(
+        "EP68",
+        "a scenario of schedule stresses renaming the base data",
+        _STRESS,
+        "    if not moved:\n        return dataset, schedule\n",
+        "    if False:\n        return dataset, schedule\n",
+    ),
+    Mutation(
+        "EP69",
+        "the stressed data keeping the base's name",
+        _STRESS,
+        '    return MarketDataset.of(f"{dataset.dataset_id}+'
+        '{scenario.scenario_id[:12]}", payloads), schedule\n',
+        "    return MarketDataset.of(dataset.dataset_id, payloads), schedule\n",
+    ),
+    Mutation(
+        "EP70",
+        "a scenario's experiment declaring the base data",
+        _FAMILIES,
+        "        dataset=dataset_identity(data),\n",
+        "        dataset=dataset_identity(dataset),\n",
+    ),
+    Mutation(
+        "EP71",
+        "a scenario's experiment without its parent",
+        _FAMILIES,
+        "        parent_id=spec.experiment_id,\n",
+        "        parent_id=None,\n",
+    ),
+    Mutation(
+        "EP72",
+        "a scenario's trials given the base data",
+        _FAMILIES,
+        "            return replace(inputs, dataset=data, schedule=timed)\n",
+        "            return inputs\n",
+    ),
+    Mutation(
+        "EP73",
+        "a family run under any executor",
+        _FAMILIES,
+        "    if type(executor) is not SequentialExecutor:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "EP74",
+        "a family run over data that is not the experiment's",
+        _FAMILIES,
+        "    if dataset_identity(dataset) != spec.dataset:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "EP75",
+        "a family run over a schedule the experiment does not bind",
+        _FAMILIES,
+        "    if schedule.binding != spec.schedule:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "EP76",
+        "a family's identity blind to its scenarios' records",
+        _FAMILIES,
+        "                    [s.scenario, s.scenario_id,"
+        " s.experiment_id, s.experiment_record_id]\n",
+        "                    [s.scenario, s.scenario_id, s.experiment_id]\n",
+    ),
+    Mutation(
+        "EP77",
+        "a scenario's recorded trials counted as completed",
+        _FAMILIES,
+        "                completed=done.counts.completed,\n",
+        "                completed=done.counts.recorded,\n",
+    ),
+    Mutation(
+        "EP78",
+        "a tie between filtered probabilities going to the higher state",
+        _REGIME_EVALUATION,
+        "        if probability > row[best]:\n",
+        "        if probability >= row[best]:\n",
+    ),
+    Mutation(
+        "EP79",
+        "a Viterbi state named one state up",
+        _REGIME_EVALUATION,
+        "        states = [state - 1 for state in fit.path]\n",
+        "        states = [min(state, fit.states - 1) for state in fit.path]\n",
+    ),
+    Mutation(
+        "EP80",
+        "the decodings swapped",
+        _REGIME_EVALUATION,
+        "    if decoding is Decoding.FILTERED:\n",
+        "    if decoding is not Decoding.FILTERED:\n",
+    ),
+    Mutation(
+        "EP81",
+        "a period read in the regime of its end",
+        _REGIME_EVALUATION,
+        "    for start, value in zip(stamps, series, strict=False):\n",
+        "    for start, value in zip(stamps[1:], series, strict=False):\n",
+    ),
+    Mutation(
+        "EP82",
+        "an unlabelled period dropped without being counted",
+        _REGIME_EVALUATION,
+        "            unlabelled += 1\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "EP83",
+        "a regime of one period given a dispersion",
+        _REGIME_EVALUATION,
+        "        several = len(sample) >= 2\n",
+        "        several = len(sample) >= 1\n",
+    ),
+    Mutation(
+        "EP84",
+        "a regime's return summed, not compounded",
+        _REGIME_EVALUATION,
+        "                compounded=math.prod(1.0 + value for value in sample) - 1.0,\n",
+        "                compounded=math.fsum(sample),\n",
+    ),
+    Mutation(
+        "EP85",
+        "a regime's mean not annualised",
+        _REGIME_EVALUATION,
+        "                mean=math.fsum(sample) / len(sample) * periods_per_year,\n",
+        "                mean=math.fsum(sample) / len(sample),\n",
+    ),
+    Mutation(
+        "EP86",
+        "a flat period counted as a hit",
+        _REGIME_EVALUATION,
+        "                hit_rate=sum(1 for value in sample if value > 0.0) / len(sample),\n",
+        "                hit_rate=sum(1 for value in sample if value >= 0.0) / len(sample),\n",
+    ),
+    Mutation(
+        "EP87",
+        "a regime's share of every period, the unlabelled included",
+        _REGIME_EVALUATION,
+        "                share=len(sample) / total,\n",
+        "                share=len(sample) / len(series),\n",
+    ),
+    Mutation(
+        "EP88",
+        "a report named without its labels",
+        _REGIME_EVALUATION,
+        '            "labels": sorted([stamp, label] for stamp,'
+        " label in labels.items() if stamp in present),\n",
+        '            "labels": [],\n',
+    ),
+    Mutation(
+        "EP89",
+        "a report named without its risk-free rate",
+        _REGIME_EVALUATION,
+        '            "risk_free_rate": float(risk_free_rate),\n',
+        '            "risk_free_rate": 0.0,\n',
+    ),
+    Mutation(
+        "EP90",
+        "a risk-free rate that is not finite accepted",
+        _REGIME_EVALUATION,
+        "    if not math.isfinite(risk_free_rate):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "EP91",
+        "a bool taken as a year of one period",
+        _REGIME_EVALUATION,
+        "        isinstance(periods_per_year, bool)\n",
+        "        False\n",
+    ),
+    # --- EP: a spawned worker freezes what it loads (WS-05 item 15, TD-148)
+    Mutation(
+        "EP92",
+        "the collector left off for a spawned worker's trials",
+        _WORKER,
+        "        gc.enable()\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "EP93",
+        "nothing a spawned worker loaded frozen",
+        _WORKER,
+        "        gc.freeze()\n        gc.enable()\n",
+        "        gc.enable()\n",
+    ),
+)
+
 MUTATIONS: tuple[Any, ...] = (
     tuple(RETARGETED.get(mutation.ident, mutation) for mutation in V41.MUTATIONS)
     + V43_M0
@@ -5300,6 +6011,7 @@ MUTATIONS: tuple[Any, ...] = (
     + V43_M9
     + V43_M10
     + V43_M11
+    + V43_M12
 )
 
 
