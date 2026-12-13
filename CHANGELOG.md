@@ -67,6 +67,22 @@ entry below says otherwise.
   * each rank the model read is the one its slice could know.
 
   Composing it found the rebalancer's book defect fixed above.
+* **Scenario S-10, whole** [plan section T, M13]. An institutional
+  multi-strategy book end to end (`tests/integration/s10_workload.py`):
+  example 90's rotation and a minimum-variance rebalancer share one account,
+  each on a budget of its own. `tests/integration/test_s10_end_to_end.py`
+  holds every stage:
+  * each strategy's book is its own share, and the two are the account;
+  * the strategies' returns, measured from their own books, are correlated by
+    the library as by hand;
+  * example 90's twelve-scenario stress family over the book is recorded and,
+    on a new ledger, reproduced byte for byte;
+  * the rotation is certified deterministic and within its limits from its own
+    runs, and the shared book's runs are refused as its evidence;
+  * live against a paper venue, a halt delivered during the run gates every
+    order in the equity from the instant it was known until it ends, and the
+    session's record, replayed as a schedule, shows each strategy the same
+    halt over the same instants.
 * **The payloads 4.3.0 writes, frozen** [plan WS-01, M13]. Every later build
   must read `tests/fixtures/snapshots/v4.3.0`, written by
   `docs/audit/scripts/generate_v4_3_0_snapshot_fixtures.py` from this source
