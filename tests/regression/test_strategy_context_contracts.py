@@ -30,6 +30,7 @@ import pytest
 
 from alphalab.runtime.context_views import (
     HistoryView,
+    HoldingsView,
     MarketView,
     OrderView,
     PortfolioView,
@@ -38,8 +39,10 @@ from alphalab.runtime.context_views import (
 )
 from alphalab.strategy.context import (
     HistoryAccessorProtocol,
+    HoldingsProtocol,
     MarketViewProtocol,
     NoHistory,
+    NoHoldings,
     NoMarket,
     NoOrders,
     NoPortfolio,
@@ -70,6 +73,7 @@ SURFACES: tuple[tuple[str, type, type, type], ...] = (
     ("orders", OrderFacadeProtocol, OrderView, NoOrders),
     ("history", HistoryAccessorProtocol, HistoryView, NoHistory),
     ("universe", UniverseProtocol, UniverseView, NoUniverse),
+    ("holdings", HoldingsProtocol, HoldingsView, NoHoldings),
 )
 
 
@@ -193,7 +197,16 @@ def test_no_construction_site_in_the_repository_passes_a_bare_object() -> None:
 
 
 def test_the_context_still_refuses_to_grow_an_allocation_surface() -> None:
-    """ADR-0026 decision 8 refuses it permanently. v2.16 does not add it."""
+    """ADR-0026's non-goal refuses allocation visibility permanently. v2.16 does not add it.
+
+    What it refuses is the *post-intent* facts -- reservations, contributions,
+    capital -- that would let a strategy pre-size and duplicate allocation's
+    authority. ``orders`` reads the contributions ledger for attribution only,
+    as the ADR allows; ``holdings`` (v4.3, TD-153) is the same kind of
+    attribution: the strategy's share of its own fills, which it could rebuild
+    from its fill events, restated by the splits and exchanges no fill reports.
+    No reservation, budget or allocation decision is reachable.
+    """
 
     hints = get_type_hints(StrategyContext)
     assert "allocation" not in hints
@@ -207,7 +220,10 @@ def test_the_context_still_refuses_to_grow_an_allocation_surface() -> None:
         "orders",
         "history",
         "universe",
+        "holdings",
     }
+    exposed = {name for name in dir(HoldingsProtocol) if not name.startswith("_")}
+    assert exposed == {"available", "quantity", "items"}, "a position, nothing allocation decides"
 
 
 def test_the_protocols_are_protocols_and_not_base_classes() -> None:

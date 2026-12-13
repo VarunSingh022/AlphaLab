@@ -46,12 +46,12 @@ ACTION_AT = rebalancing.START + 200 * rebalancing.DAY + 3600.0
 
 def test_the_view_answers_the_run_s_measure_and_says_when_there_is_none() -> None:
     view = HoldingsView({"B": D("-2"), "A": D("5"), "C": D("0")})
-    assert view.known
+    assert view.available and view
     assert (view.quantity("A"), view.quantity("B"), view.quantity("Z")) == (D("5"), D("-2"), D(0))
     assert view.items() == (("A", D("5")), ("B", D("-2")))
 
     for unknown in (HoldingsView(None), NoHoldings()):
-        assert not unknown.known
+        assert not unknown.available and not unknown
         assert unknown.quantity("A") == 0
         assert unknown.items() == ()
     assert StrategyContext.__dataclass_fields__["holdings"].default_factory is NoHoldings

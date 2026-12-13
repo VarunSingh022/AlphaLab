@@ -130,14 +130,17 @@ class HoldingsView:
     is (ACC-006, FUT-021) -- which is why a strategy that keeps its own book
     from its fills alone drifts from it. ``positions`` is ``None`` for a run
     whose positions were never recorded -- one upgraded from before v3.11 --
-    and :attr:`known` then says so.
+    and :attr:`available` then says so.
     """
 
     _positions: Mapping[str, Decimal] | None
 
     @property
-    def known(self) -> bool:
+    def available(self) -> bool:
         return self._positions is not None
+
+    def __bool__(self) -> bool:
+        return bool(self.items())
 
     def quantity(self, asset_id: str) -> Decimal:
         if self._positions is None:

@@ -6233,6 +6233,213 @@ V43_M13: tuple[Any, ...] = (
         "        settings = build_settings(source, source_date_epoch(commit, root))\n",
         "        settings = build_settings(source, 0)\n",
     ),
+    # --- VC: controls delivered during a run (FUT-044, WS-22, TD-151)
+    Mutation(
+        "VC01",
+        "a delivered control applies before the run knew of it",
+        "alphalab/instrument/controls.py",
+        "        return max(own, self.known_at)\n",
+        "        return own\n",
+    ),
+    Mutation(
+        "VC02",
+        "a notice's later version read before it was known",
+        "alphalab/instrument/controls.py",
+        "        if item.known_at > at:\n            break",
+        "        if False:\n            break",
+    ),
+    Mutation(
+        "VC03",
+        "a delivered halt that reopens by auction accepted",
+        "alphalab/instrument/controls.py",
+        "        if isinstance(self.control, TradingHalt) and self.control.auction:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VC04",
+        "a delivered halt's end ignored: it never reopens",
+        "alphalab/instrument/controls.py",
+        "            if item.applies_from() <= at and (halt.end is None or at < halt.end):\n",
+        "            if item.applies_from() <= at:\n",
+    ),
+    Mutation(
+        "VC05",
+        "a declared band read before a delivered one",
+        "alphalab/instrument/controls.py",
+        "        if found is not None or self.declared is None:\n",
+        "        if self.declared is None:\n",
+    ),
+    Mutation(
+        "VC06",
+        "a delivered notice's version delivered twice accepted",
+        "alphalab/runtime/execution_pipeline.py",
+        "        if any(item.key == delivered.key for item in earlier):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VC07",
+        "a control delivered before the run's last event accepted",
+        "alphalab/runtime/execution_pipeline.py",
+        "        _require_not_before_last_event(state, delivered.know"
+        'n_at, "A control\'s delivery")\n',
+        "",
+    ),
+    Mutation(
+        "VC08",
+        "a live control claiming to be known after it arrived accepted",
+        "alphalab/runtime/live.py",
+        "        if delivered.known_at > now:\n"
+        "            raise RuntimeValidationError(\n"
+        '                f"A {what} known at',
+        "        if False:\n"
+        "            raise RuntimeValidationError(\n"
+        '                f"A {what} known at',
+    ),
+    Mutation(
+        "VC09",
+        "a live control recorded as known when the venue stated, not when it arrived",
+        "alphalab/runtime/live.py",
+        "        arrived = replace(delivered, known_at=now)\n"
+        "        return evolve(state, run=RunEngine.deliver_control(",
+        "        arrived = delivered\n        return evolve(state, run=RunEngine.deliver_control(",
+    ),
+    Mutation(
+        "VC10",
+        "the order gate reads the declared controls only",
+        "alphalab/runtime/_pipeline/margin.py",
+        "    if not delivered:\n"
+        "        return declared\n"
+        "    return KnownControls(declared, delivered)\n",
+        "    return declared\n",
+    ),
+    Mutation(
+        "VC11",
+        "a pipeline payload writes its controls when there are none",
+        "alphalab/runtime/snapshot.py",
+        "                if self.controls\n                else {}\n",
+        "                if True\n                else {}\n",
+    ),
+    Mutation(
+        "VC12",
+        "a scheduled control delivered after its instant's records",
+        "alphalab/backtesting/schedule.py",
+        "    ScheduleKind.CONTROL: SchedulePlace.BEFORE_RECORDS,\n",
+        "    ScheduleKind.CONTROL: SchedulePlace.AFTER_RECORDS,\n",
+    ),
+    # --- HL: a strategy's own position on its context (TD-153)
+    Mutation(
+        "HL01",
+        "holdings a run never recorded read as a flat book",
+        "alphalab/runtime/context_views.py",
+        "    def available(self) -> bool:\n        return self._positions is not None\n",
+        "    def available(self) -> bool:\n        return True\n",
+    ),
+    Mutation(
+        "HL02",
+        "a zero holding listed as held",
+        "alphalab/runtime/context_views.py",
+        "        return tuple(sorted((asset, held) for asset, held in"
+        " self._positions.items() if held))\n",
+        "        return tuple(sorted((asset, held) for asset, held in self._positions.items()))\n",
+    ),
+    Mutation(
+        "HL03",
+        "the pipeline overlays no holdings",
+        "alphalab/runtime/_pipeline/context.py",
+        "            holdings=HoldingsView(\n"
+        "                None if holdings is None else holdings.get(strategy_id, _NO_HOLDINGS)\n"
+        "            ),\n",
+        "            holdings=HoldingsView(None),\n",
+    ),
+    Mutation(
+        "HL04",
+        "the rebalancer never reconciles its book to the run's measure",
+        "alphalab/rebalancing/strategy.py",
+        "        self._reconcile(context)\n",
+        "",
+    ),
+    Mutation(
+        "HL05",
+        "the rebalancer's book reconciled to assets it does not trade",
+        "alphalab/rebalancing/strategy.py",
+        "        self._holdings = {asset: held for asset, held in hol"
+        "dings.items() if asset in assets}\n",
+        "        self._holdings = dict(holdings.items())\n",
+    ),
+    # --- LB: the researcher's entry module (ADR-0068, TD-149)
+    Mutation(
+        "LB01",
+        "a boolean taken as a benchmark return",
+        "alphalab/lab/_records.py",
+        "    if isinstance(benchmark, bool):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "LB02",
+        "a file store over a directory that does not exist",
+        "alphalab/lab/_session.py",
+        "    if not base.is_dir():\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "LB03",
+        "a comparison holding one assessment twice accepted",
+        "alphalab/lab/_records.py",
+        "    if len(set(ids)) != len(ids):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "LB04",
+        "an export of an assessment of another record accepted",
+        "alphalab/lab/_records.py",
+        "    if assessment is not None and assessment.experiment_reco"
+        "rd_id != record.experiment_record_id:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "LB05",
+        "an export's identity not over its content",
+        "alphalab/lab/_records.py",
+        '    return hashlib.sha256(text.encode("ascii")).hexdigest()\n',
+        '    return "0" * 64\n',
+    ),
+    Mutation(
+        "LB06",
+        "a run giving no strategy capital accepted",
+        "alphalab/lab/_configure.py",
+        "    if not isinstance(strategies, Mapping) or not strategies:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "LB07",
+        "a fingerprint not of the form name@digest accepted",
+        "alphalab/lab/_experiment.py",
+        "    if not strategy_id or not at:\n",
+        "    if False:\n",
+    ),
+    # --- CP: strategy.compose (WS-10, TD-150)
+    Mutation(
+        "CP01",
+        "a non-finite score ranked",
+        "alphalab/strategy/compose.py",
+        "            if not math.isfinite(score):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "CP02",
+        "tied scores ranked to the higher asset id",
+        "alphalab/strategy/compose.py",
+        "        ranked = sorted(scores, key=lambda asset: (-scores[asset], asset))\n",
+        "        ranked = sorted(scores, key=lambda asset: (-scores[a"
+        "sset], tuple(-ord(c) for c in asset)))\n",
+    ),
+    Mutation(
+        "CP03",
+        "an ensemble of no members accepted",
+        "alphalab/strategy/compose.py",
+        "    if not isinstance(members, Sequence) or isinstance(members, str) or not members:\n",
+        "    if False:\n",
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (

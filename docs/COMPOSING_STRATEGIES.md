@@ -89,7 +89,7 @@ reservations held, and an `AmendRefused` records why (FUT-031).
   the account's is. A strategy that keeps its own book from its fills misses
   those restatements, which no fill reports: reconcile it to
   `context.holdings` at each decision, as `RebalancingStrategy` does. Outside
-  the pipeline the context carries `NoHoldings`, whose `known` is `False`.
+  the pipeline the context carries `NoHoldings`, whose `available` is `False`.
 * **Missing data is yours to treat.** A missing bar is a missing record; compare
   a bar's timestamp with the decision instant and decide, as example 72's hedge
   does, rather than trading on a stale price.

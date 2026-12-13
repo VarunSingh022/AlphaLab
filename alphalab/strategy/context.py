@@ -622,7 +622,7 @@ class HoldingsProtocol(Protocol):
     """
 
     @property
-    def known(self) -> bool:
+    def available(self) -> bool:
         """Whether the run measures this strategy's positions at all."""
         ...
 
@@ -639,12 +639,15 @@ class HoldingsProtocol(Protocol):
 class NoHoldings:
     """Holdings for a context built outside the execution pipeline (v4.3).
 
-    The counterpart of :class:`NoHistory`, and the same rule: :attr:`known` says
+    The counterpart of :class:`NoHistory`, and the same rule: :attr:`available` says
     nothing was supplied, so an empty answer is never mistaken for a flat book.
     """
 
     @property
-    def known(self) -> bool:
+    def available(self) -> bool:
+        return False
+
+    def __bool__(self) -> bool:
         return False
 
     def quantity(self, asset_id: str) -> Decimal:

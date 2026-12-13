@@ -679,7 +679,7 @@ class RebalancingStrategy(BaseStrategy):
         """
 
         holdings = context.holdings
-        if not holdings.known:
+        if not holdings.available:
             return
         assets = set(self._assets)
         self._holdings = {asset: held for asset, held in holdings.items() if asset in assets}
