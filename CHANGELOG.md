@@ -45,6 +45,28 @@ entry below says otherwise.
   in the test's process and in a fresh one -- to the `result_id` v4.2.1
   computed, each registry's digest the one its replay recorded, and the
   stored manifest the one this build makes.
+* **Scenario S-01, whole** [plan section T, M13]. Global cross-sectional equity
+  factors end to end, in one flow (`tests/integration/s01_workload.py`):
+  * point-in-time quarterly filings and a trailing-twelve-month earnings yield,
+    ranked across the universe;
+  * Fama-MacBeth's price of the rank on each fold's fit window;
+  * a sector-capped rebalancer constructing from those prices;
+  * two venues and a router;
+  * a walk-forward experiment of three caps over seven folds;
+  * PBO and the deflated Sharpe ratio from the captured returns;
+  * a selection-aware promotion.
+
+  `tests/integration/test_s01_end_to_end.py` holds S-01's acceptance:
+  * an acquired constituent's terminal return is realised in research and in
+    the run, where the cash merger pays every share and the book rebalances on
+    without it;
+  * all 28 trials are counted;
+  * each matrix column is its candidate's ledger series, read back;
+  * promotion passes on the experiment's evidence and refuses evidence with
+    no family count;
+  * each rank the model read is the one its slice could know.
+
+  Composing it found the rebalancer's book defect fixed above.
 * **The payloads 4.3.0 writes, frozen** [plan WS-01, M13]. Every later build
   must read `tests/fixtures/snapshots/v4.3.0`, written by
   `docs/audit/scripts/generate_v4_3_0_snapshot_fixtures.py` from this source
