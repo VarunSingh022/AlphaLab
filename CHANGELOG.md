@@ -2499,6 +2499,22 @@ entry below says otherwise.
     marks). Every identity is identical, and PC-07's capture limits and the
     executor's budget held in each run.
 
+* **A spawned worker freezes what it loads** [plan WS-05 item 15, ADR-0072,
+  TD-148]. M11's speed-ups made the executor benchmark's trials about 40
+  percent cheaper, while a worker's start stayed the same. Benchmarks run
+  49025070071 then read the executor's net cost at +6.3 percent of the
+  trials' time on one hosted CPython 3.13 runner at `967e575`, against the
+  plan's 5: a failed gate.
+  * A worker now pauses the collector while it imports AlphaLab and the
+    experiment, then freezes what the import made (`gc.freeze`). No collection
+    during a trial scans those few hundred thousand objects again.
+  * Its trials pay less for collection than the same trials in a process that
+    never froze them, which offsets part of its start.
+  * The collector runs during every trial, as
+    `tests/integration/test_spawned_trials.py` holds.
+  * The budget is unchanged, and every record is the one it was. Measured
+    paired on the reference machine: 3.5 percent before, 1.5 to 1.9 after.
+
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point
   3]. Three checks now read a currency's pending entries along their dates: a

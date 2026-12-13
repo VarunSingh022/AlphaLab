@@ -2,18 +2,24 @@
 
 The plan holds an executor's overhead to at most 5 percent of the summed trial
 time. Measured on ``_experiment_workload``'s experiment -- 48 trials, each one
-strategy over ten years of daily records, about 0.6 s of a strategy that does no
-work of its own, so the executor's costs weigh on it as heavily as on any trial
--- as CPU time: the process's own and its workers', so a busy host's waiting is
-never counted.
+strategy over ten years of daily records, a strategy that does no work of its
+own, so the executor's costs weigh on it as heavily as on any trial: about
+0.6 s a trial when this was written at M4, about 0.37 s since M11's speed-ups on
+the reference machine -- as CPU time: the process's own and its workers', so a
+busy host's waiting is never counted.
 
 * **Sequential** is the reference: the trials' own time.
 * **Spawned, one worker reused** (``trials_per_worker=None``) is what is judged
   against ``MAX_EXECUTOR_OVERHEAD``: the executor's own cost, one worker's start
   -- an interpreter, AlphaLab's imports and the experiment, about half a second
-  -- and each trial's request and answer, a few milliseconds. On the reference
-  machine (CPython 3.12, Apple arm64) it is 2.1 percent, fastest of three (1.8
-  on single runs).
+  -- and each trial's request and answer, a few milliseconds. The worker freezes
+  what its start made (TD-148), so no collection during its trials scans those
+  objects again: its trials pay less for collection than the same trials in
+  this process, which offsets part of its start. That is a cost the executor
+  saves, and the figure is net of it. On the reference machine (CPython 3.12,
+  Apple arm64), measured paired, fastest of three: 3.5 percent before the
+  freeze, after M11 had made the trials cheaper, and 1.5 to 1.9 percent with it.
+  At M4 it was 2.1 percent, on trials of 0.6 s.
 * **Spawned, one fresh interpreter per trial** (``trials_per_worker=1``) pays
   a start every trial. It is printed, not judged: the most isolated executor,
   chosen for that.

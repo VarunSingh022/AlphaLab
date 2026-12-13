@@ -241,12 +241,11 @@ def regime_conditioned_evaluation(
                 hit_rate=sum(1 for value in sample if value > 0.0) / len(sample),
             )
         )
+    present = set(stamps)
     identity = json.dumps(
         {
             "instants": stamps,
-            "labels": sorted(
-                [stamp, label] for stamp, label in labels.items() if stamp in set(stamps)
-            ),
+            "labels": sorted([stamp, label] for stamp, label in labels.items() if stamp in present),
             "periods_per_year": periods_per_year,
             "returns": series,
             "risk_free_rate": float(risk_free_rate),

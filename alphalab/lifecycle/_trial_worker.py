@@ -12,7 +12,8 @@ one request per trial -- and, in this order:
    imported, so a module that reaches for the network as it is imported is
    refused as surely as a runner that does so while it runs;
 2. imports the experiment's definition, once, from where the executor was told,
-   in code, it lives;
+   in code, it lives -- with the collector paused, then freezing what the
+   import made, so that no collection during a trial scans it again (TD-148);
 3. for each request, holds the definition to the experiment the parent
    submitted and runs the one trial the request names, by its identity,
    through the runner the request names, looked up in the definition's
@@ -31,6 +32,7 @@ the host's.
 
 from __future__ import annotations
 
+import gc
 import importlib
 import json
 import os
@@ -140,7 +142,17 @@ def main() -> int:
     answers = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8")
     sys.stdout.flush()
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-    loaded = _Loaded(header["definition"])
+    # Loading imports AlphaLab and the experiment: a few hundred thousand
+    # objects that live as long as the worker. The collector is paused while
+    # they are made and then told never to scan them again (``gc.freeze``), so
+    # neither the loading nor any trial pays for traversing them. What a trial
+    # makes is collected as in any process; no result depends on when.
+    gc.disable()
+    try:
+        loaded = _Loaded(header["definition"])
+    finally:
+        gc.freeze()
+        gc.enable()
     for line in sys.stdin:
         if line.strip():
             serve(loaded, json.loads(line), answers)

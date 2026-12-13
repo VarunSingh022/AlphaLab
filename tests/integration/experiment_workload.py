@@ -174,6 +174,14 @@ def dies(trial: TrialSpec) -> TrialInputs:
     return build(trial)
 
 
+def collector(trial: TrialSpec) -> TrialInputs:
+    """A runner that reports its worker's collector, as its failure. Only ever run spawned."""
+
+    import gc
+
+    raise RuntimeError(f"collector enabled={gc.isenabled()} frozen={gc.get_freeze_count()}")
+
+
 def chatty(trial: TrialSpec) -> TrialInputs:
     """A runner that writes to the standard output, through Python and around it."""
 
@@ -190,6 +198,7 @@ REGISTRY = (
     RunnerRegistry()
     .register("reference", build)
     .register("chatty", chatty)
+    .register("collector", collector)
     .register("phone", phone)
     .register("sleepy", sleepy)
     .register("stagger", stagger)

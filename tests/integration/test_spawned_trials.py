@@ -22,6 +22,7 @@ researcher's. These tests hold it to ADR-0072 section 6:
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -148,6 +149,29 @@ def test_a_runner_that_reaches_for_the_network_while_it_runs_fails(per_worker: i
     assert held.diagnostics == (
         "PermissionError: the network is refused to a trial: socket.getaddrinfo"
     )
+
+
+@LIFETIMES
+def test_a_worker_runs_its_trials_with_the_collector_on_and_what_it_loaded_frozen(
+    per_worker: int | None,
+) -> None:
+    """Loading's objects are frozen, and the collector is back on for the trials (TD-148)."""
+
+    spec = DEFINITION.spec
+    ledger = _ledger()
+    run_experiment(
+        spec, REGISTRY, "collector", ledger, SpawnExecutor(WHERE, 1, trials_per_worker=per_worker)
+    )
+
+    for trial in spec.trials():
+        held = ledger.find(trial.trial_id)
+        assert held is not None and held.outcome is TrialOutcome.FAILED
+        reported = re.fullmatch(
+            r"RuntimeError: collector enabled=(\w+) frozen=(\d+)", held.diagnostics
+        )
+        assert reported is not None, held.diagnostics
+        assert reported.group(1) == "True", "the collector runs during every trial"
+        assert int(reported.group(2)) > 10_000, "what loading made is frozen"
 
 
 @LIFETIMES

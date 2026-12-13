@@ -126,7 +126,9 @@ time, the parent's and its workers', against the same trials run in this
 process:
 - **One reused worker** costs a start (an interpreter, AlphaLab's imports and
   the experiment, about half a second) and a request and an answer per trial.
-  The plan holds it to 5 percent of the trials' time.
+  The worker freezes what it loaded, so its trials pay less for collection than
+  the same trials in this process, which offsets part of its start. The plan
+  holds the net cost to 5 percent of the trials' time.
 - **More workers** each add a start. A worker's start weighs less the longer
   the trials it runs.
 - **A fresh interpreter per trial** pays a start every trial: the most isolated

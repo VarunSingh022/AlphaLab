@@ -81,9 +81,12 @@ spec and registry, defined at the top level of a module and named in code as
 
 **What it costs.** A worker's start is about half a second: an interpreter,
 AlphaLab's imports and the experiment. A trial's request and answer cost a few
-milliseconds. On one reused worker the executor costs about 2 percent of the
-trials' time on deliberately short trials (`benchmarks/benchmark_experiments.py`).
-With more workers, each adds a start.
+milliseconds. The worker then freezes what it loaded, so no collection during a
+trial scans those objects again, and its trials pay less for collection than
+the same trials in a process that never froze them. On one reused worker the
+executor costs about 2 percent of the trials' time on deliberately short trials
+(`benchmarks/benchmark_experiments.py`). With more workers, each adds a
+start.
 
 **What isolates a trial.** The audit hook refuses `socket`, `ssl`,
 `http.client` and `urllib` events. It is a guard, and a separate process is

@@ -2173,6 +2173,19 @@
       "compatibility": "Additive: new modules and names in the API manifest (3,360 exports); no schema, identity or digest moves; the ledger, scenario's static shocks and research.regimes are unchanged.",
       "record": "docs/ADR/0078-stress-families-over-backtests-and-regime-conditioned-evaluation.md.",
       "tests": "tests/unit/scenario/test_paths.py (16), tests/unit/backtesting/test_stress.py (6), tests/unit/research/test_regime_evaluation.py (10), tests/integration/test_stress_families_end_to_end.py (6: twelve scenarios each an experiment, the family reproduced byte for byte, each trial over its stressed data and the base data refused for it, eleven stresses moving the outcome, a family in this process over its own data, the book read by estimated regimes)."
+    },
+    {
+      "id": "TD-148",
+      "date": "2026-12-13",
+      "workstream": "WS-05",
+      "title": "A spawned worker freezes what it loads: the executor's net cost back under its budget after M11's speed-ups, with nothing about it raised (WS-05 item 15)",
+      "problem": "Benchmarks run 49025070071 (967e575) read the executor's net cost at +6.3 percent of the trials' time on one hosted CPython 3.13 runner, against the plan's 5 percent (WS-05 item 15): a failed gate. Nothing in the executor's path had changed. M11 made the benchmark's trials about 40 percent cheaper (0.6 s at M4, 0.37 s on the reference machine now), and a worker's start -- an interpreter and some 540 of AlphaLab's modules, 0.55 s of CPU locally, 0.45 of it imports -- stayed what it was, so the same cost became a larger share (+3.5 percent locally, measured paired). The hosted runner's 35 ms a trial was 2.4 times the local cost.",
+      "alternatives": "(a) Raise the budget or lengthen the benchmark's trials: refused, the plan's budget and the benchmark's workload stand (the owner's rule for overhead shares). (b) Fork workers or keep a persistent pool: changes ADR-0072's fresh-interpreter isolation, and fastest-of-three would hide the start. (c) Import less in the worker by making research's and lifecycle's package imports lazy: measured at 19 percent of the start at most (520 to 422 ms), a broad change for a share of the gain. (d) Pause the collector during the worker's load and freeze what it made: measured at 6 percent of the load and about 18 ms a trial saved in collections.",
+      "decision": "(d). _trial_worker.main pauses the collector around _Loaded (AlphaLab's imports and the experiment's definition), then gc.freeze() and gc.enable(): the few hundred thousand objects a worker loads live as long as it does, and no collection during a trial traverses them again. What a trial makes is collected as before. The benchmark's figure is net of the saving, which its docstring states.",
+      "rationale": "A real cost removed, not a measurement changed: the worker's trials do less work in collections, the benchmark, its 5 percent and its workload are unchanged, and every spawned record must still equal the sequential one. No result depends on when the collector runs. Measured paired, fastest of three, on the reference machine: +3.5 percent (13 ms a trial) before, +1.5 to +1.9 percent (5 to 7 ms) after.",
+      "compatibility": "None: no output, identity or record moves; the worker's isolation, network refusal and time limits are unchanged.",
+      "record": "alphalab/lifecycle/_trial_worker.py; benchmarks/benchmark_experiments.py's docstring; docs/EXPERIMENTS.md and docs/DISTRIBUTED.md.",
+      "tests": "tests/integration/test_spawned_trials.py::test_a_worker_runs_its_trials_with_the_collector_on_and_what_it_loaded_frozen, both worker lifetimes: every trial reports the collector running and more than 10,000 objects frozen; it fails on the worker before the change. Hosted benchmarks to be read after the push."
     }
   ],
   "plan_changes": [
@@ -7935,6 +7948,10 @@
     {
       "date": "2026-12-13",
       "entry": "65bfcc5 pushed: alphalab-models' torch adapter and the deep-learning trial. ADR-0078 accepted under the delegation (TD-147) and implemented: path stresses declared in scenario and applied in backtesting, stress families as one experiment a scenario, and regime-conditioned evaluation; example 90's 12-scenario family reproduces byte for byte."
+    },
+    {
+      "date": "2026-12-13",
+      "entry": "a88fdd5, acf1876 and 87188b7 pushed (WS-18's stress families, the written-out lazy imports, the M12 guides with example 91); the full local gate passed on 87188b7. Benchmarks run 49025070071 for 967e575 failed one gate, the executor's net cost at +6.3 percent on one hosted 3.13 runner against 5: M11's speed-ups made the trials cheaper while a worker's start stayed fixed. TD-148 freezes what a worker loads; paired locally, +3.5 to +1.5 percent."
     }
   ]
 }
