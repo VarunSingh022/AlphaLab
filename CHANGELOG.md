@@ -2679,6 +2679,31 @@ entry below says otherwise.
   * The budget is unchanged, and every record is the one it was. Measured
     paired on the reference machine: 3.5 percent before, 1.5 to 1.9 after.
 
+* **A capture reads its steps in batches** [ADR-0055 settled point 7, PC-07,
+  TD-154]. Benchmarks run 49118699511 read series and trace at 16.33 percent
+  of the run on one hosted CPython 3.13 runner at `a9ea9f0`, at a trade on
+  every eighth record, against PC-07's 15: a failed gate. Paired on the
+  reference machine, the same code read 12.65 to 12.96 percent there and
+  `44eaada`, whose hosted runs had passed, 12.80 to 13.30: the capture had not
+  grown dearer, but M11's faster run had raised its share to a thin margin.
+  * The capture takes the state each operation leaves and reads them 64 steps
+    at a time, where it read each between two of the run's steps, on caches
+    the step had just filled with its own code and data -- as the trace's
+    links already were (ADR-0055 settled point 6).
+  * Every state is immutable, so a state read 64 steps later holds what it
+    held: every `series_id`, `trace_id` and count is the one it was, under
+    every extractor option and every retention.
+  * Errors keep their order. A refusal still fails the capture after any step
+    the trace cannot write before it, and before anything the run did after
+    it. It surfaces at the end of its batch, so a refused capture's run takes
+    up to 63 more steps before the capture refuses; a refused capture returns
+    no result, and a capture the run's configuration refuses is still refused
+    before any record.
+  * On the reference machine (paired, on battery power) series and trace now
+    read 8.73 to 10.15 percent under CPython 3.12 and 9.03 to 10.31 under
+    3.13, the series alone 0.53 to 2.47 and 1.24 to 2.72. PC-07's limits and
+    what the trace covers are unchanged.
+
 * **A pending debit holds back only what credits arriving by its date leave
   unpaid** [plan WS-27, S-14, ADR-0077 settled point 8, ADR-0067 settled point
   3]. Three checks now read a currency's pending entries along their dates: a

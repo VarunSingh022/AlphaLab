@@ -6440,6 +6440,44 @@ V43_M13: tuple[Any, ...] = (
         "    if not isinstance(members, Sequence) or isinstance(members, str) or not members:\n",
         "    if False:\n",
     ),
+    # --- CB: the capture reads its steps in batches (TD-154, ADR-0055 point 7)
+    Mutation(
+        "CB01",
+        "the run's initialization read with the first batch, not at once",
+        "alphalab/backtesting/capture.py",
+        "        self._unread = _READ_BATCH - 1\n",
+        "        self._unread = 0\n",
+    ),
+    Mutation(
+        "CB02",
+        "a read that fails not chaining what the trace took before it",
+        "alphalab/backtesting/capture.py",
+        "        except Exception:\n            if self._trace is not None:\n"
+        "                self._trace.chain()\n            raise\n\n    def _read(",
+        "        except Exception:\n            raise\n\n    def _read(",
+    ),
+    Mutation(
+        "CB03",
+        "a batch read without being taken out first",
+        "alphalab/backtesting/capture.py",
+        "        self._pending = []\n        self._unread = 0\n        read, step =",
+        "        self._unread = 0\n        read, step =",
+    ),
+    Mutation(
+        "CB04",
+        "a batch holding one step more than its size",
+        "alphalab/backtesting/capture.py",
+        "        if self._unread >= _READ_BATCH:\n",
+        "        if self._unread > _READ_BATCH:\n",
+    ),
+    Mutation(
+        "CB05",
+        "settling without reading the last batch",
+        "alphalab/backtesting/capture.py",
+        '        """Read every step taken, then chain every step the trace has taken."""\n\n'
+        "        self._read_pending()\n",
+        '        """Read every step taken, then chain every step the trace has taken."""\n\n',
+    ),
 )
 
 MUTATIONS: tuple[Any, ...] = (

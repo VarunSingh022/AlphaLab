@@ -209,6 +209,42 @@ None moves an identity made before; each is held by a test
    * **Held by tests.** `tests/unit/backtesting/test_capture_writer.py` holds a
      batched chain to the chain computed step by step, across batch boundaries,
      and the writer to `serialize` for every kind of value.
+7. **The steps are read in batches** (2026-12-14, TD-154). The capture takes
+   the state each operation leaves, and the end of each step, and reads them 64
+   steps at a time, in the order the loop handed them over; the run's
+   initialization is read at once.
+   * **Why it is exact.** Every state the loop hands over is immutable: frozen
+     records over persistent maps and append-only logs, whose older views never
+     change because their buffers are only ever appended to, and retention
+     copies rather than truncates. A state read 64 steps later holds what it
+     held when it was handed over, so the batch decides when the reading is
+     done, never what is read: every series, trace and count is the one a
+     step-by-step reading gives.
+   * **Why batches.** Read between two of the run's steps, the series and the
+     trace's reading ran on caches the step had filled with its own code and
+     data, as the links did (point 6). At a trade on every eighth record a
+     hosted runner read series and trace at 16.33 percent against PC-07's 15
+     (benchmarks run 49118699511, CPython 3.13), where the reference machine
+     read 12.65 to 13.30 on the same code. Read in batches, the reference
+     machine reads 9.1 to 9.5 percent there under CPython 3.13, where it read
+     13.0 to 13.1 paired with them, and the series alone 2.6 to 2.7 where it
+     read 5.5 to 5.6.
+   * **Errors keep their order.** A read that fails chains what the trace took
+     before it first, and a batch is taken out before it is read, so a refusal
+     fails the capture once, after any step the trace cannot write before it,
+     and before anything the run did after it. What changes is when a refusal
+     surfaces: at the end of the batch it falls in, so a refused capture's run
+     takes up to 63 more steps -- and calls its strategies' hooks for them --
+     before the capture refuses. A refused capture returns no result, so
+     nothing a caller receives differs; a capture the run's configuration
+     refuses (its currency, a configuration with no deterministic form) is
+     still refused before any record.
+   * **Bounded memory.** A batch holds the states of at most 64 steps, so
+     retention bounds a run as before, 64 steps later.
+   * **Held by tests.** `tests/regression/test_capture_reads_in_batches_td154.py`
+     holds every record to a step-by-step reading across batch boundaries under
+     every extractor option, a refusal to the one read step by step, the
+     errors' order, the initialization read at once and the batch's bound.
 
 # Departures from the plan's text, and why
 
@@ -289,6 +325,18 @@ None moves an identity made before; each is held by a test
   * **PC-07 passed.** In benchmarks run 43821336553 (`3a95cef`) every Linux
     cell passed. Series and trace read 7.41 to 9.92 percent, and the series
     alone 1.29 to 4.55.
+  * **M11's speed-ups narrowed the margin.** The capture's cost is a fixed
+    amount of work per step, so a faster run raises its share. Hosted Linux
+    failed PC-07 at `0299dd9` (3.12, 16.23 percent) and at `a9ea9f0` (3.13,
+    16.33 percent, benchmarks run 49118699511), each time at a trade on every
+    eighth record. TD-143 made the writing cheaper after the first. After the
+    second, a paired comparison on the reference machine read `a9ea9f0` at
+    12.65 to 12.96 percent there against 12.80 to 13.30 for `44eaada`, whose
+    hosted runs had passed: the code had not grown dearer, the runner read high
+    on a thin margin. Reading the steps in batches (settled point 7, TD-154)
+    brought it to 9.1 to 9.5 percent, and every density to 8.73 to 10.15
+    percent under CPython 3.12 and 9.03 to 10.31 under 3.13. The limits are
+    unchanged.
 - **The grid's third member, a declared calendar's sessions, waits for the
   calendars.** Sessions come from ADR-0059's reference packs, which M3 begins.
   A grid from a pack is added when a pack can supply one. `EVERY_INSTANT` and
@@ -314,9 +362,10 @@ None moves an identity made before; each is held by a test
   another currency needs a rate source the capture would have to state, and is
   not done here.
 - **A trace costs more than the plan's budget.** Series and trace together
-  cost 7.6 to 8.9 percent of a run whose strategy does no work of its own, on
-  the reference machine. Shared hosted runners read more: up to 16.8 percent
-  before the chain was batched. The plan budgeted 10 percent, and the owner
+  cost 8.7 to 10.3 percent of a run whose strategy does no work of its own, on
+  the reference machine under CPython 3.12 and 3.13 since TD-154, a share
+  M11's faster runs raised. Shared hosted runners read more: up to 16.8 percent before the
+  chain was batched, and 16.33 before the steps were. The plan budgeted 10 percent, and the owner
   approved 15 (PC-07). The cost is a fixed amount of Python work per step, so
   it is a smaller share of a run whose strategy computes anything.
 

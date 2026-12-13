@@ -7,12 +7,13 @@ second, every fourth, every eighth -- on the backtesting benchmark's engine
 workload, whose strategy does no work of its own, so the run is the engine's
 cost alone and every ratio is as large as it gets:
 
-* **the series** costs 1 to 4 percent of the run, inside the plan's budget,
+* **the series** costs 0.5 to 3 percent of the run, inside the plan's budget,
   and is judged against it;
 * **the trace** adds a fixed cost per step -- the canonical serialization of
   what the step added, an equity point at the least, and one SHA-256 link --
-  of about 5 to 6 percent more, so series and trace together cost 7.6 to 8.9
-  percent on the reference machine (CPython 3.12, Apple arm64).
+  of about 6 to 9 percent more, so series and trace together cost 8.7 to 10.3
+  percent on the reference machine (CPython 3.12 and 3.13, Apple arm64), a
+  larger share than before M11 made the run it captures faster.
 
 How it got there, every change output-identical (the pinned identities hold):
 
@@ -33,6 +34,17 @@ How it got there, every change output-identical (the pinned identities hold):
 * PC-07 passed on hosted Linux, by the paired median (run 43821336553,
   ``3a95cef``). Series and trace read 7.41 to 9.92 percent on CPython 3.12, 3.13
   and 3.14, and the series alone 1.29 to 4.55, every figure unrounded.
+* M11 made the run faster and the capture's share larger: its per-step work
+  stayed what it was. Hosted Linux failed PC-07 at ``0299dd9`` (CPython 3.12,
+  16.23 percent) and at ``a9ea9f0`` (3.13, 16.33 percent, run 49118699511),
+  each at a trade on every eighth record. A fifth change (v4.3 M11, TD-143)
+  made the writing cheaper after the first.
+* 8.7 to 10.3 percent after a sixth (TD-154): the capture reads its steps 64 at
+  a time, as the chain computes its links, where it read each between two of
+  the run's steps on caches the step had just filled. Paired on the reference
+  machine at a trade on every eighth record under CPython 3.13: 9.1 to 9.5
+  percent, from 13.0 to 13.1; on 2026-12-14, on battery power, every density
+  read 8.73 to 10.15 under CPython 3.12.4 and 9.03 to 10.31 under 3.13.18.
 
 The figures before the fourth change bear on what narrowing would buy: with a
 trade on every eighth record the trace cost 12.2 percent without the order

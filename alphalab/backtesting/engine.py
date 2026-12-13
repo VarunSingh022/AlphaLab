@@ -329,6 +329,8 @@ class _RunObserver(Protocol):
 
     An observer reads and changes nothing: the loop hands it each state and goes
     on from that same state, so a run takes the same steps with one or without.
+    Every state is immutable, so an observer may read one after the loop has
+    gone on: the capture reads its steps in batches (ADR-0055 settled point 7).
     """
 
     def seen(self, state: RunState, rates: FxRates) -> None:

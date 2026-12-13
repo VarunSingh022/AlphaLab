@@ -633,9 +633,10 @@ def run_captured(
             observer,
         )
     except Exception:
-        # The trace chains its steps in batches. What the run recorded before it
-        # failed is chained first, so a step the trace cannot write fails the
-        # capture before anything the run did after it, as it would step by step.
+        # The capture reads its steps and the trace chains them in batches. What
+        # the run recorded before it failed is read and chained first, so a step
+        # the capture refuses fails it before anything the run did after it, as
+        # it would step by step.
         observer.settle()
         raise
     return Captured(result, observer.finish())
@@ -1111,6 +1112,17 @@ def _tail[T](log: AppendOnlyLog[T], read: int, name: str) -> tuple[tuple[T, ...]
 #: read: a bounded number of references, whatever retention does.
 _CHAIN_BATCH: Final = 64
 
+#: Steps the capture takes before it reads them. The step loop hands it immutable
+#: states -- frozen records over persistent maps and append-only logs, whose
+#: older views never change -- so a state read 64 steps later holds exactly what
+#: it held when it was handed over: the batch decides only when the reading is
+#: done, never what is read. Read between two of the run's steps, the series and
+#: the trace's reading ran on code and data the step had pushed out of the
+#: processor's caches, as the chain did (ADR-0055 settled point 6); read 64 steps
+#: at a time they cost about a third less (v4.3, TD-154). A batch holds the
+#: states of its steps, so retention bounds a run as before, 64 steps later.
+_READ_BATCH: Final = 64
+
 
 class _Trace:
     """The incremental SHA-256 chain over a run's economic history."""
@@ -1186,6 +1198,12 @@ class _Capture:
         self._steps = 0
         self._started = False
         self._state: RunState | None = None
+        # What the loop handed over and the capture has not read: a state and the
+        # rates it was valued at, or None for a step's end (TD-154).
+        self._pending: list[tuple[RunState, FxRates] | None] = []
+        # The first step -- the run's initialization -- is read at once, so a
+        # capture the run's configuration refuses is refused before any record.
+        self._unread = _READ_BATCH - 1
 
     def _start(self, state: RunState) -> None:
         pipeline = state.pipeline
@@ -1218,6 +1236,46 @@ class _Capture:
         self._started = True
 
     def seen(self, state: RunState, rates: FxRates) -> None:
+        """Take the state one of the run's operations left, to be read with its batch."""
+
+        self._pending.append((state, rates))
+
+    def step_ended(self) -> None:
+        """Take the end of a step, and read the batch once it holds ``_READ_BATCH`` steps."""
+
+        self._pending.append(None)
+        self._unread += 1
+        if self._unread >= _READ_BATCH:
+            self._read_pending()
+
+    def _read_pending(self) -> None:
+        """Read every operation and step taken and not yet read, oldest first.
+
+        Each in the order the loop handed it over, as it would have been read
+        then. A read that fails chains what the trace took before it first, so a
+        step the trace cannot write still fails the capture before anything after
+        it (ADR-0055 settled point 6), as it did when each step was read at once.
+        """
+
+        pending = self._pending
+        if not pending:
+            return
+        # Taken out first: an operation that cannot be read fails the capture once.
+        self._pending = []
+        self._unread = 0
+        read, step = self._read, self._step
+        try:
+            for taken in pending:
+                if taken is None:
+                    step()
+                else:
+                    read(*taken)
+        except Exception:
+            if self._trace is not None:
+                self._trace.chain()
+            raise
+
+    def _read(self, state: RunState, rates: FxRates) -> None:
         if state is self._state:
             # The operation returned the state already read: it added nothing.
             return
@@ -1280,7 +1338,7 @@ class _Capture:
         if flows is not None:
             self._flows = flows
 
-    def step_ended(self) -> None:
+    def _step(self) -> None:
         self._steps += 1
         trace = self._trace
         if trace is not None:
@@ -1310,8 +1368,9 @@ class _Capture:
             trace.absorb(fills, transactions, order_events)
 
     def settle(self) -> None:
-        """Chain every step the trace has taken."""
+        """Read every step taken, then chain every step the trace has taken."""
 
+        self._read_pending()
         if self._trace is not None:
             self._trace.chain()
 
