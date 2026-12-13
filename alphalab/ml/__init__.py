@@ -104,6 +104,7 @@ from alphalab.ml.protocol import (
     restored,
     train_model,
 )
+from alphalab.ml.strategy import ModelSignal
 
 __all__ = [
     "GRADIENT_BOOSTED_TREES_KIND",
@@ -132,6 +133,7 @@ __all__ = [
     "MLInputError",
     "Matrix",
     "Model",
+    "ModelSignal",
     "PointInTimePanel",
     "RidgeRegression",
     "RollingVolatility",

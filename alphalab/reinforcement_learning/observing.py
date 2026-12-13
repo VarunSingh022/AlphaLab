@@ -17,7 +17,7 @@ same book, so an agent is evaluated on exactly what it was trained to see.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
@@ -25,14 +25,11 @@ from typing import Any, Final
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.factor_library.definition import (
     FeatureDefinition,
-    FeatureField,
     FeatureScope,
     canonical_feature_key,
 )
 from alphalab.factor_library.incremental import IncrementalFeature
-from alphalab.market.bar import Bar
-from alphalab.market.quote import Quote
-from alphalab.market.tick import Tick
+from alphalab.factor_library.market_fields import MARKET_FIELD_READERS
 from alphalab.portfolio.position import Position
 from alphalab.reinforcement_learning.exceptions import RLInputError
 from alphalab.reinforcement_learning.protocol import Observation
@@ -41,24 +38,8 @@ __all__ = ["ObservationBuilder", "ObservationSpec", "account_weights"]
 
 #: The fields each market record carries. A field a record does not carry is
 #: refused rather than read as zero, as the factor library refuses it.
-_READERS: Final[Mapping[type, Mapping[FeatureField, Callable[[Any], float]]]] = {
-    Bar: {
-        FeatureField.OPEN: lambda record: float(record.open),
-        FeatureField.HIGH: lambda record: float(record.high),
-        FeatureField.LOW: lambda record: float(record.low),
-        FeatureField.CLOSE: lambda record: float(record.close),
-        FeatureField.VOLUME: lambda record: float(record.volume),
-    },
-    Quote: {
-        FeatureField.BID: lambda record: float(record.bid),
-        FeatureField.ASK: lambda record: float(record.ask),
-        FeatureField.MID: lambda record: (float(record.bid) + float(record.ask)) / 2.0,
-    },
-    Tick: {
-        FeatureField.PRICE: lambda record: float(record.price),
-        FeatureField.SIZE: lambda record: float(record.quantity),
-    },
-}
+#: The execution path's readers, shared with a model signal (WS-10).
+_READERS: Final = MARKET_FIELD_READERS
 
 
 @dataclass(frozen=True, slots=True)

@@ -3676,6 +3676,9 @@ execution/  portfolio/  analytics/  market/  instrument/
 # Drivers over the execution core
 backtesting/  replay/
 
+# Composition tops — they import the layers below, and nothing imports them
+api.py  lab/
+
 # Shared infrastructure
 common/  persistence/  scheduler/
 

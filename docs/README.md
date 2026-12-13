@@ -48,8 +48,10 @@ Reference
 
 | Document | Description |
 |-----------|-------------|
+| `RESEARCH_WITH_ALPHALAB.md` | Research with AlphaLab: from install to a counted, assessed, exported experiment through `alphalab.lab` -- your data, your idea composed into a strategy, a session, a run configuration with every choice stated, an experiment whose identity is derived from what it runs, every candidate counted, the selection judged against the whole search, the lockbox read once, and a record others can read; its code run as a script (v4.3) |
 | `GETTING_STARTED.md` | Installation, the repository, and building, checking and reproducing a first strategy |
 | `COMPOSING_STRATEGIES.md` | Writing a strategy over several assets, datasets, external information and models: the contracts, the time guarantees and the boundaries (v4.1.1) |
+| `AUTHORING_STRATEGIES.md` | Authoring strategies from one hook to an institutional book: intents and their kinds, typed configuration templates, strategies composed from a signal, a construction and an expression, a model's predictions as the signal, several strategies in one run netted and attributed by contribution, state that survives a checkpoint, optional protocols, and the trust boundary; its code run as a script (v4.3) |
 | `EXPERIMENTS.md` | Experiments and the trial ledger: stating a search, running every candidate as a counted trial, resuming it, reproducing a record and reading held-back data once; validating over backtests -- walk-forward, cross-validation and CPCV -- and promoting on selection-aware evidence (v4.3) |
 | `SELECTION_BIAS.md` | Reading the selection statistics -- PBO, the deflated Sharpe ratio, the Reality Check, SPA and MinTRL: what each measures, assumes and does not say (v4.3) |
 | `ECONOMETRICS.md` | Time-series estimation with an identity: unit roots, cointegration and the VECM, the Ornstein-Uhlenbeck half-life, VARs, the GARCH family, state space, regime models, Fama-MacBeth and principal components, and screening many pairs with the family counted (v4.3) |

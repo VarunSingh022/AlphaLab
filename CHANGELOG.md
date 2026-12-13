@@ -2252,6 +2252,54 @@ entry below says otherwise.
     new guard, `tests/regression/test_every_example_is_listed.py`, holds both
     example indexes and the stated count to the scripts.
 
+* **`alphalab.lab`, the researcher's entry module** [plan WS-19, N20, S-12,
+  GAP-28, ADR-0068]. A composition top that nothing imports: it takes an idea
+  to a counted, assessed, exported experiment. Its builders require every
+  choice by keyword, with no defaults, and invent nothing.
+  * `lab.session` is the workspace, the hypothesis under test and a ledger
+    over `lab.memory_store()` or `lab.file_store(directory)`.
+  * `lab.run_config` builds a backtest's configuration from fourteen stated
+    choices. `lab.cash_account_limits(capital, units=, zone=)` is a cash
+    account's limits as a named policy: nothing larger than the capital,
+    nothing borrowed.
+  * `lab.experiment` builds the experiment of any strategy-protocol object
+    over the data. Its identities are derived from what it runs, so it equals
+    the `ExperimentSpec` written by hand, `experiment_id` included.
+    `lab.fingerprint` names an idea by its source code.
+  * `lab.run`, `lab.lockbox` and `lab.stress` run through the session's
+    ledger. `lab.assess` computes the selection statistics, with a benchmark
+    of one return per period or one for all; `lab.compare` ranks nothing.
+  * `lab.export` writes JSON, CSV or Markdown through `reporting`, its
+    identity the same in every form; `reporting.ReportType` gains
+    `EXPERIMENT`.
+  * `lab.capabilities()` reports the core's protocols and implementations and
+    the optional distributions installed, read from metadata, never imported;
+    `lab.require_distribution` refuses a missing one with what to install.
+  * `examples/92_an_unanticipated_idea_in_a_lab_session.py` is S-12: an idea
+    no part of AlphaLab anticipates, in a session its test holds to at most
+    60 lines, with every guarantee.
+
+* **Strategies composed from parts** [plan WS-10]. These live in
+  `alphalab.strategy`, change nothing about `StrategyProtocol`, and build on
+  the strategy layer alone.
+  * `start_ensemble` starts several strategies under their own identities;
+    the run nets them and attributes each fill by contribution.
+  * `Staged` composes a `Signal`, a `Construction` and an `Expression`, with
+    the reference stages `TopScores` and `TargetWeightIntents`, an execution
+    preference stated as order terms.
+  * `alphalab.ml.ModelSignal` scores assets by a fitted model's predictions
+    on features computed point in time.
+  * `factor_library.MARKET_FIELD_READERS` is the execution path's record
+    readers, now shared by the episode driver's observations and the model
+    signal.
+
+* **Two guides** [plan WS-19, WS-10, WS-20].
+  * `docs/RESEARCH_WITH_ALPHALAB.md`, the first document after the README,
+    goes from install to an exported experiment through `lab`.
+  * `docs/AUTHORING_STRATEGIES.md` goes from one hook to an institutional book.
+  * Each guide's code runs as one script in its test. The README counts its
+    other examples again, held by the example guard.
+
 ## Changed
 
 * **The execution pipeline's module, decomposed** [plan WS-15, GAP-34].

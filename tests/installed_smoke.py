@@ -63,6 +63,7 @@ EXAMPLES = (
     "89_train_select_and_evaluate_a_reinforcement_learning_agent.py",
     "90_stress_a_strategy_and_read_it_by_regime.py",
     "91_run_trials_anywhere_one_record.py",
+    "92_an_unanticipated_idea_in_a_lab_session.py",
 )
 
 

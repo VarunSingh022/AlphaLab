@@ -70,3 +70,10 @@ def test_the_examples_guide_lists_every_script() -> None:
     numbers = re.findall(r"^\| (\d\d) \|", text, re.MULTILINE)
     named = re.findall(r"^\| `(\d\d)_[a-z0-9_]+\.py` \|", text, re.MULTILINE)
     assert set(numbers) | set(named) == {name[:2] for name in SCRIPTS}
+
+
+def test_the_readme_counts_the_other_examples() -> None:
+    """The README names one example and counts the rest."""
+
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"The other {len(SCRIPTS) - 1} examples" in " ".join(text.split())

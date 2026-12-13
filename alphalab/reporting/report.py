@@ -17,6 +17,7 @@ class ReportType(Enum):
     EXECUTION = auto()
     OPTIMIZATION = auto()
     RUNTIME = auto()
+    EXPERIMENT = auto()
 
 
 @dataclass(frozen=True, slots=True)

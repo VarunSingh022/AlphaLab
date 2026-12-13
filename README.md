@@ -193,7 +193,7 @@ python examples/70_build_a_strategy.py
 
 [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) walks through every step --
 ingesting data, stating capital, limits and costs, running, inspecting fills and
-P&L, and reproducing the run. The other 69 examples cover one capability each
+P&L, and reproducing the run. The other 91 examples cover one capability each
 ([`examples/README.md`](examples/README.md)).
 
 ---
@@ -202,6 +202,7 @@ P&L, and reproducing the run. The other 69 examples cover one capability each
 
 | Document | What it covers |
 | --- | --- |
+| [`docs/RESEARCH_WITH_ALPHALAB.md`](docs/RESEARCH_WITH_ALPHALAB.md) | From an idea to a counted, assessed, exported experiment through `alphalab.lab`, without reading source: the first guide to read (v4.3) |
 | [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) | Installation, the repository, and building a first strategy |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | What is built, how the packages relate, and what each owns |
 | [`docs/STATE_MODEL.md`](docs/STATE_MODEL.md) | Immutable state, snapshots, schemas and upgrades |

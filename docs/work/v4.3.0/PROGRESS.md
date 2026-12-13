@@ -598,6 +598,7 @@ Never:
 - **2026-12-13** 967e575 pushed: S-08 end to end and the episode benchmark, gated in full (16,182 tests, every example, the built wheel's smoke). alphalab-models' torch adapter built: the deep-learning trial runs as example 81's S-07 with a feed-forward network.
 - **2026-12-13** 65bfcc5 pushed: alphalab-models' torch adapter and the deep-learning trial. ADR-0078 accepted under the delegation (TD-147) and implemented: path stresses declared in scenario and applied in backtesting, stress families as one experiment a scenario, and regime-conditioned evaluation; example 90's 12-scenario family reproduces byte for byte.
 - **2026-12-13** a88fdd5, acf1876 and 87188b7 pushed (WS-18's stress families, the written-out lazy imports, the M12 guides with example 91); the full local gate passed on 87188b7. Benchmarks run 49025070071 for 967e575 failed one gate, the executor's net cost at +6.3 percent on one hosted 3.13 runner against 5: M11's speed-ups made the trials cheaper while a worker's start stayed fixed. TD-148 freezes what a worker loads; paired locally, +3.5 to +1.5 percent.
+- **2026-12-13** d68954e (TD-148) and 44eaada (M12's EP series and its survivors' tests) pushed after full and quick gates; benchmarks run 49065181904 dispatched for TD-148. M12's EP series launched on 44eaada's tree. M13 begun: ADR-0068 accepted and alphalab.lab implemented (TD-149); strategy.compose and the model signal (TD-150); the research and authoring guides.
 
 ## Milestones
 
@@ -617,7 +618,7 @@ Never:
 | M10 | Hosted CI passed | WS-13, WS-27, WS-14, WS-28 | S-03, S-04, S-05, S-06, S-14; GR-1, GR-3, GR-6 |
 | M11 | Hosted CI passed | WS-15, WS-09, WS-25, WS-21 | Benchmarks; the 500-asset × 10-year run ≤ 5 minutes with the same `result_id` |
 | M12 | In progress | WS-16, WS-18, WS-20 | S-08; a stress family reproduced |
-| M13 | Not started | WS-19, WS-22, WS-29, WS-20, WS-01, WS-10 | S-01, S-10, S-12; FUT-044 criteria; RQ-01..09 rehearsal |
+| M13 | In progress | WS-19, WS-22, WS-29, WS-20, WS-01, WS-10 | S-01, S-10, S-12; FUT-044 criteria; RQ-01..09 rehearsal |
 | After M13 | Not started | WS-17 | Depth oracles |
 
 - **G0:** Items 1-3 and the directions of 23-24 approved by the owner; the charter accepted as ADR-0056; the rest delegated on 2026-11-10 and decided at their milestones (PC-03).
@@ -2146,6 +2147,26 @@ Taken under the authority the owner delegated on 2026-11-10; each is the program
 - **Recorded in:** alphalab/lifecycle/_trial_worker.py; benchmarks/benchmark_experiments.py's docstring; docs/EXPERIMENTS.md and docs/DISTRIBUTED.md.
 - **Tests:** tests/integration/test_spawned_trials.py::test_a_worker_runs_its_trials_with_the_collector_on_and_what_it_loaded_frozen, both worker lifetimes: every trial reports the collector running and more than 10,000 objects frozen; it fails on the worker before the change. Hosted benchmarks to be read after the push.
 
+### TD-149: ADR-0068 accepted and implemented: alphalab.lab, thin builders that require every choice, a composition top nothing imports (N20, GAP-28, S-12) (WS-19, 2026-12-13)
+
+- **Problem:** GAP-28: a ledgered, assessed, exported experiment took a page of boilerplate around one idea -- a run configuration of seven limits and a budget, four supervisor transitions, identities computed by hand, a runner and a ledger, twelve assessment arguments -- and no entry point joined an idea to that record. Every line was a real choice (AC-12), nothing may be resolved by name (AC-10).
+- **Alternatives:** (a) A facade re-exporting every type a session uses: shadows the packages it composes. (b) Defaults for common choices: refused by AC-12. (c) A stateful workspace: refused, a session is a value. (d) Thin keyword-only builders, each choice required, identities derived as the layers below derive them, and named policies (cash_account_limits) where brevity is wanted.
+- **Decision:** (d): lab.session, run_config, cash_account_limits, experiment, fingerprint, run, lockbox, stress, assess, compare, export, capabilities and require_distribution; a session's ledger over a memory or file store; an experiment equal to the spec written by hand; an export's identity the same in every form; capabilities read from metadata, never imported. Three names were chosen to share none with another package: lab.Extension (broker and core export Capability), lab.require_distribution (persistence exports require), strategy.TargetWeightIntents (portfolio_optimizer exports TargetWeights).
+- **Rationale:** D1-D5 of ADR-0068: every choice required, nothing new underneath, a top nothing imports, thin, nothing loaded by name. S-12's session is 45 lines as written.
+- **Compatibility:** Additive: a new package (the manifest's 49th) and new names (3,396 exports, 35 shared names); reporting.ReportType gains EXPERIMENT, which is not persisted. No schema, identity or digest moves.
+- **Recorded in:** docs/ADR/0068-the-researchers-entry-module-alphalab-lab.md; docs/RESEARCH_WITH_ALPHALAB.md.
+- **Tests:** tests/unit/lab/test_lab.py (13: every builder parameter required; a session's identity wherever stored; a fingerprint over code; a cash account's policy; run_config and experiment equal to what is written by hand; refusals; a run resumed; an export's identity in every form; a comparison ranking nothing; capabilities; nothing imports lab), tests/integration/test_lab_session_end_to_end.py (4: S-12's session at most 60 lines, calling for every guarantee, each holding when run), tests/regression/test_research_guide_runs.py (the guide run as one script, first after the README).
+
+### TD-150: strategy.compose: ensembles attributed by contribution, staged composites of a signal, a construction and an expression, a model signal, and the execution path's record readers shared (WS-10's M13 part) (WS-10, 2026-12-13)
+
+- **Problem:** WS-10's M13 part: composition helpers, typed-configuration templates and an authoring guide, needed by S-12. Composition patterns were undocumented, and the episode driver's market-record readers were private to reinforcement_learning, so a second incremental reader of a strategy's records would have copied them.
+- **Alternatives:** (a) Composition helpers in lab: lab is a top, a strategy must not depend on it. (b) Feature- and model-reading stages in strategy: strategy imports common alone (ARCHITECTURE's table). (c) Protocols and reference stages in strategy.compose, the model signal in ml beside the model protocol, the readers in factor_library beside the features.
+- **Decision:** (c). strategy.compose: Member and start_ensemble, Signal, Construction and Expression protocols, Staged, TopScores (gross / count each, never concentrating when fewer are scored) and TargetWeightIntents (order terms required). ml.ModelSignal over factor_library.MARKET_FIELD_READERS, which the episode driver's observation builder now reads too. Typed-configuration templates and the patterns are in docs/AUTHORING_STRATEGIES.md, whose code runs as a script.
+- **Rationale:** StrategyProtocol unchanged (AC-35); each helper a convenience over start_strategy and the hooks, deterministic; no layer edge added: ml imports factor_library already, factor_library imports market already.
+- **Compatibility:** Additive. The observation builder reads the same readers, now shared; no output moves.
+- **Recorded in:** alphalab/strategy/compose.py; alphalab/ml/strategy.py; alphalab/factor_library/market_fields.py; docs/AUTHORING_STRATEGIES.md.
+- **Tests:** tests/unit/strategy/test_compose.py (17), tests/integration/test_strategy_ensembles.py (2: three members netted into one order attributed by share, equal to starting them one by one), tests/unit/ml/test_model_signal.py (7), tests/regression/test_authoring_guide_runs.py.
+
 ## Plan changes
 
 | ID | Date | Decision | Change | Reason |
@@ -2361,7 +2382,7 @@ Evidence:
 ### WS-10: Strategy authoring and safe extensibility
 
 - [Accepted] M8: ChildFillStrategyProtocol and the optional-protocol pattern codified (ADR-0061 section 3, GAP-45)
-- [Not started] M13: strategy.compose helpers, typed-configuration templates and the authoring guide: needed by S-12 at M13. The plan's milestone table gives WS-10 to M8 for its child-fill protocol only, so these are recorded here to be scheduled
+- [Local validation passed] M13: strategy.compose helpers, typed-configuration templates and the authoring guide: needed by S-12 at M13. The plan's milestone table gives WS-10 to M8 for its child-fill protocol only, so these are recorded here to be scheduled Delivered (TD-150): strategy.compose -- start_ensemble, Staged, TopScores, TargetWeightIntents -- ml.ModelSignal, the shared market readers, and docs/AUTHORING_STRATEGIES.md with typed-configuration templates, its code run as a script; an ensemble of three strategies in one run attributed by contribution; S-12's strategy a staged composite.
 - [Accepted] M8: Two contributors to one netted parent each hear their own share of its child's fills, divided by contribution (ADR-0061 settled point 2; found by reading the mutation series against the suite)
 
 ### WS-11: Execution realism: fills, partial fills, latency, plan+queue, combos
@@ -2482,6 +2503,7 @@ Evidence:
 
 - [Hosted CI passed] M4: lifecycle.experiments documented as a public module (R54-6): exported from alphalab.lifecycle and described in docs/COMPOSING_STRATEGIES.md
 - [Hosted CI passed] M4: D-54-R3 decided (TD-23): alphalab.lab, a third composition top, at M13
+- [Local validation passed] M13: alphalab.lab (ADR-0068, TD-149): session, run_config, cash_account_limits, experiment, fingerprint, run, lockbox, stress, assess, compare, export, capabilities, require_distribution; nothing imports it; the API manifest records it; S-12 as example 92 in a session of at most 60 lines; docs/RESEARCH_WITH_ALPHALAB.md first after the README.
 
 ### WS-20: Documentation, guides and examples
 
@@ -2627,7 +2649,7 @@ Evidence:
 | GAP-25 | No volatility models | M/P3 → P2 (needed for S-04) | Closed at M10's close (TD-95 to TD-97, TD-99): SVI and SABR fitted as estimates recording every choice, held by calibration recovery tests; butterfly and calendar arbitrage refused by name; local volatility read only from a checked surface; Heston against Fang and Oosterlee's COS benchmark and a seeded Monte Carlo pricer against closed forms; S-04 end to end; on hosted CI. | WS-28 | M10 |
 | GAP-26 | No combo orders | M/P2 | Closed at M8 (WS-11, ADR-0062, TD-65): a package intent trades its legs as one order -- netted, sized and approved whole, linked, and filled at the close of an instant that priced every leg, every leg in full or none. Refused whole, recorded. | WS-11 | M8 |
 | GAP-27 | No hypothesis record | L/P1 | Closed at M4 (WS-05, ADR-0072, R54-9): ExperimentSpec.hypothesis is stated, and its SHA-256 enters experiment_id, so an experiment's hypothesis is part of its identity (test_the_experiment_id_moves_with_every_part_of_the_specification). Passed on hosted CI, all six cells, on 08e2264. | WS-05 | M4 |
-| GAP-28 | Researcher boilerplate | M/P2 | Open | WS-19 | M13 |
+| GAP-28 | Researcher boilerplate | M/P2 | M13 (WS-19, ADR-0068): alphalab.lab built; S-12's session at most 60 lines (example 92, 45 as written). It closes when that passes hosted CI. | WS-19 | M13 |
 | GAP-29 | REL-001 v4.2.1 assets | — | Closed (D-V5): historical limitation | — | — |
 | GAP-30 | Stale documentation (CON-A/N/V/X) | M/P1 | Open: the seven High items corrected and guarded in M0; Medium and Low items follow by M13 | WS-20 | M0 (High) + every M |
 | GAP-31 | Three orchestration layers unbound | M/P2 | Closed at M4 (WS-05, ADR-0072, TD-21): ClusterExecutor runs a ledgered experiment's trials as registered tasks on cloud_research's cycle, which tracks them through distributed's job lifecycle and places them by its assignment policy, cluster_scheduler's included; the record equals the sequential one. Passed on hosted CI, all six cells, on 98174f1. | WS-05 | M4 |
@@ -2676,7 +2698,7 @@ Numbers are final (G0 item 16): the plan's, with plan 0054A as ADR-0054 and plan
 | ADR-0065 | Fixed income and rates (reopens BDY-014) | WS-14 | Before M10 | Accepted (2026-11-23) |
 | ADR-0066 | Volatility models (reopens BDY-015) | WS-28 | Before M10 | Accepted (2026-11-23) |
 | ADR-0067 | FX instruments and value dates (N15) | WS-27 | Before M10 | Accepted (2026-11-23) |
-| ADR-0068 | Researcher entry module `alphalab.lab` (D-54-R3, N20) | WS-19 | Before M13 (its documented-module part before M4) | Not drafted in the repository |
+| ADR-0068 | Researcher entry module `alphalab.lab` (D-54-R3, N20) | WS-19 | Before M13 (its documented-module part before M4) | Accepted (2026-12-13) |
 | ADR-0069 | RL and DL episode driver (N24) | WS-16 | Before M12 | Accepted (2026-12-12) |
 | ADR-0070 | Depth protocol and microstructure (reopens BDY-003; ns time stays 5.0) | WS-17 | After M13 | Not drafted in the repository |
 | ADR-0071 | Release integrity and guarded publication | WS-29 | G0 | Not drafted in the repository |

@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-Ninety-one runnable scripts, each demonstrating one part of AlphaLab against
+Ninety-two runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all ninety-one are executed as a
+paths far more thoroughly under `tests/` — but all ninety-two are executed as a
 release gate, and a change that breaks one is a change that breaks a documented
 API.
 
@@ -109,6 +109,7 @@ API.
 | 89 | `89_train_select_and_evaluate_a_reinforcement_learning_agent.py` | **Train, select and evaluate a reinforcement-learning agent** (v4.3, S-08): an agent trained on 2015-2020 episodes under a declared run, every evaluated policy a counted trial, the selection reported on 2021 and the 2022-2023 lockbox read once |
 | 90 | `90_stress_a_strategy_and_read_it_by_regime.py` | **Stress a strategy, and read it by regime** (v4.3, S-10's stress stage): a twelve-scenario stress family run through the ledger and reproduced byte for byte, and the book read by regimes a hidden Markov model estimates from the market |
 | 91 | `91_run_trials_anywhere_one_record.py` | **Run the trials anywhere, leave one record** (v4.3): example 80's sweep run in this process, in spawned workers and on a research cluster under two scheduler policies, each leaving the same experiment record |
+| 92 | `92_an_unanticipated_idea_in_a_lab_session.py` | **An unanticipated idea in a lab session** (v4.3, S-12): a signal no part of AlphaLab anticipates, composed into a strategy and run through `alphalab.lab` in a session of at most 60 lines -- a declared configuration, four counted trials, the family assessed, the lockbox read once and refused a second time, and an export |
 
 ## Reading order
 

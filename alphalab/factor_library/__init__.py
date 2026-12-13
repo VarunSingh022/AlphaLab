@@ -134,6 +134,7 @@ from alphalab.factor_library.knowledge import (
 )
 from alphalab.factor_library.liquidity import compute_liquidity
 from alphalab.factor_library.loadings import loadings_from_panels
+from alphalab.factor_library.market_fields import MARKET_FIELD_READERS
 from alphalab.factor_library.momentum import compute_momentum
 from alphalab.factor_library.neutralization import (
     MAXIMUM_EXPOSURE_CONDITION,
@@ -190,6 +191,7 @@ __all__ = [
     "INCREMENTAL_STATE_SCHEME",
     "KIND_REQUIREMENTS",
     "KNOWLEDGE_FRAME_SCHEME",
+    "MARKET_FIELD_READERS",
     "MAXIMUM_EXPOSURE_CONDITION",
     "MULTIPLICATIVE_CLASSES",
     "RATIO_KINDS",
