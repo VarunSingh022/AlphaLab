@@ -2252,6 +2252,7 @@ Evidence:
 - [Hosted CI passed] M0: Reading tests: every v4.2.1 payload decoded and re-captured byte for byte; paused replays and a checkpoint chain resumed to the result_id v4.2.1 computed
 - [Hosted CI passed] M0: Golden RunSchedule.digest per entry kind and the persisted kind values pinned
 - [Local validation passed] M0: RUN_SCHEDULE_DIGEST_SCHEME constant (waits for item 6, ADR-0053)
+- [Local validation passed] M13: The v4.3 fixtures frozen: tests/fixtures/snapshots/v4.3.0 (60 files) by generate_v4_3_0_snapshot_fixtures.py with v4_3_0_workloads.py, two runs byte-identical; v4.2.1's eleven replays, its chain and evidence as 4.3.0 writes them, and nine of 4.3.0's own (pipeline 9 four ways: next-open package, resting remainder, priced latency, venues and a router; keep_equity; delivered controls; an FX forward; an NDF; a historical universe), a bound checkpoint (checkpoint 3) and a run provenance (1) as evidence; 40 of v4.2.1's 41 workload files byte-identical, the lifecycle differing only by DET-007's derived run ids; test_schema_upgrades_v4_3_0.py (99 tests, 2.5 s); REP-3 reads 46 v4.3.0 payloads, the certificate re-made with only REP-3 moved; STATE_MODEL names the set. Example 84's carry book is not frozen: its strategy keeps memory no snapshot carries.
 
 Evidence:
 

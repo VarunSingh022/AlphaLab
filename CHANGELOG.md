@@ -45,6 +45,28 @@ entry below says otherwise.
   in the test's process and in a fresh one -- to the `result_id` v4.2.1
   computed, each registry's digest the one its replay recorded, and the
   stored manifest the one this build makes.
+* **The payloads 4.3.0 writes, frozen** [plan WS-01, M13]. Every later build
+  must read `tests/fixtures/snapshots/v4.3.0`, written by
+  `docs/audit/scripts/generate_v4_3_0_snapshot_fixtures.py` from this source
+  with the workloads of `tests/regression/v4_3_0_workloads.py`; two runs wrote
+  the same bytes. It holds v4.2.1's workloads, as 4.3.0 writes them, and nine
+  of 4.3.0's own:
+  * the pipeline's version 9 -- a package under next-open fills, a resting
+    remainder, priced latency, declared venues and a router;
+  * a retention policy keeping the equity curve;
+  * delivered controls;
+  * an FX forward and an NDF;
+  * a historical universe;
+  * a checkpoint bound to its schedule (checkpoint 3);
+  * a run's provenance (run provenance 1), filed as evidence.
+
+  Forty of the forty-one files of v4.2.1's workloads are v4.2.1's bytes. The
+  forty-first, the lifecycle, differs only in the tracker run's identifier,
+  now derived (DET-007). `tests/regression/test_schema_upgrades_v4_3_0.py`
+  holds every payload read and written back, each replay and checkpoint
+  resumed to the `result_id` 4.3.0 computed, each payload carrying what it
+  freezes, and the comparison with v4.2.1. The certificate's REP-3 now reads
+  4.3.0's 46 payloads beside every earlier release's.
 * **A schedule's digest, pinned** [plan WS-01, R53-6]. `RunSchedule.digest`
   -- what a paused replay holds its continuation to -- has a golden value for
   each of its twenty kinds of entry, every kind's persisted value is pinned,
