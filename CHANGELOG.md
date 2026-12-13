@@ -2316,10 +2316,11 @@ entry below says otherwise.
     one claiming to be known later. `RunSchedule.of(controls=)` delivers each
     at its knowledge instant in a backtest or replay, as a new
     `ScheduleKind.CONTROL`, pinned at 4.3.0.
-  * **Kept and replayed.** Deliveries are kept on the market state and written
-    with the pipeline's market record only when there are some, so a live
-    session's record replays to the same decisions. The live envelope stays at
-    schema 3.
+  * **Kept and replayed.** Deliveries are kept on the market state --
+    `alphalab.market.MarketState` gains `controls`, empty unless a control is
+    delivered -- and written with the pipeline's market record only when there
+    are some, so a live session's record replays to the same decisions. The
+    live envelope stays at schema 3.
   * **Limits.** A halt that reopens by auction is declared before the run.
   * **Unchanged.** Runs that declare their controls compute what they did.
   * `examples/93_a_live_session_told_of_a_halt_and_a_band.py` is S-10's live

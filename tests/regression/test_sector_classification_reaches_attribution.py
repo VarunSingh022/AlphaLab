@@ -716,9 +716,17 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     assert source.count(".funds") == 1
     assert source.count(".expiring") == 2
     assert source.count(".margined") == 10
-    # Five reads. Until v4.3 the count was taken over the whole module and was 6:
-    # it included the one import of alphalab.instrument.controls.
-    assert source.count(".controls") == 5
+    # Until v4.3 the count was taken over the whole module and was 6: it included
+    # the one import of alphalab.instrument.controls. Then five reads of the
+    # registry's controls; (v4.3.0, FUT-044) two: `_known_controls` reads them
+    # once for an order's halt and band checks, where `_venue_blocks` and
+    # `_band_terms` read them four times between them, and `_controls` once for
+    # the auctions. The controls delivered during a run are no registry read:
+    # kept on the market state, they are read by `_known_controls`, by the
+    # context's universe view, and by `deliver_control`, which refuses a second
+    # delivery of one notice's version.
+    assert source.count("registry.controls") == 2
+    assert source.count("market.controls") == 3
     assert source.count(".label_of(") == 2
     assert source.count(".bucket_members(") == 1
     assert source.count(".members") == 1

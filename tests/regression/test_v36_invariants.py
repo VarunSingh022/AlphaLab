@@ -674,7 +674,8 @@ def test_the_lifecycle_package_is_still_imported_by_nothing() -> None:
             if package == "alphalab.lifecycle" and target != package:
                 edges.add(target)
 
-    assert importers == set()
+    # (v4.3, ADR-0068) Nothing but alphalab.lab, the composition top nothing imports.
+    assert importers <= {"alphalab.lab"}, sorted(importers)
     # The two edges v3.6 adds: the class registry (code identity) and the leaf
     # convention authority (contract terms). Neither imports anything above it.
     assert {"alphalab.strategy", "alphalab.conventions"} <= edges
