@@ -450,7 +450,9 @@ class ReplayBacktest:
                 "capture. Resuming it here would end the run without the series and trace "
                 "it began (ledger FUT-049)."
             )
-        return _continue(paused, context_factory, pause_when, None)
+        cursor_ids = RunEngine.id_source_at(paused.cursor_position)
+        with RunEngine.resume(paused.run):
+            return _resumed(paused, cursor_ids, context_factory, pause_when, None)
 
 
 def _frozen(value: Any) -> Any:
@@ -519,24 +521,36 @@ def _continue(
     pause_when: Callable[[ReplayProgress], bool] | None,
     observer: _RunObserver | None,
 ) -> ReplayResult | PausedReplay:
-    """:meth:`ReplayBacktest.resume`'s body, which a captured replay drives with its observer."""
+    """:meth:`ReplayBacktest.resume`, which a captured replay drives with its observer."""
 
     cursor_ids = RunEngine.id_source_at(paused.cursor_position)
     with RunEngine.resume(paused.run):
-        with use_id_source(cursor_ids):
-            replay = ReplayEngine.resume(paused.cursor, float(paused.cursor.current_index))
-        return _drive(
-            paused.run,
-            replay,
-            cursor_ids,
-            context_factory,
-            pause_when,
-            paused.schedule,
-            paused.algorithms,
-            paused.queue,
-            resumed=True,
-            observer=observer,
-        )
+        return _resumed(paused, cursor_ids, context_factory, pause_when, observer)
+
+
+def _resumed(
+    paused: PausedReplay,
+    cursor_ids: Callable[[], str] | None,
+    context_factory: ContextFactory,
+    pause_when: Callable[[ReplayProgress], bool] | None,
+    observer: _RunObserver | None,
+) -> ReplayResult | PausedReplay:
+    """The continuation, inside the run's resumed identifier scope."""
+
+    with use_id_source(cursor_ids):
+        replay = ReplayEngine.resume(paused.cursor, float(paused.cursor.current_index))
+    return _drive(
+        paused.run,
+        replay,
+        cursor_ids,
+        context_factory,
+        pause_when,
+        paused.schedule,
+        paused.algorithms,
+        paused.queue,
+        resumed=True,
+        observer=observer,
+    )
 
 
 def _drive(

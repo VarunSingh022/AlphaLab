@@ -5,14 +5,10 @@ Usage, from the repository root (as every catalogue before it)::
     python docs/audit/scripts/mutation_v4_4.py --check .     # every pattern applies exactly once
     python docs/audit/scripts/mutation_v4_4.py .             # run the series
 
-v4.3's catalogue (``mutation_v4_3.py``) carries every series since v3.12. Six
+v4.3's catalogue (``mutation_v4_3.py``) carries every series since v3.12. Four
 of its patterns no longer match the code v4.4 changed, and are re-targeted
 here as the same defect in today's code (``RETARGETED``), as v4.3 re-targeted
-v4.1's, and so are two of v4.1's:
-
-* **A02** and **A03** (v4.1, a resumed cursor's or run's identifier stream
-  restarted from its seed): FUT-049 moved ``ReplayBacktest.resume``'s body
-  into ``_continue``, which a captured replay drives too.
+v4.1's:
 
 * **M09** (v3.12, "sample variance divides by n"): NUM-019 squares by
   multiplication, so the variance's line changed.
@@ -53,25 +49,8 @@ _STATISTICS = "alphalab/common/statistics.py"
 _COINTEGRATION = "alphalab/econometrics/cointegration.py"
 _REGIMES = "alphalab/econometrics/regimes.py"
 
-_REPLAY = "alphalab/backtesting/replay.py"
-
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 RETARGETED: dict[str, Any] = {
-    # FUT-049: resume's body is _continue, which a captured replay drives too.
-    "A02": Mutation(
-        "A02",
-        "a resumed cursor restarts its identifier stream from its seed",
-        _REPLAY,
-        "    cursor_ids = RunEngine.id_source_at(paused.cursor_position)\n",
-        "    cursor_ids = id_source(cursor_seed(paused.run.config.seed))\n",
-    ),
-    "A03": Mutation(
-        "A03",
-        "a resumed run restarts its identifier stream from its seed",
-        _REPLAY,
-        "    with RunEngine.resume(paused.run):\n",
-        "    with id_scope(paused.run.config.seed):\n",
-    ),
     "M09": Mutation(
         "M09",
         "sample variance divides by n",

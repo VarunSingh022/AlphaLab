@@ -240,7 +240,7 @@
       "title": "How v4.4 brings forward work that would move an identity: opt-in by a keyword-only choice, the default unchanged until 5.0",
       "problem": "FUT-042, FUT-047, FUT-048 and FUT-051 each change what an existing call computes -- a manifest_id, a result_id, a TWAP's allocation, an evidence_id -- and docs/api/PUBLIC_API.md lets a 4.x release add a keyword-only parameter with no effect unless given, but never change what a valid input computes.",
       "alternatives": "(a) Change the defaults in 4.4: every stored manifest, result and evidence id made by 4.3 would stop reproducing -- a silent identity break the charter forbids. (b) Defer all four to 5.0 again: the brief asks for them wherever they can be safely delivered. (c) Deliver each capability whole behind an explicit keyword-only choice or a stated version, the 4.3 identity reproduced byte for byte without it, and record the default flip as 5.0's with its migration.",
-      "decision": "(c). Each capability is complete and tested when chosen; the default flip is a 5.0 migration row. Where a persisted format must carry something new, the payload is written at the lowest schema that can represent it, so a 4.3 payload and a 4.4 payload without the new content are byte-identical, and every older schema still reads. Amended 2026-12-20 (W05): a persisted format that must carry something new takes a schema step that reads every older payload -- the established practice (replay schema 2 in v4.1.1, 3 in v4.2.0) -- rather than writing two versions; an older payload reads as one without the new content.",
+      "decision": "(c). Each capability is complete and tested when chosen; the default flip is a 5.0 migration row. Where a persisted format must carry something new, the payload is written at the lowest schema that can represent it, so a 4.3 payload and a 4.4 payload without the new content are byte-identical, and every older schema still reads. Amended then corrected on 2026-12-20 (W05): an always-written schema step was tried and refused by the frozen v4.2.1 and v4.3.0 fixtures, which hold every payload to reading and writing back byte for byte; the rule stands as first written -- a payload is written at the lowest version that represents it, as the pipeline snapshot writes version 8 or 9.",
       "rationale": "The stability policy, and the frozen v4.3 fixtures, hold every 4.3 identity; the capability is what a researcher needs, and choosing it is one argument.",
       "compatibility": "No identity, schema or default moves for a caller who does not choose the new behaviour; a caller who does gets a new identity, stated in the CHANGELOG.",
       "record": "This register; each item's ADR amendment and CHANGELOG entry."
@@ -288,9 +288,9 @@
       "title": "FUT-049: the replay loop observed as the backtest's is, and the capture's state carried in the replay checkpoint as opaque, immutable primitives",
       "problem": "A capture drove a run end to end; a replay that paused had no capture record, because the capture's running series and trace lived only in the observer.",
       "alternatives": "(a) A second capture implementation for the replay: two copies of the series and trace arithmetic. (b) Re-run the replay from the start at resume to rebuild the capture: defeats pausing. (c) Observe the replay's loop with the same observer, and persist the observer's state at a pause. For the format: (i) typed dataclasses decoded by replay_snapshot -- the replay layer would have to import the capture's types, a cycle; (ii) the capture's own primitives under its own scheme, which the checkpoint nests and only the capture reads.",
-      "decision": "(c) with (ii). The replay loop gains the observer hooks the backtest loop has; the observer settles every pending read and chain link at a pause; PausedReplay.capture holds the state frozen (read-only mappings, tuples); the checkpoint stores it as JSON primitives under schema 4; ReplayBacktest.resume refuses a captured pause.",
+      "decision": "(c) with (ii). The replay loop gains the observer hooks the backtest loop has; the observer settles every pending read and chain link at a pause; PausedReplay.capture holds the state frozen (read-only mappings, tuples); the checkpoint stores it as JSON primitives under schema 4, written only for a captured replay (an uncaptured one stays schema 3, byte for byte); ReplayBacktest.resume refuses a captured pause.",
       "rationale": "One loop and one observer, so a captured replay takes exactly the steps an uncaptured one does and a resumed capture continues exactly where it stopped; the capture owns its format and validation; the checkpoint stays ignorant of it.",
-      "compatibility": "Additive: three names and a constant in alphalab.backtesting.capture; trailing defaulted fields on PausedReplay and ReplaySnapshot. REPLAY_SNAPSHOT_SCHEMA moves to 4 with a step that reads every older payload as uncaptured. Uncaptured replays, their results and identities are unchanged.",
+      "compatibility": "Additive: three names and a constant in alphalab.backtesting.capture; trailing defaulted fields on PausedReplay and ReplaySnapshot. REPLAY_SNAPSHOT_SCHEMA is 4, written only for a captured replay; an uncaptured replay's checkpoint is v4.3's byte for byte, and every older payload reads as uncaptured. Uncaptured replays, their results and identities are unchanged.",
       "record": "Ledger FUT-049 (implemented); ADR-0055 settled; docs/STATE_MODEL.md; CHANGELOG [4.4.0]."
     },
     {
@@ -350,6 +350,17 @@
       "fix": "The multivariate model renormalises. The univariate models are left as they are: their fitted values are pinned, class 3, and the excess is below 1e-14.",
       "tests": "tests/unit/econometrics/test_multivariate_hmm.py::test_the_model_is_recovered_within_its_standard_errors (the renormalised sum)",
       "status": "Kept with its reason"
+    },
+    {
+      "id": "V44-F02",
+      "date": "2026-12-20",
+      "workstream": "W05",
+      "kind": "defect (own, caught by the gate)",
+      "what": "W05's first form wrote every replay checkpoint at schema 4 with \"capture\": null, so the frozen v4.2.1 and v4.3.0 replay payloads no longer wrote back byte for byte (31 fixture tests), and ReplayBacktest.resume no longer named RunEngine.resume (the driver boundary test).",
+      "cause": "A schema step applied to every payload, against D-01's lowest-version rule; resume's body moved into a helper.",
+      "fix": "ReplaySnapshot writes version 3 without the key for an uncaptured replay (its __serializable__), version 4 only with a capture, and the reader refuses a version that does not match; resume delegates to RunEngine.resume itself again.",
+      "tests": "tests/regression/test_schema_upgrades_v4_2_1.py; tests/regression/test_schema_upgrades_v4_3_0.py; tests/regression/test_run_runtime_boundary.py; tests/integration/test_capturing_a_paused_replay.py::test_the_checkpoint_carries_the_capture_under_schema_4",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -380,7 +391,7 @@
     {
       "change": "FUT-049: replay checkpoint schema 4 (capture state)",
       "kind": "persisted format, additive step",
-      "moves": "Every replay checkpoint written by v4.4 declares schema 4 and carries capture: null unless captured; v4.4 reads schemas 1 to 4. v4.3 cannot read a schema-4 payload (as v4.2 could not read schema 3).",
+      "moves": "Only a captured replay's checkpoint is written at schema 4 (with its capture state); every uncaptured checkpoint is written at schema 3, byte for byte as v4.3 wrote it. v4.4 reads schemas 1 to 4; v4.3 cannot read a captured (schema-4) checkpoint.",
       "migration": "None for reading older payloads; a v4.4 checkpoint resumes on v4.4 or later."
     },
     {
@@ -475,6 +486,10 @@
     {
       "date": "2026-12-20",
       "entry": "W05 committed locally (a8e53d7). W06 implemented locally: FUT-050 delivered."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W06 committed locally (8fe27d4). The W05 gate (a8e53d7) failed 33 tests: the always-written schema 4 broke the frozen payloads' byte-for-byte round trip, and resume's delegation moved; fixed (V44-F02), D-01 restored to its lowest-version rule."
     }
   ]
 }

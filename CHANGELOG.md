@@ -69,11 +69,12 @@ v4.3 identity is reproduced without it.
   checkpoint; a finished one returns `CapturedReplay`. `PausedReplay` gains a
   trailing `capture` field, the capture's state at the pause
   (`CAPTURE_STATE_SCHEME`), and the replay checkpoint
-  (`alphalab.backtesting.replay_snapshot`) moves to schema 4 to carry it:
-  `REPLAY_SNAPSHOT_SCHEMA` is 4, `ReplaySnapshot` gains a trailing `capture`,
-  and every older payload reads as a replay that was not captured. The
-  resumed replay ends with the series, trace and record of the replay that
-  never paused.
+  (`alphalab.backtesting.replay_snapshot`) gains schema 4 to carry it:
+  `REPLAY_SNAPSHOT_SCHEMA` is 4 and `ReplaySnapshot` gains a trailing
+  `capture`. Version 4 is written only for a captured replay; an uncaptured
+  one is written at version 3, byte for byte as v4.3 wrote it, and every older
+  payload reads as a replay that was not captured. The resumed replay ends
+  with the series, trace and record of the replay that never paused.
 
 - **A delisting settles what is held through it** (ledger FUT-050, W06).
   `alphalab.instrument.MembershipChange` gains trailing `cash_per_unit` and

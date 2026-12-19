@@ -240,7 +240,10 @@ still to be placed on the grid with the rates it was valued at, the flows
 booked, how far the capture has read each log, its steps, and the trace's last
 link and counts. `resume_captured_replay` continues the replay and the capture
 together, and the record it ends with is the record of the replay that never
-paused. A schema-3 payload reads as a replay that was not captured.
+paused. Version 4 is written only for a captured replay: an uncaptured one is
+written at version 3 without the key, byte for byte as v4.3 wrote it, and a
+payload whose declared version does not match whether it carries a capture is
+refused.
 
 Since v4.2.0 (ledger FUT-015) a fill of an instrument that declares a settlement
 rule carries its settlement instant and its signed cash on its own ledger

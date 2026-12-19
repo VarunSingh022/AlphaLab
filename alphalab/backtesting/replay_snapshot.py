@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Any, Final
 
 from alphalab.backtesting.algorithmic import (
@@ -110,8 +110,13 @@ __all__ = [
 #: a replay given an execution plan (FUT-009), its algorithm book, and for one
 #: given a queue model (FUT-011), its queue book. Version 3 (phase 6, ledger
 #: FUT-041) records the digest of the instrument registry the replay held.
-#: Version 4 (v4.4, ledger FUT-049) records a captured replay's capture state.
+#: Version 4 (v4.4, ledger FUT-049) records a captured replay's capture state,
+#: and is written only for a captured replay: one that is not captured is written
+#: at version 3, byte for byte as v4.3 wrote it (:data:`_UNCAPTURED`).
 REPLAY_SNAPSHOT_SCHEMA: Final = 4
+
+#: The version a replay without a capture is written at: one state, one payload.
+_UNCAPTURED: Final = 3
 
 _SUBSYSTEM: Final = "replay"
 
@@ -241,6 +246,19 @@ class ReplaySnapshot:
     capture: Mapping[str, Any] | None = None
     schema_version: int = REPLAY_SNAPSHOT_SCHEMA
 
+    def __serializable__(self) -> dict[str, Any]:
+        """Every field, but ``capture`` when there is none (v4.4, FUT-049).
+
+        A replay that is not captured is written at version 3 without the key,
+        so its payload is the one v4.3 wrote, byte for byte; the frozen v4.2.1
+        and v4.3.0 payloads are held to that.
+        """
+
+        written = {field.name: getattr(self, field.name) for field in fields(self)}
+        if self.capture is None:
+            del written["capture"]
+        return written
+
 
 def dataset_digest(dataset: MarketDataset) -> str:
     """SHA-256 over every record of ``dataset``, each in its canonical JSON form, in order.
@@ -301,6 +319,7 @@ def capture(paused: PausedReplay) -> ReplaySnapshot:
         queue=None if paused.queue is None else capture_queue(paused.queue),
         instruments_digest=_held_digest(paused.run),
         capture=None if paused.capture is None else _thawed(paused.capture),
+        schema_version=_UNCAPTURED if paused.capture is None else REPLAY_SNAPSHOT_SCHEMA,
     )
 
 
@@ -654,8 +673,18 @@ def from_primitives(payload: Mapping[str, Any]) -> ReplaySnapshot:
             a value of the wrong type. The message names the field.
     """
 
-    payload = REPLAY_SCHEMA_HISTORY.upgrade(as_mapping(payload, "replay snapshot"))
+    payload, version = REPLAY_SCHEMA_HISTORY.read(as_mapping(payload, "replay snapshot"))
     events = as_sequence(require(payload, "events"), "events")
+    capture = _optional_capture(require(payload, "capture"))
+    written = _UNCAPTURED if capture is None else REPLAY_SNAPSHOT_SCHEMA
+    if version >= _UNCAPTURED and version != written:
+        # One state has one payload: version 4 is written when, and only when,
+        # the replay is captured (v4.4, FUT-049).
+        raise StateDecodeError(
+            f"replay snapshot declares schema version {version}, and a replay "
+            f"{'with' if capture is not None else 'without'} a capture is written at version "
+            f"{written}."
+        )
     return ReplaySnapshot(
         run=run_from_primitives(as_mapping(require(payload, "run"), "run")),
         session=_session(require(payload, "session"), "session"),
@@ -677,6 +706,6 @@ def from_primitives(payload: Mapping[str, Any]) -> ReplaySnapshot:
         instruments_digest=as_optional_str(
             require(payload, "instruments_digest"), "instruments_digest"
         ),
-        capture=_optional_capture(require(payload, "capture")),
-        schema_version=REPLAY_SNAPSHOT_SCHEMA,
+        capture=capture,
+        schema_version=written,
     )

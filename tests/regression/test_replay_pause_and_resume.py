@@ -375,7 +375,9 @@ def test_capture_is_pure_and_repeatable() -> None:
     assert first == second and serialize(first) == serialize(second)
     # v4.1.1 moved it to 2: the schedule's digest (ledger FUT-003); phase 6 to
     # 3: the registry's digest (ledger FUT-041).
-    assert first.schema_version == REPLAY_SNAPSHOT_SCHEMA == 4
+    # Written at the lowest version that holds it: a replay without a capture is
+    # version 3, as v4.3 wrote it; version 4 is a captured replay's (FUT-049).
+    assert first.schema_version == 3 and REPLAY_SNAPSHOT_SCHEMA == 4
 
 
 def test_restoring_one_payload_twice_gives_two_equal_continuations() -> None:
@@ -915,21 +917,20 @@ def test_the_frozen_v4_1_0_payload_reads_and_resumes() -> None:
 
 
 def test_the_frozen_payload_is_what_this_build_writes() -> None:
-    """Byte for byte, but for the steps schemas 2 to 4 declare (v4.1.1, ledgers FUT-003,
-    FUT-009 and FUT-011; phase 6, FUT-041; v4.4, FUT-049): the version, the digest of a
-    schedule, the algorithm book of an execution plan, the queue book of a queue model,
-    the digest of an instrument registry and a capture's state, none of which this
-    v4.1.0 replay had."""
+    """Byte for byte, but for the steps schemas 2 and 3 declare (v4.1.1, ledgers FUT-003,
+    FUT-009 and FUT-011; phase 6, FUT-041): the version, the digest of a schedule, the
+    algorithm book of an execution plan, the queue book of a queue model and the digest
+    of an instrument registry, none of which this v4.1.0 replay had. Schema 4 (v4.4,
+    FUT-049) is a captured replay's alone: this one is written at 3."""
 
     frozen = json.loads(FIXTURE.read_text(encoding="utf-8"))
     upgraded = {
         **frozen,
-        "schema_version": 4,
+        "schema_version": 3,
         "schedule_digest": None,
         "algorithms": None,
         "queue": None,
         "instruments_digest": None,
-        "capture": None,
     }
     assert upgraded == _payload(_paused(11))
 

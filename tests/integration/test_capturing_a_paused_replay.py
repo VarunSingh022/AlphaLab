@@ -147,6 +147,8 @@ def test_the_capture_is_the_backtests_series_and_changes_nothing_the_replay_retu
 
 
 def test_the_checkpoint_carries_the_capture_under_schema_4() -> None:
+    """A captured replay's checkpoint is version 4; an uncaptured one stays version 3."""
+
     paused = _captured(SPECS["fixed-gross-excluded"], (9,))
     assert isinstance(paused, PausedReplay)
 
@@ -161,7 +163,8 @@ def test_the_checkpoint_carries_the_capture_under_schema_4() -> None:
     # An uncaptured pause writes no capture.
     plain = workload.run(workload.pause_at(9))
     assert isinstance(plain, PausedReplay)
-    assert deserialize(serialize(capture(plain)))["capture"] is None
+    written = deserialize(serialize(capture(plain)))
+    assert "capture" not in written and written["schema_version"] == 3, "as v4.3 wrote it"
 
 
 def test_a_captured_pause_resumed_without_its_capture_is_refused() -> None:
