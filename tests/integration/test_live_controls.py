@@ -289,3 +289,21 @@ def test_a_live_session_keeps_what_it_heard_across_a_restart_its_envelope_unchan
     )  # fmt: skip
     restored = restore(from_primitives(payload), objects)
     assert restored.run.pipeline.market.controls == state.run.pipeline.market.controls
+
+
+def test_a_control_known_at_a_records_instant_applies_to_that_record() -> None:
+    """Scheduled before the instant's records, as a live session delivers it first (VC12)."""
+
+    script = {(3.0, ID): (controls.buy(3.0),)}
+    result, _ = run(delivered(halt(None), 3.0), script=script)
+    assert controls.trades(result) == [], "the halt known at 3.0 held the buy placed at 3.0"
+
+
+def test_a_control_dated_before_the_runs_last_event_is_refused() -> None:
+    """Booked before what the run already processed, it would rewrite what was decided (VC07)."""
+
+    from alphalab.runtime.run import RunEngine
+
+    result, _ = run()
+    with pytest.raises(RuntimeValidationError, match="before the last event"):
+        RunEngine.deliver_control(result.run, delivered(halt(None), 3.0))

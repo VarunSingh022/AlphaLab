@@ -132,3 +132,20 @@ def test_delivered_controls_read_back_as_they_were_written() -> None:
     )
     with pytest.raises(InstrumentInputError, match="not readable"):
         delivered_controls_from_primitives([{"known_at": 1.0}])
+
+
+def test_a_delivered_reference_takes_effect_at_its_knowledge_against_a_declared_one() -> None:
+    """Stated as effective before the declared reference, known after it: the venue's latest word.
+
+    A delivery's effect starts at the later of its own instant and its knowledge
+    (``applies_from``), and that instant orders it against a declared reference
+    (VC01).
+    """
+
+    declared = TradingControls(references=(BandReference(A, 10.0, D("100"), "open"),))
+    known = KnownControls(declared, (_delivered(BandReference(A, 5.0, D("90"), "VENUE"), 20.0),))
+
+    held = known.reference(A, 15.0)
+    assert held is not None and held.price == D("100"), "not yet known at 15"
+    later = known.reference(A, 25.0)
+    assert later is not None and later.price == D("90"), "known at 20, after the declared one at 10"

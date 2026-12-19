@@ -383,3 +383,26 @@ def test_nothing_in_alphalab_imports_lab() -> None:
             if any(n == "alphalab.lab" or n.startswith("alphalab.lab.") for n in named):
                 importers.append(str(path.relative_to(ROOT)))
     assert importers == []
+
+
+def test_a_boolean_benchmark_is_refused(tmp_path: Path) -> None:
+    """A bool is an int to Python and no return to a researcher (LB01)."""
+
+    session = _session()
+    grid = _experiment(session)
+    record = lab.run(session, grid, executor=SequentialExecutor())
+    with pytest.raises(lab.LabError, match="A benchmark is a return or one a period"):
+        lab.assess(
+            session, grid, record, path=None, blocks=4, measure=SelectionMeasure.MEAN,
+            trim=Trim.OLDEST, benchmark=True, replications=50, mean_block_length=3.0, seed=5,
+            effective_trials=None,
+        )  # fmt: skip
+
+
+def test_a_file_store_over_a_directory_that_does_not_exist_is_refused(tmp_path: Path) -> None:
+    """A mistyped path is refused, not made into an empty store that loses what it holds (LB02)."""
+
+    missing = tmp_path / "missing"
+    with pytest.raises(lab.LabError, match="must exist"):
+        lab.file_store(missing)
+    assert not missing.exists(), "nothing was made of the mistyped path"

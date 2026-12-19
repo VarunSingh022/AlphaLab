@@ -206,3 +206,18 @@ def test_through_a_cash_merger_each_strategy_is_told_its_own_share_closed() -> N
     told = next(dict(m) for at, m, _ in rebalancer.seen if at == first_after)
     assert SPLIT_ASSET not in told, "the rebalancer's share closed with the holding"
     assert result.state.portfolio.ledger.transactions, "the merger was booked"
+
+
+def test_the_rebalancers_book_holds_only_the_assets_it_trades() -> None:
+    """The run's measure may hold an asset it does not trade -- shares an exchange delivered (HL05).
+
+    Its book is of its own assets: what it values, sizes from and captures.
+    """
+
+    strategy = rebalancing._strategy(rebalancing.SampleMinimumVariance(lookback=40, cap=0.6))
+    traded = rebalancing.ASSETS[0]
+    measured = HoldingsView({traded: D("5"), "DELIVERED": D("7")})
+    strategy._reconcile(replace(context_factory("S"), holdings=measured))
+
+    assert dict(strategy.holdings) == {traded: D("5")}
+    assert strategy.capture_state()["holdings"] == {traded: "5"}

@@ -155,6 +155,15 @@ def test_top_scores_weighs_the_best_equally_ties_to_the_first_name_and_never_con
     assert TopScores(1, D("1")).weights({}) == {}
 
 
+def test_top_scores_breaks_a_tie_across_the_count_by_the_first_name() -> None:
+    """A tie straddling the count decides what is held: the first name, on every host (CP02)."""
+
+    weights = TopScores(1, D("1")).weights({"B": 2.0, "A": 2.0, "C": 1.0})
+    assert weights == {"A": D("1"), "B": D("0"), "C": D("0")}
+    weights = TopScores(2, D("1")).weights({"C": 2.0, "A": 3.0, "B": 2.0})
+    assert weights == {"A": D("0.5"), "B": D("0.5"), "C": D("0")}
+
+
 @pytest.mark.parametrize(
     ("build", "said"),
     [
