@@ -183,7 +183,7 @@ def test_a_v3_9_instrument_registry_is_upgraded_with_no_alias_invented() -> None
     # v3.12 moved it to 3: no instrument was classified along another dimension.
     # v4.1.1 moved it to 4: no instrument declared a last trading instant.
     assert recaptured["schema_version"] == 4
-    expected = [
+    expected: list[dict[str, Any]] = [
         {
             **entry,
             "dated_aliases": [],

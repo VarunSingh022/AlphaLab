@@ -30,6 +30,7 @@ import decimal
 import hashlib
 import inspect
 import uuid
+from collections.abc import Callable
 from decimal import Decimal, localcontext
 from typing import Any
 
@@ -212,13 +213,14 @@ def test_a_fill_after_a_strategy_changed_the_context_is_valued_in_the_accounting
 
 
 def test_unpinned_is_the_body_its_decorator_wrapped() -> None:
-    for pinned in (
+    decorated: tuple[Callable[..., object], ...] = (
         NAVCalculator.calculate,
         RiskEngine.refresh,
         PortfolioEngine.mark_changed,
         ExecutionPipeline.process_market_event,
         ExecutionPipeline.process_record,
-    ):
+    )
+    for pinned in decorated:
         body = unpinned(pinned)
         assert body is not pinned
         assert body is inspect.unwrap(pinned)
