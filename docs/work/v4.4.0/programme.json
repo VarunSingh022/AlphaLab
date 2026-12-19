@@ -136,8 +136,12 @@
       "obligations": [
         "FUT-048"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "alphalab/execution/algorithms.py (Apportionment, _apportion_exactly)",
+        "alphalab/backtesting/algorithmic.py (the book writes the choice only when made)",
+        "tests/unit/execution/test_exact_apportionment.py"
+      ]
     },
     {
       "id": "W08",
@@ -304,6 +308,18 @@
       "rationale": "The settlement follows from data the run already holds and its provenance already names, so it is reproducible and never forgotten; the exchange machinery already handles shorts, strategy shares, working orders and basis; no existing serialized form moves.",
       "compatibility": "Additive: trailing defaulted fields on MembershipChange (written only when stated), one method on RunSchedule. A registry stating no settlement runs, digests and snapshots as in v4.3.",
       "record": "Ledger FUT-050 (implemented); ADR-0059 settled; CHANGELOG [4.4.0]."
+    },
+    {
+      "id": "D-07",
+      "date": "2026-12-20",
+      "workstream": "W07",
+      "title": "FUT-048: exact apportionment as an Apportionment field on TWAP and VWAP, rendered into identities only when chosen",
+      "problem": "A schedule's shares are computed to 34 digits, so equal shares can differ in their last digit and the remainder's unit follows a rounding artefact (3, 4, 3 for ten over three).",
+      "alternatives": "(a) Change _apportion to exact: moves what every existing run allocates and its result_id. (b) A module-level switch: global state, invisible in identities. (c) A field on the algorithm configuration, default ROUNDED, rendered into configuration_id and the algorithm book only when EXACT.",
+      "decision": "(c), with exact shares computed in Fraction from the exact clock; a curved urgency's transcendental trajectory is computed to 34 digits and its increments apportioned exactly.",
+      "rationale": "The choice is part of how a parent is worked, so it belongs in the configuration and its identity; the default keeps every pin.",
+      "compatibility": "Additive: a new enum, trailing defaulted fields; ROUNDED configurations render, persist and identify as before.",
+      "record": "Ledger FUT-048 (implemented); CHANGELOG [4.4.0]."
     }
   ],
   "findings": [
@@ -361,6 +377,17 @@
       "fix": "ReplaySnapshot writes version 3 without the key for an uncaptured replay (its __serializable__), version 4 only with a capture, and the reader refuses a version that does not match; resume delegates to RunEngine.resume itself again.",
       "tests": "tests/regression/test_schema_upgrades_v4_2_1.py; tests/regression/test_schema_upgrades_v4_3_0.py; tests/regression/test_run_runtime_boundary.py; tests/integration/test_capturing_a_paused_replay.py::test_the_checkpoint_carries_the_capture_under_schema_4",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F03",
+      "date": "2026-12-20",
+      "workstream": "W07",
+      "kind": "defect (documentation)",
+      "what": "alphalab.execution.algorithms' module docstring said ten units over three TWAP slices were apportioned 4, 3, 3; the default has always given 3, 4, 3 (EXE-015 pinned it).",
+      "cause": "The paragraph described exact apportionment, which did not exist.",
+      "fix": "The paragraph names both apportionments and what each gives.",
+      "tests": "tests/unit/execution/test_exact_apportionment.py::test_equal_shares_tie_to_the_earliest_slice_only_when_exact",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -399,6 +426,12 @@
       "kind": "additive",
       "moves": "Nothing unless a delisting states a settlement; then the run books the cash-out (a new result_id for that run).",
       "migration": "None."
+    },
+    {
+      "change": "FUT-048: Apportionment on TWAP and VWAP",
+      "kind": "additive",
+      "moves": "Nothing unless EXACT is chosen; then the configuration_id and, where the shares tie, the allocation.",
+      "migration": "5.0 may make EXACT the default."
     }
   ],
   "benchmarks": [],
@@ -490,6 +523,10 @@
     {
       "date": "2026-12-20",
       "entry": "W06 committed locally (8fe27d4). The W05 gate (a8e53d7) failed 33 tests: the always-written schema 4 broke the frozen payloads' byte-for-byte round trip, and resume's delegation moved; fixed (V44-F02), D-01 restored to its lowest-version rule."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W05 fix committed (50bf6a2). W07 implemented locally: FUT-048 delivered as a stated choice; the module docstring's wrong 4, 3, 3 corrected (V44-F03)."
     }
   ]
 }

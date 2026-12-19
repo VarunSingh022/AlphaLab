@@ -83,7 +83,11 @@ LEDGER_SUPERSEDED: Final[Mapping[str, str]] = {
 V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
     "FUT-042": ("W09", V44, "Brought forward from v5.0 by the v4.4 brief."),
     "FUT-047": ("W08", V44, "Brought forward from v5.0 by the v4.4 brief."),
-    "FUT-048": ("W07", V44, "Brought forward from v5.0 by the v4.4 brief."),
+    "FUT-048": (
+        "W07",
+        COMPLETED,
+        "Brought forward from v5.0 and delivered in v4.4.0 as a stated choice (W07, D-01).",
+    ),
     "FUT-049": ("W05", COMPLETED, "Delivered in v4.4.0 (W05): the ledger cites its tests."),
     "FUT-050": ("W06", COMPLETED, "Delivered in v4.4.0 (W06): the ledger cites its tests."),
     "FUT-051": ("W02", COMPLETED, "Delivered in v4.4.0 (W02): the ledger cites its tests."),

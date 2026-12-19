@@ -85,6 +85,14 @@ v4.3 identity is reproduced without it.
   backtest and the replay apply it from the run's registry. A delisting that
   states nothing ends membership only, as before.
 
+- **Exact apportionment of an execution schedule** (ledger FUT-048, W07).
+  `alphalab.execution.Apportionment`; `TWAP` and `VWAP` gain a trailing
+  `apportionment` field. `Apportionment.EXACT` ranks exact shares, so equal
+  shares tie and the earliest slice takes the unit -- ten units over three
+  TWAP slices are 4, 3, 3 -- and is part of the configuration's identity.
+  `ROUNDED`, the default, is every earlier run's 34-digit apportionment (3,
+  4, 3), identity for identity.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the
@@ -107,6 +115,10 @@ v4.3 identity is reproduced without it.
   integer literal. No certified identity or pinned fixture moved on the
   development host; a figure moves only where the host's `pow` was not
   correctly rounded.
+- The execution algorithms' module documentation said ten units over three
+  TWAP slices were apportioned 4, 3, 3; the default apportionment has always
+  given 3, 4, 3 (EXE-015). It now says so, and names `Apportionment.EXACT`
+  for 4, 3, 3.
 
 ---
 

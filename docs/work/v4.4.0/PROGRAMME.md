@@ -61,7 +61,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | W04 | A Gaussian hidden Markov model over several series | FUT-052 | Implemented locally | alphalab/econometrics/regimes.py (fit_multivariate_gaussian_hmm); tests/unit/econometrics/test_multivariate_hmm.py (recovery within standard errors; singular covariance refused); standard errors 0.84 to 1.09 times the estimates' spread over 40 simulated samples (recorded in the ledger) |
 | W05 | Capturing a paused replay | FUT-049 | Implemented locally | alphalab/backtesting/capture.py (run_captured_replay, resume_captured_replay, the capture state); alphalab/backtesting/replay.py (the observed loop); alphalab/backtesting/replay_snapshot.py (schema 4); tests/integration/test_capturing_a_paused_replay.py (every boundary x three extractors; multi-pause) |
 | W06 | A delisting settling the positions held through it | FUT-050 | Implemented locally | alphalab/instrument/membership.py (stated settlement); alphalab/backtesting/schedule.py (RunSchedule.with_delistings); alphalab/portfolio/corporate_actions.py (_ExtinguishedHolding); alphalab/runtime/_pipeline/exchange.py; tests/integration/test_delisting_settles_held_positions.py (hand-computed long, short, worthless and unstated delistings; replay and paused replay) |
-| W07 | Exact apportionment of an execution schedule | FUT-048 | Not started |  |
+| W07 | Exact apportionment of an execution schedule | FUT-048 | Implemented locally | alphalab/execution/algorithms.py (Apportionment, _apportion_exactly); alphalab/backtesting/algorithmic.py (the book writes the choice only when made); tests/unit/execution/test_exact_apportionment.py |
 | W08 | A run's record naming its schedule's binding | FUT-047 | Not started |  |
 | W09 | A manifest that names the registry by its stated version | FUT-042 | Not started |  |
 | W10 | Credit default swaps, total return swaps, securities lending and structured products | FUT-055 | Not started |  |
@@ -170,6 +170,22 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 
 **Record.** Ledger FUT-050 (implemented); ADR-0059 settled; CHANGELOG [4.4.0].
 
+### D-07: FUT-048: exact apportionment as an Apportionment field on TWAP and VWAP, rendered into identities only when chosen
+
+*2026-12-20, W07.*
+
+**Problem.** A schedule's shares are computed to 34 digits, so equal shares can differ in their last digit and the remainder's unit follows a rounding artefact (3, 4, 3 for ten over three).
+
+**Alternatives.** (a) Change _apportion to exact: moves what every existing run allocates and its result_id. (b) A module-level switch: global state, invisible in identities. (c) A field on the algorithm configuration, default ROUNDED, rendered into configuration_id and the algorithm book only when EXACT.
+
+**Decision.** (c), with exact shares computed in Fraction from the exact clock; a curved urgency's transcendental trajectory is computed to 34 digits and its increments apportioned exactly.
+
+**Rationale.** The choice is part of how a parent is worked, so it belongs in the configuration and its identity; the default keeps every pin.
+
+**Compatibility.** Additive: a new enum, trailing defaulted fields; ROUNDED configurations render, persist and identify as before.
+
+**Record.** Ledger FUT-048 (implemented); CHANGELOG [4.4.0].
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -179,6 +195,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | NUM-019 | 2026-12-20 | W02 | defect (cross-host determinism) | Figures documented as class 2 -- the sample variance (a run report's volatility and Sharpe ratio, EXPERIMENT evidence's experiment.sharpe), the standardized moments, the correlations, the Sortino ratio -- raised floats to integer powers, which CPython computes with the host's pow; the report path's guard accepted any integer exponent as exact. | IEEE 754 does not require pow to be correctly rounded; macOS arm64's pow(x, 2) differs from x * x for 0.13% of inputs, pow being the less accurate. | Multiplication on every class-2 path; the guard refuses ** on anything but integer literals and holds the whole statistics module. | tests/regression/test_run_record_is_host_independent.py (the variance pin 40.08309160485131, the guard, its guard) | Fixed |
 | V44-F01 | 2026-12-20 | W04 | nit (pre-existing, kept) | The univariate regime models' initial distribution is the first instant's smoothed probabilities, products the backward recursion rounds: it can sum to one plus a few ulps (1.0000000000000036 seen). | Rabiner's scaled recursion does not renormalise the smoothed probabilities. | The multivariate model renormalises. The univariate models are left as they are: their fitted values are pinned, class 3, and the excess is below 1e-14. | tests/unit/econometrics/test_multivariate_hmm.py::test_the_model_is_recovered_within_its_standard_errors (the renormalised sum) | Kept with its reason |
 | V44-F02 | 2026-12-20 | W05 | defect (own, caught by the gate) | W05's first form wrote every replay checkpoint at schema 4 with "capture": null, so the frozen v4.2.1 and v4.3.0 replay payloads no longer wrote back byte for byte (31 fixture tests), and ReplayBacktest.resume no longer named RunEngine.resume (the driver boundary test). | A schema step applied to every payload, against D-01's lowest-version rule; resume's body moved into a helper. | ReplaySnapshot writes version 3 without the key for an uncaptured replay (its __serializable__), version 4 only with a capture, and the reader refuses a version that does not match; resume delegates to RunEngine.resume itself again. | tests/regression/test_schema_upgrades_v4_2_1.py; tests/regression/test_schema_upgrades_v4_3_0.py; tests/regression/test_run_runtime_boundary.py; tests/integration/test_capturing_a_paused_replay.py::test_the_checkpoint_carries_the_capture_under_schema_4 | Fixed |
+| V44-F03 | 2026-12-20 | W07 | defect (documentation) | alphalab.execution.algorithms' module docstring said ten units over three TWAP slices were apportioned 4, 3, 3; the default has always given 3, 4, 3 (EXE-015 pinned it). | The paragraph described exact apportionment, which did not exist. | The paragraph names both apportionments and what each gives. | tests/unit/execution/test_exact_apportionment.py::test_equal_shares_tie_to_the_earliest_slice_only_when_exact | Fixed |
 
 ## Compatibility and migration
 
@@ -190,6 +207,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | FUT-052: fit_multivariate_gaussian_hmm | additive | Nothing. | None. |
 | FUT-049: replay checkpoint schema 4 (capture state) | persisted format, additive step | Only a captured replay's checkpoint is written at schema 4 (with its capture state); every uncaptured checkpoint is written at schema 3, byte for byte as v4.3 wrote it. v4.4 reads schemas 1 to 4; v4.3 cannot read a captured (schema-4) checkpoint. | None for reading older payloads; a v4.4 checkpoint resumes on v4.4 or later. |
 | FUT-050: MembershipChange.cash_per_unit and cash_currency; RunSchedule.with_delistings | additive | Nothing unless a delisting states a settlement; then the run books the cash-out (a new result_id for that run). | None. |
+| FUT-048: Apportionment on TWAP and VWAP | additive | Nothing unless EXACT is chosen; then the configuration_id and, where the shares tie, the allocation. | 5.0 may make EXACT the default. |
 
 ## Benchmark history
 
@@ -222,3 +240,4 @@ None yet.
 - **2026-12-20.** W04 committed locally (ed21024). W05 implemented locally: FUT-049 delivered; D-01 amended to the established schema-step practice.
 - **2026-12-20.** W05 committed locally (a8e53d7). W06 implemented locally: FUT-050 delivered.
 - **2026-12-20.** W06 committed locally (8fe27d4). The W05 gate (a8e53d7) failed 33 tests: the always-written schema 4 broke the frozen payloads' byte-for-byte round trip, and resume's delegation moved; fixed (V44-F02), D-01 restored to its lowest-version rule.
+- **2026-12-20.** W05 fix committed (50bf6a2). W07 implemented locally: FUT-048 delivered as a stated choice; the module docstring's wrong 4, 3, 3 corrected (V44-F03).

@@ -16,10 +16,10 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 569 |
+| 1. Completed and verified | 570 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 3 |
-| 4. To be implemented in v4.4 | 17 |
+| 4. To be implemented in v4.4 | 16 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 148 |
 
@@ -59,7 +59,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-377 items: completed and verified 329, to be implemented in v4.4 5, superseded or reclassified 1, deliberately excluded 42.
+377 items: completed and verified 330, to be implemented in v4.4 4, superseded or reclassified 1, deliberately excluded 42.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -388,7 +388,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | NUM-017 | normal_cdf was the standard library's NormalDist.cdf, (1 + erf(x / sqrt 2)) / 2, which below 0 adds one to an erf near minus one and keeps only the digits the difference leaves: its relative error was 4e-11 at -5 and ... | v4.3.0 | implemented (v4.3.0) | tests/regression/test_normal_cdf_keeps_its_lower_tail.py | 1. Completed and verified |  |
 | NUM-018 | A design with an exactly dependent column -- a regressor beside a multiple of itself -- was not refused as ill-conditioned, as least_squares documents. Householder QR leaves two exactly parallel columns in its triangu... | v4.3.0 | implemented (v4.3.0) | tests/unit/common/test_linalg.py; tests/unit/econometrics/test_cointegration.py | 1. Completed and verified |  |
 | EXE-015 | A schedule's largest-remainder apportionment ranked remainders by a sort key that negated each Decimal, and a Decimal negation rounds to the caller's ambient context. Inside a run the context is pinned to 34 digits an... | v4.3.0 | implemented (v4.3.0) | tests/unit/execution/test_execution_algorithms.py; tests/unit/execution/test_execution_algorithms.py | 1. Completed and verified |  |
-| FUT-048 | A schedule's increments are computed to 34 digits, so slices whose exact shares are equal can differ in their last digit and the larger takes the remainder's unit: ten units over three TWAP slices are 3, 4, 3, where e... | v4.3.0 | accepted as future work (v5.0, an identity change): ROADMAP Future work FUT-048 | n/a | 4. To be implemented in v4.4 | W07 |
+| FUT-048 | A schedule's increments are computed to 34 digits, so slices whose exact shares are equal can differ in their last digit and the larger takes the remainder's unit: ten units over three TWAP slices are 3, 4, 3, where e... | v4.3.0 | implemented (v4.4.0) | tests/unit/execution/test_exact_apportionment.py; tests/unit/execution/test_exact_apportionment.py; tests/unit/execution/test_exact_apportionment.py; tests/u... | 1. Completed and verified | W07 |
 | DOC-015 | Example 39 printed a bond's accrued interest under each day count and said 'Same bond, same dates, three answers', but ACT/365F and ACT/360 gave the same accrual (1.24309392): a bond accrues the fraction of its coupon... | v4.3.0 | implemented (v4.3.0) | tests/regression/test_corrected_statements_stay_corrected.py | 1. Completed and verified |  |
 | FUT-049 | A paused replay cannot be captured: run_captured drives a run end to end, and a capture's running trace and series would have to travel in a paused replay's snapshot to survive the pause. | v4.3.0 | implemented (v4.4.0) | tests/integration/test_capturing_a_paused_replay.py; tests/integration/test_capturing_a_paused_replay.py; tests/integration/test_capturing_a_paused_replay.py... | 1. Completed and verified | W05 |
 | LIM-012 | A captured series is in the run's base currency: the extractor states the currency and must name the base, because converting a series needs a rate source that capture would otherwise choose for the researcher. | v4.3.0 | kept as a stated limitation (v4.3.0) | n/a | 6. Deliberately excluded |  |

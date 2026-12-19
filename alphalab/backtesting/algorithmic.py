@@ -124,6 +124,7 @@ from alphalab.execution.algorithms import (
     AlgorithmState,
     AlgorithmStatus,
     AlgorithmTerms,
+    Apportionment,
     ChildOrder,
     ChildProgress,
     ExecutionAlgorithm,
@@ -932,8 +933,20 @@ def _read_decimal(value: Any) -> Decimal | None:
 
 
 def _algorithm_out(algorithm: ExecutionAlgorithm) -> dict[str, Any]:
+    # The apportionment is written only when it is not the default, so a book
+    # written before v4.4 and one written since without it are the same (FUT-048).
+    exact = (
+        {"apportionment": algorithm.apportionment.value}
+        if isinstance(algorithm, TWAP | VWAP) and algorithm.apportionment is Apportionment.EXACT
+        else {}
+    )
     if isinstance(algorithm, TWAP):
-        return {"kind": "twap", "slices": algorithm.slices, "urgency": str(algorithm.urgency.kappa)}
+        return {
+            "kind": "twap",
+            "slices": algorithm.slices,
+            "urgency": str(algorithm.urgency.kappa),
+            **exact,
+        }
     if isinstance(algorithm, VWAP):
         return {
             "kind": "vwap",
@@ -943,6 +956,7 @@ def _algorithm_out(algorithm: ExecutionAlgorithm) -> dict[str, Any]:
             ],
             "missing_volume": algorithm.missing_volume.value,
             "urgency": str(algorithm.urgency.kappa),
+            **exact,
         }
     if isinstance(algorithm, Participation):
         return {
@@ -970,8 +984,9 @@ def _algorithm_out(algorithm: ExecutionAlgorithm) -> dict[str, Any]:
 
 def _algorithm_in(payload: Mapping[str, Any]) -> ExecutionAlgorithm:
     kind = payload["kind"]
+    apportionment = Apportionment(payload.get("apportionment", Apportionment.ROUNDED.value))
     if kind == "twap":
-        return TWAP(int(payload["slices"]), Urgency(Decimal(payload["urgency"])))
+        return TWAP(int(payload["slices"]), Urgency(Decimal(payload["urgency"])), apportionment)
     if kind == "vwap":
         return VWAP(
             VolumeProfile(
@@ -983,6 +998,7 @@ def _algorithm_in(payload: Mapping[str, Any]) -> ExecutionAlgorithm:
             ),
             MissingVolumePolicy(payload["missing_volume"]),
             Urgency(Decimal(payload["urgency"])),
+            apportionment,
         )
     if kind == "participation":
         return Participation(
