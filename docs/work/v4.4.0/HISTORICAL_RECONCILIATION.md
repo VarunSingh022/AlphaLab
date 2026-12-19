@@ -16,10 +16,10 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 566 |
+| 1. Completed and verified | 567 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 3 |
-| 4. To be implemented in v4.4 | 20 |
+| 4. To be implemented in v4.4 | 19 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 148 |
 
@@ -59,7 +59,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-377 items: completed and verified 326, to be implemented in v4.4 8, superseded or reclassified 1, deliberately excluded 42.
+377 items: completed and verified 327, to be implemented in v4.4 7, superseded or reclassified 1, deliberately excluded 42.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -396,7 +396,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | BDY-029 | A spawned trial worker refuses the network through an audit hook it installs before anything of the researcher's is imported, but a separate process is not a secure sandbox: code that escapes Python's audit events -- ... | v4.3.0 | kept as a boundary (v4.3.0) | tests/integration/test_spawned_trials.py; tests/regression/test_release_facing_versions.py | 6. Deliberately excluded |  |
 | FUT-050 | A delisting ends an asset's membership of a historical universe, but does not settle a position held through it: the run's positions are cashed out only by a settlement it is given. | v4.3.0 | accepted as future work (v4.4): ROADMAP Future work FUT-050 | n/a | 4. To be implemented in v4.4 | W06 |
 | FUT-051 | A promotion policy cannot threshold the deflated Sharpe ratio. The ratio runs through the normal distribution's CDF and quantile, which are host-libm arithmetic (class 3, ADR-0058). EXPERIMENT evidence's identity cove... | v4.3.0 | implemented (v4.4.0) | tests/unit/test_correctly_rounded_normal.py; tests/integration/test_deflated_sharpe_in_evidence.py; tests/integration/test_deflated_sharpe_in_evidence.py | 1. Completed and verified | W02 |
-| FUT-052 | Statistical regime models switch a single series: a hidden Markov model over several series at once, with a covariance matrix per state, is not offered. | v4.3.0 | accepted as future work (v4.4): ROADMAP Future work FUT-052 | n/a | 4. To be implemented in v4.4 | W04 |
+| FUT-052 | Statistical regime models switch a single series: a hidden Markov model over several series at once, with a covariance matrix per state, is not offered. | v4.3.0 | implemented (v4.4.0) | tests/unit/econometrics/test_multivariate_hmm.py; tests/unit/econometrics/test_multivariate_hmm.py; tests/unit/econometrics/test_multivariate_hmm.py | 1. Completed and verified | W04 |
 | FUT-053 | Johansen's critical values are MacKinnon, Haug and Michelis's asymptotic ones. The tests over-reject in small samples: with a restricted trend, 150 observations read the 5 percent test at 7 to 10 percent. No small-sam... | v4.3.0 | implemented (v4.4.0) | tests/unit/econometrics/test_johansen_small_sample.py; tests/unit/econometrics/test_johansen_small_sample.py; tests/unit/econometrics/test_johansen_small_sam... | 1. Completed and verified | W03 |
 | FUT-054 | WS-15's original objective, twice the speed of M11's start (892470b) on each of the spine set's four run paths -- the execution pipeline, a backtest, its replay and marks -- is not v4.3.0's. On 2026-12-06 the owner re... | v4.3.0 | accepted as future work (v4.4, the owner's decision of 2026-12-06): ROADMAP Future work FUT-054 | n/a | 4. To be implemented in v4.4 | W12 |
 | FUT-055 | GAP-51's remainder. v4.3.0 narrowed GAP-51 at M10: interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065; TD-91, TD-92), non-FX forwards (ADR-0066; TD-100) and funds and ETFs (ADR-0076; TD... | v4.3.0 | accepted as future work (v4.4, the owner's decision of 2026-12-19): ROADMAP Future work FUT-055 | n/a | 4. To be implemented in v4.4 | W10 |

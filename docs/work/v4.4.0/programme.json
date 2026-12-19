@@ -95,8 +95,12 @@
       "obligations": [
         "FUT-052"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "alphalab/econometrics/regimes.py (fit_multivariate_gaussian_hmm)",
+        "tests/unit/econometrics/test_multivariate_hmm.py (recovery within standard errors; singular covariance refused)",
+        "standard errors 0.84 to 1.09 times the estimates' spread over 40 simulated samples (recorded in the ledger)"
+      ]
     },
     {
       "id": "W05",
@@ -254,6 +258,18 @@
       "rationale": "It meets FUT-053's criterion -- each case within three standard deviations of 5 percent at T = 100 -- for two to four series and up to three lags, is class 2 (computed as -(T - p k) sum ln(1 - lambda) in Decimal), and is a stated choice, never a silent adjustment (AC-12).",
       "compatibility": "Additive: a keyword-only argument, a new enum, trailing defaulted fields on JohansenRank and JohansenTest. An uncorrected test's statistics, settings and estimate_id are unchanged.",
       "record": "Ledger FUT-053 (implemented); ADR-0074's known limitation settled; CHANGELOG [4.4.0]."
+    },
+    {
+      "id": "D-04",
+      "date": "2026-12-20",
+      "workstream": "W04",
+      "title": "FUT-052: the multivariate HMM as a new function sharing the univariate recursions, its standard errors in Cholesky coordinates",
+      "problem": "Statistical regime models switched a single series; a regime read jointly from several series had no model.",
+      "alternatives": "(a) Generalise fit_gaussian_hmm to accept several series: its parameter names, labelling and estimate shape are pinned, so it would need a second signature anyway. (b) A new function beside it, reusing the forward-backward recursions and the curvature standard errors. For the standard errors: covariance entries directly (a step can leave the positive definite cone and the likelihood undefined), or the Cholesky factor with a log-diagonal, where every point is a valid covariance.",
+      "decision": "(b), with standard errors in the Cholesky coordinates mapped back by the delta method; the recursions are refactored into one shared function without changing the univariate model's arithmetic; the first instant's posterior is renormalised so the initial distribution sums to one.",
+      "rationale": "The univariate model's results and identities are untouched; the multivariate model's refusals mirror ADR-0075 section 3; the coordinates keep central differences inside the model.",
+      "compatibility": "Additive: one function and one method-scheme constant. The univariate model's values are unchanged (its pinned values pass).",
+      "record": "Ledger FUT-052 (implemented); ADR-0075's known limitation settled; docs/ECONOMETRICS.md; CHANGELOG [4.4.0]."
     }
   ],
   "findings": [
@@ -289,6 +305,17 @@
       "fix": "Multiplication on every class-2 path; the guard refuses ** on anything but integer literals and holds the whole statistics module.",
       "tests": "tests/regression/test_run_record_is_host_independent.py (the variance pin 40.08309160485131, the guard, its guard)",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F01",
+      "date": "2026-12-20",
+      "workstream": "W04",
+      "kind": "nit (pre-existing, kept)",
+      "what": "The univariate regime models' initial distribution is the first instant's smoothed probabilities, products the backward recursion rounds: it can sum to one plus a few ulps (1.0000000000000036 seen).",
+      "cause": "Rabiner's scaled recursion does not renormalise the smoothed probabilities.",
+      "fix": "The multivariate model renormalises. The univariate models are left as they are: their fitted values are pinned, class 3, and the excess is below 1e-14.",
+      "tests": "tests/unit/econometrics/test_multivariate_hmm.py::test_the_model_is_recovered_within_its_standard_errors (the renormalised sum)",
+      "status": "Kept with its reason"
     }
   ],
   "compatibility": [
@@ -308,6 +335,12 @@
       "change": "FUT-053: johansen(correction=...)",
       "kind": "additive",
       "moves": "Nothing unless a correction is stated; then the statistics, p-values and the estimate's identity are the corrected test's.",
+      "migration": "None."
+    },
+    {
+      "change": "FUT-052: fit_multivariate_gaussian_hmm",
+      "kind": "additive",
+      "moves": "Nothing.",
       "migration": "None."
     }
   ],
@@ -384,6 +417,10 @@
     {
       "date": "2026-12-20",
       "entry": "W02 committed locally (693349e). W03 implemented locally: FUT-053 delivered by Reinsel and Ahn's correction after measuring each case's null rate at T = 100 (two to four series, one to three lags)."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W03 committed locally (9070b94). W04 implemented locally: FUT-052 delivered."
     }
   ]
 }

@@ -58,7 +58,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | W01 | Baseline verification, historical audit and the programme's registers |  | In progress | docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md (784 items); docs/audit/scripts/historical_reconciliation_v44.py; tests/regression/test_historical_reconciliation_v44.py; tests/regression/test_programme_register_v44.py |
 | W02 | A host-independent normal CDF and quantile; the deflated Sharpe ratio in EXPERIMENT evidence | FUT-051; NUM-019 | Implemented locally | alphalab/common/_exact_normal.py; tests/unit/test_correctly_rounded_normal.py (pinned to an mpmath oracle); tests/integration/test_deflated_sharpe_in_evidence.py (the class-2 DSR and its evidence_id pinned); tests/regression/test_run_record_is_host_independent.py (NUM-019) |
 | W03 | A small-sample correction for Johansen's tests | FUT-053 | Implemented locally | alphalab/econometrics/cointegration.py (SmallSampleCorrection, johansen's correction); tests/unit/econometrics/test_johansen_small_sample.py (each case's null rate at T = 100 within three deviations, 2,000 replications a case) |
-| W04 | A Gaussian hidden Markov model over several series | FUT-052 | Not started |  |
+| W04 | A Gaussian hidden Markov model over several series | FUT-052 | Implemented locally | alphalab/econometrics/regimes.py (fit_multivariate_gaussian_hmm); tests/unit/econometrics/test_multivariate_hmm.py (recovery within standard errors; singular covariance refused); standard errors 0.84 to 1.09 times the estimates' spread over 40 simulated samples (recorded in the ledger) |
 | W05 | Capturing a paused replay | FUT-049 | Not started |  |
 | W06 | A delisting settling the positions held through it | FUT-050 | Not started |  |
 | W07 | Exact apportionment of an execution schedule | FUT-048 | Not started |  |
@@ -122,6 +122,22 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 
 **Record.** Ledger FUT-053 (implemented); ADR-0074's known limitation settled; CHANGELOG [4.4.0].
 
+### D-04: FUT-052: the multivariate HMM as a new function sharing the univariate recursions, its standard errors in Cholesky coordinates
+
+*2026-12-20, W04.*
+
+**Problem.** Statistical regime models switched a single series; a regime read jointly from several series had no model.
+
+**Alternatives.** (a) Generalise fit_gaussian_hmm to accept several series: its parameter names, labelling and estimate shape are pinned, so it would need a second signature anyway. (b) A new function beside it, reusing the forward-backward recursions and the curvature standard errors. For the standard errors: covariance entries directly (a step can leave the positive definite cone and the likelihood undefined), or the Cholesky factor with a log-diagonal, where every point is a valid covariance.
+
+**Decision.** (b), with standard errors in the Cholesky coordinates mapped back by the delta method; the recursions are refactored into one shared function without changing the univariate model's arithmetic; the first instant's posterior is renormalised so the initial distribution sums to one.
+
+**Rationale.** The univariate model's results and identities are untouched; the multivariate model's refusals mirror ADR-0075 section 3; the coordinates keep central differences inside the model.
+
+**Compatibility.** Additive: one function and one method-scheme constant. The univariate model's values are unchanged (its pinned values pass).
+
+**Record.** Ledger FUT-052 (implemented); ADR-0075's known limitation settled; docs/ECONOMETRICS.md; CHANGELOG [4.4.0].
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -129,6 +145,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | REL-V43-1 | 2026-12-20 | W13 | defect (release engineering) | Release Validation (release.yml, on: release published) never ran for v4.3.0. | Release Publish publishes with GITHUB_TOKEN, and GitHub starts no workflow from that token's events. | release.yml gains workflow_dispatch(tag) and workflow_call; Release Publish calls it after publishing. | to be written with the fix | Open |
 | TST-027 | 2026-12-20 | W01 | gap (classification guard) | Eighteen limitations the v4.3 ADRs record as settled at implementation (ADR-0063, 0065, 0066, 0067, 0070, 0071, 0077) were classified by no ledger entry. | tests/regression/test_every_adr_deferral_is_classified.py reads only '**Known limitations**' bullets; the settled lists are numbered, or bulleted under a '# Known limitations' heading. | Each is classified in the historical register now; the reader is extended, and each gains its ledger entry, as W11 resolves it. | tests/regression/test_historical_reconciliation_v44.py; the extended reader | Open |
 | NUM-019 | 2026-12-20 | W02 | defect (cross-host determinism) | Figures documented as class 2 -- the sample variance (a run report's volatility and Sharpe ratio, EXPERIMENT evidence's experiment.sharpe), the standardized moments, the correlations, the Sortino ratio -- raised floats to integer powers, which CPython computes with the host's pow; the report path's guard accepted any integer exponent as exact. | IEEE 754 does not require pow to be correctly rounded; macOS arm64's pow(x, 2) differs from x * x for 0.13% of inputs, pow being the less accurate. | Multiplication on every class-2 path; the guard refuses ** on anything but integer literals and holds the whole statistics module. | tests/regression/test_run_record_is_host_independent.py (the variance pin 40.08309160485131, the guard, its guard) | Fixed |
+| V44-F01 | 2026-12-20 | W04 | nit (pre-existing, kept) | The univariate regime models' initial distribution is the first instant's smoothed probabilities, products the backward recursion rounds: it can sum to one plus a few ulps (1.0000000000000036 seen). | Rabiner's scaled recursion does not renormalise the smoothed probabilities. | The multivariate model renormalises. The univariate models are left as they are: their fitted values are pinned, class 3, and the excess is below 1e-14. | tests/unit/econometrics/test_multivariate_hmm.py::test_the_model_is_recovered_within_its_standard_errors (the renormalised sum) | Kept with its reason |
 
 ## Compatibility and migration
 
@@ -137,6 +154,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | NUM-019: integer powers by multiplication in alphalab.common.statistics and the Sortino ratio | correction | A figure computed through a square, cube or fourth power, only on a host whose pow was not correctly rounded for that input (on macOS arm64, about 0.13% of squares). No certified identity or pinned fixture moved on the development host. | None: the values become the correctly rounded ones every host computes. |
 | FUT-051: numerical_class on the Sharpe inference functions and assess_experiment; experiment.deflated_sharpe in evidence | additive | Nothing unless NumericalClass.CORRECTLY_ROUNDED is chosen; then the DSR is class 2 and EXPERIMENT evidence gains a metric (a new evidence_id for that evidence). | 5.0 may make CORRECTLY_ROUNDED the default; that is a migration row for 5.0. |
 | FUT-053: johansen(correction=...) | additive | Nothing unless a correction is stated; then the statistics, p-values and the estimate's identity are the corrected test's. | None. |
+| FUT-052: fit_multivariate_gaussian_hmm | additive | Nothing. | None. |
 
 ## Benchmark history
 
@@ -165,3 +183,4 @@ None yet.
 - **2026-12-20.** The owner's v4.4.0 brief received. Baseline verified: main = e9f2916 = PR #22's merge, tagged v4.3.0 (annotated fc6c402), tree dfefc0db, published; the working tree clean. Branch work/v4.4.0-development created from main. The protect ruleset reads disabled. The local gate started on a010e64 (the tree v4.3.0 tags).
 - **2026-12-20.** Baseline gate on a010e64 passed in full (16,695 tests). 2fd7c6b moves the package to 4.4.0 in the development state (no certified identity moved). W02 implemented locally: FUT-051 delivered; NUM-019 found while checking FUT-051's class-2 claims, and fixed.
 - **2026-12-20.** W02 committed locally (693349e). W03 implemented locally: FUT-053 delivered by Reinsel and Ahn's correction after measuring each case's null rate at T = 100 (two to four series, one to three lags).
+- **2026-12-20.** W03 committed locally (9070b94). W04 implemented locally: FUT-052 delivered.

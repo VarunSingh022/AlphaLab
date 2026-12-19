@@ -109,10 +109,12 @@ from alphalab.econometrics.regimes import (
     GAUSSIAN_HMM_METHOD,
     MARKOV_SWITCHING_METHOD,
     MINIMUM_REGIME_OBSERVATIONS,
+    MULTIVARIATE_GAUSSIAN_HMM_METHOD,
     QuantileStart,
     RegimeFit,
     fit_gaussian_hmm,
     fit_markov_switching_regression,
+    fit_multivariate_gaussian_hmm,
 )
 from alphalab.econometrics.series import (
     SERIES_SCHEME,
@@ -186,6 +188,7 @@ __all__ = [
     "MINIMUM_STATE_SPACE_OBSERVATIONS",
     "MINIMUM_VAR_OBSERVATIONS",
     "MINIMUM_VOLATILITY_OBSERVATIONS",
+    "MULTIVARIATE_GAUSSIAN_HMM_METHOD",
     "ORNSTEIN_UHLENBECK_METHOD",
     "ORNSTEIN_UHLENBECK_REGRESSION_METHOD",
     "PHILLIPS_PERRON_METHOD",
@@ -240,6 +243,7 @@ __all__ = [
     "fit_gaussian_hmm",
     "fit_local_level",
     "fit_markov_switching_regression",
+    "fit_multivariate_gaussian_hmm",
     "fit_ornstein_uhlenbeck",
     "fit_time_varying_beta",
     "fit_var",

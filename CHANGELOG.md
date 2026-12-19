@@ -54,6 +54,14 @@ v4.3 identity is reproduced without it.
   `uncorrected_trace` and `uncorrected_maximum_eigenvalue` fields and
   `JohansenTest` a trailing `correction`, each `None` without a correction.
 
+- **A Gaussian hidden Markov model over several series** (ledger FUT-052,
+  W04). `alphalab.econometrics.fit_multivariate_gaussian_hmm` and
+  `MULTIVARIATE_GAUSSIAN_HMM_METHOD`: each state with a mean vector and a full
+  covariance matrix, fitted by EM with standard errors from the observed
+  information; a state whose covariance becomes singular is refused with
+  `CollapsedStateError`, naming it. Recovered from simulated data within its
+  standard errors.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the
