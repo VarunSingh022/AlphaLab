@@ -49,7 +49,7 @@ Granted 2026-12-20, the owner's v4.4.0 execution brief. Delegated technical and 
 
 ## Current state
 
-Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: W02: full gate, commit, push and open the pull request; then W03 (FUT-053).
+Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 and W03 together, push, open the pull request; then W04 (FUT-052).
 
 ## Workstreams
 
@@ -57,7 +57,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: W02: full 
 | --- | --- | --- | --- | --- |
 | W01 | Baseline verification, historical audit and the programme's registers |  | In progress | docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md (784 items); docs/audit/scripts/historical_reconciliation_v44.py; tests/regression/test_historical_reconciliation_v44.py; tests/regression/test_programme_register_v44.py |
 | W02 | A host-independent normal CDF and quantile; the deflated Sharpe ratio in EXPERIMENT evidence | FUT-051; NUM-019 | Implemented locally | alphalab/common/_exact_normal.py; tests/unit/test_correctly_rounded_normal.py (pinned to an mpmath oracle); tests/integration/test_deflated_sharpe_in_evidence.py (the class-2 DSR and its evidence_id pinned); tests/regression/test_run_record_is_host_independent.py (NUM-019) |
-| W03 | A small-sample correction for Johansen's tests | FUT-053 | Not started |  |
+| W03 | A small-sample correction for Johansen's tests | FUT-053 | Implemented locally | alphalab/econometrics/cointegration.py (SmallSampleCorrection, johansen's correction); tests/unit/econometrics/test_johansen_small_sample.py (each case's null rate at T = 100 within three deviations, 2,000 replications a case) |
 | W04 | A Gaussian hidden Markov model over several series | FUT-052 | Not started |  |
 | W05 | Capturing a paused replay | FUT-049 | Not started |  |
 | W06 | A delisting settling the positions held through it | FUT-050 | Not started |  |
@@ -106,6 +106,22 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: W02: full 
 
 **Record.** Ledger FUT-051 (implemented); ADR-0073's known limitation settled; CHANGELOG [4.4.0].
 
+### D-03: FUT-053: Reinsel and Ahn's degrees-of-freedom correction, stated by the researcher, the tables kept asymptotic
+
+*2026-12-20, W03.*
+
+**Problem.** Johansen's critical values are MacKinnon, Haug and Michelis's asymptotic ones, and the tests over-reject a true null in small samples: measured at T = 100 under each case's null, the 5 percent trace test rejected up to 6.7 percent with two series, 7.9 with three and 10.0 with four.
+
+**Alternatives.** (a) MacKinnon, Haug and Michelis's finite-sample response surfaces: their program and quantile tables refuse automated readers, so they cannot be held to their source here. (b) Johansen's (2002) Bartlett correction: a long expression in the VECM's parameters, itself estimated, with its own failure modes. (c) Simulated critical values at the sample's T: a Monte Carlo the researcher would have to seed and size, slow at twelve series. (d) Reinsel and Ahn's (T - p k) / T scaling of the statistic, published and recommended for exactly this by Cheung and Lai (1993).
+
+**Decision.** (d), offered as SmallSampleCorrection.REINSEL_AHN on a keyword-only correction argument; the uncorrected statistics recorded beside the corrected ones; the estimate's settings name the correction only when stated.
+
+**Rationale.** It meets FUT-053's criterion -- each case within three standard deviations of 5 percent at T = 100 -- for two to four series and up to three lags, is class 2 (computed as -(T - p k) sum ln(1 - lambda) in Decimal), and is a stated choice, never a silent adjustment (AC-12).
+
+**Compatibility.** Additive: a keyword-only argument, a new enum, trailing defaulted fields on JohansenRank and JohansenTest. An uncorrected test's statistics, settings and estimate_id are unchanged.
+
+**Record.** Ledger FUT-053 (implemented); ADR-0074's known limitation settled; CHANGELOG [4.4.0].
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -120,6 +136,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: W02: full 
 | --- | --- | --- | --- |
 | NUM-019: integer powers by multiplication in alphalab.common.statistics and the Sortino ratio | correction | A figure computed through a square, cube or fourth power, only on a host whose pow was not correctly rounded for that input (on macOS arm64, about 0.13% of squares). No certified identity or pinned fixture moved on the development host. | None: the values become the correctly rounded ones every host computes. |
 | FUT-051: numerical_class on the Sharpe inference functions and assess_experiment; experiment.deflated_sharpe in evidence | additive | Nothing unless NumericalClass.CORRECTLY_ROUNDED is chosen; then the DSR is class 2 and EXPERIMENT evidence gains a metric (a new evidence_id for that evidence). | 5.0 may make CORRECTLY_ROUNDED the default; that is a migration row for 5.0. |
+| FUT-053: johansen(correction=...) | additive | Nothing unless a correction is stated; then the statistics, p-values and the estimate's identity are the corrected test's. | None. |
 
 ## Benchmark history
 
@@ -147,3 +164,4 @@ None yet.
 
 - **2026-12-20.** The owner's v4.4.0 brief received. Baseline verified: main = e9f2916 = PR #22's merge, tagged v4.3.0 (annotated fc6c402), tree dfefc0db, published; the working tree clean. Branch work/v4.4.0-development created from main. The protect ruleset reads disabled. The local gate started on a010e64 (the tree v4.3.0 tags).
 - **2026-12-20.** Baseline gate on a010e64 passed in full (16,695 tests). 2fd7c6b moves the package to 4.4.0 in the development state (no certified identity moved). W02 implemented locally: FUT-051 delivered; NUM-019 found while checking FUT-051's class-2 claims, and fixed.
+- **2026-12-20.** W02 committed locally (693349e). W03 implemented locally: FUT-053 delivered by Reinsel and Ahn's correction after measuring each case's null rate at T = 100 (two to four series, one to three lags).

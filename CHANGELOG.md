@@ -44,6 +44,16 @@ v4.3 identity is reproduced without it.
   `ValidationPolicy` may threshold. `SharpeInference` gains a trailing
   `numerical_class` field, `HOST_LIBM` by default.
 
+- **A small-sample correction for Johansen's tests** (ledger FUT-053, W03).
+  `alphalab.econometrics.johansen` takes a keyword-only `correction`;
+  `SmallSampleCorrection.REINSEL_AHN` scales each trace and maximum-eigenvalue
+  statistic by `(T - p k) / T` (Reinsel and Ahn, 1992), still class 2. At 100
+  observations the uncorrected 5 percent trace test rejects a true null up to
+  10 percent of the time with four series; corrected, every case is within
+  three standard deviations of 5 percent. `JohansenRank` gains trailing
+  `uncorrected_trace` and `uncorrected_maximum_eigenvalue` fields and
+  `JohansenTest` a trailing `correction`, each `None` without a correction.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the

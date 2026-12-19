@@ -34,6 +34,24 @@ the maximum-eigenvalue statistic tests ``r`` against ``r + 1``. MacKinnon,
 Haug and Michelis (1996) tabulate both, asymptotically, for ``p - r`` up to 12.
 Every value is class 2: the eigenvalues are M2's symmetric eigensystem's, and
 each logarithm is ``Decimal``'s, correctly rounded.
+
+A small-sample correction, stated (v4.4, ledger FUT-053)
+--------------------------------------------------------
+The tables are asymptotic, and in a small sample the tests over-reject a true
+null: at 100 observations, four random walks with one lagged difference read
+the 5 percent trace test at 8.7 to 10 percent across the five cases. A
+researcher may state :attr:`SmallSampleCorrection.REINSEL_AHN`: each statistic
+is multiplied by ``(T - p k) / T``, ``p`` the series and ``k = lags + 1`` the
+VAR's order in levels (Reinsel and Ahn, 1992, *Journal of Time Series
+Analysis* 13(4), 353-375; recommended for Johansen's tests by Cheung and Lai,
+1993, *Oxford Bulletin of Economics and Statistics* 55(3), 313-328). The
+statistic is ``-(T - p k) Σ ln(1 - λ_i)``, still computed in ``Decimal`` and
+rounded once, so still class 2, and read against the same asymptotic tables.
+Measured at 100 observations under each case's null, the corrected 5 percent
+test rejects within three standard deviations of 5 percent in every case, for
+two to four series and up to three lagged differences; it errs slightly
+conservative as the system grows. Nothing is corrected unless the correction
+is stated, and the result names the one applied.
 """
 
 from __future__ import annotations
@@ -43,6 +61,7 @@ import operator
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
+from enum import Enum
 from typing import Final
 
 from alphalab.common.convergence import ConvergenceReport
@@ -93,6 +112,7 @@ __all__ = [
     "CointegrationTest",
     "JohansenRank",
     "JohansenTest",
+    "SmallSampleCorrection",
     "VecmFit",
     "engle_granger",
     "fit_vecm",
@@ -264,6 +284,16 @@ _MOST_SERIES: Final = 12
 MINIMUM_JOHANSEN_OBSERVATIONS: Final = 20
 
 
+class SmallSampleCorrection(Enum):
+    """A small-sample correction of Johansen's statistics, stated by the researcher (v4.4).
+
+    The asymptotic tables are not adjusted; the statistic is.
+    """
+
+    #: ``(T - p k) / T`` times each statistic, ``k = lags + 1`` (Reinsel and Ahn, 1992).
+    REINSEL_AHN = "reinsel_ahn"
+
+
 @dataclass(frozen=True, slots=True)
 class JohansenRank:
     """The tests of cointegrating rank at most ``rank``.
@@ -277,6 +307,10 @@ class JohansenRank:
         maximum_eigenvalue: ``-T ln(1 - λ_{r+1})``: rank ``r`` against ``r + 1``.
         maximum_critical_values: As for the trace, for this statistic.
         maximum_p_value: As for the trace, for this statistic.
+        uncorrected_trace: With a small-sample correction (v4.4), the trace
+            statistic before it; ``None`` without one, when ``trace`` is it.
+        uncorrected_maximum_eigenvalue: Likewise for the maximum-eigenvalue
+            statistic.
     """
 
     rank: int
@@ -287,6 +321,8 @@ class JohansenRank:
     maximum_eigenvalue: float
     maximum_critical_values: CriticalValues
     maximum_p_value: PValue
+    uncorrected_trace: float | None = None
+    uncorrected_maximum_eigenvalue: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,6 +339,8 @@ class JohansenTest:
             eigensystem's convergence report). ``beta_j_*`` is the ``j``-th
             eigenvector, normalized so ``β' S11 β = I``: the first ``r`` are
             the cointegrating relations under rank ``r``.
+        correction: The small-sample correction the statistics carry, or
+            ``None``: asymptotic (v4.4).
     """
 
     case: JohansenCase
@@ -311,6 +349,7 @@ class JohansenTest:
     variables: int
     ranks: tuple[JohansenRank, ...]
     estimate: Estimate
+    correction: SmallSampleCorrection | None = None
 
 
 def johansen(
@@ -321,6 +360,7 @@ def johansen(
     tolerance: float,
     max_iterations: int,
     maximum_condition: float,
+    correction: SmallSampleCorrection | None = None,
 ) -> JohansenTest:
     """Johansen's trace and maximum-eigenvalue tests of a system's cointegrating rank.
 
@@ -337,27 +377,49 @@ def johansen(
         tolerance: The eigensystem's criterion (M2's ``symmetric_eigensystem``).
         max_iterations: The eigensystem's iteration limit.
         maximum_condition: The largest condition number a regression may have.
+        correction: ``None``, the asymptotic statistics (as before v4.4); or
+            :attr:`SmallSampleCorrection.REINSEL_AHN`, each statistic scaled by
+            ``(T - p k) / T`` and read against the same tables (FUT-053). The
+            estimate's settings name a correction when one is stated.
 
     Raises:
         EconometricsInputError: If a value is not finite, the series differ in
             length, there are fewer than two or more than twelve, a choice is
-            malformed, or fewer than 20 observations remain.
+            malformed, fewer than 20 observations remain, or a correction is
+            not a :class:`SmallSampleCorrection` or leaves no degrees of
+            freedom (``T <= p k``).
         IllConditionedError: If the regressors, or the levels' residuals, are
             too ill-conditioned: a series that is, or nearly is, a combination
             of the others.
         ConvergenceError: If the eigensystem does not meet its criterion.
     """
 
-    reduction = _reduce(series, case, lags, tolerance, max_iterations, maximum_condition)
+    if correction is not None and not isinstance(correction, SmallSampleCorrection):
+        raise EconometricsInputError(
+            f"correction is a SmallSampleCorrection or None, got {correction!r}."
+        )
+    reduction = _reduce(
+        series, case, lags, tolerance, max_iterations, maximum_condition, correction
+    )
     count, observations = reduction.count, reduction.observations
     eigenvalues, vectors, names = reduction.eigenvalues, reduction.vectors, reduction.names
     p = reduction.lags
+    # Reinsel and Ahn's degrees of freedom, T - p k, positive (_reduce refuses otherwise).
+    scale = observations if correction is None else observations - count * (p + 1)
     logs = [_log_complement(value) for value in eigenvalues]
     ranks = []
     for rank in range(count):
         dimension = count - rank
-        trace = _statistic(observations, logs[rank:])
-        maximum = _statistic(observations, logs[rank : rank + 1])
+        trace = _statistic(scale, logs[rank:])
+        maximum = _statistic(scale, logs[rank : rank + 1])
+        uncorrected = (
+            {}
+            if correction is None
+            else {
+                "uncorrected_trace": _statistic(observations, logs[rank:]),
+                "uncorrected_maximum_eigenvalue": _statistic(observations, logs[rank : rank + 1]),
+            }
+        )
         ranks.append(
             JohansenRank(
                 rank=rank,
@@ -374,6 +436,7 @@ def johansen(
                 maximum_p_value=johansen_p_value(
                     maximum, case, JohansenStatistic.MAXIMUM_EIGENVALUE, dimension
                 ),
+                **uncorrected,
             )
         )
 
@@ -381,20 +444,24 @@ def johansen(
     for j, vector in enumerate(vectors):
         for name, value in zip(names, vector, strict=True):
             parameters[f"beta_{j + 1}_{name}"] = value
+    settings: dict[str, Setting] = {
+        "case": case.value,
+        "lags": p,
+        "maximum_condition": float(maximum_condition),
+        "observations": observations,
+        "tolerance": float(tolerance),
+        "max_iterations": max_iterations,
+        "variables": count,
+    }
+    if correction is not None:
+        # Named only when stated, so an uncorrected test keeps its identity.
+        settings["small_sample_correction"] = correction.value
     estimate = Estimate(
         method=JOHANSEN_METHOD,
         data_id=system_identity(reduction.xs),
         parameters=parameters,
         standard_errors={},
-        settings={
-            "case": case.value,
-            "lags": p,
-            "maximum_condition": float(maximum_condition),
-            "observations": observations,
-            "tolerance": float(tolerance),
-            "max_iterations": max_iterations,
-            "variables": count,
-        },
+        settings=settings,
         numerical_class=NumericalClass.CORRECTLY_ROUNDED,
         convergence=reduction.convergence,
     )
@@ -405,6 +472,7 @@ def johansen(
         variables=count,
         ranks=tuple(ranks),
         estimate=estimate,
+        correction=correction,
     )
 
 
@@ -435,6 +503,7 @@ def _reduce(
     tolerance: float,
     max_iterations: int,
     maximum_condition: float,
+    correction: SmallSampleCorrection | None = None,
 ) -> _Reduction:
     """Johansen's reduction: the refusals, the residual moments and the eigensystem."""
 
@@ -467,6 +536,13 @@ def _reduce(
         raise EconometricsInputError(
             f"With {p} lags, {length} values leave {observations} observations; Johansen's "
             f"test takes {MINIMUM_JOHANSEN_OBSERVATIONS} at least: its tables are asymptotic."
+        )
+    if correction is not None and observations - count * start <= 0:
+        # Reinsel and Ahn's degrees of freedom: T less p series times the VAR's order.
+        raise EconometricsInputError(
+            f"Reinsel and Ahn's correction scales by (T - p k) / T, and {observations} "
+            f"observations of {count} series at order {start} leave "
+            f"{observations - count * start}: no degrees of freedom remain to correct by."
         )
 
     rows = range(start, length)

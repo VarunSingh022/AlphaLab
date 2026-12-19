@@ -83,8 +83,11 @@
       "obligations": [
         "FUT-053"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "alphalab/econometrics/cointegration.py (SmallSampleCorrection, johansen's correction)",
+        "tests/unit/econometrics/test_johansen_small_sample.py (each case's null rate at T = 100 within three deviations, 2,000 replications a case)"
+      ]
     },
     {
       "id": "W04",
@@ -239,6 +242,18 @@
       "rationale": "Correct rounding is the only definition two implementations agree on by construction; decimal's exp and arithmetic are specified to the digit. A tenth of a millisecond a call is immaterial beside an assessment. Keeping the default preserves every v4.3 evidence identity (D-01).",
       "compatibility": "Additive: three functions, one constant, a keyword-only parameter on four functions, a trailing defaulted field on SharpeInference. Nothing moves unless CORRECTLY_ROUNDED is chosen; the assessment_id is the same either way (it covers no deflation).",
       "record": "Ledger FUT-051 (implemented); ADR-0073's known limitation settled; CHANGELOG [4.4.0]."
+    },
+    {
+      "id": "D-03",
+      "date": "2026-12-20",
+      "workstream": "W03",
+      "title": "FUT-053: Reinsel and Ahn's degrees-of-freedom correction, stated by the researcher, the tables kept asymptotic",
+      "problem": "Johansen's critical values are MacKinnon, Haug and Michelis's asymptotic ones, and the tests over-reject a true null in small samples: measured at T = 100 under each case's null, the 5 percent trace test rejected up to 6.7 percent with two series, 7.9 with three and 10.0 with four.",
+      "alternatives": "(a) MacKinnon, Haug and Michelis's finite-sample response surfaces: their program and quantile tables refuse automated readers, so they cannot be held to their source here. (b) Johansen's (2002) Bartlett correction: a long expression in the VECM's parameters, itself estimated, with its own failure modes. (c) Simulated critical values at the sample's T: a Monte Carlo the researcher would have to seed and size, slow at twelve series. (d) Reinsel and Ahn's (T - p k) / T scaling of the statistic, published and recommended for exactly this by Cheung and Lai (1993).",
+      "decision": "(d), offered as SmallSampleCorrection.REINSEL_AHN on a keyword-only correction argument; the uncorrected statistics recorded beside the corrected ones; the estimate's settings name the correction only when stated.",
+      "rationale": "It meets FUT-053's criterion -- each case within three standard deviations of 5 percent at T = 100 -- for two to four series and up to three lags, is class 2 (computed as -(T - p k) sum ln(1 - lambda) in Decimal), and is a stated choice, never a silent adjustment (AC-12).",
+      "compatibility": "Additive: a keyword-only argument, a new enum, trailing defaulted fields on JohansenRank and JohansenTest. An uncorrected test's statistics, settings and estimate_id are unchanged.",
+      "record": "Ledger FUT-053 (implemented); ADR-0074's known limitation settled; CHANGELOG [4.4.0]."
     }
   ],
   "findings": [
@@ -288,6 +303,12 @@
       "kind": "additive",
       "moves": "Nothing unless NumericalClass.CORRECTLY_ROUNDED is chosen; then the DSR is class 2 and EXPERIMENT evidence gains a metric (a new evidence_id for that evidence).",
       "migration": "5.0 may make CORRECTLY_ROUNDED the default; that is a migration row for 5.0."
+    },
+    {
+      "change": "FUT-053: johansen(correction=...)",
+      "kind": "additive",
+      "moves": "Nothing unless a correction is stated; then the statistics, p-values and the estimate's identity are the corrected test's.",
+      "migration": "None."
     }
   ],
   "benchmarks": [],
@@ -349,7 +370,7 @@
     "updated": "2026-12-20",
     "remote_head": "nothing of v4.4 is pushed yet",
     "hosted_ci": [],
-    "next": "W02: full gate, commit, push and open the pull request; then W03 (FUT-053)."
+    "next": "Gate W02 and W03 together, push, open the pull request; then W04 (FUT-052)."
   },
   "log": [
     {
@@ -359,6 +380,10 @@
     {
       "date": "2026-12-20",
       "entry": "Baseline gate on a010e64 passed in full (16,695 tests). 2fd7c6b moves the package to 4.4.0 in the development state (no certified identity moved). W02 implemented locally: FUT-051 delivered; NUM-019 found while checking FUT-051's class-2 claims, and fixed."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W02 committed locally (693349e). W03 implemented locally: FUT-053 delivered by Reinsel and Ahn's correction after measuring each case's null rate at T = 100 (two to four series, one to three lags)."
     }
   ]
 }
