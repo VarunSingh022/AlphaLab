@@ -189,6 +189,8 @@ NAMED: dict[str, tuple[str, ...]] = {
     # v4.1 (ledger FUT-001): a paused replay's cursor is written with its status.
     "alphalab.replay.state.ReplayStatus": ("READY", "RUNNING", "PAUSED", "STOPPED", "COMPLETED"),
     "alphalab.runtime.run.ExecutionMode": ("BACKTEST", "REPLAY", "PAPER", "LIVE"),
+    # v4.4 (FUT-047): restored from whether a run snapshot carries a binding.
+    "alphalab.runtime.schedule_check.ScheduleRecording": ("BESIDE", "IN_RECORD"),
     "alphalab.strategy.state.StrategyStatus": (
         "CREATED",
         "CONFIGURED",
@@ -227,6 +229,9 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
     "alphalab.execution.algorithms.IncompletePolicy": ("leave_unfilled", "complete_at_end"),
     "alphalab.execution.algorithms.MissingVolumePolicy": ("refuse", "time_weighted"),
+    # v4.4 (FUT-048): a TWAP's or a VWAP's apportionment, written into its book
+    # only when exact.
+    "alphalab.execution.algorithms.Apportionment": ("rounded", "exact"),
     "alphalab.analytics.report.Periodicity": ("DECLARED", "OBSERVED", "UNDEFINED", "ASSUMED"),
     "alphalab.common.order_terms.OrderType": ("market", "limit", "stop", "stop_limit"),
     "alphalab.common.order_terms.TimeInForce": (
