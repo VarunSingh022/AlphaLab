@@ -1,0 +1,435 @@
+# Microstructure: depth, the book and the queue
+
+Since v4.3 (ADR-0070, WS-17) a run can be fed the book below the top: L2
+snapshots and level updates, or L3 order events. They replay into the run's
+book, a strategy that asks for it reads it, and passive orders queue behind
+what it displays. This guide shows each part as code that runs -- every block
+below runs, in order, in `tests/regression/test_microstructure_guide_runs.py` --
+and ends with the recipes for pegged, trailing and contingent orders, which
+AlphaLab keeps as strategy logic (GAP-52).
+
+What is not here: integer-nanosecond time (instants stay float seconds,
+DAT-008, 5.0), walking the book for a marketable order (it takes the best
+level's size), a queue position exact by L3 order id (the queue models read the
+L2 aggregate), native pegged orders, and any venue's matching rules -- each
+named in ADR-0070's known limitations.
+
+## 1. Depth records and the book they build
+
+Three records carry depth: `DepthSnapshot` replaces an asset's book,
+`DepthUpdate` changes levels together under one sequence number, and
+`DepthOrderEvent` adds, modifies, cancels or executes one order. `replay_depth`
+applies one and refuses what would leave a book the feed never showed.
+
+```python
+from decimal import Decimal as D
+
+from alphalab.market import (
+    BookSide,
+    DepthAction,
+    DepthOrderEvent,
+    DepthSnapshot,
+    DepthUpdate,
+    LevelChange,
+    MarketValidationError,
+    OrderBookLevel,
+    replay_depth,
+    top_of_book,
+)
+
+snapshot = DepthSnapshot(
+    "ACME",
+    1.0,
+    1,
+    bids=(OrderBookLevel(D("99.9"), D(500), 4), OrderBookLevel(D("99.8"), D(700), 5)),
+    asks=(OrderBookLevel(D("100.1"), D(400), 3),),
+    venue="XSYN",
+    currency="USD",
+)
+book, _ = replay_depth(None, None, snapshot)
+update = DepthUpdate(
+    "ACME",
+    2.0,
+    2,
+    (
+        LevelChange(BookSide.ASK, D("100.1"), D(0)),  # the best ask taken out
+        LevelChange(BookSide.ASK, D("100.2"), D(600), 4),  # the next one shown
+    ),
+    venue="XSYN",
+    currency="USD",
+)
+book, _ = replay_depth(book, None, update)
+quote = top_of_book(book, "XSYN", "USD")
+assert (quote.bid, quote.ask) == (D("99.9"), D("100.2"))
+
+try:
+    replay_depth(book, None, DepthUpdate("ACME", 3.0, 2, (), "XSYN", "USD"))
+except MarketValidationError as refused:
+    assert "sequence went from 2 to 2" in str(refused)
+
+orders = None
+l3_book = None
+for sequence, (action, order_id, size) in enumerate(
+    [(DepthAction.ADD, "a", 300), (DepthAction.ADD, "b", 200), (DepthAction.EXECUTE, "a", 100)],
+    start=1,
+):
+    event = DepthOrderEvent(
+        "L3CO",
+        float(sequence),
+        sequence,
+        action,
+        order_id,
+        BookSide.BID,
+        D("50.0"),
+        D(size),
+        "XSYN",
+        "USD",
+    )
+    l3_book, orders = replay_depth(l3_book, orders, event)
+assert (l3_book.bids[0].size, l3_book.bids[0].orders) == (D(400), 2)
+```
+
+In a run, `publish_record` replays each depth record through
+`MarketEngine.publish_depth`. A book with both sides is published as a
+`DepthReceived`: a quote -- the top of the book -- carrying the whole book, so
+the mark, the price gate, the fill policies and the queue models read it as
+they read any quote. A book with an empty side is published as a
+`BookUpdated`, which marks and fills nothing.
+
+## 2. Reading a depth table
+
+A table of depth is read through the columns the caller states, as trade
+prints are: nothing is detected from a header.
+
+```python
+from alphalab.data.csv_source import read_delimited
+from alphalab.data.time import TimestampFormat
+from alphalab.market import DepthColumns, read_depth_updates
+
+table = read_delimited(
+    "time,seq,side,price,size\n"
+    "1.0,1,B,99.9,500\n1.0,1,S,100.1,400\n"  # one packet: both rows, sequence 1
+    "2.0,2,S,100.1,250\n",
+    None,
+)
+columns = DepthColumns(
+    "time", "seq", "side", "price", "size", side_codes={"B": BookSide.BID, "S": BookSide.ASK}
+)
+updates = read_depth_updates(
+    table,
+    columns,
+    asset_id="ACME",
+    venue="XSYN",
+    currency="USD",
+    timestamp_format=TimestampFormat.EPOCH_SECONDS,
+)
+assert [(u.sequence, len(u.changes)) for u in updates] == [(1, 2), (2, 1)]
+```
+
+`OrderEventColumns` and `read_depth_order_events` read an L3 table alike.
+
+## 3. A strategy that reads the book
+
+A strategy subscribes to `depth` and defines `on_depth`
+(`DepthStrategyProtocol`). Depth reaches that hook and no other: `on_quote`
+never receives a book, and a strategy without the hook is never handed one.
+`context.market.book(asset_id)` reads the book at any event.
+
+```python
+from alphalab.backtesting import BacktestEngine, MarketDataset
+from alphalab.common.order_terms import OrderTerms
+from alphalab.core.enums import AssetType
+from alphalab.execution.commission import PerShareCommission
+from alphalab.execution.policy import FillTiming, ImmediateFill
+from alphalab.instrument.record import InstrumentRecord
+from alphalab.instrument.registry import InstrumentRegistry, register_instruments
+from alphalab.lab import cash_account_limits, run_config
+from alphalab.market.quote import Quote
+from alphalab.strategy import BaseStrategy, Intent, IntentKind, context_factory
+from alphalab.strategy.context import DiscardingLogger, FixedClock
+from alphalab.strategy.runtime import create_runtime, start_strategy
+
+ACME = InstrumentRecord("ACME", AssetType.EQUITY, "XSYN", "USD")
+REGISTRY = register_instruments(InstrumentRegistry(), (ACME,))
+CASH = D("100000.00")
+
+
+def backtest(strategy, inputs, subscriptions, queue=None):
+    """One strategy over ``inputs``, every fill at the event that allows it."""
+
+    config = run_config(
+        account="ACC",
+        currency="USD",
+        cash=CASH,
+        strategies={"S": CASH},
+        cash_buffer=D(0),
+        limits=cash_account_limits(CASH, units=D(10000), zone="UTC"),
+        shorting=True,
+        whole_units=True,
+        commission=PerShareCommission(D(0)),
+        instruments=REGISTRY,
+        fill_timing=FillTiming.SAME_EVENT,
+        fill_policy=ImmediateFill(),
+        seed=1,
+        start=0.0,
+    )
+    state = start_strategy(
+        create_runtime(), "S", strategy, config={}, subscriptions=set(subscriptions), at=0.0
+    )
+    contexts = context_factory(FixedClock(0.0), DiscardingLogger())
+    dataset = MarketDataset.of("guide", inputs)
+    return BacktestEngine.run(config, dataset, state, contexts, queue=queue)
+
+
+def depth(at, sequence, bid, bid_size, ask, ask_size):
+    """A one-level-a-side book for ACME."""
+
+    return DepthSnapshot(
+        ACME.asset_id,
+        at,
+        sequence,
+        (OrderBookLevel(D(bid), D(bid_size), 1),),
+        (OrderBookLevel(D(ask), D(ask_size), 1),),
+        "XSYN",
+        "USD",
+    )
+
+
+class ReadsTheBook(BaseStrategy):
+    def __init__(self):
+        self.spreads = []
+
+    def on_depth(self, context, event):
+        book = context.market.book(ACME.asset_id)
+        self.spreads.append(book.asks[0].price - book.bids[0].price)
+        return ()
+
+
+reader = ReadsTheBook()
+backtest(
+    reader,
+    [depth(1.0, 1, "99.9", 500, "100.1", 400), depth(2.0, 2, "99.95", 300, "100.05", 200)],
+    {"depth"},
+)
+assert reader.spreads == [D("0.2"), D("0.10")]
+```
+
+## 4. The queue a passive order joins
+
+A queue model decides when a resting limit order has reached the front of its
+level. Declared on the run (`queue=`), it is written whole into the run's
+execution assumptions, so it is part of the run's identity.
+
+* `PriceTimeQueue` -- price-time priority over displayed liquidity. With depth
+  it joins behind what the book displays at its price, at any level, and the
+  queue ahead is bounded by what is displayed there.
+* `ProRataQueue` -- a print at the order's level is shared with what is
+  displayed there, in proportion to size.
+* `HiddenLiquidity(inner, ratio)` -- a declared fraction of what is displayed
+  assumed hidden ahead of the order.
+* `FillProbability(inner, probability, seed)` -- a fill the inner model allows
+  at the level happens with a declared probability, drawn by the order and the
+  instant from the seed.
+
+```python
+from alphalab.core.enums import Side
+from alphalab.execution.queue import (
+    FillProbability,
+    HiddenLiquidity,
+    PriceTimeQueue,
+    ProRataQueue,
+    QueueObservation,
+    QueuePosition,
+    advance_order,
+)
+
+shown = QueueObservation(
+    1.0,
+    bid=D("99.9"),
+    bid_size=D(500),
+    ask=D("100.1"),
+    ask_size=D(400),
+    bid_levels=((D("99.9"), D(500)), (D("99.8"), D(700))),
+    ask_levels=((D("100.1"), D(400)),),
+)
+assert PriceTimeQueue().join(Side.BUY, D("99.8"), shown).ahead == D(700)
+assert HiddenLiquidity(PriceTimeQueue(), D("0.2")).join(Side.BUY, D("99.8"), shown).ahead == D(840)
+
+printed = QueueObservation(2.0, trade_price=D("99.8"), trade_quantity=D(400), aggressor=Side.SELL)
+share = advance_order(
+    ProRataQueue(), "order-1", QueuePosition(D("99.8"), D(700)), Side.BUY, D(100), printed
+)
+assert share.eligible == D(50)  # 400 * 100 / (700 + 100)
+
+never = FillProbability(PriceTimeQueue(), D(0), seed=1)
+front = QueuePosition(D("99.9"), D(0))
+touched = QueueObservation(3.0, bid=D("99.5"), bid_size=D(1), ask=D("99.9"), ask_size=D(1))
+assert advance_order(never, "order-1", front, Side.BUY, D(100), touched).eligible == D(0)
+```
+
+Example 94 runs a passive market maker on a replayed L2 feed under all five
+answers -- none, price-time, pro rata, hidden liquidity and a fill
+probability -- and shows how much each says filled.
+
+## 5. Recipes: pegged, trailing and contingent orders (GAP-52)
+
+AlphaLab has no native pegged or trailing order: a peg follows a price the
+venue holds, and re-pricing it is the venue's model, which per-venue models
+(WS-26) would hold. Each is a few lines of strategy logic over the book a
+strategy reads and the orders the OMS already has: `IntentKind.AMEND`, which
+re-prices the one order a strategy has working in an instrument -- in place
+for a smaller size at the same prices, at the back of the queue otherwise --
+and `IntentKind.CANCEL`, which withdraws what it has working there.
+
+**A peg to the best bid.** Re-price a resting bid whenever the best bid moves.
+
+```python
+class PegToBestBid(BaseStrategy):
+    def __init__(self):
+        self.pegged_at = []
+
+    def on_depth(self, context, event):
+        best = event.book.bids[0].price
+        if self.pegged_at and self.pegged_at[-1] == best:
+            return ()
+        kind = IntentKind.AMEND if self.pegged_at else IntentKind.DELTA
+        self.pegged_at.append(best)
+        return (
+            Intent(
+                "S",
+                ACME.asset_id,
+                D(100),
+                timestamp=event.timestamp,
+                kind=kind,
+                terms=OrderTerms.limit(best),
+            ),
+        )
+
+
+peg = PegToBestBid()
+pegged = backtest(
+    peg,
+    [
+        depth(1.0, 1, "99.9", 500, "100.1", 400),
+        depth(2.0, 2, "99.9", 450, "100.1", 400),
+        depth(3.0, 3, "100.0", 200, "100.1", 400),
+    ],
+    {"depth"},
+)
+assert peg.pegged_at == [D("99.9"), D("100.0")]
+working = pegged.run.pipeline.oms.working_orders_for(ACME.asset_id)
+assert [pegged.run.pipeline.oms.orders.find(i).limit_price for i in working] == [D("100.0")]
+```
+
+**A peg to the mid** is the same with the price the book's mid, rounded to the
+instrument's tick: `(book.bids[0].price + book.asks[0].price) / 2`.
+
+**A trailing stop.** Hold a stop a fixed distance below the highest bid since
+entry, raising it as the bid rises; the stop sells when the market falls to it.
+
+```python
+class TrailingStop(BaseStrategy):
+    TRAIL = D("0.50")
+
+    def __init__(self):
+        self.high = None
+        self.stops = []
+
+    def on_quote(self, context, event):
+        bid, now = event.quote.bid, event.quote.timestamp
+        if self.high is None:
+            self.high = bid
+            return (Intent("S", ACME.asset_id, D(100), timestamp=now),)  # the entry
+        if bid <= self.high and self.stops:
+            return ()
+        self.high = max(self.high, bid)
+        stop = self.high - self.TRAIL
+        self.stops.append(stop)
+        if len(self.stops) == 1:  # the stop placed: a sell of the 100 held
+            return (
+                Intent("S", ACME.asset_id, D(-100), timestamp=now, terms=OrderTerms.stop(stop)),
+            )
+        # Raised: an amend's target is what is left working, 100, at the new stop.
+        return (
+            Intent(
+                "S",
+                ACME.asset_id,
+                D(100),
+                timestamp=now,
+                kind=IntentKind.AMEND,
+                terms=OrderTerms.stop(stop),
+            ),
+        )
+
+
+def quote(at, bid):
+    return Quote(ACME.asset_id, at, D(bid), D(bid) + D("0.1"), D(500), D(500), "XSYN", "USD")
+
+
+trail = TrailingStop()
+trailed = backtest(
+    trail,
+    [
+        quote(1.0, "100.0"),
+        quote(2.0, "100.4"),
+        quote(3.0, "101.0"),
+        quote(4.0, "100.8"),
+        quote(5.0, "100.4"),
+    ],
+    {"quotes"},
+)
+assert trail.stops == [D("99.90"), D("100.50")]
+sells = [f for f in trailed.run.pipeline.fills if f.side.value == "sell"]
+assert len(sells) == 1 and sells[0].filled_at == 5.0, "the stop sold when the bid fell to it"
+```
+
+**One order cancels the other (OCO)** and **a bracket.** A bracket is an
+entry, then a take-profit and a stop placed when the entry fills; when either
+of the two fills, the strategy cancels the other -- `IntentKind.CANCEL`
+withdraws what it still has working in the instrument.
+
+```python
+class Bracket(BaseStrategy):
+    def __init__(self):
+        self.entered = False
+        self.exits = []
+
+    def on_quote(self, context, event):
+        if not self.entered:
+            self.entered = True
+            return (Intent("S", ACME.asset_id, D(100), timestamp=event.quote.timestamp),)
+        return ()
+
+    def on_fill(self, context, event):
+        now = event.timestamp
+        if event.side == "buy":  # the entry filled: place the pair
+            price = event.fill_price
+            return (
+                Intent(
+                    "S",
+                    ACME.asset_id,
+                    D(-100),
+                    timestamp=now,
+                    terms=OrderTerms.limit(price + D("1.00")),
+                ),
+                Intent(
+                    "S",
+                    ACME.asset_id,
+                    D(-100),
+                    timestamp=now,
+                    terms=OrderTerms.stop(price - D("1.00")),
+                ),
+            )
+        self.exits.append(event.fill_price)  # one exit filled: the other is cancelled
+        return (Intent("S", ACME.asset_id, D(0), timestamp=now, kind=IntentKind.CANCEL),)
+
+
+bracket = Bracket()
+bracketed = backtest(
+    bracket,
+    [quote(1.0, "100.0"), quote(2.0, "100.5"), quote(3.0, "101.2"), quote(4.0, "98.0")],
+    {"quotes", "fills"},
+)
+assert len(bracket.exits) == 1, "the take-profit filled and the stop never did"
+assert bracketed.run.pipeline.oms.working_orders_for(ACME.asset_id) == ()
+```

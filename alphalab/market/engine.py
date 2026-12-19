@@ -3,9 +3,11 @@
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
 from alphalab.market.bar import Bar
+from alphalab.market.depth import DepthInput, DepthOrderEvent, replay_depth, top_of_book
 from alphalab.market.events import (
     BarClosed,
     BookUpdated,
+    DepthReceived,
     QuoteReceived,
     SnapshotCreated,
     TickReceived,
@@ -115,6 +117,53 @@ class MarketEngine:
         return evolve(
             state,
             latest_books=state.latest_books.set(book.asset_id, book),
+            history=state.history.append(event),
+            events=state.events.append(event),
+        )
+
+    @staticmethod
+    def publish_depth(state: MarketState, payload: DepthInput) -> MarketState:
+        """Replay a depth record into its asset's book, and publish what the book shows (ADR-0070).
+
+        The book is :func:`~alphalab.market.depth.replay_depth`'s, kept in
+        ``latest_books``; an L3 feed's resting orders are kept in
+        ``depth_orders``. A book with both sides is published as a
+        :class:`~alphalab.market.events.DepthReceived` -- a quote, its top of the
+        book, carrying the book -- and that quote becomes the asset's latest; a
+        book with an empty side shows no quote, and is published as a
+        :class:`~alphalab.market.events.BookUpdated`.
+
+        Raises:
+            MarketValidationError: If the record would leave the book other than
+                the feed's (see :mod:`alphalab.market.depth`).
+        """
+
+        asset_id = payload.asset_id
+        orders = state.depth_orders.get(asset_id)
+        book, resting = replay_depth(state.latest_books.get(asset_id), orders, payload)
+        quote = top_of_book(book, payload.venue, payload.currency)
+        event_id = MarketEngine._create_event_id()
+        event: DepthReceived | BookUpdated
+        if quote is None:
+            event = BookUpdated(event_id, payload.timestamp, book)
+            latest_quotes = state.latest_quotes
+        else:
+            event = DepthReceived(event_id, payload.timestamp, quote, book)
+            latest_quotes = state.latest_quotes.set(asset_id, quote)
+        if isinstance(payload, DepthOrderEvent):
+            assert resting is not None, "an L3 event leaves the book's orders"
+            return evolve(
+                state,
+                latest_quotes=latest_quotes,
+                latest_books=state.latest_books.set(asset_id, book),
+                depth_orders=state.depth_orders.set(asset_id, resting),
+                history=state.history.append(event),
+                events=state.events.append(event),
+            )
+        return evolve(
+            state,
+            latest_quotes=latest_quotes,
+            latest_books=state.latest_books.set(asset_id, book),
             history=state.history.append(event),
             events=state.events.append(event),
         )

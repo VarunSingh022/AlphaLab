@@ -21,7 +21,13 @@ from alphalab.data.feed import TradeAggressor
 from alphalab.execution.auction import AuctionReopening
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import FillPolicy, FillTiming, StaticFill
-from alphalab.execution.queue import QueueBook, QueueObservation, QueuePosition
+from alphalab.execution.queue import (
+    QueueBook,
+    QueueObservation,
+    QueuePosition,
+    advance_order,
+    join_order,
+)
 from alphalab.execution.report import ExecutionReport
 from alphalab.instrument.controls import (
     AuctionInterest,
@@ -33,6 +39,7 @@ from alphalab.instrument.controls import (
 )
 from alphalab.market.events import (
     BarClosed,
+    DepthReceived,
     MarketEvent,
     QuoteReceived,
     TickReceived,
@@ -520,7 +527,9 @@ def _fill_working_orders(
                 position = held
                 if position is None or position.limit_price != limit:
                     position = QueuePosition(limit, None)
-                turn = queue.model.advance(position, order.side, observation)
+                turn = advance_order(
+                    queue.model, key, position, order.side, order.remaining_quantity, observation
+                )
                 if turn.position != held:
                     queue = queue.placed(key, turn.position)
         current, new_reports, new_fills, new_trades = _work_order(
@@ -536,7 +545,12 @@ def _fill_working_orders(
                 # So does an order that reached the market within this bar (ADR-0060).
                 limit = after.limit_price
                 assert limit is not None
-                queue = queue.placed(key, queue.model.join(after.side, limit, observation))
+                queue = queue.placed(
+                    key,
+                    join_order(
+                        queue.model, key, after.side, limit, after.remaining_quantity, observation
+                    ),
+                )
         orders.append(after)
         reports.extend(new_reports)
         fills.extend(new_fills)
@@ -574,6 +588,18 @@ _AGGRESSOR: Final = {TradeAggressor.BUYER: CoreSide.BUY, TradeAggressor.SELLER: 
 def _queue_observation(event: MarketEvent) -> QueueObservation:
     """What ``event`` showed that a queue model reads -- see :class:`QueueObservation`."""
 
+    if isinstance(event, DepthReceived):
+        # A depth record's publication: its top, and every level it displays (ADR-0070).
+        quote, book = event.quote, event.book
+        return QueueObservation(
+            event.timestamp,
+            bid=quote.bid,
+            bid_size=quote.bid_size,
+            ask=quote.ask,
+            ask_size=quote.ask_size,
+            bid_levels=tuple([(level.price, level.size) for level in book.bids]),
+            ask_levels=tuple([(level.price, level.size) for level in book.asks]),
+        )
     if isinstance(event, QuoteReceived):
         quote = event.quote
         return QueueObservation(
@@ -638,7 +664,10 @@ def _queue_after_step(
         assert limit is not None  # a queued order is a limit order
         if observation is None:
             observation = _queue_observation(event)
-        queue = queue.placed(key, queue.model.join(order.side, limit, observation))
+        queue = queue.placed(
+            key,
+            join_order(queue.model, key, order.side, limit, order.remaining_quantity, observation),
+        )
     return queue
 
 

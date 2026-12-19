@@ -205,6 +205,9 @@ NAMED: dict[str, tuple[str, ...]] = {
 
 #: Every enum written by value that a decoder reads: its values.
 VALUES: dict[str, tuple[str, ...]] = {
+    # v4.3 (ADR-0070): an L3 feed's resting order's side, written only when a
+    # run's books were built from orders.
+    "alphalab.market.depth.BookSide": ("bid", "ask"),
     # v3.11 (ledger ACC-005), found by the v4.2.0 scanner, which reads
     # economics_from_primitives: how a position turns into cash.
     "alphalab.conventions.economics.SettlementModel": (
@@ -291,6 +294,8 @@ EVENT_TAGS: dict[str, tuple[str, ...]] = {
     "alphalab.runtime.snapshot._MARKET_EVENTS": (
         "BarClosed",
         "BookUpdated",
+        # v4.3 (ADR-0070): written only by a run fed depth records.
+        "DepthReceived",
         "QuoteReceived",
         "SnapshotCreated",
         "TickReceived",

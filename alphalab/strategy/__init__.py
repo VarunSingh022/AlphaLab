@@ -69,6 +69,7 @@ from alphalab.strategy.configuration import (
     require_configuration,
 )
 from alphalab.strategy.context import (
+    DepthViewProtocol,
     DiscardingLogger,
     FixedClock,
     HistoryAccessorProtocol,
@@ -125,6 +126,7 @@ from alphalab.strategy.exceptions import (
 from alphalab.strategy.protocol import (
     BaseStrategy,
     ChildFillStrategyProtocol,
+    DepthStrategyProtocol,
     ObservationStrategyProtocol,
     SliceStrategyProtocol,
     StrategyProtocol,
@@ -178,6 +180,8 @@ __all__ = [
     "ClockProtocol",
     "Construction",
     "DecisionTiming",
+    "DepthStrategyProtocol",
+    "DepthViewProtocol",
     "DiscardingLogger",
     "Dispatcher",
     "DuplicateStrategyError",

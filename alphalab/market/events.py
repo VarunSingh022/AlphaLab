@@ -50,3 +50,18 @@ class BookUpdated(MarketEvent):
 @dataclass(frozen=True, slots=True)
 class SnapshotCreated(MarketEvent):
     snapshot: OrderBookSnapshot
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class DepthReceived(QuoteReceived):
+    """A depth record's publication: the quote its book shows, and the book (ADR-0070).
+
+    A :class:`QuoteReceived` -- its ``quote`` the top of ``book`` -- so every part
+    of a run that reads a quote reads it alike: the mark, the price gate, the fill
+    policies, the queue models. It routes by its own name, to the optional depth
+    hook only (AC-31), so ``on_quote`` never receives a book. A book with an empty
+    side shows no quote, and is published as a :class:`BookUpdated` instead.
+    """
+
+    book: OrderBookSnapshot

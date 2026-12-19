@@ -156,6 +156,25 @@ class ChildFillStrategyProtocol(Protocol):
         ...
 
 
+class DepthStrategyProtocol(Protocol):
+    """The hook a strategy adds to read the book a depth record left (v4.3, ADR-0070).
+
+    Separate from :class:`StrategyProtocol`, as the other optional hooks are
+    (ADR-0061's pattern). A depth record's publication -- a ``DepthReceived``,
+    the quote at the top of its book carrying the book, or a ``BookUpdated`` for
+    a book with an empty side -- reaches ``on_depth`` and no other hook, and
+    only for a strategy subscribed to ``depth`` (or ``*``) that defines it
+    (AC-31, extended). ``on_quote`` never receives a book, and a strategy
+    without the hook is never handed one. ``event.book`` -- ``event.snapshot`` on
+    a ``BookUpdated`` -- is the asset's whole book, best level first, as the
+    replay left it; ``context.market.book(asset_id)`` reads it at any event.
+    """
+
+    def on_depth(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        """React to the book a depth record left."""
+        ...
+
+
 @runtime_checkable
 class StrategyStateProtocol(Protocol):
     """The second protocol a strategy satisfies when it owns durable state.
@@ -276,6 +295,9 @@ class BaseStrategy:
         return ()
 
     def on_child_fill(self, context: StrategyContext, event: ChildFillReceived) -> Iterable[Intent]:
+        return ()
+
+    def on_depth(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
         return ()
 
 

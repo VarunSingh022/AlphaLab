@@ -23,8 +23,11 @@ vocabularies and does use ``isinstance``. Every canonical market event is
 asserted class by class, and the two mechanisms are asserted to agree, so the
 name table cannot drift away from the types it stands for.
 
-It also pins the two depth events as a *stated* non-route rather than an
-accident of the list.
+It also pins depth's routing as a stated decision rather than an accident of
+the list: since v4.3 (ADR-0070, AC-31 extended) a depth record's publication --
+``DepthReceived`` and ``BookUpdated`` -- reaches the optional ``on_depth`` and
+no other hook, a ``DepthReceived`` never ``on_quote`` though it is a
+``QuoteReceived`` to execution; ``SnapshotCreated`` reaches none.
 """
 
 from collections.abc import Iterable
@@ -38,6 +41,7 @@ from alphalab.market.bar import Bar, TimeFrame
 from alphalab.market.events import (
     BarClosed,
     BookUpdated,
+    DepthReceived,
     MarketEvent,
     QuoteReceived,
     SnapshotCreated,
@@ -119,6 +123,9 @@ class Recorder(BaseStrategy):
     def on_timer(self, context: StrategyContext, event: TimerEvent) -> Iterable[Intent]:
         return self._hook("on_timer", event)
 
+    def on_depth(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        return self._hook("on_depth", event)
+
 
 def _running(recorder: Recorder) -> StrategyState:
     return StrategyState(strategy_id="S1", instance=recorder, status=StrategyStatus.RUNNING)
@@ -160,8 +167,9 @@ ROUTING: tuple[tuple[MarketEvent, str | None], ...] = (
     (QuoteReceived("e2", 1.0, _quote()), "on_quote"),
     (TradeReceived("e3", 1.0, _tick()), "on_trade"),
     (BarClosed("e4", 1.0, _bar()), "on_bar"),
-    (BookUpdated("e5", 1.0, _snapshot()), None),
+    (BookUpdated("e5", 1.0, _snapshot()), "on_depth"),
     (SnapshotCreated("e6", 1.0, _snapshot()), None),
+    (DepthReceived("e7", 1.0, _quote(), _snapshot()), "on_depth"),
 )
 
 
@@ -305,8 +313,9 @@ def test_routing_agrees_with_the_canonical_types_class_by_class() -> None:
         QuoteReceived: "on_quote",
         TradeReceived: "on_trade",
         BarClosed: "on_bar",
-        BookUpdated: None,
+        BookUpdated: "on_depth",
         SnapshotCreated: None,
+        DepthReceived: "on_depth",
     }
     for event, expected in ROUTING:
         assert market_hook_for(event) == expected
@@ -327,3 +336,68 @@ def test_the_module_is_part_of_the_match() -> None:
 
     assert LiveTickReceived.__name__ in MARKET_EVENT_HOOKS
     assert market_hook_for(LiveTickReceived("e1", 1.0, "P", ASSET, "LAST")) is None
+
+
+class _NoDepthHook:
+    """A strategy written against the ten hooks alone: no ``on_depth``, no BaseStrategy."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def on_start(self, context: StrategyContext) -> None: ...
+    def on_stop(self, context: StrategyContext) -> None: ...
+    def on_shutdown(self, context: StrategyContext) -> Iterable[Intent]:
+        return ()
+
+    def on_tick(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        self.calls.append("on_tick")
+        return ()
+
+    def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        self.calls.append("on_quote")
+        return ()
+
+    def on_trade(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        return ()
+
+    def on_bar(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        return ()
+
+    def on_fill(self, context: StrategyContext, event: FillEvent) -> Iterable[Intent]:
+        return ()
+
+    def on_order(self, context: StrategyContext, event: OrderEvent) -> Iterable[Intent]:
+        return ()
+
+    def on_timer(self, context: StrategyContext, event: TimerEvent) -> Iterable[Intent]:
+        return ()
+
+
+@pytest.mark.parametrize(
+    "event",
+    [DepthReceived("e8", 1.0, _quote(), _snapshot()), BookUpdated("e9", 1.0, _snapshot())],
+    ids=["depth-received", "book-updated"],
+)
+def test_a_strategy_without_a_depth_hook_is_never_handed_a_book(event: MarketEvent) -> None:
+    """AC-31 extended (ADR-0070): the hook is optional, and its absence is no failure."""
+
+    strategy = _NoDepthHook()
+    state = StrategyState(strategy_id="S1", instance=strategy, status=StrategyStatus.RUNNING)
+
+    after, intents, lifecycle = Dispatcher.dispatch_event(state, event, _context(), 1.0)
+
+    assert strategy.calls == [], "a book reached a hook the strategy wrote for quotes"
+    assert after is state and after.status is StrategyStatus.RUNNING
+    assert intents == () and lifecycle == ()
+
+
+def test_a_depth_event_is_a_quote_to_execution_and_never_to_on_quote() -> None:
+    """The one subclass the exact-name routing exists to keep apart."""
+
+    event = DepthReceived("e10", 1.0, _quote(), _snapshot())
+    assert isinstance(event, QuoteReceived), "execution reads its top of the book as a quote"
+    recorder = Recorder()
+
+    Dispatcher.dispatch_event(_running(recorder), event, _context(), 1.0)
+
+    assert [name for name, _ in recorder.calls] == ["on_depth"]

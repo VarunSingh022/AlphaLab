@@ -40,6 +40,7 @@ from alphalab.common.events import BaseEvent
 from alphalab.market.events import (
     BarClosed,
     BookUpdated,
+    DepthReceived,
     MarketEvent,
     QuoteReceived,
     SnapshotCreated,
@@ -57,15 +58,17 @@ from alphalab.strategy.events import (
 
 PACKAGE = pathlib.Path(__file__).resolve().parents[2] / "alphalab"
 
-#: Every canonical market event, and the hook it must reach (``None`` for the
-#: two depth events, which are a stated non-route).
+#: Every canonical market event, and the hook it must reach: a depth record's
+#: publication reaches the optional ``on_depth`` and no other hook (ADR-0070,
+#: AC-31 extended); ``SnapshotCreated`` is a stated non-route.
 CANONICAL_EVENTS: tuple[tuple[type[MarketEvent], str | None], ...] = (
     (TickReceived, "on_tick"),
     (QuoteReceived, "on_quote"),
     (TradeReceived, "on_trade"),
     (BarClosed, "on_bar"),
-    (BookUpdated, None),
+    (BookUpdated, "on_depth"),
     (SnapshotCreated, None),
+    (DepthReceived, "on_depth"),
 )
 
 
@@ -167,6 +170,8 @@ def test_hook_selection_still_lives_in_the_strategy_package() -> None:
         "QuoteReceived",
         "TradeReceived",
         "BarClosed",
+        "DepthReceived",
+        "BookUpdated",
     }
     assert "market_hook_for" in inspect.getsource(Dispatcher.dispatch_event)
 

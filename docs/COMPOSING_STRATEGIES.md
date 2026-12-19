@@ -377,9 +377,12 @@ v4.3 records the population a statistic is given (ADR-0072).
 * A backtest simulates one venue and one cost model: choosing between venues
   (`alphalab.execution.routing.select_route`) is evaluated on the live and paper
   path, not historically.
-* Depth updates reach no strategy hook (BDY-003). Passive fills are decided by
-  a queue model only when one is given (`queue=PriceTimeQueue()`, FUT-011); it
-  reads the top of the book and signed prints, and draws no fill probability.
+* Depth reaches only a strategy subscribed to `depth` that defines `on_depth`
+  (ADR-0070). Passive fills are decided by a queue model only when one is given
+  (`queue=PriceTimeQueue()`, FUT-011): it reads the top of the book, the depth a
+  book displays and signed prints. Pro-rata allocation, declared hidden
+  liquidity and a declared fill probability are models of their own
+  (`docs/MICROSTRUCTURE.md`).
 
 See [`docs/audit/STRATEGY_RESEARCH_TO_PRODUCTION_GAPS.md`](audit/STRATEGY_RESEARCH_TO_PRODUCTION_GAPS.md)
 for what each strategy family needs and where it stands.

@@ -7,6 +7,7 @@ from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.instrument.controls import DeliveredAuction, DeliveredControl
 from alphalab.market.bar import Bar
+from alphalab.market.depth import RestingOrder
 from alphalab.market.events import MarketEvent
 from alphalab.market.quote import Quote
 from alphalab.market.snapshot import OrderBookSnapshot
@@ -46,3 +47,9 @@ class MarketState:
     #: each as it arrived, in time order (FUT-044); empty for a run delivered
     #: none, whose order gate reads only what was declared.
     controls: tuple[DeliveredControl, ...] = ()
+    #: The orders an L3 feed showed resting, by ``asset_id`` and then the feed's
+    #: order id (ADR-0070); empty for a run whose books were never built from
+    #: orders, and written by a snapshot only when it holds one.
+    depth_orders: PersistentMap[str, PersistentMap[str, RestingOrder]] = field(
+        default_factory=PersistentMap
+    )

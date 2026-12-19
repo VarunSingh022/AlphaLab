@@ -1033,11 +1033,13 @@ caught it. `alphalab.runtime.execution_pipeline` sits above both layers and does
 use `isinstance`, and `test_strategy_event_routing.py` checks the two agree
 class by class.
 
-`BookUpdated` and `SnapshotCreated` reach no hook. `StrategyProtocol` declares
-no depth hook and delivering a snapshot to `on_quote` would hand existing
-strategies a payload with no `quote`; the canonical record path cannot produce
-either event in any case, because `publish_record` refuses a record that is not
-a quote, bar or tick. Stated boundary, pinned.
+A depth record's publication -- `DepthReceived`, a `QuoteReceived` whose quote
+is the top of the book it carries, and `BookUpdated` for a book with an empty
+side -- reaches the optional `on_depth` (`DepthStrategyProtocol`, ADR-0070) and
+no other hook; `StrategyProtocol` declares none, and delivering a book to
+`on_quote` would hand existing strategies a payload they were never written
+for. `SnapshotCreated` reaches no hook. Stated boundary, pinned (AC-31
+extended).
 
 **Every context surface declares what it supplies.** ADR-0031 identified a field
 whose protocol "declares no methods, and every construction site in the

@@ -139,9 +139,11 @@ from alphalab.instrument.controls import (
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.market.bar import Bar, TimeFrame
+from alphalab.market.depth import BookSide, RestingOrder
 from alphalab.market.events import (
     BarClosed,
     BookUpdated,
+    DepthReceived,
     MarketEvent,
     QuoteReceived,
     SnapshotCreated,
@@ -858,7 +860,15 @@ def _types[EventT](*classes: type[EventT]) -> Mapping[str, type[EventT]]:
 
 
 _MARKET_EVENTS: Mapping[str, type[MarketEvent]] = _types(
-    QuoteReceived, TickReceived, TradeReceived, BarClosed, BookUpdated, SnapshotCreated
+    QuoteReceived,
+    TickReceived,
+    TradeReceived,
+    BarClosed,
+    BookUpdated,
+    SnapshotCreated,
+    # v4.3 (ADR-0070): written only by a run fed depth records, so no earlier
+    # payload holds one.
+    DepthReceived,
 )
 _STRATEGY_EVENTS: Mapping[str, type[StrategyRuntimeEvent]] = _types(
     LifecycleTransitioned,
@@ -1125,9 +1135,13 @@ class MarketRecord:
     #: The halts, bands and references announced during the run (FUT-044).
     #: Written only when a run was delivered some, as ``auctions`` is.
     controls: tuple[DeliveredControl, ...] = ()
+    #: The orders an L3 feed showed resting, by asset and the feed's order id
+    #: (ADR-0070). Written only when a run's books were built from orders, as
+    #: ``auctions`` is.
+    depth_orders: Mapping[str, Mapping[str, RestingOrder]] = field(default_factory=dict)
 
     def __serializable__(self) -> dict[str, Any]:
-        """The record's fields, ``auctions`` and ``controls`` among them only when there are any."""
+        """The record's fields, ``auctions``, ``controls`` and ``depth_orders`` only when any."""
 
         return {
             "latest_quotes": self.latest_quotes,
@@ -1140,6 +1154,23 @@ class MarketRecord:
             **(
                 {"controls": delivered_controls_to_primitives(self.controls)}
                 if self.controls
+                else {}
+            ),
+            **(
+                {
+                    "depth_orders": {
+                        asset: {
+                            order_id: {
+                                "price": str(order.price),
+                                "side": order.side.value,
+                                "size": str(order.size),
+                            }
+                            for order_id, order in orders.items()
+                        }
+                        for asset, orders in self.depth_orders.items()
+                    }
+                }
+                if self.depth_orders
                 else {}
             ),
         }
@@ -1508,6 +1539,9 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
             events=_tagged(state.market.events, MarketEventRecord),
             auctions=dict(state.market.auctions),
             controls=state.market.controls,
+            depth_orders={
+                asset: dict(orders) for asset, orders in state.market.depth_orders.items()
+            },
         ),
         strategy=_capture_strategies(state.strategy),
         strategy_events=_tagged(state.strategy.events, StrategyEventRecord),
@@ -1840,6 +1874,12 @@ def restore(
             events=AppendOnlyLog(record.event for record in snapshot.market.events),
             auctions=PersistentMap(snapshot.market.auctions),
             controls=snapshot.market.controls,
+            depth_orders=PersistentMap(
+                {
+                    asset: PersistentMap(orders)
+                    for asset, orders in snapshot.market.depth_orders.items()
+                }
+            ),
         ),
         strategy=_restore_strategies(snapshot.strategy, snapshot.strategy_events, objects),
         allocation=restore_allocation(snapshot.allocation),
@@ -2472,6 +2512,8 @@ _MARKET_FIELDS: Mapping[str, Any] = {
     "tick": _tick,
     "bar": _bar,
     "snapshot": _book,
+    # v4.3 (ADR-0070): a DepthReceived's book.
+    "book": _book,
 }
 
 
@@ -2794,7 +2836,33 @@ def _market(value: Any) -> MarketRecord:
         events=log("events"),
         auctions=_delivered_auctions(payload.get("auctions", {}), f"{where}.auctions"),
         controls=_delivered_controls(payload.get("controls", ()), f"{where}.controls"),
+        depth_orders=_depth_orders(payload.get("depth_orders", {}), f"{where}.depth_orders"),
     )
+
+
+def _depth_orders(value: Any, where: str) -> dict[str, dict[str, RestingOrder]]:
+    """An L3 feed's resting orders, by asset and order id (ADR-0070); none when absent."""
+
+    def order(item: Any, at: str) -> RestingOrder:
+        inner = as_mapping(item, at)
+        side = as_str(require(inner, "side"), f"{at}.side")
+        try:
+            book_side = BookSide(side)
+        except ValueError:
+            raise StateDecodeError(f"{at}.side: {side!r} is not a side of a book.") from None
+        return RestingOrder(
+            book_side,
+            as_decimal(require(inner, "price"), f"{at}.price"),
+            as_decimal(require(inner, "size"), f"{at}.size"),
+        )
+
+    return {
+        as_str(asset, f"{where} key"): {
+            as_str(order_id, f"{where}.{asset} key"): order(item, f"{where}.{asset}.{order_id}")
+            for order_id, item in as_mapping(orders, f"{where}.{asset}").items()
+        }
+        for asset, orders in as_mapping(value, where).items()
+    }
 
 
 def _delivered_controls(value: Any, where: str) -> tuple[DeliveredControl, ...]:

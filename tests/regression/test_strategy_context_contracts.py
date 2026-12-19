@@ -38,6 +38,7 @@ from alphalab.runtime.context_views import (
     UniverseView,
 )
 from alphalab.strategy.context import (
+    DepthViewProtocol,
     HistoryAccessorProtocol,
     HoldingsProtocol,
     MarketViewProtocol,
@@ -75,6 +76,21 @@ SURFACES: tuple[tuple[str, type, type, type], ...] = (
     ("universe", UniverseProtocol, UniverseView, NoUniverse),
     ("holdings", HoldingsProtocol, HoldingsView, NoHoldings),
 )
+
+
+#: The optional protocols a view implements beside its surface's (ADR-0070).
+OPTIONAL_VIEW_PROTOCOLS: dict[type, tuple[type, ...]] = {MarketView: (DepthViewProtocol,)}
+
+
+def test_every_view_and_null_object_satisfies_its_optional_protocols() -> None:
+    """The market view and its null object both read books; the null object reads none."""
+
+    for view, optionals in OPTIONAL_VIEW_PROTOCOLS.items():
+        for optional in optionals:
+            missing = sorted(_declared_members(optional) - set(dir(view)))
+            assert not missing, f"{view.__name__} lacks {missing} of {optional.__name__}"
+    assert isinstance(NoMarket(), DepthViewProtocol)
+    assert NoMarket().book("ANY") is None
 
 
 def _declared_members(protocol: type) -> frozenset[str]:
@@ -131,6 +147,11 @@ def test_the_declared_members_are_the_view_members_and_not_a_subset_chosen_by_ha
             if not name.startswith("_") and (callable(value) or isinstance(value, property))
         }
         declared = {n for n in _declared_members(protocol) if not n.startswith("_")}
+        # A view may implement an optional protocol beside its surface's, as the
+        # market view reads books (DepthViewProtocol, ADR-0070): what that protocol
+        # declares is declared, not chosen by hand.
+        for optional in OPTIONAL_VIEW_PROTOCOLS.get(view, ()):
+            declared |= {n for n in _declared_members(optional) if not n.startswith("_")}
         assert public_view_members <= declared, (
             f"{view.__name__} supplies {sorted(public_view_members - declared)} "
             f"that {protocol.__name__} does not declare"

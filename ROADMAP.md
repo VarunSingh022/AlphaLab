@@ -459,11 +459,15 @@ have a regression test that a future "simplification" would have to break first 
   intent will later reserve invites it to pre-size, duplicating the allocation
   engine's authority (ADR-0015). The contribution ledger is read for attribution
   only.
-- **No depth hook on `StrategyProtocol`.** `BookUpdated` and `SnapshotCreated`
-  reach no hook. Delivering an `OrderBookSnapshot` to `on_quote` would hand
-  existing strategies a payload with no `quote`, and the canonical record path
-  cannot produce either event in any case. A stated boundary, pinned by the
-  routing test (ADR-0032).
+- **Depth reaches one optional hook, and never `StrategyProtocol`'s.** Since
+  v4.3 (ADR-0070, BDY-003 reopened) depth records replay into the run's book and
+  a `DepthReceived` or `BookUpdated` reaches `on_depth`, for a strategy that
+  subscribes to `depth` and defines it (`DepthStrategyProtocol`), and no other
+  hook: delivering a book to `on_quote` would hand existing strategies a payload
+  they were never written for. `SnapshotCreated` reaches none. Pinned by the
+  routing test (ADR-0032, AC-31 extended). What stays outside: integer
+  nanoseconds (5.0), walking the book for a marketable order, a queue position
+  exact by L3 order id, native pegged orders, and any venue's matching rules.
 - **No per-environment promotion policy.** A strategy version has one stage
   across all environments and `PRODUCTION` means "live somewhere". A policy that
   differs between `paper` and `live-eu` is not expressible, and making it so
@@ -583,11 +587,12 @@ have a regression test that a future "simplification" would have to break first 
   position `MarketCalendar` takes on holidays, for the same reason: an exchange
   revises them, they differ between segments of one venue, and a table baked in
   here would be wrong within a year while looking authoritative.
-- **No depth ingestion from a flat file; trade prints only when declared.** A
-  `price`/`size` pair is indistinguishable from a partially populated bar
-  without a declaration, so since v3.12 a print is read only from the columns a
-  caller names (`TradeColumns`, FEA-004) and never detected from a header; a
-  depth book is not a flat table, and stays out (BDY-018).
+- **Trade prints and depth only when declared.** A `price`/`size` pair is
+  indistinguishable from a partially populated bar without a declaration, so
+  since v3.12 a print is read only from the columns a caller names
+  (`TradeColumns`, FEA-004) and never detected from a header; since v4.3 depth
+  is read the same way, L2 level changes through `DepthColumns` and L3 order
+  events through `OrderEventColumns` (ADR-0070, BDY-018 changed for depth).
 - **No marketplace logic.** AlphaLab provides fingerprints, manifests,
   certification reports and portability reports; listing, publishing, purchase,
   payment, subscription, ranking, search, seller and buyer accounts, licensing

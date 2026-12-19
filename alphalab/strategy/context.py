@@ -38,7 +38,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from alphalab.common.evolve import clonable
 from alphalab.common.time import ClockProtocol
@@ -151,6 +151,23 @@ class MarketViewProtocol(Protocol):
 
     def price(self, asset_id: str) -> Decimal | None:
         """The mark for ``asset_id``, or ``None`` when it has never been priced."""
+        ...
+
+
+@runtime_checkable
+class DepthViewProtocol(Protocol):
+    """A market view that reads an asset's book (v4.3, ADR-0070).
+
+    The view the pipeline hands a strategy implements it: ``book(asset_id)`` is
+    the asset's book as the depth records so far left it -- best level first on
+    each side -- or ``None``. A protocol of its own, not a method added to
+    :class:`MarketViewProtocol`, so no implementation of that protocol outside
+    AlphaLab stops satisfying it. ``isinstance(context.market, DepthViewProtocol)``
+    says whether a view reads books.
+    """
+
+    def book(self, asset_id: str) -> Any | None:
+        """``asset_id``'s book, or ``None`` when no depth record has built one."""
         ...
 
 
@@ -464,6 +481,11 @@ class NoMarket:
         return None
 
     def bar(self, asset_id: str) -> Any | None:
+        return None
+
+    def book(self, asset_id: str) -> Any | None:
+        """No book: a context built outside the pipeline was fed no depth (ADR-0070)."""
+
         return None
 
     def price(self, asset_id: str) -> Decimal | None:

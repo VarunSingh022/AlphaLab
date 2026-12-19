@@ -2416,6 +2416,74 @@ entry below says otherwise.
   * `examples/93_a_live_session_told_of_a_halt_and_a_band.py` is S-10's live
     leg, and `docs/LIVE_SESSIONS.md` is the live guide.
 
+* **Depth: the book below the top, replayed, read and queued behind** [plan
+  WS-17, ADR-0070, GAP-22; reopens BDY-003, changes BDY-018 for depth, extends
+  AC-31]. A run could read only the top of the book: `publish_record` refused
+  any payload but a quote, a bar or a tick, no hook received a book, and no
+  file of depth could be read.
+  * **Depth records** (`alphalab.market.depth`): `DepthSnapshot` (an L2
+    snapshot, best level first), `DepthUpdate` (level changes, each a
+    `LevelChange`, applied together under one sequence number) and
+    `DepthOrderEvent` (an L3 order added, modified, cancelled or executed, by
+    `DepthAction`), each with its asset, instant, sequence, venue and
+    currency. `MarketInput` now admits them, so a `MarketRecord` and a
+    `MarketDataset` carry depth on the canonical path.
+  * **The book a run keeps.** `replay_depth` and
+    `MarketEngine.publish_depth` replay each record into the asset's book --
+    the existing `OrderBookSnapshot` in `MarketState.latest_books`, an L3 feed's
+    resting orders (`RestingOrder`) in the new `MarketState.depth_orders` --
+    and refuse, with the reason, a sequence at or before the last, a price
+    that is not finite, a size or count below zero, a snapshot not best first,
+    the removal of a level the book does not hold, an event for an order it
+    does not hold or larger than it, a book fed both L2 and L3 records, and a
+    book left crossed after a whole record. A locked book is data. Sizes are
+    summed in the pinned accounting context.
+  * **A depth event is a quote with its book.** A book with both sides is
+    published as a `DepthReceived` -- a `QuoteReceived` whose quote, by
+    `top_of_book`, is the top of the book, carrying the whole book -- so the
+    mark, the price gate, the fill policies, the venue gate and the queue
+    models read it as any quote. A book with an empty side is published as a
+    `BookUpdated` and marks nothing. A marketable order takes the best level's
+    size; no book is walked. The price gate holds every price a depth record
+    shows to be positive unless the instrument allows negative prices.
+  * **The depth hook.** `DepthStrategyProtocol` declares an optional
+    `on_depth`; `BaseStrategy` answers nothing. A `DepthReceived` or a
+    `BookUpdated` reaches it, and no other hook, for a strategy subscribed to
+    the new topic `depth` that defines it: `on_quote` never receives a book.
+    `context.market.book(asset_id)` reads the book at any event;
+    `DepthViewProtocol` names it, `NoMarket` answers `None`, and
+    `MarketViewProtocol` is unchanged.
+  * **Queues over depth** (`alphalab.execution.queue`). `QueueObservation`
+    gains `bid_levels` and `ask_levels`, the displayed levels a depth event
+    showed. `PriceTimeQueue` reads them: an order behind the best price joins
+    behind what is displayed at its price, and the queue ahead is bounded by it
+    at any level; its fields and description are unchanged. New models:
+    `ProRataQueue` (a print at the level shared by size, rounded down to the
+    order's own precision), `HiddenLiquidity` (a declared fraction of what is
+    displayed assumed ahead) and `FillProbability` (a declared chance that a
+    fill at the level happens, drawn by `fill_draw` from the seed, the order
+    and the instant). A model may implement the optional
+    `OrderAwareQueueModel` methods to read the order's key and size; the
+    pipeline calls them when present.
+  * **Depth from a flat file** (`alphalab.market.depth_files`):
+    `DepthColumns` with `read_depth_updates`, and `OrderEventColumns` with
+    `read_depth_order_events`, read a table through the columns the caller
+    states, refusing an unreadable row with its line.
+  * **Kept and replayed.** `DepthReceived` and an L3 feed's orders are written
+    with the pipeline's market record -- the orders only when there are some --
+    so a run with depth restores whole; a run without depth keeps its form.
+  * **Rate.** `benchmarks/benchmark_depth.py` replays 50,000 L2 updates and
+    50,000 L3 events through the depth path and requires 50,000 book events a
+    second in every authoritative cell, pure Python; it reports a depth-driven
+    backtest's records a second beside them.
+  * **Time** stays float seconds; integer nanoseconds are 5.0's (DAT-008).
+  * **Pegged, trailing and contingent orders** stay strategy logic (GAP-52,
+    revisited as planned): `docs/MICROSTRUCTURE.md` gives the recipes -- a
+    peg to the best bid, a peg to the mid, a trailing stop, one order
+    cancelling another and a bracket -- each run by its test.
+  * `examples/94_a_passive_market_maker_on_replayed_depth.py` is WS-17's study:
+    a market maker on a replayed L2 feed under five fill models.
+
 ## Changed
 
 * **The execution pipeline's module, decomposed** [plan WS-15, GAP-34].

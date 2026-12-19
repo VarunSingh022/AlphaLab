@@ -48,6 +48,7 @@ from alphalab.instrument.terms import (
     OptionTerms,
 )
 from alphalab.market.bar import Bar
+from alphalab.market.depth import DEPTH_INPUTS
 from alphalab.market.engine import MarketEngine
 from alphalab.market.events import (
     MarketEvent,
@@ -569,6 +570,10 @@ class ExecutionPipeline:
             return MarketEngine.publish_bar(market, payload)
         if isinstance(payload, Tick):
             return MarketEngine.publish_tick(market, payload)
+        if isinstance(payload, DEPTH_INPUTS):
+            # v4.3 (ADR-0070): replayed into the asset's book; a book with both
+            # sides publishes the quote at its top, carrying the book.
+            return MarketEngine.publish_depth(market, payload)
         raise UnsupportedRecordError(
             f"Record {record.event_id} carries an unsupported market input: "
             f"{type(payload).__name__}"

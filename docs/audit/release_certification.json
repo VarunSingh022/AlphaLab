@@ -2,7 +2,7 @@
   "release": "4.3.0",
   "build": {
     "engine": "alphalab 4.3.0",
-    "source_digest": "b26503eb4ee49291a289cd6846c6089f11f1738d1e22b10ca38b795d74db7a59",
+    "source_digest": "d0f5107840d3a838f7b4db7036da39505f8b84a19f015ed7433e915588c2e97d",
     "tz_database": "2024a"
   },
   "environment": {
@@ -135,10 +135,10 @@
       "claim": "The build's public API is the one docs/api/public_api.json records for this release.",
       "passed": true,
       "evidence": {
-        "manifest_digest": "40e969fa3d7b76ca5ef13ce56360449536d01c9d5c5e5688f0ab1ec30df466b1",
+        "manifest_digest": "c90ca789f690e3cef7767c36bfb3b57ffd00a67ee484c5a782752b01f5f55ce7",
         "packages": 49,
         "documented_modules": 12,
-        "exports": 3400,
+        "exports": 3421,
         "shared_names": 35
       }
     }

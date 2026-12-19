@@ -26,6 +26,7 @@ from alphalab.instrument.economics import economics_for
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.terms import FxTerms
 from alphalab.market.bar import Bar
+from alphalab.market.depth import DEPTH_INPUTS, DepthInput, DepthOrderEvent, DepthSnapshot
 from alphalab.market.events import BarClosed, MarketEvent, QuoteReceived, TickReceived
 from alphalab.market.quote import Quote
 from alphalab.market.tick import Tick
@@ -268,6 +269,8 @@ def price_refusal(state: ExecutionPipelineState, payload: object) -> str | None:
         shown = (payload.open, payload.high, payload.low, payload.close)
     elif isinstance(payload, Tick):
         asset_id, mark, shown = payload.asset_id, payload.price, (payload.price,)
+    elif isinstance(payload, DEPTH_INPUTS):
+        return _depth_refusal(state, payload)
     else:
         return None
     expired = _expired_at(state, asset_id)
@@ -292,6 +295,46 @@ def price_refusal(state: ExecutionPipelineState, payload: object) -> str | None:
         f"{asset_id} is priced at {mark} (showing {', '.join(str(p) for p in shown)}): its "
         "prices must be positive unless its declared economics allow negative prices "
         "(ACC-007), so the record is refused rather than marked or traded on."
+    )
+
+
+def _depth_refusal(state: ExecutionPipelineState, payload: DepthInput) -> str | None:
+    """The price gate for a depth record (ADR-0070): every price it shows positive.
+
+    A book shows no spread until it holds both sides, so a depth record is held
+    to its prices, not a mark: each level's, each change's or the order's must
+    be positive, unless the instrument's declared economics allow negative
+    prices. A book's empty side is shown by no level, never by a level at zero.
+    An expired contract's depth is refused as its quotes are (FUT-012).
+    """
+
+    asset_id = payload.asset_id
+    expired = _expired_at(state, asset_id)
+    if expired is not None and payload.timestamp > expired:
+        return (
+            f"{asset_id} stopped trading at {expired!r} and this depth record is at "
+            f"{payload.timestamp!r}: an expired contract has no book to trade on (FUT-012), "
+            "so the record is refused."
+        )
+    shown: tuple[Decimal, ...]
+    if isinstance(payload, DepthSnapshot):
+        shown = tuple([level.price for level in payload.bids + payload.asks])
+    elif isinstance(payload, DepthOrderEvent):
+        shown = (payload.price,)
+    else:
+        shown = tuple([change.price for change in payload.changes])
+    for price in shown:
+        if not price > 0:
+            break
+    else:
+        return None
+    economics = _economics_of(state, asset_id)
+    if economics is not None and economics.allows_negative_prices:
+        return None
+    return (
+        f"{asset_id}'s depth record shows {', '.join(str(p) for p in shown)}: its prices must "
+        "be positive unless its declared economics allow negative prices (ACC-007), so the "
+        "record is refused rather than replayed into its book."
     )
 
 

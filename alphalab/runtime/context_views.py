@@ -84,6 +84,7 @@ from alphalab.market.events import (
     TradeReceived,
 )
 from alphalab.market.quote import Quote
+from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.state import MarketState
 from alphalab.market.tick import Tick
 from alphalab.oms.ids import OrderId
@@ -486,6 +487,16 @@ class MarketView:
 
     def tick(self, asset_id: str) -> Tick | None:
         return self._market.latest_ticks.get(asset_id)
+
+    def book(self, asset_id: str) -> OrderBookSnapshot | None:
+        """``asset_id``'s book as the depth records so far left it, or ``None`` (ADR-0070).
+
+        Best level first on each side, as the replay validated it. It is what
+        :class:`~alphalab.strategy.context.DepthViewProtocol` names: read from the
+        market state this view already holds, so a context costs nothing more.
+        """
+
+        return self._market.latest_books.get(asset_id)
 
     def bar(self, asset_id: str) -> Bar | None:
         """The latest bar published for ``asset_id``, of whatever interval, or ``None``.
