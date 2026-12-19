@@ -4431,7 +4431,7 @@
       "problem": "SEC-002 `HttpTransport` any scheme",
       "severity": "M/P0",
       "status": "Closed",
-      "status_note": "Closed on the owner's acceptance of M0 (2026-12-19): HttpTransport refuses any scheme but HTTPS, in code and documented (SEC-002); hosted CI passed at M0's close.",
+      "status_note": "Closed on the owner's acceptance of M0 (2026-12-19): HttpTransport opens only http:// and https:// URLs and refuses every other scheme -- file://, ftp://, data:, a URL with no scheme or no host -- in code and documented (SEC-002); hosted CI passed at M0's close.",
       "workstreams": [
         "WS-23"
       ],
