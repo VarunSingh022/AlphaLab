@@ -2717,11 +2717,12 @@
       "deliverables": "`alphalab.lab`; FUT-044; release machinery; v4.3 fixtures frozen; re-certification; CHANGELOG; API history",
       "exit_gate": "S-01, S-10, S-12; FUT-044 criteria; RQ-01..09 rehearsal",
       "size": "L",
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "evidence": [
         "Scope, listed before the first commit from the plan's sections S and T, W, X.3, WS-19, WS-22, WS-29, WS-20, WS-01 and WS-10, E.7 and E.9, scenarios S-01, S-10 and S-12: WS-19 -- alphalab.lab (session, experiment, run, assess, compare, export, capabilities, and stress for N25) as thin choice-requiring builders, research export (JSON, CSV, Markdown through reporting) with stable identities, the nothing-imports-lab test, the 60-line S-12 example, the API manifest recording lab, and the 'Research with AlphaLab' guide as the first document after README; ADR-0068. WS-10's M13 part -- strategy.compose helpers (ensembles attributed by contribution, staged composites, model and RL adapters), typed-configuration templates and the authoring guide, an ensemble of three strategies in one run, S-12's strategy a novel composite. WS-22 -- FUT-044: LiveSession.deliver_halt, deliver_band and deliver_reference refusing future instants, kept with provenance, applied by the order gate, shown from knowledge instants, replayed through RunSchedule, live schema 3 to 4 written only when delivered; S-10's live leg; the live guide and INTEGRATION.md. WS-29 -- ADR-0071; the draft-assets guard (missing, extra, mismatched, FAILED, non-draft, wrong tree, with a fake API, and mutation entries), release-publish.yml behind the owner's release environment, release.yml's post-publication assets job, the v4.3.0 runbook, tests holding workflows and runbook together; the RQ-01..RQ-09 rehearsal, non-publishing. WS-01 -- v4.3 fixtures frozen for every durable kind. WS-20 -- every CON item closed, count guards, each milestone's documents. Release work -- re-certification, CHANGELOG and API history; S-01 and S-10 end to end. X.3: every ADR in E.9 but 0070 accepted and implemented; every gap closed or deferred by the owner. Never in M13: a merge, the v4.3.0 tag, a release or a PyPI upload (the owner's restrictions); a rehearsal stops before publishing.",
-        "S-01 whole (local validation passed, 2026-12-13): tests/integration/s01_workload.py and test_s01_end_to_end.py (10 tests, 5.4 s) -- point-in-time quarterly EPS filings (AvailabilityFromColumn) and the TTM earnings yield ranked across eight equities; Fama-MacBeth on each fold's fit window (first year: premium 0.0036, t 3.13); a sector-capped MaximumReturn rebalancer priced by it over the universe's members as known; ALPHA and BETA venues with CheapestVenue (every fill ALPHA's commission, cent-rounded); a WalkForward of three caps over seven folds, 28 trials counted, each matrix column its candidate's ledger series read back; PBO (trimmed to six blocks) and the deflated Sharpe from them; promotion passing on evidence_from_experiment and refusing evidence without the family count; an acquired constituent (S01H, a 30% cash merger) realised in research (forward returns end in the terminal value: 0.30 from its last close) and in the run (the scheduled exchange pays held x terminal cash; the book rebalances on without it, held to by context.holdings -- TD-153, found composing it). Each rank the model read equals the research recomputed from only what its slice could know.",
-        "S-10 whole (local validation passed, 2026-12-13): tests/integration/s10_workload.py and test_s10_end_to_end.py (5 tests, 31 s) -- example 90's rotation and a bar-based minimum-variance rebalancer sharing one account on budgets of their own: each strategy's book (context.holdings) its own and the two summing to the account; cross-strategy risk -- the strategies' daily returns, measured from their own books, correlated by strategy_return_correlation as by hand over 1,200+ days; example 90's twelve-scenario stress family over the book recorded in the ledger and, on a new ledger, the same record byte for byte (S-10's first acceptance); the rotation certified DETERMINISTIC, MAX_LEVERAGE and RISK_LIMITS from its own runs, and the shared book's runs refused as its evidence by certification's own rule; live against a paper venue over 200 sessions, a halt in ARGON delivered during the run -- no ARGON order placed from its knowledge instant until it ends, trading before and after, both strategies shown it halted at exactly sessions 151-169 -- and the session's record replayed as a schedule showing each strategy the same halt over the same instants with no ARGON fill while halted (S-10's second acceptance)."
+        "S-01 whole (hosted CI passed: 9e1ccba's run 50453412840): tests/integration/s01_workload.py and test_s01_end_to_end.py (10 tests, 5.4 s) -- point-in-time quarterly EPS filings (AvailabilityFromColumn) and the TTM earnings yield ranked across eight equities; Fama-MacBeth on each fold's fit window (first year: premium 0.0036, t 3.13); a sector-capped MaximumReturn rebalancer priced by it over the universe's members as known; ALPHA and BETA venues with CheapestVenue (every fill ALPHA's commission, cent-rounded); a WalkForward of three caps over seven folds, 28 trials counted, each matrix column its candidate's ledger series read back; PBO (trimmed to six blocks) and the deflated Sharpe from them; promotion passing on evidence_from_experiment and refusing evidence without the family count; an acquired constituent (S01H, a 30% cash merger) realised in research (forward returns end in the terminal value: 0.30 from its last close) and in the run (the scheduled exchange pays held x terminal cash; the book rebalances on without it, held to by context.holdings -- TD-153, found composing it). Each rank the model read equals the research recomputed from only what its slice could know.",
+        "S-10 whole (hosted CI passed: 9e1ccba's run 50453412840): tests/integration/s10_workload.py and test_s10_end_to_end.py (5 tests, 31 s) -- example 90's rotation and a bar-based minimum-variance rebalancer sharing one account on budgets of their own: each strategy's book (context.holdings) its own and the two summing to the account; cross-strategy risk -- the strategies' daily returns, measured from their own books, correlated by strategy_return_correlation as by hand over 1,200+ days; example 90's twelve-scenario stress family over the book recorded in the ledger and, on a new ledger, the same record byte for byte (S-10's first acceptance); the rotation certified DETERMINISTIC, MAX_LEVERAGE and RISK_LIMITS from its own runs, and the shared book's runs refused as its evidence by certification's own rule; live against a paper venue over 200 sessions, a halt in ARGON delivered during the run -- no ARGON order placed from its knowledge instant until it ends, trading before and after, both strategies shown it halted at exactly sessions 151-169 -- and the session's record replayed as a schedule showing each strategy the same halt over the same instants with no ARGON fill while halted (S-10's second acceptance).",
+        "Mutation series M13 (WS-19, WS-22, WS-29, WS-20, WS-01, WS-10; TD-149 to TD-154), 62 mutations -- RL (30), VC (12), HL (5), LB (7), CP (3), CB (5) -- run on 8bdf253's tree from a clean clone and an environment of its own, with M12's eight re-runs: 52 of the 62 caught there, every first failure read and each a test of the mutated rule; VC11 and CB03, caught first by the pinned assessment identity, and CB05 are caught by their rules' own tests when replayed. Ten survived -- RL11, RL16, RL19, CP02, HL05, LB01, LB02, VC01, VC07, VC12 -- and each has a test that fails under its mutant (422f652, e392c55); VC01 is equivalent for halts and bands and observable in a reference's ordering, which its test holds. On the final tree (e392c55), with After M13's series, the ten and the four M13 mutations whose targets the depth work changed (VC06, VC11, HL01, HL02) were all caught: M13's 62 are caught on the trees named, each catch recorded in docs/audit/scripts/mutation_v4_3.py."
       ]
     },
     {
@@ -2733,8 +2734,17 @@
       "deliverables": "Depth and microstructure",
       "exit_gate": "Depth oracles",
       "size": "L",
-      "status": "In progress",
-      "evidence": []
+      "status": "Hosted CI passed",
+      "evidence": [
+        "Scope, from the plan's WS-17 (items 1-20), section J's depth row, sections E.9 (ADR-0070), P.2 (BDY-003 deferred to after M13, DAT-008 to 5.0) and Y, GAP-22 and GAP-52, and the owner's authorization of 2026-12-13: a depth record path; DepthStrategyProtocol; order-book replay; queue models (pro rata, hidden liquidity, fill probability); depth ingestion; a depth-driven strategy backtest; a passive market-making study with queue-aware fills on replayed L2 data; at least 50,000 book events a second; a microstructure guide; oracle scenarios and identity stability; GAP-52's recipes; integer-nanosecond time out (5.0).",
+        "ADR-0070 accepted (2026-12-14) and settled at implementation (2026-12-19); TD-155 (the depth path), TD-156 (queues over depth), TD-157 (GAP-52 kept as strategy logic). WS-17's timing (decision 19): implemented after M13, as scheduled, under the owner's authorization. BDY-003 reopened, BDY-018 changed for depth, AC-31 extended; recorded in the ledger (v430_outcome) and the roadmap.",
+        "Oracles: tests/unit/market/test_depth_replay.py (41) -- every refusal of section 2, random L2 and L3 streams (three seeds each) held event by event to books rebuilt from scratch with crossing, absent-level and oversized events refused by construction, snapshots interleaved with updates, sizes exact under a three-digit decimal context; tests/unit/execution/test_depth_queue_models.py (35) -- price-time at displayed levels, pro-rata shares and their rounding, hidden liquidity, fill probability's draws, each worked by hand; tests/unit/market/test_depth_files.py (18).",
+        "Integration and end to end: tests/integration/test_depth_backtest.py (9), tests/integration/test_market_making_end_to_end.py (13, example 94 under five fill models), tests/integration/test_depth_replay_resumes.py (6), tests/regression/test_microstructure_guide_runs.py (2: the guide's seven blocks, GAP-52's recipes among them); the routing, context-contract and persisted-format pins updated by decision.",
+        "Rate (WS-17 item 15), hosted, authoritative, benchmarks run 50456358670 (b9ab615): L2 updates 134,101, 131,528 and 115,702 book events a second and L3 events 95,916, 89,135 and 78,006 under CPython 3.12, 3.13 and 3.14, against 50,000, pure Python; a depth-driven backtest through the whole pipeline (not judged) 16,727, 15,702 and 10,878 records a second. M11's paths at least 1.573 times M11's start and PC-07 at most 13.36 percent in the same run; the episode step 2.89 to 2.96 percent under a backtest step.",
+        "Mutation series DP (WS-17; ADR-0070; TD-155 to TD-157), 29 mutations of the depth path, its queue models and its reader, each predicted caught before the run: run on e392c55's tree, the final one, from a clean clone and an environment of its own, with M13's ten survivors and four re-runs -- 43 of 43 caught. Every first failure read, each a test of the mutated rule; DP15 and DP29 first caught where test_depth_replay_resumes builds its replay at import, by the defect's own refusal, and by the tests of each rule too.",
+        "Full gate on 82c03f8 (16,678 tests, every example, the build and the installed wheel: 744 modules, 3,421 public names, no runtime requirement) and on the final tree.",
+        "Not built, as ADR-0070 records: integer-nanosecond time (5.0, DAT-008), walking the book for a marketable order, a queue position exact by L3 order id, native pegged orders (WS-26's venue models), any venue's matching rules."
+      ]
     }
   ],
   "workstreams": [
@@ -2769,7 +2779,7 @@
         "M0",
         "M13"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "items": [
         {
           "milestone": "M0",
@@ -2788,13 +2798,13 @@
         },
         {
           "milestone": "M0",
-          "item": "RUN_SCHEDULE_DIGEST_SCHEME constant (waits for item 6, ADR-0053)",
-          "status": "Local validation passed"
+          "item": "RUN_SCHEDULE_DIGEST_SCHEME constant (waits for item 6, ADR-0053) Delivered in da77ad5 (ADR-0053, WS-02: backtesting.schedule.RUN_SCHEDULE_DIGEST_SCHEME) and hosted with M1's close (01cfc3c); its status here had not been moved (corrected at M13's close).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M13",
-          "item": "The v4.3 fixtures frozen: tests/fixtures/snapshots/v4.3.0 (60 files) by generate_v4_3_0_snapshot_fixtures.py with v4_3_0_workloads.py, two runs byte-identical; v4.2.1's eleven replays, its chain and evidence as 4.3.0 writes them, and nine of 4.3.0's own (pipeline 9 four ways: next-open package, resting remainder, priced latency, venues and a router; keep_equity; delivered controls; an FX forward; an NDF; a historical universe), a bound checkpoint (checkpoint 3) and a run provenance (1) as evidence; 40 of v4.2.1's 41 workload files byte-identical, the lifecycle differing only by DET-007's derived run ids; test_schema_upgrades_v4_3_0.py (99 tests, 2.5 s); REP-3 reads 46 v4.3.0 payloads, the certificate re-made with only REP-3 moved; STATE_MODEL names the set. Example 84's carry book is not frozen: its strategy keeps memory no snapshot carries.",
-          "status": "Local validation passed"
+          "item": "The v4.3 fixtures frozen: tests/fixtures/snapshots/v4.3.0 (60 files) by generate_v4_3_0_snapshot_fixtures.py with v4_3_0_workloads.py, two runs byte-identical; v4.2.1's eleven replays, its chain and evidence as 4.3.0 writes them, and nine of 4.3.0's own (pipeline 9 four ways: next-open package, resting remainder, priced latency, venues and a router; keep_equity; delivered controls; an FX forward; an NDF; a historical universe), a bound checkpoint (checkpoint 3) and a run provenance (1) as evidence; 40 of v4.2.1's 41 workload files byte-identical, the lifecycle differing only by DET-007's derived run ids; test_schema_upgrades_v4_3_0.py (99 tests, 2.5 s); REP-3 reads 46 v4.3.0 payloads, the certificate re-made with only REP-3 moved; STATE_MODEL names the set. Example 84's carry book is not frozen: its strategy keeps memory no snapshot carries. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355).",
+          "status": "Hosted CI passed"
         }
       ],
       "evidence": [
@@ -3340,7 +3350,7 @@
         "M8",
         "M13"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "items": [
         {
           "milestone": "M8",
@@ -3349,8 +3359,8 @@
         },
         {
           "milestone": "M13",
-          "item": "strategy.compose helpers, typed-configuration templates and the authoring guide: needed by S-12 at M13. The plan's milestone table gives WS-10 to M8 for its child-fill protocol only, so these are recorded here to be scheduled Delivered (TD-150): strategy.compose -- start_ensemble, Staged, TopScores, TargetWeightIntents -- ml.ModelSignal, the shared market readers, and docs/AUTHORING_STRATEGIES.md with typed-configuration templates, its code run as a script; an ensemble of three strategies in one run attributed by contribution; S-12's strategy a staged composite.",
-          "status": "Local validation passed"
+          "item": "strategy.compose helpers, typed-configuration templates and the authoring guide: needed by S-12 at M13. The plan's milestone table gives WS-10 to M8 for its child-fill protocol only, so these are recorded here to be scheduled Delivered (TD-150): strategy.compose -- start_ensemble, Staged, TopScores, TargetWeightIntents -- ml.ModelSignal, the shared market readers, and docs/AUTHORING_STRATEGIES.md with typed-configuration templates, its code run as a script; an ensemble of three strategies in one run attributed by contribution; S-12's strategy a staged composite. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M8",
@@ -3832,37 +3842,42 @@
       "milestones": [
         "After M13"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "items": [
         {
           "milestone": "After M13",
-          "status": "Local validation passed",
-          "item": "The depth path (ADR-0070 sections 1 to 5, TD-155): alphalab.market.depth -- DepthSnapshot, DepthUpdate (LevelChange), DepthOrderEvent (DepthAction), RestingOrder, replay_depth, top_of_book; MarketEngine.publish_depth; MarketState.depth_orders; DepthReceived (a QuoteReceived carrying the book); MarketInput widened and publish_record publishing depth; the depth hook (DepthStrategyProtocol, BaseStrategy.on_depth, the depth topic, DEPTH_HOOK by identity); context.market.book, DepthViewProtocol, NoMarket.book; the price gate for depth; DepthReceived and the orders persisted, the orders only when any. Tests: tests/unit/market/test_depth_replay.py (40: every refusal, and random L2 and L3 streams held event by event to books rebuilt from scratch, with snapshots interleaved), tests/integration/test_depth_backtest.py (9), tests/regression/test_strategy_event_routing.py (the routing pinned: depth to on_depth only, a strategy without the hook never handed a book), tests/regression/test_strategy_context_contracts.py (the optional view protocol)."
+          "status": "Hosted CI passed",
+          "item": "The depth path (ADR-0070 sections 1 to 5, TD-155): alphalab.market.depth -- DepthSnapshot, DepthUpdate (LevelChange), DepthOrderEvent (DepthAction), RestingOrder, replay_depth, top_of_book; MarketEngine.publish_depth; MarketState.depth_orders; DepthReceived (a QuoteReceived carrying the book); MarketInput widened and publish_record publishing depth; the depth hook (DepthStrategyProtocol, BaseStrategy.on_depth, the depth topic, DEPTH_HOOK by identity); context.market.book, DepthViewProtocol, NoMarket.book; the price gate for depth; DepthReceived and the orders persisted, the orders only when any. Tests: tests/unit/market/test_depth_replay.py (40: every refusal, and random L2 and L3 streams held event by event to books rebuilt from scratch, with snapshots interleaved), tests/integration/test_depth_backtest.py (9), tests/regression/test_strategy_event_routing.py (the routing pinned: depth to on_depth only, a strategy without the hook never handed a book), tests/regression/test_strategy_context_contracts.py (the optional view protocol). Hosted CI passed in b9ab615's run, which carries every library file of it: all nine quality-gate cells (50456354910), CodeQL (50456354900) and Optional Distributions (50456354902); the tests added after it passed in e392c55's run (50476323693)."
         },
         {
           "milestone": "After M13",
-          "status": "Local validation passed",
-          "item": "Queue models over depth (ADR-0070 section 6, TD-156): QueueObservation's bid_levels and ask_levels; PriceTimeQueue bounding the queue at any displayed level, its fields and description unchanged; ProRataQueue, HiddenLiquidity, FillProbability (fill_draw) and the optional OrderAwareQueueModel methods, dispatched by join_order and advance_order. tests/unit/execution/test_depth_queue_models.py (35, every expected figure worked by hand); tests/integration/test_depth_backtest.py (a passive order filled as prints consume the displayed queue; a pro-rata share in a run)."
+          "status": "Hosted CI passed",
+          "item": "Queue models over depth (ADR-0070 section 6, TD-156): QueueObservation's bid_levels and ask_levels; PriceTimeQueue bounding the queue at any displayed level, its fields and description unchanged; ProRataQueue, HiddenLiquidity, FillProbability (fill_draw) and the optional OrderAwareQueueModel methods, dispatched by join_order and advance_order. tests/unit/execution/test_depth_queue_models.py (35, every expected figure worked by hand); tests/integration/test_depth_backtest.py (a passive order filled as prints consume the displayed queue; a pro-rata share in a run). Hosted CI passed in b9ab615's run, which carries every library file of it: all nine quality-gate cells (50456354910), CodeQL (50456354900) and Optional Distributions (50456354902); the tests added after it passed in e392c55's run (50476323693)."
         },
         {
           "milestone": "After M13",
-          "status": "Local validation passed",
-          "item": "Depth from a flat file (ADR-0070 section 7, settled point 1): alphalab.market.depth_files -- DepthColumns, OrderEventColumns, read_depth_updates, read_depth_order_events. tests/unit/market/test_depth_files.py (18: packets by sequence, L3 rows, every refusal with its line, every declaration refusal)."
+          "status": "Hosted CI passed",
+          "item": "Depth from a flat file (ADR-0070 section 7, settled point 1): alphalab.market.depth_files -- DepthColumns, OrderEventColumns, read_depth_updates, read_depth_order_events. tests/unit/market/test_depth_files.py (18: packets by sequence, L3 rows, every refusal with its line, every declaration refusal). Hosted CI passed in b9ab615's run, which carries every library file of it: all nine quality-gate cells (50456354910), CodeQL (50456354900) and Optional Distributions (50456354902); the tests added after it passed in e392c55's run (50476323693)."
         },
         {
           "milestone": "After M13",
-          "status": "Local validation passed",
-          "item": "The rate (WS-17 item 15): benchmarks/benchmark_depth.py -- 50,000 L2 updates and 50,000 L3 events through the depth path, each required at 50,000 book events a second in every authoritative cell, final books checked against rebuilds; a depth-driven backtest's records a second reported. Locally, under a mutation series' load (CPython 3.12.4): about 162,000 and 107,000 a second; the whole pipeline about 18,600 records a second."
+          "status": "Hosted CI passed",
+          "item": "The rate (WS-17 item 15): benchmarks/benchmark_depth.py -- 50,000 L2 updates and 50,000 L3 events through the depth path, each required at 50,000 book events a second in every authoritative cell, final books checked against rebuilds; a depth-driven backtest's records a second reported. Locally, under a mutation series' load (CPython 3.12.4): about 162,000 and 107,000 a second; the whole pipeline about 18,600 records a second. Hosted CI passed in b9ab615's run, which carries every library file of it: all nine quality-gate cells (50456354910), CodeQL (50456354900) and Optional Distributions (50456354902); the tests added after it passed in e392c55's run (50476323693)."
         },
         {
           "milestone": "After M13",
-          "status": "Local validation passed",
-          "item": "WS-17's study (item 14) and guide (item 17): examples/94_a_passive_market_maker_on_replayed_depth.py and tests/integration/test_market_making_end_to_end.py (13: fills passive at a best price the book showed, the inventory inside its limit, each model its own run and each run repeated exactly, the models' order on this feed); docs/MICROSTRUCTURE.md, indexed, its seven blocks run by tests/regression/test_microstructure_guide_runs.py."
+          "status": "Hosted CI passed",
+          "item": "WS-17's study (item 14) and guide (item 17): examples/94_a_passive_market_maker_on_replayed_depth.py and tests/integration/test_market_making_end_to_end.py (13: fills passive at a best price the book showed, the inventory inside its limit, each model its own run and each run repeated exactly, the models' order on this feed); docs/MICROSTRUCTURE.md, indexed, its seven blocks run by tests/regression/test_microstructure_guide_runs.py. Hosted CI passed in b9ab615's run, which carries every library file of it: all nine quality-gate cells (50456354910), CodeQL (50456354900) and Optional Distributions (50456354902); the tests added after it passed in e392c55's run (50476323693)."
         },
         {
           "milestone": "After M13",
-          "status": "Local validation passed",
-          "item": "GAP-52 revisited (TD-157): pegged, trailing and contingent orders kept as strategy logic -- a peg to the best bid, a peg to the mid, a trailing stop, OCO and a bracket, each a recipe in docs/MICROSTRUCTURE.md run by its test; native pegs left to WS-26's venue models."
+          "status": "Hosted CI passed",
+          "item": "GAP-52 revisited (TD-157): pegged, trailing and contingent orders kept as strategy logic -- a peg to the best bid, a peg to the mid, a trailing stop, OCO and a bracket, each a recipe in docs/MICROSTRUCTURE.md run by its test; native pegs left to WS-26's venue models. Hosted CI passed in b9ab615's run, which carries every library file of it: all nine quality-gate cells (50456354910), CodeQL (50456354900) and Optional Distributions (50456354902); the tests added after it passed in e392c55's run (50476323693)."
+        },
+        {
+          "milestone": "After M13",
+          "status": "Hosted CI passed",
+          "item": "Replay and stress (WS-17 items 12 and 15): tests/integration/test_depth_replay_resumes.py -- an L3-driven replay with prints and a strategy bidding on the book, paused at five boundaries, captured, serialized, decoded, restored with fresh objects and resumed, each resumed replay the uninterrupted one (result identity, fills, book, resting orders); docs/audit/scripts/stress_v4_3.py's depth scenario -- 50,000 and 250,000 L2 updates and L3 events replayed, each final book equal to a rebuild, an event's cost 1.08 and 1.00 times as the stream grew fivefold (collector running, alongside a mutation series). Hosted CI passed in b9ab615's run, which carries every library file of it: all nine quality-gate cells (50456354910), CodeQL (50456354900) and Optional Distributions (50456354902); the tests added after it passed in e392c55's run (50476323693)."
         }
       ],
       "evidence": []
@@ -3900,7 +3915,7 @@
         "M4",
         "M13"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "items": [
         {
           "milestone": "M4",
@@ -3914,8 +3929,8 @@
         },
         {
           "milestone": "M13",
-          "item": "alphalab.lab (ADR-0068, TD-149): session, run_config, cash_account_limits, experiment, fingerprint, run, lockbox, stress, assess, compare, export, capabilities, require_distribution; nothing imports it; the API manifest records it; S-12 as example 92 in a session of at most 60 lines; docs/RESEARCH_WITH_ALPHALAB.md first after the README.",
-          "status": "Local validation passed"
+          "item": "alphalab.lab (ADR-0068, TD-149): session, run_config, cash_account_limits, experiment, fingerprint, run, lockbox, stress, assess, compare, export, capabilities, require_distribution; nothing imports it; the API manifest records it; S-12 as example 92 in a session of at most 60 lines; docs/RESEARCH_WITH_ALPHALAB.md first after the README. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355).",
+          "status": "Hosted CI passed"
         }
       ],
       "evidence": []
@@ -3943,7 +3958,7 @@
         },
         {
           "milestone": "M13",
-          "item": "The release commit's move of the release-facing documents to 4.3.0 (PC-04, TD-05) carries two M8 deliverables those documents cannot state while they describe 4.2.1: docs/INTEGRATION.md, WS-26's docs line -- a restore is given each venue's model and the router back (RuntimeObjects.venues, router) and refuses any other, the report names the routed venue, and live best execution stays out of scope (BDY-026); and docs/GETTING_STARTED.md leading its execution assumptions with conservative_execution (section J, GAP-53)",
+          "item": "The release commit's move of the release-facing documents to 4.3.0 (PC-04, TD-05) carries two M8 deliverables those documents cannot state while they describe 4.2.1: docs/INTEGRATION.md, WS-26's docs line -- a restore is given each venue's model and the router back (RuntimeObjects.venues, router) and refuses any other, the report names the routed venue, and live best execution stays out of scope (BDY-026); and docs/GETTING_STARTED.md leading its execution assumptions with conservative_execution (section J, GAP-53) The owner's: no workflow and no delegated step may take it (D-W2, D-W3, PC-04); it waits for the owner's decision to release v4.3.0, which M13's close does not make.",
           "status": "Not started"
         },
         {
@@ -3968,8 +3983,8 @@
         },
         {
           "milestone": "M13",
-          "item": "Every remaining CON item closed (GAP-30's Medium and Low; D-K3), each re-read against the code: ARCHITECTURE -- diagrams naming only what exists, the host owning presentation, orchestration and hosting (CON-A13); the source layout naming all 47 packages (A9); the standalone list measured against the import graph -- options never belonged (A3), and ml, feature_store, reinforcement_learning, deep_learning and scenario left it through v4.3's own edges; the upgrade path (A2); A1, A4, A6-A8, A10-A12, A14; nowandfuture N1, N3 (count-free), N4, N5, N6; README X10, X12; CONTRIBUTING X13; X3, X5, X6, X7, X8, X9, X15; ADR-0006 and ADR-0007 superseded by ADR-0046 (D-K3). Already correct, checked again: X2, X11, V1, VISION's transport line, the transport docstring. Guards: test_architecture_names_what_exists.py (3) and test_documents_count_the_tree.py (5), each shown to fail on the old documents.",
-          "status": "Local validation passed"
+          "item": "Every remaining CON item closed (GAP-30's Medium and Low; D-K3), each re-read against the code: ARCHITECTURE -- diagrams naming only what exists, the host owning presentation, orchestration and hosting (CON-A13); the source layout naming all 47 packages (A9); the standalone list measured against the import graph -- options never belonged (A3), and ml, feature_store, reinforcement_learning, deep_learning and scenario left it through v4.3's own edges; the upgrade path (A2); A1, A4, A6-A8, A10-A12, A14; nowandfuture N1, N3 (count-free), N4, N5, N6; README X10, X12; CONTRIBUTING X13; X3, X5, X6, X7, X8, X9, X15; ADR-0006 and ADR-0007 superseded by ADR-0046 (D-K3). Already correct, checked again: X2, X11, V1, VISION's transport line, the transport docstring. Guards: test_architecture_names_what_exists.py (3) and test_documents_count_the_tree.py (5), each shown to fail on the old documents. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355).",
+          "status": "Hosted CI passed"
         }
       ],
       "evidence": [
@@ -4012,17 +4027,17 @@
       "milestones": [
         "M13"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "items": [
         {
           "milestone": "M13",
-          "item": "FUT-044 (TD-151): delivered halts, their ends, bands and references -- kept with provenance on the market state, applied by the order gate and shown by context.universe from their knowledge instants, delivered live (LiveSession.deliver_halt, deliver_band, deliver_reference) or through RunSchedule.of(controls=), written only when delivered, a live record replayed to the same decisions, declared-control runs unchanged; the ledger entry closed.",
-          "status": "Local validation passed"
+          "item": "FUT-044 (TD-151): delivered halts, their ends, bands and references -- kept with provenance on the market state, applied by the order gate and shown by context.universe from their knowledge instants, delivered live (LiveSession.deliver_halt, deliver_band, deliver_reference) or through RunSchedule.of(controls=), written only when delivered, a live record replayed to the same decisions, declared-control runs unchanged; the ledger entry closed. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M13",
-          "item": "S-10's live leg (WS-22 item 14): example 93 -- a live session against a paper venue told of a halt, its end and a band, the strategy standing aside and then bidding at the limit up, and the session's record replayed to the same decisions; docs/LIVE_SESSIONS.md, the live guide. INTEGRATION.md's host-adapter line belongs to the release commit's move of the release-facing documents (WS-20's M13 item).",
-          "status": "Local validation passed"
+          "item": "S-10's live leg (WS-22 item 14): example 93 -- a live session against a paper venue told of a halt, its end and a band, the strategy standing aside and then bidding at the limit up, and the session's record replayed to the same decisions; docs/LIVE_SESSIONS.md, the live guide. INTEGRATION.md's host-adapter line belongs to the release commit's move of the release-facing documents (WS-20's M13 item). Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355).",
+          "status": "Hosted CI passed"
         }
       ],
       "evidence": []
@@ -4314,12 +4329,12 @@
         },
         {
           "milestone": "M13",
-          "item": "RQ-01 to RQ-09 (ADR-0071, TD-152): release builds (SOURCE_DATE_EPOCH, the pinned backend) everywhere an artifact is built; the record's Record block (RQ-04); the draft-assets guard; release-publish.yml (job 1 read-only checks, job 2 the guard then publication, environment release, the owner's dispatch); release.yml's assets job; the rehearsal in CI, the preflight and the gate; the runbook v4.3.0; the guard run read-only against this repository.",
-          "status": "Local validation passed"
+          "item": "RQ-01 to RQ-09 (ADR-0071, TD-152): release builds (SOURCE_DATE_EPOCH, the pinned backend) everywhere an artifact is built; the record's Record block (RQ-04); the draft-assets guard; release-publish.yml (job 1 read-only checks, job 2 the guard then publication, environment release, the owner's dispatch); release.yml's assets job; the rehearsal in CI, the preflight and the gate; the runbook v4.3.0; the guard run read-only against this repository. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M13",
-          "item": "The owner's steps, which no workflow may take (D-W2, D-W3): create the release environment with the owner as its required reviewer (runbook step 0), and rehearse the whole path in a scratch repository (the runbook's 'Rehearsing without publishing').",
+          "item": "The owner's steps, which no workflow may take (D-W2, D-W3): create the release environment with the owner as its required reviewer (runbook step 0), and rehearse the whole path in a scratch repository (the runbook's 'Rehearsing without publishing'). The owner's: no workflow and no delegated step may take it (D-W2, D-W3, PC-04); it waits for the owner's decision to release v4.3.0, which M13's close does not make.",
           "status": "Not started"
         }
       ],
@@ -4363,7 +4378,7 @@
       "problem": "DET-007 ambient ids",
       "severity": "H/P0",
       "status": "Open",
-      "status_note": "Open: scopes isolated and registry ids derived; awaiting hosted CI",
+      "status_note": "Open: delivered at M0 -- scopes isolated and registry ids derived (DET-007) -- and hosted CI passed (1508966, M0's close); closes when M0 is accepted, as GAP-06 and GAP-07 do. Its 'awaiting hosted CI' note was stale (corrected at M13's close).",
       "workstreams": [
         "WS-02"
       ],
@@ -4375,7 +4390,7 @@
       "problem": "FUT-046 schedule provenance (P1, P2)",
       "severity": "H/P0",
       "status": "Open",
-      "status_note": "",
+      "status_note": "Open: delivered at M1 -- FUT-046's schedule provenance, the run held to the schedule it was given (da77ad5) and manifest provenance (D-53-3, TD-07) -- and hosted CI passed (01cfc3c, M1's close); closes when M1 is accepted. Its note was empty (corrected at M13's close).",
       "workstreams": [
         "WS-02"
       ],
@@ -4591,8 +4606,8 @@
       "id": "GAP-22",
       "problem": "No depth, L2 or ns time",
       "severity": "M/P3",
-      "status": "Open",
-      "status_note": "In progress at After M13 (WS-17, ADR-0070): depth records, the book's replay, the depth hook and the queue models built and tested locally; ns time stays 5.0 (DAT-008).",
+      "status": "Closed",
+      "status_note": "Closed at After M13 (WS-17, ADR-0070, TD-155, TD-156), but for integer-nanosecond time, which stays 5.0's (DAT-008): depth records replayed into the run's book and refused when the feed could not be a book, the depth hook, context.market.book, depth from flat files, queues over depth, the depth oracles, 50,000 book events a second on hosted Linux; hosted CI passed (b9ab615, 50456354910).",
       "workstreams": [
         "WS-17"
       ],
@@ -4663,8 +4678,8 @@
       "id": "GAP-28",
       "problem": "Researcher boilerplate",
       "severity": "M/P2",
-      "status": "Open",
-      "status_note": "M13 (WS-19, ADR-0068): alphalab.lab built; S-12's session at most 60 lines (example 92, 45 as written). It closes when that passes hosted CI.",
+      "status": "Closed",
+      "status_note": "Closed at M13 (WS-19, ADR-0068): alphalab.lab built, and S-12's session at most 60 lines (example 92, 45 as written; tests/integration/test_lab_session_end_to_end.py), passed hosted CI in a9ea9f0's run (49118697338).",
       "workstreams": [
         "WS-19"
       ],
@@ -4685,8 +4700,8 @@
       "id": "GAP-30",
       "problem": "Stale documentation (CON-A/N/V/X)",
       "severity": "M/P1",
-      "status": "Open",
-      "status_note": "All 38 CON items corrected: the seven High at M0 (hosted CI passed), the 31 Medium and Low at M13, with D-K3's ADR status notes; counts and lists held by tests (test_corrected_statements_stay_corrected.py, test_every_example_is_listed.py, test_architecture_names_what_exists.py, test_documents_count_the_tree.py). It closes when M13's commit passes hosted CI.",
+      "status": "Closed",
+      "status_note": "Closed at M13: all 38 CON items corrected -- the seven High at M0, the 31 Medium and Low at M13 with D-K3's ADR status notes -- each re-read against the code, and the counts and lists held by tests (test_architecture_names_what_exists, test_documents_count_the_tree, test_corrected_statements_stay_corrected); hosted CI passed in a9ea9f0's run (49118697338).",
       "workstreams": [
         "WS-20"
       ],
@@ -4946,8 +4961,8 @@
       "id": "GAP-52",
       "problem": "No native pegged or trailing orders (trailing is strategy logic by design)",
       "severity": "L/P3",
-      "status": "Open",
-      "status_note": "Revisited at After M13 (TD-157): kept as strategy logic -- the recipes in docs/MICROSTRUCTURE.md, each run by its test; native pegged orders left to WS-26's venue models. Closes with After M13's hosted evidence.",
+      "status": "Closed",
+      "status_note": "Closed at After M13 by decision (TD-157), as the plan provides: pegged, trailing and contingent orders kept as strategy logic, the recipes -- a peg to the best bid, a peg to the mid, a trailing stop, OCO and a bracket -- in docs/MICROSTRUCTURE.md, each run by tests/regression/test_microstructure_guide_runs.py; native pegged orders only with WS-26's venue models.",
       "workstreams": [
         "WS-20",
         "WS-26"
@@ -5119,7 +5134,7 @@
       "plan_section": "§J",
       "workstream": "WS-17",
       "needed": "After M13",
-      "status": "Accepted (2026-12-14); settled at implementation 2026-12-19"
+      "status": "Accepted (2026-12-14); settled at implementation 2026-12-19; implemented, hosted CI passed"
     },
     {
       "id": "ADR-0071",
@@ -5205,7 +5220,7 @@
   },
   "state": {
     "updated": "2026-12-19",
-    "remote_head": "8bdf253",
+    "remote_head": "e392c55",
     "pull_request": "#22, Draft, mergeable",
     "hosted_ci": [
       {
@@ -7508,7 +7523,7 @@
       }
     ],
     "monitoring": "Auto-fix is on for PR #22 (the desktop app's monitor): a failed check on the PR wakes the session. Each push's checks are also read once at the next boundary.",
-    "next": "M13's mutation series (70 mutations on 8bdf253's tree) and its checks; M12's and M13's close on hosted evidence; After M13 (WS-17, ADR-0070): the depth path, the queue models over depth, the reader, the benchmark, example 94 and the microstructure guide gated, pushed and verified on hosted CI and benchmarks; its own mutation series; then the consolidated report to the owner.",
+    "next": "Report to the owner: M12, M13 and After M13 are technically complete; M9 to M12, M13 and After M13 await the owner's acceptance; the owner's release steps (the release environment, the scratch-repository rehearsal, the release commit) wait for the owner's decision to release.",
     "open_questions": []
   },
   "log": [
@@ -8183,6 +8198,14 @@
     {
       "date": "2026-12-19",
       "entry": "M12 closed on hosted evidence: its items passed hosted CI in a9ea9f0's run (all nine cells, CodeQL, the distributions) and the benchmarks in 8bdf253's (50447141150, every cell; the episode step -2.43 to -3.53 percent against a backtest step); its EP series caught 93 of 93 (91 on 44eaada's tree, EP35-40, EP90 and EP91 on 8bdf253's). GAP-49 closed. M12 is technically complete and awaits the owner's acceptance; M9, M10 and M11 still await it too."
+    },
+    {
+      "date": "2026-12-19",
+      "entry": "M13 closed on hosted evidence: every M13 item passed hosted CI (a9ea9f0's run 49118697338 for the lab, FUT-044, WS-29, the freeze and the CON sweep; 9e1ccba's run 50453412840 for S-01, S-10, TD-153 and TD-154; e392c55's run 50476323693 for the survivors' tests), CodeQL and the distributions; benchmarks passed every cell on 8bdf253 and b9ab615. Its series caught 52 of 62 on 8bdf253's tree and the ten survivors, each given a test, on the final tree. GAP-28 and GAP-30 closed; WS-01's stale M0 item corrected. The owner's steps -- the release environment, the scratch-repository rehearsal and the release commit -- remain the owner's. M13 is technically complete and awaits the owner's acceptance."
+    },
+    {
+      "date": "2026-12-19",
+      "entry": "After M13 closed on hosted evidence: WS-17's library passed hosted CI in b9ab615's run (all nine cells, CodeQL, the distributions) and the depth rate in its benchmarks (at least 78,006 book events a second against 50,000); Mutation series DP (WS-17; ADR-0070; TD-155 to TD-157), 29 mutations of the depth path, its queue models and its reader, each predicted caught before the run: run on e392c55's tree, the final one, from a clean clone and an environment of its own, with M13's ten survivors and four re-runs -- 43 of 43 caught. Every first failure read, each a test of the mutated rule; DP15 and DP29 first caught where test_depth_replay_resumes builds its replay at import, by the defect's own refusal, and by the tests of each rule too."
     }
   ]
 }

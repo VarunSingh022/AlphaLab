@@ -388,6 +388,63 @@ two periods or more, passed under EP90 and EP91. Where every regime holds one
 period, no statistic reads them and these checks stand alone. A test of that
 case now catches both: EP90 by an infinite rate reaching the report's identity,
 EP91 by a bool taken as one period a year.
+
+M13's series:
+
+* **RL** -- the guarded release (WS-29, ADR-0071): the draft-assets guard, the
+  release environment, the rehearsal, release builds and the record.
+* **VC** -- venue controls delivered during a run (WS-22, FUT-044).
+* **HL** -- a strategy's own position on its context (TD-153).
+* **LB** -- the researcher's entry module (WS-19, ADR-0068).
+* **CP** -- composition (TD-150).
+* **CB** -- the capture's batched reading (TD-154).
+
+The series ran on ``8bdf253``'s tree, from a clean clone and an environment of
+its own, with M12's EP35 to EP40, EP90 and EP91: 52 of M13's 62 caught. Every
+first failure was read, each a test of the mutated rule. VC11 and CB03, caught
+first by the pinned assessment identity, and CB05, caught first by a comparison
+of two runs of the same mutated code, are each caught by their own rules' tests
+when replayed: ``test_deliveries_are_kept_with_their_provenance_and_written_only_when_made``
+and the batched-reading tests. Ten survived, and each now has a test that fails
+under its mutant:
+
+* RL11 and RL16 -- a checksum file naming other files, a record stating other
+  checksums: each is also refused by comparison with what the approving
+  preflight kept, so the tests give the guard a preflight that kept the same
+  inconsistent file. RL19 -- a release found for another tag -- had no test.
+* CP02 -- a tie across the count; HL05 -- a book holding an asset it does not
+  trade; LB01 -- a boolean benchmark; LB02 -- a store over a missing directory;
+  VC07 -- a control dated before the run's last event; VC12 -- a control at a
+  record's instant scheduled after that record.
+* VC01 -- a delivery taking effect at the later of its instant and its
+  knowledge. For halts and bands the knowledge filter makes the later of the
+  two redundant; it shows in a reference's ordering against a declared one,
+  which the test holds.
+
+The ten, and VC06, VC11, HL01 and HL02, whose targets the depth work changed,
+re-ran on the final tree with After M13's series below.
+
+After M13's series:
+
+* **DP** -- the depth path (WS-17, ADR-0070, TD-155 to TD-157): the replay's
+  refusals and its arithmetic, the engine's publication, the price gate, the
+  queue models over depth, the hook and topic, the market view's book and the
+  reader of depth tables.
+
+Each of the 29 was read against the tests before the run, and all were
+predicted caught. The series ran on ``e392c55``'s tree, the final one, from a
+clean clone and an environment of its own, with M13's ten survivors and the
+four M13 mutations whose targets the depth work changed: 43 of 43 caught. Every
+first failure was read, each a test of the mutated rule: the oracles of
+``test_depth_replay``, the queue models' hand-worked scenarios, the reader's
+refusals, the depth backtest, the routing pin, the guide's recipes and the
+market-making study. DP15 and DP29 are first caught where
+``test_depth_replay_resumes`` builds its replay at import, by the defect's own
+refusal -- an order the book no longer holds, a depth record not published --
+and the tests of each rule catch them too. VC11 is again first caught by the
+pinned assessment identity and caught by its own test when replayed. RL11,
+RL16, RL19, CP02, HL05, LB01, LB02, VC01, VC07 and VC12 are each caught by the
+test written for it.
 """
 
 from __future__ import annotations
