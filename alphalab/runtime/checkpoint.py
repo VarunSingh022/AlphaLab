@@ -596,6 +596,14 @@ def restore_checkpoints(
     """
 
     snapshot, recorded = _read_chain(payloads)
+    # A run that records its schedule's binding in its own record (v4.4, FUT-047)
+    # is held to it as a chain's envelope binding is: the two, when both are
+    # there, are the same run's and agree.
+    held = snapshot.schedule_binding
+    if held is not None:
+        if recorded is not None:
+            verify_schedule_binding(held, recorded)
+        recorded = held
     if recorded is not None:
         if schedule_binding is None:
             raise StateDecodeError(

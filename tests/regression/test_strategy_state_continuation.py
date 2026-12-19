@@ -498,7 +498,7 @@ def test_the_session_round_trips_and_the_session_schema_did_not_move() -> None:
 
     payload = dict(deserialize(serialize(capture_run(state))))
 
-    assert payload["schema_version"] == RUN_SNAPSHOT_SCHEMA == 5
+    assert payload["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6  # no binding: 5
     # Version 8: the run declares none of M8's execution options (ADR-0060).
     assert payload["pipeline"]["schema_version"] == 8 == PIPELINE_SNAPSHOT_SCHEMA - 1
     assert restore_run(run_from_primitives(payload), _objects(config, strategy)) == state
@@ -525,7 +525,7 @@ def test_the_backtest_round_trips_and_the_backtest_schema_did_not_move() -> None
         fill_policy=config.fill_policy,
     )
 
-    assert payload["schema_version"] == RUN_SNAPSHOT_SCHEMA == 5
+    assert payload["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6  # no binding: 5
     assert payload["pipeline"]["schema_version"] == 8
     assert restore_run(run_from_primitives(payload), objects) == state
 

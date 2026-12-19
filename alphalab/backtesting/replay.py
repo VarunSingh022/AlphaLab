@@ -129,6 +129,7 @@ from alphalab.replay.state import ReplayState, ReplayStatus
 from alphalab.runtime.execution_pipeline import ContextFactory
 from alphalab.runtime.retention import trimmed
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState, _nothing_to_close
+from alphalab.runtime.schedule_check import ScheduleRecording, verify_schedule_binding
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = [
@@ -496,10 +497,16 @@ def _start(
     with use_id_source(cursor_ids):
         replay = ReplayBacktest.initialize(dataset)
 
+    given = schedule.with_observations(observations)
     with id_scope(config.seed):
         state = replace(
             initialize(replace(config, mode=ExecutionMode.REPLAY), strategy_state),
             source_id=dataset.dataset_id,
+            # The run's record names the schedule it was given, when its
+            # configuration says so (v4.4, FUT-047).
+            schedule_binding=given.binding
+            if config.schedule_recording is ScheduleRecording.IN_RECORD
+            else None,
         )
         return _drive(
             state,
@@ -507,7 +514,7 @@ def _start(
             cursor_ids,
             context_factory,
             pause_when,
-            schedule.with_observations(observations),
+            given,
             book,
             queued,
             resumed=False,
@@ -598,6 +605,10 @@ def _drive(
         last = previous
     # What of the schedule the replay has applied follows from the last record
     # it took, processed or skipped -- see alphalab.backtesting.schedule.
+    if state.schedule_binding is not None:
+        # A run that records its schedule is held to it by its own record (v4.4,
+        # FUT-047), whatever a payload or a caller supplied beside it.
+        verify_schedule_binding(state.schedule_binding, schedule.binding)
     # The registry's delisting settlements (v4.4, FUT-050) join the cursor's schedule
     # only: the paused replay keeps the schedule it was given, and a resume merges
     # them again from the same registry.

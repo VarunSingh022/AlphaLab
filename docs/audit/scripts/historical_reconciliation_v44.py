@@ -82,7 +82,11 @@ LEDGER_SUPERSEDED: Final[Mapping[str, str]] = {
 #: from V44 to its final disposition only with its evidence.
 V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
     "FUT-042": ("W09", V44, "Brought forward from v5.0 by the v4.4 brief."),
-    "FUT-047": ("W08", V44, "Brought forward from v5.0 by the v4.4 brief."),
+    "FUT-047": (
+        "W08",
+        COMPLETED,
+        "Brought forward from v5.0 and delivered in v4.4.0 as a stated choice (W08, D-01).",
+    ),
     "FUT-048": (
         "W07",
         COMPLETED,

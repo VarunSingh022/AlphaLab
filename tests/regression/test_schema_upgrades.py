@@ -285,7 +285,7 @@ def test_a_v3_9_backtest_run_is_upgraded_restored_and_continues() -> None:
     )
     assert continued.processed == 7
     recaptured = deserialize(serialize(capture(continued)))
-    assert recaptured["schema_version"] == RUN_SNAPSHOT_SCHEMA == 5
+    assert recaptured["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6
     assert recaptured["pipeline"]["schema_version"] == 8
     assert recaptured["pipeline"]["portfolio"]["schema_version"] == 5
     assert recaptured["pipeline"]["oms"]["schema_version"] == 2

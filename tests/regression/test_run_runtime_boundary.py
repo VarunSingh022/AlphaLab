@@ -38,6 +38,7 @@ from alphalab.runtime.execution_pipeline import (
 )
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState, RunStep
 from alphalab.runtime.run_snapshot import RUN_SNAPSHOT_SCHEMA, RunObjects, RunSnapshot
+from alphalab.runtime.schedule_check import ScheduleBinding
 from alphalab.runtime.session import TradingSession
 from alphalab.runtime.snapshot import PIPELINE_SNAPSHOT_SCHEMA, READABLE_PIPELINE_SCHEMAS
 from alphalab.strategy.protocol import StrategyProtocol
@@ -122,18 +123,20 @@ def test_the_lifecycle_constant_moved_on_its_own_terms() -> None:
 
     assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
     # v3.10: the analytics basis; v3.11: step orders' terms; v3.12: observations;
-    # v4.0: how the fill policy was configured (PER-008).
-    assert RUN_SNAPSHOT_SCHEMA == 5
+    # v4.0: how the fill policy was configured (PER-008); v4.4: a recorded
+    # schedule binding (FUT-047), written only for a run that records one.
+    assert RUN_SNAPSHOT_SCHEMA == 6
     assert DEFAULT_SCHEMA_VERSION == 1
 
 
 def test_the_run_envelope_is_the_only_new_constant() -> None:
     # v3.10: the analytics basis; v3.11: step orders' terms; v3.12: observations;
-    # v4.0: how the fill policy was configured (PER-008).
-    assert RUN_SNAPSHOT_SCHEMA == 5
+    # v4.0: how the fill policy was configured (PER-008); v4.4: a recorded
+    # schedule binding (FUT-047), written only for a run that records one.
+    assert RUN_SNAPSHOT_SCHEMA == 6
 
     source = inspect.getsource(importlib.import_module("alphalab.runtime.run_snapshot"))
-    assert "RUN_SNAPSHOT_SCHEMA: Final = 5" in source
+    assert "RUN_SNAPSHOT_SCHEMA: Final = 6" in source
     assert "= DEFAULT_SCHEMA_VERSION" not in source
 
 
@@ -454,7 +457,8 @@ def test_a_current_payload_still_reads() -> None:
 
     from alphalab.runtime.run_snapshot import from_primitives
 
-    assert from_primitives(_payload()).schema_version == RUN_SNAPSHOT_SCHEMA
+    # A run recording no schedule binding is written, and read, at version 5 (FUT-047).
+    assert from_primitives(_payload()).schema_version == 5
 
 
 # --------------------------------------------------------------------------- #
@@ -483,6 +487,9 @@ def test_the_run_snapshot_covers_every_run_config_field() -> None:
         - {
             "pipeline",  # carried once, inside the nested pipeline snapshot
             "fill_policy",  # recorded as fill_policy_type and supplied back (ADR-0014)
+            # Recorded as the presence of the run's schedule_binding (FUT-047): a
+            # run recording one is IN_RECORD, and one recording none is BESIDE.
+            "schedule_recording",
         }
     )
 
@@ -618,6 +625,7 @@ def test_a_fully_consumed_run_round_trips() -> None:
         "last_slice_at",
         "observations_delivered",
         "last_observation",
+        "schedule_binding",
     ],
 )
 def test_every_bookkeeping_field_survives_the_round_trip(field: str) -> None:
@@ -632,6 +640,7 @@ def test_every_bookkeeping_field_survives_the_round_trip(field: str) -> None:
         last_slice_at=state.current_timestamp,
         observations_delivered=2,
         last_observation=(state.current_timestamp, "SET@abc:record"),
+        schedule_binding=ScheduleBinding("alphalab.run_schedule.v1", "ab" * 32),
     )
 
     assert getattr(_round_trip(state, objects), field) == getattr(state, field)

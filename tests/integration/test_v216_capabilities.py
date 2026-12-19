@@ -271,8 +271,8 @@ def test_no_capability_moved_another_ones_boundary() -> None:
     # observation cursor, and to 5 in v4.0 for the described fill policy
     # (PER-008). (ADR-0046 gave the run a ninth field in v3.11, the slice cursor;
     # v3.12 a tenth and an eleventh, the observation cursor.)
-    assert len(fields(RunState)) == 11
-    assert RUN_SNAPSHOT_SCHEMA == 5
+    assert len(fields(RunState)) == 12  # v4.4: schedule_binding (FUT-047)
+    assert RUN_SNAPSHOT_SCHEMA == 6  # v4.4: a recorded schedule binding (FUT-047)
 
     # FX added no field to run configuration and moved no pipeline schema (v3.10
     # moved it to 4, for minor units and the analytics basis; v3.11 to 5, for a

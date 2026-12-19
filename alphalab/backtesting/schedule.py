@@ -1599,6 +1599,30 @@ class ScheduleCursor:
 
         return self.schedule.entries[self.position :]
 
+    @classmethod
+    def continuing(
+        cls, state: RunState, schedule: RunSchedule, after: float | None = None
+    ) -> ScheduleCursor:
+        """A cursor continuing ``state``, held to the schedule its record names (v4.4, FUT-047).
+
+        :meth:`start` at ``after`` -- by default the last record the run
+        processed, ``state.last_record_timestamp`` -- with ``expected`` the
+        binding the run's own record names, when its configuration records one
+        (``ScheduleRecording.IN_RECORD``). A run recording none continues
+        unchecked, as before; a continuation held by a payload or a chain passes
+        its binding to :meth:`start` itself.
+
+        Raises:
+            ScheduleValidationError: If ``schedule`` is not the one the run's
+                record names.
+        """
+
+        return cls.start(
+            schedule,
+            state.last_record_timestamp if after is None else after,
+            expected=state.schedule_binding,
+        )
+
     def before(
         self, state: RunState, timestamp: float, context_factory: ContextFactory
     ) -> tuple[ScheduleCursor, RunState]:

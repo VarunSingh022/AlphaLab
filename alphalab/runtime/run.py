@@ -104,6 +104,7 @@ from alphalab.runtime.execution_pipeline import (
     wants_slices,
 )
 from alphalab.runtime.retention import trimmed
+from alphalab.runtime.schedule_check import ScheduleBinding, ScheduleRecording
 from alphalab.strategy.events import LifecycleTransitioned, ObservationReceived, TimerEvent
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
@@ -246,6 +247,11 @@ class RunConfig:
             run. ``False`` keeps running the strategies that did not fail, as
             every run before v3.10 did -- and either way the failure is on
             :attr:`RunState.strategy_failures` and the result (ledger EXE-006).
+        schedule_recording: Where the binding of the schedule the run is given
+            is recorded (v4.4, ledger FUT-047). ``ScheduleRecording.BESIDE``,
+            the default, keeps it beside the record, as every run before v4.4;
+            ``IN_RECORD`` writes it into the run's own record -- its snapshot,
+            and so its ``result_id`` -- so every continuation is held to it.
     """
 
     pipeline: ExecutionPipelineConfig
@@ -260,10 +266,16 @@ class RunConfig:
     compile_analytics: bool = True
     periods_per_year: float | None = None
     halt_on_strategy_failure: bool = False
+    schedule_recording: ScheduleRecording = ScheduleRecording.BESIDE
 
     def __post_init__(self) -> None:
         if self.seed is not None:
             require_seed(self.seed, "RunConfig.seed")
+        if not isinstance(self.schedule_recording, ScheduleRecording):
+            raise RuntimeValidationError(
+                "RunConfig.schedule_recording is a ScheduleRecording, got "
+                f"{self.schedule_recording!r}."
+            )
         # The mode decides routing; a config that disagreed with its own mode
         # would execute one way and describe itself another. A historical run
         # may work its orders in children instead (FUT-009); any other run asked
@@ -353,6 +365,11 @@ class RunState:
     #: cursor, so a delivery at or before it -- a restarted stream sending a
     #: record again -- is not delivered twice.
     last_observation: tuple[float, str] | None = None
+    #: The binding of the schedule the run was given, when its configuration
+    #: records it in the run's own record (v4.4, FUT-047,
+    #: ``ScheduleRecording.IN_RECORD``); ``None`` otherwise, as every run before
+    #: v4.4. Set by the driver that starts the run, never changed after.
+    schedule_binding: ScheduleBinding | None = None
 
     @property
     def working_orders(self) -> tuple[OMSOrder, ...]:

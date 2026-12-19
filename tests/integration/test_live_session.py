@@ -387,7 +387,9 @@ def test_the_run_state_gained_no_broker_fields() -> None:
     The slice cursor (ledger EXE-004) is continuation state, as the record cursor
     is, and ADR-0030's own performance budget is why it is here and not on the
     pipeline state. v3.12 adds the observation cursor (OFE-009) on the same
-    terms: how many were delivered and the last one's place. Pinned."""
+    terms: how many were delivered and the last one's place. v4.4 adds the
+    binding of the schedule a run was given, for a run that records it in its
+    record (FUT-047), beside ``source_id``: the identity of an input. Pinned."""
 
     from dataclasses import fields
 
@@ -405,6 +407,7 @@ def test_the_run_state_gained_no_broker_fields() -> None:
         "last_slice_at",
         "observations_delivered",
         "last_observation",
+        "schedule_binding",
     }
 
 
@@ -416,7 +419,7 @@ def test_the_run_snapshot_schema_did_not_move() -> None:
     # Moved to 2 by v3.10's analytics basis, to 3 by v3.11's order terms, to 4
     # by v3.12's observation cursor and to 5 by v4.0's described fill policy
     # (PER-008), not by the live driver.
-    assert RUN_SNAPSHOT_SCHEMA == 5
+    assert RUN_SNAPSHOT_SCHEMA == 6  # v4.4: a recorded schedule binding (FUT-047)
 
 
 # ---------------------------------------------------------------------------

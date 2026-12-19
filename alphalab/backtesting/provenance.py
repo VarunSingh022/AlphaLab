@@ -432,6 +432,15 @@ def run_provenance(
     disagreement = _provenance_disagreement(result.run, effective)
     if disagreement is not None:
         raise ProvenanceError(disagreement)
+    recorded = result.run.schedule_binding
+    supplied = _binding(effective)
+    if recorded is not None and recorded != supplied:
+        # The run's own record names the schedule it was given (v4.4, FUT-047).
+        raise ProvenanceError(
+            f"The run's record names schedule {recorded.digest} under {recorded.scheme!r}, "
+            f"and the schedule supplied is {supplied.digest}: provenance never records a "
+            "schedule its run refutes."
+        )
     subject = result_id if result_id is not None else _sha256(serialize(capture_run(result.run)))
     return RunProvenance(
         subject_kind=SubjectKind.RESULT,

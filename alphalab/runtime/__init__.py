@@ -112,7 +112,11 @@ from alphalab.runtime.run import (
     StrategyFailedError,
     StrategyFailure,
 )
-from alphalab.runtime.schedule_check import ScheduleBinding, ScheduleVerification
+from alphalab.runtime.schedule_check import (
+    ScheduleBinding,
+    ScheduleRecording,
+    ScheduleVerification,
+)
 from alphalab.runtime.session import TradingSession
 
 __all__ = [
@@ -147,6 +151,7 @@ __all__ = [
     "RunStep",
     "RuntimeValidationError",
     "ScheduleBinding",
+    "ScheduleRecording",
     "ScheduleVerification",
     "SettledExecution",
     "SettlementRefusal",

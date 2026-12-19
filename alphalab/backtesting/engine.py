@@ -57,6 +57,7 @@ from alphalab.market.state import MarketState
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime.execution_pipeline import ContextFactory, ExecutionPipelineResult
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState, _nothing_to_close
+from alphalab.runtime.schedule_check import ScheduleRecording
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = [
@@ -365,13 +366,17 @@ def _drive(
     queued = queued_run(config, queue)
     # A delisting that states its settlement settles what is held through it
     # (v4.4, FUT-050): the registry's, merged into the cursor's schedule.
-    cursor = ScheduleCursor.start(
-        schedule.with_observations(observations).with_delistings(config.pipeline.instruments)
-    )
+    given = schedule.with_observations(observations)
+    cursor = ScheduleCursor.start(given.with_delistings(config.pipeline.instruments))
     with id_scope(config.seed):
         state = evolve(
             initialize(evolve(config, mode=ExecutionMode.BACKTEST), strategy_state),
             source_id=dataset.dataset_id,
+            # The run's record names the schedule it was given, when its
+            # configuration says so (v4.4, FUT-047).
+            schedule_binding=given.binding
+            if config.schedule_recording is ScheduleRecording.IN_RECORD
+            else None,
         )
         if observer is not None:
             observer.seen(state, cursor.rates)

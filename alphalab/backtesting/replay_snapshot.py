@@ -45,6 +45,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
+from operator import attrgetter
 from typing import Any, Final
 
 from alphalab.backtesting.algorithmic import (
@@ -254,10 +255,15 @@ class ReplaySnapshot:
         and v4.3.0 payloads are held to that.
         """
 
-        written = {field.name: getattr(self, field.name) for field in fields(self)}
+        written = dict(zip(_REPLAY_SNAPSHOT_FIELDS, _replay_snapshot_values(self), strict=True))
         if self.capture is None:
             del written["capture"]
         return written
+
+
+#: ReplaySnapshot's fields, read in order by one fixed getter: what its projection writes.
+_REPLAY_SNAPSHOT_FIELDS: Final = tuple(field.name for field in fields(ReplaySnapshot))
+_replay_snapshot_values: Final = attrgetter(*_REPLAY_SNAPSHOT_FIELDS)
 
 
 def dataset_digest(dataset: MarketDataset) -> str:

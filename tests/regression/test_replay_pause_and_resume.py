@@ -875,7 +875,9 @@ def test_the_run_is_nested_exactly_as_the_run_snapshot_writes_it() -> None:
     paused = _paused(9)
 
     assert serialize(_payload(paused)["run"]) == serialize(capture_run(paused.run))
-    assert _payload(paused)["run"]["schema_version"] == RUN_SNAPSHOT_SCHEMA == 5
+    # Written at the lowest version that holds it: a run recording no schedule
+    # binding is version 5; version 6 is one that records it (FUT-047).
+    assert _payload(paused)["run"]["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6
 
 
 def test_a_nested_older_run_payload_is_upgraded_by_the_run_history() -> None:
@@ -892,7 +894,7 @@ def test_a_nested_older_run_payload_is_upgraded_by_the_run_history() -> None:
 
     snapshot = from_primitives(payload)
 
-    assert snapshot.run.schema_version == RUN_SNAPSHOT_SCHEMA
+    assert snapshot.run.schema_version == 5  # a run recording no schedule binding (FUT-047)
     assert snapshot.run.fill_policy_description is None, "v3.13 did not record it (PER-008)"
     with pytest.raises(StateDecodeError, match="BACKTEST run, not a REPLAY run"):
         restore(snapshot, workload.objects(), workload.dataset())

@@ -93,6 +93,18 @@ v4.3 identity is reproduced without it.
   `ROUNDED`, the default, is every earlier run's 34-digit apportionment (3,
   4, 3), identity for identity.
 
+- **A run whose own record names its schedule** (ledger FUT-047, W08).
+  `alphalab.runtime.ScheduleRecording`; `RunConfig` gains a trailing
+  `schedule_recording` and `RunState` a trailing `schedule_binding`.
+  `ScheduleRecording.IN_RECORD` records the binding of the schedule a run was
+  given in its record -- run snapshot version 6 (`RUN_SNAPSHOT_SCHEMA` is 6) --
+  so its continuations (`ScheduleCursor.continuing`, a checkpoint chain, a
+  paused replay) and its provenance are held to that schedule by the record
+  itself. Its `result_id` and `configuration_id` are its own: the identity
+  reset, taken only by a run that chooses it. Every other run is written at
+  version 5, byte for byte as before. The run snapshot module's `RunSnapshot`
+  gains a trailing `schedule_binding`, written only when the run records one.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the

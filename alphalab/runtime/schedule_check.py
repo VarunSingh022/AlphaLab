@@ -30,7 +30,12 @@ from enum import Enum, auto
 
 from alphalab.persistence.exceptions import StateDecodeError
 
-__all__ = ["ScheduleBinding", "ScheduleVerification", "verify_schedule_binding"]
+__all__ = [
+    "ScheduleBinding",
+    "ScheduleRecording",
+    "ScheduleVerification",
+    "verify_schedule_binding",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +65,26 @@ class ScheduleBinding:
             raise ValueError(
                 f"A schedule digest is 64 lowercase hexadecimal characters, not {self.digest!r}."
             )
+
+
+class ScheduleRecording(Enum):
+    """Where a run records the binding of the schedule it was given (v4.4, ledger FUT-047).
+
+    A choice of :class:`~alphalab.runtime.run.RunConfig`, stated by the caller.
+    """
+
+    #: Beside the record (v4.3, ADR-0053): the run's provenance, a checkpoint
+    #: chain's envelope or a paused replay's payload carries the binding when it
+    #: is given one, and the run's own record -- its ``result_id`` -- names none.
+    #: The default, and every run's before v4.4.
+    BESIDE = auto()
+    #: In the record (ADR-0053's option B): the run's record names the binding of
+    #: the schedule it was given, so every continuation, provenance and
+    #: checkpoint of it is held to that schedule by the record itself. The run
+    #: snapshot is written at version 6 for it, and its ``result_id`` and
+    #: ``configuration_id`` are those of a run that recorded the binding: the
+    #: identity reset, stated once, which only runs choosing it take.
+    IN_RECORD = auto()
 
 
 class ScheduleVerification(Enum):

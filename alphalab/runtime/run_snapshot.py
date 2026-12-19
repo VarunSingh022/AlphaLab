@@ -59,7 +59,8 @@ resumes at record N+1; nothing is replayed.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
+from operator import attrgetter
 from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
@@ -88,6 +89,7 @@ from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
 from alphalab.runtime.assumptions import describe
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunState, RunStep, SkippedRecord
+from alphalab.runtime.schedule_check import ScheduleBinding, ScheduleRecording
 
 # The market-record, fill and report decoders belong to the pipeline snapshot,
 # which owns the state they came from. Imported for the same reason.
@@ -140,9 +142,16 @@ __all__ = [
 #: records a retention policy dropped (``dropped``, ledger PRF-004). Version 5
 #: (v4.0) records how the fill policy was configured beside its type
 #: (``fill_policy_description``), so that :func:`restore` refuses a fill policy
-#: of the right class and other parameters (ledger PER-008). Earlier versions
-#: are upgraded by :data:`RUN_SCHEMA_HISTORY`.
-RUN_SNAPSHOT_SCHEMA: Final = 5
+#: of the right class and other parameters (ledger PER-008). Version 6 (v4.4,
+#: ledger FUT-047) records the binding of the schedule the run was given, for a
+#: run whose configuration records it in its record
+#: (``ScheduleRecording.IN_RECORD``), and is written only for one: any other run
+#: is written at version 5, byte for byte as before (:data:`_UNBOUND`). Earlier
+#: versions are upgraded by :data:`RUN_SCHEMA_HISTORY`.
+RUN_SNAPSHOT_SCHEMA: Final = 6
+
+#: The version a run that records no schedule binding is written at.
+_UNBOUND: Final = 5
 
 _SUBSYSTEM: Final = "run"
 
@@ -201,7 +210,28 @@ class RunSnapshot:
     #: only in a payload upgraded from version 4 or earlier, which recorded the
     #: policy's type alone.
     fill_policy_description: str | None = None
+    #: The binding of the schedule the run was given, when its configuration
+    #: records it (v4.4, FUT-047); ``None`` otherwise, and then not written.
+    schedule_binding: ScheduleBinding | None = None
     schema_version: int = RUN_SNAPSHOT_SCHEMA
+
+    def __serializable__(self) -> dict[str, Any]:
+        """Every field, but ``schedule_binding`` when the run records none (v4.4).
+
+        So a run that records no binding -- every run before v4.4, and every
+        run since that does not choose to -- is written at version 5 without the
+        key, byte for byte as it was.
+        """
+
+        written = dict(zip(_RUN_SNAPSHOT_FIELDS, _run_snapshot_values(self), strict=True))
+        if self.schedule_binding is None:
+            del written["schedule_binding"]
+        return written
+
+
+#: RunSnapshot's fields, read in order by one fixed getter: what its projection writes.
+_RUN_SNAPSHOT_FIELDS: Final = tuple(field.name for field in fields(RunSnapshot))
+_run_snapshot_values: Final = attrgetter(*_RUN_SNAPSHOT_FIELDS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,6 +293,8 @@ def capture(state: RunState) -> RunSnapshot:
             for name, count in (("skipped", state.skipped.dropped), ("steps", state.steps.dropped))
             if count
         },
+        schedule_binding=state.schedule_binding,
+        schema_version=_UNBOUND if state.schedule_binding is None else RUN_SNAPSHOT_SCHEMA,
     )
 
 
@@ -276,7 +308,7 @@ def _recorded_configuration(snapshot: RunSnapshot) -> dict[str, Any]:
     """
 
     strategies = sorted(snapshot.pipeline.strategy, key=lambda record: record.strategy_id)
-    return {
+    recorded: dict[str, Any] = {
         "pipeline": snapshot.pipeline.config,
         "mode": snapshot.mode,
         "start_timestamp": snapshot.start_timestamp,
@@ -300,6 +332,11 @@ def _recorded_configuration(snapshot: RunSnapshot) -> dict[str, Any]:
             for record in strategies
         ],
     }
+    if snapshot.schedule_binding is not None:
+        # A run recording its schedule's binding is configured so (FUT-047):
+        # named only then, so every other configuration keeps its identity.
+        recorded["schedule_recording"] = ScheduleRecording.IN_RECORD.name
+    return recorded
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +391,9 @@ def restore(
         periods_per_year=snapshot.periods_per_year,
         halt_on_strategy_failure=snapshot.halt_on_strategy_failure,
         compile_analytics=snapshot.compile_analytics,
+        schedule_recording=ScheduleRecording.BESIDE
+        if snapshot.schedule_binding is None
+        else ScheduleRecording.IN_RECORD,
     )
     return RunState(
         config=config,
@@ -370,6 +410,7 @@ def restore(
             (SkippedRecord(entry.record, entry.reason) for entry in snapshot.skipped),
             snapshot.dropped.get("skipped", 0),
         ),
+        schedule_binding=snapshot.schedule_binding,
     )
 
 
@@ -477,6 +518,21 @@ def _v3_to_v4(payload: dict[str, Any]) -> dict[str, Any]:
     return {**payload, "observations_delivered": 0, "last_observation": None, "dropped": {}}
 
 
+def _v5_to_v6(payload: dict[str, Any]) -> dict[str, Any]:
+    """A version-5 run recorded no schedule binding: the choice did not exist.
+
+    One that carries a binding is refused, never read with it dropped: a run
+    recording its schedule is written at version 6 (v4.4, FUT-047).
+    """
+
+    if "schedule_binding" in payload:
+        raise StateDecodeError(
+            "run snapshot declares schema version 5 and carries a schedule binding, which "
+            "only a version-6 run records."
+        )
+    return {**payload, "schedule_binding": None}
+
+
 def _v4_to_v5(payload: dict[str, Any]) -> dict[str, Any]:
     """Record that a version-4 run does not say how its fill policy was configured.
 
@@ -532,8 +588,27 @@ RUN_SCHEMA_HISTORY = SchemaHistory(
             "its type alone, and is checked by type alone",
             upgrade=_v4_to_v5,
         ),
+        SchemaStep(
+            5,
+            "version 6 records the binding of the schedule a run was given, for a run "
+            "configured to record it (v4.4, FUT-047); a version-5 run recorded none",
+            upgrade=_v5_to_v6,
+        ),
     ),
 )
+
+
+def _binding(value: Any) -> ScheduleBinding | None:
+    if value is None:
+        return None
+    record = as_mapping(value, "schedule_binding")
+    try:
+        return ScheduleBinding(
+            as_str(require(record, "scheme"), "schedule_binding.scheme"),
+            as_optional_str(require(record, "digest"), "schedule_binding.digest"),
+        )
+    except ValueError as error:
+        raise StateDecodeError(f"schedule_binding is not a binding: {error}") from error
 
 
 def _cursor(value: Any, where: str) -> tuple[float, str] | None:
@@ -561,7 +636,17 @@ def from_primitives(payload: Mapping[str, Any]) -> RunSnapshot:
     """
 
     payload = as_mapping(payload, "run snapshot")
-    payload = RUN_SCHEMA_HISTORY.upgrade(payload)
+    payload, version = RUN_SCHEMA_HISTORY.read(payload)
+    binding = _binding(require(payload, "schedule_binding"))
+    written = _UNBOUND if binding is None else RUN_SNAPSHOT_SCHEMA
+    if version >= _UNBOUND and version != written:
+        # One state has one payload: version 6 is written when, and only when,
+        # the run records its schedule's binding (v4.4, FUT-047).
+        raise StateDecodeError(
+            f"run snapshot declares schema version {version}, and a run "
+            f"{'recording' if binding is not None else 'recording no'} schedule binding is "
+            f"written at version {written}."
+        )
 
     def sequence(key: str, decode: Any) -> tuple[Any, ...]:
         return tuple(
@@ -603,5 +688,6 @@ def from_primitives(payload: Mapping[str, Any]) -> RunSnapshot:
         steps=sequence("steps", _step),
         skipped=sequence("skipped", _skipped),
         dropped=_dropped(require(payload, "dropped")),
-        schema_version=RUN_SNAPSHOT_SCHEMA,
+        schedule_binding=binding,
+        schema_version=written,
     )

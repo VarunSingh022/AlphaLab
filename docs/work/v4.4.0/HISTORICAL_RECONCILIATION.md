@@ -16,10 +16,10 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 570 |
+| 1. Completed and verified | 571 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 3 |
-| 4. To be implemented in v4.4 | 16 |
+| 4. To be implemented in v4.4 | 15 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 148 |
 
@@ -59,7 +59,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-377 items: completed and verified 330, to be implemented in v4.4 4, superseded or reclassified 1, deliberately excluded 42.
+377 items: completed and verified 331, to be implemented in v4.4 3, superseded or reclassified 1, deliberately excluded 42.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -382,7 +382,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | PKG-004 | The verification record named the artifacts' hashes and the host, and no commit: which source the artifacts held, and whether that source alone could produce them, were left to the preflight artifact's name. Nothing c... | v4.3.0 | implemented (v4.3.0) | tests/regression/test_release_correspondence.py; tests/regression/test_release_paths.py | 1. Completed and verified |  |
 | TST-026 | Since v4.2.1 the suite held every commit to the release state: a dated CHANGELOG heading for the package version, and every record and document that release's. A release developed over many commits on one branch there... | v4.3.0 | implemented (v4.3.0) | tests/regression/test_release_preflight.py; tests/regression/test_release_preflight.py; tests/regression/test_release_preflight.py | 1. Completed and verified |  |
 | LIM-009 | Run provenance and a checkpoint chain's schedule binding are integrity digests, not signatures: attaching provenance to another run, supplying another schedule or registry, or editing the record is detected, and a con... | v4.3.0 | kept as a stated limitation (v4.3.0) | tests/integration/test_run_provenance.py; tests/integration/test_run_provenance.py | 6. Deliberately excluded |  |
-| FUT-047 | Only a run given its provenance, or a checkpoint chain that recorded its binding, is held to the schedule it was given; a result, snapshot or chain without either keeps v4.2's guarantee and is reported UNRECORDED (ADR... | v4.3.0 | accepted as future work (v5.0, an option ADR-0053 records for that release): ROADMAP Future work FUT-047 | n/a | 4. To be implemented in v4.4 | W08 |
+| FUT-047 | Only a run given its provenance, or a checkpoint chain that recorded its binding, is held to the schedule it was given; a result, snapshot or chain without either keeps v4.2's guarantee and is reported UNRECORDED (ADR... | v4.3.0 | implemented (v4.4.0) | tests/integration/test_schedule_in_the_record.py; tests/integration/test_schedule_in_the_record.py; tests/integration/test_schedule_in_the_record.py; tests/i... | 1. Completed and verified | W08 |
 | LIM-010 | The core's numerics are pure Python, so a large problem takes seconds to minutes where a compiled library takes milliseconds. Measured on the reference machine (CPython 3.12, Apple arm64): an eigensystem of a 500 x 50... | v4.3.0 | kept as a stated limitation (v4.3.0) | n/a | 6. Deliberately excluded |  |
 | LIM-011 | CSCV treats a sample's blocks as exchangeable and ignores dependence across a block boundary, and the Reality Check and SPA assume stationary, weakly dependent performance series: a regime change inside the sample vio... | v4.3.0 | kept as a stated limitation (v4.3.0) | n/a | 6. Deliberately excluded |  |
 | NUM-017 | normal_cdf was the standard library's NormalDist.cdf, (1 + erf(x / sqrt 2)) / 2, which below 0 adds one to an erf near minus one and keeps only the digits the difference leaves: its relative error was 4e-11 at -5 and ... | v4.3.0 | implemented (v4.3.0) | tests/regression/test_normal_cdf_keeps_its_lower_tail.py | 1. Completed and verified |  |

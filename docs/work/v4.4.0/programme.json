@@ -12,8 +12,8 @@
     "interpreters": "local: CPython 3.12.4 (reference machine, Apple arm64), 3.13.18 and 3.14.10; hosted: Linux, macOS and Windows under 3.12, 3.13 and 3.14 (nine required cells)",
     "local_gate": "bash ~/Library/Caches/alphalab-m11/gate.sh a010e64 full: ruff, format, mypy (1,652 files), the whole suite under -W error, the certificate, the v4.3 register, the mutation catalogue, every example, the release build, twine, the distributions check and the rehearsal"
   },
-  "branch": "work/v4.4.0-development, from main at e9f2916",
-  "pull_request": "none yet: opened against main after the first pushed increment, and never merged by Claude",
+  "branch": "work/v4.4.0-development, from main at e9f2916; pushed to origin",
+  "pull_request": "#23, a draft against main, opened 2026-12-20; never merged by Claude",
   "statuses": [
     "Not started",
     "In progress",
@@ -149,8 +149,13 @@
       "obligations": [
         "FUT-047"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "alphalab/runtime/schedule_check.py (ScheduleRecording)",
+        "alphalab/runtime/run.py (RunConfig.schedule_recording, RunState.schedule_binding)",
+        "alphalab/runtime/run_snapshot.py (version 6, written only for a recording run)",
+        "tests/integration/test_schedule_in_the_record.py"
+      ]
     },
     {
       "id": "W09",
@@ -320,6 +325,18 @@
       "rationale": "The choice is part of how a parent is worked, so it belongs in the configuration and its identity; the default keeps every pin.",
       "compatibility": "Additive: a new enum, trailing defaulted fields; ROUNDED configurations render, persist and identify as before.",
       "record": "Ledger FUT-048 (implemented); CHANGELOG [4.4.0]."
+    },
+    {
+      "id": "D-08",
+      "date": "2026-12-20",
+      "workstream": "W08",
+      "title": "FUT-047: option B of ADR-0053 as a RunConfig choice, the binding on RunState and run snapshot version 6 written only for it",
+      "problem": "A run was held to its schedule only by what travelled beside its record (provenance, a chain's envelope, a paused replay's payload); a continuation or manifest made without them was not refused for another schedule.",
+      "alternatives": "(a) Option B for every run: every scheduled run's result_id moves, which 4.x may not do. (b) A driver flag on BacktestEngine.run: ADR-0053 refused new driver flags beside its overloads. (c) The binding on RunConfig: a config field the driver would fill, and the binding is an input's identity like source_id, which lives on RunState. (d) A RunConfig choice, ScheduleRecording, with the binding on RunState beside source_id, recorded in run snapshot version 6 only for a recording run.",
+      "decision": "(d); ADR-0053 section 10. The guards that pin RunState's fields (ADR-0030's budget) name the new field and its reason.",
+      "rationale": "The binding is what the run was given, as the dataset's id is; a record that names it holds every continuation without a second channel. Writing version 6 only when present keeps every existing payload, fixture and identity.",
+      "compatibility": "Additive: an enum, trailing defaulted fields on RunConfig and RunState, a classmethod on ScheduleCursor; RUN_SNAPSHOT_SCHEMA is 6, written only for a recording run; run_provenance refuses a schedule a recording run's record refutes. v4.3 cannot read a version-6 run payload.",
+      "record": "Ledger FUT-047 (implemented); ADR-0053 section 10; CHANGELOG [4.4.0]."
     }
   ],
   "findings": [
@@ -388,6 +405,17 @@
       "fix": "The paragraph names both apportionments and what each gives.",
       "tests": "tests/unit/execution/test_exact_apportionment.py::test_equal_shares_tie_to_the_earliest_slice_only_when_exact",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F04",
+      "date": "2026-12-20",
+      "workstream": "W08",
+      "kind": "defect (own, caught by its test)",
+      "what": "The first form of the run snapshot's version-5-to-6 upgrade added schedule_binding: null over whatever the payload held, so a version-5 payload carrying a binding was read with the binding silently dropped.",
+      "cause": "An upgrade step written as an unconditional merge.",
+      "fix": "The step refuses a version-5 payload that carries a binding.",
+      "tests": "tests/integration/test_schedule_in_the_record.py::test_a_payload_whose_version_contradicts_its_content_is_refused",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -432,6 +460,12 @@
       "kind": "additive",
       "moves": "Nothing unless EXACT is chosen; then the configuration_id and, where the shares tie, the allocation.",
       "migration": "5.0 may make EXACT the default."
+    },
+    {
+      "change": "FUT-047: ScheduleRecording.IN_RECORD; run snapshot version 6",
+      "kind": "additive (a stated identity reset for runs choosing it)",
+      "moves": "Nothing unless IN_RECORD is chosen; then the run's result_id and configuration_id, and its snapshot is version 6. Every other run snapshot is written at version 5, byte for byte.",
+      "migration": "5.0 may make IN_RECORD the default."
     }
   ],
   "benchmarks": [],
@@ -491,7 +525,7 @@
   ],
   "state": {
     "updated": "2026-12-20",
-    "remote_head": "nothing of v4.4 is pushed yet",
+    "remote_head": "df1dcec (W07), pushed 2026-12-20; hosted CI pending at the time of writing",
     "hosted_ci": [],
     "next": "Gate W02 and W03 together, push, open the pull request; then W04 (FUT-052)."
   },
@@ -527,6 +561,10 @@
     {
       "date": "2026-12-20",
       "entry": "W05 fix committed (50bf6a2). W07 implemented locally: FUT-048 delivered as a stated choice; the module docstring's wrong 4, 3, 3 corrected (V44-F03)."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "The fix head 50bf6a2 passed the full local gate (16,931 tests); pushed with W07 (df1dcec) to origin/work/v4.4.0-development; draft PR #23 opened. W08 implemented locally: FUT-047 delivered as a stated choice."
     }
   ]
 }

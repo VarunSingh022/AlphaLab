@@ -18,7 +18,7 @@ Take AlphaLab from the published v4.3.0 baseline to a fully implemented, tested,
 | interpreters | local: CPython 3.12.4 (reference machine, Apple arm64), 3.13.18 and 3.14.10; hosted: Linux, macOS and Windows under 3.12, 3.13 and 3.14 (nine required cells) |
 | local gate | bash ~/Library/Caches/alphalab-m11/gate.sh a010e64 full: ruff, format, mypy (1,652 files), the whole suite under -W error, the certificate, the v4.3 register, the mutation catalogue, every example, the release build, twine, the distributions check and the rehearsal |
 
-**Branch:** work/v4.4.0-development, from main at e9f2916. **Pull request:** none yet: opened against main after the first pushed increment, and never merged by Claude.
+**Branch:** work/v4.4.0-development, from main at e9f2916; pushed to origin. **Pull request:** #23, a draft against main, opened 2026-12-20; never merged by Claude.
 
 ## Authority
 
@@ -49,7 +49,7 @@ Granted 2026-12-20, the owner's v4.4.0 execution brief. Delegated technical and 
 
 ## Current state
 
-Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 and W03 together, push, open the pull request; then W04 (FUT-052).
+Updated 2026-12-20. Remote head: df1dcec (W07), pushed 2026-12-20; hosted CI pending at the time of writing. Next: Gate W02 and W03 together, push, open the pull request; then W04 (FUT-052).
 
 ## Workstreams
 
@@ -62,7 +62,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | W05 | Capturing a paused replay | FUT-049 | Implemented locally | alphalab/backtesting/capture.py (run_captured_replay, resume_captured_replay, the capture state); alphalab/backtesting/replay.py (the observed loop); alphalab/backtesting/replay_snapshot.py (schema 4); tests/integration/test_capturing_a_paused_replay.py (every boundary x three extractors; multi-pause) |
 | W06 | A delisting settling the positions held through it | FUT-050 | Implemented locally | alphalab/instrument/membership.py (stated settlement); alphalab/backtesting/schedule.py (RunSchedule.with_delistings); alphalab/portfolio/corporate_actions.py (_ExtinguishedHolding); alphalab/runtime/_pipeline/exchange.py; tests/integration/test_delisting_settles_held_positions.py (hand-computed long, short, worthless and unstated delistings; replay and paused replay) |
 | W07 | Exact apportionment of an execution schedule | FUT-048 | Implemented locally | alphalab/execution/algorithms.py (Apportionment, _apportion_exactly); alphalab/backtesting/algorithmic.py (the book writes the choice only when made); tests/unit/execution/test_exact_apportionment.py |
-| W08 | A run's record naming its schedule's binding | FUT-047 | Not started |  |
+| W08 | A run's record naming its schedule's binding | FUT-047 | Implemented locally | alphalab/runtime/schedule_check.py (ScheduleRecording); alphalab/runtime/run.py (RunConfig.schedule_recording, RunState.schedule_binding); alphalab/runtime/run_snapshot.py (version 6, written only for a recording run); tests/integration/test_schedule_in_the_record.py |
 | W09 | A manifest that names the registry by its stated version | FUT-042 | Not started |  |
 | W10 | Credit default swaps, total return swaps, securities lending and structured products | FUT-055 | Not started |  |
 | W11 | The v4.3 ADRs' settled limitations: each classified, and the deliverable ones built | ADR-0063 L1; ADR-0065 L1; ADR-0065 L2; ADR-0065 L3; ADR-0065 L4; ADR-0066 L1; ADR-0066 L2; ADR-0067 L1; ADR-0067 L2; ADR-0070 L1; ADR-0070 L2; ADR-0070 L3; ADR-0070 L4; ADR-0070 L5; ADR-0071 L1; ADR-0071 L2; ADR-0071 L3; ADR-0077 L1 | Not started |  |
@@ -186,6 +186,22 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 
 **Record.** Ledger FUT-048 (implemented); CHANGELOG [4.4.0].
 
+### D-08: FUT-047: option B of ADR-0053 as a RunConfig choice, the binding on RunState and run snapshot version 6 written only for it
+
+*2026-12-20, W08.*
+
+**Problem.** A run was held to its schedule only by what travelled beside its record (provenance, a chain's envelope, a paused replay's payload); a continuation or manifest made without them was not refused for another schedule.
+
+**Alternatives.** (a) Option B for every run: every scheduled run's result_id moves, which 4.x may not do. (b) A driver flag on BacktestEngine.run: ADR-0053 refused new driver flags beside its overloads. (c) The binding on RunConfig: a config field the driver would fill, and the binding is an input's identity like source_id, which lives on RunState. (d) A RunConfig choice, ScheduleRecording, with the binding on RunState beside source_id, recorded in run snapshot version 6 only for a recording run.
+
+**Decision.** (d); ADR-0053 section 10. The guards that pin RunState's fields (ADR-0030's budget) name the new field and its reason.
+
+**Rationale.** The binding is what the run was given, as the dataset's id is; a record that names it holds every continuation without a second channel. Writing version 6 only when present keeps every existing payload, fixture and identity.
+
+**Compatibility.** Additive: an enum, trailing defaulted fields on RunConfig and RunState, a classmethod on ScheduleCursor; RUN_SNAPSHOT_SCHEMA is 6, written only for a recording run; run_provenance refuses a schedule a recording run's record refutes. v4.3 cannot read a version-6 run payload.
+
+**Record.** Ledger FUT-047 (implemented); ADR-0053 section 10; CHANGELOG [4.4.0].
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -196,6 +212,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | V44-F01 | 2026-12-20 | W04 | nit (pre-existing, kept) | The univariate regime models' initial distribution is the first instant's smoothed probabilities, products the backward recursion rounds: it can sum to one plus a few ulps (1.0000000000000036 seen). | Rabiner's scaled recursion does not renormalise the smoothed probabilities. | The multivariate model renormalises. The univariate models are left as they are: their fitted values are pinned, class 3, and the excess is below 1e-14. | tests/unit/econometrics/test_multivariate_hmm.py::test_the_model_is_recovered_within_its_standard_errors (the renormalised sum) | Kept with its reason |
 | V44-F02 | 2026-12-20 | W05 | defect (own, caught by the gate) | W05's first form wrote every replay checkpoint at schema 4 with "capture": null, so the frozen v4.2.1 and v4.3.0 replay payloads no longer wrote back byte for byte (31 fixture tests), and ReplayBacktest.resume no longer named RunEngine.resume (the driver boundary test). | A schema step applied to every payload, against D-01's lowest-version rule; resume's body moved into a helper. | ReplaySnapshot writes version 3 without the key for an uncaptured replay (its __serializable__), version 4 only with a capture, and the reader refuses a version that does not match; resume delegates to RunEngine.resume itself again. | tests/regression/test_schema_upgrades_v4_2_1.py; tests/regression/test_schema_upgrades_v4_3_0.py; tests/regression/test_run_runtime_boundary.py; tests/integration/test_capturing_a_paused_replay.py::test_the_checkpoint_carries_the_capture_under_schema_4 | Fixed |
 | V44-F03 | 2026-12-20 | W07 | defect (documentation) | alphalab.execution.algorithms' module docstring said ten units over three TWAP slices were apportioned 4, 3, 3; the default has always given 3, 4, 3 (EXE-015 pinned it). | The paragraph described exact apportionment, which did not exist. | The paragraph names both apportionments and what each gives. | tests/unit/execution/test_exact_apportionment.py::test_equal_shares_tie_to_the_earliest_slice_only_when_exact | Fixed |
+| V44-F04 | 2026-12-20 | W08 | defect (own, caught by its test) | The first form of the run snapshot's version-5-to-6 upgrade added schedule_binding: null over whatever the payload held, so a version-5 payload carrying a binding was read with the binding silently dropped. | An upgrade step written as an unconditional merge. | The step refuses a version-5 payload that carries a binding. | tests/integration/test_schedule_in_the_record.py::test_a_payload_whose_version_contradicts_its_content_is_refused | Fixed |
 
 ## Compatibility and migration
 
@@ -208,6 +225,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | FUT-049: replay checkpoint schema 4 (capture state) | persisted format, additive step | Only a captured replay's checkpoint is written at schema 4 (with its capture state); every uncaptured checkpoint is written at schema 3, byte for byte as v4.3 wrote it. v4.4 reads schemas 1 to 4; v4.3 cannot read a captured (schema-4) checkpoint. | None for reading older payloads; a v4.4 checkpoint resumes on v4.4 or later. |
 | FUT-050: MembershipChange.cash_per_unit and cash_currency; RunSchedule.with_delistings | additive | Nothing unless a delisting states a settlement; then the run books the cash-out (a new result_id for that run). | None. |
 | FUT-048: Apportionment on TWAP and VWAP | additive | Nothing unless EXACT is chosen; then the configuration_id and, where the shares tie, the allocation. | 5.0 may make EXACT the default. |
+| FUT-047: ScheduleRecording.IN_RECORD; run snapshot version 6 | additive (a stated identity reset for runs choosing it) | Nothing unless IN_RECORD is chosen; then the run's result_id and configuration_id, and its snapshot is version 6. Every other run snapshot is written at version 5, byte for byte. | 5.0 may make IN_RECORD the default. |
 
 ## Benchmark history
 
@@ -241,3 +259,4 @@ None yet.
 - **2026-12-20.** W05 committed locally (a8e53d7). W06 implemented locally: FUT-050 delivered.
 - **2026-12-20.** W06 committed locally (8fe27d4). The W05 gate (a8e53d7) failed 33 tests: the always-written schema 4 broke the frozen payloads' byte-for-byte round trip, and resume's delegation moved; fixed (V44-F02), D-01 restored to its lowest-version rule.
 - **2026-12-20.** W05 fix committed (50bf6a2). W07 implemented locally: FUT-048 delivered as a stated choice; the module docstring's wrong 4, 3, 3 corrected (V44-F03).
+- **2026-12-20.** The fix head 50bf6a2 passed the full local gate (16,931 tests); pushed with W07 (df1dcec) to origin/work/v4.4.0-development; draft PR #23 opened. W08 implemented locally: FUT-047 delivered as a stated choice.
