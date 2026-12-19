@@ -118,7 +118,7 @@ When the book has both sides, its publication is a **`DepthReceived`**: a
 displayed sizes, the venue and currency -- and which carries the whole book.
 Every part of the run that reads a quote reads it: the mark (the mid), the
 price gate, the fill policies and slippage models, the venue gate, the queue
-models and `context.market.quote`. A one-sided book has no quote; its
+models, `context.market.quote` and the quotes `context.history` lists. A one-sided book has no quote; its
 publication is the existing `BookUpdated`, which marks nothing and fills
 nothing. No second execution path exists, and nothing reading a quote needs to
 know that a book stood behind it.

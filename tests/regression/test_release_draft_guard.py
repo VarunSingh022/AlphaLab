@@ -120,6 +120,27 @@ def _without(field: str) -> dict[str, bytes]:
     return _files(fields=fields)
 
 
+def _naming_another_file() -> dict[str, bytes]:
+    # The approving preflight kept this very file, so the comparison with what it
+    # kept passes: only the names the checksums state can refuse it (RL11).
+    held = _files()
+    held[SUMS] += f"{hashlib.sha256(b'notes').hexdigest()}  notes.txt\n".encode()
+    return held
+
+
+def _record_of_other_sums() -> dict[str, bytes]:
+    # The approving preflight kept this record too, so only the checksums the
+    # record states, held against SHA256SUMS, can refuse it (RL16).
+    held = _files()
+    fields = _fields()
+    other = f"{'0' * 64}  {WHEEL}"
+    record = preflight.record_text(
+        VERSION, other, ["a check"], [], (fields["Commit"], fields["Tree"]), fields
+    )
+    held[RECORD] = record.encode()
+    return held
+
+
 def _rebuilt_elsewhere() -> dict[str, bytes]:
     # Self-consistent -- its checksums and its record agree with it -- but not
     # what the approving preflight built and kept.
@@ -133,6 +154,14 @@ def _rebuilt_elsewhere() -> dict[str, bytes]:
         ({"release": _release([WHEEL, SDIST, SUMS, RECORD, "notes.txt"])}, "carries notes.txt"),
         ({"release": _release([WHEEL, WHEEL, SDIST, SUMS, RECORD])}, "an asset twice"),
         ({"downloaded": _tampered()}, "does not hash to the digest"),
+        (
+            {"downloaded": _naming_another_file(), "preflight": _naming_another_file()},
+            "not the two artifacts",
+        ),
+        (
+            {"downloaded": _record_of_other_sums(), "preflight": _record_of_other_sums()},
+            "records other checksums than SHA256SUMS-4.3.0",
+        ),
         ({"downloaded": _rebuilt_elsewhere()}, "not the file the approving preflight kept"),
         ({"preflight": None}, "artifact could not be read"),
         ({"preflight": {SUMS: b"", RECORD: b""}}, "artifact holds no alphalab-4.3.0.tar.gz"),
@@ -143,15 +172,18 @@ def _rebuilt_elsewhere() -> dict[str, bytes]:
         ({"approved_head": "d" * 40}, "whose preflight approved the tag"),
         ({"tagged": None}, "does not resolve to a commit"),
         ({"release": _release(draft=False)}, "is not a draft"),
+        ({"release": {**_release(), "tag_name": "v4.3.1"}}, "the release found is for 'v4.3.1'"),
         ({"release": None}, "there is no release"),
         ({"package": "4.3.1"}, "names 4.3.0, and the package is 4.3.1"),
         ({"tag": "4.3.0"}, "is not v<MAJOR>.<MINOR>.<PATCH>"),
         ({"approval": ["no successful Release Preflight validated alphalab"]}, "no successful"),
     ],
     ids=[
-        "missing", "extra", "twice", "mismatched", "rebuilt-elsewhere", "unread-preflight",
+        "missing", "extra", "twice", "mismatched", "sums-name-another", "record-other-sums",
+        "rebuilt-elsewhere", "unread-preflight",
         "preflight-lacks-file", "undownloaded", "failed", "record-lacks-field", "another-tree",
-        "another-commit", "unresolved-tag", "published", "absent", "another-version",
+        "another-commit", "unresolved-tag", "published", "another-tag", "absent",
+        "another-version",
         "malformed-tag", "unapproved-tree",
     ],
 )  # fmt: skip
