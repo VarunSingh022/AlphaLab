@@ -64,5 +64,5 @@ def test_the_latest_programme_s_own_scenarios_take_no_earlier_name() -> None:
     own = {
         name for name, scenario in _scenarios(CHAIN[-1]).items() if scenario.__module__ == CHAIN[-1]
     }
-    assert own == {"registries", "routing"}
+    assert own == {"registries", "routing", "depth"}
     assert not own & earlier, f"{sorted(own & earlier)} shadow an earlier programme's scenario"

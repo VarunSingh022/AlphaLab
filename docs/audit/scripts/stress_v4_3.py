@@ -34,6 +34,12 @@ per-venue execution.
             which the programme had stopped running since M8. Each runs under
             its own name now, and no scenario of this programme may take an
             earlier one's (tests/regression/test_stress_programmes_keep_their_scenarios.py).
+``depth`` (After M13, ADR-0070)
+            Replay 50,000 and then 250,000 L2 updates, and as many L3 events
+            over about 2,000 resting orders, into a book through the market
+            engine's depth path (benchmark_depth's streams). Each stream's final
+            book must equal one rebuilt from scratch, and the cost of an event
+            must stay flat as the stream grows.
 """
 
 from __future__ import annotations
@@ -188,10 +194,39 @@ def scenario_routing() -> None:
           f"costs {routed[20_000][0] / one_model - 1:+.1%}")  # fmt: skip
 
 
+def _depth(records: int) -> tuple[float, float]:
+    """Microseconds an L2 update and an L3 event, ``records`` of each, the final books checked."""
+
+    bench = _load("benchmark_depth", ROOT / "benchmarks" / "benchmark_depth.py")
+    l2 = bench.l2_stream(records)
+    l3, resting = bench.l3_stream(records)
+    bench._check(l2, l3, resting)  # each final book against a rebuild from scratch
+    started = time.process_time()
+    bench.replay(l2)
+    l2_seconds = time.process_time() - started
+    started = time.process_time()
+    bench.replay(l3)
+    l3_seconds = time.process_time() - started
+    return l2_seconds / records * 1e6, l3_seconds / records * 1e6
+
+
+def scenario_depth() -> None:
+    print("== depth: L2 updates and L3 events replayed into a book (ADR-0070)")
+    measured = {records: _depth(records) for records in (50_000, 250_000)}
+    for records, (l2, l3) in measured.items():
+        print(f"  {records:>7,} of each: an L2 update {l2:.1f} us, an L3 event {l3:.1f} us; "
+              "final books equal their rebuilds")  # fmt: skip
+    for index, name in ((0, "an L2 update"), (1, "an L3 event")):
+        ratio = measured[250_000][index] / measured[50_000][index]
+        print(f"  {name} at 5x the stream: {ratio:.2f}x")
+        assert ratio < 2.0, f"{name}'s cost stays flat as the stream grows"
+
+
 SCENARIOS: dict[str, Callable[[], None]] = {
     **V41.SCENARIOS,
     "registries": scenario_registries,
     "routing": scenario_routing,
+    "depth": scenario_depth,
 }
 
 if __name__ == "__main__":
