@@ -1807,6 +1807,10 @@ entry below says otherwise.
 
     Default events are not simulated.
   * `Valuation.par_rate` is `None` where an instrument has none.
+  * Not booked: credit default swaps, total return swaps, securities lending
+    as an instrument, and structured products -- GAP-51's remainder, which
+    moves to v4.4 (FUT-055). Credit is read through the curves above, and a
+    borrow is a short's financing.
 * **A rates position's payments on the run's path** [plan WS-14, ADR-0065
   section 5]. `rates_payments`, in `alphalab.backtesting`, turns a swap's, an
   FRA's, a repo's, a floater's or a linker's record into the schedule's own

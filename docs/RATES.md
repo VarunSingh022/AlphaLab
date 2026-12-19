@@ -265,7 +265,11 @@ the duration book's cash to the cent.
 ## Not here
 
 - Exotic rates options, CVA and XVA, structured products, and default
-  simulation (BDY-014, narrowed).
+  simulation (BDY-014, narrowed). Structured products are FUT-055 (v4.4).
+- Credit default swaps, total return swaps and securities lending as
+  instruments: GAP-51's remainder, which moves to v4.4 (FUT-055). Credit is
+  read through spread and hazard curves (ADR-0065 section 5), and a borrow is
+  a short's financing.
 - A stub in a schedule; a payment lag or a payment calendar other than the
   accrual's (ADR-0065 known limitation 4); a bond coupon's payment adjusted to
   a business day (known limitation 1).
