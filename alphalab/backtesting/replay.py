@@ -584,7 +584,13 @@ def _drive(
         last = previous
     # What of the schedule the replay has applied follows from the last record
     # it took, processed or skipped -- see alphalab.backtesting.schedule.
-    inputs = ScheduleCursor.start(schedule, None if last is None else last.timestamp)
+    # The registry's delisting settlements (v4.4, FUT-050) join the cursor's schedule
+    # only: the paused replay keeps the schedule it was given, and a resume merges
+    # them again from the same registry.
+    inputs = ScheduleCursor.start(
+        schedule.with_delistings(state.config.pipeline.instruments),
+        None if last is None else last.timestamp,
+    )
     ask = not resumed
     if observer is not None and not resumed:
         # The run's initialization is its first step, as the backtest's loop counts it.

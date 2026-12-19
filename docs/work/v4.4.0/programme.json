@@ -122,8 +122,13 @@
       "obligations": [
         "FUT-050"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "alphalab/instrument/membership.py (stated settlement)",
+        "alphalab/backtesting/schedule.py (RunSchedule.with_delistings)",
+        "alphalab/portfolio/corporate_actions.py (_ExtinguishedHolding); alphalab/runtime/_pipeline/exchange.py",
+        "tests/integration/test_delisting_settles_held_positions.py (hand-computed long, short, worthless and unstated delistings; replay and paused replay)"
+      ]
     },
     {
       "id": "W07",
@@ -287,6 +292,18 @@
       "rationale": "One loop and one observer, so a captured replay takes exactly the steps an uncaptured one does and a resumed capture continues exactly where it stopped; the capture owns its format and validation; the checkpoint stays ignorant of it.",
       "compatibility": "Additive: three names and a constant in alphalab.backtesting.capture; trailing defaulted fields on PausedReplay and ReplaySnapshot. REPLAY_SNAPSHOT_SCHEMA moves to 4 with a step that reads every older payload as uncaptured. Uncaptured replays, their results and identities are unchanged.",
       "record": "Ledger FUT-049 (implemented); ADR-0055 settled; docs/STATE_MODEL.md; CHANGELOG [4.4.0]."
+    },
+    {
+      "id": "D-06",
+      "date": "2026-12-20",
+      "workstream": "W06",
+      "title": "FUT-050: a delisting's stated cash-out, booked as the engine's cash merger from the run's registry; a stated zero extinguishes",
+      "problem": "A delisting ended membership but left the position at its last mark until the caller scheduled a settlement.",
+      "alternatives": "(a) A helper the caller merges into the schedule: a forgotten step silently carries the position on. (b) A field on HoldingExchange for a zero-value exchange: it would add a key to every exchange's serialized form and move every schedule digest a run's provenance binds. (c) ContractSettlement at the value: refused for equities by design (it is a contract's final settlement). (d) The registry's delistings merged by the drivers into the cursor's schedule as exchanges -- the cash merger for a value, a private extinguished holding for zero -- never into the schedule the caller gave.",
+      "decision": "(d). MembershipChange states cash_per_unit and cash_currency (only for DELISTING); RunSchedule.with_delistings is public for hand-written loops; the backtest and replay apply it; a paused replay keeps its given schedule and the resume re-derives the settlements from the registry.",
+      "rationale": "The settlement follows from data the run already holds and its provenance already names, so it is reproducible and never forgotten; the exchange machinery already handles shorts, strategy shares, working orders and basis; no existing serialized form moves.",
+      "compatibility": "Additive: trailing defaulted fields on MembershipChange (written only when stated), one method on RunSchedule. A registry stating no settlement runs, digests and snapshots as in v4.3.",
+      "record": "Ledger FUT-050 (implemented); ADR-0059 settled; CHANGELOG [4.4.0]."
     }
   ],
   "findings": [
@@ -365,6 +382,12 @@
       "kind": "persisted format, additive step",
       "moves": "Every replay checkpoint written by v4.4 declares schema 4 and carries capture: null unless captured; v4.4 reads schemas 1 to 4. v4.3 cannot read a schema-4 payload (as v4.2 could not read schema 3).",
       "migration": "None for reading older payloads; a v4.4 checkpoint resumes on v4.4 or later."
+    },
+    {
+      "change": "FUT-050: MembershipChange.cash_per_unit and cash_currency; RunSchedule.with_delistings",
+      "kind": "additive",
+      "moves": "Nothing unless a delisting states a settlement; then the run books the cash-out (a new result_id for that run).",
+      "migration": "None."
     }
   ],
   "benchmarks": [],
@@ -448,6 +471,10 @@
     {
       "date": "2026-12-20",
       "entry": "W04 committed locally (ed21024). W05 implemented locally: FUT-049 delivered; D-01 amended to the established schema-step practice."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W05 committed locally (a8e53d7). W06 implemented locally: FUT-050 delivered."
     }
   ]
 }

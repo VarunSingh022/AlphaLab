@@ -16,10 +16,10 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 568 |
+| 1. Completed and verified | 569 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 3 |
-| 4. To be implemented in v4.4 | 18 |
+| 4. To be implemented in v4.4 | 17 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 148 |
 
@@ -59,7 +59,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-377 items: completed and verified 328, to be implemented in v4.4 6, superseded or reclassified 1, deliberately excluded 42.
+377 items: completed and verified 329, to be implemented in v4.4 5, superseded or reclassified 1, deliberately excluded 42.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -394,7 +394,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | LIM-012 | A captured series is in the run's base currency: the extractor states the currency and must name the base, because converting a series needs a rate source that capture would otherwise choose for the researcher. | v4.3.0 | kept as a stated limitation (v4.3.0) | n/a | 6. Deliberately excluded |  |
 | LIM-013 | A capture's trace costs more than the plan's 10 percent budget: series and trace together cost 12.6 to 14.4 percent of a run whose strategy does no work of its own, measured at four trade densities when PC-07 was prop... | v4.3.0 | kept as a stated limitation (v4.3.0) | benchmarks/benchmark_capture.py | 6. Deliberately excluded |  |
 | BDY-029 | A spawned trial worker refuses the network through an audit hook it installs before anything of the researcher's is imported, but a separate process is not a secure sandbox: code that escapes Python's audit events -- ... | v4.3.0 | kept as a boundary (v4.3.0) | tests/integration/test_spawned_trials.py; tests/regression/test_release_facing_versions.py | 6. Deliberately excluded |  |
-| FUT-050 | A delisting ends an asset's membership of a historical universe, but does not settle a position held through it: the run's positions are cashed out only by a settlement it is given. | v4.3.0 | accepted as future work (v4.4): ROADMAP Future work FUT-050 | n/a | 4. To be implemented in v4.4 | W06 |
+| FUT-050 | A delisting ends an asset's membership of a historical universe, but does not settle a position held through it: the run's positions are cashed out only by a settlement it is given. | v4.3.0 | implemented (v4.4.0) | tests/integration/test_delisting_settles_held_positions.py; tests/integration/test_delisting_settles_held_positions.py; tests/integration/test_delisting_sett... | 1. Completed and verified | W06 |
 | FUT-051 | A promotion policy cannot threshold the deflated Sharpe ratio. The ratio runs through the normal distribution's CDF and quantile, which are host-libm arithmetic (class 3, ADR-0058). EXPERIMENT evidence's identity cove... | v4.3.0 | implemented (v4.4.0) | tests/unit/test_correctly_rounded_normal.py; tests/integration/test_deflated_sharpe_in_evidence.py; tests/integration/test_deflated_sharpe_in_evidence.py | 1. Completed and verified | W02 |
 | FUT-052 | Statistical regime models switch a single series: a hidden Markov model over several series at once, with a covariance matrix per state, is not offered. | v4.3.0 | implemented (v4.4.0) | tests/unit/econometrics/test_multivariate_hmm.py; tests/unit/econometrics/test_multivariate_hmm.py; tests/unit/econometrics/test_multivariate_hmm.py | 1. Completed and verified | W04 |
 | FUT-053 | Johansen's critical values are MacKinnon, Haug and Michelis's asymptotic ones. The tests over-reject in small samples: with a restricted trend, 150 observations read the 5 percent test at 7 to 10 percent. No small-sam... | v4.3.0 | implemented (v4.4.0) | tests/unit/econometrics/test_johansen_small_sample.py; tests/unit/econometrics/test_johansen_small_sample.py; tests/unit/econometrics/test_johansen_small_sam... | 1. Completed and verified | W03 |

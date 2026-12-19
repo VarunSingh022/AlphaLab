@@ -1723,7 +1723,7 @@
       "MarginRequirement": "class alphalab.instrument.margin.MarginRequirement(initial: 'Decimal', maintenance: 'Decimal') -> None",
       "MarginScenario": "class alphalab.instrument.margin.MarginScenario(name: 'str', moves: 'Mapping[str, Decimal]', volatility_shifts: 'Mapping[str, Decimal]' = <factory>) -> None",
       "MarginTerms": "class alphalab.instrument.margin.MarginTerms(basis: 'MarginBasis', initial: 'Decimal', maintenance: 'Decimal', haircut: 'Decimal' = Decimal('0'), priority: 'int' = 0, purchase_on_margin: 'bool' = False) -> None",
-      "MembershipChange": "class alphalab.instrument.membership.MembershipChange(universe: 'str', asset_id: 'str', kind: 'MembershipKind', effective_at: 'float', announced_at: 'float') -> None",
+      "MembershipChange": "class alphalab.instrument.membership.MembershipChange(universe: 'str', asset_id: 'str', kind: 'MembershipKind', effective_at: 'float', announced_at: 'float', cash_per_unit: 'Decimal | None' = None, cash_currency: 'str | None' = None) -> None",
       "MembershipKind": "enum alphalab.instrument.membership.MembershipKind[ADDITION, REMOVAL, DELISTING]",
       "NdfFixing": "class alphalab.instrument.terms.NdfFixing(settlement_currency: 'str', fixing_lag: 'int', source: 'str') -> None",
       "OPERATOR": "value builtins.str",

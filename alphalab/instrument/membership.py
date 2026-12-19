@@ -17,9 +17,14 @@ the authority on what a universe is (ADR-0026), and a strategy reads them throug
 :meth:`~alphalab.runtime.context_views.UniverseView.members`, with what is known
 fixed at the strategy's own instant.
 
-A delisting ends membership; it does not settle a position held through it
-(FUT-050). AlphaLab ships no membership data (BDY-013): a history comes from the
-researcher, or from a reference pack (:mod:`alphalab.data.packs`).
+A delisting ends membership. Since v4.4 (ledger FUT-050) a delisting may state
+what a holder is paid for each unit -- ``cash_per_unit``, in ``cash_currency``
+or the instrument's own -- and a backtest or replay whose registry holds it
+settles every position held through it at its effective instant: a cash-out
+for a stated value, the holding extinguished for a stated zero. A delisting
+that states nothing ends membership only, as before. AlphaLab ships no
+membership data (BDY-013): a history comes from the researcher, or from a
+reference pack (:mod:`alphalab.data.packs`).
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ import math
 from bisect import bisect_right
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from enum import Enum, unique
 from typing import Any
 
@@ -82,6 +88,11 @@ class MembershipChange:
         kind: :class:`MembershipKind`.
         effective_at: The first instant the change holds.
         announced_at: When it became known: at or before ``effective_at``.
+        cash_per_unit: For a delisting (v4.4, FUT-050), what each unit held
+            through it is paid -- zero for one extinguished worthless -- or
+            ``None``: the delisting states no settlement, and settles nothing.
+        cash_currency: The currency ``cash_per_unit`` is paid in, or ``None``
+            for the instrument's own.
 
     Raises:
         InstrumentInputError: If a name is empty, ``kind`` is not a
@@ -89,6 +100,9 @@ class MembershipChange:
             announced after it took effect. Such data was written later, and
             reading it as known earlier is the look-ahead this type exists to
             prevent; a change known only when it was announced is effective then.
+            Also if a change that is not a delisting states a settlement, a
+            cash amount is not a finite, non-negative ``Decimal``, or a currency
+            is named without an amount or is not a code.
     """
 
     universe: str
@@ -96,6 +110,8 @@ class MembershipChange:
     kind: MembershipKind
     effective_at: float
     announced_at: float
+    cash_per_unit: Decimal | None = None
+    cash_currency: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("universe", "asset_id"):
@@ -108,6 +124,28 @@ class MembershipChange:
             )
         object.__setattr__(self, "effective_at", _instant(self.effective_at, "effective_at"))
         object.__setattr__(self, "announced_at", _instant(self.announced_at, "announced_at"))
+        if self.cash_per_unit is not None or self.cash_currency is not None:
+            if self.kind is not MembershipKind.DELISTING:
+                raise InstrumentInputError(
+                    f"The {self.kind.name.lower()} of {self.asset_id} to {self.universe} states a "
+                    "settlement: only a delisting pays its holders out."
+                )
+            cash = self.cash_per_unit
+            if not isinstance(cash, Decimal) or not cash.is_finite() or cash < 0:
+                raise InstrumentInputError(
+                    f"The delisting of {self.asset_id} from {self.universe} states cash_per_unit "
+                    f"{cash!r}: a finite, non-negative Decimal, zero for a holding extinguished."
+                )
+            currency = self.cash_currency
+            if currency is not None and (
+                not isinstance(currency, str)
+                or not currency.strip()
+                or currency != currency.strip()
+            ):
+                raise InstrumentInputError(
+                    f"The delisting of {self.asset_id} names cash_currency {currency!r}: a "
+                    "currency code, or None for the instrument's own."
+                )
         if self.announced_at > self.effective_at:
             raise InstrumentInputError(
                 f"The {self.kind.name.lower()} of {self.asset_id} to {self.universe} is announced "
@@ -282,15 +320,7 @@ def universe_to_primitives(universe: HistoricalUniverse) -> dict[str, Any]:
     """``universe`` as a snapshot writes it: its changes, and its bounds when it has them."""
 
     record: dict[str, Any] = {
-        "changes": [
-            {
-                "announced_at": change.announced_at,
-                "asset_id": change.asset_id,
-                "effective_at": change.effective_at,
-                "kind": change.kind.name,
-            }
-            for change in universe.changes
-        ]
+        "changes": [_change_primitives(change) for change in universe.changes]
     }
     if universe.coverage is not None:
         record["coverage"] = list(universe.coverage)
@@ -299,7 +329,28 @@ def universe_to_primitives(universe: HistoricalUniverse) -> dict[str, Any]:
     return record
 
 
+def _change_primitives(change: MembershipChange) -> dict[str, Any]:
+    """One change as a snapshot writes it; a delisting's settlement only when it states one.
+
+    Written only when stated, so a history without one -- every history before
+    v4.4 -- writes exactly what it wrote, and a registry's digest over it holds.
+    """
+
+    written: dict[str, Any] = {
+        "announced_at": change.announced_at,
+        "asset_id": change.asset_id,
+        "effective_at": change.effective_at,
+        "kind": change.kind.name,
+    }
+    if change.cash_per_unit is not None:
+        written["cash_per_unit"] = str(change.cash_per_unit)
+    if change.cash_currency is not None:
+        written["cash_currency"] = change.cash_currency
+    return written
+
+
 _CHANGE_FIELDS = frozenset({"announced_at", "asset_id", "effective_at", "kind"})
+_SETTLEMENT_FIELDS = frozenset({"cash_per_unit", "cash_currency"})
 
 
 def universe_from_primitives(name: str, record: Mapping[str, Any]) -> HistoricalUniverse:
@@ -321,7 +372,9 @@ def universe_from_primitives(name: str, record: Mapping[str, Any]) -> Historical
         raise InstrumentInputError(f"Universe {name!r}'s changes are not a list.")
     decoded = []
     for index, change in enumerate(changes):
-        if not isinstance(change, Mapping) or set(change) != _CHANGE_FIELDS:
+        if not isinstance(change, Mapping) or not (
+            _CHANGE_FIELDS <= set(change) <= _CHANGE_FIELDS | _SETTLEMENT_FIELDS
+        ):
             raise InstrumentInputError(
                 f"Universe {name!r}'s change {index} is not a change record."
             )
@@ -330,6 +383,11 @@ def universe_from_primitives(name: str, record: Mapping[str, Any]) -> Historical
             raise InstrumentInputError(
                 f"Universe {name!r}'s change {index} has no membership kind {kind!r}."
             )
+        cash = change.get("cash_per_unit")
+        try:
+            amount = None if cash is None else Decimal(cash) if isinstance(cash, str) else cash
+        except InvalidOperation:
+            amount = cash
         decoded.append(
             MembershipChange(
                 universe=name,
@@ -337,6 +395,8 @@ def universe_from_primitives(name: str, record: Mapping[str, Any]) -> Historical
                 kind=MembershipKind[kind],
                 effective_at=change["effective_at"],
                 announced_at=change["announced_at"],
+                cash_per_unit=amount,
+                cash_currency=change.get("cash_currency"),
             )
         )
     coverage = record.get("coverage")

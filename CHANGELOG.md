@@ -75,6 +75,15 @@ v4.3 identity is reproduced without it.
   resumed replay ends with the series, trace and record of the replay that
   never paused.
 
+- **A delisting settles what is held through it** (ledger FUT-050, W06).
+  `alphalab.instrument.MembershipChange` gains trailing `cash_per_unit` and
+  `cash_currency` fields, which only a `DELISTING` may state.
+  `RunSchedule.with_delistings` turns each stated delisting into an exchange
+  of every position held through it at its effective instant -- a cash-out at
+  the stated value, or the holding extinguished for a stated zero -- and the
+  backtest and the replay apply it from the run's registry. A delisting that
+  states nothing ends membership only, as before.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the

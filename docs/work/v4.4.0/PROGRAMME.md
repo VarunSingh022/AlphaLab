@@ -60,7 +60,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | W03 | A small-sample correction for Johansen's tests | FUT-053 | Implemented locally | alphalab/econometrics/cointegration.py (SmallSampleCorrection, johansen's correction); tests/unit/econometrics/test_johansen_small_sample.py (each case's null rate at T = 100 within three deviations, 2,000 replications a case) |
 | W04 | A Gaussian hidden Markov model over several series | FUT-052 | Implemented locally | alphalab/econometrics/regimes.py (fit_multivariate_gaussian_hmm); tests/unit/econometrics/test_multivariate_hmm.py (recovery within standard errors; singular covariance refused); standard errors 0.84 to 1.09 times the estimates' spread over 40 simulated samples (recorded in the ledger) |
 | W05 | Capturing a paused replay | FUT-049 | Implemented locally | alphalab/backtesting/capture.py (run_captured_replay, resume_captured_replay, the capture state); alphalab/backtesting/replay.py (the observed loop); alphalab/backtesting/replay_snapshot.py (schema 4); tests/integration/test_capturing_a_paused_replay.py (every boundary x three extractors; multi-pause) |
-| W06 | A delisting settling the positions held through it | FUT-050 | Not started |  |
+| W06 | A delisting settling the positions held through it | FUT-050 | Implemented locally | alphalab/instrument/membership.py (stated settlement); alphalab/backtesting/schedule.py (RunSchedule.with_delistings); alphalab/portfolio/corporate_actions.py (_ExtinguishedHolding); alphalab/runtime/_pipeline/exchange.py; tests/integration/test_delisting_settles_held_positions.py (hand-computed long, short, worthless and unstated delistings; replay and paused replay) |
 | W07 | Exact apportionment of an execution schedule | FUT-048 | Not started |  |
 | W08 | A run's record naming its schedule's binding | FUT-047 | Not started |  |
 | W09 | A manifest that names the registry by its stated version | FUT-042 | Not started |  |
@@ -154,6 +154,22 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 
 **Record.** Ledger FUT-049 (implemented); ADR-0055 settled; docs/STATE_MODEL.md; CHANGELOG [4.4.0].
 
+### D-06: FUT-050: a delisting's stated cash-out, booked as the engine's cash merger from the run's registry; a stated zero extinguishes
+
+*2026-12-20, W06.*
+
+**Problem.** A delisting ended membership but left the position at its last mark until the caller scheduled a settlement.
+
+**Alternatives.** (a) A helper the caller merges into the schedule: a forgotten step silently carries the position on. (b) A field on HoldingExchange for a zero-value exchange: it would add a key to every exchange's serialized form and move every schedule digest a run's provenance binds. (c) ContractSettlement at the value: refused for equities by design (it is a contract's final settlement). (d) The registry's delistings merged by the drivers into the cursor's schedule as exchanges -- the cash merger for a value, a private extinguished holding for zero -- never into the schedule the caller gave.
+
+**Decision.** (d). MembershipChange states cash_per_unit and cash_currency (only for DELISTING); RunSchedule.with_delistings is public for hand-written loops; the backtest and replay apply it; a paused replay keeps its given schedule and the resume re-derives the settlements from the registry.
+
+**Rationale.** The settlement follows from data the run already holds and its provenance already names, so it is reproducible and never forgotten; the exchange machinery already handles shorts, strategy shares, working orders and basis; no existing serialized form moves.
+
+**Compatibility.** Additive: trailing defaulted fields on MembershipChange (written only when stated), one method on RunSchedule. A registry stating no settlement runs, digests and snapshots as in v4.3.
+
+**Record.** Ledger FUT-050 (implemented); ADR-0059 settled; CHANGELOG [4.4.0].
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -172,6 +188,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | FUT-053: johansen(correction=...) | additive | Nothing unless a correction is stated; then the statistics, p-values and the estimate's identity are the corrected test's. | None. |
 | FUT-052: fit_multivariate_gaussian_hmm | additive | Nothing. | None. |
 | FUT-049: replay checkpoint schema 4 (capture state) | persisted format, additive step | Every replay checkpoint written by v4.4 declares schema 4 and carries capture: null unless captured; v4.4 reads schemas 1 to 4. v4.3 cannot read a schema-4 payload (as v4.2 could not read schema 3). | None for reading older payloads; a v4.4 checkpoint resumes on v4.4 or later. |
+| FUT-050: MembershipChange.cash_per_unit and cash_currency; RunSchedule.with_delistings | additive | Nothing unless a delisting states a settlement; then the run books the cash-out (a new result_id for that run). | None. |
 
 ## Benchmark history
 
@@ -202,3 +219,4 @@ None yet.
 - **2026-12-20.** W02 committed locally (693349e). W03 implemented locally: FUT-053 delivered by Reinsel and Ahn's correction after measuring each case's null rate at T = 100 (two to four series, one to three lags).
 - **2026-12-20.** W03 committed locally (9070b94). W04 implemented locally: FUT-052 delivered.
 - **2026-12-20.** W04 committed locally (ed21024). W05 implemented locally: FUT-049 delivered; D-01 amended to the established schema-step practice.
+- **2026-12-20.** W05 committed locally (a8e53d7). W06 implemented locally: FUT-050 delivered.

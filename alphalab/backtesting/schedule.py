@@ -77,6 +77,8 @@ from alphalab.conventions.daycount import DayCount, day_count_days, days_in_year
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
 from alphalab.instrument.controls import DeliveredAuction, DeliveredControl
+from alphalab.instrument.membership import MembershipChange, MembershipKind
+from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
 from alphalab.portfolio.corporate_actions import (
@@ -89,6 +91,7 @@ from alphalab.portfolio.corporate_actions import (
     HoldingExchange,
     OptionExpiry,
     Split,
+    _ExtinguishedHolding,
 )
 from alphalab.portfolio.engine import PortfolioEngine
 from alphalab.portfolio.financing import (
@@ -1050,6 +1053,19 @@ def _require_payments(
 
 
 @dataclass(frozen=True, slots=True)
+class _Delisting:
+    """A delisting's settlement, derived from the run's registry (v4.4, FUT-050).
+
+    Applied as any exchange is; never given by a caller, and never in a schedule
+    a run's provenance binds: it is the registry's, which the provenance names.
+    """
+
+    exchange: HoldingExchange
+    at: float
+    universe: str
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduledSettlement:
     """A contract's final settlement, published at ``at`` (ledger FUT-012)."""
 
@@ -1359,6 +1375,85 @@ class RunSchedule:
 
     def __bool__(self) -> bool:
         return bool(self.entries)
+
+    def with_delistings(self, registry: InstrumentRegistry | None) -> RunSchedule:
+        """This schedule with every settlement ``registry``'s delistings state (v4.4, FUT-050).
+
+        Each delisting that states a ``cash_per_unit``
+        (:class:`~alphalab.instrument.membership.MembershipChange`) becomes an
+        exchange of the delisted holding at the delisting's effective instant --
+        before that instant's records, as every exchange is -- for its stated
+        cash, or extinguishing it for a stated zero. Every position held
+        through it, long or short, every strategy's share of it, is settled,
+        and an order still working in it is cancelled. A delisting that states
+        nothing settles nothing, so a registry holding none returns this
+        schedule itself.
+
+        The backtest and the replay apply it to the schedule they are given, so
+        a run whose registry states a delisting is settled through it; the
+        settlement comes from the registry, which a run's provenance names.
+
+        Raises:
+            ScheduleValidationError: If two universes delist one instrument at
+                different instants or for different settlements, or the
+                schedule already exchanges it at the delisting's instant -- two
+                answers to one question, neither chosen for the caller.
+        """
+
+        if registry is None:
+            return self
+        stated: dict[str, tuple[MembershipChange, str]] = {}
+        for name in sorted(registry.universes):
+            for change in registry.universes[name].changes:
+                if change.kind is not MembershipKind.DELISTING or change.cash_per_unit is None:
+                    continue
+                earlier = stated.get(change.asset_id)
+                if earlier is not None and (
+                    earlier[0].effective_at,
+                    earlier[0].cash_per_unit,
+                    earlier[0].cash_currency,
+                ) != (change.effective_at, change.cash_per_unit, change.cash_currency):
+                    raise ScheduleValidationError(
+                        f"{change.asset_id} is delisted from {earlier[1]} at "
+                        f"{earlier[0].effective_at!r} for {earlier[0].cash_per_unit} and from "
+                        f"{name} at {change.effective_at!r} for {change.cash_per_unit}: an "
+                        "instrument is delisted once, for one settlement."
+                    )
+                stated.setdefault(change.asset_id, (change, name))
+        if not stated:
+            return self
+        added = []
+        for asset_id, (change, name) in sorted(stated.items()):
+            reference = f"delisted from {name}"
+            cash = change.cash_per_unit
+            assert cash is not None
+            exchange: HoldingExchange = (
+                HoldingExchange(
+                    asset_id,
+                    cash_per_unit=cash,
+                    cash_currency=change.cash_currency,
+                    reference=reference,
+                )
+                if cash
+                else _ExtinguishedHolding(asset_id, reference=reference)
+            )
+            added.append(
+                _entry(
+                    ScheduleKind.EXCHANGE,
+                    change.effective_at,
+                    asset_id,
+                    _Delisting(exchange, change.effective_at, name),
+                )
+            )
+        merged = sorted((*self.entries, *added), key=lambda entry: entry.key)
+        for previous, current in pairwise(merged):
+            if previous.key == current.key:
+                raise ScheduleValidationError(
+                    f"{current.identity} is delisted at {current.at!r} with a stated settlement, "
+                    "and the schedule also exchanges it then: the delisting settles it, so "
+                    "schedule one or the other."
+                )
+        return RunSchedule(tuple(merged), self.rate_max_age_seconds)
 
     def with_observations(self, observations: Iterable[ObservationDelivery[Any]]) -> RunSchedule:
         """This schedule with ``observations`` added, placed by the same rule."""

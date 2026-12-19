@@ -363,7 +363,11 @@ def _drive(
     observe = None if observer is None else observer.seen
     config, book = algorithmic_run(config, execution, ExecutionMode.BACKTEST)
     queued = queued_run(config, queue)
-    cursor = ScheduleCursor.start(schedule.with_observations(observations))
+    # A delisting that states its settlement settles what is held through it
+    # (v4.4, FUT-050): the registry's, merged into the cursor's schedule.
+    cursor = ScheduleCursor.start(
+        schedule.with_observations(observations).with_delistings(config.pipeline.instruments)
+    )
     with id_scope(config.seed):
         state = evolve(
             initialize(evolve(config, mode=ExecutionMode.BACKTEST), strategy_state),

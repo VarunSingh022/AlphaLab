@@ -14,8 +14,9 @@ configuration type by module -- and synthetic, every choice stated:
   2022-2024 after New York's close. One, ``S01H``, is acquired for cash: its last
   quote is at :data:`DELISTED_AT`, and a holder is paid :data:`TERMINAL_CASH` a
   share, 30% over that close. Its membership ends then, announced two weeks
-  before; the run settles the holding by the scheduled cash merger (FUT-050:
-  the caller schedules the settlement).
+  before; the run settles the holding by the scheduled cash merger (written
+  before v4.4, when the caller scheduled it; since FUT-050 the delisting may
+  state its cash-out instead, and S-01 keeps its pinned form).
 * **The filings.** Each name's diluted EPS for every quarter from 2021 on, filed
   forty days after the quarter ends and knowable that evening. A name's EPS is
   its *value* -- a quality drawn for each half-year -- times a reference price, so
@@ -639,7 +640,7 @@ INSTRUMENTS: InstrumentRegistry = register_universe(
     register_instruments(InstrumentRegistry(), RECORDS), MEMBERSHIP
 )
 
-#: The cash merger the caller schedules (FUT-050): each share held paid for.
+#: The cash merger the caller schedules (S-01's form, kept since v4.3): each share paid for.
 MERGER = HoldingExchange(
     ASSET[ACQUIRED],
     cash_per_unit=TERMINAL_CASH,
