@@ -14,6 +14,18 @@ changed. The current state of the project is in `README.md`, `ROADMAP.md` and
 
 ---
 
+# [4.4.0] - Unreleased
+
+**In development on `work/v4.4.0-development`; not released.** The v4.4.0
+programme completes the engine's inherited future work (FUT-042, FUT-047 to
+FUT-055), reconciles every obligation recorded from v2.0 to v4.3
+(`docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md`) and hardens the engine. Its
+register is `docs/work/v4.4.0/programme.json`. Additive on the v4.3 contract:
+work that would move an identity is offered behind an explicit choice, and every
+v4.3 identity is reproduced without it.
+
+---
+
 # [4.3.0] - 2026-12-19
 
 **The universal research engine's next stage: a researcher's search counted

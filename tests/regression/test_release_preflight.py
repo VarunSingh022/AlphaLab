@@ -62,7 +62,7 @@ def _job(name: str) -> str:
 
 
 #: The candidate branch a push may validate: named once in the trigger, once in the guard.
-CANDIDATE_BRANCH = "work/v4.3.0-release"
+CANDIDATE_BRANCH = "work/v4.4.0-release"
 
 
 def _triggers() -> str:
