@@ -113,7 +113,8 @@ Contains the framework source code.
 ### tests/
 
 Contains the complete test suite: unit, integration and regression. It reports
-**0 skipped and 0 warnings**, and a standing test enforces both.
+**0 skipped and 0 warnings** on Linux and macOS, and a standing test enforces
+both; on Windows one test skips, as Windows has no `os.fork`.
 
 ---
 
@@ -230,7 +231,20 @@ defaulted that could change a number: the account and its currency, starting
 cash, a `CapitalBudget`, `AllocationConstraints` (shorting, whole units),
 `RiskLimits`, an `ExecutionSimulator` with its commission and slippage models,
 the `FillTiming` -- `SAME_EVENT` fills at the price that decided the order,
-`NEXT_EVENT` at the next one -- and a seed.
+`NEXT_EVENT` at the next one, `NEXT_OPEN` at the next open -- and a seed.
+
+**Start from the conservative choice.** The defaults assume the generous thing;
+`alphalab.runtime.conservative_execution(pipeline, costs=..., participation_rate=...,
+latency=...)` returns your pipeline configuration and a fill policy that assume
+nothing generous (since v4.3, GAP-53, ADR-0060). An order decided at one close
+trades at the next open (`NEXT_OPEN`), never at the price that decided it; no
+order meets the market before its latency has passed (`POST_LATENCY_EVENT`); and
+no fill takes more than the stated share of what the event showed
+(`StrictLiquidityCappedFill`), data showing no size being refused rather than
+filled in full. The costs, the participation rate and the latency are yours to
+state -- a cost model that charges nothing is refused -- and
+`result.execution_assumptions` reports each choice, its `optimistic` list empty.
+A run that keeps a generous default says so in that same report.
 
 ## 4. Run it and read what it did
 

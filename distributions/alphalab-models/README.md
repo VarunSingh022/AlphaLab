@@ -24,17 +24,21 @@ artifact it came from, and predicts what the fitted model did.
 
 ## Install
 
-AlphaLab is installed from its release's wheel, not from an index. Install the
-core first, then this distribution beside it with the frameworks you use, each
-an extra:
+AlphaLab is installed from its release's wheel, not from an index, and this
+distribution is published on no index and attached to no release: it is
+built from the tag, by a direct reference. Install the core first -- pinned by
+its hash, as `docs/INTEGRATION.md` shows -- so that this distribution's
+`alphalab>=4.3,<5` is met by the release and never looked up on an index; then
+this distribution beside it with the frameworks you use, each an
+extra:
 
 ```bash
 pip install "alphalab @ https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0/alphalab-4.3.0-py3-none-any.whl"
-pip install "alphalab-models[sklearn]"
-pip install "alphalab-models[xgboost]"
-pip install "alphalab-models[lightgbm]"
+pip install "alphalab-models[sklearn] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
+pip install "alphalab-models[xgboost] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
+pip install "alphalab-models[lightgbm] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install "alphalab-models[torch]"
+pip install "alphalab-models[torch] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
 ```
 
 The `xgboost` and `lightgbm` extras bring scikit-learn too: the adapters wrap

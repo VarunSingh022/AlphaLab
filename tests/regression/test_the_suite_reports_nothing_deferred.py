@@ -38,8 +38,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 #: that could be written, which is what ADR-0034 decision 6 found behind the two
 #: v2.16 reported. A ``skipif`` on a genuine environment fact states a
 #: precondition — the assertion is not weaker, it is unreachable. Each is listed
-#: so that adding one is deliberate rather than incidental, and none of them
-#: skips in a normal run: the suite reports zero skipped.
+#: so that adding one is deliberate rather than incidental. None of them skips
+#: on Linux or macOS, where the suite reports zero skipped; on Windows, since
+#: v4.3, the entry below skips its one test.
 #:
 #: Empty from v3.10 (ledger TST-002) to v4.3. The one entry then was
 #: ``test_run_state_store.py``'s unwritable-root test, skipped under root

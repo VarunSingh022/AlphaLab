@@ -538,7 +538,8 @@ Before creating a release, verify
 - `ruff check .` and `ruff format --check .` pass
 - `mypy .` passes — repository-wide, exactly as CI runs it, not `mypy alphalab`
 - `pytest -q -W error` passes, reporting **0 skipped and 0 warnings** — what CI
-  runs, so a `ResourceWarning` fails it
+  runs, so a `ResourceWarning` fails it. On Windows one test skips, the one
+  environment fact the suite permits: Windows has no `os.fork`
 - Every example in `examples/` runs with `-W error`
 - Every benchmark in `benchmarks/` runs
 - `python -m build` and `twine check --strict dist/*` pass, and each

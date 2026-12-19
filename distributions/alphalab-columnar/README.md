@@ -22,12 +22,16 @@ and the core renders it as it renders a row's value.
 
 ## Install
 
-AlphaLab is installed from its release's wheel, not from an index. Install the
-core first, then this distribution beside it:
+AlphaLab is installed from its release's wheel, not from an index, and this
+distribution is published on no index and attached to no release: it is
+built from the tag, by a direct reference. Install the core first -- pinned by
+its hash, as `docs/INTEGRATION.md` shows -- so that this distribution's
+`alphalab>=4.3,<5` is met by the release and never looked up on an index; then
+this distribution beside it:
 
 ```bash
 pip install "alphalab @ https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0/alphalab-4.3.0-py3-none-any.whl"
-pip install alphalab-columnar
+pip install "alphalab-columnar @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-columnar"
 ```
 
 From a checkout, install both in editable mode:

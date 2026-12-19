@@ -333,12 +333,27 @@ These principles are applied consistently across every module.
 # Version
 
 ```
-v4.2.1
+v4.3.0
 ```
 
 *(This block read `v2.5.0` from v2.5 through v2.16 -- twelve releases that shipped
 without updating it -- and the v2.17 audit corrected it. Since v3.13
 `tests/regression/test_version_markers_agree.py` holds it to the package.)*
+
+**v4.3.0 -- the universal research engine's next stage, additive on the v4.2
+contract** (published 2026-12-19). A researcher's search counted trial by trial
+in the trial ledger and judged by statistics that account for the selection
+(`EXPERIMENTS.md`, `SELECTION_BIAS.md`); econometrics and certified numerics; a
+model protocol, with the third-party adapters in optional distributions the
+core never imports (`ML.md`, `REINFORCEMENT_AND_DEEP_LEARNING.md`); execution realism -- next-open
+fills, latency, packages, an execution model per venue, venue controls during a
+run and L2/L3 depth with queue models (`EXECUTION_REALISM.md`,
+`MICROSTRUCTURE.md`); construction run as a strategy (`REBALANCING.md`); FX,
+rates, volatility, futures and funds by declared terms (`GLOBAL_MARKETS.md`);
+stress families and regimes (`ROBUSTNESS.md`); and `alphalab.lab`, the
+researcher's entry (`RESEARCH_WITH_ALPHALAB.md`). Windows runs every gate. No
+pinned identity moved; where a result changes, the CHANGELOG entry says so. The
+programme's evidence is `work/v4.3.0/PROGRESS.md`.
 
 **v4.2.1 -- a documentation and release-integrity patch.** The release-facing
 documents the 4.2 release shipped with corrected where they described it as

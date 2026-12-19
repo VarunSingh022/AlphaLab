@@ -56,9 +56,9 @@ What the workflows guarantee, and what they do not:
   the one the heading names, correct the heading on the branch first, so that
   the commit tagged says the day it was released.
 * **The release commit**: 4.3.0 was developed under its own version, so its
-  CHANGELOG leads with `# [4.3.0] - Unreleased`, which the gate refuses, and
-  its README, `docs/INTEGRATION.md` and version markers still describe 4.2.1.
-  Before step 1, one commit on the candidate dates the heading, rewrites the
+  CHANGELOG led with `# [4.3.0] - Unreleased`, which the gate refuses, and its
+  README, `docs/INTEGRATION.md` and version markers described 4.2.1. Before
+  step 1, one commit on the candidate dates the heading, rewrites the
   section's opening paragraph as the release's summary -- the release notes
   are taken from it -- and moves those documents to 4.3.0; only that commit
   can be the candidate (`docs/ENGINEERING_GUIDELINES.md`, *Pull Requests*).

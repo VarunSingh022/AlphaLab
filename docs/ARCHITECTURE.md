@@ -4,7 +4,7 @@
 
 AlphaLab is a library for quantitative research and algorithmic trading, built around deterministic execution, immutable state, and event-driven architecture.
 
-Every subsystem follows the same engineering principles (immutable state, pure functional engines, deterministic execution). They are designed to compose through well-defined interfaces, but only `alphalab.runtime.ExecutionPipeline`, the `alphalab.runtime.run.RunEngine` that owns a run over it, and the drivers that feed it — `alphalab.runtime.session`, `alphalab.backtesting`, `alphalab.backtesting.replay` and `alphalab.runtime.live` — together with `alphalab.lifecycle`, which v2.16 joined to it, actually wire a group of them together. See the **Implementation Status (v4.2)** section below.
+Every subsystem follows the same engineering principles (immutable state, pure functional engines, deterministic execution). They are designed to compose through well-defined interfaces, but only `alphalab.runtime.ExecutionPipeline`, the `alphalab.runtime.run.RunEngine` that owns a run over it, and the drivers that feed it — `alphalab.runtime.session`, `alphalab.backtesting`, `alphalab.backtesting.replay` and `alphalab.runtime.live` — together with `alphalab.lifecycle`, which v2.16 joined to it, actually wire a group of them together. See the **Implementation Status (v4.3)** section below.
 
 > **How to read this document.** The **Implementation Status** section and
 > everything up to *Known boundaries* describe what is **built**. From
@@ -21,7 +21,7 @@ Every component—from market data ingestion to production deployment—is desig
 
 ---
 
-# Implementation Status (v4.2)
+# Implementation Status (v4.3)
 
 Most of this document describes the **target** architecture. This section states
 what is actually built so the two are not confused.
@@ -32,6 +32,28 @@ audit read the rest of this document and found the same defect class throughout
 its target-architecture half — see the v3.0.0 entry in `CHANGELOG.md` for the
 full list. The release checklist now has to touch `README.md`, this section and
 `docs/README.md` together.)*
+
+**v4.3** (v4.3.0) moved no ownership boundary of the execution path:
+`ExecutionPipeline` is still the one step and `RunEngine` the one owner of a
+run. It added four packages -- `econometrics` and `rates`, libraries on neither
+path (ADR-0074, ADR-0065); `rebalancing`, whose `RebalancingStrategy` reaches a
+run as any strategy does (ADR-0063); and `lab`, the researcher's entry module
+over the public API (ADR-0068) -- and five packages left the standalone list by
+edges the import graph shows (*Standalone engine libraries*, below). The
+lifecycle path gained the trial ledger and its executors, through which the
+research cluster and the distributed job lifecycle run an experiment's trials
+(ADR-0072), validation designs over backtests (ADR-0073) and stress families
+(ADR-0078). On the execution path a run may declare next-open fills, a working
+remainder, priced latency, packages and an execution model per venue with a
+router (ADR-0060 to ADR-0062); it may be given a venue's controls and L2 or L3
+depth as market inputs (FUT-044, ADR-0070); and streaming capture observes it
+without its loop changing (ADR-0055). The core imports no third-party package:
+models, array backends and columnar sources reach it through protocols, from
+three optional distributions (ADR-0057). A persisted format moves only where a
+run uses what is new -- checkpoint 3 for a chain bound to its schedule,
+pipeline 9 for a run declaring one of those execution options, run
+provenance 1 -- and
+otherwise every persisted format is 4.2.1's (ADR-0053).
 
 **v4.2** (v4.1.1 and v4.2.0) moved no boundary. One `RunSchedule` applies every
 timed input at its instant on every driver: observations, rates, fundings, cash
@@ -5412,6 +5434,7 @@ These principles are considered architectural contracts rather than implementati
 | v4.1.0 | A replay that pauses and resumes to the identical result; CPython 3.12 to 3.14; release verification at its root (ADR-0050) |
 | v4.2.0 | Information on every driver and several datasets in one run, contracts carried through their lifecycles, execution algorithms on the historical drivers, a queue model (ADR-0051) |
 | v4.2.1 | A documentation and release-integrity patch: the engine, its public API, its formats and every identity 4.2.0's |
+| **v4.3.0** | **The universal research engine's next stage: the trial ledger and validation over backtests, econometrics, models and learning through optional distributions, execution realism to L2/L3 depth, certified construction as a strategy, global markets by declared terms, `alphalab.lab` (ADR-0053 to ADR-0078)** |
 
 ---
 
@@ -5431,8 +5454,8 @@ The architecture documented here serves as the reference implementation for all 
 
 ```
 Architecture Specification
-Version: v4.2.1
-Status: Implementation Status (v4.2) describes what is built and is authoritative.
+Version: v4.3.0
+Status: Implementation Status (v4.3) describes what is built and is authoritative.
         From "Design Goals" onward the document describes the architectural model
         and long-term target. Both halves name only packages that exist.
 ```

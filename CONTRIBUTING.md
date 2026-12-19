@@ -271,6 +271,7 @@ Before opening a pull request, verify that you have:
 - [ ] Run `ruff check .` and `ruff format --check .`
 - [ ] Run `mypy .`
 - [ ] Run `pytest` — and confirmed it still reports **0 skipped, 0 warnings**
+  (on Windows, 1 skipped: the test that needs `os.fork`, which Windows lacks)
 - [ ] Run `pytest -q -W error::DeprecationWarning`
 - [ ] Confirmed all checks pass
 - [ ] Reviewed your changes before submission

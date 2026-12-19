@@ -7,7 +7,7 @@
 **Deterministic • Immutable • Fully typed • Zero runtime dependencies**
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)]()
-[![Version](https://img.shields.io/badge/Version-4.2.1-blue)]()
+[![Version](https://img.shields.io/badge/Version-4.3.0-blue)]()
 [![License](https://img.shields.io/badge/License-MIT-green.svg)]()
 [![Typing](https://img.shields.io/badge/MyPy-Strict-blue)]()
 [![Style](https://img.shields.io/badge/Ruff-Clean-red)]()
@@ -45,16 +45,16 @@ It exists to answer the questions that decide whether a backtest means anything:
 
 # Release Status
 
-**Current Release:** **v4.2.1 — a documentation and release-integrity patch; the engine is that of the 4.2 release, published 2026-11-01: every timed input on every driver, several datasets in one run, contracts declared and carried through exercise, assignment, expiry and delivery, execution algorithms and a queue model on the historical drivers, settlement, margin, financing and borrow on declared terms, venue controls and auctions, corporate actions and their corrections, volatility surfaces and auction information delivered during a run, typed strategy configuration -- additive on the v4.0 contract**
+**Current Release:** **v4.3.0 — the universal research engine's next stage, published 2026-12-19: a researcher's search counted trial by trial and judged by statistics that account for the selection; validation designs, econometrics and certified numerics; models as their bytes, with scikit-learn, XGBoost, LightGBM and PyTorch in an optional distribution; reinforcement-learning episodes and stress families as trials; fills at the next open, latency, packages, an execution model per venue, venue controls during a run and L2/L3 depth with queue models; construction certified and run as a strategy; FX deals, swaps, FRAs, floaters, linkers, repos, forwards, funds and fitted volatility; `alphalab.lab` as the researcher's entry; Windows supported -- additive on the v4.2 contract**
 
 | Metric | Status |
 |---------|--------|
-| Python | CPython 3.12, 3.13, 3.14 (Linux, macOS) |
-| Version | 4.2.1 |
-| Runtime dependencies | **None** (standard library only) |
-| Tests | **10,862 passing, 0 skipped, 0 warnings** (each of CPython 3.12, 3.13, 3.14) |
+| Python | CPython 3.12, 3.13, 3.14 (Linux, macOS, Windows) |
+| Version | 4.3.0 |
+| Runtime dependencies | **None** (standard library only; Windows lacks a time-zone database, so a caller there installs `tzdata`) |
+| Tests | **16,695 passing, 0 skipped, 0 warnings** on Linux and macOS under each of CPython 3.12, 3.13, 3.14; on Windows 16,694 passing and 1 skipped -- a forked child's identifiers, which cannot arise without `os.fork` |
 | Static typing | **Strict mypy**, repository-wide |
-| Examples | **79 / 79** |
+| Examples | **94 / 94** |
 | Release certificate | [11 / 11 checks](docs/audit/RELEASE_CERTIFICATION.md) |
 | License | MIT |
 
@@ -78,13 +78,14 @@ Every release is in [`CHANGELOG.md`](CHANGELOG.md); every decision in
 
 | Area | Capabilities |
 | --- | --- |
-| Data | CSV and in-memory ingestion with schema detection, structured validation, cleaning under an explicit policy, market calendars, corporate actions, and a dataset version derived from the content |
-| Research | Features and factors with identity and lineage, signal diagnostics, walk-forward and purged cross-validation, overfitting and multiple-testing corrections, event studies, point-in-time fundamentals and alternative data |
-| Strategies | A small strategy protocol, target-position and delta intents, subscriptions, slices, timers, durable strategy state, adaptive strategies that replay exactly |
-| Execution | Market, limit, stop and auction orders with time in force; simulated fills under a stated timing and cost model; algorithms (TWAP, VWAP, participation, iceberg), routing and execution analytics; a venue contract any broker adapter can implement |
-| Portfolio and risk | Exact multi-currency accounting, instrument economics (futures, options, perpetuals), corporate actions; pre-trade risk on the projected book; a risk model, constrained construction, risk budgets, multi-strategy books and capital allocation |
-| Reproducibility | Run snapshots and checkpoints with schema upgrades, a durable run store, strategy fingerprints, reproducibility manifests, a rerun harness and a release certificate |
-| Asset classes | Options (Black–Scholes–Merton, an American lattice, implied volatility, surfaces), futures and continuous contracts, crypto perpetuals, FX, a fixed-income foundation |
+| Data | CSV and in-memory ingestion with schema detection, structured validation, cleaning under an explicit policy, market calendars, corporate actions, and a dataset version derived from the content; historical universes as they were known; reference-data packs; L2 and L3 depth; a columnar source in the optional `alphalab-columnar` |
+| Research | Features and factors with identity and lineage, signal diagnostics, walk-forward and purged cross-validation, overfitting and multiple-testing corrections, event studies, point-in-time fundamentals and alternative data; the trial ledger, which counts every trial a search runs; validation designs and selection statistics (PBO, Reality Check, SPA) over backtests; streaming capture; econometrics; stress families and evaluation by regime |
+| Strategies | A small strategy protocol, target-position and delta intents, subscriptions, slices, timers, durable strategy state, adaptive strategies that replay exactly; strategies composed from parts and built through `alphalab.lab`; trained models and reinforcement-learning policies traded as strategies |
+| Execution | Market, limit, stop and auction orders with time in force; simulated fills under a stated timing and cost model, the next open among them; latency, a working remainder and packages traded all or none; algorithms (TWAP, VWAP, participation, iceberg), routing, an execution model per venue and execution analytics; venue controls delivered during a run; queue models over replayed depth; a venue contract any broker adapter can implement |
+| Portfolio and risk | Exact multi-currency accounting, instrument economics (futures, options, perpetuals), corporate actions, lot relief by a stated method; pre-trade risk on the projected book; a risk model, constrained construction with a certified linear program and scenario risk, rebalancing run as a strategy across currencies, risk budgets, multi-strategy books and capital allocation |
+| Machine learning | A model protocol under which a trained model is its bytes; point-in-time labels and panels; searches with every configuration counted; incremental features; reinforcement-learning episodes; adapters for scikit-learn, XGBoost, LightGBM and PyTorch, and an array backend, in the optional `alphalab-models` and `alphalab-compute`, which the core never imports |
+| Reproducibility | Run snapshots and checkpoints with schema upgrades, a durable run store, a run's provenance and its schedule's binding, strategy fingerprints, reproducibility manifests, a rerun harness, each release's payloads frozen for every later build, and a release certificate |
+| Asset classes | Options (Black–Scholes–Merton, an American lattice, implied volatility, SVI and SABR fits, local volatility, Heston and a seeded Monte Carlo pricer), futures and continuous contracts, crypto perpetuals, FX deals, forwards and NDFs, bonds, swaps, FRAs, floaters, inflation-linked bonds and repos, non-FX forwards, funds and ETFs |
 
 What it deliberately does **not** do -- vendor adapters, credentials, market or
 reference data, user accounts, a UI, a running process -- is listed with the
@@ -112,9 +113,12 @@ BacktestEngine · ReplayBacktest · TradingSession · LiveSession
 - **The lifecycle path** (`alphalab.lifecycle`) takes a research candidate to a
   deployment and back, and refuses a run that would serve a version the
   deployment ledger does not name.
-- **Standalone engines** -- options, futures, crypto, macro, the optimizer,
-  learning, scenario analysis and the rest -- are deterministic libraries that
-  neither path chains together, on purpose (ADR-0009).
+- **Standalone engines** -- futures, crypto, macro, the optimizer, reporting,
+  the cluster scheduler and the rest -- are deterministic libraries that
+  neither path chains together, on purpose (ADR-0009). Since v4.3 the
+  lifecycle path reaches machine learning, scenario stresses and the research
+  cluster, and the optimizer reaches a run only as a rebalancing strategy's
+  intents.
 - **The boundary.** A broker or data vendor connects through an adapter the
   host application writes against AlphaLab's contracts; AlphaLab names no
   vendor, holds no credential and opens no connection on the research path.
@@ -215,6 +219,7 @@ P&L, and reproducing the run. The other 93 examples cover one capability each
 | [`ROADMAP.md`](ROADMAP.md) | Boundaries, external dependencies, limitations and future work |
 | [`nowandfuture.md`](nowandfuture.md) | The long-form reference: ownership, invariants, what must not change casually |
 | [`docs/audit/`](docs/audit) | The pre-v4, v4.0 and v4.1 audits, the completion ledger, the historical inventory, the release certificate and the release runbook |
+| [`docs/work/v4.3.0/PROGRESS.md`](docs/work/v4.3.0/PROGRESS.md) | The v4.3.0 programme's register: every milestone, workstream, gap and decision, with its evidence and hosted results |
 
 ---
 
@@ -242,17 +247,22 @@ python -m pytest -W error
 python docs/audit/scripts/certify_release.py --check
 ```
 
-- The suite reports **0 skipped and 0 warnings**, enforced by tests that refuse
-  a skip or an expected failure in any test module and import every module in a
-  fresh interpreter with deprecation warnings as errors; CI runs the suite
-  itself with `-W error`.
+- The suite reports **0 skipped and 0 warnings** on Linux and macOS, enforced
+  by tests that refuse a skip or an expected failure in any test module and
+  import every module in a fresh interpreter with deprecation warnings as
+  errors; CI runs the suite itself with `-W error`. On Windows one test skips
+  on the one environment fact the suite permits: Windows has no `os.fork`, so
+  a forked child's identifiers cannot arise there.
 - Every example runs under `-W error`; the benchmarks run weekly.
-- A defect-injection harness (`docs/audit/scripts/mutation_v4_1.py`) runs each
-  of its mutations against the whole suite, and a stress program
-  (`docs/audit/scripts/stress_v4_1.py`) measures the canonical path and a paused
-  replay at scale; their results are in
-  [`docs/audit/V4_1_RELEASE_AUDIT.md`](docs/audit/V4_1_RELEASE_AUDIT.md) (and, for
-  v4.0, [`docs/audit/V4_RELEASE_AUDIT.md`](docs/audit/V4_RELEASE_AUDIT.md)).
+- A defect-injection harness runs each of its mutations against the whole
+  suite, and a stress program measures the canonical path at scale. For 4.3
+  they are `docs/audit/scripts/mutation_v4_3.py` -- one series per milestone,
+  each surviving mutation caught by a new test -- and
+  `docs/audit/scripts/stress_v4_3.py`, recorded in
+  [`docs/work/v4.3.0/PROGRESS.md`](docs/work/v4.3.0/PROGRESS.md); the earlier
+  releases' are in
+  [`docs/audit/V4_1_RELEASE_AUDIT.md`](docs/audit/V4_1_RELEASE_AUDIT.md) and
+  [`docs/audit/V4_RELEASE_AUDIT.md`](docs/audit/V4_RELEASE_AUDIT.md).
 - Each built distribution is installed into a clean environment and exercised
   from outside the checkout (`tests/installed_smoke.py`), the consumer contract
   an application relies on included (`tests/consumer_contract.py`), on CPython

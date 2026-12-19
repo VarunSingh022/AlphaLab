@@ -1091,8 +1091,8 @@ RETARGETED: dict[str, Any] = {
         "G02",
         "a continuation broken by a trailing space",
         "docs/INTEGRATION.md",
-        'curl -fsSLO "${RELEASE}/SHA256SUMS-4.2.1"\n',
-        'curl -fsSLO \\ \n  "${RELEASE}/SHA256SUMS-4.2.1"\n',
+        'curl -fsSLO "${RELEASE}/SHA256SUMS-4.3.0"\n',
+        'curl -fsSLO \\ \n  "${RELEASE}/SHA256SUMS-4.3.0"\n',
     ),
     # M9 (ADR-0063): construct's last branch is the objective protocol's now --
     # the method an objective of the protocol was admitted to -- so the final

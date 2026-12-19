@@ -24,6 +24,13 @@ release verification that failed after v4.0.0 was published is fixed at its root
 and exercised on every push (PKG-002). `docs/audit/V4_1_RELEASE_AUDIT.md` records
 the evidence.
 
+**v4.3.0** is the universal research engine's next stage on that contract, and
+is additive (ADR-0056): a researcher's search counted trial by trial and judged
+by statistics that account for the selection, the models, markets and execution
+a researcher declares carried through the one canonical path, and Windows
+supported beside Linux and macOS (GAP-35). No pinned identity moved; where a
+result changes, `CHANGELOG.md`'s section [4.3.0] says so.
+
 | Class | Meaning |
 | --- | --- |
 | **Delivered** | Built, tested, and described by the documentation |
@@ -439,6 +446,49 @@ API, its persisted formats and every run's `result_id` are 4.2.0's.
 - **The trust boundary of task resolution is stated** (BDY-028): a
   `cloud_research` job's `task_path` and `kwargs` select the code its worker
   runs, so they must never come from untrusted input (`SECURITY.md`).
+
+## v4.3.0
+
+The universal research engine's next stage (published 2026-12-19), delivered
+as the approved development plan's milestones on one branch, and additive on
+the v4.2 contract. `CHANGELOG.md` is the record; `docs/work/v4.3.0/PROGRESS.md`
+holds each milestone's evidence and hosted results.
+
+- **Integrity and provenance** (M0, M1; ADR-0053): v4.2.1's payloads frozen;
+  unseeded scopes isolated and registry identifiers derived (DET-007); the
+  HTTP transport limited to `http://` and `https://` (SEC-002); a run held to
+  the schedule it was given, its provenance, and an opt-in manifest identity
+  version 2.
+- **The numerical foundation and selection statistics** (M2; ADR-0054,
+  ADR-0058): distributions, factorizations, optimisers, quadrature and the
+  identity of an estimate; PBO, the Reality Check, SPA and the minimum track
+  record length; the world's day counts.
+- **Capture, historical universes and reference packs** (M3; ADR-0055,
+  ADR-0059).
+- **The trial ledger and its executors** (M4; ADR-0072).
+- **Validation over backtests and selection-aware promotion** (M5; ADR-0073).
+- **Econometrics, Fama-MacBeth, PCA and regime models** (M6; ADR-0074,
+  ADR-0075).
+- **The model protocol, ML datasets and the optional distributions** (M7;
+  ADR-0057, ADR-0064).
+- **Execution realism and per-venue execution** (M8; ADR-0060 to ADR-0062).
+- **Construction on the run's path, every solver certified** (M9; ADR-0063).
+- **Global markets** (M10; ADR-0065 to ADR-0067, ADR-0076, ADR-0077): FX deals,
+  rates instruments, volatility models, futures and forwards, funds and ETFs,
+  reference packs and lot relief.
+- **Performance, backends, a columnar reader, incremental features and
+  Windows** (M11; ADR-0057): the pipeline, a backtest, its replay and marks
+  each at least 1.5 times as fast as at M11's start on hosted Linux (PC-09),
+  every identity identical; Windows supported (GAP-35).
+- **Reinforcement and deep learning, stress families and regimes** (M12;
+  ADR-0069, ADR-0078).
+- **The lab, venue controls, release engineering and the 4.3 freeze** (M13;
+  ADR-0068, ADR-0071; FUT-044).
+- **Depth** (After M13; ADR-0070): L2 and L3 records replayed into the run's
+  book, the queue models behind it, and at least 50,000 book events a second.
+
+Accepted for later: FUT-049 to FUT-055 for v4.4, and FUT-042, FUT-047 and
+FUT-048 for 5.0 (*Future work*, below).
 
 # Deliberate boundaries
 
@@ -1150,7 +1200,7 @@ What v4.0 froze is the contract, not the capability: one execution spine with
 one run owner and four drivers, a lifecycle path joined to it, durable state that
 round-trips across processes, recorded identities that keep their meaning, and a
 public API held stable until 5.0. Capability keeps growing on that contract, and
-the v4.3.0 programme is its next stage. The rest of this document -- boundaries
+v4.3.0 is its next stage. The rest of this document -- boundaries
 that stand until their own ADR reopens them, external dependencies that are
 somebody else's to supply, limitations stated with their reasons, and the future
 work above -- is read through that charter.

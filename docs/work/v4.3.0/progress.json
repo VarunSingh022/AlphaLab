@@ -3974,8 +3974,8 @@
         },
         {
           "milestone": "M13",
-          "item": "The release commit's move of the release-facing documents to 4.3.0 (PC-04, TD-05) carries two M8 deliverables those documents cannot state while they describe 4.2.1: docs/INTEGRATION.md, WS-26's docs line -- a restore is given each venue's model and the router back (RuntimeObjects.venues, router) and refuses any other, the report names the routed venue, and live best execution stays out of scope (BDY-026); and docs/GETTING_STARTED.md leading its execution assumptions with conservative_execution (section J, GAP-53) The owner's: no workflow and no delegated step may take it (D-W2, D-W3, PC-04); it waits for the owner's decision to release v4.3.0, which M13's close does not make.",
-          "status": "Not started"
+          "item": "The release commit's move of the release-facing documents to 4.3.0 (PC-04, TD-05) carries two M8 deliverables those documents cannot state while they describe 4.2.1: docs/INTEGRATION.md, WS-26's docs line -- a restore is given each venue's model and the router back (RuntimeObjects.venues, router) and refuses any other, the report names the routed venue, and live best execution stays out of scope (BDY-026); and docs/GETTING_STARTED.md leading its execution assumptions with conservative_execution (section J, GAP-53) The owner's: no workflow and no delegated step may take it (D-W2, D-W3, PC-04); it waits for the owner's decision to release v4.3.0, which M13's close does not make.. Prepared at the owner's request of 2026-12-19, as the release commit itself: the CHANGELOG heading dated and its opening rewritten as the release's summary; the README, docs/README.md, docs/INTEGRATION.md, docs/ARCHITECTURE.md's Implementation Status, ROADMAP and nowandfuture.md moved to 4.3.0; both M8 deliverables written -- docs/INTEGRATION.md's execution across venues and docs/GETTING_STARTED.md's conservative choice; the zero-skip claims stated for Windows, where one test skips for want of os.fork; the optional distributions' install lines given as references to the tag, as no index carries them; the ledger's BDY-027 given its v4.3 outcome. Committed only on the owner's approval.",
+          "status": "Local validation passed"
         },
         {
           "milestone": "M12",
@@ -5236,7 +5236,7 @@
   },
   "state": {
     "updated": "2026-12-19",
-    "remote_head": "the commit that carries this register: a file cannot name the commit it is written in. The last head whose hosted checks are recorded here is af991ca (CI 50482738912, all nine cells); the library last changed at b9ab615",
+    "remote_head": "the commit that carries this register: a file cannot name the commit it is written in. The last head whose hosted checks are recorded here is 9bc5e55 (CI 50492280740, all nine cells); the library last changed at b9ab615",
     "pull_request": "#22, open and mergeable, marked ready for review by the owner on 2026-12-19 (it was a Draft until then); not merged",
     "hosted_ci": [
       {
@@ -8022,10 +8022,28 @@
         "workflow": "Optional Distributions",
         "run": 50482738835,
         "result": "success"
+      },
+      {
+        "sha": "9bc5e55",
+        "workflow": "Continuous Integration",
+        "run": 50492280740,
+        "result": "success: all nine quality-gate cells (every milestone accepted; GAP-51's remainder FUT-055; the hosted CI record completed) -- 16,694 tests on Linux and macOS, 16,693 and one skipped on Windows (os.fork)"
+      },
+      {
+        "sha": "9bc5e55",
+        "workflow": "CodeQL",
+        "run": 50492280844,
+        "result": "success"
+      },
+      {
+        "sha": "9bc5e55",
+        "workflow": "Optional Distributions",
+        "run": 50492280754,
+        "result": "success"
       }
     ],
     "monitoring": "Auto-fix is on for PR #22, read from the desktop app on 2026-12-19: auto_fix and address_comments on, auto-merge off. A failed check or a review comment on the PR wakes the session; each push's checks are also read once.",
-    "next": "The owner's decisions: merging PR #22, the final v4.3.0 tag, a GitHub Release and PyPI publication; and the release steps no workflow may take -- the release environment with the owner as its required reviewer, the scratch-repository rehearsal (D-W2, D-W3) and the release commit (the release-facing documents moved to 4.3.0, the CHANGELOG dated, the certificate regenerated last). Nothing beyond After M13 begins until the owner authorizes it.",
+    "next": "This is the release commit. The runbook (docs/audit/RELEASE_RUNBOOK.md) from here: the release environment with the owner as its required reviewer (step 0, the owner's; none exists yet); the preflight dispatched on this commit (step 2); every check passing on PR #22 (step 3); the merge, which is the owner's decision (step 4); the tag v4.3.0 on the approved commit (step 6); the draft release carrying its four assets and the guard run on it (steps 7 and 8); publication through Release Publish, which waits for the owner's approval of the release environment (step 9); and the post-publication validation (step 10). PyPI publication is out of scope. Nothing beyond After M13 begins until the owner authorizes it.",
     "open_questions": []
   },
   "log": [
@@ -8716,6 +8734,10 @@
     {
       "date": "2026-12-19",
       "entry": "The hosted CI record completed: 24 pushed heads, 2c88740 and 23 from f8ec2e6 to af991ca, had no entries of their own -- their runs were named only in milestone evidence and PR #22's table. 81 entries added from the runs themselves, each in push order, failures with their cause and the commit that fixed them; nothing else changed. Every head pushed on work/v4.3.0-development now has its runs recorded here."
+    },
+    {
+      "date": "2026-12-19",
+      "entry": "The release commit prepared at the owner's request, and committed only on the owner's approval: the CHANGELOG dated 2026-12-19, its opening the release's summary; the release-facing documents moved to 4.3.0 with the two M8 deliverables WS-20 item 2 names; the final check found and corrected four things the documents said wrongly of 4.3 -- the zero-skip claims, as one test skips on Windows for want of os.fork; the optional distributions' bare-name install lines, as no index carries them; the README's standalone engines, which named options, never standalone, and learning and scenario analysis, which 4.3 joined to the lifecycle path; and the ledger's BDY-027, which still called Windows unclaimed. No library or test file changes; the certificate is regenerated last."
     }
   ]
 }

@@ -14,15 +14,85 @@ changed. The current state of the project is in `README.md`, `ROADMAP.md` and
 
 ---
 
-# [4.3.0] - Unreleased
+# [4.3.0] - 2026-12-19
 
-The 4.3.0 development programme, on `work/v4.3.0-development` and following the
-approved v4.3.0 development plan; where it stands is in
-`docs/work/v4.3.0/PROGRESS.md`. Nothing here is released: this heading carries
-no date until the release commit, and the release gate refuses the tree until
-then (*Changed*, below). The engine's behaviour, its public API, its persisted
-formats and every run's `result_id` and `configuration_id` are 4.2.1's until an
-entry below says otherwise.
+**The universal research engine's next stage: a researcher's search counted
+trial by trial and judged by statistics that account for the selection; the
+models, markets and execution a researcher declares carried through the one
+canonical path; and every result reproducible from its record. Additive on the
+v4.2 contract.**
+
+- **Research validation.** Streaming capture of a run's series and trace; the
+  trial ledger, which counts every trial a search runs -- completed, failed or
+  refused -- and executors that run trials anywhere into one record;
+  walk-forward, cross-validation and CPCV over backtests; PBO, White's Reality
+  Check, Hansen's SPA and the minimum track record length, and
+  selection-aware promotion evidence; historical universes as they were known.
+- **Numerics, statistics and econometrics.** Distributions and special
+  functions, factorizations, optimisers, a root finder and quadrature, each
+  estimate carrying its identity; unit-root and cointegration tests with their
+  published tables, VAR, VECM and GARCH, Fama-MacBeth and PCA, and statistical
+  regime models; the world's day counts, business-day conventions and tenors.
+- **Models and learning.** A trained model is its bytes under one model
+  protocol; point-in-time labels and panels; searches beyond the grid with
+  every configuration counted; incremental feature evaluation;
+  reinforcement-learning episodes over datasets and deep learning, every
+  evaluated policy a trial. The third-party code is in three optional
+  distributions the core never imports: `alphalab-models` (scikit-learn,
+  XGBoost, LightGBM, PyTorch), `alphalab-compute` (an array backend and
+  screening) and `alphalab-columnar` (a columnar source).
+- **Execution realism.** Fills at the next open; latency that can keep an order
+  from the market; a remainder that keeps working; an execution plan's
+  children queued in turn; packages traded all or none; an execution model per
+  venue; a venue's halts, bands and references delivered during a run; and
+  depth -- L2 and L3 records replayed into the run's book and read through
+  `on_depth`, with price-time, pro-rata, hidden-liquidity and fill-probability
+  queue models.
+- **Construction.** An objective protocol, a certified linear program and
+  certified scenario risk, a relaxed cardinality limit with its gap stated,
+  and rebalancing: a construction rule run as a strategy, across currencies.
+- **Global markets.** FX deals booked as the two currencies they exchange,
+  forwards and NDFs; swaps and FRAs, floaters, inflation-linked bonds and
+  repos by declared terms, and credit spread and hazard curves; non-FX
+  forwards; funds and ETFs; SVI and SABR fits, static arbitrage refused, local
+  volatility, Heston and a seeded Monte Carlo pricer; continuous futures as an
+  identified transform; lot relief by a stated method; reference-data packs.
+- **Robustness and the researcher's entry.** Stress families over backtests
+  and evaluation by regime; `alphalab.lab`, the researcher's entry module, and
+  strategies composed from parts; the plan's scenarios S-01 to S-14 run end to
+  end.
+- **Platform and release.** The core imports no third-party package; Windows
+  runs every gate and is supported, a caller there installing `tzdata`; the
+  pipeline, a backtest, its replay and marks each at least 1.5 times as fast as
+  at M11's start on hosted Linux, every identity identical; the payloads 4.3.0
+  writes frozen for every later build; the HTTP transport opens `http://` and
+  `https://` only; and a release published only as a draft carrying exactly its
+  verified assets.
+
+Against v4.2.1's manifest it adds 667 public names (3,421 in all) and removes
+none. Of the 43 it re-signs, 31 gain trailing parameters or fields with
+defaults, nine enums gain members appended at their ends, `MarketInput` widens
+to the depth records and `ConstructionProblem.objective` takes the objective
+protocol; every name an earlier release wrote reads back unchanged. A class
+written to `UniverseProtocol` adds `members`, as one added `halted` and
+`price_band` in 4.2.0. No pinned identity moved. A result changes only where an
+entry below says so: a pending credit arriving by a pending debit's date now
+pays it (*Changed*); an unseeded run nested in a seeded scope, a tracker run
+and a research job no longer draw the identifier stream around them (DET-007);
+and corrections such as the normal CDF's lower tail (NUM-017) change values
+that were wrong (*Fixed*). A persisted format moves only where a run uses what
+is new -- a checkpoint chain bound to its schedule at checkpoint schema 3, a
+pipeline whose run declares next-open fills, a resting remainder, latency
+pricing, venues or a router at version 9, a run's provenance at its new schema
+1 -- and is otherwise written as 4.2.1 wrote it, byte for byte. Every payload
+v3.9.0 to v4.2.1 wrote and froze is read, and 4.3.0's own are frozen. Because
+it adds public API it is a minor release under `docs/api/PUBLIC_API.md`'s
+policy. ADR-0053 to ADR-0078 record the decisions,
+`docs/work/v4.3.0/PROGRESS.md` every milestone's evidence, and plan and ledger
+references are in brackets. Accepted for later, each on ROADMAP's *Future
+work*: twice M11's starting speed (FUT-054) and credit default swaps, total
+return swaps, securities lending as an instrument and structured products
+(FUT-055), for v4.4.
 
 ## Added
 

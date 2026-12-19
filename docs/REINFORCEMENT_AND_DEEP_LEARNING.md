@@ -199,8 +199,11 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 ```
 
 ```bash
-pip install "alphalab-models[torch]"
+pip install "alphalab-models[torch] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
 ```
+
+`alphalab-models` is published on no index: it is built from the tag, after
+the core is installed from the release (`docs/INTEGRATION.md`).
 
 S-07, example 81's search-train-and-trade path, runs in `alphalab-models`'
 suite with the network as its deep-learning trial, beside scikit-learn's,
