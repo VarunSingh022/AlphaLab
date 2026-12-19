@@ -5236,7 +5236,7 @@
   },
   "state": {
     "updated": "2026-12-19",
-    "remote_head": "the commit that carries this register: a file cannot name the commit it is written in. Its parent is af991ca, the last head whose hosted checks are recorded here (CI 50482738912, all nine cells); the library last changed at b9ab615",
+    "remote_head": "the commit that carries this register: a file cannot name the commit it is written in. The last head whose hosted checks are recorded here is af991ca (CI 50482738912, all nine cells); the library last changed at b9ab615",
     "pull_request": "#22, open and mergeable, marked ready for review by the owner on 2026-12-19 (it was a Draft until then); not merged",
     "hosted_ci": [
       {
@@ -6614,6 +6614,24 @@
         "result": "success"
       },
       {
+        "sha": "2c88740",
+        "workflow": "Continuous Integration",
+        "run": 45079271442,
+        "result": "success: all six quality-gate cells (M9's mutation series)"
+      },
+      {
+        "sha": "2c88740",
+        "workflow": "CodeQL",
+        "run": 45079271435,
+        "result": "success"
+      },
+      {
+        "sha": "2c88740",
+        "workflow": "Optional Distributions",
+        "run": 45079271403,
+        "result": "success"
+      },
+      {
         "sha": "5af8ba6",
         "workflow": "Continuous Integration",
         "run": 45096689685,
@@ -7334,6 +7352,288 @@
         "result": "success: all twelve cells -- alphalab-models, alphalab-compute and alphalab-columnar, four each; WS-12's budget reported at 23.5, 38.6 and 33.2 CPU s under CPython 3.12, 3.13 and 3.14 with the latest libraries and 29.6 with the lowest, each OPTIMAL and certified, against 60 s judged on the reference machine; screening 21, 27, 29 and 23 times the reference against 10, met in every cell"
       },
       {
+        "sha": "f8ec2e6",
+        "workflow": "Continuous Integration",
+        "run": 47506860282,
+        "result": "success: all six quality-gate cells (the incremental evaluator)"
+      },
+      {
+        "sha": "f8ec2e6",
+        "workflow": "CodeQL",
+        "run": 47506860279,
+        "result": "success"
+      },
+      {
+        "sha": "f8ec2e6",
+        "workflow": "Optional Distributions",
+        "run": 47506860319,
+        "result": "success"
+      },
+      {
+        "sha": "fed07e5",
+        "workflow": "Continuous Integration",
+        "run": 47508783575,
+        "result": "success: all six quality-gate cells (the hosted record, characteristic portfolios; the factor-research guide)"
+      },
+      {
+        "sha": "fed07e5",
+        "workflow": "CodeQL",
+        "run": 47508783644,
+        "result": "success"
+      },
+      {
+        "sha": "fed07e5",
+        "workflow": "Optional Distributions",
+        "run": 47508783529,
+        "result": "success"
+      },
+      {
+        "sha": "fed07e5",
+        "workflow": "Benchmarks",
+        "run": 47508933987,
+        "result": "success: all six cells"
+      },
+      {
+        "sha": "85ca612",
+        "workflow": "Continuous Integration",
+        "run": 47510141627,
+        "result": "failure: the three new Windows cells failed at mypy; the six Linux and macOS cells passed. Fixed in 2b2cfb0."
+      },
+      {
+        "sha": "85ca612",
+        "workflow": "CodeQL",
+        "run": 47510141635,
+        "result": "success"
+      },
+      {
+        "sha": "85ca612",
+        "workflow": "Optional Distributions",
+        "run": 47510141597,
+        "result": "success"
+      },
+      {
+        "sha": "9917545",
+        "workflow": "Continuous Integration",
+        "run": 47535895668,
+        "result": "failure: the Windows cells failed 356 tests; the six Linux and macOS cells passed. Fixed in 43f55fe."
+      },
+      {
+        "sha": "9917545",
+        "workflow": "CodeQL",
+        "run": 47535895741,
+        "result": "success"
+      },
+      {
+        "sha": "9917545",
+        "workflow": "Optional Distributions",
+        "run": 47535895699,
+        "result": "success"
+      },
+      {
+        "sha": "9917545",
+        "workflow": "Benchmarks",
+        "run": 47540320975,
+        "result": "success: all six cells"
+      },
+      {
+        "sha": "43f55fe",
+        "workflow": "Continuous Integration",
+        "run": 47587367733,
+        "result": "failure: the Windows cells failed their last step, a fresh environment without a time-zone database; the six Linux and macOS cells passed. Fixed in 0385b6e."
+      },
+      {
+        "sha": "43f55fe",
+        "workflow": "CodeQL",
+        "run": 47587367662,
+        "result": "success"
+      },
+      {
+        "sha": "43f55fe",
+        "workflow": "Optional Distributions",
+        "run": 47587367717,
+        "result": "success"
+      },
+      {
+        "sha": "0385b6e",
+        "workflow": "Continuous Integration",
+        "run": 47600894541,
+        "result": "success: all nine quality-gate cells, Windows included"
+      },
+      {
+        "sha": "0385b6e",
+        "workflow": "CodeQL",
+        "run": 47600894610,
+        "result": "success"
+      },
+      {
+        "sha": "0385b6e",
+        "workflow": "Optional Distributions",
+        "run": 47600894513,
+        "result": "success"
+      },
+      {
+        "sha": "6445474",
+        "workflow": "Continuous Integration",
+        "run": 47608074132,
+        "result": "success: all nine quality-gate cells (M11's record so far)"
+      },
+      {
+        "sha": "6445474",
+        "workflow": "CodeQL",
+        "run": 47608074088,
+        "result": "success"
+      },
+      {
+        "sha": "6445474",
+        "workflow": "Optional Distributions",
+        "run": 47608073993,
+        "result": "success"
+      },
+      {
+        "sha": "2e76446",
+        "workflow": "Continuous Integration",
+        "run": 47610228060,
+        "result": "success: all nine quality-gate cells (TD-126)"
+      },
+      {
+        "sha": "2e76446",
+        "workflow": "CodeQL",
+        "run": 47610228095,
+        "result": "success"
+      },
+      {
+        "sha": "2e76446",
+        "workflow": "Optional Distributions",
+        "run": 47610228093,
+        "result": "success"
+      },
+      {
+        "sha": "34b61b8",
+        "workflow": "Continuous Integration",
+        "run": 47612319740,
+        "result": "failure: every Linux and Windows cell failed TD-127's boundary test -- hosted Linux lacks tzdata's legacy links, Windows converts nothing after 3000; the macOS cells passed. Fixed in 02dea94."
+      },
+      {
+        "sha": "34b61b8",
+        "workflow": "CodeQL",
+        "run": 47612319803,
+        "result": "success"
+      },
+      {
+        "sha": "34b61b8",
+        "workflow": "Optional Distributions",
+        "run": 47612319761,
+        "result": "success"
+      },
+      {
+        "sha": "5c2f17b",
+        "workflow": "Continuous Integration",
+        "run": 47613727905,
+        "result": "failure: as 34b61b8 (TD-128). Fixed in 02dea94."
+      },
+      {
+        "sha": "5c2f17b",
+        "workflow": "CodeQL",
+        "run": 47613727789,
+        "result": "success"
+      },
+      {
+        "sha": "5c2f17b",
+        "workflow": "Optional Distributions",
+        "run": 47613727866,
+        "result": "success"
+      },
+      {
+        "sha": "c8987fa",
+        "workflow": "Continuous Integration",
+        "run": 47634125472,
+        "result": "failure: as 34b61b8 (TD-129, TD-130). Fixed in 02dea94."
+      },
+      {
+        "sha": "c8987fa",
+        "workflow": "CodeQL",
+        "run": 47634125526,
+        "result": "success"
+      },
+      {
+        "sha": "c8987fa",
+        "workflow": "Optional Distributions",
+        "run": 47634125482,
+        "result": "success"
+      },
+      {
+        "sha": "c8987fa",
+        "workflow": "Benchmarks",
+        "run": 47635570196,
+        "result": "success: all six cells"
+      },
+      {
+        "sha": "0a0906f",
+        "workflow": "Continuous Integration",
+        "run": 47641316046,
+        "result": "failure: as 34b61b8 (TD-131 to TD-133). Fixed in 02dea94."
+      },
+      {
+        "sha": "0a0906f",
+        "workflow": "CodeQL",
+        "run": 47641316040,
+        "result": "success"
+      },
+      {
+        "sha": "0a0906f",
+        "workflow": "Optional Distributions",
+        "run": 47641315984,
+        "result": "success"
+      },
+      {
+        "sha": "0a0906f",
+        "workflow": "Benchmarks",
+        "run": 47641319846,
+        "result": "success: all six cells"
+      },
+      {
+        "sha": "02dea94",
+        "workflow": "Continuous Integration",
+        "run": 47642525095,
+        "result": "success: all nine quality-gate cells (TD-127's boundary for hosted Linux and Windows)"
+      },
+      {
+        "sha": "02dea94",
+        "workflow": "CodeQL",
+        "run": 47642525135,
+        "result": "success"
+      },
+      {
+        "sha": "02dea94",
+        "workflow": "Optional Distributions",
+        "run": 47642524991,
+        "result": "success"
+      },
+      {
+        "sha": "c6b16a4",
+        "workflow": "Continuous Integration",
+        "run": 47675175938,
+        "result": "success: all nine quality-gate cells (TD-134, TD-135)"
+      },
+      {
+        "sha": "c6b16a4",
+        "workflow": "CodeQL",
+        "run": 47675175956,
+        "result": "success"
+      },
+      {
+        "sha": "c6b16a4",
+        "workflow": "Optional Distributions",
+        "run": 47675175962,
+        "result": "success"
+      },
+      {
+        "sha": "c6b16a4",
+        "workflow": "Benchmarks",
+        "run": 47675179138,
+        "result": "failure: two authoritative cells on the spawned executor's overhead budget; four cells passed. Fixed in 3077c55, the budget unchanged."
+      },
+      {
         "sha": "2c1b618",
         "workflow": "Continuous Integration",
         "run": 47726476163,
@@ -7514,6 +7814,90 @@
         "result": "success: all six cells; PC-07 at most 12.31 percent, the executor at most +3.5"
       },
       {
+        "sha": "967e575",
+        "workflow": "Continuous Integration",
+        "run": 49025074949,
+        "result": "success: all nine quality-gate cells (S-08 end to end)"
+      },
+      {
+        "sha": "967e575",
+        "workflow": "CodeQL",
+        "run": 49025074931,
+        "result": "success"
+      },
+      {
+        "sha": "967e575",
+        "workflow": "Optional Distributions",
+        "run": 49025074936,
+        "result": "success"
+      },
+      {
+        "sha": "967e575",
+        "workflow": "Benchmarks",
+        "run": 49025070071,
+        "result": "failure: the executor's net cost +6.3 percent of the trials' time on the ubuntu 3.13 authoritative cell against 5 -- benchmark_experiments.py, the only failure; every other cell passed; the episode step -2.26 to -2.38 percent over a backtest step against +10. Fixed by TD-148 (d68954e), the budget unchanged."
+      },
+      {
+        "sha": "65bfcc5",
+        "workflow": "Continuous Integration",
+        "run": 49026740417,
+        "result": "success: all nine quality-gate cells (deep learning through the model protocol)"
+      },
+      {
+        "sha": "65bfcc5",
+        "workflow": "CodeQL",
+        "run": 49026740384,
+        "result": "success"
+      },
+      {
+        "sha": "65bfcc5",
+        "workflow": "Optional Distributions",
+        "run": 49026740465,
+        "result": "success"
+      },
+      {
+        "sha": "87188b7",
+        "workflow": "Continuous Integration",
+        "run": 49061971959,
+        "result": "success: all nine quality-gate cells (the guides for reinforcement and deep learning, robustness and distributions)"
+      },
+      {
+        "sha": "87188b7",
+        "workflow": "CodeQL",
+        "run": 49061972000,
+        "result": "success"
+      },
+      {
+        "sha": "87188b7",
+        "workflow": "Optional Distributions",
+        "run": 49061971937,
+        "result": "success"
+      },
+      {
+        "sha": "44eaada",
+        "workflow": "Continuous Integration",
+        "run": 49065185840,
+        "result": "success: all nine quality-gate cells (M12's EP mutation series and its survivors' tests)"
+      },
+      {
+        "sha": "44eaada",
+        "workflow": "CodeQL",
+        "run": 49065185791,
+        "result": "success"
+      },
+      {
+        "sha": "44eaada",
+        "workflow": "Optional Distributions",
+        "run": 49065185773,
+        "result": "success"
+      },
+      {
+        "sha": "44eaada",
+        "workflow": "Benchmarks",
+        "run": 49065181904,
+        "result": "success: all six cells (TD-148's fix confirmed)"
+      },
+      {
         "sha": "a9ea9f0",
         "workflow": "Continuous Integration",
         "run": 49118697338,
@@ -7536,6 +7920,108 @@
         "workflow": "Benchmarks",
         "run": 49118699511,
         "result": "failure: PC-07 on the ubuntu 3.13 authoritative cell, series and trace 16.33 percent at a trade on every eighth record against 15; every other cell passed. Fixed by TD-154 (505ddcc), the limits unchanged."
+      },
+      {
+        "sha": "8bdf253",
+        "workflow": "Continuous Integration",
+        "run": 50447092076,
+        "result": "failure: all nine cells at mypy -- CI installed mypy 2.5.0, which infers no type for two test values 2.4.1 accepted; every other step of every cell not reached. Fixed in 9e1ccba, two annotations."
+      },
+      {
+        "sha": "8bdf253",
+        "workflow": "CodeQL",
+        "run": 50447092078,
+        "result": "success"
+      },
+      {
+        "sha": "8bdf253",
+        "workflow": "Optional Distributions",
+        "run": 50447092179,
+        "result": "success"
+      },
+      {
+        "sha": "8bdf253",
+        "workflow": "Benchmarks",
+        "run": 50447141150,
+        "result": "success: all six cells; PC-07 at most 11.62 percent (TD-154's fix confirmed)"
+      },
+      {
+        "sha": "9e1ccba",
+        "workflow": "Continuous Integration",
+        "run": 50453412840,
+        "result": "success: all nine quality-gate cells (mypy 2.5's two annotations)"
+      },
+      {
+        "sha": "9e1ccba",
+        "workflow": "CodeQL",
+        "run": 50453412841,
+        "result": "success"
+      },
+      {
+        "sha": "9e1ccba",
+        "workflow": "Optional Distributions",
+        "run": 50453412866,
+        "result": "success"
+      },
+      {
+        "sha": "b9ab615",
+        "workflow": "Continuous Integration",
+        "run": 50456354910,
+        "result": "success: all nine quality-gate cells (After M13's depth; M12 closed)"
+      },
+      {
+        "sha": "b9ab615",
+        "workflow": "CodeQL",
+        "run": 50456354900,
+        "result": "success"
+      },
+      {
+        "sha": "b9ab615",
+        "workflow": "Optional Distributions",
+        "run": 50456354902,
+        "result": "success"
+      },
+      {
+        "sha": "b9ab615",
+        "workflow": "Benchmarks",
+        "run": 50456358670,
+        "result": "success: all six cells; depth 115,702 to 134,101 L2 and 78,006 to 95,916 L3 book events a second in the authoritative cells against 50,000; every M11 run path at least 1.573 times M11's start; PC-07 at most 13.36 percent; the episode step -2.89 to -2.96 percent over a backtest step"
+      },
+      {
+        "sha": "e392c55",
+        "workflow": "Continuous Integration",
+        "run": 50476323693,
+        "result": "success: all nine quality-gate cells (the depth replay's resumption; tests for M13's ten survivors)"
+      },
+      {
+        "sha": "e392c55",
+        "workflow": "CodeQL",
+        "run": 50476323797,
+        "result": "success"
+      },
+      {
+        "sha": "e392c55",
+        "workflow": "Optional Distributions",
+        "run": 50476323691,
+        "result": "success"
+      },
+      {
+        "sha": "af991ca",
+        "workflow": "Continuous Integration",
+        "run": 50482738912,
+        "result": "success: all nine quality-gate cells (M13 and After M13 closed)"
+      },
+      {
+        "sha": "af991ca",
+        "workflow": "CodeQL",
+        "run": 50482738902,
+        "result": "success"
+      },
+      {
+        "sha": "af991ca",
+        "workflow": "Optional Distributions",
+        "run": 50482738835,
+        "result": "success"
       }
     ],
     "monitoring": "Auto-fix is on for PR #22, read from the desktop app on 2026-12-19: auto_fix and address_comments on, auto-merge off. A failed check or a review comment on the PR wakes the session; each push's checks are also read once.",
@@ -8225,7 +8711,11 @@
     },
     {
       "date": "2026-12-19",
-      "entry": "The owner accepted every milestone -- G0, M0 to M7, M9 to M13 and After M13; M8 had been accepted on 2026-11-22 -- and GAP-03, GAP-04, GAP-06, GAP-07 and GAP-15, now closed, and GAP-51 as narrowed, its remainder (CDS, TRS, securities lending as an instrument, structured products) moved to v4.4 as FUT-055. 215 items became Accepted; each workstream whose items all are, Accepted; WS-20 and WS-29 keep the owner's release steps, not started. The completed engineering work is unchanged. Two records were corrected: the register's head (it named e392c55 from inside af991ca; it now names the commit that carries it and that commit's parent) and the PR description's monitoring line, stale since Auto-fix was turned on. The owner marked PR #22 ready for review at 12:40 UTC."
+      "entry": "The owner accepted every milestone -- G0, M0 to M7, M9 to M13 and After M13; M8 had been accepted on 2026-11-22 -- and GAP-03, GAP-04, GAP-06, GAP-07 and GAP-15, now closed, and GAP-51 as narrowed, its remainder (CDS, TRS, securities lending as an instrument, structured products) moved to v4.4 as FUT-055. 215 items became Accepted; each workstream whose items all are, Accepted; WS-20 and WS-29 keep the owner's release steps, not started. The completed engineering work is unchanged. Two records were corrected: the register's head (it named e392c55 from inside af991ca; it now names the commit that carries it and the last head whose hosted checks it records) and the PR description's monitoring line, stale since Auto-fix was turned on. The owner marked PR #22 ready for review at 12:40 UTC."
+    },
+    {
+      "date": "2026-12-19",
+      "entry": "The hosted CI record completed: 24 pushed heads, 2c88740 and 23 from f8ec2e6 to af991ca, had no entries of their own -- their runs were named only in milestone evidence and PR #22's table. 81 entries added from the runs themselves, each in push order, failures with their cause and the commit that fixed them; nothing else changed. Every head pushed on work/v4.3.0-development now has its runs recorded here."
     }
   ]
 }

@@ -45,7 +45,7 @@ Never:
 
 | | |
 | --- | --- |
-| Remote head | the commit that carries this register: a file cannot name the commit it is written in. Its parent is af991ca, the last head whose hosted checks are recorded here (CI 50482738912, all nine cells); the library last changed at b9ab615 |
+| Remote head | the commit that carries this register: a file cannot name the commit it is written in. The last head whose hosted checks are recorded here is af991ca (CI 50482738912, all nine cells); the library last changed at b9ab615 |
 | Pull request | #22, open and mergeable, marked ready for review by the owner on 2026-12-19 (it was a Draft until then); not merged |
 | Monitoring | Auto-fix is on for PR #22, read from the desktop app on 2026-12-19: auto_fix and address_comments on, auto-merge off. A failed check or a review comment on the PR wakes the session; each push's checks are also read once. |
 | Next | The owner's decisions: merging PR #22, the final v4.3.0 tag, a GitHub Release and PyPI publication; and the release steps no workflow may take -- the release environment with the owner as its required reviewer, the scratch-repository rehearsal (D-W2, D-W3) and the release commit (the release-facing documents moved to 4.3.0, the CHANGELOG dated, the certificate regenerated last). Nothing beyond After M13 begins until the owner authorizes it. |
@@ -281,6 +281,9 @@ Never:
 | `695b2aa` | Continuous Integration | 45001218740 | success: all six quality-gate cells, carrying 07763dd (the linear program's scaling, TD-76) and 695b2aa (S-01's construction end to end, TD-77); the end-to-end test's pinned experiment record agrees on Linux and macOS under CPython 3.12, 3.13 and 3.14 |
 | `695b2aa` | CodeQL | 45001218802 | success |
 | `695b2aa` | Optional Distributions | 45001218725 | success |
+| `2c88740` | Continuous Integration | 45079271442 | success: all six quality-gate cells (M9's mutation series) |
+| `2c88740` | CodeQL | 45079271435 | success |
+| `2c88740` | Optional Distributions | 45079271403 | success |
 | `5af8ba6` | Continuous Integration | 45096689685 | success: all six quality-gate cells (M9's close) |
 | `5af8ba6` | CodeQL | 45096689625 | success |
 | `5af8ba6` | Optional Distributions | 45096689706 | success |
@@ -401,6 +404,53 @@ Never:
 | `76351a7` | Continuous Integration | 47482253424 | success: all six quality-gate cells, carrying TD-119 (56997c7) and the lowest cell's pin (76351a7) |
 | `76351a7` | CodeQL | 47482253307 | success |
 | `76351a7` | Optional Distributions | 47482253335 | success: all twelve cells -- alphalab-models, alphalab-compute and alphalab-columnar, four each; WS-12's budget reported at 23.5, 38.6 and 33.2 CPU s under CPython 3.12, 3.13 and 3.14 with the latest libraries and 29.6 with the lowest, each OPTIMAL and certified, against 60 s judged on the reference machine; screening 21, 27, 29 and 23 times the reference against 10, met in every cell |
+| `f8ec2e6` | Continuous Integration | 47506860282 | success: all six quality-gate cells (the incremental evaluator) |
+| `f8ec2e6` | CodeQL | 47506860279 | success |
+| `f8ec2e6` | Optional Distributions | 47506860319 | success |
+| `fed07e5` | Continuous Integration | 47508783575 | success: all six quality-gate cells (the hosted record, characteristic portfolios; the factor-research guide) |
+| `fed07e5` | CodeQL | 47508783644 | success |
+| `fed07e5` | Optional Distributions | 47508783529 | success |
+| `fed07e5` | Benchmarks | 47508933987 | success: all six cells |
+| `85ca612` | Continuous Integration | 47510141627 | failure: the three new Windows cells failed at mypy; the six Linux and macOS cells passed. Fixed in 2b2cfb0. |
+| `85ca612` | CodeQL | 47510141635 | success |
+| `85ca612` | Optional Distributions | 47510141597 | success |
+| `9917545` | Continuous Integration | 47535895668 | failure: the Windows cells failed 356 tests; the six Linux and macOS cells passed. Fixed in 43f55fe. |
+| `9917545` | CodeQL | 47535895741 | success |
+| `9917545` | Optional Distributions | 47535895699 | success |
+| `9917545` | Benchmarks | 47540320975 | success: all six cells |
+| `43f55fe` | Continuous Integration | 47587367733 | failure: the Windows cells failed their last step, a fresh environment without a time-zone database; the six Linux and macOS cells passed. Fixed in 0385b6e. |
+| `43f55fe` | CodeQL | 47587367662 | success |
+| `43f55fe` | Optional Distributions | 47587367717 | success |
+| `0385b6e` | Continuous Integration | 47600894541 | success: all nine quality-gate cells, Windows included |
+| `0385b6e` | CodeQL | 47600894610 | success |
+| `0385b6e` | Optional Distributions | 47600894513 | success |
+| `6445474` | Continuous Integration | 47608074132 | success: all nine quality-gate cells (M11's record so far) |
+| `6445474` | CodeQL | 47608074088 | success |
+| `6445474` | Optional Distributions | 47608073993 | success |
+| `2e76446` | Continuous Integration | 47610228060 | success: all nine quality-gate cells (TD-126) |
+| `2e76446` | CodeQL | 47610228095 | success |
+| `2e76446` | Optional Distributions | 47610228093 | success |
+| `34b61b8` | Continuous Integration | 47612319740 | failure: every Linux and Windows cell failed TD-127's boundary test -- hosted Linux lacks tzdata's legacy links, Windows converts nothing after 3000; the macOS cells passed. Fixed in 02dea94. |
+| `34b61b8` | CodeQL | 47612319803 | success |
+| `34b61b8` | Optional Distributions | 47612319761 | success |
+| `5c2f17b` | Continuous Integration | 47613727905 | failure: as 34b61b8 (TD-128). Fixed in 02dea94. |
+| `5c2f17b` | CodeQL | 47613727789 | success |
+| `5c2f17b` | Optional Distributions | 47613727866 | success |
+| `c8987fa` | Continuous Integration | 47634125472 | failure: as 34b61b8 (TD-129, TD-130). Fixed in 02dea94. |
+| `c8987fa` | CodeQL | 47634125526 | success |
+| `c8987fa` | Optional Distributions | 47634125482 | success |
+| `c8987fa` | Benchmarks | 47635570196 | success: all six cells |
+| `0a0906f` | Continuous Integration | 47641316046 | failure: as 34b61b8 (TD-131 to TD-133). Fixed in 02dea94. |
+| `0a0906f` | CodeQL | 47641316040 | success |
+| `0a0906f` | Optional Distributions | 47641315984 | success |
+| `0a0906f` | Benchmarks | 47641319846 | success: all six cells |
+| `02dea94` | Continuous Integration | 47642525095 | success: all nine quality-gate cells (TD-127's boundary for hosted Linux and Windows) |
+| `02dea94` | CodeQL | 47642525135 | success |
+| `02dea94` | Optional Distributions | 47642524991 | success |
+| `c6b16a4` | Continuous Integration | 47675175938 | success: all nine quality-gate cells (TD-134, TD-135) |
+| `c6b16a4` | CodeQL | 47675175956 | success |
+| `c6b16a4` | Optional Distributions | 47675175962 | success |
+| `c6b16a4` | Benchmarks | 47675179138 | failure: two authoritative cells on the spawned executor's overhead budget; four cells passed. Fixed in 3077c55, the budget unchanged. |
 | `2c1b618` | Continuous Integration | 47726476163 | success: all nine quality-gate cells, carrying TD-131 amended (3077c55), ANA-007 (f660d07) and the PC-09 record |
 | `2c1b618` | Benchmarks | 47726477651 | success: all six cells; side by side with M11's start, Linux 3.12 read the pipeline 1.502, a backtest 1.464, its replay 1.456, marks 1.622; 3.14 1.473, 1.416, 1.415, 1.572: short of 1.50 on three paths in two cells |
 | `e6f3c53` | Continuous Integration | 48936251771 | success: all nine quality-gate cells, carrying TD-137 (aaa42da), TD-138 and TD-139 |
@@ -431,10 +481,41 @@ Never:
 | `217fa2c` | CodeQL | 49013759657 | success |
 | `217fa2c` | Optional Distributions | 49013759768 | success |
 | `217fa2c` | Benchmarks | 49013755960 | success: all six cells; PC-07 at most 12.31 percent, the executor at most +3.5 |
+| `967e575` | Continuous Integration | 49025074949 | success: all nine quality-gate cells (S-08 end to end) |
+| `967e575` | CodeQL | 49025074931 | success |
+| `967e575` | Optional Distributions | 49025074936 | success |
+| `967e575` | Benchmarks | 49025070071 | failure: the executor's net cost +6.3 percent of the trials' time on the ubuntu 3.13 authoritative cell against 5 -- benchmark_experiments.py, the only failure; every other cell passed; the episode step -2.26 to -2.38 percent over a backtest step against +10. Fixed by TD-148 (d68954e), the budget unchanged. |
+| `65bfcc5` | Continuous Integration | 49026740417 | success: all nine quality-gate cells (deep learning through the model protocol) |
+| `65bfcc5` | CodeQL | 49026740384 | success |
+| `65bfcc5` | Optional Distributions | 49026740465 | success |
+| `87188b7` | Continuous Integration | 49061971959 | success: all nine quality-gate cells (the guides for reinforcement and deep learning, robustness and distributions) |
+| `87188b7` | CodeQL | 49061972000 | success |
+| `87188b7` | Optional Distributions | 49061971937 | success |
+| `44eaada` | Continuous Integration | 49065185840 | success: all nine quality-gate cells (M12's EP mutation series and its survivors' tests) |
+| `44eaada` | CodeQL | 49065185791 | success |
+| `44eaada` | Optional Distributions | 49065185773 | success |
+| `44eaada` | Benchmarks | 49065181904 | success: all six cells (TD-148's fix confirmed) |
 | `a9ea9f0` | Continuous Integration | 49118697338 | success: all nine quality-gate cells |
 | `a9ea9f0` | CodeQL | 49118697283 | success |
 | `a9ea9f0` | Optional Distributions | 49118697355 | success |
 | `a9ea9f0` | Benchmarks | 49118699511 | failure: PC-07 on the ubuntu 3.13 authoritative cell, series and trace 16.33 percent at a trade on every eighth record against 15; every other cell passed. Fixed by TD-154 (505ddcc), the limits unchanged. |
+| `8bdf253` | Continuous Integration | 50447092076 | failure: all nine cells at mypy -- CI installed mypy 2.5.0, which infers no type for two test values 2.4.1 accepted; every other step of every cell not reached. Fixed in 9e1ccba, two annotations. |
+| `8bdf253` | CodeQL | 50447092078 | success |
+| `8bdf253` | Optional Distributions | 50447092179 | success |
+| `8bdf253` | Benchmarks | 50447141150 | success: all six cells; PC-07 at most 11.62 percent (TD-154's fix confirmed) |
+| `9e1ccba` | Continuous Integration | 50453412840 | success: all nine quality-gate cells (mypy 2.5's two annotations) |
+| `9e1ccba` | CodeQL | 50453412841 | success |
+| `9e1ccba` | Optional Distributions | 50453412866 | success |
+| `b9ab615` | Continuous Integration | 50456354910 | success: all nine quality-gate cells (After M13's depth; M12 closed) |
+| `b9ab615` | CodeQL | 50456354900 | success |
+| `b9ab615` | Optional Distributions | 50456354902 | success |
+| `b9ab615` | Benchmarks | 50456358670 | success: all six cells; depth 115,702 to 134,101 L2 and 78,006 to 95,916 L3 book events a second in the authoritative cells against 50,000; every M11 run path at least 1.573 times M11's start; PC-07 at most 13.36 percent; the episode step -2.89 to -2.96 percent over a backtest step |
+| `e392c55` | Continuous Integration | 50476323693 | success: all nine quality-gate cells (the depth replay's resumption; tests for M13's ten survivors) |
+| `e392c55` | CodeQL | 50476323797 | success |
+| `e392c55` | Optional Distributions | 50476323691 | success |
+| `af991ca` | Continuous Integration | 50482738912 | success: all nine quality-gate cells (M13 and After M13 closed) |
+| `af991ca` | CodeQL | 50482738902 | success |
+| `af991ca` | Optional Distributions | 50482738835 | success |
 
 ## Continuation log
 
@@ -608,7 +689,8 @@ Never:
 - **2026-12-19** M12 closed on hosted evidence: its items passed hosted CI in a9ea9f0's run (all nine cells, CodeQL, the distributions) and the benchmarks in 8bdf253's (50447141150, every cell; the episode step -2.43 to -3.53 percent against a backtest step); its EP series caught 93 of 93 (91 on 44eaada's tree, EP35-40, EP90 and EP91 on 8bdf253's). GAP-49 closed. M12 is technically complete and awaits the owner's acceptance; M9, M10 and M11 still await it too.
 - **2026-12-19** M13 closed on hosted evidence: every M13 item passed hosted CI (a9ea9f0's run 49118697338 for the lab, FUT-044, WS-29, the freeze and the CON sweep; 9e1ccba's run 50453412840 for S-01, S-10, TD-153 and TD-154; e392c55's run 50476323693 for the survivors' tests), CodeQL and the distributions; benchmarks passed every cell on 8bdf253 and b9ab615. Its series caught 52 of 62 on 8bdf253's tree and the ten survivors, each given a test, on the final tree. GAP-28 and GAP-30 closed; WS-01's stale M0 item corrected. The owner's steps -- the release environment, the scratch-repository rehearsal and the release commit -- remain the owner's. M13 is technically complete and awaits the owner's acceptance.
 - **2026-12-19** After M13 closed on hosted evidence: WS-17's library passed hosted CI in b9ab615's run (all nine cells, CodeQL, the distributions) and the depth rate in its benchmarks (at least 78,006 book events a second against 50,000); Mutation series DP (WS-17; ADR-0070; TD-155 to TD-157), 29 mutations of the depth path, its queue models and its reader, each predicted caught before the run: run on e392c55's tree, the final one, from a clean clone and an environment of its own, with M13's ten survivors and four re-runs -- 43 of 43 caught. Every first failure read, each a test of the mutated rule; DP15 and DP29 first caught where test_depth_replay_resumes builds its replay at import, by the defect's own refusal, and by the tests of each rule too.
-- **2026-12-19** The owner accepted every milestone -- G0, M0 to M7, M9 to M13 and After M13; M8 had been accepted on 2026-11-22 -- and GAP-03, GAP-04, GAP-06, GAP-07 and GAP-15, now closed, and GAP-51 as narrowed, its remainder (CDS, TRS, securities lending as an instrument, structured products) moved to v4.4 as FUT-055. 215 items became Accepted; each workstream whose items all are, Accepted; WS-20 and WS-29 keep the owner's release steps, not started. The completed engineering work is unchanged. Two records were corrected: the register's head (it named e392c55 from inside af991ca; it now names the commit that carries it and that commit's parent) and the PR description's monitoring line, stale since Auto-fix was turned on. The owner marked PR #22 ready for review at 12:40 UTC.
+- **2026-12-19** The owner accepted every milestone -- G0, M0 to M7, M9 to M13 and After M13; M8 had been accepted on 2026-11-22 -- and GAP-03, GAP-04, GAP-06, GAP-07 and GAP-15, now closed, and GAP-51 as narrowed, its remainder (CDS, TRS, securities lending as an instrument, structured products) moved to v4.4 as FUT-055. 215 items became Accepted; each workstream whose items all are, Accepted; WS-20 and WS-29 keep the owner's release steps, not started. The completed engineering work is unchanged. Two records were corrected: the register's head (it named e392c55 from inside af991ca; it now names the commit that carries it and the last head whose hosted checks it records) and the PR description's monitoring line, stale since Auto-fix was turned on. The owner marked PR #22 ready for review at 12:40 UTC.
+- **2026-12-19** The hosted CI record completed: 24 pushed heads, 2c88740 and 23 from f8ec2e6 to af991ca, had no entries of their own -- their runs were named only in milestone evidence and PR #22's table. 81 entries added from the runs themselves, each in push order, failures with their cause and the commit that fixed them; nothing else changed. Every head pushed on work/v4.3.0-development now has its runs recorded here.
 
 ## Milestones
 
