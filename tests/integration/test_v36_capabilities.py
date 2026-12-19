@@ -990,8 +990,8 @@ def test_every_artifact_is_deterministic_json_free_of_machine_paths(
     report: CertificationReport,
     portability: PortabilityReport,
 ) -> None:
-    import os
     import pathlib
+    import platform
 
     root = str(pathlib.Path(__file__).resolve().parents[2])
     for artifact in (fingerprint, manifest, report, portability):
@@ -999,7 +999,7 @@ def test_every_artifact_is_deterministic_json_free_of_machine_paths(
         assert payload == serialize(artifact)
         assert root not in payload
         assert str(pathlib.Path.home()) not in payload
-        assert os.uname().nodename not in payload
+        assert platform.node() not in payload
 
 
 def test_a_different_wall_clock_changes_no_identity(

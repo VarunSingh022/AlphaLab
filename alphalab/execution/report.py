@@ -3,9 +3,11 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from alphalab.common.evolve import slot_init
 from alphalab.execution.fill import FillStatus
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class ExecutionReport:
     """Deterministic, immutable execution report consumed by the Portfolio Engine."""

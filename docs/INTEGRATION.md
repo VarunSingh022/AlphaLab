@@ -1,7 +1,7 @@
-# Depending on AlphaLab 4.2 from an application
+# Depending on AlphaLab 4.3 from an application
 
-How a host application -- iluvtrade is the one this release was prepared for --
-installs AlphaLab 4.2.1 and what it may rely on. Every statement here is held by
+How a host application -- iluvtrade is the one this page was first prepared for --
+installs AlphaLab 4.3.0 and what it may rely on. Every statement here is held by
 a test, a release gate or the certificate; where something is *not* established,
 this page says so. The checklist at the end is the order to wire it in.
 
@@ -11,9 +11,9 @@ this page says so. The checklist at the end is the order to wire it in.
 
 | | |
 | --- | --- |
-| Distribution | `alphalab` **4.2.1**: a wheel `alphalab-4.2.1-py3-none-any.whl` (pure Python) and an sdist `alphalab-4.2.1.tar.gz` |
+| Distribution | `alphalab` **4.3.0**: a wheel `alphalab-4.3.0-py3-none-any.whl` (pure Python) and an sdist `alphalab-4.3.0.tar.gz`, attached to the release with `SHA256SUMS-4.3.0` and `VERIFICATION-4.3.0.txt`. The optional distributions are built from the tag (below) |
 | Python | `Requires-Python: >=3.12`. **Tested on CPython 3.12, 3.13 and 3.14** -- every release gate on each, in CI and in every release's verification (ledger LIM-007). Other implementations are not tested |
-| Operating systems | **Linux and macOS**, each a required CI cell under all three interpreters. Windows has never run a gate and is not claimed (ledger BDY-027) |
+| Operating systems | **Linux, macOS and Windows**, each a required CI cell under all three interpreters (since v4.3, GAP-35; ledger BDY-027). Windows ships no IANA time-zone database: install `tzdata` there, as the Windows cells do -- the core declares no dependency, and a refused zone names the package. The benchmarks run on Linux and macOS |
 | Runtime dependencies | **None.** The standard library is the whole of it. The `dev` extra is the lint, type-check, test and build toolchain and is not needed to use the library |
 | Type information | `py.typed` ships in the wheel; the package is checked with `mypy --strict` |
 | Network | None at import or on the research, backtest or replay paths: the examples the release gates run from each installed artifact run with every socket operation refused. Live connectivity is the application's: AlphaLab defines the broker and market-data contracts an adapter implements, and holds no vendor client and no credential |
@@ -22,28 +22,28 @@ this page says so. The checklist at the end is the order to wire it in.
 Preflight before publication and Release Validation after it -- run against each
 built distribution in a fresh environment, from outside any checkout: `pip
 check` finds nothing broken, no runtime requirement is declared, every module
-imports without a warning, the version is 4.2.1, `py.typed` is present, every
-public name is the one the manifest records, examples `11`, `70` and `71` run end
-to end with every socket operation refused, and `tests/consumer_contract.py` --
+imports without a warning, the version is 4.3.0, `py.typed` is present, every
+public name is the one the manifest records, examples `11` and `70` to `93` run
+end to end with every socket operation refused, and `tests/consumer_contract.py` --
 the contract below, exercised through public names, a replay paused in one
 process and resumed in another included -- passes against the artifact.
 
 ## How to install it
 
-AlphaLab 4.2.1 is **not published on PyPI**, and no project of that name there
-belongs to it. Do not write a bare `alphalab==4.2.1` against a public index: if
+AlphaLab 4.3.0 is **not published on PyPI**, and no project of that name there
+belongs to it. Do not write a bare `alphalab==4.3.0` against a public index: if
 somebody registers the name, that requirement installs their package. Install
 the released artifact by a direct reference instead, and pin its hash.
 
-From the release's wheel (recommended). Download the `v4.2.1` release's
-`SHA256SUMS-4.2.1` from GitHub beside the wheel and write the pinned
+From the release's wheel (recommended). Download the `v4.3.0` release's
+`SHA256SUMS-4.3.0` from GitHub beside the wheel and write the pinned
 requirement from it -- no value is typed by hand:
 
 ```bash
-RELEASE="https://github.com/VarunSingh022/AlphaLab/releases/download/v4.2.1"
-curl -fsSLO "${RELEASE}/SHA256SUMS-4.2.1"
-WHEEL_SHA256="$(grep ' alphalab-4.2.1-py3-none-any.whl$' SHA256SUMS-4.2.1 | cut -d ' ' -f 1)"
-printf 'alphalab @ %s/alphalab-4.2.1-py3-none-any.whl --hash=sha256:%s\n' "${RELEASE}" "${WHEEL_SHA256}" > requirements-alphalab.txt
+RELEASE="https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0"
+curl -fsSLO "${RELEASE}/SHA256SUMS-4.3.0"
+WHEEL_SHA256="$(grep ' alphalab-4.3.0-py3-none-any.whl$' SHA256SUMS-4.3.0 | cut -d ' ' -f 1)"
+printf 'alphalab @ %s/alphalab-4.3.0-py3-none-any.whl --hash=sha256:%s\n' "${RELEASE}" "${WHEEL_SHA256}" > requirements-alphalab.txt
 python -m pip install --require-hashes -r requirements-alphalab.txt
 ```
 
@@ -51,7 +51,7 @@ From the tag, building the sdist locally (needs network access to fetch
 `hatchling` for the build):
 
 ```bash
-python -m pip install "alphalab @ git+https://github.com/VarunSingh022/AlphaLab@v4.2.1"
+python -m pip install "alphalab @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0"
 ```
 
 An editable install or a checkout on `sys.path` is for working on AlphaLab, not
@@ -67,8 +67,23 @@ python -m pip check
 python -c "import alphalab, alphalab.api; print(alphalab.__version__, alphalab.__file__)"
 ```
 
-The version must be `4.2.1` and the path must be inside the environment's
+The version must be `4.3.0` and the path must be inside the environment's
 `site-packages`.
+
+**The optional distributions** -- `alphalab-models` (scikit-learn, XGBoost,
+LightGBM and PyTorch adapters), `alphalab-compute` (NumPy and SciPy behind the
+array backend and screening) and `alphalab-columnar` (pyarrow behind the
+columnar source) -- are published on no index and attached to no release:
+build each from the tag, by a direct reference, after the core is installed as
+above, so that its `alphalab>=4.3,<5` requirement is met by the release and
+never looked up on an index:
+
+```bash
+python -m pip install "alphalab-models[sklearn] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
+```
+
+The core never imports them (ADR-0057); each distribution's README lists its
+extras.
 
 ## Which version range to declare
 
@@ -76,14 +91,18 @@ The version must be `4.2.1` and the path must be inside the environment's
 corrects and does not break; a breaking change waits for 5.0 with an ADR and a
 migration. An application using replay pause and resume needs 4.1, and one using a
 schedule, an execution plan, a queue model, declared contract terms or a typed
-configuration needs 4.2, so it can accept `>=4.2,<5`; pinning `4.2.1` exactly, with its hash, is what makes a
-deployment reproducible, and is what this release recommends.
+configuration needs 4.2, and one using what 4.3 added -- the trial ledger and
+validation over backtests, the model protocol, next-open fills, latency and
+per-venue execution, venue controls, depth, `alphalab.lab` and the rest of the
+CHANGELOG's 4.3.0 section --
+needs 4.3, so it can accept `>=4.3,<5`; pinning `4.3.0` exactly, with its hash,
+is what makes a deployment reproducible, and is what this release recommends.
 
 ## What the application may rely on
 
 **The public API.** Every name in `docs/api/public_api.json`: each package's
 `__all__`, and the `__all__` of `alphalab.api` and of each durable state's
-snapshot module -- 2,754 names. `tests/regression/test_public_api_manifest.py`
+snapshot module -- 3,421 names. `tests/regression/test_public_api_manifest.py`
 fails on any name added, removed or re-signed without the manifest changing,
 and each release's CHANGELOG names every removal or rebinding. Since v4.1 one
 signature reads the same on every supported interpreter (API-008). A name with a
@@ -98,6 +117,16 @@ The entry points it uses are `alphalab.api.ingest_rows`,
 `alphalab.strategy.start_strategy` and `context_factory`, and
 `alphalab.backtesting.BacktestEngine`. A run says when a strategy failed: read
 `result.strategy_failures` before any figure (EXE-006).
+
+**Execution across venues** (v4.3, FUT-045, ADR-0061). A run may declare an
+execution model per venue (`ExecutionPipelineConfig.venues`) and a router.
+Every simulated order is routed -- to the venue its terms name, else the one the
+router chooses, else its instrument's listing venue -- and filled by that
+venue's model; one none of these routes is refused. The report names the
+venue it was routed to, so a run's costs reconcile per venue. A restore is given
+each venue's model and the router back (`RuntimeObjects.venues`, `router`) and
+refuses any other. Live best execution across real venues stays out of scope
+(BDY-026): the router chooses among simulated venues by their declared costs.
 
 **Pausing and resuming a replay** (v4.1, FUT-001). `alphalab.api.replay(...,
 pause_when=...)` -- or `ReplayBacktest.run` -- asks `pause_when(progress)` at
@@ -137,18 +166,25 @@ in fresh interpreters under other hash seeds, and under a hostile ambient
 one dataset produce the same orders, fills and accounting (PAR-1). Since v4.1 a
 run's record -- and so its `result_id` -- does not depend on the host: money is
 `Decimal`, and every float a run records comes from IEEE-exact operations or a
-correctly rounded power (LIM-005, REP-005). The standalone engines -- options
-pricing, rates conventions, the EWMA risk model -- still use the host's `libm`,
-and may differ in the last bit on another host; their figures enter no run
-record.
+correctly rounded power (LIM-005, REP-005). Since v4.3 every numerical result
+is one of three classes (ADR-0058): exact, correctly rounded, or computed
+through the host's `libm`. Only the first two enter an identity -- a
+`result_id`, a manifest's, a run's provenance, an experiment's and each trial's
+record, an estimate's -- so each is the same on every host. A `libm` figure --
+a likelihood's parameters, an option's price, a distribution's tail -- is
+recorded beside an identity, may differ in the last bit on another host, and is
+compared by a stated tolerance.
 
 **Persistence.** A run stopped, serialized, read back and continued finishes
 byte-identical to one never stopped (certificate REP-2), and so does a paused
-replay (FUT-001). Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0 and v4.1.0 wrote
-and froze is read by 4.2.1 (REP-3); 4.2.1 writes what 4.2.0 wrote, the run and
-pipeline schemas 4.0.0 wrote (5 and 8) among them, so it reads 4.0.0's payloads
-as 4.0.0 does. A later 4.x reading what 4.2.0 and 4.2.1 write is the stability
-policy's commitment (a persisted
+replay (FUT-001). Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0 and
+v4.2.1 wrote and froze is read by 4.3.0, and so are 4.3.0's own (REP-3). Where a
+run uses nothing 4.3 added, 4.3.0 writes what 4.2.1 wrote, the run and pipeline
+schemas 4.0.0 wrote (5 and 8) among them, so it reads 4.0.0's payloads as 4.0.0
+does; a format steps only for what is new -- checkpoint 3 for a chain bound to
+its schedule, pipeline 9 for a run declaring next-open fills, a resting
+remainder, latency pricing, venues or a router. A later 4.x
+reading what 4.2 and 4.3 write is the stability policy's commitment (a persisted
 format moves only by a schema step that reads every older payload). A restore
 must be given the same sizing model, simulator and fill policy, configured the
 same way, as the run was captured with; it refuses anything else and names both
@@ -176,17 +212,19 @@ between threads -- but running several runs concurrently in one process is
 
 A vendor adapter or credential of any kind, a running service, incremental
 checkpoints of a paused replay (each is a whole capture), a configuration that
-reads back typed without declaring its type (LIM-004), testing on Windows or on any
-implementation but CPython, and concurrency within one process. `ROADMAP.md`
+reads back typed without declaring its type (LIM-004), timestamps in integer
+nanoseconds (5.0's, ADR-0070), testing on any implementation but CPython, and
+concurrency within one process. `ROADMAP.md`
 lists each boundary and limitation with its reason.
 
 ## Checklist for iluvtrade's build
 
 In order; each step names what holds it.
 
-1. **Pin the artifact.** Depend on `alphalab-4.2.1-py3-none-any.whl` by direct
-   reference with its SHA-256 from `SHA256SUMS-4.2.1` (above), never a bare
-   `alphalab==4.2.1`. Use CPython 3.12, 3.13 or 3.14 on Linux or macOS.
+1. **Pin the artifact.** Depend on `alphalab-4.3.0-py3-none-any.whl` by direct
+   reference with its SHA-256 from `SHA256SUMS-4.3.0` (above), never a bare
+   `alphalab==4.3.0`. Use CPython 3.12, 3.13 or 3.14 on Linux, macOS or
+   Windows, with `tzdata` installed on Windows.
 2. **Verify the install** in iluvtrade's own environment: `pip check`, then the
    version and import location (above). Then run the release's consumer
    contract against the installed package, from the release's sdist unpacked
@@ -196,9 +234,9 @@ In order; each step names what holds it.
 
    ```bash
    SCRATCH="$(mktemp -d)"
-   curl -fsSL -o "${SCRATCH}/alphalab-4.2.1.tar.gz" "https://github.com/VarunSingh022/AlphaLab/releases/download/v4.2.1/alphalab-4.2.1.tar.gz"
-   tar -xzf "${SCRATCH}/alphalab-4.2.1.tar.gz" -C "${SCRATCH}"
-   (cd "${SCRATCH}" && python -W error "${SCRATCH}/alphalab-4.2.1/tests/consumer_contract.py" 4.2.1)
+   curl -fsSL -o "${SCRATCH}/alphalab-4.3.0.tar.gz" "https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0/alphalab-4.3.0.tar.gz"
+   tar -xzf "${SCRATCH}/alphalab-4.3.0.tar.gz" -C "${SCRATCH}"
+   (cd "${SCRATCH}" && python -W error "${SCRATCH}/alphalab-4.3.0/tests/consumer_contract.py" 4.3.0)
    ```
 3. **Import public names only** -- those in `docs/api/public_api.json`.
    Anything else may change in a patch release.
@@ -225,4 +263,5 @@ In order; each step names what holds it.
     record.
 11. **One run per process** for concurrency.
 12. **Upgrade within 4.x** by re-running steps 1, 2 and the application's own
-    suite; read the release's CHANGELOG section and its migration table first.
+    suite; read the release's CHANGELOG section first -- its opening says what
+    changes for a caller, and a migration table, where a release has one.

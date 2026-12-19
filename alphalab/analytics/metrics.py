@@ -125,7 +125,10 @@ def conditional_var(returns: tuple[float, ...], confidence: float = 0.95) -> flo
 
     ordered = sorted(returns)
     threshold = _historical_quantile(ordered, confidence)
-    tail = [r for r in ordered if r <= threshold]
-    # The lowest return is always at or below any interpolated quantile, so
-    # the tail is never empty.
+    # The lowest return is at or below any interpolated quantile, so the tail
+    # is never empty -- in exact arithmetic. Between two equal order statistics
+    # the interpolation can round a unit in the last place below both, and so
+    # below the lowest return; the tail is then the lowest returns, which is
+    # what it holds exactly. No tail that is not empty changes.
+    tail = [r for r in ordered if r <= threshold] or [r for r in ordered if r <= ordered[0]]
     return sum(tail) / len(tail)

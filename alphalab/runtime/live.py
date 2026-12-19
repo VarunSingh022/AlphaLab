@@ -128,7 +128,13 @@ from alphalab.common.evolve import evolve
 from alphalab.core.capabilities import CompatibilityReport
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.algorithms import ChildOrder
-from alphalab.instrument.controls import DeliveredAuction
+from alphalab.instrument.controls import (
+    BandReference,
+    DeliveredAuction,
+    DeliveredControl,
+    PriceBand,
+    TradingHalt,
+)
 from alphalab.market.record import MarketRecord
 from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
@@ -727,6 +733,75 @@ class LiveSession:
             )
         arrived = replace(delivered, known_at=now)
         return evolve(state, run=RunEngine.deliver_auction(state.run, arrived))
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_halt(state: LiveRunState, delivered: DeliveredControl, now: float) -> LiveRunState:
+        """Receive a venue's halt -- or its end, a later version of its notice -- as it arrives.
+
+        Ledger FUT-044, with :meth:`deliver_band` and :meth:`deliver_reference`.
+        A control is known to the session when it arrives, so one stamped as
+        known earlier is recorded as known at ``now`` -- a replay of the record
+        then applies it from the same instant -- and one claiming to be known
+        after ``now`` is refused. From then on the order gate stops a trade it
+        halts, and a strategy's ``context.universe.halted`` says so. Nothing is
+        routed: what a venue does with orders already working there is the
+        venue's, and its reports say.
+
+        Raises:
+            RuntimeValidationError: If ``delivered`` is not a halt's, or is
+                known after ``now``.
+        """
+
+        return LiveSession._deliver_control(state, delivered, now, TradingHalt, "halt")
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_band(state: LiveRunState, delivered: DeliveredControl, now: float) -> LiveRunState:
+        """Receive a venue's price band as it arrives (FUT-044); see :meth:`deliver_halt`.
+
+        From ``now``, or the band's own start if later, it is the band in force:
+        the venue's latest word, read before a declared one.
+
+        Raises:
+            RuntimeValidationError: If ``delivered`` is not a band's, or is known
+                after ``now``.
+        """
+
+        return LiveSession._deliver_control(state, delivered, now, PriceBand, "band")
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_reference(
+        state: LiveRunState, delivered: DeliveredControl, now: float
+    ) -> LiveRunState:
+        """Receive a venue's reference price as it arrives (FUT-044); see :meth:`deliver_halt`.
+
+        A band rule declared for the instrument is computed around it once it
+        takes effect.
+
+        Raises:
+            RuntimeValidationError: If ``delivered`` is not a reference's, or is
+                known after ``now``.
+        """
+
+        return LiveSession._deliver_control(state, delivered, now, BandReference, "reference")
+
+    @staticmethod
+    def _deliver_control(
+        state: LiveRunState, delivered: DeliveredControl, now: float, kind: type, what: str
+    ) -> LiveRunState:
+        if not isinstance(delivered, DeliveredControl) or not isinstance(delivered.control, kind):
+            raise RuntimeValidationError(
+                f"deliver_{what} receives a DeliveredControl of a {kind.__name__}, got "
+                f"{delivered!r}."
+            )
+        if delivered.known_at > now:
+            raise RuntimeValidationError(
+                f"A {what} known at {delivered.known_at!r} cannot have arrived at {now!r}."
+            )
+        arrived = replace(delivered, known_at=now)
+        return evolve(state, run=RunEngine.deliver_control(state.run, arrived))
 
     @staticmethod
     @in_accounting_context

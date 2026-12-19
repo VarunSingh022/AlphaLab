@@ -1,0 +1,119 @@
+"""Constants and small records more than one of the pipeline's modules reads.
+
+Part of :mod:`alphalab.runtime.execution_pipeline`'s decomposition (v4.3, GAP-34):
+it imports only from the pipeline's lower modules, and the pipeline module
+imports what it needs from here. Nothing here is public API.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from types import MappingProxyType
+from typing import Final
+
+from alphalab.common.evolve import slot_init
+from alphalab.conventions.lot import LotSpecification
+from alphalab.core.fill import Fill as CoreFill
+from alphalab.core.order_request import OrderRequest
+from alphalab.core.trade import Trade as CoreTrade
+from alphalab.execution.latency import ConstantLatency
+from alphalab.execution.policy import FillTiming, ImmediateFill
+from alphalab.execution.report import ExecutionReport
+from alphalab.market.bar import IntervalUnit
+from alphalab.oms.order import Order as OMSOrder
+from alphalab.risk.decision import RiskDecision
+from alphalab.runtime._pipeline.model import SettlementRefusal
+from alphalab.strategy.events import IntentKind
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class _Routed:
+    """What routing a batch of requests produced, accumulated across one step."""
+
+    decisions: tuple[RiskDecision, ...] = ()
+    orders: tuple[OMSOrder, ...] = ()
+    reports: tuple[ExecutionReport, ...] = ()
+    fills: tuple[CoreFill, ...] = ()
+    trades: tuple[CoreTrade, ...] = ()
+    unpriced: tuple[OrderRequest, ...] = ()
+    refusals: tuple[SettlementRefusal, ...] = ()
+    #: Every request that never became an order, and why.
+    dropped: tuple[tuple[OrderRequest, str], ...] = ()
+
+    def then(self, later: _Routed) -> _Routed:
+        """This, followed by ``later``."""
+
+        if later is _NO_ROUTING:
+            return self
+        if self is _NO_ROUTING:
+            return later
+        return _Routed(
+            (*self.decisions, *later.decisions),
+            (*self.orders, *later.orders),
+            (*self.reports, *later.reports),
+            (*self.fills, *later.fills),
+            (*self.trades, *later.trades),
+            (*self.unpriced, *later.unpriced),
+            (*self.refusals, *later.refusals),
+            (*self.dropped, *later.dropped),
+        )
+
+
+#: What a step carries when nothing was routed.
+_NO_ROUTING: Final = _Routed()
+
+#: The unit a fill is divided among the strategies of a netted order in, for
+#: :attr:`~alphalab.strategy.events.FillEvent.attributed_quantity`. Every part
+#: but the last is rounded to it and the last takes the remainder, so the parts
+#: sum to the fill exactly (:func:`~alphalab.core.contribution.split_by_contribution`).
+_ATTRIBUTION_QUANTUM: Final = Decimal("1E-12")
+
+#: The order metadata key naming the buy-in an order covers, by its instant (FUT-035).
+BUY_IN: Final = "buy_in"
+
+_NOT_ORDERS: Final = (
+    IntentKind.EXERCISE,
+    IntentKind.CANCEL,
+    IntentKind.ELECT,
+    IntentKind.AMEND,
+    # Placed whole, by _packages_requested (ADR-0062).
+    IntentKind.PACKAGE,
+)
+
+#: Where a leg records its package's identity -- the first leg's order id --
+#: and its legs' order ids, in its metadata, which every snapshot carries.
+_PACKAGE: Final = "package_id"
+
+_NO_LOTS: Mapping[str, LotSpecification] = MappingProxyType({})
+
+_NO_MINIMUMS: Mapping[str, Decimal] = MappingProxyType({})
+
+_NO_MULTIPLIERS: Mapping[str, Decimal] = MappingProxyType({})
+
+#: Where a resting remainder's allowance is kept, in its order's metadata
+#: (ADR-0060): the turns it may still take, or the instant its rest ends.
+_REST_TURNS: Final = "remainder_turns"
+
+_REST_UNTIL: Final = "remainder_until"
+
+#: Where an order kept from the market by its latency records the instant it
+#: may first meet it, in its metadata (ADR-0060).
+_READY_AT: Final = "latency_ready_at"
+
+#: How a fund's order fills at its NAV: in full (ADR-0076).
+_DEALT_IN_FULL: Final = ImmediateFill()
+
+#: The latency model a fill is simulated with once its latency was spent
+#: waiting for its event: stamped at that event (ADR-0060).
+_NO_LATENCY: Final = ConstantLatency(0.0)
+
+#: The daily-or-longer interval units: a bar of one of these opens and closes a
+#: session, so its open and close are auction prices.
+_SESSION_UNITS: Final = frozenset({IntervalUnit.DAY, IntervalUnit.WEEK, IntervalUnit.MONTH})
+
+#: The fill timings under which every simulated order is held to its asset's
+#: next event: it has no turn at the event that decided it (EXE-001, ADR-0060).
+_HELD_TIMINGS: Final = frozenset({FillTiming.NEXT_EVENT, FillTiming.NEXT_OPEN})

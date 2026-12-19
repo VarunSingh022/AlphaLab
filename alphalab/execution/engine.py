@@ -2,10 +2,12 @@
 
 from decimal import Decimal
 
+from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
 from alphalab.execution.events import (
     ExecutionCompleted,
+    ExecutionEvent,
     ExecutionExpired,
     ExecutionPartiallyFilled,
     ExecutionRejected,
@@ -30,23 +32,7 @@ class ExecutionEngine:
         report: ExecutionReport,
     ) -> ExecutionState:
         """Applies a full fill execution report to the state."""
-        new_reports = state.reports.set(report.execution_id, report)
-
-        event = ExecutionCompleted(
-            event_id=ExecutionEngine._create_event_id(),
-            timestamp=report.timestamp,
-            order_id=report.order_id,
-            execution_id=report.execution_id,
-            fill_price=report.fill_price,
-            fill_quantity=report.fill_quantity,
-        )
-
-        return evolve(
-            state,
-            reports=new_reports,
-            history=state.history.append(report),
-            events=state.events.append(event),
-        )
+        return _executed(state, state.events, report)
 
     @staticmethod
     def partial_fill(
@@ -148,7 +134,8 @@ class ExecutionEngine:
             price=instruction.price,
         )
 
-        state_with_sub = evolve(state, events=state.events.append(sub_event))
+        submitted = state.events.append(sub_event)
+        state_with_sub = None if status == FillStatus.FULL_FILL else evolve(state, events=submitted)
 
         # 2. Simulate
         report = simulator.simulate_fill(
@@ -165,8 +152,11 @@ class ExecutionEngine:
 
         # 3. Apply state change
         if status == FillStatus.FULL_FILL:
-            return ExecutionEngine.execute(state_with_sub, report)
-        elif status == FillStatus.PARTIAL_FILL:
+            # One state rather than two: the submission's alone is read by
+            # nothing (v4.3, WS-15, TD-138).
+            return _executed(state, submitted, report)
+        assert state_with_sub is not None
+        if status == FillStatus.PARTIAL_FILL:
             remaining = instruction.quantity - fill_quantity
             return ExecutionEngine.partial_fill(state_with_sub, report, remaining)
         elif status == FillStatus.REJECTED:
@@ -180,3 +170,29 @@ class ExecutionEngine:
             return ExecutionEngine.expire(state_with_sub, instruction, timestamp)
 
         return state_with_sub
+
+
+def _executed(
+    state: ExecutionState, events: AppendOnlyLog[ExecutionEvent], report: ExecutionReport
+) -> ExecutionState:
+    """``state`` with ``report`` recorded and its completion appended to ``events``.
+
+    :meth:`ExecutionEngine.execute`, given the log it appends to: the state's own,
+    or -- from :meth:`ExecutionEngine.simulate` -- its own with the submission
+    already appended, so one state is built where two were (v4.3, WS-15, TD-138).
+    """
+
+    event = ExecutionCompleted(
+        event_id=ExecutionEngine._create_event_id(),
+        timestamp=report.timestamp,
+        order_id=report.order_id,
+        execution_id=report.execution_id,
+        fill_price=report.fill_price,
+        fill_quantity=report.fill_quantity,
+    )
+    return evolve(
+        state,
+        reports=state.reports.set(report.execution_id, report),
+        history=state.history.append(report),
+        events=events.append(event),
+    )

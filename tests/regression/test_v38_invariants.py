@@ -19,6 +19,7 @@ import json
 import math
 import os
 import pathlib
+import platform
 import random
 import re
 import subprocess
@@ -56,7 +57,7 @@ def _sources() -> list[tuple[str, str]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        found.append((str(path.relative_to(ROOT)), path.read_text()))
+        found.append((path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")))
     return found
 
 
@@ -135,7 +136,7 @@ def test_the_sample_covariance_is_estimated_pairwise_in_one_place() -> None:
 
 
 def test_the_v33_decomposition_reads_the_shared_kernels_and_spells_none_itself() -> None:
-    source = (PACKAGE / "analytics" / "decomposition.py").read_text()
+    source = (PACKAGE / "analytics" / "decomposition.py").read_text(encoding="utf-8")
 
     for kernel in (
         "_pairwise_sample_covariance",
@@ -211,7 +212,7 @@ def test_the_v33_decomposition_is_unchanged_float_for_float() -> None:
 def _package_edges(package: str) -> set[str]:
     edges: set[str] = set()
     for path in sorted((PACKAGE / package).rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 parts = node.module.split(".")
                 if parts[0] == "alphalab" and len(parts) > 1 and parts[1] != package:
@@ -517,7 +518,7 @@ def test_every_v38_identity_is_the_same_across_hash_seeds_and_working_directorie
 
 def test_nothing_machine_local_reaches_a_v38_identity_or_artifact() -> None:
     rendered = "\n".join(identities())
-    local = {str(ROOT), str(pathlib.Path.home()), os.uname().nodename}
+    local = {str(ROOT), str(pathlib.Path.home()), platform.node()}
     user = os.environ.get("USER") or os.environ.get("USERNAME")
     if user:
         local.add(f"/{user}/")
@@ -1110,6 +1111,8 @@ def test_v38_added_no_snapshot_owner_and_no_schema_constant() -> None:
     # snapshot (ledger FUT-001). v4.1.1 added an execution plan's algorithm book,
     # carried in a paused replay and stored beside a continued backtest's run
     # (ledger FUT-009), and a queue model's book on the same terms (ledger FUT-011).
+    # v4.3 added a run's provenance record, filed as evidence beside a run and part
+    # of no run's record (ADR-0053, ledger FUT-046).
     assert constants == [
         "ALGORITHM_BOOK_SCHEMA",
         "ALLOCATION_SNAPSHOT_SCHEMA",
@@ -1125,6 +1128,7 @@ def test_v38_added_no_snapshot_owner_and_no_schema_constant() -> None:
         "PORTFOLIO_SNAPSHOT_SCHEMA",
         "QUEUE_BOOK_SCHEMA",
         "REPLAY_SNAPSHOT_SCHEMA",
+        "RUN_PROVENANCE_SCHEMA",
         "RUN_SNAPSHOT_SCHEMA",
         "RUN_STATE_ENVELOPE_SCHEMA",
     ]
@@ -1175,7 +1179,7 @@ def test_no_v38_value_has_a_field_that_could_hold_a_secret() -> None:
 
 
 def test_a_broker_is_an_identifier_and_never_an_adapter() -> None:
-    source = (PACKAGE / "allocation" / "capital.py").read_text()
+    source = (PACKAGE / "allocation" / "capital.py").read_text(encoding="utf-8")
     imported = {
         node.module
         for node in ast.walk(ast.parse(source))
@@ -1200,7 +1204,12 @@ def test_a_broker_is_an_identifier_and_never_an_adapter() -> None:
 def test_the_package_still_has_no_runtime_dependency() -> None:
     import tomllib
 
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"] == []
+    assert (
+        tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "dependencies"
+        ]
+        == []
+    )
 
 
 def test_the_public_surfaces_advertise_every_new_name() -> None:

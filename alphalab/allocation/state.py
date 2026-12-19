@@ -7,12 +7,14 @@ from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.ceilings import StrategyCapital
 from alphalab.allocation.events import AllocationEvent
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.order_request import OrderRequest
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class AllocationState:
     """Deterministic snapshot of allocation history and budget utilization.
 

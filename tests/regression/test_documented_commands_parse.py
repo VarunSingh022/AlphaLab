@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.regression._shell import bash
+
 ROOT = Path(__file__).resolve().parents[2]
 
 #: A fenced shell block, at the margin or indented inside a list item.
@@ -54,7 +56,9 @@ def _blocks() -> list[tuple[str, str]]:
         text = path.read_text(encoding="utf-8")
         for match in _FENCE.finditer(text):
             line = text.count("\n", 0, match.start()) + 1
-            found.append((f"{path.relative_to(ROOT)}:{line}", textwrap.dedent(match["body"])))
+            found.append(
+                (f"{path.relative_to(ROOT).as_posix()}:{line}", textwrap.dedent(match["body"]))
+            )
     return found
 
 
@@ -70,11 +74,13 @@ def problems(block: str) -> list[str]:
             following = lines[index + 1] if index + 1 < len(lines) else ""
             if not following.strip() or following.lstrip().startswith("#"):
                 found.append(f"line {index + 1}: continued onto a blank line, a comment or nothing")
+    # Bytes, not text: a text-mode pipe on Windows writes each newline as CRLF,
+    # and bash reads the carriage return as part of the line.
     parsed = subprocess.run(
-        ["bash", "-n"], input=block, capture_output=True, text=True, check=False
+        [bash(), "-n"], input=block.encode("utf-8"), capture_output=True, check=False
     )
     if parsed.returncode != 0:
-        found.append(f"bash -n: {parsed.stderr.strip()}")
+        found.append(f"bash -n: {parsed.stderr.decode('utf-8', 'replace').strip()}")
     return found
 
 

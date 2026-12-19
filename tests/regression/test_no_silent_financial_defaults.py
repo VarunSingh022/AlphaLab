@@ -146,7 +146,7 @@ def _defaults() -> list[tuple[str, str, str, object]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         parents: dict[ast.AST, str] = {}
         for node in ast.walk(tree):
             for child in ast.iter_child_nodes(node):
@@ -173,7 +173,7 @@ def _defaults() -> list[tuple[str, str, str, object]]:
                     value = ast.literal_eval(default)
                 except ValueError:
                     value = ast.unparse(default)
-                found.append((str(path.relative_to(PACKAGE.parent)), qualified, name, value))
+                found.append((path.relative_to(PACKAGE.parent).as_posix(), qualified, name, value))
     return found
 
 
@@ -218,8 +218,8 @@ def test_no_financial_keyword_is_given_a_literal_inside_the_package() -> None:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        file = str(path.relative_to(PACKAGE.parent))
-        for node in ast.walk(ast.parse(path.read_text())):
+        file = path.relative_to(PACKAGE.parent).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call):
                 continue
             for keyword in node.keywords:

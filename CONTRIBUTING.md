@@ -102,15 +102,15 @@ All three commands must complete successfully before code is submitted.
 # Repository Structure
 
 ```
-alphalab/      Framework source code — 50 packages
+alphalab/      Framework source code — 47 packages
 
 tests/         Unit, integration and regression tests
 
-examples/      65 runnable examples
+examples/      94 runnable examples
 
-docs/          Project documentation and 44 ADRs
+docs/          Project documentation and 78 ADRs
 
-benchmarks/    59 performance benchmarks
+benchmarks/    68 performance benchmarks
 
 configs/       Reference configuration files
 ```
@@ -251,6 +251,15 @@ Please keep pull requests:
 - Fully tested
 - Limited to a single logical change
 
+**A programme of work is the one exception.** A plan the maintainer has approved
+as a whole -- such as the v4.3.0 development programme -- is delivered on one
+long-lived integration branch (`work/v4.3.0-development`) through one pull
+request kept as a Draft until the programme's end-to-end acceptance is met. The
+single-change rule then applies to each commit instead: every commit is one
+logical change with its tests, documentation and ledger or register update, and
+leaves every gate green. The pull request is merged, and the release tagged and
+published, only on the maintainer's explicit decision.
+
 ---
 
 # Pull Request Checklist
@@ -262,6 +271,7 @@ Before opening a pull request, verify that you have:
 - [ ] Run `ruff check .` and `ruff format --check .`
 - [ ] Run `mypy .`
 - [ ] Run `pytest` — and confirmed it still reports **0 skipped, 0 warnings**
+  (on Windows, 1 skipped: the test that needs `os.fork`, which Windows lacks)
 - [ ] Run `pytest -q -W error::DeprecationWarning`
 - [ ] Confirmed all checks pass
 - [ ] Reviewed your changes before submission
@@ -311,8 +321,9 @@ Examples include:
 - Documentation improvements
 - Additional examples
 - Benchmark scenarios
-- New market data providers
-- Additional broker adapters
+- Contract tests for the market-data and venue protocols AlphaLab defines (a
+  provider or broker adapter itself belongs to the application that connects
+  to it -- see above and ADR-0046)
 - Portfolio optimization algorithms
 - Testing improvements
 - Performance optimizations

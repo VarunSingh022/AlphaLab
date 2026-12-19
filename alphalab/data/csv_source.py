@@ -188,6 +188,46 @@ class RawTable:
             dialect=CsvDialect(","),
         )
 
+    @classmethod
+    def from_columns(cls, names: Sequence[str], columns: Sequence[Sequence[object]]) -> RawTable:
+        """Build a table from columns already in memory (v4.3, ADR-0057).
+
+        ``columns[k]`` holds column ``names[k]``'s values in row order. The
+        table is the one :meth:`from_rows` builds from the same values row by
+        row -- the rows ``{names[k]: columns[k][i]}`` -- value for value: the
+        names normalized as a header is, each value rendered with ``str`` and
+        ``None`` read as empty, line numbers counted as if the rows had been
+        written to a file under a header. So a table that arrives as columns, a
+        Parquet file through ``alphalab-columnar`` among them, has the identity
+        the same rows have (:func:`alphalab.api.ingest_columns`).
+
+        Raises:
+            DataValidationError: If there are not as many columns as names, the
+                columns differ in length, there is no row, or a name normalizes
+                to a blank or duplicated column.
+        """
+
+        if len(columns) != len(names):
+            raise DataValidationError(
+                f"{len(names)} column names for {len(columns)} columns; each column is named once."
+            )
+        lengths = sorted({len(column) for column in columns})
+        if len(lengths) > 1:
+            raise DataValidationError(
+                f"The columns hold {lengths[0]} to {lengths[-1]} values: a table's columns are "
+                "one length."
+            )
+        count = lengths[0] if lengths else 0
+        if count == 0:
+            raise DataValidationError("No rows to read; every column is empty.")
+        normalized = _normalize_header([str(name) for name in names], line_number=1)
+        rendered = [["" if value is None else str(value) for value in column] for column in columns]
+        rows = tuple(
+            RawRow(line_number=index + 2, values=tuple(column[index] for column in rendered))
+            for index in range(count)
+        )
+        return cls(columns=normalized, rows=rows, malformed=(), dialect=CsvDialect(","))
+
 
 def decode_text(payload: bytes, encoding: str) -> str:
     """Decode source bytes, refusing rather than replacing undecodable ones.

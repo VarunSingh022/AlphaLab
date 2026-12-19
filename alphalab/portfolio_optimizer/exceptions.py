@@ -23,6 +23,15 @@ class InvalidPortfolioStateError(PortfolioEngineError):
     """Raised when an illegal lifecycle transition is attempted."""
 
 
+class BackendDisagreementError(OptimizationError):
+    """Raised when an array backend's answer and the core's disagree beyond a stated tolerance.
+
+    v4.3 (ADR-0057): the cross-check that holds a backend to the core's
+    reference on a researcher's own problem -- see
+    :func:`~alphalab.portfolio_optimizer.construction.construct_cross_checked`.
+    """
+
+
 class ConstructionInputError(PortfolioValidationError):
     """Raised when a construction problem is malformed (v3.8).
 

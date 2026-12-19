@@ -451,3 +451,20 @@ def test_performance_report_serializes_deterministically() -> None:
 
     # serialized -> deserialized -> reserialized is stable for the primitive form
     assert serialize(deserialize(serialize(primitives))) == serialize(primitives)
+
+
+def test_cvar_when_the_interpolated_quantile_rounds_below_the_lowest_return() -> None:
+    """Four returns tied at the minimum, and the interpolation between two of them.
+
+    In exact arithmetic the quantile is the minimum; in floating point
+    ``a * (c - k) + a * (k - f)`` comes out a unit in the last place below it, and
+    the tail ``r <= threshold`` was empty -- a run with analytics on raised
+    ``ZeroDivisionError``. The tail is then the lowest returns.
+    """
+
+    lowest = -3.999920001599968e-05
+    returns = (lowest,) * 4 + (0.0,) * 38
+
+    var = value_at_risk(returns, 0.95)
+    assert var is not None and var < lowest, "the interpolation's own float result, unrounded"
+    assert conditional_var(returns, 0.95) == lowest

@@ -3,9 +3,11 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from alphalab.common.evolve import slot_init
 from alphalab.portfolio.types import TransactionType
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class Transaction:
     transaction_id: str

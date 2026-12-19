@@ -8,6 +8,14 @@ immutable value with a hash-chained lineage, and one pure function,
 alike. ``AdaptiveStrategy`` hands that state to the run snapshot through
 ``StrategyStateProtocol``. The package still imports nothing but
 ``alphalab.common``.
+
+A hook added after the first ten is an optional protocol -- ``on_slice``
+(``SliceStrategyProtocol``), ``on_observation`` (``ObservationStrategyProtocol``)
+and, from v4.3, ``on_child_fill`` (``ChildFillStrategyProtocol``) -- with its own
+ADR, dispatched only to the strategies that define it, so every strategy
+written against ``StrategyProtocol`` keeps satisfying it unchanged. A new
+strategy capability is added the same way, never as a method on
+``StrategyProtocol`` (ADR-0061).
 """
 
 from alphalab.common.time import ClockProtocol
@@ -43,6 +51,16 @@ from alphalab.strategy.adaptive_rules import (
     TrailingZScoreRule,
 )
 from alphalab.strategy.adaptive_strategy import ADAPTIVE_STRATEGY_STATE_VERSION, AdaptiveStrategy
+from alphalab.strategy.compose import (
+    Construction,
+    Expression,
+    Member,
+    Signal,
+    Staged,
+    TargetWeightIntents,
+    TopScores,
+    start_ensemble,
+)
 from alphalab.strategy.configuration import (
     CONFIGURATION_ATTRIBUTE,
     StrategyConfigurationError,
@@ -51,11 +69,14 @@ from alphalab.strategy.configuration import (
     require_configuration,
 )
 from alphalab.strategy.context import (
+    DepthViewProtocol,
     DiscardingLogger,
     FixedClock,
     HistoryAccessorProtocol,
+    HoldingsProtocol,
     MarketViewProtocol,
     NoHistory,
+    NoHoldings,
     NoMarket,
     NoOrders,
     NoPortfolio,
@@ -75,15 +96,18 @@ from alphalab.strategy.engine import StrategyEngine
 from alphalab.strategy.events import (
     AmendRefused,
     CancelRefused,
+    ChildFillReceived,
     ElectionMade,
     ExerciseRefused,
     FillEvent,
     HoldersRecorded,
     Intent,
     IntentKind,
+    Leg,
     LifecycleTransitioned,
     ObservationReceived,
     OrderEvent,
+    PackageRefused,
     SliceClosed,
     StrategyRuntimeEvent,
     TermsAnnounced,
@@ -101,10 +125,13 @@ from alphalab.strategy.exceptions import (
 )
 from alphalab.strategy.protocol import (
     BaseStrategy,
+    ChildFillStrategyProtocol,
+    DepthStrategyProtocol,
     ObservationStrategyProtocol,
     SliceStrategyProtocol,
     StrategyProtocol,
     StrategyStateProtocol,
+    defines_on_child_fill,
     defines_on_observation,
     defines_on_slice,
 )
@@ -148,26 +175,36 @@ __all__ = [
     "AmendRefused",
     "BaseStrategy",
     "CancelRefused",
+    "ChildFillReceived",
+    "ChildFillStrategyProtocol",
     "ClockProtocol",
+    "Construction",
     "DecisionTiming",
+    "DepthStrategyProtocol",
+    "DepthViewProtocol",
     "DiscardingLogger",
     "Dispatcher",
     "DuplicateStrategyError",
     "ElectionMade",
     "ExerciseRefused",
     "ExponentialMeanRule",
+    "Expression",
     "FillEvent",
     "FixedClock",
     "HistoryAccessorProtocol",
     "HoldersRecorded",
+    "HoldingsProtocol",
     "HookExecutionError",
     "Intent",
     "IntentKind",
     "InvalidIntentError",
     "InvalidTransitionError",
+    "Leg",
     "LifecycleTransitioned",
     "MarketViewProtocol",
+    "Member",
     "NoHistory",
+    "NoHoldings",
     "NoMarket",
     "NoOrders",
     "NoPortfolio",
@@ -177,14 +214,17 @@ __all__ = [
     "ObservationStrategyProtocol",
     "OrderEvent",
     "OrderFacadeProtocol",
+    "PackageRefused",
     "PortfolioSnapshotProtocol",
     "RecursiveLeastSquaresRule",
     "RiskViewProtocol",
     "RuntimeState",
     "RuntimeSupervisor",
     "ScopedLoggerProtocol",
+    "Signal",
     "SliceClosed",
     "SliceStrategyProtocol",
+    "Staged",
     "StateValue",
     "StrategyClassRegistry",
     "StrategyConfigurationError",
@@ -202,8 +242,10 @@ __all__ = [
     "StrategyStatus",
     "StrategyValidationError",
     "Subscriptions",
+    "TargetWeightIntents",
     "TermsAnnounced",
     "TimerEvent",
+    "TopScores",
     "Topic",
     "TrailingZScoreRule",
     "TransitionKind",
@@ -219,6 +261,7 @@ __all__ = [
     "create_runtime",
     "declared_configuration",
     "decode_configuration",
+    "defines_on_child_fill",
     "defines_on_observation",
     "defines_on_slice",
     "failed_strategies",
@@ -232,6 +275,7 @@ __all__ = [
     "require_configuration",
     "restore",
     "runtime_for",
+    "start_ensemble",
     "start_strategy",
     "validate_intent",
 ]

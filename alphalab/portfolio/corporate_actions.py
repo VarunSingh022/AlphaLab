@@ -36,6 +36,7 @@ __all__ = [
     "ExchangeLeg",
     "ExchangedHolding",
     "Exercise",
+    "ForwardDelivery",
     "HoldingExchange",
     "OptionExpiry",
     "Split",
@@ -160,6 +161,43 @@ class ContractSettlement:
         if not isinstance(self.price, Decimal) or not self.price.is_finite():
             raise InvalidTransactionError(
                 f"A settlement price is a finite Decimal, got {self.price!r}."
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class ForwardDelivery:
+    """A non-FX forward reaching its delivery, with the value it settles against (ADR-0066).
+
+    A forward whose :class:`~alphalab.instrument.terms.ForwardContractTerms`
+    are declared is settled by them, not at a price the caller computed:
+    every open position is closed at ``underlying_value`` less the delivery
+    price, and a physical forward then moves its deliverable at
+    ``underlying_value``. It is scheduled as a settlement, by
+    :class:`~alphalab.backtesting.schedule.ScheduledDelivery`.
+
+    Attributes:
+        asset_id: The forward.
+        underlying_value: The underlying's settlement value per unit at the
+            delivery, as its source publishes it. It may be zero or below for
+            an underlying whose price may.
+        reference: The caller's reference, not interpreted.
+
+    Raises:
+        InvalidTransactionError: If the forward is not named or the value is
+            not a finite Decimal.
+    """
+
+    asset_id: str
+    underlying_value: Decimal
+    reference: str = ""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.asset_id, str) or not self.asset_id.strip():
+            raise InvalidTransactionError("A delivery names the forward it settles.")
+        if not isinstance(self.underlying_value, Decimal) or not self.underlying_value.is_finite():
+            raise InvalidTransactionError(
+                "A forward's underlying settlement value is a finite Decimal, got "
+                f"{self.underlying_value!r}."
             )
 
 

@@ -421,10 +421,11 @@ def test_the_pipeline_only_ever_reads_the_registry() -> None:
 
     import inspect
 
-    from alphalab.runtime import broker_routing, execution_pipeline, session
+    from alphalab.runtime import broker_routing, session
+    from tests.regression._pipeline_source import pipeline_source
 
-    source = "".join(
-        inspect.getsource(module) for module in (execution_pipeline, session, broker_routing)
+    source = pipeline_source() + "".join(
+        inspect.getsource(module) for module in (session, broker_routing)
     )
     for forbidden in (
         ".resolve(",

@@ -426,7 +426,9 @@ def test_the_join_lives_above_both_and_data_still_imports_neither_engine() -> No
 
     imported = {
         node.module
-        for node in ast.walk(ast.parse(pathlib.Path(inspect.getfile(assets)).read_text()))
+        for node in ast.walk(
+            ast.parse(pathlib.Path(inspect.getfile(assets)).read_text(encoding="utf-8"))
+        )
         if isinstance(node, ast.ImportFrom) and node.module
     }
     assert not [n for n in imported if n.startswith("alphalab.futures")]

@@ -38,15 +38,21 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 #: that could be written, which is what ADR-0034 decision 6 found behind the two
 #: v2.16 reported. A ``skipif`` on a genuine environment fact states a
 #: precondition — the assertion is not weaker, it is unreachable. Each is listed
-#: so that adding one is deliberate rather than incidental, and none of them
-#: skips in a normal run: the suite reports zero skipped.
+#: so that adding one is deliberate rather than incidental. None of them skips
+#: on Linux or macOS, where the suite reports zero skipped; on Windows, since
+#: v4.3, the entry below skips its one test.
 #:
-#: Empty since v3.10 (ledger TST-002). The one entry was
+#: Empty from v3.10 (ledger TST-002) to v4.3. The one entry then was
 #: ``test_run_state_store.py``'s unwritable-root test, skipped under root
 #: because root bypasses directory permissions -- so "zero skipped" depended on
 #: who ran the suite. That test now drives the refusal through the permission
 #: answer itself, which no user bypasses.
-PERMITTED_SKIPIF: dict[str, str] = {}
+PERMITTED_SKIPIF: dict[str, str] = {
+    # v4.3 (GAP-35): Windows has no fork, so a child cannot inherit a parent's
+    # unminted draws there, and the property the test holds cannot arise. It
+    # runs on Linux and macOS.
+    "tests/unit/common/test_unseeded_ids.py": "os.fork does not exist on Windows",
+}
 
 
 def test_no_test_in_the_suite_is_skipped_unconditionally() -> None:
@@ -61,7 +67,7 @@ def test_no_test_in_the_suite_is_skipped_unconditionally() -> None:
 
     offenders: list[str] = []
     for path in sorted((ROOT / "tests").rglob("test_*.py")):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             # ``pytest.skip(...)`` / ``pytest.xfail(...)``
             if (
@@ -72,13 +78,15 @@ def test_no_test_in_the_suite_is_skipped_unconditionally() -> None:
                 and node.func.value.id == "pytest"
             ):
                 offenders.append(
-                    f"{path.relative_to(ROOT)}:{node.lineno} pytest.{node.func.attr}()"
+                    f"{path.relative_to(ROOT).as_posix()}:{node.lineno} pytest.{node.func.attr}()"
                 )
             # ``@pytest.mark.skip`` / ``.xfail``. ``skipif`` is handled below.
             if isinstance(node, ast.Attribute) and node.attr in {"skip", "xfail"}:
                 rendered = ast.unparse(node)
                 if rendered.startswith("pytest.mark."):
-                    offenders.append(f"{path.relative_to(ROOT)}:{node.lineno} @{rendered}")
+                    offenders.append(
+                        f"{path.relative_to(ROOT).as_posix()}:{node.lineno} @{rendered}"
+                    )
 
     assert not offenders, (
         "the suite defers coverage rather than asserting it:\n  "
@@ -95,8 +103,8 @@ def test_every_skipif_is_a_listed_environment_fact() -> None:
 
     unlisted: list[str] = []
     for path in sorted((ROOT / "tests").rglob("test_*.py")):
-        relative = str(path.relative_to(ROOT))
-        for node in ast.walk(ast.parse(path.read_text())):
+        relative = path.relative_to(ROOT).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.Attribute)
                 and node.attr == "skipif"
@@ -115,7 +123,7 @@ def test_the_pytest_configuration_hides_nothing() -> None:
     configuration is part of what is asserted.
     """
 
-    pyproject = (ROOT / "pyproject.toml").read_text()
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     section = pyproject[pyproject.index("[tool.pytest.ini_options]") :]
 
     assert "filterwarnings" not in section, (
@@ -213,7 +221,7 @@ def test_nothing_in_the_package_raises_a_deprecation_warning_at_all() -> None:
     permitted = {"SchemaUpgradeWarning"}
     offenders: list[str] = []
     for path in sorted((ROOT / "alphalab").rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
@@ -228,7 +236,7 @@ def test_nothing_in_the_package_raises_a_deprecation_warning_at_all() -> None:
                     and first.func.id in permitted
                 ):
                     continue
-                offenders.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+                offenders.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno}")
 
     assert not offenders, (
         "production code emits a warning; v2.17 removed every deprecated "
@@ -240,7 +248,9 @@ def test_nothing_in_the_package_raises_a_deprecation_warning_at_all() -> None:
 def test_the_two_release_gates_are_the_ones_the_adr_names(gate: str) -> None:
     """A cheap guard that the ADR and the suite agree on what is being claimed."""
 
-    adr = (ROOT / "docs" / "ADR" / "0034-the-final-engineering-release.md").read_text()
+    adr = (ROOT / "docs" / "ADR" / "0034-the-final-engineering-release.md").read_text(
+        encoding="utf-8"
+    )
 
     if gate == "pytest":
         assert "zero skips" in adr or "0 skipped" in adr

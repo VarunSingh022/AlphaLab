@@ -2,8 +2,9 @@
 
 A :class:`MarketRecord` pairs one canonical market input -- a
 :class:`~alphalab.market.quote.Quote`, :class:`~alphalab.market.bar.Bar` or
-:class:`~alphalab.market.tick.Tick` -- with the identity and timestamp anything
-sequencing market data needs of it.
+:class:`~alphalab.market.tick.Tick`, or since v4.3 a depth record
+(:mod:`alphalab.market.depth`, ADR-0070) -- with the identity and timestamp
+anything sequencing market data needs of it.
 
 This type lives here, in the market package, rather than in the package that
 first needed it. Before v2.3 it was defined in :mod:`alphalab.backtesting.dataset`,
@@ -23,13 +24,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from alphalab.market.bar import Bar
+from alphalab.market.depth import DepthOrderEvent, DepthSnapshot, DepthUpdate
 from alphalab.market.quote import Quote
 from alphalab.market.tick import Tick
 
 __all__ = ["MarketInput", "MarketRecord", "records_from_inputs"]
 
-#: The canonical market inputs a record can carry.
-MarketInput = Quote | Bar | Tick
+#: The canonical market inputs a record can carry: the top of the book, a bar, a
+#: print, and since v4.3 the three depth records (ADR-0070).
+MarketInput = Quote | Bar | Tick | DepthSnapshot | DepthUpdate | DepthOrderEvent
 
 
 @dataclass(frozen=True, slots=True)

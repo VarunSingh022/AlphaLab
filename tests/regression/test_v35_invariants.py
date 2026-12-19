@@ -40,7 +40,9 @@ def _sources() -> list[tuple[str, str]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        found.append((str(path.relative_to(PACKAGE.parent)), path.read_text()))
+        found.append(
+            (path.relative_to(PACKAGE.parent).as_posix(), path.read_text(encoding="utf-8"))
+        )
     return found
 
 
@@ -572,7 +574,7 @@ def test_v35_added_no_prohibited_integration() -> None:
 def test_the_package_still_has_no_runtime_dependency() -> None:
     import tomllib
 
-    pyproject = tomllib.loads((PACKAGE.parent / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((PACKAGE.parent / "pyproject.toml").read_text(encoding="utf-8"))
     assert pyproject["project"]["dependencies"] == []
 
 
@@ -595,7 +597,10 @@ def test_the_lifecycle_package_sits_above_the_execution_path_and_nothing_imports
             if target == "alphalab.lifecycle" and package != target:
                 importers.add(package)
 
-    assert importers == set(), f"alphalab.lifecycle is imported by {sorted(importers)}"
+    # (v4.3, ADR-0068) Nothing but alphalab.lab, the researcher's entry module: the
+    # composition top, which composes the lifecycle's experiments and which
+    # nothing in alphalab imports (tests/unit/lab/test_lab.py).
+    assert importers <= {"alphalab.lab"}, f"alphalab.lifecycle is imported by {sorted(importers)}"
     assert "alphalab.runtime" in edges, "the v3.5 bridge to the live driver is missing"
     assert "alphalab.brokers" not in edges, "the multi-broker router is not a lifecycle concern"
     assert "alphalab.marketdata" not in edges, "no vendor market-data package"

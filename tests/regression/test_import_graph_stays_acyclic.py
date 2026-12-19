@@ -44,7 +44,7 @@ def _modules() -> list[tuple[str, pathlib.Path]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
-        name = str(path.relative_to(PACKAGE.parent).with_suffix("")).replace("/", ".")
+        name = path.relative_to(PACKAGE.parent).with_suffix("").as_posix().replace("/", ".")
         if name.endswith(".__init__"):
             name = name[: -len(".__init__")]
         found.append((name, path))
@@ -57,7 +57,7 @@ def _graph(level: str) -> dict[str, set[str]]:
     graph: dict[str, set[str]] = collections.defaultdict(set)
     for name, path in _modules():
         source = ".".join(name.split(".")[:2]) if level == "pkg" else name
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.ImportFrom):
                 continue
             if node.level or not node.module or not node.module.startswith("alphalab"):

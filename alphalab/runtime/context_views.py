@@ -59,13 +59,17 @@ from types import MappingProxyType
 from uuid import UUID
 
 from alphalab.allocation.state import AllocationState
+from alphalab.common.evolve import slot_init
 from alphalab.execution.auction import AuctionReopening
 from alphalab.instrument.borrow import BorrowAvailability, BorrowTerms
 from alphalab.instrument.controls import (
     AuctionIndication,
     AuctionInterest,
     DeliveredAuction,
+    DeliveredControl,
+    KnownControls,
     PublishedAuction,
+    TradingControls,
     published,
 )
 from alphalab.instrument.record import InstrumentRecord
@@ -80,6 +84,7 @@ from alphalab.market.events import (
     TradeReceived,
 )
 from alphalab.market.quote import Quote
+from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.state import MarketState
 from alphalab.market.tick import Tick
 from alphalab.oms.ids import OrderId
@@ -93,10 +98,11 @@ from alphalab.risk.limits import RiskLimits
 from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
 from alphalab.risk.surfaces import ObservedSurface, select
-from alphalab.runtime.exceptions import HistoryNotRetainedError
+from alphalab.runtime.exceptions import HistoryNotRetainedError, RuntimeValidationError
 
 __all__ = [
     "HistoryView",
+    "HoldingsView",
     "MarketView",
     "OrderShare",
     "OrderView",
@@ -111,10 +117,51 @@ _NO_SHARES: Mapping[str, tuple[OrderShare, ...]] = MappingProxyType({})
 
 
 # ---------------------------------------------------------------------------
+# Holdings
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class HoldingsView:
+    """This strategy's own position per asset, as allocation measures its targets (v4.3).
+
+    Read from ``AllocationState.strategy_positions``: the strategy's share of
+    every fill of an order it contributed to (ledger FEA-001), restated by a
+    split, a stock dividend or an issuer's exchange as the account's position
+    is (ACC-006, FUT-021) -- which is why a strategy that keeps its own book
+    from its fills alone drifts from it. ``positions`` is ``None`` for a run
+    whose positions were never recorded -- one upgraded from before v3.11 --
+    and :attr:`available` then says so.
+    """
+
+    _positions: Mapping[str, Decimal] | None
+
+    @property
+    def available(self) -> bool:
+        return self._positions is not None
+
+    def __bool__(self) -> bool:
+        # Whether any position is held: the first non-zero ends the search, where
+        # items() would sort them all.
+        return self._positions is not None and any(self._positions.values())
+
+    def quantity(self, asset_id: str) -> Decimal:
+        if self._positions is None:
+            return Decimal("0")
+        return self._positions.get(asset_id, Decimal("0"))
+
+    def items(self) -> tuple[tuple[str, Decimal], ...]:
+        if self._positions is None:
+            return ()
+        return tuple(sorted((asset, held) for asset, held in self._positions.items() if held))
+
+
+# ---------------------------------------------------------------------------
 # Portfolio
 # ---------------------------------------------------------------------------
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioView:
     """The marked portfolio, as of the event being dispatched.
@@ -236,6 +283,7 @@ class OrderShare:
         return self.quantity == self.order.quantity
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class OrderView:
     """This strategy's live working orders, and nothing else.
@@ -354,6 +402,7 @@ def _order_key(order_id: str) -> OrderId | None:
 # ---------------------------------------------------------------------------
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RiskView:
     """Risk headroom, from the state resynced immediately before dispatch.
@@ -419,6 +468,7 @@ class RiskView:
 # ---------------------------------------------------------------------------
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class MarketView:
     """The market as of this event: latest indexes and the marking prices.
@@ -437,6 +487,16 @@ class MarketView:
 
     def tick(self, asset_id: str) -> Tick | None:
         return self._market.latest_ticks.get(asset_id)
+
+    def book(self, asset_id: str) -> OrderBookSnapshot | None:
+        """``asset_id``'s book as the depth records so far left it, or ``None`` (ADR-0070).
+
+        Best level first on each side, as the replay validated it. It is what
+        :class:`~alphalab.strategy.context.DepthViewProtocol` names: read from the
+        market state this view already holds, so a context costs nothing more.
+        """
+
+        return self._market.latest_books.get(asset_id)
 
     def bar(self, asset_id: str) -> Bar | None:
         """The latest bar published for ``asset_id``, of whatever interval, or ``None``.
@@ -518,6 +578,7 @@ def _tick_of(event: MarketEvent) -> Tick | None:
     return event.tick if isinstance(event, TickReceived | TradeReceived) else None
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class HistoryView:
     """What the run has already seen, bounded so a strategy cannot see ahead.
@@ -702,6 +763,7 @@ def _announced_terms(record: InstrumentRecord, as_of: float) -> InstrumentRecord
     return replace(record, terms=replace(terms, adjustments=known))
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class UniverseView:
     """The instruments this run may trade, as its registry declares them.
@@ -743,15 +805,26 @@ class UniverseView:
     _reopened: Mapping[str, AuctionReopening] = field(default_factory=dict)
     #: What the venues published of their auctions during the run (FUT-043).
     _delivered: Mapping[str, tuple[DeliveredAuction, ...]] = field(default_factory=dict)
+    #: The halts, bands and references announced during the run (FUT-044).
+    _controls: tuple[DeliveredControl, ...] = ()
+
+    def _known(self) -> TradingControls | KnownControls | None:
+        """The declared controls, with what was delivered (FUT-044): read as of the view."""
+
+        declared = None if self._registry is None else self._registry.controls
+        if not self._controls:
+            return declared
+        return KnownControls(declared, self._controls)
 
     def halted(self, asset_id: str) -> bool:
-        """Whether ``asset_id`` is halted now, by its venue's declared halts (FUT-020).
+        """Whether ``asset_id`` is halted now, by its venue's halts (FUT-020, FUT-044).
 
-        Now only: when a halt ends is the venue's announcement to come, and not
-        a strategy's to read before it is made.
+        Declared before the run, or announced during it and known by now. Now
+        only: when a halt ends is the venue's announcement to come, and not a
+        strategy's to read before it is made.
         """
 
-        controls = None if self._registry is None else self._registry.controls
+        controls = self._known()
         if controls is None or self._as_of is None:
             return False
         if self._reopened:
@@ -823,9 +896,9 @@ class UniverseView:
         return self._reopened.get(asset_id)
 
     def price_band(self, asset_id: str) -> tuple[Decimal, Decimal] | None:
-        """The limit down and up in force for ``asset_id`` now, or ``None`` (FUT-020)."""
+        """The limit down and up in force for ``asset_id`` now, or ``None`` (FUT-020, FUT-044)."""
 
-        controls = None if self._registry is None else self._registry.controls
+        controls = self._known()
         if controls is None or self._as_of is None:
             return None
         record = self._registry.record_for(asset_id) if self._registry is not None else None
@@ -869,6 +942,38 @@ class UniverseView:
         if self._registry is None:
             return ()
         return tuple(self._registry.instruments)
+
+    def members(self, universe: str, at: float) -> frozenset[str]:
+        """The assets in the historical universe ``universe`` at ``at``, as known now (ADR-0059).
+
+        Known now: only the membership changes announced by this context's own
+        instant are read, so a strategy never sees a change before it is
+        announced. ``at`` may be past, present or future: a future instant
+        reads the changes already announced for it. A run with no registry has
+        no universe, and answers none, as :attr:`configured` says.
+
+        Raises:
+            RuntimeValidationError: If the registry carries no historical
+                universe of that name -- it is refused, not answered with every
+                instrument -- or this view has no instant to read it as of.
+        """
+
+        if self._registry is None:
+            return frozenset()
+        history = self._registry.universes.get(universe)
+        if history is None:
+            carried = ", ".join(sorted(self._registry.universes)) or "none"
+            raise RuntimeValidationError(
+                f"The registry carries no historical universe {universe!r} (it carries "
+                f"{carried}). Membership is refused rather than answered with every "
+                "instrument, which is today's survivors applied to the past."
+            )
+        if self._as_of is None:
+            raise RuntimeValidationError(
+                "This universe view has no instant, so there is no 'known now' to read "
+                "membership as of."
+            )
+        return history.members(at, as_of=self._as_of)
 
     def __contains__(self, asset_id: object) -> bool:
         """Whether ``asset_id`` names an instrument this run's registry declares."""

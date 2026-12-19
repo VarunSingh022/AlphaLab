@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum, auto
 
+from alphalab.common.evolve import slot_init
 from alphalab.core.enums import Side
 
 
@@ -15,6 +16,7 @@ class FillStatus(Enum):
     EXPIRED = auto()
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class OrderInstruction:
     """Immutable representation of an order sent for execution.

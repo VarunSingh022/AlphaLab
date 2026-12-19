@@ -77,7 +77,7 @@ def sectors() -> dict[str, str]:
     and the example passes it in.
     """
 
-    with DATA.open(newline="") as handle:
+    with DATA.open(newline="", encoding="utf-8") as handle:
         return {row["symbol"]: row["sector"] for row in csv.DictReader(handle)}
 
 

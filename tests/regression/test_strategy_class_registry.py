@@ -331,7 +331,7 @@ def test_the_strategy_package_still_imports_nothing_above_itself() -> None:
 
     offenders: list[str] = []
     for path in sorted(package.rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.ImportFrom)
                 and node.module

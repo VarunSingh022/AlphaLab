@@ -54,6 +54,18 @@ What is supported, and what is refused
   adjustment for a split or a merger; an automatic-exercise threshold, or none.
 * Futures: cash settlement at the final price, or physical delivery of one
   deliverable at the final price.
+* Non-FX forwards (v4.3, ADR-0066 section 6): a delivery price and a delivery
+  instant, settled at it against the underlying's settlement value, in cash
+  or by delivering the underlying (:class:`ForwardContractTerms`).
+* FX deals (v4.3, ADR-0067): spot, a forward -- an outright value date or a
+  tenor from spot -- and a non-deliverable forward settled at a fixing. Each
+  states its two currencies and the calendars, by id, that its value date is
+  counted and settled in; the run supplies the calendars.
+* Rates instruments (v4.3, ADR-0065): a swap's, an FRA's and a repo's terms,
+  and a floater's or a linker's coupon terms on a bond
+  (:mod:`alphalab.rates.terms`), declared in ``alphalab.rates`` beside what
+  values them. They ride here, and are written and read through this module's
+  codec, as every contract's terms are.
 
 Refused, each where it would be needed: a basket or a cash component valued
 against one underlying value (each component's value is stated instead); a
@@ -67,19 +79,41 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from datetime import date
 from decimal import Decimal, InvalidOperation
+from enum import Enum, auto
 from typing import Any
 
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.conventions.business_days import BusinessDayConvention, Tenor
+from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.options.enums import ExerciseStyle, OptionType
 from alphalab.options.expiration import SettlementStyle
+from alphalab.rates.exceptions import RatesInputError
+from alphalab.rates.terms import (
+    RATES_TERMS_KINDS,
+    FloaterTerms,
+    FraTerms,
+    LinkerTerms,
+    RepoTerms,
+    SwapTerms,
+    rates_terms_from_primitives,
+    rates_terms_to_primitives,
+)
 
 __all__ = [
     "AutomaticExercise",
     "CashInLieu",
     "ContractTerms",
     "Deliverable",
+    "ForwardContractTerms",
     "FutureTerms",
+    "FxKind",
+    "FxLine",
+    "FxTerms",
+    "FxValueDateRule",
+    "NdfFixing",
     "OptionTerms",
     "TermsAdjustment",
     "terms_from_primitives",
@@ -585,7 +619,329 @@ class FutureTerms:
             raise InstrumentInputError(f"deliverable is a Deliverable, got {self.deliverable!r}.")
 
 
-type ContractTerms = OptionTerms | FutureTerms
+@dataclass(frozen=True, slots=True)
+class ForwardContractTerms:
+    """A non-FX forward's terms: what it settles against, when, and at what price (ADR-0066).
+
+    A forward's price is its value per unit of the underlying, as a swap's is:
+    a forward struck at the market trades at nothing, and its value falls
+    below zero whenever the underlying falls below the delivery price. At its
+    delivery instant every position in it is closed at the underlying's
+    settlement value less the delivery price -- what it is then worth -- and a
+    physical forward then moves its deliverable at that settlement value: the
+    long takes it and pays the settlement value for it, so it pays the
+    delivery price net, and the short delivers it and receives that. The
+    forward's gain is its own, as a future's last variation is, and the
+    deliverable enters the book at its market value. (``ForwardTerms``, in
+    :mod:`alphalab.portfolio.fx_research`, are covered interest parity's
+    inputs, not a contract's terms.)
+
+    Attributes:
+        underlying: The asset id of what it is on: the instrument whose
+            settlement value a delivery is resolved against.
+        delivers_at: The delivery instant, in Unix seconds: when it settles.
+        delivery_price: What it is struck at, per unit of the forward's price,
+            in the record's currency.
+        settlement: ``CASH`` -- the difference is paid -- or ``PHYSICAL`` --
+            the deliverable moves as well.
+        deliverable: What one contract delivers: the underlying itself, in its
+            stated units per contract. Required for ``PHYSICAL`` and refused
+            for ``CASH``.
+
+    Raises:
+        InstrumentInputError: If a term is malformed, a physical forward names
+            no deliverable or one that is not its underlying, or a cash forward
+            names one.
+    """
+
+    underlying: str
+    delivers_at: float
+    delivery_price: Decimal
+    settlement: SettlementStyle
+    deliverable: Deliverable | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.underlying, str) or not self.underlying.strip():
+            raise InstrumentInputError(
+                "A forward names its underlying: the instrument it settles against."
+            )
+        _instant(self.delivers_at, "A forward's delivers_at")
+        if not isinstance(self.delivery_price, Decimal) or not self.delivery_price.is_finite():
+            raise InstrumentInputError(
+                f"A forward's delivery price is a finite Decimal, got {self.delivery_price!r}."
+            )
+        if not isinstance(self.settlement, SettlementStyle):
+            raise InstrumentInputError(f"settlement is a SettlementStyle, got {self.settlement!r}.")
+        if self.deliverable is not None and not isinstance(self.deliverable, Deliverable):
+            raise InstrumentInputError(f"deliverable is a Deliverable, got {self.deliverable!r}.")
+        if self.settlement is SettlementStyle.CASH and self.deliverable is not None:
+            raise InstrumentInputError(
+                "A cash-settled forward pays the difference and delivers nothing; a deliverable "
+                "would never move."
+            )
+        if self.settlement is SettlementStyle.PHYSICAL and (
+            self.deliverable is None or self.deliverable.asset_id != self.underlying
+        ):
+            raise InstrumentInputError(
+                "A physically settled forward delivers its underlying, "
+                f"{self.underlying}, in stated units per contract; got {self.deliverable!r}."
+            )
+
+    def settlement_value(self, underlying_value: Decimal) -> Decimal:
+        """What one unit of the forward is worth at delivery: the underlying's value less K."""
+
+        if not isinstance(underlying_value, Decimal) or not underlying_value.is_finite():
+            raise InstrumentInputError(
+                f"An underlying's settlement value is a finite Decimal, got {underlying_value!r}."
+            )
+        return ACCOUNTING_CONTEXT.subtract(underlying_value, self.delivery_price)
+
+
+class FxKind(Enum):
+    """What an FX deal settles (ADR-0067)."""
+
+    #: Both currencies at spot.
+    SPOT = auto()
+    #: Both currencies at a later value date: outright, or a tenor from spot.
+    FORWARD = auto()
+    #: No base currency at all: the difference from a fixing, in one currency.
+    NDF = auto()
+
+
+def _currency(value: Any, name: str) -> str:
+    if not isinstance(value, str) or len(value) != 3 or not value.isalpha() or not value.isupper():
+        raise InstrumentInputError(f"{name} is an ISO 4217 code such as 'EUR', got {value!r}.")
+    return value
+
+
+def _calendar_ids(value: Any, name: str) -> tuple[str, ...]:
+    ids = tuple(value) if isinstance(value, tuple | list) else ()
+    if not ids or any(not isinstance(i, str) or not i.strip() for i in ids):
+        raise InstrumentInputError(
+            f"{name} names at least one calendar by its calendar_id, got {value!r}; no calendar "
+            "is assumed open."
+        )
+    if len(set(ids)) != len(ids):
+        raise InstrumentInputError(f"{name} names a calendar twice: {list(ids)}.")
+    return ids
+
+
+@dataclass(frozen=True, slots=True)
+class FxValueDateRule:
+    """When an FX deal struck on a day settles, its calendars named by ``calendar_id``.
+
+    It is :class:`~alphalab.conventions.business_days.ValueDateRule`'s
+    declaration on a record: the run supplies a calendar for each id named, and
+    a calendar it does not declare is refused where a value date needs it.
+
+    Attributes:
+        spot_lag: Business days from the trade to spot.
+        counted: The calendars a counted day must be open in.
+        settles: The calendars the value date must be open in.
+        outright: A forward's stated value date, or ``None``.
+        tenor: A forward's tenor from spot, or ``None``. A forward states exactly
+            one of ``outright`` and ``tenor``; spot states neither.
+        convention: With a tenor, the business-day convention it lands by.
+        end_of_month: With a tenor, whether the end-of-month rule holds.
+    """
+
+    spot_lag: int
+    counted: tuple[str, ...]
+    settles: tuple[str, ...]
+    outright: date | None = None
+    tenor: Tenor | None = None
+    convention: BusinessDayConvention | None = None
+    end_of_month: bool | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.spot_lag, bool)
+            or not isinstance(self.spot_lag, int)
+            or self.spot_lag < 0
+        ):
+            raise InstrumentInputError(
+                f"spot_lag is {self.spot_lag!r}; a non-negative number of business days."
+            )
+        object.__setattr__(self, "counted", _calendar_ids(self.counted, "counted"))
+        object.__setattr__(self, "settles", _calendar_ids(self.settles, "settles"))
+        if self.outright is not None and (
+            not isinstance(self.outright, date) or self.tenor is not None
+        ):
+            raise InstrumentInputError(
+                "A forward states an outright value date or a tenor from spot, not both, and an "
+                f"outright date is a date: got {self.outright!r} and {self.tenor!r}."
+            )
+        if self.tenor is not None:
+            if not isinstance(self.tenor, Tenor):
+                raise InstrumentInputError(f"tenor is a Tenor, got {self.tenor!r}.")
+            if not isinstance(self.convention, BusinessDayConvention) or not isinstance(
+                self.end_of_month, bool
+            ):
+                raise InstrumentInputError(
+                    "A tenor lands by a stated BusinessDayConvention and a stated end-of-month "
+                    f"rule; got {self.convention!r} and {self.end_of_month!r}."
+                )
+        elif self.convention is not None or self.end_of_month is not None:
+            raise InstrumentInputError(
+                "A convention and an end-of-month rule are a tenor's, and there is no tenor."
+            )
+
+    @property
+    def forward(self) -> bool:
+        """Whether the rule states a value date later than spot."""
+
+        return self.outright is not None or self.tenor is not None
+
+
+@dataclass(frozen=True, slots=True)
+class NdfFixing:
+    """How a non-deliverable forward is settled: its fixing (ADR-0067 section 4).
+
+    Attributes:
+        settlement_currency: The one currency the difference is paid in: one of
+            the pair's.
+        fixing_lag: Business days before the value date the rate is fixed, in
+            the calendars the value date settles in.
+        source: The fixing source's name, as the run's supplied rates name it.
+            A missing, stale or future-dated fixing is refused, never invented.
+    """
+
+    settlement_currency: str
+    fixing_lag: int
+    source: str
+
+    def __post_init__(self) -> None:
+        _currency(self.settlement_currency, "settlement_currency")
+        if (
+            isinstance(self.fixing_lag, bool)
+            or not isinstance(self.fixing_lag, int)
+            or self.fixing_lag < 0
+        ):
+            raise InstrumentInputError(
+                f"fixing_lag is {self.fixing_lag!r}; a non-negative number of business days."
+            )
+        if not isinstance(self.source, str) or not self.source.strip():
+            raise InstrumentInputError(f"An NDF names its fixing source, got {self.source!r}.")
+
+
+@dataclass(frozen=True, slots=True)
+class FxLine:
+    """A dealer's line on a pair: what its deals may leave a currency owing (v4.3, ADR-0077).
+
+    A deal is paid from the currency's own cash (ADR-0067). A pair declaring a
+    line may leave ``currency`` owing beyond its cash, by at most ``amount``:
+    the deficit a currency hedge carries, selling forward what the book holds
+    in securities rather than cash. A line is a limit, not a margin: nothing
+    is required against it.
+
+    Attributes:
+        currency: The currency deals in the pair may owe: the pair's base or
+            its quote.
+        amount: The most the book's cash in it may fall below nothing, after a
+            deal; positive.
+    """
+
+    currency: str
+    amount: Decimal
+
+    def __post_init__(self) -> None:
+        _currency(self.currency, "A line's currency")
+        if not isinstance(self.amount, Decimal) or not self.amount.is_finite() or self.amount <= 0:
+            raise InstrumentInputError(
+                f"A line's amount is a positive finite Decimal, got {self.amount!r}."
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class FxTerms:
+    """An FX deal's terms: what two currencies it exchanges, and when (v4.3, ADR-0067).
+
+    A fill of a record that declares them is an exchange of two amounts: buying
+    ``q`` at ``p`` credits ``q`` of ``base`` and debits ``q x p`` of ``quote``,
+    each pending until the value date, and leaves no position in the pair. A
+    record of a pair that declares none is booked as a unit of a cash equity,
+    as every FX record was before v4.3.
+
+    Attributes:
+        base: The currency one unit of the pair is.
+        quote: The currency its price is in; the record's own currency.
+        kind: Spot, a forward or a non-deliverable forward.
+        value_dates: The value-date rule, its calendars named.
+        fixing: An NDF's fixing; required for ``NDF`` and refused otherwise.
+        line: A dealer's line in one of the pair's currencies (v4.3,
+            ADR-0077), or ``None``: every deal funded, as ADR-0067 settled.
+            Refused for an NDF, which exchanges nothing.
+    """
+
+    base: str
+    quote: str
+    kind: FxKind
+    value_dates: FxValueDateRule
+    fixing: NdfFixing | None = None
+    line: FxLine | None = None
+
+    def __post_init__(self) -> None:
+        _currency(self.base, "base")
+        _currency(self.quote, "quote")
+        if self.base == self.quote:
+            raise InstrumentInputError(
+                f"An FX deal exchanges two currencies, not {self.base} twice."
+            )
+        if not isinstance(self.kind, FxKind):
+            raise InstrumentInputError(f"kind is an FxKind, got {self.kind!r}.")
+        if not isinstance(self.value_dates, FxValueDateRule):
+            raise InstrumentInputError(
+                f"value_dates is an FxValueDateRule, got {self.value_dates!r}."
+            )
+        if (self.kind is FxKind.SPOT) == self.value_dates.forward:
+            raise InstrumentInputError(
+                f"A {self.kind.name} deal "
+                + (
+                    "settles at spot, so it states no forward date or tenor."
+                    if self.kind is FxKind.SPOT
+                    else "settles later than spot, so it states an outright date or a tenor."
+                )
+            )
+        if self.kind is FxKind.NDF:
+            if not isinstance(self.fixing, NdfFixing):
+                raise InstrumentInputError(
+                    "An NDF states its fixing: the currency, lag and source."
+                )
+            if self.fixing.settlement_currency not in (self.base, self.quote):
+                raise InstrumentInputError(
+                    f"An NDF on {self.base}/{self.quote} settles in one of them, not "
+                    f"{self.fixing.settlement_currency}."
+                )
+        elif self.fixing is not None:
+            raise InstrumentInputError(
+                f"A {self.kind.name} deal delivers; only an NDF has a fixing."
+            )
+        if self.line is not None:
+            if not isinstance(self.line, FxLine):
+                raise InstrumentInputError(f"line is an FxLine, got {self.line!r}.")
+            if self.kind is FxKind.NDF:
+                raise InstrumentInputError(
+                    "An NDF pays a difference in one currency and exchanges nothing; a line "
+                    "is for a deal that exchanges two."
+                )
+            if self.line.currency not in (self.base, self.quote):
+                raise InstrumentInputError(
+                    f"A line on {self.base}/{self.quote} is in one of them, not "
+                    f"{self.line.currency}."
+                )
+
+
+type ContractTerms = (
+    OptionTerms
+    | FutureTerms
+    | ForwardContractTerms
+    | FxTerms
+    | SwapTerms
+    | FraTerms
+    | FloaterTerms
+    | LinkerTerms
+    | RepoTerms
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -604,9 +960,52 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
 
     if terms is None:
         return None
+    if isinstance(terms, SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms):
+        return rates_terms_to_primitives(terms)
+    if isinstance(terms, FxTerms):
+        dates = terms.value_dates
+        fixing = terms.fixing
+        return {
+            "kind": "fx",
+            "base": terms.base,
+            "quote": terms.quote,
+            "fx_kind": terms.kind.name,
+            "value_dates": {
+                "spot_lag": dates.spot_lag,
+                "counted": list(dates.counted),
+                "settles": list(dates.settles),
+                "outright": None if dates.outright is None else dates.outright.isoformat(),
+                "tenor": None if dates.tenor is None else dates.tenor.label,
+                "convention": None if dates.convention is None else dates.convention.name,
+                "end_of_month": dates.end_of_month,
+            },
+            "fixing": None
+            if fixing is None
+            else {
+                "settlement_currency": fixing.settlement_currency,
+                "fixing_lag": fixing.fixing_lag,
+                "source": fixing.source,
+            },
+            # Written only when declared (ADR-0077), so a pair declaring none is
+            # written exactly as before.
+            **(
+                {}
+                if terms.line is None
+                else {"line": {"currency": terms.line.currency, "amount": str(terms.line.amount)}}
+            ),
+        }
     if isinstance(terms, FutureTerms):
         return {
             "kind": "future",
+            "settlement": terms.settlement.name,
+            "deliverable": _deliverable_out(terms.deliverable),
+        }
+    if isinstance(terms, ForwardContractTerms):
+        return {
+            "kind": "forward",
+            "underlying": terms.underlying,
+            "delivers_at": terms.delivers_at,
+            "delivery_price": str(terms.delivery_price),
             "settlement": terms.settlement.name,
             "deliverable": _deliverable_out(terms.deliverable),
         }
@@ -685,6 +1084,39 @@ def _adjustment_in(value: Any) -> TermsAdjustment:
     )
 
 
+def _fx_terms_in(value: Mapping[str, Any]) -> FxTerms:
+    rule = value["value_dates"]
+    convention = rule["convention"]
+    fixing = value["fixing"]
+    line = value.get("line")
+    try:
+        tenor = None if rule["tenor"] is None else Tenor.parse(str(rule["tenor"]))
+    except ConventionInputError as exc:
+        raise InstrumentInputError(f"An FX deal's tenor does not read: {exc}") from exc
+    return FxTerms(
+        base=str(value["base"]),
+        quote=str(value["quote"]),
+        kind=FxKind[value["fx_kind"]],
+        value_dates=FxValueDateRule(
+            spot_lag=int(rule["spot_lag"]),
+            counted=tuple(str(i) for i in rule["counted"]),
+            settles=tuple(str(i) for i in rule["settles"]),
+            outright=None if rule["outright"] is None else date.fromisoformat(rule["outright"]),
+            tenor=tenor,
+            convention=None if convention is None else BusinessDayConvention[convention],
+            end_of_month=rule["end_of_month"],
+        ),
+        fixing=None
+        if fixing is None
+        else NdfFixing(
+            settlement_currency=str(fixing["settlement_currency"]),
+            fixing_lag=int(fixing["fixing_lag"]),
+            source=str(fixing["source"]),
+        ),
+        line=None if line is None else FxLine(str(line["currency"]), Decimal(line["amount"])),
+    )
+
+
 def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | None:
     """Read terms :func:`terms_to_primitives` wrote.
 
@@ -700,9 +1132,26 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
         raise InstrumentInputError(f"{where} are not contract terms: {value!r}.")
     try:
         kind = value["kind"]
+        if kind in RATES_TERMS_KINDS:
+            try:
+                return rates_terms_from_primitives(value)
+            except RatesInputError as exc:
+                raise InstrumentInputError(
+                    f"{where} are not a rates instrument's terms: {exc}"
+                ) from exc
+        if kind == "fx":
+            return _fx_terms_in(value)
         if kind == "future":
             return FutureTerms(
                 SettlementStyle[value["settlement"]], _deliverable_in(value["deliverable"])
+            )
+        if kind == "forward":
+            return ForwardContractTerms(
+                underlying=str(value["underlying"]),
+                delivers_at=float(value["delivers_at"]),
+                delivery_price=Decimal(value["delivery_price"]),
+                settlement=SettlementStyle[value["settlement"]],
+                deliverable=_deliverable_in(value["deliverable"]),
             )
         if kind == "option":
             rule = value["automatic_exercise"]
@@ -740,4 +1189,7 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
             )
     except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
         raise InstrumentInputError(f"{where} are not contract terms: {exc}.") from exc
-    raise InstrumentInputError(f"{where} are of kind {value.get('kind')!r}, not option or future.")
+    raise InstrumentInputError(
+        f"{where} are of kind {value.get('kind')!r}, not option, future, forward, fx, "
+        f"{', '.join(RATES_TERMS_KINDS)}."
+    )

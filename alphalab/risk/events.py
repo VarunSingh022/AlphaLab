@@ -4,25 +4,30 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from alphalab.common.events import BaseEvent
+from alphalab.common.evolve import slot_init
 from alphalab.core.order_request import OrderRequest
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RiskEvent(BaseEvent):
     pass
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RiskCheckStarted(RiskEvent):
     request: OrderRequest
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RiskApproved(RiskEvent):
     decision_id: str
     order_id: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class RiskRejected(RiskEvent):
     decision_id: str
@@ -30,29 +35,34 @@ class RiskRejected(RiskEvent):
     reason: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class MarginUpdated(RiskEvent):
     margin_used: Decimal
     available_margin: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class ExposureUpdated(RiskEvent):
     gross_exposure: Decimal
     net_exposure: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class DrawdownTriggered(RiskEvent):
     current_drawdown: Decimal
     max_drawdown: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class BuyingPowerUpdated(RiskEvent):
     buying_power: Decimal
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class MarginCall(RiskEvent):
     """The account's margin equity fell below its maintenance requirement (v4.2.0, FUT-017).
@@ -80,6 +90,7 @@ class MarginCall(RiskEvent):
     orders: tuple[str, ...]
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class BuyIn(RiskEvent):
     """A recalled short was bought in (v4.2.0, ledger FUT-022).

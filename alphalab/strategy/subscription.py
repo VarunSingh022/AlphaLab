@@ -41,12 +41,19 @@ Topic        Hook               What arrives
                                 has been published
 ``observ-    ``on_observation`` a point-in-time record, at the instant it
 ations``                        became knowable (v3.12, ledger OFE-009)
+``child_     ``on_child_fill``  a fill of one of the children an execution
+fills``                         plan works an order this strategy contributed
+                                to in (v4.3, ADR-0061)
+``depth``    ``on_depth``       the book a depth record left: a
+                                ``DepthReceived`` or a ``BookUpdated`` (v4.3,
+                                ADR-0070); the hook is optional
 ===========  =================  ==============================================
 
-The four market topics take an asset, and ``observations`` takes a subject --
+The five market topics take an asset, and ``observations`` takes a subject --
 ``"observations:<subject>"`` is what one issuer's filings or one ticker's news
-look like. A fill or an order event is already addressed to the strategies that
-asked for the order, and a timer or a slice is not about one instrument.
+look like. A fill, a child's fill or an order event is already addressed to the
+strategies that asked for the order, and a timer or a slice is not about one
+instrument.
 
 Anything else is refused -- an unknown topic, an asset on a topic that has none,
 a blank asset, an empty declaration. An empty set would be a strategy that can
@@ -75,6 +82,7 @@ from types import MappingProxyType
 from typing import Final
 
 from alphalab.strategy.events import (
+    ChildFillReceived,
     FillEvent,
     ObservationReceived,
     OrderEvent,
@@ -110,10 +118,13 @@ class Topic(StrEnum):
     TIMERS = "timers"
     SLICES = "slices"
     OBSERVATIONS = "observations"
+    CHILD_FILLS = "child_fills"
+    #: v4.3 (ADR-0070): the books depth records leave, for the optional depth hook.
+    DEPTH = "depth"
 
 
 #: The topics a subscription may scope to one asset.
-MARKET_TOPICS: Final = frozenset({Topic.TICKS, Topic.QUOTES, Topic.TRADES, Topic.BARS})
+MARKET_TOPICS: Final = frozenset({Topic.TICKS, Topic.QUOTES, Topic.TRADES, Topic.BARS, Topic.DEPTH})
 
 #: The topics a subscription may scope to one asset or subject.
 _SCOPED_TOPICS: Final = MARKET_TOPICS | {Topic.OBSERVATIONS}
@@ -130,6 +141,10 @@ _MARKET_EVENTS: Final[Mapping[str, tuple[Topic, str]]] = MappingProxyType(
         "QuoteReceived": (Topic.QUOTES, "quote"),
         "TradeReceived": (Topic.TRADES, "tick"),
         "BarClosed": (Topic.BARS, "bar"),
+        # v4.3 (ADR-0070): a depth record's publication, under its own topic --
+        # a DepthReceived is a QuoteReceived to execution, never to a subscription.
+        "DepthReceived": (Topic.DEPTH, "quote"),
+        "BookUpdated": (Topic.DEPTH, "snapshot"),
     }
 )
 
@@ -155,7 +170,7 @@ def market_topic(event: object) -> tuple[Topic, str] | None:
 def topic_of(event: object) -> tuple[Topic, str | None] | None:
     """The topic an event is delivered under, and its asset when it has one.
 
-    ``None`` for an event no hook takes -- a depth update, a host application's
+    ``None`` for an event no hook takes -- a snapshot's creation, a host application's
     look-alike of a canonical class -- which reaches no strategy, subscribed or
     not.
     """
@@ -173,6 +188,8 @@ def topic_of(event: object) -> tuple[Topic, str | None] | None:
         return Topic.SLICES, None
     if isinstance(event, ObservationReceived):
         return Topic.OBSERVATIONS, event.subject
+    if isinstance(event, ChildFillReceived):
+        return Topic.CHILD_FILLS, None
     return None
 
 
@@ -323,8 +340,8 @@ class RoutingIndex:
         if not lists:
             return ()
         positions = lists[0] if len(lists) == 1 else sorted(set().union(*lists))
-        ids = self.ids
-        return tuple(ids[position] for position in positions)
+        # Each position's id, in order, without a generator (v4.3, WS-15, TD-144).
+        return tuple(map(self.ids.__getitem__, positions))
 
 
 def _routing_index(

@@ -4,7 +4,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from alphalab.common.evolve import slot_init
 
+
+@slot_init
 @dataclass(frozen=True, slots=True)
 class ExposureStatus:
     """Immutable snapshot of portfolio exposure distributions."""

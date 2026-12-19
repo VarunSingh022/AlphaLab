@@ -12,11 +12,13 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.evolve import slot_init
 from alphalab.common.order_terms import MARKET, OrderTerms
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import Side
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class OrderRequest:
     """An immutable proposed order: post allocation sizing/netting, pre OMS submission.

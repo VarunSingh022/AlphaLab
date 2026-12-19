@@ -35,16 +35,16 @@ asserts class by class rather than by assumption.
 
 **What routes, and what deliberately does not.** ``TickReceived`` reaches
 ``on_tick``, ``QuoteReceived`` reaches ``on_quote``, ``TradeReceived`` reaches
-``on_trade`` and ``BarClosed`` reaches ``on_bar``. ``BookUpdated`` and
-``SnapshotCreated`` carry an :class:`~alphalab.market.snapshot.OrderBookSnapshot`
-and reach no hook: :class:`~alphalab.strategy.protocol.StrategyProtocol` declares
-no depth hook, and delivering a snapshot to ``on_quote`` -- whose every caller
-today supplies a quote -- would hand existing strategies a payload with no
-``quote`` attribute. The canonical record path cannot produce either event in any
-case, because
-:meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.publish_record`
-refuses a record that is not a quote, bar or tick. That is a stated boundary,
-pinned by the routing test, not an accident of the list.
+``on_trade`` and ``BarClosed`` reaches ``on_bar``. Since v4.3 (ADR-0070, AC-31
+extended) a depth record's publication -- ``DepthReceived``, the quote at the top
+of its book carrying the book, and ``BookUpdated``, a book with an empty side --
+reaches the optional ``on_depth`` and no other hook, and only a strategy that
+defines it (:class:`~alphalab.strategy.protocol.DepthStrategyProtocol`):
+delivering a book to ``on_quote`` -- whose every caller supplies a quote and no
+book -- would hand existing strategies a payload they were never written for.
+``DepthReceived`` is a ``QuoteReceived`` to everything that reads a quote, and
+routes by its own name, so the exact match here keeps it from ``on_quote``.
+``SnapshotCreated`` reaches no hook. Both are pinned by the routing test.
 
 **What ``event`` is typed as.** ``Any`` until v2.17, which ADR-0032 recorded as
 category C finding 4: "narrowing it to the union it routes would let a caller's
@@ -59,10 +59,12 @@ alias for why nothing narrower is honest.
 """
 
 from collections.abc import Iterable
+from typing import Final
 
 from alphalab.common.evolve import evolve
 from alphalab.strategy.context import StrategyContext
 from alphalab.strategy.events import (
+    ChildFillReceived,
     FillEvent,
     Intent,
     LifecycleTransitioned,
@@ -81,6 +83,10 @@ from alphalab.strategy.validation import validate_intent
 #: string because ADR-0016 decision 3 forbids importing it from this package.
 MARKET_EVENTS_MODULE = "alphalab.market.events"
 
+#: The optional hook a depth record's publication reaches (ADR-0070); compared by
+#: identity, so the four required market hooks keep their path.
+DEPTH_HOOK: Final = "on_depth"
+
 #: Canonical market event -> the :class:`~alphalab.strategy.protocol.StrategyProtocol`
 #: hook it reaches. An event of that name from any *other* module is not a
 #: canonical market event and is not routed. Events absent from this table --
@@ -91,6 +97,10 @@ MARKET_EVENT_HOOKS: dict[str, str] = {
     "QuoteReceived": "on_quote",
     "TradeReceived": "on_trade",
     "BarClosed": "on_bar",
+    # v4.3 (ADR-0070): a depth record's publication reaches the optional depth
+    # hook and no other -- a DepthReceived by its own name, never on_quote.
+    "DepthReceived": DEPTH_HOOK,
+    "BookUpdated": DEPTH_HOOK,
 }
 
 
@@ -213,9 +223,20 @@ class Dispatcher:
                 on_observation = getattr(instance, "on_observation", None)
                 if on_observation is not None:
                     intents_iter = on_observation(context, event)
+            elif isinstance(event, ChildFillReceived):
+                # Optional for the same reason (ChildFillStrategyProtocol, ADR-0061).
+                on_child_fill = getattr(instance, "on_child_fill", None)
+                if on_child_fill is not None:
+                    intents_iter = on_child_fill(context, event)
             else:
                 hook = market_hook_for(event)
-                if hook is not None:
+                if hook is DEPTH_HOOK:
+                    # Optional (DepthStrategyProtocol, ADR-0070): a strategy that
+                    # defines no depth hook is never handed a book.
+                    on_depth = getattr(instance, DEPTH_HOOK, None)
+                    if on_depth is not None:
+                        intents_iter = on_depth(context, event)
+                elif hook is not None:
                     intents_iter = getattr(instance, hook)(context, event)
 
             valid_intents = []

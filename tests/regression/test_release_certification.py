@@ -166,7 +166,9 @@ def test_every_checkout_reads_the_engine_source_byte_for_byte() -> None:
 
 
 def test_the_certificate_is_this_releases_and_it_passed() -> None:
-    certificate = json.loads((ROOT / "docs" / "audit" / "release_certification.json").read_text())
+    certificate = json.loads(
+        (ROOT / "docs" / "audit" / "release_certification.json").read_text(encoding="utf-8")
+    )
 
     assert certificate["release"] == alphalab.__version__
     assert certificate["passed"] is True

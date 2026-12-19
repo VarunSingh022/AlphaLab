@@ -31,12 +31,14 @@ from alphalab.analytics.state import AnalyticsState
 from alphalab.analytics.summary import calculate_trade_metrics
 from alphalab.analytics.validation import validate_capital, validate_returns
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
+from alphalab.common.evolve import slot_init
 from alphalab.common.ids import new_id
 
 #: Seconds in a year of 365.25 days: the span a curve's years are measured in.
 SECONDS_PER_YEAR: Final = 365.25 * 86400.0
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioSnapshot:
     """Lightweight immutable extract representing portfolio state over time."""

@@ -110,7 +110,7 @@ def test_the_sentinel_can_no_longer_be_produced() -> None:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         skip = _docstrings(tree)
         offenders.extend(
-            f"{path.relative_to(_SOURCE.parent)}:{node.lineno}"
+            f"{path.relative_to(_SOURCE.parent).as_posix()}:{node.lineno}"
             for node in ast.walk(tree)
             if isinstance(node, ast.Constant)
             and isinstance(node.value, str)

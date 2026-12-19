@@ -137,7 +137,7 @@ def test_an_index_entry_naming_another_identity_is_refused(tmp_path: Path) -> No
     index = FileEvidenceIndex(tmp_path)
     index.set("note", "a", "f" * 64)
     (entry,) = (tmp_path / "note").glob("*.json")
-    entry.write_text(entry.read_text().replace('"a"', '"b"'), encoding="utf-8")
+    entry.write_text(entry.read_text(encoding="utf-8").replace('"a"', '"b"'), encoding="utf-8")
 
     with pytest.raises(StorageError, match="not note 'a'"):
         index.get("note", "a")

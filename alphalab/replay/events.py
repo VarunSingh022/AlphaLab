@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from alphalab.common.events import BaseEvent
+from alphalab.common.evolve import slot_init
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +49,7 @@ class ReplayCompleted(ReplaySystemEvent):
     session_id: str
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class ReplayAdvanced(ReplaySystemEvent):
     """Emitted when the replay clock is advanced and events are yielded."""

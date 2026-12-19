@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted, and **superseded in v3.11 by ADR-0046**, which removed `alphalab.workbench`
+to the host application: presentation -- themes, panels, tabs and layouts are the application's, and AlphaLab has no
+such layer. Kept as the record of the decision it was (plan D-K3).
 
 ---
 

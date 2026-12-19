@@ -17,11 +17,12 @@ amendment must leave something to work.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, plain
+from alphalab.common.evolve import evolve, slot_init
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.core.enums import OrderStatus, OrderType, Side
 from alphalab.core.lifecycle import (
@@ -33,6 +34,7 @@ from alphalab.oms.exceptions import InvalidTransitionError
 from alphalab.oms.ids import OrderId
 
 
+@slot_init
 @dataclass(frozen=True, slots=True)
 class Order:
     """Immutable snapshot of an order and its lifecycle state.
@@ -105,18 +107,20 @@ class Order:
         return self.filled_quantity / self.quantity
 
     def _next(self, event: ExecutionEventKind, refusal: str) -> OrderStatus:
-        """The status ``event`` moves this order to, or the refusal the method states."""
+        """The status ``event`` moves this order to, or the refusal the method states.
 
+        ``refusal`` is written with ``{}`` where the order's status goes, and is
+        formatted only when the transition is refused: as an f-string it was
+        formatted on every transition (v4.3, WS-15, TD-140).
+        """
         target = next_order_status(self.status, event, self.filled_quantity)
         if target is None:
-            raise InvalidTransitionError(refusal)
+            raise InvalidTransitionError(refusal.format(self.status))
         return target
 
     def accept(self, timestamp: float) -> Order:
         """Transitions order to ACCEPTED state."""
-        status = self._next(
-            ExecutionEventKind.ORDER_ACCEPTED, f"Cannot accept order in status: {self.status}"
-        )
+        status = self._next(ExecutionEventKind.ORDER_ACCEPTED, "Cannot accept order in status: {}")
         return _evolved(self, status=status, updated_at=timestamp)
 
     def reject(self, timestamp: float) -> Order:
@@ -128,16 +132,14 @@ class Order:
         ACCEPTED case such an order would stay open forever with no fills.
         An order that has already traded cannot be rejected.
         """
-        status = self._next(
-            ExecutionEventKind.ORDER_REJECTED, f"Cannot reject order in status: {self.status}"
-        )
+        status = self._next(ExecutionEventKind.ORDER_REJECTED, "Cannot reject order in status: {}")
         return _evolved(self, status=status, updated_at=timestamp)
 
     def cancel(self, timestamp: float) -> Order:
         """Transitions order to CANCELLED state."""
         status = self._next(
             ExecutionEventKind.ORDER_CANCELLED,
-            f"Cannot cancel a closed order. Status: {self.status}",
+            "Cannot cancel a closed order. Status: {}",
         )
         return _evolved(self, status=status, updated_at=timestamp)
 
@@ -145,7 +147,7 @@ class Order:
         """Transitions order to EXPIRED state."""
         status = self._next(
             ExecutionEventKind.ORDER_EXPIRED,
-            f"Cannot expire a closed order. Status: {self.status}",
+            "Cannot expire a closed order. Status: {}",
         )
         return _evolved(self, status=status, updated_at=timestamp)
 
@@ -179,7 +181,7 @@ class Order:
         """
         status = self._next(
             ExecutionEventKind.ORDER_PARTIALLY_FILLED,
-            f"Cannot partially fill order in status: {self.status}",
+            "Cannot partially fill order in status: {}",
         )
         new_filled, new_avg = self._filled_by(fill_qty, fill_price)
         if new_filled >= self.quantity:
@@ -205,9 +207,7 @@ class Order:
         and a ``FILLED`` order with a negative remainder is a state no venue can
         report.
         """
-        status = self._next(
-            ExecutionEventKind.ORDER_FILLED, f"Cannot fill order in status: {self.status}"
-        )
+        status = self._next(ExecutionEventKind.ORDER_FILLED, "Cannot fill order in status: {}")
         new_filled, new_avg = self._filled_by(fill_qty, fill_price)
         if new_filled != self.quantity:
             raise InvalidTransitionError(
@@ -256,12 +256,13 @@ class Order:
 #: Every field of an order, in declaration order -- read once, so a transition
 #: builds its successor without ``dataclasses.replace`` re-reading the class
 #: on every call (ledger PRF-006).
-_ORDER_FIELDS: Final = tuple(item.name for item in fields(Order))
 
 
 def _evolved(order: Order, **changes: Any) -> Order:
-    """``dataclasses.replace(order, **changes)``, by a precomputed field list."""
+    """``dataclasses.replace(order, **changes)``: :func:`~alphalab.common.evolve.evolve`.
 
-    return type(order)(
-        *[changes[name] if name in changes else getattr(order, name) for name in _ORDER_FIELDS]
-    )
+    Its fields read in one call and only the changed ones overwritten, rather
+    than asked of each of the eighteen whether it changed (v4.3, WS-15).
+    """
+
+    return evolve(order, **changes)

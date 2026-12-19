@@ -5,6 +5,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from alphalab.strategy.context import StrategyContext
 from alphalab.strategy.events import (
+    ChildFillReceived,
     FillEvent,
     Intent,
     ObservationReceived,
@@ -132,6 +133,49 @@ class ObservationStrategyProtocol(Protocol):
 
 
 @runtime_checkable
+class ChildFillStrategyProtocol(Protocol):
+    """The hook a strategy adds to learn of its orders' children's fills (v4.3, ADR-0061).
+
+    Separate from :class:`StrategyProtocol`, as :class:`SliceStrategyProtocol`
+    and :class:`ObservationStrategyProtocol` are, so every strategy written
+    against the ten hooks keeps satisfying it. Under an execution plan a
+    strategy's order is a parent, worked in children; a strategy defining
+    ``on_child_fill`` and subscribed to ``child_fills`` (or ``*``) is called
+    with each child's fill, its own share of it, at the event the child filled
+    at; one without it is not called, and its run is what it was.
+
+    **The pattern.** A strategy capability added after the ten hooks is an
+    optional protocol like this one, with its own ADR, dispatched only to the
+    strategies that define its hook: never a new method on
+    :class:`StrategyProtocol`, whose every implementation would otherwise have
+    to change (ADR-0061).
+    """
+
+    def on_child_fill(self, context: StrategyContext, event: ChildFillReceived) -> Iterable[Intent]:
+        """React to a fill of a child working an order this strategy contributed to."""
+        ...
+
+
+class DepthStrategyProtocol(Protocol):
+    """The hook a strategy adds to read the book a depth record left (v4.3, ADR-0070).
+
+    Separate from :class:`StrategyProtocol`, as the other optional hooks are
+    (ADR-0061's pattern). A depth record's publication -- a ``DepthReceived``,
+    the quote at the top of its book carrying the book, or a ``BookUpdated`` for
+    a book with an empty side -- reaches ``on_depth`` and no other hook, and
+    only for a strategy subscribed to ``depth`` (or ``*``) that defines it
+    (AC-31, extended). ``on_quote`` never receives a book, and a strategy
+    without the hook is never handed one. ``event.book`` -- ``event.snapshot`` on
+    a ``BookUpdated`` -- is the asset's whole book, best level first, as the
+    replay left it; ``context.market.book(asset_id)`` reads it at any event.
+    """
+
+    def on_depth(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        """React to the book a depth record left."""
+        ...
+
+
+@runtime_checkable
 class StrategyStateProtocol(Protocol):
     """The second protocol a strategy satisfies when it owns durable state.
 
@@ -249,6 +293,24 @@ class BaseStrategy:
         self, context: StrategyContext, event: ObservationReceived
     ) -> Iterable[Intent]:
         return ()
+
+    def on_child_fill(self, context: StrategyContext, event: ChildFillReceived) -> Iterable[Intent]:
+        return ()
+
+    def on_depth(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        return ()
+
+
+def defines_on_child_fill(strategy: object) -> bool:
+    """Whether ``strategy`` has an ``on_child_fill`` of its own (v4.3, ADR-0061).
+
+    :class:`BaseStrategy`'s answers nothing, so a child's fill reaches only a
+    strategy that says what it does with one, and a run whose strategies define
+    none delivers nothing and builds no context: it is the run it was.
+    """
+
+    hook = getattr(type(strategy), "on_child_fill", None)
+    return hook is not None and hook is not BaseStrategy.on_child_fill
 
 
 def defines_on_observation(strategy: object) -> bool:

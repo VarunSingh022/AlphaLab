@@ -28,7 +28,7 @@ from typing import Any
 from uuid import UUID
 
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.serialization import dataclass_to_dict
+from alphalab.common.serialization import dataclass_to_dict, encoder_dict
 from alphalab.persistence.exceptions import SerializationError
 
 
@@ -45,6 +45,14 @@ class DeterministicEncoder(json.JSONEncoder):
     def default(self, obj: Any) -> Any:
         if isinstance(obj, Decimal):
             return str(obj)
+        # A plain dataclass -- one converted by its fields -- one level at a
+        # time: a plain dataclass among its fields comes back here when the
+        # encoder reaches it, so a run's record is never held converted whole
+        # (v4.3, TD-115). Asked first, by one lookup, since the record is mostly
+        # dataclasses; it is none of what the branches below handle.
+        converted = encoder_dict(obj)
+        if converted is not None:
+            return converted
         if not isinstance(obj, type) and hasattr(type(obj), "__serializable__"):
             # A value that declares its own projection -- a PersistentMap, a
             # PositionBook -- serializes as that projection, as it does inside a
@@ -52,6 +60,8 @@ class DeterministicEncoder(json.JSONEncoder):
             # serialized bare.
             return obj.__serializable__()
         if is_dataclass(obj) and not isinstance(obj, type):
+            # A dataclass declaring a projection is handled above; this is
+            # unreachable, and kept as the branch the order states.
             return dataclass_to_dict(obj)
         if isinstance(obj, AppendOnlyLog):
             # A log serializes as the sequence it stands in for. Reached only

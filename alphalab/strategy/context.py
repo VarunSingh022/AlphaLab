@@ -38,8 +38,9 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
+from alphalab.common.evolve import clonable
 from alphalab.common.time import ClockProtocol
 
 
@@ -150,6 +151,23 @@ class MarketViewProtocol(Protocol):
 
     def price(self, asset_id: str) -> Decimal | None:
         """The mark for ``asset_id``, or ``None`` when it has never been priced."""
+        ...
+
+
+@runtime_checkable
+class DepthViewProtocol(Protocol):
+    """A market view that reads an asset's book (v4.3, ADR-0070).
+
+    The view the pipeline hands a strategy implements it: ``book(asset_id)`` is
+    the asset's book as the depth records so far left it -- best level first on
+    each side -- or ``None``. A protocol of its own, not a method added to
+    :class:`MarketViewProtocol`, so no implementation of that protocol outside
+    AlphaLab stops satisfying it. ``isinstance(context.market, DepthViewProtocol)``
+    says whether a view reads books.
+    """
+
+    def book(self, asset_id: str) -> Any | None:
+        """``asset_id``'s book, or ``None`` when no depth record has built one."""
         ...
 
 
@@ -328,6 +346,10 @@ class UniverseProtocol(Protocol):
 
     def __len__(self) -> int: ...
 
+    def members(self, universe: str, at: float) -> frozenset[str]:
+        """The assets in a historical universe at ``at``, as known now (v4.3, ADR-0059)."""
+        ...
+
     def instrument(self, asset_id: str) -> Any | None:
         """What ``asset_id`` is, or ``None`` when it is not in the universe."""
         ...
@@ -459,6 +481,11 @@ class NoMarket:
         return None
 
     def bar(self, asset_id: str) -> Any | None:
+        return None
+
+    def book(self, asset_id: str) -> Any | None:
+        """No book: a context built outside the pipeline was fed no depth (ADR-0070)."""
+
         return None
 
     def price(self, asset_id: str) -> Decimal | None:
@@ -605,6 +632,53 @@ class NoHistory:
         return False
 
 
+class HoldingsProtocol(Protocol):
+    """This strategy's own position per asset, as allocation measures its targets (v4.3).
+
+    Its share of every fill of an order it contributed to -- and what a split,
+    a stock dividend or an issuer's exchange makes of that share, which no
+    fill reports. A strategy that keeps its own book from its fills misses
+    those restatements; this is the run's measure, restated with the account.
+    :class:`~alphalab.runtime.context_views.HoldingsView` implements it, and
+    the pipeline overlays it on every dispatch.
+    """
+
+    @property
+    def available(self) -> bool:
+        """Whether the run measures this strategy's positions at all."""
+        ...
+
+    def quantity(self, asset_id: str) -> Decimal:
+        """Its signed position in ``asset_id``; zero when it holds none."""
+        ...
+
+    def items(self) -> tuple[tuple[str, Decimal], ...]:
+        """Each asset it holds and its signed position, by asset; none that is zero."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class NoHoldings:
+    """Holdings for a context built outside the execution pipeline (v4.3).
+
+    The counterpart of :class:`NoHistory`, and the same rule: :attr:`available` says
+    nothing was supplied, so an empty answer is never mistaken for a flat book.
+    """
+
+    @property
+    def available(self) -> bool:
+        return False
+
+    def __bool__(self) -> bool:
+        return False
+
+    def quantity(self, asset_id: str) -> Decimal:
+        return Decimal("0")
+
+    def items(self) -> tuple[tuple[str, Decimal], ...]:
+        return ()
+
+
 @dataclass(frozen=True, slots=True)
 class NoUniverse:
     """A universe for a context built outside the execution pipeline.
@@ -633,6 +707,9 @@ class NoUniverse:
     def __bool__(self) -> bool:
         return False
 
+    def members(self, universe: str, at: float) -> frozenset[str]:
+        return frozenset()
+
     def instrument(self, asset_id: str) -> Any | None:
         return None
 
@@ -655,14 +732,16 @@ class NoUniverse:
         return None
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class StrategyContext:
     """
     The single object through which a strategy observes the outside world.
     Constructed or pooled per hook invocation. Purely immutable and read-only.
 
-    ``history`` and ``universe`` default to :class:`NoHistory` and
-    :class:`NoUniverse`. A caller building a context outside the execution
+    ``history``, ``universe`` and, since v4.3, ``holdings`` default to
+    :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`. A caller
+    building a context outside the execution
     pipeline -- a test, the reinforcement-learning environment -- omits them
     rather than fabricating a placeholder, and gets a value that *says* it
     supplies nothing instead of one that quietly looks empty. On the execution
@@ -687,6 +766,7 @@ class StrategyContext:
     orders: OrderFacadeProtocol
     history: HistoryAccessorProtocol = field(default_factory=NoHistory)
     universe: UniverseProtocol = field(default_factory=NoUniverse)
+    holdings: HoldingsProtocol = field(default_factory=NoHoldings)
 
 
 @dataclass(frozen=True, slots=True)

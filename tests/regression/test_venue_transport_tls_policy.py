@@ -290,7 +290,7 @@ def test_the_shared_policy_is_the_only_tls_definition() -> None:
     import pathlib
 
     definers = [
-        str(path)
+        path.as_posix()
         for path in sorted(pathlib.Path("alphalab").rglob("*.py"))
         if "minimum_version" in path.read_text(encoding="utf-8")
     ]

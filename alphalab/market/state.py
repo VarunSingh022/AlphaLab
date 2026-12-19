@@ -3,16 +3,19 @@
 from dataclasses import dataclass, field
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap
-from alphalab.instrument.controls import DeliveredAuction
+from alphalab.instrument.controls import DeliveredAuction, DeliveredControl
 from alphalab.market.bar import Bar
+from alphalab.market.depth import RestingOrder
 from alphalab.market.events import MarketEvent
 from alphalab.market.quote import Quote
 from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.tick import Tick
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class MarketState:
     """Deterministic snapshot of recent market environment.
 
@@ -38,5 +41,15 @@ class MarketState:
     #: ``asset_id``, each delivery as it arrived (FUT-043, phase 6); empty for a
     #: run delivered none, whose auctions read only what was declared.
     auctions: PersistentMap[str, tuple[DeliveredAuction, ...]] = field(
+        default_factory=PersistentMap
+    )
+    #: The halts, bands and references the venues announced during the run,
+    #: each as it arrived, in time order (FUT-044); empty for a run delivered
+    #: none, whose order gate reads only what was declared.
+    controls: tuple[DeliveredControl, ...] = ()
+    #: The orders an L3 feed showed resting, by ``asset_id`` and then the feed's
+    #: order id (ADR-0070); empty for a run whose books were never built from
+    #: orders, and written by a snapshot only when it holds one.
+    depth_orders: PersistentMap[str, PersistentMap[str, RestingOrder]] = field(
         default_factory=PersistentMap
     )

@@ -48,8 +48,27 @@ Reference
 
 | Document | Description |
 |-----------|-------------|
+| `RESEARCH_WITH_ALPHALAB.md` | Research with AlphaLab: from install to a counted, assessed, exported experiment through `alphalab.lab` -- your data, your idea composed into a strategy, a session, a run configuration with every choice stated, an experiment whose identity is derived from what it runs, every candidate counted, the selection judged against the whole search, the lockbox read once, and a record others can read; its code run as a script (v4.3) |
 | `GETTING_STARTED.md` | Installation, the repository, and building, checking and reproducing a first strategy |
 | `COMPOSING_STRATEGIES.md` | Writing a strategy over several assets, datasets, external information and models: the contracts, the time guarantees and the boundaries (v4.1.1) |
+| `AUTHORING_STRATEGIES.md` | Authoring strategies from one hook to an institutional book: intents and their kinds, typed configuration templates, strategies composed from a signal, a construction and an expression, a model's predictions as the signal, several strategies in one run netted and attributed by contribution, state that survives a checkpoint, optional protocols, and the trust boundary; its code run as a script (v4.3) |
+| `EXPERIMENTS.md` | Experiments and the trial ledger: stating a search, running every candidate as a counted trial, resuming it, reproducing a record and reading held-back data once; validating over backtests -- walk-forward, cross-validation and CPCV -- and promoting on selection-aware evidence (v4.3) |
+| `SELECTION_BIAS.md` | Reading the selection statistics -- PBO, the deflated Sharpe ratio, the Reality Check, SPA and MinTRL: what each measures, assumes and does not say (v4.3) |
+| `ECONOMETRICS.md` | Time-series estimation with an identity: unit roots, cointegration and the VECM, the Ornstein-Uhlenbeck half-life, VARs, the GARCH family, state space, regime models, Fama-MacBeth and principal components, and screening many pairs with the family counted (v4.3) |
+| `FACTOR_RESEARCH.md` | Factor research from a point-in-time panel to a traded book: features computed point in time, forward returns as the one quantity that looks ahead, the information coefficient, characteristic-sorted portfolios and Fama-MacBeth side by side, transforms and their lineage, a sort's book and its turnover, loadings feeding a construction, features evaluated incrementally in a strategy, and recipes for common factors, each run as code (v4.3) |
+| `ML.md` | Machine learning where a trained model is its bytes: the model protocol and the reference models, filing and restoring artifacts, labels that know when they became known, point-in-time panels and purged splits, searches counted in the ledger, framework adapters and their trust, and S-07 end to end (v4.3) |
+| `REINFORCEMENT_AND_DEEP_LEARNING.md` | Reinforcement and deep learning on declared runs: episodes over a dataset under the researcher's own limits, costs and simulator, actions declared and refused rather than clipped, observations computed point in time, a policy as its bytes traded by `PolicyStrategy` so every evaluated policy is a counted trial, S-08 end to end, PyTorch networks through the model protocol, and what an episode step costs (v4.3) |
+| `ROBUSTNESS.md` | Robustness: stress families over backtests -- price gaps, liquidity droughts, correlation breaks, rate shocks and distribution cuts, every magnitude declared, each scenario an experiment of its own in the ledger and the family reproduced byte for byte -- and a backtest's returns read regime by regime under declared or estimated regimes, the decoding named; S-10's stress stage end to end, its code run as a script (v4.3) |
+| `MICROSTRUCTURE.md` | Microstructure: L2 snapshots and updates and L3 order events replayed into the run's book and refused when the feed could not be a book; a depth table read through declared columns; a strategy reading the book through `on_depth` and `context.market.book`; passive orders queued behind the depth the book displays -- price-time, pro rata, declared hidden liquidity and a declared fill probability -- and the recipes for pegged, trailing and contingent orders kept as strategy logic (GAP-52), its code run as a script (v4.3, ADR-0070) |
+| `DISTRIBUTED.md` | Distributed research: where an experiment's trials run -- in this process, in spawned workers that refuse the network, or as jobs on a research cluster under its scheduler or a `cluster_scheduler` policy -- and what never changes: one record under every executor; requests that carry identities, never code; time limits, interruptions and resumption; a separate process is not a sandbox; the cluster's own tasks and why a sweep outside the ledger is counted nowhere; and what an executor costs (v4.3) |
+| `EXECUTION_REALISM.md` | What a simulated fill assumes, and how to state it: fill timing and the next open, fill policies and resting remainders, latency pricing, the conservative builder, queues, plans and their children's fills, package intents, and an execution model per venue with routing, S-09 end to end, starting from `conservative_execution` and reading `execution_assumptions` field by field (v4.3) |
+| `LIVE_SESSIONS.md` | Live sessions: a strategy at a venue through a broker adapter -- driving a session, what a host delivers as data (observations, surfaces, auction publications, and venue halts, bands and references), the rule they share that a delivery is known when it arrives, restarting from one envelope, and replaying what a session heard to the same decisions (v4.3) |
+| `REBALANCING.md` | Construction in runs: a construction rule backtested as a strategy -- the model a rebalancing strategy asks, its calendar, threshold and drift triggers, capital, its own book, the execution order, lots, cardinality, what each rebalance records, and S-01's construction end to end, with what construction costs, measured (v4.3) |
+| `GLOBAL_MARKETS.md` | Global markets: the world's day counts; business-day conventions, tenors and value dates by stated calendars; the reference-pack format -- its fields, entry types, digest and refusals -- and venues, settlement cycles and universes read from a pack, a day outside its range refused; a run citing the packs it read; lot relief by a stated method, Section 104 among them; funds and ETFs as booking classes; and what is not here (v4.3) |
+| `FX.md` | FX deals: a pair's declared terms and value dates, the account holding currencies rather than pairs, cash trade-date, settled and available, forwards valued by their pending legs, a rollover as a swap, NDFs settled at a supplied fixing, and what is not here (v4.3) |
+| `RATES.md` | Rates: curves under a required, named interpolation; the bootstrap from deposits, FRAs, futures, par swaps and bonds, solved pillar by pillar to a stated tolerance, and GR-6's published examples; swaps, FRAs, floaters, linkers and repos by declared terms, valued off supplied curves; credit by spread and hazard curves; payments on the run's path from fixings as published; S-06 end to end; and what is not here (v4.3) |
+| `VOLATILITY.md` | Volatility models as stated estimates: SVI in total variance and SABR at a stated beta, each fit recording every choice it rests on; butterfly and calendar arbitrage refused by name on a stated grid; local volatility read only from a checked surface; Heston in semi-closed form and fitted across expiries; a seeded Monte Carlo pricer whose seed gives the same bits on every host; choosing a tolerance and a gradient step, measured; models marking and margining but never booking; S-04 end to end; and what is not here (v4.3) |
+| `FUTURES.md` | Futures and forwards: contract chains and roll rules; a continuous series as a dataset transform with an identity covering its chain, rule, adjustment, calendar and every roll, cited in a run's provenance; calendars from packs, a holiday moving a roll and its identity; futures on the run's path; non-FX forwards by declared terms, delivered at the underlying's settlement value, and valued before delivery as a stated valuation; S-03 end to end; and what is not here (v4.3) |
 | `EXAMPLES.md` | End-to-end examples covering research, backtesting, portfolio optimization, and production workflows |
 | `api/PUBLIC_API.md` | The public API, its manifest, and the stability policy from v4.0 |
 | `INTEGRATION.md` | Depending on AlphaLab from an application: how to install a release, the tested Python, and what an application may rely on |
@@ -82,7 +101,7 @@ Reference
 | Document | Description |
 |-----------|-------------|
 | `../ROADMAP.md` | What is delivered, what is a deliberate boundary, what is external, what is a stated limitation, and the future work accepted for later |
-| `audit/` | The pre-v4 audit and completion ledger, the v4.0 and v4.1 release audits, the historical inventory, the release certificate, the release runbook (`audit/RELEASE_RUNBOOK.md`) the phase 5 and phase 6 engine integration audits (`audit/ENGINE_INTEGRATION_AUDIT_PHASE5.md`, `audit/ENGINE_INTEGRATION_AUDIT_PHASE6.md`) |
+| `audit/` | The pre-v4 audit (`audit/PRE_V4_MASTER_AUDIT.md`) and completion ledger (`audit/PRE_V4_COMPLETION_LEDGER.yaml`); the v4.0 and v4.1 release audits (`audit/V4_RELEASE_AUDIT.md`, `audit/V4_1_RELEASE_AUDIT.md`); the historical inventory (`audit/V4_HISTORICAL_INVENTORY.md`); the v4.1.1 future-readiness report, strategy capability matrix and research-to-production gaps (`audit/FUTURE_READINESS_V4_1_1.md`, `audit/STRATEGY_CAPABILITY_MATRIX.md`, `audit/STRATEGY_RESEARCH_TO_PRODUCTION_GAPS.md`); the v4.2.0 readiness evidence (`audit/V4_2_0_READINESS.md`); the release certificate (`audit/RELEASE_CERTIFICATION.md`); the release runbook (`audit/RELEASE_RUNBOOK.md`); and the phase 5 and phase 6 engine integration audits (`audit/ENGINE_INTEGRATION_AUDIT_PHASE5.md`, `audit/ENGINE_INTEGRATION_AUDIT_PHASE6.md`) |
 | `../CHANGELOG.md` | Version history and release notes. Each entry is scoped to its own release |
 | `../nowandfuture.md` | The long-form project reference: ownership, invariants, and what must not change casually |
 | `VISION.md` | Long-term goals and project philosophy |
@@ -314,12 +333,27 @@ These principles are applied consistently across every module.
 # Version
 
 ```
-v4.2.1
+v4.3.0
 ```
 
 *(This block read `v2.5.0` from v2.5 through v2.16 -- twelve releases that shipped
 without updating it -- and the v2.17 audit corrected it. Since v3.13
 `tests/regression/test_version_markers_agree.py` holds it to the package.)*
+
+**v4.3.0 -- the universal research engine's next stage, additive on the v4.2
+contract** (published 2026-12-19). A researcher's search counted trial by trial
+in the trial ledger and judged by statistics that account for the selection
+(`EXPERIMENTS.md`, `SELECTION_BIAS.md`); econometrics and certified numerics; a
+model protocol, with the third-party adapters in optional distributions the
+core never imports (`ML.md`, `REINFORCEMENT_AND_DEEP_LEARNING.md`); execution realism -- next-open
+fills, latency, packages, an execution model per venue, venue controls during a
+run and L2/L3 depth with queue models (`EXECUTION_REALISM.md`,
+`MICROSTRUCTURE.md`); construction run as a strategy (`REBALANCING.md`); FX,
+rates, volatility, futures and funds by declared terms (`GLOBAL_MARKETS.md`);
+stress families and regimes (`ROBUSTNESS.md`); and `alphalab.lab`, the
+researcher's entry (`RESEARCH_WITH_ALPHALAB.md`). Windows runs every gate. No
+pinned identity moved; where a result changes, the CHANGELOG entry says so. The
+programme's evidence is `work/v4.3.0/PROGRESS.md`.
 
 **v4.2.1 -- a documentation and release-integrity patch.** The release-facing
 documents the 4.2 release shipped with corrected where they described it as

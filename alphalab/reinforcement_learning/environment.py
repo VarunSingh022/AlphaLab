@@ -192,7 +192,13 @@ def _default_pipeline_config(config: TradingEnvConfig) -> ExecutionPipelineConfi
 
     These are not disabled -- RiskEngine.evaluate genuinely runs against them on
     every step -- just set wide enough that a reasonably-sized RL action is not
-    spuriously rejected by limits this environment isn't trying to teach.
+    spuriously rejected by limits this environment isn't trying to teach. They are
+    still invented here rather than declared by the researcher (GAP-46), which is
+    why this environment is a teaching example.
+
+    Deprecated since 4.3, removed in 5.0: :class:`alphalab.backtesting.episodes.EpisodeSpec`
+    with the caller's own :class:`~alphalab.runtime.run.RunConfig`, whose limits,
+    costs and fill policy an episode runs under unchanged (ADR-0069).
     """
     account = Account(
         account_id="RL-ENV-ACCOUNT",

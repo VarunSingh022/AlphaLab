@@ -1,0 +1,222 @@
+# Volatility Models: Every Fit a Stated Estimate, Every Surface Checked
+
+Until v4.3 AlphaLab priced options by Black-Scholes-Merton and Cox-Ross-Rubinstein,
+inverted implied volatilities, and held surfaces as data, but fitted no
+parametric model (BDY-015). The objection was that a fit is a model whose
+parameters somebody has to choose and defend. `alphalab.options.models` (v4.3,
+ADR-0066) answers it on its own terms: every fit is an estimate (ADR-0058) that
+records every choice it rests on, and nothing is defaulted.
+
+None of this says an options strategy works. It says what each model was
+fitted to and how, whether a surface admits an arbitrage, and what each
+position booked, so an options book can be read and reconciled.
+
+---
+
+## Three rules that hold everywhere
+
+**Stated, never defaulted.** A fit's start, bounds, tolerance, iteration limit
+and memory are each stated. So are SABR's `beta`, a central-difference
+gradient's step, Heston's quadrature, a Monte Carlo pricer's dynamics,
+discretization, steps, paths and seed. None has a default (AC-12).
+
+**A fit that does not converge returns no parameters.** It returns
+`FitStatus.NOT_CONVERGED` and the reason, never a best effort. A minimum that
+is no smile, one whose least total variance is negative, is the same.
+
+**A surface with an arbitrage is refused, by name.** Butterfly and calendar
+arbitrage are checked on a stated grid. Local volatility is read only from a
+surface that passed. A researcher who wants a violation measured rather than
+refused asks for `arbitrage_diagnostic`.
+
+---
+
+## Start here
+
+```python
+from alphalab.options.enums import OptionType
+from alphalab.options.models import (
+    EuropeanPayoff,
+    FitStatus,
+    LocalVolDynamics,
+    Smile,
+    SmileQuote,
+    SviBounds,
+    SviParameters,
+    SviSlice,
+    checked_surface,
+    fit_svi,
+    local_volatility,
+    monte_carlo_price,
+    svi_parameters,
+)
+
+# A year's slice in total variance, and quotes read off it.
+truth = SviParameters(0.02, 0.10, -0.40, 0.00, 0.20)
+grid = [i / 10 for i in range(-6, 7)]
+smile = Smile(
+    1.0,
+    tuple(SmileQuote(k, truth.total_variance(k), 1.0) for k in grid),
+    "synthetic: SVI at 0.02, 0.10, -0.40, 0, 0.20",
+)
+fitted = fit_svi(
+    smile,
+    start=SviParameters(0.01, 0.05, 0.0, 0.1, 0.3),  # stated: nothing is defaulted
+    bounds=SviBounds((-0.5, 0.5), (0.001, 1.0), (-0.99, 0.99), (-1.0, 1.0), (0.01, 2.0)),
+    tolerance=1e-12,
+    max_iterations=2000,
+    memory=10,
+)
+assert fitted.status is FitStatus.CONVERGED  # otherwise: no parameters, and the reason
+print(fitted.estimate.estimate_id)  # its quotes, its choices and its parameters
+
+# Two slices, refused by name if either static arbitrage is present.
+half = SviSlice(0.5, SviParameters(0.01, 0.05, -0.40, 0.00, 0.20), "stated")
+year = SviSlice(1.0, svi_parameters(fitted), fitted.estimate.estimate_id)
+surface = checked_surface((half, year), grid)
+print(local_volatility(surface, 0.0, 0.75))  # Dupire, read only from a checked surface
+
+price = monte_carlo_price(
+    EuropeanPayoff(OptionType.CALL, 100.0),
+    LocalVolDynamics(0.03, 0.0, surface),
+    spot=100.0,
+    maturity=0.75,
+    steps=12,
+    paths=2000,
+    seed=1,  # required: the same seed gives the same bits on every host
+)
+print(price.value, price.standard_error)
+```
+
+---
+
+## SVI and SABR
+
+**SVI, in total variance.** A `Smile` is one expiry's `SmileQuote`s: each
+quote's log-moneyness `k = ln(K / F)`, which the caller computes since the
+forward is theirs, its total variance, and its weight. `fit_svi` minimizes the
+weighted squared error in total variance by L-BFGS-B within stated `SviBounds`,
+on SVI's analytic gradient. That arithmetic is `+ - * /` and `sqrt` in a fixed
+order, numerical class 2, so the fitted parameters are in the estimate's
+identity and a refit is the same estimate, bit for bit. `svi_parameters` reads
+a converged fit.
+
+**SABR, by Hagan's expansion.** `fit_sabr` fits `alpha`, `rho` and `nu` to a
+`SabrSmile`'s implied volatilities at a stated `beta`, on a central-difference
+gradient whose step is stated. The expansion takes `log` and `pow`, class 3,
+so the parameters are recorded beside the identity, not in it.
+
+**What a fit records.** The method, by a versioned name (`SVI_METHOD`,
+`SABR_METHOD`); the smile's identity; the model, objective and expiry; every
+start and bound; L-BFGS-B's memory, tolerance and limit, in its convergence
+report; and for SABR, beta, the forward and the step. A `ModelFit` holds every
+quote's error.
+
+## Static arbitrage
+
+A surface is its `SviSlice`s, one to an expiry, each naming where its
+parameters came from: a fit's `estimate_id`, or the researcher's statement.
+
+- **Butterfly**: Gatheral's `g(k)`, from each slice's analytic `w`, `w'` and
+  `w''`, is not negative at any grid point.
+- **Calendar**: each later slice's total variance is at least the earlier's at
+  every grid point.
+
+`checked_surface` refuses a surface with either, as `StaticArbitrageError`,
+naming each condition, expiry and region of the grid. It returns a
+`CheckedSurface`, which nothing else can build, so nothing downstream reads an
+unchecked surface. Vogt's parameters, Gatheral and Jacquier's example of a
+negative density, are refused on their right wing.
+
+## Local volatility
+
+`local_volatility(surface, k, maturity)` reads Gatheral's form of Dupire's
+formula in total variance from a `CheckedSurface`. Between expiries total
+variance is linear in maturity at each log-moneyness. Before the first expiry
+it rises linearly from nothing, and beyond the last it is refused. A point
+whose numerator or denominator is not positive is refused, not floored. It is
+class 2.
+
+## Heston
+
+`heston_price` values a European option under `HestonParameters` by
+Gil-Pelaez's inversion of the characteristic function in Albrecher, Mayer,
+Schoutens and Tistaert's form, which stays on the principal branch. The integral
+is a fixed 15-point Kronrod rule on a stated number of equal panels
+(`KronrodPanels`), not an adaptive one. An adaptive rule subdivides differently
+at nearby parameters, so the price it gives is not smooth in them, and a fit's
+gradient needs a smooth price. It reproduces Fang and Oosterlee's COS-paper
+benchmark to 5e-8. `fit_heston` fits its five parameters across expiries. It
+is class 3: the complex exponential and logarithm are the host's.
+
+## Monte Carlo
+
+`monte_carlo_price` values a `EuropeanPayoff` or a `BarrierPayoff` under
+`GbmDynamics`, `LocalVolDynamics` on a checked surface, or `HestonDynamics` with
+its `HestonScheme`, and reports its standard error. Each uniform is Python's
+Mersenne Twister, and each exponential, logarithm and normal quantile is
+computed in a fixed order of correctly rounded operations. So one seed gives
+the same bits on every host, and hosted CI holds the pinned bits equal on Linux
+and macOS. A knock-in and its knock-out sum to the vanilla on one seed. 100,000
+paths take 0.10 CPU seconds for a one-step European call and 1.04 for a
+twelve-step barrier, against the plan's thirty.
+
+## Choosing a tolerance and a gradient step
+
+A fit can only reach a tolerance its objective allows. Two measurements in
+v4.3 set the rule:
+
+- **A gradient step's own error must sit below the tolerance.** A central
+  difference errs by about the objective's third derivative times the step
+  squared. Heston's recovery test stated a step of 1e-7, whose error at the
+  true parameters, 1.8e-9, was eighteen times its 1e-10 tolerance. Four of six
+  hosted cells stalled, each at its own host's rounding. At 1e-8 the error is
+  about 2e-11, and sixteen fits under simulated host rounding all converged
+  (ADR-0066 settled point 13).
+- **Noisy quotes do not reach an exact quote's tolerance.** A fit to quotes
+  generated by the model can drive its residuals to nothing; one to real or
+  noisy quotes cannot, and its line search runs out short. S-04's fits stalled
+  63 of 180 times at 1e-12. At 1e-9 and a memory of five pairs none did, nor
+  any of 696 with every input moved by two units in the last place (ADR-0066
+  settled point 28).
+
+Measure where a fit stops on the data it will be given, under the input
+perturbations another host could make, and state a tolerance above that.
+
+## Models mark, they do not book
+
+A position may be valued by a model: a valuation recorded with the model's
+identity. The book of record is unchanged: positions trade and settle at
+market prices, as every position does. The way a fitted surface reaches a run
+is as data: an `ObservedSurface`, delivered by the run's schedule, which a
+`ScenarioMargin` with a `surface_feed` reads to reprice the options it margins.
+
+## S-04, end to end
+
+`examples/87_delta_hedge_an_options_book_on_fitted_surfaces.py` sells twenty
+at-the-money straddles on ACME at each month's start through a synthetic first
+quarter of 2025.
+
+- Each day it fits an SVI slice to each expiry it holds and checks the surface.
+- It delivers the surface to the run, where a scenario margin model reprices
+  every option from it.
+- Hedged daily in shares at the fitted volatilities, its daily swings fall from
+  a standard deviation of 1,756 to 261, and its final margin falls too.
+- At expiry the February put is assigned, the book taking the shares at the
+  strike, and the March call, the book delivering them.
+
+`tests/integration/test_options_book_end_to_end.py` reproduces the final
+margin as the worst scenario loss by hand and reconciles the cash to the cent.
+
+---
+
+## Not here
+
+- Exotics beyond the vanillas and barriers Monte Carlo prices, and structured
+  products (BDY-015, narrowed; plan section Y).
+- American exercise under Heston or local volatility: Monte Carlo prices
+  European and barrier payoffs.
+- SSVI, eSSVI and other surface parameterizations, and local volatility
+  calibrated to prices rather than read from a checked SVI surface.
+- A Heston fit from any start: its objective is ill-conditioned, and from some
+  starts the line search finds no step (ADR-0066 known limitation 1).

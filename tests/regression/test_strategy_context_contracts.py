@@ -30,6 +30,7 @@ import pytest
 
 from alphalab.runtime.context_views import (
     HistoryView,
+    HoldingsView,
     MarketView,
     OrderView,
     PortfolioView,
@@ -37,9 +38,12 @@ from alphalab.runtime.context_views import (
     UniverseView,
 )
 from alphalab.strategy.context import (
+    DepthViewProtocol,
     HistoryAccessorProtocol,
+    HoldingsProtocol,
     MarketViewProtocol,
     NoHistory,
+    NoHoldings,
     NoMarket,
     NoOrders,
     NoPortfolio,
@@ -70,7 +74,23 @@ SURFACES: tuple[tuple[str, type, type, type], ...] = (
     ("orders", OrderFacadeProtocol, OrderView, NoOrders),
     ("history", HistoryAccessorProtocol, HistoryView, NoHistory),
     ("universe", UniverseProtocol, UniverseView, NoUniverse),
+    ("holdings", HoldingsProtocol, HoldingsView, NoHoldings),
 )
+
+
+#: The optional protocols a view implements beside its surface's (ADR-0070).
+OPTIONAL_VIEW_PROTOCOLS: dict[type, tuple[type, ...]] = {MarketView: (DepthViewProtocol,)}
+
+
+def test_every_view_and_null_object_satisfies_its_optional_protocols() -> None:
+    """The market view and its null object both read books; the null object reads none."""
+
+    for view, optionals in OPTIONAL_VIEW_PROTOCOLS.items():
+        for optional in optionals:
+            missing = sorted(_declared_members(optional) - set(dir(view)))
+            assert not missing, f"{view.__name__} lacks {missing} of {optional.__name__}"
+    assert isinstance(NoMarket(), DepthViewProtocol)
+    assert NoMarket().book("ANY") is None
 
 
 def _declared_members(protocol: type) -> frozenset[str]:
@@ -127,6 +147,11 @@ def test_the_declared_members_are_the_view_members_and_not_a_subset_chosen_by_ha
             if not name.startswith("_") and (callable(value) or isinstance(value, property))
         }
         declared = {n for n in _declared_members(protocol) if not n.startswith("_")}
+        # A view may implement an optional protocol beside its surface's, as the
+        # market view reads books (DepthViewProtocol, ADR-0070): what that protocol
+        # declares is declared, not chosen by hand.
+        for optional in OPTIONAL_VIEW_PROTOCOLS.get(view, ()):
+            declared |= {n for n in _declared_members(optional) if not n.startswith("_")}
         assert public_view_members <= declared, (
             f"{view.__name__} supplies {sorted(public_view_members - declared)} "
             f"that {protocol.__name__} does not declare"
@@ -181,10 +206,10 @@ def test_no_construction_site_in_the_repository_passes_a_bare_object() -> None:
             continue
         if path.name == pathlib.Path(__file__).name:
             continue
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         for field, _protocol, _view, _null in SURFACES:
             if f"{field}=object()" in text:
-                offenders.append(f"{path.relative_to(root)}: {field}=object()")
+                offenders.append(f"{path.relative_to(root).as_posix()}: {field}=object()")
     assert offenders == [], (
         "a bare object() satisfies an empty protocol, raises AttributeError on "
         "every access, and is then reported as a strategy failure. Use the "
@@ -193,7 +218,16 @@ def test_no_construction_site_in_the_repository_passes_a_bare_object() -> None:
 
 
 def test_the_context_still_refuses_to_grow_an_allocation_surface() -> None:
-    """ADR-0026 decision 8 refuses it permanently. v2.16 does not add it."""
+    """ADR-0026's non-goal refuses allocation visibility permanently. v2.16 does not add it.
+
+    What it refuses is the *post-intent* facts -- reservations, contributions,
+    capital -- that would let a strategy pre-size and duplicate allocation's
+    authority. ``orders`` reads the contributions ledger for attribution only,
+    as the ADR allows; ``holdings`` (v4.3, TD-153) is the same kind of
+    attribution: the strategy's share of its own fills, which it could rebuild
+    from its fill events, restated by the splits and exchanges no fill reports.
+    No reservation, budget or allocation decision is reachable.
+    """
 
     hints = get_type_hints(StrategyContext)
     assert "allocation" not in hints
@@ -207,7 +241,10 @@ def test_the_context_still_refuses_to_grow_an_allocation_surface() -> None:
         "orders",
         "history",
         "universe",
+        "holdings",
     }
+    exposed = {name for name in dir(HoldingsProtocol) if not name.startswith("_")}
+    assert exposed == {"available", "quantity", "items"}, "a position, nothing allocation decides"
 
 
 def test_the_protocols_are_protocols_and_not_base_classes() -> None:

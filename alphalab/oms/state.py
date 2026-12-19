@@ -4,13 +4,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.evolve import clonable
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.oms.book import OrderBook
 from alphalab.oms.events import OMSEvent
 from alphalab.oms.ids import OrderId
 
 
-@dataclass(frozen=True, slots=True)
+@clonable
+@dataclass(frozen=True)
 class OMSState:
     """Deterministic snapshot of the OMS.
 

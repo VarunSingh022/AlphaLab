@@ -113,7 +113,8 @@ Contains the framework source code.
 ### tests/
 
 Contains the complete test suite: unit, integration and regression. It reports
-**0 skipped and 0 warnings**, and a standing test enforces both.
+**0 skipped and 0 warnings** on Linux and macOS, and a standing test enforces
+both; on Windows one test skips, as Windows has no `os.fork`.
 
 ---
 
@@ -181,7 +182,9 @@ the public API (`docs/api/PUBLIC_API.md`).
 
 A dataset is ingested, validated and given a version derived from its content.
 Rows already in memory go through `alphalab.api.ingest_rows`, files through
-`ingest_csv`; both take an `IngestionRequest` that states every decision the
+`ingest_csv`, and a Parquet file or Arrow table -- read by the optional
+`alphalab-columnar` distribution -- through `ingest_columns`, to the version its
+rows would have; each takes an `IngestionRequest` that states every decision the
 ingestion may not make on its own -- the frequency, which end of its interval a
 bar is stamped at, the asset class, the price basis, and a `CleaningPolicy`.
 Start from `REFUSE_EVERYTHING`: a duplicate, an out-of-order row, an impossible
@@ -228,7 +231,20 @@ defaulted that could change a number: the account and its currency, starting
 cash, a `CapitalBudget`, `AllocationConstraints` (shorting, whole units),
 `RiskLimits`, an `ExecutionSimulator` with its commission and slippage models,
 the `FillTiming` -- `SAME_EVENT` fills at the price that decided the order,
-`NEXT_EVENT` at the next one -- and a seed.
+`NEXT_EVENT` at the next one, `NEXT_OPEN` at the next open -- and a seed.
+
+**Start from the conservative choice.** The defaults assume the generous thing;
+`alphalab.runtime.conservative_execution(pipeline, costs=..., participation_rate=...,
+latency=...)` returns your pipeline configuration and a fill policy that assume
+nothing generous (since v4.3, GAP-53, ADR-0060). An order decided at one close
+trades at the next open (`NEXT_OPEN`), never at the price that decided it; no
+order meets the market before its latency has passed (`POST_LATENCY_EVENT`); and
+no fill takes more than the stated share of what the event showed
+(`StrictLiquidityCappedFill`), data showing no size being refused rather than
+filled in full. The costs, the participation rate and the latency are yours to
+state -- a cost model that charges nothing is refused -- and
+`result.execution_assumptions` reports each choice, its `optimistic` list empty.
+A run that keeps a generous default says so in that same report.
 
 ## 4. Run it and read what it did
 
@@ -257,6 +273,15 @@ built objects (`restore`) and continued under `BacktestEngine.resume`; the
 continued run has the same `result_id` as one that never stopped. A restore
 refuses a sizing model, simulator or fill policy configured otherwise than the
 one the run was captured with.
+
+A run's record does not name the schedule it was given -- its rates, funding and
+delivered observations -- so keep that beside it:
+`alphalab.backtesting.run_provenance(result, schedule=schedule)` binds the run's
+`result_id` to the schedule's digest and the registry it held, and
+`verify_provenance(result, provenance, schedule)` re-derives each. A manifest
+made with `manifest_for_run(..., provenance=provenance, identity_version=2)`
+records the registry and cites the provenance, and
+`lifecycle.rerun_from_manifest` reruns it under the same contract (ADR-0053).
 
 ---
 
@@ -487,7 +512,12 @@ After completing this guide, consider exploring
   `alphalab.lifecycle`
 - Durable run state — `examples/13_durable_run_state.py`
 - Multi-currency settlement and the FX feed — `examples/14_multi_currency_settlement.py`
+- A replay paused and resumed to the same result — `examples/71_pause_and_resume_a_replay.py`
+- A model trained and traded — `examples/73_train_and_trade_a_model.py`
 - The standalone engines — Research, Universal Data, Portfolio Optimizer
+- Every example, by subsystem — [`EXAMPLES.md`](EXAMPLES.md), which lists them all
+- (v4.3) A whole research session, from an idea to a counted, assessed and
+  exported experiment — [`RESEARCH_WITH_ALPHALAB.md`](RESEARCH_WITH_ALPHALAB.md)
 
 `../nowandfuture.md` is the long-form reference for who owns what, which
 invariants are frozen, and what must not be changed casually.
@@ -501,8 +531,10 @@ Congratulations!
 You have set up AlphaLab and built a strategy on it.
 
 The advanced capabilities — machine learning, distributed research and cloud
-execution — ship as standalone packages; their
-usage is covered by the unit tests under `tests/unit/<package>/` and the
-benchmarks under `benchmarks/`.
+execution — ship as standalone packages; their usage is covered by the unit
+tests under `tests/unit/<package>/` and the benchmarks under `benchmarks/`, and
+(v4.3) by their guides: [`ML.md`](ML.md),
+[`REINFORCEMENT_AND_DEEP_LEARNING.md`](REINFORCEMENT_AND_DEEP_LEARNING.md) and
+[`DISTRIBUTED.md`](DISTRIBUTED.md).
 
 Welcome to AlphaLab.

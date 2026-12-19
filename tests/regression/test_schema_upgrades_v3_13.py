@@ -221,9 +221,12 @@ def test_a_checkpoint_chain_v3_13_wrote_reads_back_as_its_full_capture() -> None
     from alphalab.runtime.run_snapshot import from_primitives
 
     folder = FIXTURES / "checkpoints"
-    chain = [(folder / f"chain_{index}.json").read_text().rstrip("\n") for index in range(3)]
+    chain = [
+        (folder / f"chain_{index}.json").read_text(encoding="utf-8").rstrip("\n")
+        for index in range(3)
+    ]
     assert {deserialize(payload)["schema_version"] for payload in chain} == {2}
-    full = deserialize((folder / "full_47.json").read_text())
+    full = deserialize((folder / "full_47.json").read_text(encoding="utf-8"))
 
     from_chain = read_checkpoints(chain)
     assert to_serializable(from_chain) == to_serializable(from_primitives(full))

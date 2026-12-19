@@ -14,6 +14,14 @@ turned out to be reference assembly over state the pipeline already held.
 changes*, which is the one place the implementation departed from this ADR's
 original prose.
 
+**Since v4.3 (TD-153)** the context carries `holdings`: the strategy's own
+signed position per asset, its share of every fill of an order it contributed
+to, read from `AllocationState.strategy_positions` and restated by the splits,
+stock dividends and issuer exchanges that no fill reports. It is attribution,
+read as `orders` reads the contributions ledger; no reservation, budget or
+allocation decision is exposed, and the non-goal *Allocation visibility*
+stands.
+
 Written before the implementation for the same reason ADR-0025 was: the
 decision that matters — *what a strategy is allowed to see, and who assembles
 it* — is cheap to settle now and expensive to change once strategy authors

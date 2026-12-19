@@ -2,9 +2,14 @@
 
 from collections.abc import Sequence
 from decimal import Decimal
+from typing import Final
 
 from alphalab.common.order_terms import OrderTerms
 from alphalab.core.contribution import StrategyContribution, contributions_from
+
+#: Zero at the cent, a netted quantity's start: one value rather than a literal
+#: parsed for every intent -- the same value, so the same sums (v4.3, WS-15, TD-138).
+_ZERO_MONEY: Final = Decimal("0.00")
 
 
 class NettingEngine:
@@ -57,7 +62,7 @@ class NettingEngine:
         net: dict[tuple[str, OrderTerms], Decimal] = {}
         for _strategy_id, asset_id, terms, qty in sized_intents:
             key = (asset_id, terms)
-            net[key] = net.get(key, Decimal("0.00")) + qty
+            net[key] = net.get(key, _ZERO_MONEY) + qty
         return net
 
     @staticmethod

@@ -108,7 +108,9 @@ def test_no_module_names_a_vendor_in_its_code() -> None:
                 continue
             named = _named_vendors(text)
             if named:
-                location = f"{path.relative_to(PACKAGE.parent)}:{getattr(node, 'lineno', '?')}"
+                location = (
+                    f"{path.relative_to(PACKAGE.parent).as_posix()}:{getattr(node, 'lineno', '?')}"
+                )
                 offenders.append(f"{location} names {sorted(named)}: {text[:60]!r}")
 
     assert not offenders, "the library names a vendor:\n  " + "\n  ".join(offenders)

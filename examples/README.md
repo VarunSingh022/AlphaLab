@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-Seventy runnable scripts, each demonstrating one part of AlphaLab against
+Ninety-four runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all seventy-five are executed as a
+paths far more thoroughly under `tests/` — but all ninety-four are executed as a
 release gate, and a change that breaks one is a change that breaks a documented
 API.
 
@@ -97,6 +97,21 @@ API.
 | 77 | `77_a_short_squeezed_by_its_lender.py` | **A short squeezed by its lender** (phase 3): a lender's recall bought in after its deadline, the buy-in resting through a halt and crossing at the reopening auction, a bid amended in place, a day's borrow fee accrued and posted once, and the run replayed and resumed |
 | 78 | `78_a_tender_split_between_holders.py` | **A tender split between holders** (phase 4): holders of one position electing apart, a prorated cash alternative, a record instant, and the issuer's delayed then corrected payment, reconciled from the ledger |
 | 79 | `79_bid_into_a_reopening_auction.py` | **Bid into a reopening auction** (phase 5): the venue's published book and indications shown to a strategy as published, a withdrawal among them, a bid above the indicated price, the uncross computed from the book, and the venue conditions the result states |
+| 80 | `80_a_ledgered_sweep.py` | **A ledgered sweep** (v4.3): the research assistant's candidates run as trials in spawned workers that refuse the network, every trial counted with its failures, a resume that runs nothing, one record reproduced in a fresh interpreter, the tracker citing the experiment, and the lockbox read once |
+| 81 | `81_search_train_and_trade_a_model.py` | **Search, train and trade a model by its artifact** (v4.3, S-07): triple-barrier meta-labels beside point-in-time features, successive halving over purged cross-validated backtests with every configuration a counted trial, the lockbox read once, and the chosen model filed by its bytes, traded by its artifact id and restored byte for byte -- another artifact being another run's inputs |
+| 82 | `82_research_execution_across_venues.py` | **Research execution across venues** (v4.3, S-09): queued TWAP children at two declared venues and routed between them by each venue's own costs, commissions attributed per venue and implementation shortfall measured; latency-priced fills; a two-venue run reconciled venue by venue (GR-4) |
+| 83 | `83_rebalance_a_factor_neutral_book.py` | **Rebalance a factor-neutral book for ten years** (v4.3, S-01's construction, M9's exit gate): a construction rule backtested as a strategy -- the most expected return a value-neutral, sector-capped book holds within a CVaR limit, rebalanced monthly to lot-rounded targets, run as an experiment of two limits, every rebalance certified or recorded as refused and reconciled to the book |
+| 84 | `84_carry_a_book_of_fx_forwards.py` | **Carry a book of FX forwards** (v4.3, S-05): a dollar account holding Australian and New Zealand dollars a month forward, each forward rolled as a swap, every deal booked as the two currencies it exchanges and pending to a value date counted over both calendars |
+| 85 | `85_trade_a_duration_neutral_curve_book.py` | **Trade a duration-neutral curve book** (v4.3, S-06): a two-year note against a ten-year payer swap on curves bootstrapped every week under a named interpolation, each marked off its own curve and its payments booked from fixings as published |
+| 86 | `86_trade_a_global_futures_trend_and_carry.py` | **Trade a global futures trend and carry book** (v4.3, S-03): an index future in New York, London and Tokyo on calendars read from a venues pack, each continuous series an identified transform of its chain, roll rule, adjustment and calendar |
+| 87 | `87_delta_hedge_an_options_book_on_fitted_surfaces.py` | **Delta-hedge an options book on fitted surfaces** (v4.3, S-04): straddles sold monthly and hedged daily off SVI slices, each fit an estimate recording every choice, the surface checked for butterfly and calendar arbitrage |
+| 88 | `88_construct_a_currency_hedged_book_across_markets.py` | **Construct a currency-hedged book across markets** (v4.3, S-14): equities in three markets, a note and a future constructed monthly at minimum variance in dollars, each foreign price converted by a stated spot pair, the hedges held as deals |
+| 89 | `89_train_select_and_evaluate_a_reinforcement_learning_agent.py` | **Train, select and evaluate a reinforcement-learning agent** (v4.3, S-08): an agent trained on 2015-2020 episodes under a declared run, every evaluated policy a counted trial, the selection reported on 2021 and the 2022-2023 lockbox read once |
+| 90 | `90_stress_a_strategy_and_read_it_by_regime.py` | **Stress a strategy, and read it by regime** (v4.3, S-10's stress stage): a twelve-scenario stress family run through the ledger and reproduced byte for byte, and the book read by regimes a hidden Markov model estimates from the market |
+| 91 | `91_run_trials_anywhere_one_record.py` | **Run the trials anywhere, leave one record** (v4.3): example 80's sweep run in this process, in spawned workers and on a research cluster under two scheduler policies, each leaving the same experiment record |
+| 92 | `92_an_unanticipated_idea_in_a_lab_session.py` | **An unanticipated idea in a lab session** (v4.3, S-12): a signal no part of AlphaLab anticipates, composed into a strategy and run through `alphalab.lab` in a session of at most 60 lines -- a declared configuration, four counted trials, the family assessed, the lockbox read once and refused a second time, and an export |
+| 93 | `93_a_live_session_told_of_a_halt_and_a_band.py` | **A live session told of a halt and a band** (v4.3, S-10's live leg, FUT-044): announcements delivered as they arrive -- a halt, its end, a new band -- each applied by the order gate and shown to the strategy from when it was heard, and what the session heard replayed to the same decisions |
+| 94 | `94_a_passive_market_maker_on_replayed_depth.py` | **A passive market maker on replayed depth** (v4.3, WS-17, ADR-0070): an L2 feed read from a depth table through its declared columns and replayed into the run's book; a market maker quoting a lot at each best price from the book it reads, re-quoting only when the best prices move and holding its inventory inside a limit; the same quotes judged with no queue model, price-time, pro rata, declared hidden liquidity and a declared fill probability -- how much filled is the queue model's answer |
 
 ## Reading order
 

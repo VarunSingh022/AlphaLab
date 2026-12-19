@@ -1,0 +1,119 @@
+name: Release Publish
+
+# The one documented path from a draft release to a published one (ADR-0071,
+# plan RQ-09). Releases in this repository are immutable: once published, no
+# asset can be added, replaced or removed, and nothing here could correct one.
+# So publication waits until a draft carries exactly the four verified assets
+# of a commit a passing Release Preflight approved.
+#
+# The owner dispatches it for one tag, after creating the draft as the
+# runbook's step 5 says. The first job checks what any token can see: the tag
+# names the package's version, and a preflight approved its commit. The second
+# job is the only one that can write. It runs in the protected `release`
+# environment, which needs the owner's approval, and only for a dispatch by
+# the repository's owner. It reads the draft -- a token sees a draft only with
+# push access -- runs the draft-assets guard on it, and publishes only when the
+# guard passes, in the same job, so nothing can change between the check and
+# the publication.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release's tag, e.g. v4.3.0: its draft must already exist"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  approval:
+    name: The tag names the version, and a preflight approved its commit
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: The tag names the package's version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python docs/audit/scripts/release_preflight.py version --tag "${TAG}"
+
+      # GitHub creates an environment a job names, unprotected, when it does not
+      # exist: so before the publishing job asks for `release`, it must exist and
+      # require the owner's review.
+      - name: The release environment requires the owner's review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          python docs/audit/scripts/release_preflight.py release-environment \
+            --repo "${REPO}" --owner "${OWNER}"
+
+      - name: A release preflight approved the tag's commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse --verify "refs/tags/${TAG}^{commit}")"
+          python docs/audit/scripts/release_preflight.py approval \
+            --sha "${sha}" --version "${TAG#v}" --repo "${REPO}"
+
+  publish:
+    name: The draft is exactly the verified assets -- then publish it
+    needs: approval
+    # Only the owner's own dispatch, and only once the owner approves the
+    # protected environment.
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: The draft-assets guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python docs/audit/scripts/release_preflight.py draft-assets --tag "${TAG}" --repo "${REPO}"
+
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release edit "${TAG}" --repo "${REPO}" --draft=false

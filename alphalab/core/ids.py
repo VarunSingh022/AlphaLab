@@ -1,6 +1,7 @@
 """UUID-backed identifiers for core domain models."""
 
-from typing import NewType
+import re
+from typing import Final, NewType
 from uuid import UUID
 
 from alphalab.common.ids import new_id
@@ -92,6 +93,13 @@ def new_trade_id() -> TradeId:
     return TradeId(new_uuid())
 
 
+#: A UUID's canonical text, hexadecimal in five dash-separated groups: a string of
+#: this form is one uuid.UUID reads, so it needs no parse to be validated.
+_CANONICAL_UUID: Final = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+
+
 def validate_uuid_id(value: str, field_name: str) -> None:
     """Validate that a value is a UUID string.
 
@@ -106,6 +114,10 @@ def validate_uuid_id(value: str, field_name: str) -> None:
     if not isinstance(value, str) or not value:
         raise DomainValidationError(f"{field_name} must be a non-empty UUID string")
 
+    if _CANONICAL_UUID.fullmatch(value) is not None:
+        # The text uuid.UUID writes, which it reads back: every identifier this
+        # package mints. Recognised without parsing it (v4.3, TD-116).
+        return
     try:
         UUID(value)
     except ValueError as exc:
