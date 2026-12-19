@@ -218,6 +218,19 @@ def _cell(value: Any) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _head(text: str) -> str:
+    """A commit hash as code; a sentence -- the register naming its own commit -- as written.
+
+    A file cannot name the commit it is written in, so the register's head is
+    either an earlier commit's hash or a sentence that says so.
+    """
+
+    stripped = text.strip()
+    if stripped and len(stripped) <= 40 and all(c in "0123456789abcdef" for c in stripped):
+        return f"`{stripped}`"
+    return text
+
+
 def _row(*values: Any) -> str:
     return "| " + " | ".join(_cell(value) for value in values) + " |"
 
@@ -426,7 +439,7 @@ def _authority_and_state(register: Mapping[str, Any]) -> list[str]:
         "",
         "| | |",
         "| --- | --- |",
-        _row("Remote head", f"`{state['remote_head']}`"),
+        _row("Remote head", _head(state["remote_head"])),
         _row("Pull request", state["pull_request"]),
         _row("Monitoring", state["monitoring"]),
         _row("Next", state["next"]),
