@@ -60,7 +60,10 @@ no identifier (AC-05).
 
 A paused replay is not captured in v4.3: a capture's state would have to travel
 in the replay's snapshot, and a capture is wanted of the end-to-end runs a
-search makes.
+search makes. **Settled in v4.4 (FUT-049):** `run_captured_replay` and
+`resume_captured_replay` capture a replay that pauses; the replay checkpoint's
+schema 4 carries the capture's state, and the resumed replay ends with the
+record of the replay that never paused.
 
 ## 2. Every choice an extractor makes is stated (AC-12)
 
@@ -355,7 +358,8 @@ None moves an identity made before; each is held by a test
 
 **Known limitations**
 
-- **A paused replay is not captured.** Capture covers runs driven end to end,
+- **A paused replay is not captured.** (Settled in v4.4, FUT-049: see section 1.)
+  Capture covers runs driven end to end,
   which is what a search makes. Capturing a replay that pauses and resumes needs
   the capture's state in the replay's snapshot.
 - **A series is in the run's base currency.** Converting a captured series to

@@ -62,11 +62,27 @@ v4.3 identity is reproduced without it.
   `CollapsedStateError`, naming it. Recovered from simulated data within its
   standard errors.
 
+- **Capturing a replay that pauses** (ledger FUT-049, W05).
+  `alphalab.backtesting.capture.run_captured_replay` and
+  `resume_captured_replay` capture a replay as `run_captured` captures a
+  backtest, across any number of pauses, in this process or from the
+  checkpoint; a finished one returns `CapturedReplay`. `PausedReplay` gains a
+  trailing `capture` field, the capture's state at the pause
+  (`CAPTURE_STATE_SCHEME`), and the replay checkpoint
+  (`alphalab.backtesting.replay_snapshot`) moves to schema 4 to carry it:
+  `REPLAY_SNAPSHOT_SCHEMA` is 4, `ReplaySnapshot` gains a trailing `capture`,
+  and every older payload reads as a replay that was not captured. The
+  resumed replay ends with the series, trace and record of the replay that
+  never paused.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the
   host's normal distribution, as in v4.3, and evidence assessed that way
   carries no deflated Sharpe ratio and keeps its `evidence_id`.
+- `ReplayBacktest.resume` refuses a `PausedReplay` that carries a capture,
+  naming `resume_captured_replay`: resuming it uncaptured would end the run
+  without the series and trace it began. No pause before v4.4 carries one.
 
 ## Fixed
 

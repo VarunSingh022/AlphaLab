@@ -91,12 +91,30 @@ keeps, the capture refuses rather than chain a partial history: raise the bound.
 
 The returns are class 2 under ADR-0058 -- exact ``Decimal`` arithmetic, rounded
 once -- so ``series_id`` may enter an identity. A capture draws no identifier
-(AC-05). A paused replay is not captured (FUT-049).
+(AC-05).
+
+A replay that pauses (v4.4, ledger FUT-049)
+-------------------------------------------
+:func:`run_captured_replay` captures a replay as :func:`run_captured` captures a
+backtest: the replay's loop tells the capture the same operations and steps.
+Paused, it returns a :class:`~alphalab.backtesting.replay.PausedReplay` whose
+``capture`` holds the capture's state at the pause -- the series read so far,
+the point it has yet to place on the grid with the rates it was valued at, the
+flows booked, how far it has read each log, the steps taken, the trace's last
+link and its counts -- as immutable primitives under
+:data:`CAPTURE_STATE_SCHEME`, which the replay's checkpoint carries
+(:mod:`alphalab.backtesting.replay_snapshot` schema 4).
+:func:`resume_captured_replay` continues the replay and the capture together,
+in this process or, from the checkpoint, another; the replay that pauses and
+resumes, any number of times, ends with the ``series_id``, ``trace_id`` and
+record of the replay that never paused. Every trace link is computed before a
+pause, so a pause cannot fall inside a batch.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
@@ -114,21 +132,26 @@ from alphalab.backtesting.algorithmic import ExecutionPlan
 from alphalab.backtesting.dataset import MarketDataset
 from alphalab.backtesting.engine import _drive
 from alphalab.backtesting.exceptions import BacktestError
+from alphalab.backtesting.replay import PausedReplay, ReplayProgress, _frozen
+from alphalab.backtesting.replay import _continue as continue_replay
+from alphalab.backtesting.replay import _start as start_replay
 from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule
 from alphalab.backtesting.state import (
     AlgorithmicQueuedResult,
     AlgorithmicResult,
     BacktestResult,
     QueuedResult,
+    ReplayResult,
 )
 from alphalab.common.append_log import AppendOnlyLog, _since
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.currency_units import CurrencyUnits
 from alphalab.execution.queue import QueueModel
 from alphalab.persistence.exceptions import PersistenceError, SerializationError
 from alphalab.persistence.serializer import DeterministicEncoder, serialize
 from alphalab.portfolio.amounts import CurrencyAmounts
 from alphalab.portfolio.events import CashDeposited, CashFlowBooked, CashWithdrawn
-from alphalab.portfolio.fx import FxRates
+from alphalab.portfolio.fx import FxRate, FxRates
 from alphalab.runtime.execution_pipeline import ContextFactory
 from alphalab.runtime.retention import RetentionPolicy
 from alphalab.runtime.run import RunConfig, RunState
@@ -139,12 +162,14 @@ from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 __all__ = [
     "CAPTURE_EXTRACTOR_SCHEME",
     "CAPTURE_SERIES_SCHEME",
+    "CAPTURE_STATE_SCHEME",
     "CAPTURE_TRACE_SCHEME",
     "EVERY_INSTANT",
     "CaptureError",
     "CaptureRecord",
     "CaptureSpec",
     "Captured",
+    "CapturedReplay",
     "CashFlows",
     "Costs",
     "EveryInstant",
@@ -155,7 +180,9 @@ __all__ = [
     "TraceCounts",
     "canonical_captured_series_key",
     "canonical_extractor_key",
+    "resume_captured_replay",
     "run_captured",
+    "run_captured_replay",
 ]
 
 #: The scheme an extractor's canonical key is written under (ADR-0055).
@@ -166,6 +193,9 @@ CAPTURE_SERIES_SCHEME: Final = "alphalab.capture.series.v1"
 
 #: The scheme a trace's chain starts from, with the run's ``configuration_id``.
 CAPTURE_TRACE_SCHEME: Final = "alphalab.capture.trace.v1"
+
+#: The scheme a capture's state is written under in a paused replay (v4.4, FUT-049).
+CAPTURE_STATE_SCHEME: Final = "alphalab.capture.state.v1"
 
 _HEX = frozenset("0123456789abcdef")
 
@@ -511,6 +541,21 @@ class Captured[R: BacktestResult]:
     record: CaptureRecord
 
 
+@dataclass(frozen=True, slots=True)
+class CapturedReplay:
+    """A captured replay that finished: the result it returns, and what was captured (v4.4).
+
+    Attributes:
+        result: The replay's result, equal field for field to an uncaptured
+            replay's, paused or not.
+        record: The capture: the same for a replay that paused and resumed, any
+            number of times, as for one that never paused (ledger FUT-049).
+    """
+
+    result: ReplayResult
+    record: CaptureRecord
+
+
 # --- the run ----------------------------------------------------------------------
 
 
@@ -642,6 +687,105 @@ def run_captured(
     return Captured(result, observer.finish())
 
 
+def run_captured_replay(
+    config: RunConfig,
+    dataset: MarketDataset,
+    strategy_state: StrategyRuntimeState,
+    context_factory: ContextFactory,
+    *,
+    capture: CaptureSpec,
+    pause_when: Callable[[ReplayProgress], bool] | None = None,
+    observations: Iterable[ObservationDelivery[Any]] = (),
+    schedule: RunSchedule = EMPTY_SCHEDULE,
+    execution: ExecutionPlan | None = None,
+    queue: QueueModel | None = None,
+) -> CapturedReplay | PausedReplay:
+    """Replay ``dataset`` as :meth:`ReplayBacktest.run` does, and capture it (v4.4, FUT-049).
+
+    The replay takes exactly the steps ``ReplayBacktest.run`` takes with the
+    same arguments -- one loop drives both -- and its result is the one ``run``
+    returns. ``pause_when`` is asked as ``run`` asks it. Paused, the replay is
+    returned with the capture's state in
+    :attr:`~alphalab.backtesting.replay.PausedReplay.capture`; continue it with
+    :func:`resume_captured_replay`, here or from its checkpoint.
+
+    Raises:
+        CaptureError: As :func:`run_captured`.
+        InsolventCaptureError: As :func:`run_captured`.
+    """
+
+    if not isinstance(capture, CaptureSpec):
+        raise CaptureError(f"capture must be a CaptureSpec, got {capture!r}.")
+    observer = _Capture(capture)
+    try:
+        outcome = start_replay(
+            config,
+            dataset,
+            strategy_state,
+            context_factory,
+            pause_when,
+            observations,
+            schedule,
+            execution,
+            queue,
+            observer,
+        )
+    except Exception:
+        observer.settle()
+        raise
+    return _concluded(outcome, observer)
+
+
+def resume_captured_replay(
+    paused: PausedReplay,
+    context_factory: ContextFactory,
+    *,
+    pause_when: Callable[[ReplayProgress], bool] | None = None,
+) -> CapturedReplay | PausedReplay:
+    """Continue a captured replay and its capture from a pause (v4.4, ledger FUT-049).
+
+    ``paused`` is a :class:`~alphalab.backtesting.replay.PausedReplay` that
+    :func:`run_captured_replay` or this function returned, or that
+    :func:`~alphalab.backtesting.replay_snapshot.restore` rebuilt from its
+    checkpoint. The replay continues as :meth:`ReplayBacktest.resume` continues
+    it, and the capture from the state the pause recorded, so the record it ends
+    with is the record of the replay that never paused.
+
+    Raises:
+        CaptureError: If ``paused`` carries no capture -- a replay paused
+            uncaptured has no series to continue, and capturing it from here
+            would record part of a run -- or a capture state this build cannot
+            read; and as :func:`run_captured`.
+        InsolventCaptureError: As :func:`run_captured`.
+    """
+
+    if not isinstance(paused, PausedReplay):
+        raise CaptureError(f"paused must be a PausedReplay, got {paused!r}.")
+    if paused.capture is None:
+        raise CaptureError(
+            "This paused replay was not captured: a capture begins with the run, and one "
+            "begun at a pause would describe part of it. Replay it with run_captured_replay "
+            "from its dataset, or resume it with ReplayBacktest.resume, uncaptured."
+        )
+    observer = _Capture.resumed(paused.capture)
+    try:
+        outcome = continue_replay(
+            replace(paused, capture=None), context_factory, pause_when, observer
+        )
+    except Exception:
+        observer.settle()
+        raise
+    return _concluded(outcome, observer)
+
+
+def _concluded(
+    outcome: ReplayResult | PausedReplay, observer: _Capture
+) -> CapturedReplay | PausedReplay:
+    if isinstance(outcome, PausedReplay):
+        return replace(outcome, capture=observer.paused())
+    return CapturedReplay(outcome, observer.finish())
+
+
 # --- the observer -----------------------------------------------------------------
 
 
@@ -751,6 +895,35 @@ class _Series:
                 raise InsolventCaptureError(instant, equity)
             self.insolvent_at = instant
             self.ended = True
+
+    def state(self) -> dict[str, Any]:
+        """What the series has read, as primitives a paused replay carries (FUT-049)."""
+
+        following = self._next
+        return {
+            "ended": self.ended,
+            "index": self._index,
+            "insolvent_at": self.insolvent_at,
+            "instants": list(self.instants),
+            "latest": _point_state(self._latest),
+            "next": None if following is None else [following.numerator, following.denominator],
+            "previous": _point_state(self._previous),
+            "returns": list(self.returns),
+        }
+
+    def restore(self, state: Mapping[str, Any]) -> None:
+        """Take back what :meth:`state` wrote; the extractor is this series' own."""
+
+        self.ended = _boolean(state, "ended")
+        self._index = _integer(state, "index")
+        insolvent = state["insolvent_at"]
+        self.insolvent_at = None if insolvent is None else _number(insolvent, "insolvent_at")
+        self.instants = [_number(value, "instants") for value in state["instants"]]
+        self.returns = [_number(value, "returns") for value in state["returns"]]
+        self._latest = _point_from(state["latest"])
+        self._previous = _point_from(state["previous"])
+        following = state["next"]
+        self._next = None if following is None else Fraction(int(following[0]), int(following[1]))
 
     def _flows_between(self, previous: _Point, point: _Point) -> Decimal:
         """The flows booked after ``previous`` up to ``point``, in the series' currency."""
@@ -1215,8 +1388,7 @@ class _Capture:
                 "converting one needs a rate source the capture would have to state, and is "
                 "not done here (LIM-012)."
             )
-        self._units = pipeline.portfolio.account.currency_units
-        self._series.bind(self._units)
+        self._bind(state)
         if self._wants_trace:
             try:
                 recorded = _recorded_configuration(capture_run(state))
@@ -1234,6 +1406,90 @@ class _Capture:
             self._configuration_id = _sha256(configuration)
             self._trace = _Trace(_sha256(whole))
         self._started = True
+
+    def _bind(self, state: RunState) -> None:
+        self._units = state.pipeline.portfolio.account.currency_units
+        self._series.bind(self._units)
+
+    def paused(self) -> Mapping[str, Any]:
+        """Everything read and chained, as the immutable primitives a paused replay carries.
+
+        Called at a pause, between two steps: every operation the loop handed
+        over is read and every step chained first, so nothing is pending.
+        """
+
+        self.settle()
+        trace = self._trace
+        extractor = self._extractor
+        state: Mapping[str, Any] = _frozen(
+            {
+                "configuration_id": None if trace is None else self._configuration_id,
+                "counts": None if trace is None else list(trace.counts),
+                "extractor": json.loads(canonical_extractor_key(extractor)),
+                "flows": {currency: str(amount) for currency, amount in self._flows.items()},
+                "link": None if trace is None else trace.link.hex(),
+                "reads": {
+                    "equity_points": self._points_read,
+                    "fills": self._fills_read,
+                    "order_events": self._order_events_read,
+                    "portfolio_events": self._events_read,
+                    "transactions": self._transactions_read,
+                },
+                "scheme": CAPTURE_STATE_SCHEME,
+                "series": self._series.state(),
+                "started": self._started,
+                "steps": self._steps,
+                "trace": self._wants_trace,
+            }
+        )
+        return state
+
+    @classmethod
+    def resumed(cls, state: Mapping[str, Any]) -> _Capture:
+        """The capture a pause recorded, ready to read the steps after it.
+
+        Raises:
+            CaptureError: If ``state`` is not a capture state this build reads.
+        """
+
+        try:
+            if not isinstance(state, Mapping) or state.get("scheme") != CAPTURE_STATE_SCHEME:
+                raise CaptureError(
+                    f"A paused replay's capture is written under {CAPTURE_STATE_SCHEME!r}; "
+                    f"this one is not: {dict(state) if isinstance(state, Mapping) else state!r}"
+                )
+            capture = cls(
+                CaptureSpec(_extractor_from(state["extractor"]), _boolean(state, "trace"))
+            )
+            capture._series.restore(state["series"])
+            capture._flows = {
+                str(currency): Decimal(str(amount)) for currency, amount in state["flows"].items()
+            }
+            reads = state["reads"]
+            capture._points_read = _integer(reads, "equity_points")
+            capture._fills_read = _integer(reads, "fills")
+            capture._order_events_read = _integer(reads, "order_events")
+            capture._events_read = _integer(reads, "portfolio_events")
+            capture._transactions_read = _integer(reads, "transactions")
+            capture._steps = _integer(state, "steps")
+            capture._started = _boolean(state, "started")
+            if capture._wants_trace and capture._started:
+                configuration_id = str(state["configuration_id"])
+                trace = _Trace(configuration_id)
+                trace.link = bytes.fromhex(str(state["link"]))
+                trace.counts = [int(count) for count in state["counts"]]
+                capture._configuration_id = configuration_id
+                capture._trace = trace
+        except CaptureError:
+            raise
+        except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+            raise CaptureError(
+                f"A paused replay's capture state cannot be read: {error!r}"
+            ) from error
+        # Resumed between steps: nothing is pending, and the next step is read
+        # with the batches that follow, as an unpaused run reads it.
+        capture._unread = 0
+        return capture
 
     def seen(self, state: RunState, rates: FxRates) -> None:
         """Take the state one of the run's operations left, to be read with its batch."""
@@ -1281,6 +1537,9 @@ class _Capture:
             return
         if not self._started:
             self._start(state)
+        elif self._units is None:
+            # A capture resumed from a pause binds the run's minor units again.
+            self._bind(state)
         self._state = state
         pipeline = state.pipeline
         if self._excluded:
@@ -1403,3 +1662,116 @@ class _Capture:
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# --- a capture's state in a paused replay (v4.4, ledger FUT-049) ------------------------
+
+
+def _boolean(state: Mapping[str, Any], name: str) -> bool:
+    value = state[name]
+    if not isinstance(value, bool):
+        raise CaptureError(f"The capture state's {name} must be true or false, got {value!r}.")
+    return bool(value)
+
+
+def _integer(state: Mapping[str, Any], name: str) -> int:
+    value = state[name]
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise CaptureError(f"The capture state's {name} must be a count, got {value!r}.")
+    return int(value)
+
+
+def _number(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise CaptureError(f"The capture state's {name} must hold numbers, got {value!r}.")
+    return float(value)
+
+
+def _rates_state(rates: FxRates) -> dict[str, Any]:
+    return {
+        "declared_units": dict(rates.currency_units.declared),
+        "max_age_seconds": rates.max_age_seconds,
+        "rates": [
+            {
+                "as_of": rate.as_of,
+                "base": rate.base,
+                "derived": rate.derived,
+                "quote": rate.quote,
+                "rate": str(rate.rate),
+                "source": rate.source,
+            }
+            for _, rate in sorted(rates.rates.items())
+        ],
+    }
+
+
+def _rates_from(state: Mapping[str, Any]) -> FxRates:
+    table = {
+        (str(entry["base"]), str(entry["quote"])): FxRate(
+            base=str(entry["base"]),
+            quote=str(entry["quote"]),
+            rate=Decimal(str(entry["rate"])),
+            as_of=_number(entry["as_of"], "as_of"),
+            source=str(entry["source"]),
+            derived=bool(entry["derived"]),
+        )
+        for entry in state["rates"]
+    }
+    age = state["max_age_seconds"]
+    return FxRates(
+        rates=table,
+        max_age_seconds=None if age is None else _number(age, "max_age_seconds"),
+        currency_units=CurrencyUnits(
+            {str(code): int(units) for code, units in state["declared_units"].items()}
+        ),
+    )
+
+
+def _point_state(point: _Point | None) -> dict[str, Any] | None:
+    if point is None:
+        return None
+    timestamp, equity, flows, rates = point
+    return {
+        "equity": str(equity),
+        "flows": {currency: str(amount) for currency, amount in flows.items()},
+        "rates": _rates_state(rates),
+        "timestamp": timestamp,
+    }
+
+
+def _point_from(state: Mapping[str, Any] | None) -> _Point | None:
+    if state is None:
+        return None
+    return (
+        _number(state["timestamp"], "timestamp"),
+        Decimal(str(state["equity"])),
+        {str(currency): Decimal(str(amount)) for currency, amount in state["flows"].items()},
+        _rates_from(state["rates"]),
+    )
+
+
+def _extractor_from(state: Mapping[str, Any]) -> ReturnExtractor:
+    """The extractor :func:`canonical_extractor_key` wrote, read back."""
+
+    if state.get("scheme") != CAPTURE_EXTRACTOR_SCHEME:
+        raise CaptureError(
+            f"The capture state's extractor is not under {CAPTURE_EXTRACTOR_SCHEME!r}."
+        )
+    grid_state = state["grid"]
+    grid: EveryInstant | FixedInterval
+    if grid_state["kind"] == "EVERY_INSTANT":
+        grid = EVERY_INSTANT
+    elif grid_state["kind"] == "FIXED_INTERVAL":
+        grid = FixedInterval(
+            seconds=_number(grid_state["seconds"], "seconds"),
+            origin=_number(grid_state["origin"], "origin"),
+        )
+    else:
+        raise CaptureError(f"The capture state's grid is {grid_state['kind']!r}.")
+    return ReturnExtractor(
+        grid=grid,
+        costs=Costs[str(state["costs"])],
+        cash_flows=CashFlows[str(state["cash_flows"])],
+        currency=str(state["currency"]),
+        insolvency=Insolvency[str(state["insolvency"])],
+    )

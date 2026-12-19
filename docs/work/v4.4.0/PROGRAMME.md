@@ -59,7 +59,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | W02 | A host-independent normal CDF and quantile; the deflated Sharpe ratio in EXPERIMENT evidence | FUT-051; NUM-019 | Implemented locally | alphalab/common/_exact_normal.py; tests/unit/test_correctly_rounded_normal.py (pinned to an mpmath oracle); tests/integration/test_deflated_sharpe_in_evidence.py (the class-2 DSR and its evidence_id pinned); tests/regression/test_run_record_is_host_independent.py (NUM-019) |
 | W03 | A small-sample correction for Johansen's tests | FUT-053 | Implemented locally | alphalab/econometrics/cointegration.py (SmallSampleCorrection, johansen's correction); tests/unit/econometrics/test_johansen_small_sample.py (each case's null rate at T = 100 within three deviations, 2,000 replications a case) |
 | W04 | A Gaussian hidden Markov model over several series | FUT-052 | Implemented locally | alphalab/econometrics/regimes.py (fit_multivariate_gaussian_hmm); tests/unit/econometrics/test_multivariate_hmm.py (recovery within standard errors; singular covariance refused); standard errors 0.84 to 1.09 times the estimates' spread over 40 simulated samples (recorded in the ledger) |
-| W05 | Capturing a paused replay | FUT-049 | Not started |  |
+| W05 | Capturing a paused replay | FUT-049 | Implemented locally | alphalab/backtesting/capture.py (run_captured_replay, resume_captured_replay, the capture state); alphalab/backtesting/replay.py (the observed loop); alphalab/backtesting/replay_snapshot.py (schema 4); tests/integration/test_capturing_a_paused_replay.py (every boundary x three extractors; multi-pause) |
 | W06 | A delisting settling the positions held through it | FUT-050 | Not started |  |
 | W07 | Exact apportionment of an execution schedule | FUT-048 | Not started |  |
 | W08 | A run's record naming its schedule's binding | FUT-047 | Not started |  |
@@ -82,7 +82,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 
 **Alternatives.** (a) Change the defaults in 4.4: every stored manifest, result and evidence id made by 4.3 would stop reproducing -- a silent identity break the charter forbids. (b) Defer all four to 5.0 again: the brief asks for them wherever they can be safely delivered. (c) Deliver each capability whole behind an explicit keyword-only choice or a stated version, the 4.3 identity reproduced byte for byte without it, and record the default flip as 5.0's with its migration.
 
-**Decision.** (c). Each capability is complete and tested when chosen; the default flip is a 5.0 migration row. Where a persisted format must carry something new, the payload is written at the lowest schema that can represent it, so a 4.3 payload and a 4.4 payload without the new content are byte-identical, and every older schema still reads.
+**Decision.** (c). Each capability is complete and tested when chosen; the default flip is a 5.0 migration row. Where a persisted format must carry something new, the payload is written at the lowest schema that can represent it, so a 4.3 payload and a 4.4 payload without the new content are byte-identical, and every older schema still reads. Amended 2026-12-20 (W05): a persisted format that must carry something new takes a schema step that reads every older payload -- the established practice (replay schema 2 in v4.1.1, 3 in v4.2.0) -- rather than writing two versions; an older payload reads as one without the new content.
 
 **Rationale.** The stability policy, and the frozen v4.3 fixtures, hold every 4.3 identity; the capability is what a researcher needs, and choosing it is one argument.
 
@@ -138,6 +138,22 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 
 **Record.** Ledger FUT-052 (implemented); ADR-0075's known limitation settled; docs/ECONOMETRICS.md; CHANGELOG [4.4.0].
 
+### D-05: FUT-049: the replay loop observed as the backtest's is, and the capture's state carried in the replay checkpoint as opaque, immutable primitives
+
+*2026-12-20, W05.*
+
+**Problem.** A capture drove a run end to end; a replay that paused had no capture record, because the capture's running series and trace lived only in the observer.
+
+**Alternatives.** (a) A second capture implementation for the replay: two copies of the series and trace arithmetic. (b) Re-run the replay from the start at resume to rebuild the capture: defeats pausing. (c) Observe the replay's loop with the same observer, and persist the observer's state at a pause. For the format: (i) typed dataclasses decoded by replay_snapshot -- the replay layer would have to import the capture's types, a cycle; (ii) the capture's own primitives under its own scheme, which the checkpoint nests and only the capture reads.
+
+**Decision.** (c) with (ii). The replay loop gains the observer hooks the backtest loop has; the observer settles every pending read and chain link at a pause; PausedReplay.capture holds the state frozen (read-only mappings, tuples); the checkpoint stores it as JSON primitives under schema 4; ReplayBacktest.resume refuses a captured pause.
+
+**Rationale.** One loop and one observer, so a captured replay takes exactly the steps an uncaptured one does and a resumed capture continues exactly where it stopped; the capture owns its format and validation; the checkpoint stays ignorant of it.
+
+**Compatibility.** Additive: three names and a constant in alphalab.backtesting.capture; trailing defaulted fields on PausedReplay and ReplaySnapshot. REPLAY_SNAPSHOT_SCHEMA moves to 4 with a step that reads every older payload as uncaptured. Uncaptured replays, their results and identities are unchanged.
+
+**Record.** Ledger FUT-049 (implemented); ADR-0055 settled; docs/STATE_MODEL.md; CHANGELOG [4.4.0].
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -155,6 +171,7 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: Gate W02 a
 | FUT-051: numerical_class on the Sharpe inference functions and assess_experiment; experiment.deflated_sharpe in evidence | additive | Nothing unless NumericalClass.CORRECTLY_ROUNDED is chosen; then the DSR is class 2 and EXPERIMENT evidence gains a metric (a new evidence_id for that evidence). | 5.0 may make CORRECTLY_ROUNDED the default; that is a migration row for 5.0. |
 | FUT-053: johansen(correction=...) | additive | Nothing unless a correction is stated; then the statistics, p-values and the estimate's identity are the corrected test's. | None. |
 | FUT-052: fit_multivariate_gaussian_hmm | additive | Nothing. | None. |
+| FUT-049: replay checkpoint schema 4 (capture state) | persisted format, additive step | Every replay checkpoint written by v4.4 declares schema 4 and carries capture: null unless captured; v4.4 reads schemas 1 to 4. v4.3 cannot read a schema-4 payload (as v4.2 could not read schema 3). | None for reading older payloads; a v4.4 checkpoint resumes on v4.4 or later. |
 
 ## Benchmark history
 
@@ -184,3 +201,4 @@ None yet.
 - **2026-12-20.** Baseline gate on a010e64 passed in full (16,695 tests). 2fd7c6b moves the package to 4.4.0 in the development state (no certified identity moved). W02 implemented locally: FUT-051 delivered; NUM-019 found while checking FUT-051's class-2 claims, and fixed.
 - **2026-12-20.** W02 committed locally (693349e). W03 implemented locally: FUT-053 delivered by Reinsel and Ahn's correction after measuring each case's null rate at T = 100 (two to four series, one to three lags).
 - **2026-12-20.** W03 committed locally (9070b94). W04 implemented locally: FUT-052 delivered.
+- **2026-12-20.** W04 committed locally (ed21024). W05 implemented locally: FUT-049 delivered; D-01 amended to the established schema-step practice.

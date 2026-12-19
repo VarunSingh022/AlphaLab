@@ -196,7 +196,7 @@ and a typed decoder that refuses what it does not understand. Eleven do (v4.1):
 | `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 2 |
 | `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 3 |
 | `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 1 |
-| `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 3 |
+| `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 4 |
 
 The pipeline's version 9 (v4.3) is written only when a run declares one of the
 execution options M8 adds: a next-open fill timing, a resting remainder, or
@@ -233,7 +233,14 @@ given a queue model (ledger FUT-011) it records the queue book on the same
 terms, written by `backtesting.queueing.capture_queue` (`QUEUE_BOOK_SCHEMA = 1`):
 the model's type and configuration, and each resting limit order's limit and
 the quantity ahead of it. The model is taken back by `restore` and refused when
-its type or configuration differs.
+its type or configuration differs. Since v4.4 (schema 4, ledger FUT-049) a
+captured replay's checkpoint also carries its capture's state, written under
+`backtesting.capture.CAPTURE_STATE_SCHEME`: the series read so far, the point
+still to be placed on the grid with the rates it was valued at, the flows
+booked, how far the capture has read each log, its steps, and the trace's last
+link and counts. `resume_captured_replay` continues the replay and the capture
+together, and the record it ends with is the record of the replay that never
+paused. A schema-3 payload reads as a replay that was not captured.
 
 Since v4.2.0 (ledger FUT-015) a fill of an instrument that declares a settlement
 rule carries its settlement instant and its signed cash on its own ledger

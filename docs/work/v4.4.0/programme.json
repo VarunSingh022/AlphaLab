@@ -108,8 +108,13 @@
       "obligations": [
         "FUT-049"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "alphalab/backtesting/capture.py (run_captured_replay, resume_captured_replay, the capture state)",
+        "alphalab/backtesting/replay.py (the observed loop)",
+        "alphalab/backtesting/replay_snapshot.py (schema 4)",
+        "tests/integration/test_capturing_a_paused_replay.py (every boundary x three extractors; multi-pause)"
+      ]
     },
     {
       "id": "W06",
@@ -230,7 +235,7 @@
       "title": "How v4.4 brings forward work that would move an identity: opt-in by a keyword-only choice, the default unchanged until 5.0",
       "problem": "FUT-042, FUT-047, FUT-048 and FUT-051 each change what an existing call computes -- a manifest_id, a result_id, a TWAP's allocation, an evidence_id -- and docs/api/PUBLIC_API.md lets a 4.x release add a keyword-only parameter with no effect unless given, but never change what a valid input computes.",
       "alternatives": "(a) Change the defaults in 4.4: every stored manifest, result and evidence id made by 4.3 would stop reproducing -- a silent identity break the charter forbids. (b) Defer all four to 5.0 again: the brief asks for them wherever they can be safely delivered. (c) Deliver each capability whole behind an explicit keyword-only choice or a stated version, the 4.3 identity reproduced byte for byte without it, and record the default flip as 5.0's with its migration.",
-      "decision": "(c). Each capability is complete and tested when chosen; the default flip is a 5.0 migration row. Where a persisted format must carry something new, the payload is written at the lowest schema that can represent it, so a 4.3 payload and a 4.4 payload without the new content are byte-identical, and every older schema still reads.",
+      "decision": "(c). Each capability is complete and tested when chosen; the default flip is a 5.0 migration row. Where a persisted format must carry something new, the payload is written at the lowest schema that can represent it, so a 4.3 payload and a 4.4 payload without the new content are byte-identical, and every older schema still reads. Amended 2026-12-20 (W05): a persisted format that must carry something new takes a schema step that reads every older payload -- the established practice (replay schema 2 in v4.1.1, 3 in v4.2.0) -- rather than writing two versions; an older payload reads as one without the new content.",
       "rationale": "The stability policy, and the frozen v4.3 fixtures, hold every 4.3 identity; the capability is what a researcher needs, and choosing it is one argument.",
       "compatibility": "No identity, schema or default moves for a caller who does not choose the new behaviour; a caller who does gets a new identity, stated in the CHANGELOG.",
       "record": "This register; each item's ADR amendment and CHANGELOG entry."
@@ -270,6 +275,18 @@
       "rationale": "The univariate model's results and identities are untouched; the multivariate model's refusals mirror ADR-0075 section 3; the coordinates keep central differences inside the model.",
       "compatibility": "Additive: one function and one method-scheme constant. The univariate model's values are unchanged (its pinned values pass).",
       "record": "Ledger FUT-052 (implemented); ADR-0075's known limitation settled; docs/ECONOMETRICS.md; CHANGELOG [4.4.0]."
+    },
+    {
+      "id": "D-05",
+      "date": "2026-12-20",
+      "workstream": "W05",
+      "title": "FUT-049: the replay loop observed as the backtest's is, and the capture's state carried in the replay checkpoint as opaque, immutable primitives",
+      "problem": "A capture drove a run end to end; a replay that paused had no capture record, because the capture's running series and trace lived only in the observer.",
+      "alternatives": "(a) A second capture implementation for the replay: two copies of the series and trace arithmetic. (b) Re-run the replay from the start at resume to rebuild the capture: defeats pausing. (c) Observe the replay's loop with the same observer, and persist the observer's state at a pause. For the format: (i) typed dataclasses decoded by replay_snapshot -- the replay layer would have to import the capture's types, a cycle; (ii) the capture's own primitives under its own scheme, which the checkpoint nests and only the capture reads.",
+      "decision": "(c) with (ii). The replay loop gains the observer hooks the backtest loop has; the observer settles every pending read and chain link at a pause; PausedReplay.capture holds the state frozen (read-only mappings, tuples); the checkpoint stores it as JSON primitives under schema 4; ReplayBacktest.resume refuses a captured pause.",
+      "rationale": "One loop and one observer, so a captured replay takes exactly the steps an uncaptured one does and a resumed capture continues exactly where it stopped; the capture owns its format and validation; the checkpoint stays ignorant of it.",
+      "compatibility": "Additive: three names and a constant in alphalab.backtesting.capture; trailing defaulted fields on PausedReplay and ReplaySnapshot. REPLAY_SNAPSHOT_SCHEMA moves to 4 with a step that reads every older payload as uncaptured. Uncaptured replays, their results and identities are unchanged.",
+      "record": "Ledger FUT-049 (implemented); ADR-0055 settled; docs/STATE_MODEL.md; CHANGELOG [4.4.0]."
     }
   ],
   "findings": [
@@ -342,6 +359,12 @@
       "kind": "additive",
       "moves": "Nothing.",
       "migration": "None."
+    },
+    {
+      "change": "FUT-049: replay checkpoint schema 4 (capture state)",
+      "kind": "persisted format, additive step",
+      "moves": "Every replay checkpoint written by v4.4 declares schema 4 and carries capture: null unless captured; v4.4 reads schemas 1 to 4. v4.3 cannot read a schema-4 payload (as v4.2 could not read schema 3).",
+      "migration": "None for reading older payloads; a v4.4 checkpoint resumes on v4.4 or later."
     }
   ],
   "benchmarks": [],
@@ -421,6 +444,10 @@
     {
       "date": "2026-12-20",
       "entry": "W03 committed locally (9070b94). W04 implemented locally: FUT-052 delivered."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W04 committed locally (ed21024). W05 implemented locally: FUT-049 delivered; D-01 amended to the established schema-step practice."
     }
   ]
 }

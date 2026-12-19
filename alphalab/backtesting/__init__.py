@@ -52,9 +52,11 @@ from alphalab.backtesting.algorithmic import (
 from alphalab.backtesting.capture import (
     CAPTURE_EXTRACTOR_SCHEME,
     CAPTURE_SERIES_SCHEME,
+    CAPTURE_STATE_SCHEME,
     CAPTURE_TRACE_SCHEME,
     EVERY_INSTANT,
     Captured,
+    CapturedReplay,
     CaptureError,
     CaptureRecord,
     CaptureSpec,
@@ -68,7 +70,9 @@ from alphalab.backtesting.capture import (
     TraceCounts,
     canonical_captured_series_key,
     canonical_extractor_key,
+    resume_captured_replay,
     run_captured,
+    run_captured_replay,
 )
 from alphalab.backtesting.dataset import (
     MarketDataset,
@@ -205,6 +209,7 @@ def __getattr__(name: str) -> Any:
 __all__ = [
     "CAPTURE_EXTRACTOR_SCHEME",
     "CAPTURE_SERIES_SCHEME",
+    "CAPTURE_STATE_SCHEME",
     "CAPTURE_TRACE_SCHEME",
     "EMPTY_SCHEDULE",
     "ENVIRONMENT_SCHEME",
@@ -223,6 +228,7 @@ __all__ = [
     "CaptureRecord",
     "CaptureSpec",
     "Captured",
+    "CapturedReplay",
     "CashFlows",
     "ChildFill",
     "Costs",
@@ -320,7 +326,9 @@ __all__ = [
     "publish",
     "rates_payments",
     "realized_pnl",
+    "resume_captured_replay",
     "run_captured",
+    "run_captured_replay",
     "run_provenance",
     "session_for",
     "steps_with_fills",

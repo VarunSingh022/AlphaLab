@@ -55,7 +55,7 @@ from alphalab.backtesting.algorithmic import (
 )
 from alphalab.backtesting.dataset import MarketDataset
 from alphalab.backtesting.queueing import QueueModelError, capture_queue, queue_from_primitives
-from alphalab.backtesting.replay import PausedReplay, cursor_seed
+from alphalab.backtesting.replay import PausedReplay, _frozen, _thawed, cursor_seed
 from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.constants import DEFAULT_ENCODING
@@ -110,7 +110,8 @@ __all__ = [
 #: a replay given an execution plan (FUT-009), its algorithm book, and for one
 #: given a queue model (FUT-011), its queue book. Version 3 (phase 6, ledger
 #: FUT-041) records the digest of the instrument registry the replay held.
-REPLAY_SNAPSHOT_SCHEMA: Final = 3
+#: Version 4 (v4.4, ledger FUT-049) records a captured replay's capture state.
+REPLAY_SNAPSHOT_SCHEMA: Final = 4
 
 _SUBSYSTEM: Final = "replay"
 
@@ -125,6 +126,12 @@ def _v2_to_v3(payload: dict[str, Any]) -> dict[str, Any]:
     """A version-2 replay recorded no digest of its registry: one it held is checked by type."""
 
     return {**payload, "instruments_digest": None}
+
+
+def _v3_to_v4(payload: dict[str, Any]) -> dict[str, Any]:
+    """A version-3 replay was not captured: a paused replay could not be before v4.4."""
+
+    return {**payload, "capture": None}
 
 
 #: How every replay payload a release has written is read by this one.
@@ -144,6 +151,12 @@ REPLAY_SCHEMA_HISTORY = SchemaHistory(
             "registry supplied back is held to its terms; a version-2 replay recorded none, "
             "and one it held is checked by type alone (RegistryVerification.UNRECORDED)",
             upgrade=_v2_to_v3,
+        ),
+        SchemaStep(
+            3,
+            "version 4 records a captured replay's capture state (v4.4, ledger FUT-049); "
+            "a version-3 replay could not be captured, and reads as one that was not",
+            upgrade=_v3_to_v4,
         ),
     ),
 )
@@ -201,6 +214,10 @@ class ReplaySnapshot:
             that held none, or a payload of schema 2 or earlier, which recorded
             none (phase 6, ledger FUT-041). The registry is supplied back to
             :func:`restore` and held to it. Not part of any ``result_id``.
+        capture: A captured replay's capture state, as
+            :attr:`~alphalab.backtesting.replay.PausedReplay.capture` holds it,
+            in JSON primitives; ``None`` for a replay that is not captured, and
+            for a payload of schema 3 or earlier (v4.4, ledger FUT-049).
     """
 
     run: RunSnapshot
@@ -221,6 +238,7 @@ class ReplaySnapshot:
     algorithms: Mapping[str, Any] | None = None
     queue: Mapping[str, Any] | None = None
     instruments_digest: str | None = None
+    capture: Mapping[str, Any] | None = None
     schema_version: int = REPLAY_SNAPSHOT_SCHEMA
 
 
@@ -282,6 +300,7 @@ def capture(paused: PausedReplay) -> ReplaySnapshot:
         algorithms=None if paused.algorithms is None else capture_book(paused.algorithms),
         queue=None if paused.queue is None else capture_queue(paused.queue),
         instruments_digest=_held_digest(paused.run),
+        capture=None if paused.capture is None else _thawed(paused.capture),
     )
 
 
@@ -512,6 +531,7 @@ def restore(
         schedule=schedule,
         algorithms=book,
         queue=queued,
+        capture=None if snapshot.capture is None else _frozen(snapshot.capture),
     )
 
 
@@ -610,6 +630,12 @@ def _optional_book(value: Any) -> Mapping[str, Any] | None:
     return None if value is None else as_mapping(value, "algorithms")
 
 
+def _optional_capture(value: Any) -> Mapping[str, Any] | None:
+    """A capture state's primitives, as they are: read by the capture when the replay resumes."""
+
+    return None if value is None else as_mapping(value, "capture")
+
+
 def _optional_queue(value: Any) -> Mapping[str, Any] | None:
     """The queue book's primitives, as they are: decoded by :func:`restore`, given its model."""
 
@@ -651,5 +677,6 @@ def from_primitives(payload: Mapping[str, Any]) -> ReplaySnapshot:
         instruments_digest=as_optional_str(
             require(payload, "instruments_digest"), "instruments_digest"
         ),
+        capture=_optional_capture(require(payload, "capture")),
         schema_version=REPLAY_SNAPSHOT_SCHEMA,
     )
