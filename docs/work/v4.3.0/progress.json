@@ -2695,9 +2695,12 @@
       "deliverables": "RL episodes; DL through N8; stress families; regimes",
       "exit_gate": "S-08; a stress family reproduced",
       "size": "L",
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "evidence": [
-        "Scope, listed before the first commit from the plan's section S, WS-16, WS-18 and WS-20, sections I.5 and I.6, scenarios S-08 and S-10, ADR-0057 point 6 and ADR-0072: WS-16 -- the environment protocol; backtesting.episodes, a driver over dataset windows; declared limits and costs, undeclared ones refused (GAP-46); multi-asset and continuous actions; observations from declared features; every evaluated policy a ledger trial, training recording seeds and artifacts; deep learning through the model protocol and alphalab-models' torch adapter, a deep-learning trial among them; _default_pipeline_config deprecated, the old environment kept as a teaching example; the episode step within 10 percent of a backtest step; S-08 (train on 2015-2020 episodes, select on 2021, evaluate once on the 2022-2023 lockbox). WS-18 -- scenario's path generators (shocked schedules, price gaps, liquidity droughts, correlation breaks), deterministic given a seed; stress families as experiments through the ledger; regime-conditioned statistics over ADR-0075's estimated regimes or declared ones; a 12-scenario family recorded and reproduced byte-identically, with a regime-conditioned report. WS-20 -- the reinforcement-learning and deep-learning guide (GAP-49) and a robustness guide, each with an example a test runs. GAP-21, GAP-46 and GAP-49's remainder close here."
+        "Scope, listed before the first commit from the plan's section S, WS-16, WS-18 and WS-20, sections I.5 and I.6, scenarios S-08 and S-10, ADR-0057 point 6 and ADR-0072: WS-16 -- the environment protocol; backtesting.episodes, a driver over dataset windows; declared limits and costs, undeclared ones refused (GAP-46); multi-asset and continuous actions; observations from declared features; every evaluated policy a ledger trial, training recording seeds and artifacts; deep learning through the model protocol and alphalab-models' torch adapter, a deep-learning trial among them; _default_pipeline_config deprecated, the old environment kept as a teaching example; the episode step within 10 percent of a backtest step; S-08 (train on 2015-2020 episodes, select on 2021, evaluate once on the 2022-2023 lockbox). WS-18 -- scenario's path generators (shocked schedules, price gaps, liquidity droughts, correlation breaks), deterministic given a seed; stress families as experiments through the ledger; regime-conditioned statistics over ADR-0075's estimated regimes or declared ones; a 12-scenario family recorded and reproduced byte-identically, with a regime-conditioned report. WS-20 -- the reinforcement-learning and deep-learning guide (GAP-49) and a robustness guide, each with an example a test runs. GAP-21, GAP-46 and GAP-49's remainder close here.",
+        "Mutation series EP (WS-16, WS-18, WS-20; ADR-0069, ADR-0078; TD-146 to TD-148), 93 mutations, all caught. 91 on 44eaada's tree in M12's run, every first failure replayed alone under its mutant and read: a test of the mutated module's own rules, none a pin, a clock or a NameError (the module docstring of docs/audit/scripts/mutation_v4_3.py lists them). EP35 to EP40, whose target -- reinforcement_learning/observing.py -- changed after that tree, and EP90 and EP91, whose survivors' test was written after it, re-ran on 8bdf253's tree in M13's series, from a clean clone and its own environment: EP35 and EP36 by test_observing::test_weights_are_refused_in_a_mixed_book_and_without_positive_net_asset_value, EP37 by test_episodes_over_datasets::test_an_episode_is_reproduced_by_its_seed, EP38 by test_values_are_named_and_held_asset_by_asset_each_assets_features_in_order, EP39 by test_a_warm_up_too_short_to_fill_the_features_is_refused_at_reset, EP40 by test_another_assets_records_are_not_read (the same first failures as on 44eaada), EP90 and EP91 by test_regime_evaluation::test_the_year_and_the_rate_are_refused_where_no_statistic_reads_them.",
+        "Benchmarks: the episode step against a backtest step of the same policy (benchmark_episodes, WS-16 item 15, budget 10 percent over) read -3.53, -2.64 and -2.43 percent under CPython 3.12, 3.13 and 3.14 in the authoritative cells of run 50447141150 (8bdf253), and passed in run 49013755960 (217fa2c). Every other benchmark passed every cell in run 50447141150, PC-07's capture among them (at most 11.62 percent against 15, after TD-154).",
+        "Exit gate: S-08 end to end (example 89, tests/integration/test_reinforcement_research_end_to_end.py) and a stress family reproduced (example 90's 12-scenario family byte for byte, tests/integration/test_stress_families_end_to_end.py), both in a9ea9f0's hosted run. GAP-21 and GAP-46 closed at M12; GAP-49 closed with M12's guides hosted. M12 is technically complete; its acceptance is the owner's."
       ]
     },
     {
@@ -3798,7 +3801,7 @@
       "milestones": [
         "M12"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "items": [
         {
           "milestone": "M12",
@@ -3870,22 +3873,22 @@
       "milestones": [
         "M12"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "items": [
         {
           "milestone": "M12",
-          "item": "Path stresses and their application (WS-18 items 5 and 12, ADR-0078, TD-147): scenario.paths -- PriceGap, LiquidityDrought, CorrelationBreak, RateShock, DistributionCut, StressScenario; backtesting.stress.stressed over a dataset's bars, quotes and ticks and a schedule's rates and distributions, deterministic given a seed. tests/unit/scenario/test_paths.py and tests/unit/backtesting/test_stress.py.",
-          "status": "Local validation passed"
+          "item": "Path stresses and their application (WS-18 items 5 and 12, ADR-0078, TD-147): scenario.paths -- PriceGap, LiquidityDrought, CorrelationBreak, RateShock, DistributionCut, StressScenario; backtesting.stress.stressed over a dataset's bars, quotes and ticks and a schedule's rates and distributions, deterministic given a seed. tests/unit/scenario/test_paths.py and tests/unit/backtesting/test_stress.py. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355); benchmarks passed every cell on 8bdf253 (50447141150).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M12",
-          "item": "Stress families as experiments (WS-18 items 5, 13 and 14, S-10's stress stage): lifecycle.stress.run_stress_family, one experiment per scenario, its parent the base, StressFamilyRecord reproduced byte for byte. examples/90_stress_a_strategy_and_read_it_by_regime.py -- a 12-scenario family through the ledger, reproduced on a new ledger -- and tests/integration/test_stress_families_end_to_end.py.",
-          "status": "Local validation passed"
+          "item": "Stress families as experiments (WS-18 items 5, 13 and 14, S-10's stress stage): lifecycle.stress.run_stress_family, one experiment per scenario, its parent the base, StressFamilyRecord reproduced byte for byte. examples/90_stress_a_strategy_and_read_it_by_regime.py -- a 12-scenario family through the ledger, reproduced on a new ledger -- and tests/integration/test_stress_families_end_to_end.py. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355); benchmarks passed every cell on 8bdf253 (50447141150).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M12",
-          "item": "Regime-conditioned evaluation (WS-18 items 4, 5 and 18): research.regime_evaluation -- regime_conditioned_evaluation per regime (compounded return, annualised mean, volatility, Sharpe ratio, drawdown, hit rate, report_id) and labels_from_fit (FILTERED, VITERBI) over ADR-0075's fits. tests/unit/research/test_regime_evaluation.py; example 90 reads its base and a stressed book by a two-state HMM of the index.",
-          "status": "Local validation passed"
+          "item": "Regime-conditioned evaluation (WS-18 items 4, 5 and 18): research.regime_evaluation -- regime_conditioned_evaluation per regime (compounded return, annualised mean, volatility, Sharpe ratio, drawdown, hit rate, report_id) and labels_from_fit (FILTERED, VITERBI) over ADR-0075's fits. tests/unit/research/test_regime_evaluation.py; example 90 reads its base and a stressed book by a two-state HMM of the index. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355); benchmarks passed every cell on 8bdf253 (50447141150).",
+          "status": "Hosted CI passed"
         }
       ],
       "evidence": []
@@ -3945,23 +3948,23 @@
         },
         {
           "milestone": "M12",
-          "item": "The reinforcement- and deep-learning guide, docs/REINFORCEMENT_AND_DEEP_LEARNING.md (GAP-49's M12 part, WS-16 item 17), indexed, with example 89 (S-08) held by tests/integration/test_reinforcement_research_end_to_end.py and the PyTorch trial in alphalab-models' S-07 suite; docs/ML.md now points to it.",
-          "status": "Local validation passed"
+          "item": "The reinforcement- and deep-learning guide, docs/REINFORCEMENT_AND_DEEP_LEARNING.md (GAP-49's M12 part, WS-16 item 17), indexed, with example 89 (S-08) held by tests/integration/test_reinforcement_research_end_to_end.py and the PyTorch trial in alphalab-models' S-07 suite; docs/ML.md now points to it. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355); benchmarks passed every cell on 8bdf253 (50447141150).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M12",
-          "item": "The robustness guide, docs/ROBUSTNESS.md (WS-18 item 17), indexed, its four code blocks run in order by tests/regression/test_robustness_guide_runs.py, with example 90 (S-10's stress stage).",
-          "status": "Local validation passed"
+          "item": "The robustness guide, docs/ROBUSTNESS.md (WS-18 item 17), indexed, its four code blocks run in order by tests/regression/test_robustness_guide_runs.py, with example 90 (S-10's stress stage). Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355); benchmarks passed every cell on 8bdf253 (50447141150).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M12",
-          "item": "The distributed-research guide, docs/DISTRIBUTED.md (GAP-49's M12 part), indexed, with example 91 -- one sweep under six executors, three on a research cluster, one record -- which exits with an error if any executor leaves another and runs under -W error in CI and in the installed smoke.",
-          "status": "Local validation passed"
+          "item": "The distributed-research guide, docs/DISTRIBUTED.md (GAP-49's M12 part), indexed, with example 91 -- one sweep under six executors, three on a research cluster, one record -- which exits with an error if any executor leaves another and runs under -W error in CI and in the installed smoke. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355); benchmarks passed every cell on 8bdf253 (50447141150).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M12",
-          "item": "A count guard for the example indexes (WS-20 item 5): tests/regression/test_every_example_is_listed.py holds examples/README.md -- which had stopped at 83 of 91 and stated seventy and seventy-five -- and docs/EXAMPLES.md to the scripts, and the README's stated count to their number.",
-          "status": "Local validation passed"
+          "item": "A count guard for the example indexes (WS-20 item 5): tests/regression/test_every_example_is_listed.py holds examples/README.md -- which had stopped at 83 of 91 and stated seventy and seventy-five -- and docs/EXAMPLES.md to the scripts, and the README's stated count to their number. Hosted CI passed in a9ea9f0's run, which carries this code: all nine quality-gate cells (49118697338), CodeQL (49118697283) and Optional Distributions (49118697355); benchmarks passed every cell on 8bdf253 (50447141150).",
+          "status": "Hosted CI passed"
         },
         {
           "milestone": "M13",
@@ -4905,8 +4908,8 @@
       "id": "GAP-49",
       "problem": "No ML/DL/RL/distributed guides",
       "severity": "M/P2",
-      "status": "Open",
-      "status_note": "M7's part delivered: docs/ML.md, the machine-learning guide, and example 81 (S-07). M12's part written: docs/REINFORCEMENT_AND_DEEP_LEARNING.md with example 89 (S-08) and the PyTorch trial in alphalab-models' S-07 suite, and docs/DISTRIBUTED.md with example 91. It closes when they pass hosted CI.",
+      "status": "Closed",
+      "status_note": "Closed at M12 on hosted evidence: M7's part -- docs/ML.md and example 81 (S-07) -- and M12's -- docs/REINFORCEMENT_AND_DEEP_LEARNING.md with example 89 (S-08) and the PyTorch trial, docs/DISTRIBUTED.md with example 91 -- each indexed and its code run by its test, passed hosted CI in a9ea9f0's run (49118697338).",
       "workstreams": [
         "WS-20"
       ],
@@ -8176,6 +8179,10 @@
     {
       "date": "2026-12-19",
       "entry": "8bdf253 pushed after the full gate (16,527 tests, every example, the build and the distributions): b9d8e72, f9ee2e0, c0b4cde, 1482b73, 505ddcc and 8bdf253. Benchmarks run 50447141150 dispatched. M13's mutation series launched on 8bdf253's tree from a clean clone and its own environment, 70 mutations: EP35-40 (their target changed since M12's series), EP90 and EP91 (now tested), and M13's 62. After M13 begun under the owner's authorization of 2026-12-13: ADR-0070 accepted (TD-155) and implemented -- depth records replayed into the run's book, DepthReceived, the depth hook and topic, context.market.book, the depth reader, persistence and the price gate; queue models over depth (TD-156); GAP-52 revisited and kept as strategy logic with recipes held by tests (TD-157); benchmarks/benchmark_depth.py, example 94 and docs/MICROSTRUCTURE.md."
+    },
+    {
+      "date": "2026-12-19",
+      "entry": "M12 closed on hosted evidence: its items passed hosted CI in a9ea9f0's run (all nine cells, CodeQL, the distributions) and the benchmarks in 8bdf253's (50447141150, every cell; the episode step -2.43 to -3.53 percent against a backtest step); its EP series caught 93 of 93 (91 on 44eaada's tree, EP35-40, EP90 and EP91 on 8bdf253's). GAP-49 closed. M12 is technically complete and awaits the owner's acceptance; M9, M10 and M11 still await it too."
     }
   ]
 }
