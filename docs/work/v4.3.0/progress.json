@@ -182,7 +182,7 @@
       "title": "Depth and microstructure timing",
       "status": "Decided under delegation (2026-12-06)",
       "due": "Before M11 ends",
-      "note": "WS-17 stays after M13, as the plan schedules it. M12 (RL episodes, DL, stress families) and M13 (alphalab.lab, FUT-044, the release machinery and re-certification) remain before the release; depth needs the columnar source and the backend M11 delivered, and its own throughput target (50,000 book events a second) and the 5.0 nanosecond-time boundary. Moving it earlier would put a new record path and an optional strategy protocol into the release that the owner's acceptance of M12 and M13 has not seen. Revisited if the branch continues past M13."
+      "note": "WS-17 stays after M13, as the plan schedules it. M12 (RL episodes, DL, stress families) and M13 (alphalab.lab, FUT-044, the release machinery and re-certification) remain before the release; depth needs the columnar source and the backend M11 delivered, and its own throughput target (50,000 book events a second) and the 5.0 nanosecond-time boundary. Moving it earlier would put a new record path and an optional strategy protocol into the release that the owner's acceptance of M12 and M13 has not seen. Revisited if the branch continues past M13. Outcome (2026-12-19): the owner's authorization of 2026-12-13 made After M13 a milestone of this branch, to be completed before the consolidated report; WS-17 is implemented after M13, as scheduled, and ADR-0070 records the timing (its status) and the implementation decision (TD-155)."
     },
     {
       "item": 20,
@@ -2264,6 +2264,45 @@
       "compatibility": "Every series_id, trace_id, configuration_id and TraceCounts is the one it was; the pinned capture identities hold. No public name changes. PC-07's limits and what the trace covers are unchanged.",
       "record": "alphalab/backtesting/capture.py; alphalab/backtesting/engine.py (the observer protocol's docstring); docs/ADR/0055 (settled point 7, the PC-07 history, the known limitation); benchmarks/benchmark_capture.py (its history); CHANGELOG [4.3.0] Changed; docs/audit/scripts/mutation_v4_3.py CB01-CB05.",
       "tests": "tests/regression/test_capture_reads_in_batches_td154.py (36): every record equal to a step-by-step reading and to a seven-step batch, at 1, 62, 63, 64, 65 and 130 records, under NET, GROSS with commission, EXCLUDED with flows and a funding, a fixed grid, and a series without its trace; an insolvency under REFUSE refused at the same instant and equity, its message included, with the batch read at the end and read mid-run; a refusal in an unread batch failing the capture before the run's later failure; a step the trace cannot write failing before a later refusal in its batch; the initialization read at once; a batch never holding more than its steps. Measured: series and trace 8.73 to 10.15 percent under CPython 3.12 and 9.03 to 10.31 under 3.13 on the reference machine, the series alone 0.53 to 2.47 and 1.24 to 2.72."
+    },
+    {
+      "id": "TD-155",
+      "date": "2026-12-19",
+      "workstream": "WS-17",
+      "title": "ADR-0070 accepted and implemented: depth records replayed into the run's book, a depth event that is a quote with its book, one optional depth hook, and depth read through declared columns",
+      "problem": "GAP-22: a run read only the top of the book. publish_record refused any payload but a quote, a bar or a tick; no hook received a book (BDY-003, AC-31); no file of depth could be read (BDY-018). Market-making and high-frequency research could not be done.",
+      "alternatives": "(a) A separate depth event with its own execution path: every fill policy, slippage model, the price gate, the venue gate and the queue models would need a second branch for the top of the book a quote already describes. (b) Deliver the book to on_quote: every existing on_quote would receive a payload it was never written for. (c) Add book to MarketViewProtocol: every implementation outside AlphaLab would stop satisfying it. (d) A depth event that is a QuoteReceived carrying its book, routed by its own name to one optional hook; depth read through a protocol of its own.",
+      "decision": "(d). alphalab.market.depth (the records, replay_depth, top_of_book), MarketEngine.publish_depth, MarketState.depth_orders, DepthReceived, MarketInput widened, publish_record publishing depth, the depth topic and DepthStrategyProtocol.on_depth (DEPTH_HOOK by identity), MarketView.book with DepthViewProtocol, the price gate for depth, persistence written only when used, and alphalab.market.depth_files for flat files. Instants stay float seconds (DAT-008). See ADR-0070 and its settled points.",
+      "rationale": "One execution path: a depth event fills, marks and gates as the quote at its top does. One book: the strategy's, the order gate's and the snapshot's are one value rebuilt by rules that refuse an inconsistent feed. Existing runs untouched.",
+      "compatibility": "Additive: no record, event, hook, queue model, identity or persisted form of a run without depth changes; MarketInput admits three more payloads; BookUpdated now routes to on_depth for a strategy subscribed to depth that defines it (it routed nowhere, and no topic named depth existed). 21 exports (3,421).",
+      "record": "alphalab/market/depth.py, depth_files.py, engine.py, events.py, state.py, record.py, level.py and snapshot.py (slot_init), __init__.py; alphalab/runtime/execution_pipeline.py, _pipeline/records.py, snapshot.py, context_views.py; alphalab/strategy/protocol.py, dispatcher.py, subscription.py, context.py, __init__.py; docs/ADR/0070; ROADMAP, ARCHITECTURE, COMPOSING_STRATEGIES, docs/architecture/strategy/README.md; CHANGELOG [4.3.0] Added.",
+      "tests": "tests/unit/market/test_depth_replay.py (40), tests/unit/market/test_depth_files.py (18), tests/integration/test_depth_backtest.py (9), tests/regression/test_strategy_event_routing.py (17), tests/regression/test_strategy_context_contracts.py."
+    },
+    {
+      "id": "TD-156",
+      "date": "2026-12-19",
+      "workstream": "WS-17",
+      "title": "Queue models over depth: PriceTimeQueue reads displayed levels; pro rata, declared hidden liquidity and a declared fill probability as models of their own; an optional order-aware extension",
+      "problem": "PriceTimeQueue (FUT-011) read only the top of the book: an order behind the best price joined an unknown queue and was treated as long. The plan's WS-17 names pro-rata allocation, hidden liquidity and fill probability. describe() writes a queue model's every field into a run's identity, so a new field on PriceTimeQueue would move every run that declares it.",
+      "alternatives": "(a) Options on PriceTimeQueue: moves identities. (b) New models, and PriceTimeQueue reading levels only when an event carries them. (c) A protocol change passing the order's size: breaks every model written against QueueModel.",
+      "decision": "(b) with an optional extension. QueueObservation gains bid_levels and ask_levels ((price, size) pairs, best first); PriceTimeQueue bounds the queue at any displayed level; ProRataQueue (print * size / (displayed + size), rounded down to the order's precision), HiddenLiquidity(inner, ratio) and FillProbability(inner, probability, seed) (fill_draw over SHA-256 of seed, order and instant); join_order and advance_order dispatch OrderAwareQueueModel's methods when present.",
+      "rationale": "Every assumption is declared and in the run's identity; nothing is drawn from a stream, so a resumed run draws alike; existing models and runs unchanged.",
+      "compatibility": "Additive; PriceTimeQueue's description, every queue run's identity and the queue book's persisted form unchanged (tests/integration/test_queue_model.py's pins hold).",
+      "record": "alphalab/execution/queue.py, __init__.py; alphalab/runtime/_pipeline/auctions.py; ADR-0070 section 6 and settled points 2 and 6.",
+      "tests": "tests/unit/execution/test_depth_queue_models.py (35), tests/integration/test_depth_backtest.py, tests/integration/test_market_making_end_to_end.py (13)."
+    },
+    {
+      "id": "TD-157",
+      "date": "2026-12-19",
+      "workstream": "WS-17",
+      "title": "GAP-52 revisited after M13: pegged, trailing and contingent orders kept as strategy logic, the recipes held by tests; native pegs left to the venue models",
+      "problem": "The plan kept pegged and trailing orders as strategy logic with documented recipes and native pegs only with venue-model support, a boundary to revisit after M13 (GAP-52).",
+      "alternatives": "(a) Native pegged orders now: a peg's re-pricing is the venue's model, which WS-26's per-venue models would hold; built here it would be a second, venue-less matching rule. (b) Recipes over the book a strategy now reads and the OMS's amend and cancel, held by tests.",
+      "decision": "(b). docs/MICROSTRUCTURE.md section 5: a peg to the best bid, a peg to the mid, a trailing stop, OCO and a bracket, each run by tests/regression/test_microstructure_guide_runs.py; ADR-0070 section 9.",
+      "rationale": "The book makes the recipes exact (a strategy re-prices from what the feed showed); amend keeps queue priority where a venue would and moves to the back otherwise; nothing invented about a venue.",
+      "compatibility": "Documentation and tests only.",
+      "record": "docs/MICROSTRUCTURE.md; ADR-0070 section 9; GAP-52's note.",
+      "tests": "tests/regression/test_microstructure_guide_runs.py (2)."
     }
   ],
   "plan_changes": [
@@ -2691,7 +2730,7 @@
       "deliverables": "Depth and microstructure",
       "exit_gate": "Depth oracles",
       "size": "L",
-      "status": "Not started",
+      "status": "In progress",
       "evidence": []
     }
   ],
@@ -3790,8 +3829,39 @@
       "milestones": [
         "After M13"
       ],
-      "status": "Not started",
-      "items": [],
+      "status": "In progress",
+      "items": [
+        {
+          "milestone": "After M13",
+          "status": "Local validation passed",
+          "item": "The depth path (ADR-0070 sections 1 to 5, TD-155): alphalab.market.depth -- DepthSnapshot, DepthUpdate (LevelChange), DepthOrderEvent (DepthAction), RestingOrder, replay_depth, top_of_book; MarketEngine.publish_depth; MarketState.depth_orders; DepthReceived (a QuoteReceived carrying the book); MarketInput widened and publish_record publishing depth; the depth hook (DepthStrategyProtocol, BaseStrategy.on_depth, the depth topic, DEPTH_HOOK by identity); context.market.book, DepthViewProtocol, NoMarket.book; the price gate for depth; DepthReceived and the orders persisted, the orders only when any. Tests: tests/unit/market/test_depth_replay.py (40: every refusal, and random L2 and L3 streams held event by event to books rebuilt from scratch, with snapshots interleaved), tests/integration/test_depth_backtest.py (9), tests/regression/test_strategy_event_routing.py (the routing pinned: depth to on_depth only, a strategy without the hook never handed a book), tests/regression/test_strategy_context_contracts.py (the optional view protocol)."
+        },
+        {
+          "milestone": "After M13",
+          "status": "Local validation passed",
+          "item": "Queue models over depth (ADR-0070 section 6, TD-156): QueueObservation's bid_levels and ask_levels; PriceTimeQueue bounding the queue at any displayed level, its fields and description unchanged; ProRataQueue, HiddenLiquidity, FillProbability (fill_draw) and the optional OrderAwareQueueModel methods, dispatched by join_order and advance_order. tests/unit/execution/test_depth_queue_models.py (35, every expected figure worked by hand); tests/integration/test_depth_backtest.py (a passive order filled as prints consume the displayed queue; a pro-rata share in a run)."
+        },
+        {
+          "milestone": "After M13",
+          "status": "Local validation passed",
+          "item": "Depth from a flat file (ADR-0070 section 7, settled point 1): alphalab.market.depth_files -- DepthColumns, OrderEventColumns, read_depth_updates, read_depth_order_events. tests/unit/market/test_depth_files.py (18: packets by sequence, L3 rows, every refusal with its line, every declaration refusal)."
+        },
+        {
+          "milestone": "After M13",
+          "status": "Local validation passed",
+          "item": "The rate (WS-17 item 15): benchmarks/benchmark_depth.py -- 50,000 L2 updates and 50,000 L3 events through the depth path, each required at 50,000 book events a second in every authoritative cell, final books checked against rebuilds; a depth-driven backtest's records a second reported. Locally, under a mutation series' load (CPython 3.12.4): about 162,000 and 107,000 a second; the whole pipeline about 18,600 records a second."
+        },
+        {
+          "milestone": "After M13",
+          "status": "Local validation passed",
+          "item": "WS-17's study (item 14) and guide (item 17): examples/94_a_passive_market_maker_on_replayed_depth.py and tests/integration/test_market_making_end_to_end.py (13: fills passive at a best price the book showed, the inventory inside its limit, each model its own run and each run repeated exactly, the models' order on this feed); docs/MICROSTRUCTURE.md, indexed, its seven blocks run by tests/regression/test_microstructure_guide_runs.py."
+        },
+        {
+          "milestone": "After M13",
+          "status": "Local validation passed",
+          "item": "GAP-52 revisited (TD-157): pegged, trailing and contingent orders kept as strategy logic -- a peg to the best bid, a peg to the mid, a trailing stop, OCO and a bracket, each a recipe in docs/MICROSTRUCTURE.md run by its test; native pegs left to WS-26's venue models."
+        }
+      ],
       "evidence": []
     },
     {
@@ -4519,7 +4589,7 @@
       "problem": "No depth, L2 or ns time",
       "severity": "M/P3",
       "status": "Open",
-      "status_note": "Open (after M13; ns in 5.0)",
+      "status_note": "In progress at After M13 (WS-17, ADR-0070): depth records, the book's replay, the depth hook and the queue models built and tested locally; ns time stays 5.0 (DAT-008).",
       "workstreams": [
         "WS-17"
       ],
@@ -4874,7 +4944,7 @@
       "problem": "No native pegged or trailing orders (trailing is strategy logic by design)",
       "severity": "L/P3",
       "status": "Open",
-      "status_note": "New (audit §H)",
+      "status_note": "Revisited at After M13 (TD-157): kept as strategy logic -- the recipes in docs/MICROSTRUCTURE.md, each run by its test; native pegged orders left to WS-26's venue models. Closes with After M13's hosted evidence.",
       "workstreams": [
         "WS-20",
         "WS-26"
@@ -5046,7 +5116,7 @@
       "plan_section": "§J",
       "workstream": "WS-17",
       "needed": "After M13",
-      "status": "Not drafted in the repository"
+      "status": "Accepted (2026-12-14); settled at implementation 2026-12-19"
     },
     {
       "id": "ADR-0071",
@@ -5131,8 +5201,8 @@
     ]
   },
   "state": {
-    "updated": "2026-12-13",
-    "remote_head": "217fa2c",
+    "updated": "2026-12-19",
+    "remote_head": "8bdf253",
     "pull_request": "#22, Draft, mergeable",
     "hosted_ci": [
       {
@@ -7408,10 +7478,34 @@
         "workflow": "Benchmarks",
         "run": 49013755960,
         "result": "success: all six cells; PC-07 at most 12.31 percent, the executor at most +3.5"
+      },
+      {
+        "sha": "a9ea9f0",
+        "workflow": "Continuous Integration",
+        "run": 49118697338,
+        "result": "success: all nine quality-gate cells"
+      },
+      {
+        "sha": "a9ea9f0",
+        "workflow": "CodeQL",
+        "run": 49118697283,
+        "result": "success"
+      },
+      {
+        "sha": "a9ea9f0",
+        "workflow": "Optional Distributions",
+        "run": 49118697355,
+        "result": "success"
+      },
+      {
+        "sha": "a9ea9f0",
+        "workflow": "Benchmarks",
+        "run": 49118699511,
+        "result": "failure: PC-07 on the ubuntu 3.13 authoritative cell, series and trace 16.33 percent at a trade on every eighth record against 15; every other cell passed. Fixed by TD-154 (505ddcc), the limits unchanged."
       }
     ],
-    "monitoring": "Auto-fix for PR #22 could not be enabled: the app's permission classifier refused the switch. Checks are read once at each increment boundary instead.",
-    "next": "M11 (WS-15, PC-09): pure-Python optimisation until the pipeline, a backtest, its replay and marks each read at least 1.50 times M11's start in every authoritative hosted Linux cell under CPython 3.12, 3.13 and 3.14, with margin for a runner's variation; each commit with its delta and every identity pinned; then the hosted benchmarks, M11's series and close. M12 next.",
+    "monitoring": "Auto-fix is on for PR #22 (the desktop app's monitor): a failed check on the PR wakes the session. Each push's checks are also read once at the next boundary.",
+    "next": "M13's mutation series (70 mutations on 8bdf253's tree) and its checks; M12's and M13's close on hosted evidence; After M13 (WS-17, ADR-0070): the depth path, the queue models over depth, the reader, the benchmark, example 94 and the microstructure guide gated, pushed and verified on hosted CI and benchmarks; its own mutation series; then the consolidated report to the owner.",
     "open_questions": []
   },
   "log": [
@@ -8074,6 +8168,14 @@
     {
       "date": "2026-12-13",
       "entry": "d68954e (TD-148) and 44eaada (M12's EP series and its survivors' tests) pushed after full and quick gates; benchmarks run 49065181904 dispatched for TD-148. M12's EP series launched on 44eaada's tree. M13 begun: ADR-0068 accepted and alphalab.lab implemented (TD-149); strategy.compose and the model signal (TD-150); the research and authoring guides."
+    },
+    {
+      "date": "2026-12-14",
+      "entry": "The full gate on c0b4cde failed one test: the context's field set pinned beside ADR-0026's refusal of an allocation surface. holdings is attribution, as orders is (ADR-0026's non-goal allows it), so the pin gains holdings with that reason and ADR-0026's status records it; holdings joined the context-contract table, which renamed known to available and made NoHoldings falsy (1482b73, with M13's mutation entries). Benchmarks run 49118699511 for a9ea9f0 failed PC-07 on one hosted 3.13 runner (16.33 against 15). Paired on the reference machine a9ea9f0 read 12.65 to 12.96 at that density against 12.80 to 13.30 for 44eaada, whose runs passed: no regression, a thin margin. TD-154 (505ddcc): the capture reads its steps 64 at a time, every identity unchanged; series and trace 8.73 to 10.15 percent under CPython 3.12.4 and 9.03 to 10.31 under 3.13.18, paired. 8bdf253: a holdings view answers truth without sorting. The holdings overlay measured about 0.2 percent of a replay record, within noise; f929cfb, 44eaada and a9ea9f0 timed alike under 3.14 locally, so hosted 3.14's replay at 1.527 to 1.530 times M11's start is the runners' spread, held above 1.50."
+    },
+    {
+      "date": "2026-12-19",
+      "entry": "8bdf253 pushed after the full gate (16,527 tests, every example, the build and the distributions): b9d8e72, f9ee2e0, c0b4cde, 1482b73, 505ddcc and 8bdf253. Benchmarks run 50447141150 dispatched. M13's mutation series launched on 8bdf253's tree from a clean clone and its own environment, 70 mutations: EP35-40 (their target changed since M12's series), EP90 and EP91 (now tested), and M13's 62. After M13 begun under the owner's authorization of 2026-12-13: ADR-0070 accepted (TD-155) and implemented -- depth records replayed into the run's book, DepthReceived, the depth hook and topic, context.market.book, the depth reader, persistence and the price gate; queue models over depth (TD-156); GAP-52 revisited and kept as strategy logic with recipes held by tests (TD-157); benchmarks/benchmark_depth.py, example 94 and docs/MICROSTRUCTURE.md."
     }
   ]
 }

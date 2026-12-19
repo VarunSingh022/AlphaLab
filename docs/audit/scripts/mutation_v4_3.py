@@ -6480,6 +6480,226 @@ V43_M13: tuple[Any, ...] = (
     ),
 )
 
+#: After M13 (v4.3, WS-17, ADR-0070): the depth path, its queue models and its reader.
+V43_AFTER_M13: tuple[Any, ...] = (
+    Mutation(
+        "DP01",
+        "a depth record repeating the book's last sequence accepted",
+        "alphalab/market/depth.py",
+        "    if book is not None and payload.sequence <= book.sequence:\n",
+        "    if book is not None and payload.sequence < book.sequence:\n",
+    ),
+    Mutation(
+        "DP02",
+        "a locked book refused as crossed",
+        "alphalab/market/depth.py",
+        "    if book.bids and book.asks and book.asks[0].price < book.bids[0].price:\n",
+        "    if book.bids and book.asks and book.asks[0].price <= book.bids[0].price:\n",
+    ),
+    Mutation(
+        "DP03",
+        "an update leaving the book crossed accepted",
+        "alphalab/market/depth.py",
+        "\n    _uncrossed(built)\n    return built, None\n",
+        "\n    return built, None\n",
+    ),
+    Mutation(
+        "DP04",
+        "a snapshot level of no size accepted",
+        "alphalab/market/depth.py",
+        "        if not level.size.is_finite() or not level.size > _ZERO:\n",
+        "        if not level.size.is_finite() or level.size < _ZERO:\n",
+    ),
+    Mutation(
+        "DP05",
+        "a snapshot's levels taken in any order",
+        "alphalab/market/depth.py",
+        "        if previous is not None and not (\n",
+        "        if False and previous is not None and not (\n",
+    ),
+    Mutation(
+        "DP06",
+        "the removal of a level the book does not hold inserting it instead",
+        "alphalab/market/depth.py",
+        "    if size != _ZERO:\n"
+        "        levels.insert(index, OrderBookLevel(price, size, change.orders))\n"
+        "        return\n",
+        "    if True:\n"
+        "        levels.insert(index, OrderBookLevel(price, size, change.orders))\n"
+        "        return\n",
+    ),
+    Mutation(
+        "DP07",
+        "an L3 order added twice accepted",
+        "alphalab/market/depth.py",
+        "        if current is not None:\n"
+        "            raise MarketValidationError(f\"{asset_id}'s order "
+        '{order_id!r} was added already.")\n',
+        "        if False:\n"
+        "            raise MarketValidationError(f\"{asset_id}'s order "
+        '{order_id!r} was added already.")\n',
+    ),
+    Mutation(
+        "DP08",
+        "an execution larger than the order accepted",
+        "alphalab/market/depth.py",
+        "            if event.size > current.size:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "DP09",
+        "a modification to a new price kept at the old level",
+        "alphalab/market/depth.py",
+        "            if event.side is current.side and event.price == current.price:\n",
+        "            if event.side is current.side:\n",
+    ),
+    Mutation(
+        "DP10",
+        "an order's level counting it once whatever was added or removed",
+        "alphalab/market/depth.py",
+        "            levels[index] = OrderBookLevel(price, total, level.orders + count)\n",
+        "            levels[index] = OrderBookLevel(price, total, level.orders)\n",
+    ),
+    Mutation(
+        "DP11",
+        "an L2 record accepted for a book built from L3 orders",
+        "alphalab/market/depth.py",
+        "    if orders is not None:\n        raise MarketValidationError(\n",
+        "    if False:\n        raise MarketValidationError(\n",
+    ),
+    Mutation(
+        "DP12",
+        "the top of the book's sizes swapped",
+        "alphalab/market/depth.py",
+        "        book.asset_id, book.timestamp, bid.price, ask.price, "
+        "bid.size, ask.size, venue, currency\n",
+        "        book.asset_id, book.timestamp, bid.price, ask.price, "
+        "ask.size, bid.size, venue, currency\n",
+    ),
+    Mutation(
+        "DP13",
+        "bids searched as if lowest first",
+        "alphalab/market/depth.py",
+        "        return bisect_left(levels, price.copy_negate(), key=_negated_price)\n",
+        "        return bisect_left(levels, price, key=_PRICE)\n",
+    ),
+    Mutation(
+        "DP14",
+        "sizes summed in the caller's decimal context",
+        "alphalab/market/depth.py",
+        "_ADD: Final = ACCOUNTING_CONTEXT.add\n",
+        "_ADD: Final = Decimal.__add__\n",
+    ),
+    Mutation(
+        "DP15",
+        "an L3 feed's resting orders not kept",
+        "alphalab/market/engine.py",
+        "                depth_orders=state.depth_orders.set(asset_id, resting),\n",
+        "                depth_orders=state.depth_orders,\n",
+    ),
+    Mutation(
+        "DP16",
+        "a depth record's price gate passing every price",
+        "alphalab/runtime/_pipeline/records.py",
+        "    elif isinstance(payload, DEPTH_INPUTS):\n"
+        "        return _depth_refusal(state, payload)\n",
+        "    elif isinstance(payload, DEPTH_INPUTS):\n        return None\n",
+    ),
+    Mutation(
+        "DP17",
+        "a depth event's levels not given to the queue models",
+        "alphalab/runtime/_pipeline/auctions.py",
+        "            bid_levels=tuple([(level.price, level.size) for level in book.bids]),\n",
+        "",
+    ),
+    Mutation(
+        "DP18",
+        "a strategy without a depth hook handed a book anyway",
+        "alphalab/strategy/dispatcher.py",
+        "                    on_depth = getattr(instance, DEPTH_HOOK, None)\n",
+        "                    on_depth = getattr(instance, DEPTH_HOOK)\n",
+    ),
+    Mutation(
+        "DP19",
+        "a depth event delivered under the quotes topic",
+        "alphalab/strategy/subscription.py",
+        '        "DepthReceived": (Topic.DEPTH, "quote"),\n',
+        '        "DepthReceived": (Topic.QUOTES, "quote"),\n',
+    ),
+    Mutation(
+        "DP20",
+        "a strategy's market view reading no book",
+        "alphalab/runtime/context_views.py",
+        "        return self._market.latest_books.get(asset_id)\n",
+        "        return None\n",
+    ),
+    Mutation(
+        "DP21",
+        "a price within the displayed levels holding none read as unknown",
+        "alphalab/execution/queue.py",
+        "        if _better(side, limit, price):\n            return _ZERO\n    return None\n",
+        "        if _better(side, limit, price):\n            return None\n    return None\n",
+    ),
+    Mutation(
+        "DP22",
+        "a pro-rata share rounded half up",
+        "alphalab/execution/queue.py",
+        "min(share.quantize(step, rounding=ROUND_DOWN), quantity)",
+        'min(share.quantize(step, rounding="ROUND_HALF_UP"), quantity)',
+    ),
+    Mutation(
+        "DP23",
+        "a pro-rata share larger than the order",
+        "alphalab/execution/queue.py",
+        "min(share.quantize(step, rounding=ROUND_DOWN), quantity)",
+        "share.quantize(step, rounding=ROUND_DOWN)",
+    ),
+    Mutation(
+        "DP24",
+        "hidden liquidity assumed on the other side of the book",
+        "alphalab/execution/queue.py",
+        "        if side is Side.BUY:\n            return replace(\n",
+        "        if side is Side.SELL:\n            return replace(\n",
+    ),
+    Mutation(
+        "DP25",
+        "a trade through the level drawn for like a touch",
+        "alphalab/execution/queue.py",
+        "        if through or fill_draw(self.seed, key, "
+        "observation.timestamp) < self.probability:\n",
+        "        if fill_draw(self.seed, key, observation.timestamp) < self.probability:\n",
+    ),
+    Mutation(
+        "DP26",
+        "a model's order-aware advance never called",
+        "alphalab/execution/queue.py",
+        '    aware = getattr(model, "advance_order", None)\n',
+        "    aware = None\n",
+    ),
+    Mutation(
+        "DP27",
+        "a packet's rows at two instants read as one",
+        "alphalab/market/depth_files.py",
+        "            if instant != current[1]:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "DP28",
+        "a depth table's malformed line passed over",
+        "alphalab/market/depth_files.py",
+        "        if table.malformed:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "DP29",
+        "a depth record not published on the run's path",
+        "alphalab/runtime/execution_pipeline.py",
+        "        if isinstance(payload, DEPTH_INPUTS):\n",
+        "        if False:\n",
+    ),
+)
+
+
 MUTATIONS: tuple[Any, ...] = (
     tuple(RETARGETED.get(mutation.ident, mutation) for mutation in V41.MUTATIONS)
     + V43_M0
@@ -6496,6 +6716,7 @@ MUTATIONS: tuple[Any, ...] = (
     + V43_M11
     + V43_M12
     + V43_M13
+    + V43_AFTER_M13
 )
 
 

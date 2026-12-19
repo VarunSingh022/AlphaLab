@@ -2978,6 +2978,7 @@ findings:
     v4_disposition: "KEEP_BOUNDARY"
     verified: "v3.13 review against the code"
     v313_outcome: "Reviewed: unchanged. StrategyProtocol has no depth hook; depth reaches a strategy through MarketView history."
+    v430_outcome: "Reopened at After M13 by ADR-0070 (TD-155): depth records replay into the run's book, and a DepthReceived -- a QuoteReceived to execution, its quote the top of the book it carries -- or a BookUpdated reaches the optional on_depth (DepthStrategyProtocol) for a strategy subscribed to depth that defines it, and no other hook: on_quote never receives a book (AC-31 extended). context.market.book reads the book (DepthViewProtocol). Outside still: integer-nanosecond time (5.0, DAT-008), walking the book for a marketable order, a queue position exact by L3 order id, native pegged orders, and any venue's matching rules."
   - id: "BDY-004"
     category: "boundary"
     subsystem: "roadmap"
@@ -3313,6 +3314,7 @@ findings:
     verified: "analysis"
     v312_outcome: "PARTIAL CHANGE: declared trade-print ingestion (FEA-004); depth ingestion stays outside the library."
     v313_outcome: "Reviewed: unchanged since v3.12 -- declared trade prints are ingested (FEA-004); depth stays outside the library."
+    v430_outcome: "Changed for depth at After M13 by ADR-0070 (TD-155): declared L2 level changes (DepthColumns, read_depth_updates) and L3 order events (OrderEventColumns, read_depth_order_events) are read through the columns a caller names, as trade prints are (FEA-004), in alphalab.market.depth_files; a row that cannot be read is refused with its line."
 
   - id: "BDY-019"
     category: "boundary"
