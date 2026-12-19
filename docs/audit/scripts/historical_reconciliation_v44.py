@@ -1,0 +1,652 @@
+"""Generate and check v4.4.0's consolidated historical work register (W01).
+
+Usage, from the repository root::
+
+    python docs/audit/scripts/historical_reconciliation_v44.py           # write the register
+    python docs/audit/scripts/historical_reconciliation_v44.py --check   # fail when stale
+
+The v4.4.0 brief asks for one register of every obligation AlphaLab has
+recorded from v2.0 to v4.3, each with an evidence-backed disposition. The
+records already exist, each in its own place, and this script reads them
+rather than copying them, so the register cannot drift from its sources:
+
+* the pre-v4 completion ledger (``docs/audit/PRE_V4_COMPLETION_LEDGER.yaml``):
+  every KD, FUT, GAP-class, LIM, BDY, DOC, TST ... finding from v3.9 to v4.3;
+* the v4.0 historical inventory (``docs/audit/V4_HISTORICAL_INVENTORY.md``):
+  every non-goal, deferral and open question the v2.0 to v3.13 ADRs and
+  CHANGELOG stated, 257 items in 39 sections;
+* v4.3.0's gap register (``docs/work/v4.3.0/progress.json``): GAP-01 to GAP-53;
+* every ADR's status (``docs/ADR``);
+* the limitations the v4.3 ADRs record as settled at implementation, which no
+  ledger entry classified (found by this audit: :data:`SETTLED_LIMITATIONS`);
+* what v4.4 itself found (:data:`V44_FINDINGS`).
+
+Each item gets one of the brief's six dispositions. The evidence an item's
+disposition rests on is checked, not trusted: a ledger entry closed as
+implemented must cite a test, benchmark or example that exists in the tree,
+or be one of the documentation entries :data:`DOCUMENTATION_ONLY` names, and
+every item this programme takes up names its workstream in
+``docs/work/v4.4.0/programme.json``. The suite as a whole -- which the
+local gate and hosted CI run -- is the behavioural evidence for every
+completed item.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+ROOT: Final = Path(__file__).resolve().parents[3]
+LEDGER: Final = ROOT / "docs" / "audit" / "PRE_V4_COMPLETION_LEDGER.yaml"
+INVENTORY: Final = ROOT / "docs" / "audit" / "V4_HISTORICAL_INVENTORY.md"
+PROGRESS_V43: Final = ROOT / "docs" / "work" / "v4.3.0" / "progress.json"
+PROGRAMME: Final = ROOT / "docs" / "work" / "v4.4.0" / "programme.json"
+ADR_DIR: Final = ROOT / "docs" / "ADR"
+OUTPUT: Final = ROOT / "docs" / "work" / "v4.4.0" / "HISTORICAL_RECONCILIATION.md"
+
+#: The brief's six dispositions, in its order.
+COMPLETED: Final = "1. Completed and verified"
+VALIDATE: Final = "2. Implemented, further validation required"
+PARTIAL: Final = "3. Partially implemented"
+V44: Final = "4. To be implemented in v4.4"
+SUPERSEDED: Final = "5. Superseded or reclassified"
+EXCLUDED: Final = "6. Deliberately excluded"
+DISPOSITIONS: Final = (COMPLETED, VALIDATE, PARTIAL, V44, SUPERSEDED, EXCLUDED)
+
+#: Ledger entries closed with no test to cite, and the evidence they rest on instead.
+DOCUMENTATION_ONLY: Final[Mapping[str, str]] = {
+    "DOC-001": "documentation review (the documents themselves)",
+    "DOC-002": "documentation review (the documents themselves)",
+    "DOC-003": "the scripted README package-tree check of the release audit",
+    "DOC-004": "documentation",
+    "DOC-007": "documentation",
+    "EXM-001": "the examples gate (every example runs in CI)",
+    "PER-005": "the schema upgrade path, whose tests read every older payload",
+    "TST-010": "benchmarks/benchmark_institutional.py, run by the benchmarks workflow",
+}
+
+#: Ledger entries closed because what they named left the library.
+LEDGER_SUPERSEDED: Final[Mapping[str, str]] = {
+    "DET-002": "the optimizer package it pinned was removed in v3.12 (its pin went with it)",
+}
+
+#: What v4.4 does with each obligation it takes up, by identifier: the
+#: workstream, and the disposition this programme has reached. An entry moves
+#: from V44 to its final disposition only with its evidence.
+V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
+    "FUT-042": ("W09", V44, "Brought forward from v5.0 by the v4.4 brief."),
+    "FUT-047": ("W08", V44, "Brought forward from v5.0 by the v4.4 brief."),
+    "FUT-048": ("W07", V44, "Brought forward from v5.0 by the v4.4 brief."),
+    "FUT-049": ("W05", V44, "Target v4.4."),
+    "FUT-050": ("W06", V44, "Target v4.4."),
+    "FUT-051": ("W02", V44, "Target v4.4."),
+    "FUT-052": ("W04", V44, "Target v4.4."),
+    "FUT-053": ("W03", V44, "Target v4.4."),
+    "FUT-054": ("W12", V44, "Target v4.4 (the owner's decision of 2026-12-06, PC-09)."),
+    "FUT-055": ("W10", V44, "Target v4.4 (the owner's decision of 2026-12-19)."),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Settled:
+    """A limitation a v4.3 ADR records as settled at implementation."""
+
+    key: str
+    adr: str
+    text: str
+    disposition: str
+    note: str
+
+
+#: The v4.3 ADRs' limitations stated under "None is accepted at drafting ...
+#: settled at implementation", or as plain bullets after it. The ledger's ADR
+#: reader (tests/regression/test_every_adr_deferral_is_classified.py) reads the
+#: "**Known limitations**" bullets only, so none of these was classified until
+#: this audit (ledger TST-027).
+SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
+    Settled(
+        "ADR-0063 L1",
+        "0063",
+        "WS-12's construction budget (1,000 assets, CVaR over 2,520 scenarios, 60 s) is not met "
+        "by the pure-Python method (10,265 s).",
+        COMPLETED,
+        "Met at M11 through the optional compute backend (20.1 CPU s), the core certifying the "
+        "result; the pure-Python figure is LIM-010's.",
+    ),
+    Settled(
+        "ADR-0065 L1",
+        "0065",
+        "A bond's coupon is discounted at its unadjusted date.",
+        V44,
+        "W11: a declared payment adjustment for a bond quote.",
+    ),
+    Settled(
+        "ADR-0065 L2",
+        "0065",
+        "A quoted swap's floating forward is its accrual period's: no reset lag or index tenor "
+        "in a quote.",
+        V44,
+        "W11: investigated with L4.",
+    ),
+    Settled(
+        "ADR-0065 L3",
+        "0065",
+        "A linker's deflation floor has no option value: pricing it needs an inflation "
+        "volatility model.",
+        V44,
+        "W11: classified once the inflation model's scope is decided.",
+    ),
+    Settled(
+        "ADR-0065 L4",
+        "0065",
+        "A coupon pays at its period's end: no payment lag or payment calendar.",
+        V44,
+        "W11: a declared payment lag and calendar.",
+    ),
+    Settled(
+        "ADR-0066 L1",
+        "0066",
+        "A Heston fit's line search can fail from a start, and returns NOT_CONVERGED with the "
+        "reason.",
+        EXCLUDED,
+        "A refusal, not a defect: the start and the difference step are the researcher's to "
+        "state (AC-12); nothing returns a best effort.",
+    ),
+    Settled(
+        "ADR-0066 L2",
+        "0066",
+        "No open-interest roll trigger: the roll triggers are calendar days, trading days and a "
+        "volume crossover.",
+        V44,
+        "W11: an appended RollTrigger member and an open-interest reading.",
+    ),
+    Settled(
+        "ADR-0067 L1",
+        "0067",
+        "A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines).",
+        V44,
+        "W11: classified against the margin model.",
+    ),
+    Settled(
+        "ADR-0067 L2",
+        "0067",
+        "An NDF is in the book at nothing until it is fixed.",
+        V44,
+        "W11: an NDF valued before its fixing.",
+    ),
+    Settled(
+        "ADR-0070 L1",
+        "0070",
+        "No book is walked: a marketable order takes the best level's displayed size per event.",
+        V44,
+        "W11: a declared walk of the displayed levels.",
+    ),
+    Settled(
+        "ADR-0070 L2",
+        "0070",
+        "Queue models read the L2 aggregate: an L3 feed's per-order priority is not used.",
+        V44,
+        "W11: classified against the depth protocol.",
+    ),
+    Settled(
+        "ADR-0070 L3",
+        "0070",
+        "Float-second time.",
+        EXCLUDED,
+        "DAT-008: integer-nanosecond time changes every instant's representation and every "
+        "identity over it, a 5.0 change by the stability policy.",
+    ),
+    Settled(
+        "ADR-0070 L4",
+        "0070",
+        "No native pegged orders.",
+        V44,
+        "W11: GAP-52 closed at After M13 with pegs and trailing stops as strategy recipes "
+        "(ADR-0070 section 9, docs/MICROSTRUCTURE.md); a peg the engine works itself is "
+        "investigated as an execution algorithm.",
+    ),
+    Settled(
+        "ADR-0070 L5",
+        "0070",
+        "No venue's matching rules: each venue's matching engine is the host's or a pack's.",
+        EXCLUDED,
+        "A venue's matching engine is the venue's (plan WS-17 item 6); AlphaLab supplies the "
+        "queue and depth models a researcher states.",
+    ),
+    Settled(
+        "ADR-0071 L1",
+        "0071",
+        "The GitHub interface can still publish a draft release.",
+        EXCLUDED,
+        "D-W3: a repository setting outside the code; publication through any other path is "
+        "detected after the fact.",
+    ),
+    Settled(
+        "ADR-0071 L2",
+        "0071",
+        "The release environment and its reviewer are repository settings only the owner can "
+        "create.",
+        EXCLUDED,
+        "The owner's (created 2026-12-19).",
+    ),
+    Settled(
+        "ADR-0071 L3",
+        "0071",
+        "The owner's scratch-repository rehearsal is the owner's to run (D-W2).",
+        EXCLUDED,
+        "The owner's.",
+    ),
+    Settled(
+        "ADR-0077 L1",
+        "0077",
+        "A line's leg settles from the cash at its value date; a shortfall is owed, not refused.",
+        EXCLUDED,
+        "Stated behaviour, not a gap: an obligation is recorded as every obligation is.",
+    ),
+)
+
+#: What v4.4 found that no earlier record held: (id, what, disposition, workstream, note).
+V44_FINDINGS: Final[tuple[tuple[str, str, str, str, str], ...]] = (
+    (
+        "REL-V43-1",
+        "Release Validation (release.yml) never runs for a published release: Release Publish "
+        "publishes with GITHUB_TOKEN, whose events start no workflow. Its checks were run by "
+        "hand for v4.3.0 on 2026-12-19.",
+        V44,
+        "W13",
+        "release.yml gains workflow_dispatch and workflow_call; Release Publish calls it.",
+    ),
+    (
+        "TST-027",
+        "The ADR reader classifies only the '**Known limitations**' bullets: the limitations "
+        "the v4.3 ADRs record as settled at implementation (ADR-0063, 0065, 0066, 0067, 0070, "
+        "0071, 0077) were classified by nothing.",
+        V44,
+        "W01",
+        "The reader reads them, and each is classified here and in the ledger.",
+    ),
+)
+
+
+# --- reading the sources ----------------------------------------------------------
+
+
+def _ledger() -> list[dict[str, Any]]:
+    """The ledger's findings, read without a YAML dependency (the core has none)."""
+
+    findings: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    pattern = re.compile(r"^    ([a-z_0-9]+): (.*)$")
+    for line in LEDGER.read_text(encoding="utf-8").splitlines():
+        if line.startswith("  - id: "):
+            current = {"id": _scalar(line[len("  - id: ") :])}
+            findings.append(current)
+            continue
+        if current is None:
+            continue
+        match = pattern.match(line)
+        if match:
+            current[match.group(1)] = _scalar(match.group(2))
+    return findings
+
+
+def _scalar(text: str) -> str:
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] == '"':
+        decoded: str = json.loads(text)
+        return decoded
+    return text
+
+
+def _inventory() -> list[tuple[str, str, str, str]]:
+    """The historical inventory's rows: (section, item, status, evidence)."""
+
+    rows = []
+    section = ""
+    for line in INVENTORY.read_text(encoding="utf-8").splitlines():
+        heading = re.match(r"^## (HIS-\d{3}) ", line)
+        if heading:
+            section = heading.group(1)
+            continue
+        if not section or not line.startswith("| ") or line.startswith("| Item") or "---" in line:
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split(" | ")]
+        if len(cells) >= 4:
+            rows.append((section, cells[0], cells[1], cells[2]))
+    return rows
+
+
+def _adr_status(path: Path) -> str:
+    text = path.read_text(encoding="utf-8")
+    match = re.search(r"^## Status\s*\n(.*?)(?:\n## |\n# |\Z)", text, re.S | re.M)
+    if not match:
+        return ""
+    return " ".join(match.group(1).split())
+
+
+# --- the register -----------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Row:
+    source: str
+    identifier: str
+    description: str
+    target: str
+    status: str
+    evidence: str
+    disposition: str
+    workstream: str
+
+
+_CITED = re.compile(r"((?:tests|benchmarks|examples)/[\w/.\-]+\.py)")
+
+
+def _ledger_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
+    rows: list[Row] = []
+    problems: list[str] = []
+    for finding in _ledger():
+        identifier = finding["id"]
+        status = str(finding.get("implementation_status", ""))
+        cited = _CITED.findall(str(finding.get("test_status", "")))
+        missing = [path for path in cited if not (ROOT / path).exists()]
+        workstream = ""
+        if identifier in V44_DISPOSITIONS:
+            workstream, disposition, _ = V44_DISPOSITIONS[identifier]
+        elif identifier in LEDGER_SUPERSEDED:
+            disposition = SUPERSEDED
+        elif status.startswith("implemented"):
+            disposition = COMPLETED
+            if missing:
+                problems.append(f"{identifier} cites {', '.join(missing)}, which does not exist")
+                disposition = VALIDATE
+            elif not cited and identifier not in DOCUMENTATION_ONLY:
+                problems.append(f"{identifier} is closed as implemented and cites no evidence")
+                disposition = VALIDATE
+        elif status.startswith("kept"):
+            disposition = EXCLUDED
+        elif status.startswith("accepted as future work"):
+            problems.append(f"{identifier} is future work this programme does not take up")
+            disposition = V44
+        else:
+            problems.append(f"{identifier} has an unrecognised status {status!r}")
+            disposition = VALIDATE
+        evidence = "; ".join(cited) or DOCUMENTATION_ONLY.get(
+            identifier, LEDGER_SUPERSEDED.get(identifier, str(finding.get("test_status", "")))
+        )
+        rows.append(
+            Row(
+                source="ledger",
+                identifier=identifier,
+                description=str(finding.get("finding", "")),
+                target=str(finding.get("release", "")),
+                status=status,
+                evidence=evidence,
+                disposition=disposition,
+                workstream=workstream,
+            )
+        )
+    known = {stream["id"] for stream in programme["workstreams"]}
+    for identifier, (workstream, _, _) in V44_DISPOSITIONS.items():
+        if workstream not in known:
+            problems.append(f"{identifier}'s workstream {workstream} is not in the programme")
+    return rows, problems
+
+
+_INVENTORY_DISPOSITIONS: Final[Mapping[str, str]] = {
+    "DELIVERED": COMPLETED,
+    "FIXED-v4": COMPLETED,
+    "BOUNDARY": EXCLUDED,
+    "LIMITATION": EXCLUDED,
+    "EXTERNAL": EXCLUDED,
+    "REMOVED": SUPERSEDED,
+    "EXPIRED": SUPERSEDED,
+    "SUPERSEDED": SUPERSEDED,
+    # The inventory's two FUTURE items are FUT-001, delivered in v4.1.
+    "FUTURE": COMPLETED,
+}
+
+
+def _inventory_rows() -> tuple[list[Row], list[str]]:
+    rows, problems = [], []
+    for index, (section, item, status, evidence) in enumerate(_inventory(), start=1):
+        disposition = _INVENTORY_DISPOSITIONS.get(status)
+        if disposition is None:
+            problems.append(f"{section} item {index} has an unrecognised status {status!r}")
+            disposition = VALIDATE
+        if status == "FUTURE" and "FUT-001" not in evidence:
+            problems.append(f"{section} item {index} is FUTURE but not FUT-001")
+        rows.append(
+            Row("inventory", f"{section}.{index}", item, "", status, evidence, disposition, "")
+        )
+    return rows, problems
+
+
+#: Gaps v4.3 closed as narrowed, whose remainder is a ledger entry.
+_GAP_REMAINDERS: Final[Mapping[str, str]] = {
+    "GAP-14": "FUT-054",
+    "GAP-22": "DAT-008",
+    "GAP-51": "FUT-055",
+}
+
+
+def _gap_rows() -> tuple[list[Row], list[str]]:
+    rows, problems = [], []
+    progress = json.loads(PROGRESS_V43.read_text(encoding="utf-8"))
+    for gap in progress["gaps"]:
+        identifier = gap["id"]
+        if gap["status"] == "Closed":
+            disposition = PARTIAL if identifier in _GAP_REMAINDERS else COMPLETED
+        elif gap["status"] == "Discarded":
+            disposition = SUPERSEDED
+        else:
+            problems.append(f"{identifier} is {gap['status']}, not closed or discarded")
+            disposition = V44
+        remainder = _GAP_REMAINDERS.get(identifier, "")
+        rows.append(
+            Row(
+                source="v4.3 gap register",
+                identifier=identifier,
+                description=gap["problem"],
+                target="v4.3.0",
+                status=gap["status"],
+                evidence=gap["status_note"][:300]
+                + (f" Remainder: {remainder}." if remainder else ""),
+                disposition=disposition,
+                workstream="",
+            )
+        )
+    return rows, problems
+
+
+def _adr_rows() -> tuple[list[Row], list[str]]:
+    rows, problems = [], []
+    for path in sorted(ADR_DIR.glob("[0-9][0-9][0-9][0-9]-*.md")):
+        status = _adr_status(path)
+        number = path.name[:4]
+        if not status:
+            problems.append(f"ADR-{number} states no status")
+        lowered = status.lower()
+        if "superseded" in lowered and "supersedes" not in lowered[: lowered.find("superseded")]:
+            disposition = SUPERSEDED
+        elif "accepted" in lowered:
+            disposition = COMPLETED
+        else:
+            problems.append(f"ADR-{number}'s status is neither accepted nor superseded")
+            disposition = VALIDATE
+        title = path.stem[5:].replace("-", " ")
+        rows.append(
+            Row("ADR", f"ADR-{number}", title, "", status[:160], path.name, disposition, "")
+        )
+    return rows, problems
+
+
+def _settled_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
+    rows, problems = [], []
+    obligations = {
+        obligation: stream["id"]
+        for stream in programme["workstreams"]
+        for obligation in stream["obligations"]
+    }
+    for item in SETTLED_LIMITATIONS:
+        adr = next(ADR_DIR.glob(f"{item.adr}-*.md"), None)
+        if adr is None:
+            problems.append(f"{item.key} names ADR-{item.adr}, which does not exist")
+        workstream = obligations.get(item.key, "")
+        if not workstream:
+            problems.append(f"{item.key} is in no workstream")
+        rows.append(
+            Row(
+                "ADR settled limitation",
+                item.key,
+                item.text,
+                "v4.3.0",
+                "stated in the ADR, classified by no ledger entry",
+                item.note,
+                item.disposition,
+                workstream,
+            )
+        )
+    return rows, problems
+
+
+def _finding_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
+    known = {stream["id"] for stream in programme["workstreams"]}
+    rows, problems = [], []
+    for identifier, what, disposition, workstream, note in V44_FINDINGS:
+        if workstream not in known:
+            problems.append(f"{identifier}'s workstream {workstream} is not in the programme")
+        rows.append(
+            Row("v4.4 audit", identifier, what, "v4.4.0", "found", note, disposition, workstream)
+        )
+    return rows, problems
+
+
+def build() -> tuple[list[Row], list[str]]:
+    programme = json.loads(PROGRAMME.read_text(encoding="utf-8"))
+    rows: list[Row] = []
+    problems: list[str] = []
+    for part in (
+        _ledger_rows(programme),
+        _inventory_rows(),
+        _gap_rows(),
+        _adr_rows(),
+        _settled_rows(programme),
+        _finding_rows(programme),
+    ):
+        rows.extend(part[0])
+        problems.extend(part[1])
+    seen = Counter((row.source, row.identifier) for row in rows)
+    problems.extend(f"{key} appears {count} times" for key, count in seen.items() if count > 1)
+    return rows, problems
+
+
+# --- rendering --------------------------------------------------------------------
+
+
+def _cell(text: str, limit: int = 220) -> str:
+    text = " ".join(str(text).split()).replace("|", "\\|")
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def _table(rows: Iterable[Row]) -> list[str]:
+    lines = [
+        "| ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in rows:
+        lines.append(
+            "| "
+            + " | ".join(
+                (
+                    row.identifier,
+                    _cell(row.description),
+                    _cell(row.target, 40),
+                    _cell(row.status, 120),
+                    _cell(row.evidence, 160),
+                    row.disposition,
+                    row.workstream,
+                )
+            )
+            + " |"
+        )
+    return lines
+
+
+SOURCES: Final[Sequence[tuple[str, str]]] = (
+    ("v4.4 audit", "Found by the v4.4 audit"),
+    ("ADR settled limitation", "The v4.3 ADRs' settled limitations"),
+    ("ledger", "The completion ledger (v3.9 to v4.3)"),
+    ("v4.3 gap register", "v4.3.0's gap register"),
+    ("ADR", "Architecture decision records"),
+    ("inventory", "The v4.0 historical inventory (v2.0 to v3.13)"),
+)
+
+
+def render(rows: Sequence[Row]) -> str:
+    counts = Counter(row.disposition for row in rows)
+    lines = [
+        "# AlphaLab v4.4.0: the consolidated historical work register",
+        "",
+        "Generated by `docs/audit/scripts/historical_reconciliation_v44.py` from the records it",
+        "reads; `tests/regression/test_historical_reconciliation_v44.py` fails when this file is",
+        "stale or a disposition lacks its evidence. Do not edit it by hand.",
+        "",
+        "Every obligation AlphaLab recorded from v2.0 to v4.3 -- in the completion ledger, the",
+        "v4.0 historical inventory of the v2.0 to v3.13 ADRs and CHANGELOG, v4.3.0's gap",
+        "register, the ADRs and the v4.3 ADRs' settled limitations -- with the disposition the",
+        "v4.4.0 brief asks for. A ledger entry closed as implemented is held to the test,",
+        "benchmark or example it cites, each checked to exist; the suite the gate runs is the",
+        "behavioural evidence. An item this programme takes up names its workstream in",
+        "`docs/work/v4.4.0/programme.json`.",
+        "",
+        f"**{len(rows)} items.**",
+        "",
+        "| Disposition | Items |",
+        "| --- | ---: |",
+        *(f"| {disposition} | {counts.get(disposition, 0)} |" for disposition in DISPOSITIONS),
+        "",
+    ]
+    for source, title in SOURCES:
+        selected = [row for row in rows if row.source == source]
+        by = Counter(row.disposition for row in selected)
+        lines += [
+            f"## {title}",
+            "",
+            f"{len(selected)} items: "
+            + ", ".join(f"{d.split('. ', 1)[1].lower()} {by[d]}" for d in DISPOSITIONS if by[d])
+            + ".",
+            "",
+            *_table(selected),
+            "",
+        ]
+    return "\n".join(lines)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="fail when stale or inconsistent")
+    arguments = parser.parse_args(argv)
+    rows, problems = build()
+    text = render(rows)
+    if arguments.check:
+        if OUTPUT.read_text(encoding="utf-8") != text:
+            problems.append(f"{OUTPUT.relative_to(ROOT)} is stale: regenerate it")
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        return 1 if problems else 0
+    OUTPUT.write_text(text, encoding="utf-8")
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

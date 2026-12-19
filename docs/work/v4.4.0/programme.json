@@ -1,0 +1,318 @@
+{
+  "register_version": 1,
+  "programme": "AlphaLab v4.4.0 -- engine completion, historical roadmap reconciliation and hardening",
+  "objective": "Take AlphaLab from the published v4.3.0 baseline to a fully implemented, tested, documented, committed and pushed v4.4.0 release candidate: reconcile every historical obligation from v2.0 to v4.3, deliver the inherited future work (FUT-042, FUT-047 to FUT-055) wherever it is safely deliverable inside the 4.x compatibility boundary, harden the engine, and stop at the release-candidate boundary. The tag, the GitHub Release and any package publication are the owner's.",
+  "baseline": {
+    "release": "4.3.0, published 2026-12-19 18:47:52 UTC (Release Publish run 50525149306, immutable, four assets)",
+    "tag": "v4.3.0 (annotated, object fc6c40228a2230fb2c84205a8f37b685cdf88426)",
+    "commit": "e9f2916a43cf46cd1bf295036c134ecf66738804 (PR #22's merge commit, main)",
+    "tree": "dfefc0db2d308fbe840ec26989882a5d231b174c (the release candidate a010e64's tree)",
+    "hosted_ci": "main at e9f2916: Continuous Integration 50521014947, CodeQL 50521014862 and Optional Distributions 50521014859 all passed; Release Preflight 50515147942 passed on a010e64",
+    "working_tree": "clean on 2026-12-20; no uncommitted or unrelated work; the worktrees spike/native-compilation (d5163c7) and two detached M11/M12 measurement trees are kept untouched",
+    "interpreters": "local: CPython 3.12.4 (reference machine, Apple arm64), 3.13.18 and 3.14.10; hosted: Linux, macOS and Windows under 3.12, 3.13 and 3.14 (nine required cells)",
+    "local_gate": "bash ~/Library/Caches/alphalab-m11/gate.sh a010e64 full: ruff, format, mypy (1,652 files), the whole suite under -W error, the certificate, the v4.3 register, the mutation catalogue, every example, the release build, twine, the distributions check and the rehearsal"
+  },
+  "branch": "work/v4.4.0-development, from main at e9f2916",
+  "pull_request": "none yet: opened against main after the first pushed increment, and never merged by Claude",
+  "statuses": [
+    "Not started",
+    "In progress",
+    "Implemented locally",
+    "Local validation passed",
+    "Pushed",
+    "Hosted CI passed",
+    "Complete",
+    "Presented to the owner"
+  ],
+  "authority": {
+    "granted": "2026-12-20, the owner's v4.4.0 execution brief",
+    "summary": "Delegated technical and implementation authority for v4.4.0 only: inspect everything; create and manage v4.4 branches and pull requests; refactor where justified; implement, test and document every approved capability and inherited obligation; commit and push v4.4 work; monitor CI and fix causes; run benchmarks, mutation, stress and security validation; keep the registers, ADRs and evidence.",
+    "binding": [
+      "The core stays strategy-agnostic: no individual strategy is hard-coded into the engine.",
+      "Global markets, never US-only assumptions.",
+      "Zero mandatory runtime dependencies; optional numerical, ML and DL dependencies behind stable interfaces.",
+      "Production stays pure Python: no mypyc, Cython or platform-specific extension.",
+      "No silent break of a public API, an identity, a persisted format or a deterministic output (docs/api/PUBLIC_API.md: a 4.x release adds and corrects, never breaks).",
+      "Historical releases and tags are preserved; published history is never rewritten.",
+      "No test is weakened, no security relaxed, no failure excluded to reach green.",
+      "No arbitrary untrusted user Python execution without a reviewed isolation boundary.",
+      "No synthetic result presented as real-market evidence; no profitability claim from backtests.",
+      "Important decisions are recorded with rationale, trade-offs and compatibility."
+    ],
+    "forbidden": [
+      "Creating or pushing the v4.4.0 tag.",
+      "Publishing a GitHub Release.",
+      "Publishing to PyPI or any package registry.",
+      "Triggering or performing final release publication.",
+      "Representing v4.4.0 as released.",
+      "Force-pushing, rewriting published history, or moving or deleting any existing tag or release.",
+      "Beginning v4.5.0 or its strategy research programme."
+    ]
+  },
+  "workstreams": [
+    {
+      "id": "W01",
+      "title": "Baseline verification, historical audit and the programme's registers",
+      "obligations": [],
+      "status": "In progress",
+      "evidence": [
+        "docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md (784 items)",
+        "docs/audit/scripts/historical_reconciliation_v44.py",
+        "tests/regression/test_historical_reconciliation_v44.py",
+        "tests/regression/test_programme_register_v44.py"
+      ]
+    },
+    {
+      "id": "W02",
+      "title": "A host-independent normal CDF and quantile; the deflated Sharpe ratio in EXPERIMENT evidence",
+      "obligations": [
+        "FUT-051"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W03",
+      "title": "A small-sample correction for Johansen's tests",
+      "obligations": [
+        "FUT-053"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W04",
+      "title": "A Gaussian hidden Markov model over several series",
+      "obligations": [
+        "FUT-052"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W05",
+      "title": "Capturing a paused replay",
+      "obligations": [
+        "FUT-049"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W06",
+      "title": "A delisting settling the positions held through it",
+      "obligations": [
+        "FUT-050"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W07",
+      "title": "Exact apportionment of an execution schedule",
+      "obligations": [
+        "FUT-048"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W08",
+      "title": "A run's record naming its schedule's binding",
+      "obligations": [
+        "FUT-047"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W09",
+      "title": "A manifest that names the registry by its stated version",
+      "obligations": [
+        "FUT-042"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W10",
+      "title": "Credit default swaps, total return swaps, securities lending and structured products",
+      "obligations": [
+        "FUT-055"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W11",
+      "title": "The v4.3 ADRs' settled limitations: each classified, and the deliverable ones built",
+      "obligations": [
+        "ADR-0063 L1",
+        "ADR-0065 L1",
+        "ADR-0065 L2",
+        "ADR-0065 L3",
+        "ADR-0065 L4",
+        "ADR-0066 L1",
+        "ADR-0066 L2",
+        "ADR-0067 L1",
+        "ADR-0067 L2",
+        "ADR-0070 L1",
+        "ADR-0070 L2",
+        "ADR-0070 L3",
+        "ADR-0070 L4",
+        "ADR-0070 L5",
+        "ADR-0071 L1",
+        "ADR-0071 L2",
+        "ADR-0071 L3",
+        "ADR-0077 L1"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W12",
+      "title": "Twice the speed of M11's start on every run path",
+      "obligations": [
+        "FUT-054"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W13",
+      "title": "Release engineering: release validation that runs, and the preflight reviewed",
+      "obligations": [
+        "REL-V43-1"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W14",
+      "title": "Hardening and defect discovery across the engine",
+      "obligations": [],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W15",
+      "title": "Mutation, stress, benchmarks and cross-platform evidence",
+      "obligations": [],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W16",
+      "title": "Documentation, public API, version 4.4.0 and release readiness",
+      "obligations": [],
+      "status": "Not started",
+      "evidence": []
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-01",
+      "date": "2026-12-20",
+      "workstream": "W01",
+      "title": "How v4.4 brings forward work that would move an identity: opt-in by a keyword-only choice, the default unchanged until 5.0",
+      "problem": "FUT-042, FUT-047, FUT-048 and FUT-051 each change what an existing call computes -- a manifest_id, a result_id, a TWAP's allocation, an evidence_id -- and docs/api/PUBLIC_API.md lets a 4.x release add a keyword-only parameter with no effect unless given, but never change what a valid input computes.",
+      "alternatives": "(a) Change the defaults in 4.4: every stored manifest, result and evidence id made by 4.3 would stop reproducing -- a silent identity break the charter forbids. (b) Defer all four to 5.0 again: the brief asks for them wherever they can be safely delivered. (c) Deliver each capability whole behind an explicit keyword-only choice or a stated version, the 4.3 identity reproduced byte for byte without it, and record the default flip as 5.0's with its migration.",
+      "decision": "(c). Each capability is complete and tested when chosen; the default flip is a 5.0 migration row. Where a persisted format must carry something new, the payload is written at the lowest schema that can represent it, so a 4.3 payload and a 4.4 payload without the new content are byte-identical, and every older schema still reads.",
+      "rationale": "The stability policy, and the frozen v4.3 fixtures, hold every 4.3 identity; the capability is what a researcher needs, and choosing it is one argument.",
+      "compatibility": "No identity, schema or default moves for a caller who does not choose the new behaviour; a caller who does gets a new identity, stated in the CHANGELOG.",
+      "record": "This register; each item's ADR amendment and CHANGELOG entry."
+    }
+  ],
+  "findings": [
+    {
+      "id": "REL-V43-1",
+      "date": "2026-12-20",
+      "workstream": "W13",
+      "kind": "defect (release engineering)",
+      "what": "Release Validation (release.yml, on: release published) never ran for v4.3.0.",
+      "cause": "Release Publish publishes with GITHUB_TOKEN, and GitHub starts no workflow from that token's events.",
+      "fix": "release.yml gains workflow_dispatch(tag) and workflow_call; Release Publish calls it after publishing.",
+      "tests": "to be written with the fix",
+      "status": "Open"
+    },
+    {
+      "id": "TST-027",
+      "date": "2026-12-20",
+      "workstream": "W01",
+      "kind": "gap (classification guard)",
+      "what": "Eighteen limitations the v4.3 ADRs record as settled at implementation (ADR-0063, 0065, 0066, 0067, 0070, 0071, 0077) were classified by no ledger entry.",
+      "cause": "tests/regression/test_every_adr_deferral_is_classified.py reads only '**Known limitations**' bullets; the settled lists are numbered, or bulleted under a '# Known limitations' heading.",
+      "fix": "Each is classified in the historical register now; the reader is extended, and each gains its ledger entry, as W11 resolves it.",
+      "tests": "tests/regression/test_historical_reconciliation_v44.py; the extended reader",
+      "status": "Open"
+    }
+  ],
+  "compatibility": [],
+  "benchmarks": [],
+  "release_checklist": [
+    {
+      "item": "The whole suite passes under -W error on the release tree, with no skip and no deprecation warning",
+      "status": "Not started"
+    },
+    {
+      "item": "ruff, ruff format and mypy . pass under the newest tools CI installs",
+      "status": "Not started"
+    },
+    {
+      "item": "Every example runs",
+      "status": "Not started"
+    },
+    {
+      "item": "The release certificate (certify_release.py --check) is current",
+      "status": "Not started"
+    },
+    {
+      "item": "The public API manifest records 4.4.0, and every change is in the CHANGELOG",
+      "status": "Not started"
+    },
+    {
+      "item": "The mutation series over v4.4's code has every survivor killed or justified",
+      "status": "Not started"
+    },
+    {
+      "item": "The stress programme passes",
+      "status": "Not started"
+    },
+    {
+      "item": "FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell",
+      "status": "Not started"
+    },
+    {
+      "item": "Hosted CI passes in all nine cells, CodeQL and the optional distributions",
+      "status": "Not started"
+    },
+    {
+      "item": "Release Preflight passes on the candidate (by label or dispatch, never by publication)",
+      "status": "Not started"
+    },
+    {
+      "item": "Built artifacts are reproducible and pass twine, the distributions check and the installed-artifact smoke test",
+      "status": "Not started"
+    },
+    {
+      "item": "The CHANGELOG, README, ROADMAP and the release-facing documents describe 4.4.0 as a candidate, never as released",
+      "status": "Not started"
+    },
+    {
+      "item": "No v4.4.0 tag, GitHub Release or package publication exists",
+      "status": "Not started"
+    }
+  ],
+  "state": {
+    "updated": "2026-12-20",
+    "remote_head": "nothing of v4.4 is pushed yet",
+    "hosted_ci": [],
+    "next": "W01: commit the registers and the historical reconciliation; then W02."
+  },
+  "log": [
+    {
+      "date": "2026-12-20",
+      "entry": "The owner's v4.4.0 brief received. Baseline verified: main = e9f2916 = PR #22's merge, tagged v4.3.0 (annotated fc6c402), tree dfefc0db, published; the working tree clean. Branch work/v4.4.0-development created from main. The protect ruleset reads disabled. The local gate started on a010e64 (the tree v4.3.0 tags)."
+    }
+  ]
+}
