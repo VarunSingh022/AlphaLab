@@ -24,6 +24,46 @@ register is `docs/work/v4.4.0/programme.json`. Additive on the v4.3 contract:
 work that would move an identity is offered behind an explicit choice, and every
 v4.3 identity is reproduced without it.
 
+## Added
+
+- **The normal distribution, correctly rounded** (ledger FUT-051, W02).
+  `alphalab.common.correctly_rounded_normal_cdf`,
+  `correctly_rounded_normal_sf` and `correctly_rounded_normal_quantile` (also
+  in `alphalab.common.distributions`) return the binary64 number nearest the
+  exact value, the same bits on every host: computed in `decimal` and rounded
+  once, with Ziv's check that the rounding is unambiguous. Held to an mpmath
+  oracle on 5,500 inputs, from the smallest subnormal probability to one ulp
+  below one, and pinned. About a tenth of a millisecond a call.
+- **The deflated Sharpe ratio in promotion evidence** (FUT-051).
+  `probabilistic_sharpe_ratio`, `expected_maximum_sharpe` and
+  `deflated_sharpe_ratio` (`alphalab.research`), and
+  `alphalab.lifecycle.assess_experiment`, take a keyword-only
+  `numerical_class`. `NumericalClass.CORRECTLY_ROUNDED` computes the ratio on
+  class-2 paths (ADR-0058), and `evidence_from_experiment` then records it as
+  `EXPERIMENT_DEFLATED_SHARPE_METRIC` (`experiment.deflated_sharpe`), which a
+  `ValidationPolicy` may threshold. `SharpeInference` gains a trailing
+  `numerical_class` field, `HOST_LIBM` by default.
+
+## Changed
+
+- Nothing a caller depends on. The default of every function above is the
+  host's normal distribution, as in v4.3, and evidence assessed that way
+  carries no deflated Sharpe ratio and keeps its `evidence_id`.
+
+## Fixed
+
+- **Integer powers went through the host's `pow`** (ledger NUM-019, W02).
+  CPython computes `x ** 2` with the host's `pow`, which IEEE 754 does not
+  require to be correctly rounded; on macOS arm64 it is not, for about 0.13%
+  of squares. `sample_variance`, `standardized_moments`,
+  `pearson_correlation`, `linear_regression` and the report path's Sortino
+  ratio squared their deviations so, although these figures are documented as
+  the same on every host. Each now multiplies, which is the correctly rounded
+  square, and the host-independence guard refuses a power of anything but an
+  integer literal. No certified identity or pinned fixture moved on the
+  development host; a figure moves only where the host's `pow` was not
+  correctly rounded.
+
 ---
 
 # [4.3.0] - 2026-12-19

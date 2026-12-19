@@ -57,9 +57,12 @@ evidence (ADR-0073 section 8). The member is appended, and
 
 An evidence identity covers its metrics, so they are class 1 or 2 (ADR-0058),
 as a backtest's are: its CAGR is a correctly rounded power. The deflated Sharpe
-ratio runs through the normal distribution's host-libm functions, class 3, so
-it is read from the assessment ``source_id`` names, beside the evidence, and is
-not among its metrics until it has a class-2 path (ledger FUT-051).
+ratio runs through the normal distribution, whose host functions are class 3.
+Since v4.4 (ledger FUT-051) an assessment may compute it through the correctly
+rounded normal CDF and quantile instead (class 2), and evidence from such an
+assessment carries it as :data:`EXPERIMENT_DEFLATED_SHARPE_METRIC`, which a
+policy may threshold. Evidence from an assessment computed as before carries
+no deflated Sharpe ratio, and keeps the identity it had.
 """
 
 from __future__ import annotations
@@ -72,6 +75,7 @@ from enum import Enum, auto
 from typing import Final
 
 from alphalab.backtesting.state import BacktestResult
+from alphalab.common.estimate import NumericalClass
 from alphalab.lifecycle.assessment import ExperimentAssessment
 from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.lifecycle.experiments import ExperimentRecord, ExperimentSpec
@@ -79,6 +83,7 @@ from alphalab.research.state import ResearchState
 from alphalab.research.study import StudyResult
 
 __all__ = [
+    "EXPERIMENT_DEFLATED_SHARPE_METRIC",
     "EXPERIMENT_FAMILY_METRIC",
     "MetricThreshold",
     "ValidationEvidence",
@@ -120,6 +125,10 @@ class ValidationMethod(Enum):
 #: The metric ``EXPERIMENT`` evidence states its family count under: every trial
 #: its experiment's ledger recorded, failures included (ADR-0073 section 8).
 EXPERIMENT_FAMILY_METRIC: Final = "experiment.trials"
+
+#: The metric ``EXPERIMENT`` evidence states the deflated Sharpe ratio under,
+#: when the assessment computed it correctly rounded (v4.4, ledger FUT-051).
+EXPERIMENT_DEFLATED_SHARPE_METRIC: Final = "experiment.deflated_sharpe"
 
 
 def evidence_id_for(
@@ -402,11 +411,18 @@ def evidence_from_experiment(
     * ``reality_check_p``: the Reality Check's p-value;
     * ``spa_p_lower``, ``spa_p_consistent``, ``spa_p_upper``: SPA's;
     * ``sharpe`` and ``deflated_sharpe_trials``: the selection's per-period
-      Sharpe ratio, and the ``N`` its deflation took.
+      Sharpe ratio, and the ``N`` its deflation took;
+    * ``deflated_sharpe``: the deflated Sharpe ratio, when the assessment
+      computed it correctly rounded (v4.4, FUT-051:
+      :func:`~alphalab.lifecycle.assessment.assess_experiment`'s
+      ``numerical_class=NumericalClass.CORRECTLY_ROUNDED``), so a promotion
+      policy may threshold it.
 
     Every metric is class 1 or 2 (ADR-0058), so the evidence's identity is the
-    same on every host. The deflated Sharpe ratio itself is class 3, and is
-    read from the assessment (ledger FUT-051). A statistic the assessment could
+    same on every host. A deflation computed through the host's normal
+    distribution (class 3, the default) is not recorded, and is read from the
+    assessment; evidence from such an assessment is what it was before v4.4,
+    identity for identity. A statistic the assessment could
     not compute -- SPA or the deflation, when too few members have a dispersion
     -- is left out rather than recorded as a number, as
     :func:`evidence_from_backtest` leaves one out: a threshold on it fails for
@@ -443,6 +459,8 @@ def evidence_from_experiment(
     if deflated is not None:
         metrics["experiment.sharpe"] = deflated.inference.sharpe
         metrics["experiment.deflated_sharpe_trials"] = float(deflated.independent_trials)
+        if deflated.inference.numerical_class is NumericalClass.CORRECTLY_ROUNDED:
+            metrics[EXPERIMENT_DEFLATED_SHARPE_METRIC] = deflated.deflated_sharpe
     return build_evidence(
         method=ValidationMethod.EXPERIMENT,
         subject=subject,

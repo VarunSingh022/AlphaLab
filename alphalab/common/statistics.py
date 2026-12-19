@@ -264,7 +264,7 @@ def sample_variance(values: Sequence[float]) -> float:
     _require_finite(values, "A sample variance")
     average = _average(values)
     try:
-        variance = sum((value - average) ** 2 for value in values) / (len(values) - 1)
+        variance = sum([d * d for d in [value - average for value in values]]) / (len(values) - 1)
     except OverflowError:
         variance = math.inf
     if not math.isfinite(variance):
@@ -362,8 +362,8 @@ def standardized_moments(values: Sequence[float]) -> StandardizedMoments:
     count = len(values)
     standardized = [(value - average) / deviation for value in values]
     return StandardizedMoments(
-        skewness=sum(value**3 for value in standardized) / count,
-        kurtosis=sum(value**4 for value in standardized) / count,
+        skewness=sum([z * z * z for z in standardized]) / count,
+        kurtosis=sum([(z * z) * (z * z) for z in standardized]) / count,
         observations=count,
     )
 
@@ -605,8 +605,8 @@ def _pearson(xs: Sequence[float], ys: Sequence[float], count: int) -> float | No
         mean_x = sum(xs) / count
         mean_y = sum(ys) / count
         covariance = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True))
-        variance_x = sum((x - mean_x) ** 2 for x in xs)
-        variance_y = sum((y - mean_y) ** 2 for y in ys)
+        variance_x = sum([d * d for d in [x - mean_x for x in xs]])
+        variance_y = sum([d * d for d in [y - mean_y for y in ys]])
     except OverflowError:
         return None
 
@@ -680,7 +680,7 @@ def linear_regression(ys: Sequence[float], xs: Sequence[float]) -> LinearFit:
         mean_x = _average(xs)
         mean_y = _average(ys)
 
-        variance_x = sum((x - mean_x) ** 2 for x in xs)
+        variance_x = sum([d * d for d in [x - mean_x for x in xs]])
         if variance_x == 0.0:
             raise AlphaLabValidationError(
                 f"A linear regression is undetermined because x is constant over all {count} "
@@ -692,8 +692,8 @@ def linear_regression(ys: Sequence[float], xs: Sequence[float]) -> LinearFit:
         intercept = mean_y - slope * mean_x
         residuals = tuple(y - (intercept + slope * x) for x, y in zip(xs, ys, strict=True))
 
-        total = sum((y - mean_y) ** 2 for y in ys)
-        explained = None if total == 0.0 else 1.0 - sum(r**2 for r in residuals) / total
+        total = sum([d * d for d in [y - mean_y for y in ys]])
+        explained = None if total == 0.0 else 1.0 - sum([r * r for r in residuals]) / total
     except OverflowError:
         raise beyond_range from None
 

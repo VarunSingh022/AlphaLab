@@ -49,14 +49,14 @@ Granted 2026-12-20, the owner's v4.4.0 execution brief. Delegated technical and 
 
 ## Current state
 
-Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: W01: commit the registers and the historical reconciliation; then W02.
+Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: W02: full gate, commit, push and open the pull request; then W03 (FUT-053).
 
 ## Workstreams
 
 | ID | Workstream | Obligations | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | W01 | Baseline verification, historical audit and the programme's registers |  | In progress | docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md (784 items); docs/audit/scripts/historical_reconciliation_v44.py; tests/regression/test_historical_reconciliation_v44.py; tests/regression/test_programme_register_v44.py |
-| W02 | A host-independent normal CDF and quantile; the deflated Sharpe ratio in EXPERIMENT evidence | FUT-051 | Not started |  |
+| W02 | A host-independent normal CDF and quantile; the deflated Sharpe ratio in EXPERIMENT evidence | FUT-051; NUM-019 | Implemented locally | alphalab/common/_exact_normal.py; tests/unit/test_correctly_rounded_normal.py (pinned to an mpmath oracle); tests/integration/test_deflated_sharpe_in_evidence.py (the class-2 DSR and its evidence_id pinned); tests/regression/test_run_record_is_host_independent.py (NUM-019) |
 | W03 | A small-sample correction for Johansen's tests | FUT-053 | Not started |  |
 | W04 | A Gaussian hidden Markov model over several series | FUT-052 | Not started |  |
 | W05 | Capturing a paused replay | FUT-049 | Not started |  |
@@ -90,16 +90,36 @@ Updated 2026-12-20. Remote head: nothing of v4.4 is pushed yet. Next: W01: commi
 
 **Record.** This register; each item's ADR amendment and CHANGELOG entry.
 
+### D-02: FUT-051: the normal distribution correctly rounded in decimal, chosen by a numerical_class keyword, recorded in evidence only when class 2
+
+*2026-12-20, W02.*
+
+**Problem.** A promotion policy cannot threshold the deflated Sharpe ratio: it runs through the host's erfc and NormalDist (class 3), and an evidence identity covers its metrics. Measured on the reference experiment, the host's DSR (0.006503924922499502) is not the correctly rounded one (...498).
+
+**Alternatives.** (a) A high-order rational approximation in binary64 (Cody, AS241): deterministic only if every operation is, and never correctly rounded, so two implementations could disagree; its error analysis would be the pin. (b) Fixed-point integer arithmetic: exact but a second arithmetic to maintain. (c) decimal, which is the same software on every host, with correct rounding proved per value by Ziv's interval check. For the API: (i) make the correctly rounded form the default, moving every v4.3 DSR in its last bits and every EXPERIMENT evidence's identity; (ii) a keyword-only numerical_class, default HOST_LIBM.
+
+**Decision.** (c) and (ii). Φ by A&S 26.2.11's positive series below 4 and Laplace's continued fraction for Mills' ratio above, the quantile by Newton on the same function, all in decimal at 40 digits doubling to 640, rounded once. EXPERIMENT evidence records experiment.deflated_sharpe exactly when the assessment's deflation is CORRECTLY_ROUNDED, so the metric's presence states its class.
+
+**Rationale.** Correct rounding is the only definition two implementations agree on by construction; decimal's exp and arithmetic are specified to the digit. A tenth of a millisecond a call is immaterial beside an assessment. Keeping the default preserves every v4.3 evidence identity (D-01).
+
+**Compatibility.** Additive: three functions, one constant, a keyword-only parameter on four functions, a trailing defaulted field on SharpeInference. Nothing moves unless CORRECTLY_ROUNDED is chosen; the assessment_id is the same either way (it covers no deflation).
+
+**Record.** Ledger FUT-051 (implemented); ADR-0073's known limitation settled; CHANGELOG [4.4.0].
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | REL-V43-1 | 2026-12-20 | W13 | defect (release engineering) | Release Validation (release.yml, on: release published) never ran for v4.3.0. | Release Publish publishes with GITHUB_TOKEN, and GitHub starts no workflow from that token's events. | release.yml gains workflow_dispatch(tag) and workflow_call; Release Publish calls it after publishing. | to be written with the fix | Open |
 | TST-027 | 2026-12-20 | W01 | gap (classification guard) | Eighteen limitations the v4.3 ADRs record as settled at implementation (ADR-0063, 0065, 0066, 0067, 0070, 0071, 0077) were classified by no ledger entry. | tests/regression/test_every_adr_deferral_is_classified.py reads only '**Known limitations**' bullets; the settled lists are numbered, or bulleted under a '# Known limitations' heading. | Each is classified in the historical register now; the reader is extended, and each gains its ledger entry, as W11 resolves it. | tests/regression/test_historical_reconciliation_v44.py; the extended reader | Open |
+| NUM-019 | 2026-12-20 | W02 | defect (cross-host determinism) | Figures documented as class 2 -- the sample variance (a run report's volatility and Sharpe ratio, EXPERIMENT evidence's experiment.sharpe), the standardized moments, the correlations, the Sortino ratio -- raised floats to integer powers, which CPython computes with the host's pow; the report path's guard accepted any integer exponent as exact. | IEEE 754 does not require pow to be correctly rounded; macOS arm64's pow(x, 2) differs from x * x for 0.13% of inputs, pow being the less accurate. | Multiplication on every class-2 path; the guard refuses ** on anything but integer literals and holds the whole statistics module. | tests/regression/test_run_record_is_host_independent.py (the variance pin 40.08309160485131, the guard, its guard) | Fixed |
 
 ## Compatibility and migration
 
-None yet.
+| Change | Kind | What it moves | Migration |
+| --- | --- | --- | --- |
+| NUM-019: integer powers by multiplication in alphalab.common.statistics and the Sortino ratio | correction | A figure computed through a square, cube or fourth power, only on a host whose pow was not correctly rounded for that input (on macOS arm64, about 0.13% of squares). No certified identity or pinned fixture moved on the development host. | None: the values become the correctly rounded ones every host computes. |
+| FUT-051: numerical_class on the Sharpe inference functions and assess_experiment; experiment.deflated_sharpe in evidence | additive | Nothing unless NumericalClass.CORRECTLY_ROUNDED is chosen; then the DSR is class 2 and EXPERIMENT evidence gains a metric (a new evidence_id for that evidence). | 5.0 may make CORRECTLY_ROUNDED the default; that is a migration row for 5.0. |
 
 ## Benchmark history
 
@@ -126,3 +146,4 @@ None yet.
 ## Continuation log
 
 - **2026-12-20.** The owner's v4.4.0 brief received. Baseline verified: main = e9f2916 = PR #22's merge, tagged v4.3.0 (annotated fc6c402), tree dfefc0db, published; the working tree clean. Branch work/v4.4.0-development created from main. The protect ruleset reads disabled. The local gate started on a010e64 (the tree v4.3.0 tags).
+- **2026-12-20.** Baseline gate on a010e64 passed in full (16,695 tests). 2fd7c6b moves the package to 4.4.0 in the development state (no certified identity moved). W02 implemented locally: FUT-051 delivered; NUM-019 found while checking FUT-051's class-2 claims, and fixed.

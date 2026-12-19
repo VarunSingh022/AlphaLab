@@ -86,7 +86,7 @@ V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
     "FUT-048": ("W07", V44, "Brought forward from v5.0 by the v4.4 brief."),
     "FUT-049": ("W05", V44, "Target v4.4."),
     "FUT-050": ("W06", V44, "Target v4.4."),
-    "FUT-051": ("W02", V44, "Target v4.4."),
+    "FUT-051": ("W02", COMPLETED, "Delivered in v4.4.0 (W02): the ledger cites its tests."),
     "FUT-052": ("W04", V44, "Target v4.4."),
     "FUT-053": ("W03", V44, "Target v4.4."),
     "FUT-054": ("W12", V44, "Target v4.4 (the owner's decision of 2026-12-06, PC-09)."),

@@ -266,6 +266,7 @@ from alphalab.lifecycle.environment import (
     tz_database_version,
 )
 from alphalab.lifecycle.evidence import (
+    EXPERIMENT_DEFLATED_SHARPE_METRIC,
     EXPERIMENT_FAMILY_METRIC,
     MetricThreshold,
     ValidationEvidence,
@@ -591,6 +592,7 @@ __all__ = [
     "DEPLOYABLE_STAGES",
     "DEPLOYMENT_SPECIFICATION_SCHEME",
     "EXECUTION_SETTING_PREFIX",
+    "EXPERIMENT_DEFLATED_SHARPE_METRIC",
     "EXPERIMENT_FAMILY_METRIC",
     "EXPERIMENT_RECORD_SCHEME",
     "EXPERIMENT_SCHEME",
