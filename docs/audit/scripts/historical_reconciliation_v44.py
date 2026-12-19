@@ -81,7 +81,12 @@ LEDGER_SUPERSEDED: Final[Mapping[str, str]] = {
 #: workstream, and the disposition this programme has reached. An entry moves
 #: from V44 to its final disposition only with its evidence.
 V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
-    "FUT-042": ("W09", V44, "Brought forward from v5.0 by the v4.4 brief."),
+    "FUT-042": (
+        "W09",
+        PARTIAL,
+        "Opt-in since v4.3; v4.4 delivered the migration (migrate_manifest). The default "
+        "flip changes what an existing call returns: 5.0's by the stability policy (D-09).",
+    ),
     "FUT-047": (
         "W08",
         COMPLETED,

@@ -226,7 +226,7 @@ P&L, and reproducing the run. The other 93 examples cover one capability each
 # API stability
 
 The public API is every name a package lists in `__all__`, and every name
-`alphalab.api` and the snapshot modules list in theirs -- 3,434 names, recorded
+`alphalab.api` and the snapshot modules list in theirs -- 3,436 names, recorded
 as data in [`docs/api/public_api.json`](docs/api/public_api.json) and held to the
 package by a test. From v4.0 a minor release adds and corrects but does not break; an
 incompatible change waits for 5.0 with an ADR and a migration, and a persisted

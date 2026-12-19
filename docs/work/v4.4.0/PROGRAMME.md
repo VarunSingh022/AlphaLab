@@ -63,7 +63,7 @@ Updated 2026-12-20. Remote head: df1dcec (W07), pushed 2026-12-20; hosted CI pen
 | W06 | A delisting settling the positions held through it | FUT-050 | Implemented locally | alphalab/instrument/membership.py (stated settlement); alphalab/backtesting/schedule.py (RunSchedule.with_delistings); alphalab/portfolio/corporate_actions.py (_ExtinguishedHolding); alphalab/runtime/_pipeline/exchange.py; tests/integration/test_delisting_settles_held_positions.py (hand-computed long, short, worthless and unstated delistings; replay and paused replay) |
 | W07 | Exact apportionment of an execution schedule | FUT-048 | Implemented locally | alphalab/execution/algorithms.py (Apportionment, _apportion_exactly); alphalab/backtesting/algorithmic.py (the book writes the choice only when made); tests/unit/execution/test_exact_apportionment.py |
 | W08 | A run's record naming its schedule's binding | FUT-047 | Implemented locally | alphalab/runtime/schedule_check.py (ScheduleRecording); alphalab/runtime/run.py (RunConfig.schedule_recording, RunState.schedule_binding); alphalab/runtime/run_snapshot.py (version 6, written only for a recording run); tests/integration/test_schedule_in_the_record.py |
-| W09 | A manifest that names the registry by its stated version | FUT-042 | Not started |  |
+| W09 | A manifest that names the registry by its stated version | FUT-042 | Implemented locally | alphalab/lifecycle/reproducibility.py (migrate_manifest, ManifestMigration); docs/ADR/0052-registry-identity-in-reproducibility-manifests.md (the migration procedure); tests/integration/test_manifest_migration.py; FUT-042 stays accepted future work for 5.0: the obstacle and alternatives in its v440_outcome |
 | W10 | Credit default swaps, total return swaps, securities lending and structured products | FUT-055 | Not started |  |
 | W11 | The v4.3 ADRs' settled limitations: each classified, and the deliverable ones built | ADR-0063 L1; ADR-0065 L1; ADR-0065 L2; ADR-0065 L3; ADR-0065 L4; ADR-0066 L1; ADR-0066 L2; ADR-0067 L1; ADR-0067 L2; ADR-0070 L1; ADR-0070 L2; ADR-0070 L3; ADR-0070 L4; ADR-0070 L5; ADR-0071 L1; ADR-0071 L2; ADR-0071 L3; ADR-0077 L1 | Not started |  |
 | W12 | Twice the speed of M11's start on every run path | FUT-054 | Not started |  |
@@ -202,6 +202,22 @@ Updated 2026-12-20. Remote head: df1dcec (W07), pushed 2026-12-20; hosted CI pen
 
 **Record.** Ledger FUT-047 (implemented); ADR-0053 section 10; CHANGELOG [4.4.0].
 
+### D-09: FUT-042: deliver the migration, keep the default flip for 5.0
+
+*2026-12-20, W09.*
+
+**Problem.** FUT-042's remaining criterion is that the default manifest records the registry. Every registry-holding run's default manifest would get a new manifest_id, so every store keyed by one would stop finding it.
+
+**Alternatives.** (a) Flip the default in 4.4: changes what an existing call returns (PUBLIC_API.md forbids it in 4.x). (b) Report the registry's absence as a gap by default: certifications that passed would fail, the same break. (c) Leave it all to 5.0: the store migration would then have to be written under the break. (d) Ship the migration now -- a function that derives the version-2 manifest of the run a version-1 manifest names, and the old and new ids -- and the procedure, so 5.0's flip is a one-line default change with its migration already proven.
+
+**Decision.** (d). migrate_manifest and ManifestMigration in alphalab.lifecycle; ADR-0052's migration section; FUT-042 stays accepted future work with horizon 5.0, its v440_outcome naming the obstacle.
+
+**Rationale.** It meets every part of FUT-042 the compatibility boundary allows, and makes the part it forbids safe to do.
+
+**Compatibility.** Additive: one function and one value type; no default moves.
+
+**Record.** Ledger FUT-042 (accepted future work, v5.0, updated); ADR-0052; CHANGELOG [4.4.0].
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -226,6 +242,7 @@ Updated 2026-12-20. Remote head: df1dcec (W07), pushed 2026-12-20; hosted CI pen
 | FUT-050: MembershipChange.cash_per_unit and cash_currency; RunSchedule.with_delistings | additive | Nothing unless a delisting states a settlement; then the run books the cash-out (a new result_id for that run). | None. |
 | FUT-048: Apportionment on TWAP and VWAP | additive | Nothing unless EXACT is chosen; then the configuration_id and, where the shares tie, the allocation. | 5.0 may make EXACT the default. |
 | FUT-047: ScheduleRecording.IN_RECORD; run snapshot version 6 | additive (a stated identity reset for runs choosing it) | Nothing unless IN_RECORD is chosen; then the run's result_id and configuration_id, and its snapshot is version 6. Every other run snapshot is written at version 5, byte for byte. | 5.0 may make IN_RECORD the default. |
+| FUT-042: migrate_manifest and ManifestMigration | additive | Nothing. | The procedure for 5.0's default identity version 2 (ADR-0052). |
 
 ## Benchmark history
 
@@ -260,3 +277,4 @@ None yet.
 - **2026-12-20.** W06 committed locally (8fe27d4). The W05 gate (a8e53d7) failed 33 tests: the always-written schema 4 broke the frozen payloads' byte-for-byte round trip, and resume's delegation moved; fixed (V44-F02), D-01 restored to its lowest-version rule.
 - **2026-12-20.** W05 fix committed (50bf6a2). W07 implemented locally: FUT-048 delivered as a stated choice; the module docstring's wrong 4, 3, 3 corrected (V44-F03).
 - **2026-12-20.** The fix head 50bf6a2 passed the full local gate (16,931 tests); pushed with W07 (df1dcec) to origin/work/v4.4.0-development; draft PR #23 opened. W08 implemented locally: FUT-047 delivered as a stated choice.
+- **2026-12-20.** W08 committed (572c857). W09 implemented locally: the manifest migration delivered; FUT-042's default flip kept for 5.0 with its obstacle stated (D-09).

@@ -105,6 +105,14 @@ v4.3 identity is reproduced without it.
   version 5, byte for byte as before. The run snapshot module's `RunSnapshot`
   gains a trailing `schedule_binding`, written only when the run records one.
 
+- **The migration for 5.0's default manifest** (ledger FUT-042, W09).
+  `alphalab.lifecycle.migrate_manifest` and `ManifestMigration`: a verified
+  identity-version-1 run manifest and the run it names give that run's
+  version-2 manifest -- exactly what `manifest_for_run(identity_version=2)`
+  makes, nothing re-run -- and the old and new `manifest_id` to re-key a store
+  by; ADR-0052 documents the procedure. The default stays version 1: making
+  version 2 the default changes what an existing call returns, and is 5.0's.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the

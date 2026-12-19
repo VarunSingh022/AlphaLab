@@ -18,8 +18,8 @@ behavioural evidence. An item this programme takes up names its workstream in
 | --- | ---: |
 | 1. Completed and verified | 571 |
 | 2. Implemented, further validation required | 0 |
-| 3. Partially implemented | 3 |
-| 4. To be implemented in v4.4 | 15 |
+| 3. Partially implemented | 4 |
+| 4. To be implemented in v4.4 | 14 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 148 |
 
@@ -59,7 +59,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-377 items: completed and verified 331, to be implemented in v4.4 3, superseded or reclassified 1, deliberately excluded 42.
+377 items: completed and verified 331, partially implemented 1, to be implemented in v4.4 2, superseded or reclassified 1, deliberately excluded 42.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -367,7 +367,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FUT-039 | A repriced option's volatility surface is declared on the margin model before the run: surfaces arriving during it as dated observations -- a vendor's daily surface -- are not read. | v4.2.0 | implemented (phase 5, on the development branch after the phase 4 checkpoint at cde89f6; assigned to v4.2.0 by the ma... | tests/integration/test_surface_feeds.py; tests/integration/test_surface_feeds.py; tests/integration/test_surface_feeds.py; tests/integration/test_surface_fee... | 1. Completed and verified |  |
 | FUT-040 | A strategy is told an instrument is halted, and in an auction's extension, but not what the venue publishes of a reopening auction: its book, its indicative price and its imbalance. | v4.2.0 | implemented (phase 5, on the development branch after the phase 4 checkpoint at cde89f6; assigned to v4.2.0 by the ma... | tests/integration/test_published_auctions.py; tests/integration/test_published_auctions.py; tests/integration/test_published_auctions.py; tests/integration/t... | 1. Completed and verified |  |
 | FUT-041 | A resumed run checks the instrument registry it is given back by type alone (ADR-0027 decision 5), so a run paused under one set of terms -- margin model, controls, borrow, surfaces -- and resumed under another contin... | v4.2.0 | implemented (phase 6, on the development branch after the phase 5 checkpoint at c348e69; assigned to v4.2.0 by the ma... | tests/integration/test_registry_on_resume.py; tests/integration/test_registry_on_resume.py; tests/integration/test_registry_on_resume.py; tests/integration/t... | 1. Completed and verified |  |
-| FUT-042 | A manifest asked for nothing new names a run's instrument registry by type alone: since phase 5 an assessment says so as a finding (REP-007), not as a gap, and manifest_for_run records the registry only when asked (in... | v4.2.0 | accepted as future work (v5.0: the default flip; ADR-0052 option C was adopted opt-in in v4.3.0 -- manifest_for_run(i... | n/a | 4. To be implemented in v4.4 | W09 |
+| FUT-042 | A manifest asked for nothing new names a run's instrument registry by type alone: since phase 5 an assessment says so as a finding (REP-007), not as a gap, and manifest_for_run records the registry only when asked (in... | v4.2.0 | accepted as future work (v5.0: the default flip; ADR-0052 option C was adopted opt-in in v4.3.0 -- manifest_for_run(i... | tests/integration/test_manifest_migration.py; tests/integration/test_manifest_migration.py; tests/integration/test_manifest_provenance.py | 3. Partially implemented | W09 |
 | FUT-043 | A venue's published auction books (FUT-033) and indications (FUT-040) are declared on the trading controls with their publication instants before the run: a live or paper session cannot declare what a venue will publi... | v4.2.0 | implemented (phase 6, on the development branch after the phase 5 checkpoint at c348e69; assigned to v4.2.0 by the ma... | tests/integration/test_live_auctions.py; tests/integration/test_live_auctions.py; tests/integration/test_live_auctions.py; tests/integration/test_live_auctio... | 1. Completed and verified |  |
 | FUT-044 | A venue's halts, price bands and band references are declared on the registry before a run: a live session cannot be told of a halt, a band or a new reference as the venue announces it, so its strategies' context.univ... | v4.2.0 | implemented (v4.3.0) | tests/integration/test_live_controls.py; tests/unit/instrument/test_delivered_controls.py; tests/regression/test_schedule_digest_pins.py | 1. Completed and verified |  |
 | FUT-045 | One simulated run has one ExecutionSimulator: every instrument, whatever venue lists it, is priced by one cost and one latency model, so venue-specific fees, spreads and latency are not modelled and a choice between v... | v4.2.0 | implemented (v4.3.0) | tests/regression/test_per_venue_execution.py | 1. Completed and verified |  |

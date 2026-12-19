@@ -163,8 +163,13 @@
       "obligations": [
         "FUT-042"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "alphalab/lifecycle/reproducibility.py (migrate_manifest, ManifestMigration)",
+        "docs/ADR/0052-registry-identity-in-reproducibility-manifests.md (the migration procedure)",
+        "tests/integration/test_manifest_migration.py",
+        "FUT-042 stays accepted future work for 5.0: the obstacle and alternatives in its v440_outcome"
+      ]
     },
     {
       "id": "W10",
@@ -337,6 +342,18 @@
       "rationale": "The binding is what the run was given, as the dataset's id is; a record that names it holds every continuation without a second channel. Writing version 6 only when present keeps every existing payload, fixture and identity.",
       "compatibility": "Additive: an enum, trailing defaulted fields on RunConfig and RunState, a classmethod on ScheduleCursor; RUN_SNAPSHOT_SCHEMA is 6, written only for a recording run; run_provenance refuses a schedule a recording run's record refutes. v4.3 cannot read a version-6 run payload.",
       "record": "Ledger FUT-047 (implemented); ADR-0053 section 10; CHANGELOG [4.4.0]."
+    },
+    {
+      "id": "D-09",
+      "date": "2026-12-20",
+      "workstream": "W09",
+      "title": "FUT-042: deliver the migration, keep the default flip for 5.0",
+      "problem": "FUT-042's remaining criterion is that the default manifest records the registry. Every registry-holding run's default manifest would get a new manifest_id, so every store keyed by one would stop finding it.",
+      "alternatives": "(a) Flip the default in 4.4: changes what an existing call returns (PUBLIC_API.md forbids it in 4.x). (b) Report the registry's absence as a gap by default: certifications that passed would fail, the same break. (c) Leave it all to 5.0: the store migration would then have to be written under the break. (d) Ship the migration now -- a function that derives the version-2 manifest of the run a version-1 manifest names, and the old and new ids -- and the procedure, so 5.0's flip is a one-line default change with its migration already proven.",
+      "decision": "(d). migrate_manifest and ManifestMigration in alphalab.lifecycle; ADR-0052's migration section; FUT-042 stays accepted future work with horizon 5.0, its v440_outcome naming the obstacle.",
+      "rationale": "It meets every part of FUT-042 the compatibility boundary allows, and makes the part it forbids safe to do.",
+      "compatibility": "Additive: one function and one value type; no default moves.",
+      "record": "Ledger FUT-042 (accepted future work, v5.0, updated); ADR-0052; CHANGELOG [4.4.0]."
     }
   ],
   "findings": [
@@ -466,6 +483,12 @@
       "kind": "additive (a stated identity reset for runs choosing it)",
       "moves": "Nothing unless IN_RECORD is chosen; then the run's result_id and configuration_id, and its snapshot is version 6. Every other run snapshot is written at version 5, byte for byte.",
       "migration": "5.0 may make IN_RECORD the default."
+    },
+    {
+      "change": "FUT-042: migrate_manifest and ManifestMigration",
+      "kind": "additive",
+      "moves": "Nothing.",
+      "migration": "The procedure for 5.0's default identity version 2 (ADR-0052)."
     }
   ],
   "benchmarks": [],
@@ -565,6 +588,10 @@
     {
       "date": "2026-12-20",
       "entry": "The fix head 50bf6a2 passed the full local gate (16,931 tests); pushed with W07 (df1dcec) to origin/work/v4.4.0-development; draft PR #23 opened. W08 implemented locally: FUT-047 delivered as a stated choice."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W08 committed (572c857). W09 implemented locally: the manifest migration delivered; FUT-042's default flip kept for 5.0 with its obstacle stated (D-09)."
     }
   ]
 }

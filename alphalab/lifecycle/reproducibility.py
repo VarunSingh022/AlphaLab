@@ -106,6 +106,7 @@ __all__ = [
     "DatasetProvenanceView",
     "ExternalInput",
     "ExternalRequirement",
+    "ManifestMigration",
     "ReproducibilityAssessment",
     "ReproducibilityManifest",
     "RerunOutcome",
@@ -123,6 +124,7 @@ __all__ = [
     "manifest_for_run",
     "manifest_for_study",
     "manifest_gaps",
+    "migrate_manifest",
     "verify_manifest",
 ]
 
@@ -894,6 +896,106 @@ def manifest_for_run(
         ),
         identity_version=identity_version,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ManifestMigration:
+    """One run's manifest under identity version 1, and the same run's under version 2 (v4.4).
+
+    What a store keyed by manifest identity re-keys by, before 5.0 makes version
+    2 the default (ledger FUT-042): the entry filed under ``old_id`` is the run
+    ``migrated`` names under ``new_id``.
+
+    Attributes:
+        old_id: The version-1 manifest's ``manifest_id``.
+        new_id: The version-2 manifest's.
+        migrated: The version-2 manifest, every field the version-1 one carried,
+            and the registry the run held -- read off the run, never supplied --
+            and its provenance when given.
+    """
+
+    old_id: str
+    new_id: str
+    migrated: ReproducibilityManifest
+
+
+def migrate_manifest(
+    manifest: ReproducibilityManifest,
+    result: BacktestResult,
+    *,
+    schedule: RunSchedule | None = None,
+    provenance: RunProvenance | None = None,
+) -> ManifestMigration:
+    """The version-2 manifest of the run a version-1 manifest names (v4.4, ledger FUT-042).
+
+    ADR-0052 option C made identity version 2 an opt-in in v4.3; 5.0 makes it
+    the default, which gives every registry-holding run's default manifest a new
+    ``manifest_id``. This is the migration a store keyed by manifest identity
+    runs ahead of it: for each version-1 manifest it holds, given the finished
+    run (the result it names, as :func:`digest_run` identifies it) -- and its
+    schedule and provenance where the original named them -- it derives the
+    version-2 manifest and the pair of identities to re-key by. Nothing is
+    re-run: every field but the registry and the provenance is the original's,
+    and those two are read off the run and checked as :func:`manifest_for_run`
+    checks them.
+
+    Raises:
+        LifecycleInputError: If ``manifest`` does not verify, is not a run's,
+            is already of identity version 2, or names another result than
+            ``result``; if ``schedule`` is not the one the manifest named; or if
+            ``provenance`` is of another run or binds another schedule or
+            registry.
+    """
+
+    if not verify_manifest(manifest):
+        raise LifecycleInputError(
+            f"Manifest {manifest.manifest_id} does not verify: an altered record is not "
+            "migrated, it is refused."
+        )
+    if manifest.kind is not ResultKind.RUN:
+        raise LifecycleInputError(
+            f"Manifest {manifest.manifest_id} is a {manifest.kind.name.lower()}'s: identity "
+            "version 2 records a run's registry and provenance, which a study has neither of."
+        )
+    if manifest.identity_version != 1:
+        raise LifecycleInputError(
+            f"Manifest {manifest.manifest_id} is already of identity version "
+            f"{manifest.identity_version}."
+        )
+    result_id = digest_run(result).result_id
+    if result_id != manifest.result_id:
+        raise LifecycleInputError(
+            f"Manifest {manifest.manifest_id} names result {manifest.result_id} and the run "
+            f"supplied is {result_id}: the migration reads the registry off the run it names."
+        )
+    named = None if schedule is None or not schedule else schedule.digest
+    if named != manifest.schedule_digest:
+        raise LifecycleInputError(
+            f"Manifest {manifest.manifest_id} names schedule {manifest.schedule_digest} and the "
+            f"schedule supplied is {named}."
+        )
+    if provenance is not None:
+        _require_provenance_of(result, result_id, provenance, schedule)
+    migrated = _manifest(
+        kind=manifest.kind,
+        result_id=manifest.result_id,
+        dataset_version=manifest.dataset_version,
+        dataset_content_hash=manifest.dataset_content_hash,
+        configuration=manifest.configuration,
+        seed=manifest.seed,
+        seed_role=manifest.seed_role,
+        engine=manifest.engine,
+        fingerprint=manifest.fingerprint,
+        build=manifest.build,
+        schedule_digest=manifest.schedule_digest,
+        dataset_parts=manifest.dataset_parts,
+        execution_plan_id=manifest.execution_plan_id,
+        queue_model=manifest.queue_model,
+        instruments_digest=_registry_digest(result),
+        provenance_id=None if provenance is None else provenance.provenance_id,
+        identity_version=2,
+    )
+    return ManifestMigration(manifest.manifest_id, migrated.manifest_id, migrated)
 
 
 def _require_provenance_of(
