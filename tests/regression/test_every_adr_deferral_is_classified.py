@@ -21,6 +21,13 @@ classified, among them the gap behind PER-008 and the replay resumability that
 is now FUT-001. ``docs/audit/scripts/historical_inventory_v4.py`` classifies
 each, and the last two tests below hold every one of them to exactly one
 classification and the generated ledger entries and inventory to the script.
+
+v4.4.0 found the reading incomplete again (TST-027): the v4.3 ADRs state their
+limitations under a ``# Known limitations`` heading, numbered or bulleted, not
+in a bold ``**Known limitations**`` paragraph, so the eighteen limitations
+ADR-0063, 0065, 0066, 0067, 0070, 0071 and 0077 settled at implementation were
+classified by nothing. The reader now reads both forms, and each is listed
+below with the entry that classifies it.
 """
 
 from __future__ import annotations
@@ -200,6 +207,25 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0074", "Johansen's critical values are asymptotic"): "FUT-053",
     # ADR-0075, v4.3: statistical regime models.
     ("0075", "Emissions are univariate"): "FUT-052",
+    # The v4.3 ADRs' "# Known limitations" sections, read since v4.4 (TST-027).
+    ("0063", "WS-12's budget is deferred to M11"): "LIM-010",
+    ("0065", "A bond's coupon is discounted at its unadjusted date"): "FEA-010",
+    ("0065", "A quoted swap's floating forward is its accrual period's"): "LIM-016",
+    ("0065", "A linker's floor has no option value here"): "LIM-016",
+    ("0065", "A coupon pays at its period's end"): "FEA-010",
+    ("0066", "A Heston fit's line search can fail from a start"): "LIM-016",
+    ("0066", "No open-interest switch"): "FEA-011",
+    ("0067", "A financed FX deal"): "LIM-017",
+    ("0067", "An NDF before its fixing"): "LIM-017",
+    ("0070", "No book is walked"): "LIM-018",
+    ("0070", "Queue models read the L2 aggregate"): "LIM-018",
+    ("0070", "Float-second time"): "DAT-008",
+    ("0070", "No native pegged orders"): "LIM-018",
+    ("0070", "No venue's matching rules"): "LIM-018",
+    ("0071", "The interface can still publish a draft"): "LIM-019",
+    ("0071", "The environment and its reviewer are repository settings"): "LIM-019",
+    ("0071", "The owner's scratch-repository rehearsal"): "LIM-019",
+    ("0077", "A line's leg settles from the cash at its value date"): "LIM-017",
     # ADR-0079, v4.4: CDS, TRS, securities loans and structured notes (FUT-055).
     ("0079", "An index CDS is booked as its constituents"): "LIM-014",
     ("0079", "A securities loan's fee accrues on its stated value"): "LIM-014",
@@ -227,6 +253,11 @@ def _stated() -> set[tuple[str, str]]:
             r"\*\*Known limitations\*\*\n\n(.*?)(?=\n\n(?!- |  ))", text, re.S
         ):
             for title in re.findall(r"^- \*\*([^*]+?)\*\*", block.group(1), re.M):
+                found.add((adr, " ".join(title.split()).rstrip(".")))
+        # The v4.3 form (TST-027): a heading, its items numbered or bulleted at
+        # the margin; an indented sub-item is a note on the item above it.
+        for section in re.finditer(r"^# Known limitations\n(.*?)(?=^# |\Z)", text, re.M | re.S):
+            for title in re.findall(r"^(?:\d+\.|[-*]) \*\*([^*]+?)\*\*", section.group(1), re.M):
                 found.add((adr, " ".join(title.split()).rstrip(".")))
         for row in re.findall(r"^\| (.+?) \| DEFERRED \|$", text, re.M):
             for item in row.split("; "):

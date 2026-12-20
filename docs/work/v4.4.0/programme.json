@@ -211,12 +211,13 @@
         "ADR-0071 L3",
         "ADR-0077 L1"
       ],
-      "status": "In progress",
+      "status": "Implemented locally",
       "evidence": [
         "alphalab/futures/chain.py (RollTrigger.OPEN_INTEREST_CROSSOVER, OpenInterest): ADR-0066 limitation 2; tests/unit/futures/test_open_interest_roll.py",
         "docs/ADR/0080-overnight-rates-compounded-in-arrears-and-payment-dates.md: ADR-0065 limitations 1 and 4 and FEA-010",
         "alphalab/rates/overnight.py; alphalab/rates/terms.py (CompoundedInArrears, LegSchedule.payment_lag); alphalab/rates/pricing.py; alphalab/rates/quotes.py (BondQuote payment); alphalab/backtesting/rates_payments.py",
-        "tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py"
+        "tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py",
+        "TST-027: tests/regression/test_every_adr_deferral_is_classified.py reads the heading form; ledger FEA-011 and LIM-016 to LIM-019"
       ]
     },
     {
@@ -445,9 +446,9 @@
       "kind": "gap (classification guard)",
       "what": "Eighteen limitations the v4.3 ADRs record as settled at implementation (ADR-0063, 0065, 0066, 0067, 0070, 0071, 0077) were classified by no ledger entry.",
       "cause": "tests/regression/test_every_adr_deferral_is_classified.py reads only '**Known limitations**' bullets; the settled lists are numbered, or bulleted under a '# Known limitations' heading.",
-      "fix": "Each is classified in the historical register now; the reader is extended, and each gains its ledger entry, as W11 resolves it.",
-      "tests": "tests/regression/test_historical_reconciliation_v44.py; the extended reader",
-      "status": "Open"
+      "fix": "The ADR reader also reads '# Known limitations' heading sections, numbered or bulleted at the margin; the eighteen v4.3 limitations are each classified by a closed ledger entry: FEA-010 and FEA-011 (built), LIM-010 and DAT-008 (kept since v4.3 or before), LIM-016 to LIM-019 (kept, with their reasons).",
+      "tests": "tests/regression/test_every_adr_deferral_is_classified.py",
+      "status": "Fixed"
     },
     {
       "id": "NUM-019",
@@ -811,6 +812,10 @@
     {
       "date": "2026-12-20",
       "entry": "W12: the spine read 1.55 to 1.80 of M11's start on hosted Linux; v4.4 costs nothing measurable (A/B within 0.3%, allocation +0.6% on two paths); the profile is flat. FUT-054 is not met and is presented to the owner with the structural option and its cost (D-13)."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W11 closed locally: the v4.3 ADRs' eighteen settled limitations are each classified -- the open-interest trigger, overnight compounding and payment dates built; the NDF mark, the book walk, an L3 queue position, native pegs and the rest kept with their reasons (LIM-016 to LIM-019); the ADR reader reads the heading form (TST-027)."
     }
   ]
 }

@@ -156,16 +156,18 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "0065",
         "A quoted swap's floating forward is its accrual period's: no reset lag or index tenor "
         "in a quote.",
-        V44,
-        "W11: investigated with L4.",
+        EXCLUDED,
+        "Kept (LIM-016): a quote's reset lag moves its forward period by days; a booked "
+        "instrument states its own lag and tenor.",
     ),
     Settled(
         "ADR-0065 L3",
         "0065",
         "A linker's deflation floor has no option value: pricing it needs an inflation "
         "volatility model.",
-        V44,
-        "W11: classified once the inflation model's scope is decided.",
+        EXCLUDED,
+        "Kept (LIM-016): the floor's value needs an inflation volatility model the researcher "
+        "states, not one the engine assumes.",
     ),
     Settled(
         "ADR-0065 L4",
@@ -197,29 +199,33 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0067 L1",
         "0067",
         "A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines).",
-        V44,
-        "W11: classified against the margin model.",
+        EXCLUDED,
+        "Kept (LIM-017): a deal holds no position for a margin model to read; ADR-0077's lines "
+        "bound what a deal may leave owing.",
     ),
     Settled(
         "ADR-0067 L2",
         "0067",
         "An NDF is in the book at nothing until it is fixed.",
-        V44,
-        "W11: an NDF valued before its fixing.",
+        EXCLUDED,
+        "Kept (LIM-017): its value before fixing is its forward's, which spot rates do not "
+        "state; marking at spot would misstate it by its carry.",
     ),
     Settled(
         "ADR-0070 L1",
         "0070",
         "No book is walked: a marketable order takes the best level's displayed size per event.",
-        V44,
-        "W11: a declared walk of the displayed levels.",
+        EXCLUDED,
+        "Kept (LIM-018): one quantity at one price per order per event (ADR-0060); sweeping "
+        "levels is a venue's matching, left to per-venue models.",
     ),
     Settled(
         "ADR-0070 L2",
         "0070",
         "Queue models read the L2 aggregate: an L3 feed's per-order priority is not used.",
-        V44,
-        "W11: classified against the depth protocol.",
+        EXCLUDED,
+        "Kept (LIM-018): an L3 queue position is a venue's matching behaviour, as ADR-0070 "
+        "limitation 5 holds.",
     ),
     Settled(
         "ADR-0070 L3",
@@ -233,10 +239,9 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0070 L4",
         "0070",
         "No native pegged orders.",
-        V44,
-        "W11: GAP-52 closed at After M13 with pegs and trailing stops as strategy recipes "
-        "(ADR-0070 section 9, docs/MICROSTRUCTURE.md); a peg the engine works itself is "
-        "investigated as an execution algorithm.",
+        EXCLUDED,
+        "Kept (LIM-018): GAP-52 closed at After M13 with pegs and trailing stops as strategy "
+        "recipes held by tests (ADR-0070 section 9); a peg the venue re-prices is a venue's.",
     ),
     Settled(
         "ADR-0070 L5",
@@ -295,9 +300,10 @@ V44_FINDINGS: Final[tuple[tuple[str, str, str, str, str], ...]] = (
         "The ADR reader classifies only the '**Known limitations**' bullets: the limitations "
         "the v4.3 ADRs record as settled at implementation (ADR-0063, 0065, 0066, 0067, 0070, "
         "0071, 0077) were classified by nothing.",
-        V44,
-        "W01",
-        "The reader reads them, and each is classified here and in the ledger.",
+        COMPLETED,
+        "W11",
+        "Fixed in v4.4.0 (W11): the reader reads the heading form too, and all eighteen are "
+        "classified by closed entries (FEA-010, FEA-011, LIM-010, LIM-016 to LIM-019, DAT-008).",
     ),
 )
 
