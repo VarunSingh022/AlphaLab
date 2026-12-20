@@ -69,15 +69,15 @@ Linux, benchmarks run 50582395378 at `92a1d03`:
 | marks | 1.802 | 1.772 | 1.672 |
 | digest (reported separately) | 2.256 | 2.207 | 2.513 |
 
-v4.3.0's last run (50501844139, `9bc5e55`) read 1.611 to 1.802; the
-difference is the runner's. At the candidate's code (`af234f4`, run 50641869873) the
-paths read 1.565 to 1.782: 3.12's pipeline, backtest, replay and marks 1.633,
-1.587, 1.565 and 1.756; 3.13's 1.647, 1.676, 1.616 and 1.778; 3.14's 1.577,
-1.570, 1.577 and 1.782. On the reference machine, paired and alternating,
-v4.4's changes against v4.3.0 read within 0.3% on every path (pipeline 173.6
-microseconds a record against 173.6, backtest 181.9 against 181.9, replay 187.5
-against 187.8, marks 46.4 against 46.3), and their peak traced allocation is
-unchanged but for +0.6% on backtest and replay.
+v4.3.0's last run (50501844139, `9bc5e55`) read 1.611 to 1.802; the difference
+is the runner's. At `af234f4` (run 50641869873), whose run paths are the
+candidate's, the paths read 1.565 to 1.782: 3.12's pipeline, backtest, replay
+and marks 1.633, 1.587, 1.565 and 1.756; 3.13's 1.647, 1.676, 1.616 and 1.778;
+3.14's 1.577, 1.570, 1.577 and 1.782. On the reference machine, paired and
+alternating, v4.4's changes against v4.3.0 read within 0.3% on every path
+(pipeline 173.6 microseconds a record against 173.6, backtest 181.9 against
+181.9, replay 187.5 against 187.8, marks 46.4 against 46.3), and their peak
+traced allocation is unchanged but for +0.6% on backtest and replay.
 
 **The gap.** The weakest cell, 3.14's replay at 1.553, needs about 22% of a
 record removed to reach 2.00, more for the margin a runner's variance asks
@@ -95,6 +95,25 @@ no module above 4.2%.
    state budget, and must prove every identity unchanged: a programme of its
    own, not a release's last stage.
 3. Compiled extensions stay excluded (PC-09; measured at M11 below).
+
+**The owner's decision (D-14, 2026-12-20).** FUT-054 stays open, unchanged,
+until all four paths reach 2.00 times in every required hosted cell. A focused
+pure-Python structural programme pursues it, in priority order:
+
+1. transient per-record working state, published immutable at the record
+   boundary;
+2. single-pass report processing across OMS, portfolio, allocation and risk;
+3. incremental risk exposure and margin, reconciled against full
+   recomputation;
+4. cheaper derived valuation and snapshots, with identical observable
+   semantics;
+5. per-run precomputed dispatch plans;
+6. allocation, OMS and persistent-container work that measurements support.
+
+Columnar books, batched events and wider engines each need their own ADR and
+evidence before adoption. The programme works on its own branch and leaves the
+v4.4.0 candidate as it is; a separate owner-review point precedes any change
+that affects a frozen architecture or a persistence contract.
 
 ## Where a record's time goes
 

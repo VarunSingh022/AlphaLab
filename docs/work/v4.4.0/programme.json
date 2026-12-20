@@ -261,13 +261,15 @@
       "id": "W15",
       "title": "Mutation, stress, benchmarks and cross-platform evidence",
       "obligations": [],
-      "status": "Local validation passed",
+      "status": "Complete",
       "evidence": [
         "v4.4's mutation series VF01-VF34 (docs/audit/scripts/mutation_v4_4.py): before the run each mutant was read against the suite's data and its survivors predicted (VF01, VF13, VF16, VF20); each got a test that passes and fails under its mutant. Every mutant compiles and binds no new name (ruff F821-F823).",
         "Focused replays at af234f4, each mutant against the tests written for its rule in a scratch copy of the whole tree: 34 of 34 caught, every first failure a behavioural test of the mutated rule, none an identity pin. VF33's catch then made deterministic by an explicit case (a fill of negative quantity).",
         "The full-suite harness (mutation_v4_4.py --workers 3, the whole suite with -x per mutant): its baseline passed (16,950 passed, 116 clock-reading tests deselected); VF01, VF02, VF03, VF04, VF06 and VF07 were caught under the whole suite before the run was stopped, on battery power, to keep the candidate's gate and push within what the machine had left. The other 28 were caught by their focused tests only.",
         "The retargeted v4.3 mutations (M09, EC07, EC24, EC25, MA59, MA75, MA76, C04): each checked caught by its focused test when retargeted.",
-        "docs/audit/scripts/stress_v4_4.py, its four scenarios on battery power (2026-12-20): a ten-year OIS booked at 0.96x the two-year's cost a year, a thirty-year compounded swap within 4.4e-14 of its term read; a captured replay paused 19 times resuming to the uninterrupted record (a pause's cost grows with the checkpoint's state: 0.09 s early, 0.61 s late); 1,000 notes at 0.96x 200's cost a note, each settled once; 30,945 corrupted payloads decoded, none escaping. The earlier programmes' scenarios, run in their releases, were not re-run on battery."
+        "docs/audit/scripts/stress_v4_4.py, its four scenarios on battery power (2026-12-20): a ten-year OIS booked at 0.96x the two-year's cost a year, a thirty-year compounded swap within 4.4e-14 of its term read; a captured replay paused 19 times resuming to the uninterrupted record (a pause's cost grows with the checkpoint's state: 0.09 s early, 0.61 s late); 1,000 notes at 0.96x 200's cost a note, each settled once; 30,945 corrupted payloads decoded, none escaping. The earlier programmes' scenarios, run in their releases, were not re-run on battery.",
+        "The whole suite catches all 37 of v4.4's mutants (mutation_v4_4.py --workers 3, every test with -x per mutant, the clock-reading tests deselected, an unmutated baseline first): VF01-VF04, VF06 and VF07 at 5bb4dfa (baseline 16,950 passed), VF05 and VF08-VF34 at adcb314 on mains power (16,952), VF35-VF37 at 9c65927 (16,956). Every first failure is a test of the mutated rule but VF11's, which the public API manifest reaches first (the mutant moves a public default). Replayed at 9c65927 against the tests written for each rule, all 37 are caught, VF11 by test_snapshot_defaults_are_v43s.py.",
+        "docs/audit/scripts/stress_v4_4.py, every scenario (v4.3's nineteen and v4.4's four) on mains power at 9c65927, PYTHONHASHSEED=0: all 23 pass, each asserting its outcome, and against v4.3.0's release run every scenario is within 4% of its wall time or faster. Run first at adcb314, the replay scenario's restore read twice v4.3.0's, which is how V44-F12 was found; at its fix the restore reads 70, 119 and 123 microseconds a record with every history kept (v4.3.0: 129, 170, 185) and 30, 14 and 12 bounded (46, 20, 15); the restore scenario reads 32.0, 13.0 and 5.7 (44.0, 17.9, 9.1); corrupt_payloads decodes its 30,945 payloads in 23 s, none escaping (60 s before the fix)."
       ]
     },
     {
@@ -434,6 +436,18 @@
       "rationale": "The instruction forbids manufacturing the improvement or averaging away a failing cell, and asks for evidence and options where the objective cannot be met within correctness and the architecture's constraints. A partial rewrite of the step to gain 5 to 10% would leave the objective unmet while putting every identity at risk in the release's last stage.",
       "compatibility": "None: nothing was changed.",
       "record": "PERFORMANCE_BACKLOG.md (v4.4.0's section); ledger FUT-054 (v440_outcome); this register's benchmark history."
+    },
+    {
+      "id": "D-14",
+      "date": "2026-12-20",
+      "workstream": "W12",
+      "title": "FUT-054: the owner keeps it open and authorizes a structural pure-Python programme outside this candidate",
+      "problem": "D-13 presented FUT-054 as not met -- 1.565 to 1.782 of M11's start at af234f4 (benchmarks run 50641869873), whose run paths are the candidate's -- with the options within the constraints: local rewrites priced at 5 to 10%, and the transient step, which reopens ADR-0030's frozen step and AC-07's state budget.",
+      "alternatives": "Those D-13 set out: (a) local rewrites alone, not enough; (b) the transient step with single-pass reports and incremental risk; (c) compiled extensions, excluded by PC-09; (d) waiving, reducing or redefining the requirement, which the owner declined.",
+      "decision": "The owner's, 2026-12-20: FUT-054's requirement stands unchanged -- each of the pipeline, backtest, replay and marks paths at least 2.00 times M11's start in every authoritative hosted Linux cell under CPython 3.12, 3.13 and 3.14 -- and FUT-054 stays open until it is met. A focused, evidence-driven pure-Python structural programme pursues it, prioritizing transient per-record working state with immutable publication at the record boundary; single-pass report processing across OMS, portfolio, allocation and risk; incremental risk exposure and margin, reconciled against full recomputation; cheaper derived valuation and snapshots with identical observable semantics; per-run precomputed dispatch plans; and allocation, OMS and persistent-container optimizations that measurements support. Columnar books, batched events and wider engine boundaries need their own ADRs and evidence before adoption. Each structural change: its unchanged baseline and predecessor benchmark; an ADR before a frozen architectural boundary changes; its invariants and observable behaviour; a prototype in an isolated workstream; proof of identity, deterministic output and accounting equivalence; focused and full regression, mutation, stress and recovery tests; the reference machine and the authoritative hosted cells; per-path, per-interpreter results with memory; and rejection when it shows no meaningful, repeatable improvement. A separate owner-review point precedes any change that affects a frozen architecture or a persistence contract. No release, tag change, history rewrite or change to iluvtrade/RedDesk under it.",
+      "rationale": "The owner's: the requirement is pursued, not waived, by structural pure-Python work that keeps every identity, deterministic replay, exact accounting and the public API, with the governance a frozen boundary needs; the v4.4.0 candidate is not modified or destabilized to pursue it.",
+      "compatibility": "None for this candidate, which the programme does not modify. The programme itself preserves every result_id, configuration_id, manifest_id and digest, deterministic replay, exact accounting and the public API.",
+      "record": "PERFORMANCE_BACKLOG.md (the owner's decision); ledger FUT-054 (v440_outcome); the programme's own branch and its records."
     }
   ],
   "findings": [
@@ -716,7 +730,7 @@
     {
       "date": "2026-12-20",
       "commit": "af234f4",
-      "where": "hosted Linux, benchmarks run 50641869873 (the candidate's code)",
+      "where": "hosted Linux, benchmarks run 50641869873 (the candidate's run paths)",
       "what": "spine set side by side with M11's start (892470b)",
       "result": "3.12: 1.633, 1.587, 1.565, 1.756. 3.13: 1.647, 1.676, 1.616, 1.778. 3.14: 1.577, 1.570, 1.577, 1.782. Every path above 1.50; none at 2.00 (FUT-054 not met, D-13)."
     }
@@ -744,11 +758,11 @@
     },
     {
       "item": "The mutation series over v4.4's code has every survivor killed or justified",
-      "status": "Local validation passed"
+      "status": "Complete"
     },
     {
       "item": "The stress programme passes",
-      "status": "Local validation passed"
+      "status": "Complete"
     },
     {
       "item": "FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell",
@@ -781,8 +795,26 @@
   ],
   "state": {
     "updated": "2026-12-20",
-    "remote_head": "the head carrying this record, pushed after its local gate; the candidate's code is af234f4, which hosted CI passed",
+    "remote_head": "the head carrying this record, pushed after its local gate; af234f4 holds the candidate's run paths, adcb314 passed hosted CI with every test but V44-F12's, and 9c65927 fixed V44-F12",
     "hosted_ci": [
+      {
+        "sha": "adcb314",
+        "workflow": "Continuous Integration",
+        "run": "50646891559",
+        "result": "success: all nine Quality Gates cells"
+      },
+      {
+        "sha": "adcb314",
+        "workflow": "CodeQL",
+        "run": "50646891600",
+        "result": "success"
+      },
+      {
+        "sha": "adcb314",
+        "workflow": "Optional Distributions",
+        "run": "50646891519",
+        "result": "success"
+      },
       {
         "sha": "af234f4",
         "workflow": "Continuous Integration",
@@ -814,7 +846,7 @@
         "result": "failure: one guard in every cell (V44-F05), fixed at 92a1d03"
       }
     ],
-    "next": "The owner's review of the candidate (docs/work/v4.4.0/REPORT.md); then, at release time, the release commit (docs/work/v4.4.0/RELEASE_COMMIT.md) and the runbook's steps. The programme stops here: v4.5.0 is not begun."
+    "next": "The owner's review of the candidate (docs/work/v4.4.0/REPORT.md); then, at release time, the release commit (docs/work/v4.4.0/RELEASE_COMMIT.md) and the runbook's steps. FUT-054 is pursued under D-14 on its own branch, outside the candidate. v4.5.0 is not begun."
   },
   "log": [
     {
@@ -896,6 +928,10 @@
     {
       "date": "2026-12-20",
       "entry": "V44-F12: the full stress programme found a paused replay's restore at twice v4.3.0's cost -- three whole-payload deep copies before decoding what D-01 writes below the current version. Steps that modify nothing now say so and are read uncopied; the decode costs 32 to 46% less than v4.3.0's."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "On mains power: the whole suite catches all 37 of v4.4's mutants; the full stress programme passes at V44-F12's fix; hosted CI passed at adcb314 in all nine cells. The owner's D-14 is recorded: FUT-054 stays open and a structural pure-Python programme pursues it on its own branch, outside this candidate."
     }
   ]
 }
