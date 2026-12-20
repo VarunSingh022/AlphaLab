@@ -24,8 +24,14 @@ v4.1's:
   commit): REL-V43-1 splits the commit check, the tag and the checkout held to
   each other always and the event's commit only for a release event.
 
-v4.4's own series (``V44``) holds one mutation per rule the programme added,
-each named for the defect it would be.
+v4.4's own series (``V44``, VF01-VF34) holds one mutation per rule the
+programme added, each named for the defect it would be: the correctly
+rounded normal and host-independent squares (W02), the Johansen correction
+(W03), the multivariate HMM (W04), a captured pause (W05), a delisting
+(W06), exact apportionment (W07), the schedule in the record (W08), the
+manifest migration (W09), the four contracts (W10), the open-interest roll,
+overnight compounding and payment dates (W11), and the hardening's decoders
+and Newey-West refusal (W14). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -134,9 +140,269 @@ RETARGETED: dict[str, Any] = {
     ),
 }
 
-#: v4.4's own mutations, one per rule the programme added (filled as each
-#: workstream's series is written).
-V44: tuple[Any, ...] = ()
+_CONTRACTS = "alphalab/backtesting/contract_payments.py"
+_OVERNIGHT = "alphalab/rates/overnight.py"
+_RUNTIME_SNAPSHOT = "alphalab/runtime/snapshot.py"
+
+#: v4.4's own mutations, one per rule the programme added (W15), each named
+#: for the defect it would be.
+V44: tuple[Any, ...] = (
+    # W02 (FUT-051, NUM-019): the correctly rounded normal, host-independent squares.
+    Mutation(
+        "VF01",
+        "a correctly rounded Sharpe inference reads the host's normal distribution",
+        "alphalab/research/sharpe_inference.py",
+        "        return correctly_rounded_normal_cdf, correctly_rounded_normal_quantile\n",
+        "        return normal_cdf, normal_quantile\n",
+    ),
+    Mutation(
+        "VF02",
+        "evidence records a deflated Sharpe ratio it computed on the host's libm",
+        "alphalab/lifecycle/evidence.py",
+        "        if deflated.inference.numerical_class is NumericalClass.CORRECTLY_ROUNDED:\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "VF03",
+        "the sample variance squares through the host's pow",
+        _STATISTICS,
+        "variance = sum([d * d for d in",
+        "variance = sum([d ** 2 for d in",
+    ),
+    # W03 (FUT-053): Reinsel-Ahn's small-sample correction.
+    Mutation(
+        "VF04",
+        "Johansen's corrected statistics are scaled as the uncorrected",
+        _COINTEGRATION,
+        "    scale = observations if correction is None else observations - count * (p + 1)\n",
+        "    scale = observations\n",
+    ),
+    # W04 (FUT-052): a multivariate Gaussian HMM.
+    Mutation(
+        "VF05",
+        "a multivariate HMM's initial distribution is left unnormalised",
+        _REGIMES,
+        "    return _Joint(means, covariances, transition, [p / total for p in first])\n",
+        "    return _Joint(means, covariances, transition, list(first))\n",
+    ),
+    # W05 (FUT-049): capturing a replay that pauses.
+    Mutation(
+        "VF06",
+        "a captured pause resumes uncaptured, ending without its series",
+        "alphalab/backtesting/replay.py",
+        "        if paused.capture is not None:\n            raise InvalidReplayStateError(\n",
+        "        if False:\n            raise InvalidReplayStateError(\n",
+    ),
+    # W06 (FUT-050): a delisting settles what is held through it.
+    Mutation(
+        "VF07",
+        "a worthless delisting realizes nothing of the basis it extinguishes",
+        "alphalab/runtime/_pipeline/exchange.py",
+        "        realized = ctx.add(realized, ctx.multiply(sign, ctx.minus(basis)))\n",
+        "        realized = realized\n",
+    ),
+    # W07 (FUT-048): exact apportionment.
+    Mutation(
+        "VF08",
+        "exact apportionment ties equal remainders to the latest slice",
+        "alphalab/execution/algorithms.py",
+        "    ranked = sorted(range(len(weights)), key=lambda index: (-remainders[index], index))\n",
+        "    ranked = sorted(range(len(weights)), key="
+        "lambda index: (-remainders[index], -index))\n",
+    ),
+    # W08 (FUT-047): the schedule in the run's own record.
+    Mutation(
+        "VF09",
+        "a version-5 run payload carrying a binding is read with it dropped",
+        "alphalab/runtime/run_snapshot.py",
+        '    if "schedule_binding" in payload:\n',
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF10",
+        "provenance records a schedule the run's own record refutes",
+        "alphalab/backtesting/provenance.py",
+        "    if recorded is not None and recorded != supplied:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF11",
+        "a snapshot built without a binding defaults to the bound version",
+        "alphalab/runtime/run_snapshot.py",
+        "    schema_version: int = _UNBOUND\n",
+        "    schema_version: int = RUN_SNAPSHOT_SCHEMA\n",
+    ),
+    # W09 (FUT-042): the manifest migration.
+    Mutation(
+        "VF12",
+        "a version-2 manifest is migrated again",
+        "alphalab/lifecycle/reproducibility.py",
+        "    if manifest.identity_version != 1:\n        raise LifecycleInputError(\n",
+        "    if False:\n        raise LifecycleInputError(\n",
+    ),
+    Mutation(
+        "VF13",
+        "a manifest is migrated from a run it does not name",
+        "alphalab/lifecycle/reproducibility.py",
+        "    if result_id != manifest.result_id:\n        raise LifecycleInputError(\n",
+        "    if False:\n        raise LifecycleInputError(\n",
+    ),
+    # W10 (FUT-055): CDS, TRS, securities loans, structured notes.
+    Mutation(
+        "VF14",
+        "a credit event's accrued premium is not paid",
+        _CONTRACTS,
+        "        if accrued:\n            distributions.append(\n",
+        "        if False:\n            distributions.append(\n",
+    ),
+    Mutation(
+        "VF15",
+        "a CDS pays the full recovery rather than one less it",
+        _CONTRACTS,
+        "        protection = _CTX.multiply(leg.notiona"
+        "l, _CTX.subtract(Decimal(1), event.recovery))\n",
+        "        protection = _CTX.multiply(leg.notional, event.recovery)\n",
+    ),
+    Mutation(
+        "VF16",
+        "a TRS counts a dividend that went ex on its period's start",
+        _CONTRACTS,
+        "                and period.start < dividend.ex_on <= period.end\n",
+        "                and period.start <= dividend.ex_on <= period.end\n",
+    ),
+    Mutation(
+        "VF17",
+        "a lending fee is booked as interest",
+        _CONTRACTS,
+        '                _distribution(record, fee, at, f"{period.end}:fee", CashFlowKind.FEE)\n',
+        '                _distribution(record, fee, at, f"{period.end}:fee")\n',
+    ),
+    Mutation(
+        "VF18",
+        "a note pays a coupon whose barrier did not hold",
+        _CONTRACTS,
+        "        if coupon is not None and (coupon.barri"
+        "er is None or performance >= coupon.barrier):\n",
+        "        if coupon is not None:\n",
+    ),
+    Mutation(
+        "VF19",
+        "a record still trading after its contract ends early is accepted",
+        _CONTRACTS,
+        "    if record.last_trade_at is None or record.last_trade_at > closes:\n",
+        "    if record.last_trade_at is None:\n",
+    ),
+    # W11: the open-interest roll (FEA-011).
+    Mutation(
+        "VF20",
+        "an open-interest tie rolls the contract",
+        "alphalab/futures/chain.py",
+        "            if known[1][session] > known[0][session]:\n",
+        "            if known[1][session] >= known[0][session]:\n",
+    ),
+    # W11: overnight compounding and payment dates (FEA-010, ADR-0080).
+    Mutation(
+        "VF21",
+        "a Friday's rate is weighed one day, not to Monday",
+        _OVERNIGHT,
+        "                    (bounds[i + 1] - accrual[i]).days,\n",
+        "                    1,\n",
+    ),
+    Mutation(
+        "VF22",
+        "a lockout holds the last days at their own rates",
+        _OVERNIGHT,
+        "        held = days[-lockout - 1].rate_on\n",
+        "        held = days[-1].rate_on\n",
+    ),
+    Mutation(
+        "VF23",
+        "daily interest is summed, not compounded",
+        _OVERNIGHT,
+        "        growth = ctx.multiply(growth, ctx.add(Decimal(1), accrued))\n",
+        "        growth = ctx.add(growth, accrued)\n",
+    ),
+    Mutation(
+        "VF24",
+        "a payment lag is ignored",
+        _RATES_PRICING,
+        "                payment = add_business_days(last, schedule.payment_lag, found)\n",
+        "                payment = last\n",
+    ),
+    Mutation(
+        "VF25",
+        "a registry whose terms compound is written at version 4",
+        "alphalab/instrument/snapshot.py",
+        "        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late else _BEFORE_OVERNIGHT,\n",
+        "        schema_version=_BEFORE_OVERNIGHT,\n",
+    ),
+    Mutation(
+        "VF26",
+        "a swap closes at its fixed leg's last payment",
+        _RATES_PAYMENTS,
+        "            final, final_price = max(fixed[-1]"
+        ".pays, floating_periods[-1].pays), Decimal(0)\n",
+        "            final, final_price = fixed[-1].pays, Decimal(0)\n",
+    ),
+    Mutation(
+        "VF27",
+        "a bond quote's holiday coupon is discounted at its unadjusted date",
+        "alphalab/rates/quotes.py",
+        "                flows = tuple((adjust(day, self.pa"
+        "yment, found), amount) for day, amount in flows)\n",
+        "                flows = tuple((day, amount) for day, amount in flows)\n",
+    ),
+    Mutation(
+        "VF28",
+        "a compounded leg is written with a reset lag a v4.3 reader would read",
+        "alphalab/rates/terms.py",
+        '        del written["reset_lag"]\n',
+        "        pass\n",
+    ),
+    # W14: corrupt persisted state (PER-011) and an overflowing variance (NUM-020).
+    Mutation(
+        "VF29",
+        "a persisted NaN is read as a decimal",
+        "alphalab/persistence/decode.py",
+        "    if not number.is_finite():\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF30",
+        "an OMS order's side is read by calling its enum",
+        "alphalab/oms/snapshot.py",
+        '        side=_member(Side, _require(payload, "side"), "side"),\n',
+        '        side=Side(_require(payload, "side")),\n',
+    ),
+    Mutation(
+        "VF31",
+        "an observed surface's points are read unchecked",
+        _RUNTIME_SNAPSHOT,
+        '                    _float_text(part, f"{at}.points[{k}]")\n',
+        "                    pass\n",
+    ),
+    Mutation(
+        "VF32",
+        "an order's latency annotation is read as any text",
+        _RUNTIME_SNAPSHOT,
+        "            if not math.isfinite(number):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF33",
+        "a fill no fill can be escapes as the domain's refusal",
+        _RUNTIME_SNAPSHOT,
+        '        raise StateDecodeError(f"{where} is not a fill: {exc}") from exc\n',
+        "        raise\n",
+    ),
+    Mutation(
+        "VF34",
+        "an overflowing Newey-West variance is returned as infinite",
+        _STATISTICS,
+        "    if not math.isfinite(long_run):\n",
+        "    if False:\n",
+    ),
+)
 
 MUTATIONS: tuple[Any, ...] = (
     tuple(RETARGETED.get(mutation.ident, mutation) for mutation in V43.MUTATIONS) + V44
