@@ -22,7 +22,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "docs" / "audit" / "scripts"
 
 #: The programmes, oldest first, each building on the one before it.
-CHAIN = ("stress_v3_12", "stress_v3_13", "stress_v4_0", "stress_v4_1", "stress_v4_3")
+CHAIN = (
+    "stress_v3_12",
+    "stress_v3_13",
+    "stress_v4_0",
+    "stress_v4_1",
+    "stress_v4_3",
+    "stress_v4_4",
+)
 
 
 def _programme(name: str) -> ModuleType:
@@ -64,5 +71,5 @@ def test_the_latest_programme_s_own_scenarios_take_no_earlier_name() -> None:
     own = {
         name for name, scenario in _scenarios(CHAIN[-1]).items() if scenario.__module__ == CHAIN[-1]
     }
-    assert own == {"registries", "routing", "depth"}
+    assert own == {"overnight_book", "captured_pauses", "note_book", "corrupt_payloads"}
     assert not own & earlier, f"{sorted(own & earlier)} shadow an earlier programme's scenario"

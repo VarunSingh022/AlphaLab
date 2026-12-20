@@ -16,9 +16,9 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 584 |
+| 1. Completed and verified | 585 |
 | 2. Implemented, further validation required | 0 |
-| 3. Partially implemented | 5 |
+| 3. Partially implemented | 4 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 161 |
@@ -454,7 +454,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## v4.3.0's gap register
 
-53 items: completed and verified 46, partially implemented 3, superseded or reclassified 4.
+53 items: completed and verified 47, partially implemented 2, superseded or reclassified 4.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -508,7 +508,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | GAP-48 | → Expanded: duplicate authorities in `ml`: `ml.linalg` *and* a second walk-forward splitter | v4.3.0 | Closed | M2 (PC-05): the duplicates in ml (ml.linalg's four helpers, ml.cross_validation's two splitters) and deep_learning.gradient_check.numerical_gradient are docu... | 1. Completed and verified |  |
 | GAP-49 | No ML/DL/RL/distributed guides | v4.3.0 | Closed | Closed at M12 on hosted evidence: M7's part -- docs/ML.md and example 81 (S-07) -- and M12's -- docs/REINFORCEMENT_AND_DEEP_LEARNING.md with example 89 (S-08... | 1. Completed and verified |  |
 | GAP-50 | No lot-relief methods (FIFO, LIFO, specific identification, pooling); proportional cost basis only | v4.3.0 | Closed | Closed at M10's close (TD-86, 689a1aa): relieve_lots matches every disposal by a stated LotRelief -- average cost as the book relieves it, FIFO, LIFO, highes... | 1. Completed and verified |  |
-| GAP-51 | Missing instrument classes: swaps (IRS, CDS, TRS), non-FX forwards, funds/ETFs as a booking class, inflation-linked, repos, securities lending as an instrument, structured products | v4.3.0 | Closed | Closed for v4.3.0 on the owner's decision of 2026-12-19, as narrowed -- not delivered whole. Built in v4.3.0 and accepted, each booking by declared terms wit... | 3. Partially implemented |  |
+| GAP-51 | Missing instrument classes: swaps (IRS, CDS, TRS), non-FX forwards, funds/ETFs as a booking class, inflation-linked, repos, securities lending as an instrument, structured products | v4.3.0 | Closed | Closed for v4.3.0 on the owner's decision of 2026-12-19, as narrowed -- not delivered whole. Built in v4.3.0 and accepted, each booking by declared terms wit... | 1. Completed and verified |  |
 | GAP-52 | No native pegged or trailing orders (trailing is strategy logic by design) | v4.3.0 | Closed | Closed at After M13 by decision (TD-157), as the plan provides: pegged, trailing and contingent orders kept as strategy logic, the recipes -- a peg to the be... | 1. Completed and verified |  |
 | GAP-53 | Optimistic default execution choices (same-event, frictionless, fill-on-touch, static full fill), all stated in `execution_assumptions` | v4.3.0 | Closed | Closed at M8 (WS-11, ADR-0060, TD-66): conservative_execution states the cautious choice in every execution role, and docs/EXECUTION_REALISM.md documents it ... | 1. Completed and verified |  |
 

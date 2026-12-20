@@ -476,7 +476,14 @@ def _gap_rows() -> tuple[list[Row], list[str]]:
     for gap in progress["gaps"]:
         identifier = gap["id"]
         if gap["status"] == "Closed":
-            disposition = PARTIAL if identifier in _GAP_REMAINDERS else COMPLETED
+            # A gap closed as narrowed follows its remainder: complete once v4.4
+            # delivers the remainder (GAP-51's, FUT-055), partial while it is not.
+            remainder_id = _GAP_REMAINDERS.get(identifier)
+            delivered = (
+                remainder_id is not None
+                and V44_DISPOSITIONS.get(remainder_id, ("", "", ""))[1] == COMPLETED
+            )
+            disposition = PARTIAL if remainder_id is not None and not delivered else COMPLETED
         elif gap["status"] == "Discarded":
             disposition = SUPERSEDED
         else:
