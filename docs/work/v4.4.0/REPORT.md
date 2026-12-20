@@ -1,5 +1,9 @@
 # AlphaLab v4.4.0: the consolidated programme report
 
+> On `work/fut-054-structural` this report describes the v4.4.0 candidate as it
+> was handed over, at `76c1392`. The owner's D-14 work since is recorded in
+> `PERFORMANCE_BACKLOG.md` (D-14), the register's W17 and W18 and ADR-0081.
+
 For the owner's review. The release candidate is the head of
 `work/v4.4.0-development` (draft pull request #23); its records are
 `docs/work/v4.4.0/programme.json` (rendered as `PROGRAMME.md`),

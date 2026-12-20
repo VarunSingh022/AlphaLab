@@ -506,8 +506,13 @@ def _gap_rows() -> tuple[list[Row], list[str]]:
     return rows, problems
 
 
-def _adr_rows() -> tuple[list[Row], list[str]]:
+def _adr_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
     rows, problems = [], []
+    obligations = {
+        obligation: stream["id"]
+        for stream in programme["workstreams"]
+        for obligation in stream["obligations"]
+    }
     for path in sorted(ADR_DIR.glob("[0-9][0-9][0-9][0-9]-*.md")):
         status = _adr_status(path)
         number = path.name[:4]
@@ -516,6 +521,11 @@ def _adr_rows() -> tuple[list[Row], list[str]]:
         lowered = status.lower()
         if "superseded" in lowered and "supersedes" not in lowered[: lowered.find("superseded")]:
             disposition = SUPERSEDED
+        elif lowered.lstrip("*").startswith("proposed"):
+            # A proposal is open work its programme takes up, pending the owner's
+            # decision, and is never counted as completed -- read before
+            # "accepted", which a proposal's status may mention (ADR-0081, D-14).
+            disposition = V44
         elif "accepted" in lowered:
             disposition = COMPLETED
         else:
@@ -523,7 +533,16 @@ def _adr_rows() -> tuple[list[Row], list[str]]:
             disposition = VALIDATE
         title = path.stem[5:].replace("-", " ")
         rows.append(
-            Row("ADR", f"ADR-{number}", title, "", status[:160], path.name, disposition, "")
+            Row(
+                "ADR",
+                f"ADR-{number}",
+                title,
+                "",
+                status[:160],
+                path.name,
+                disposition,
+                obligations.get(f"ADR-{number}", ""),
+            )
         )
     return rows, problems
 
@@ -577,7 +596,7 @@ def build() -> tuple[list[Row], list[str]]:
         _ledger_rows(programme),
         _inventory_rows(),
         _gap_rows(),
-        _adr_rows(),
+        _adr_rows(programme),
         _settled_rows(programme),
         _finding_rows(programme),
     ):

@@ -115,6 +115,62 @@ evidence before adoption. The programme works on its own branch and leaves the
 v4.4.0 candidate as it is; a separate owner-review point precedes any change
 that affects a frozen architecture or a persistence contract.
 
+## D-14: the structural programme
+
+The owner's D-14 (2026-12-20) keeps FUT-054 open, unchanged, and authorizes a
+focused pure-Python structural programme to pursue it. It works on its own
+branch, `work/fut-054-structural`, cut from the v4.4.0 candidate's final head
+(`76c1392`), which it does not modify.
+
+**Stages.**
+
+1. *Measure.* The predecessor (the candidate's head) and M11's start, on the
+   reference machine and in the authoritative hosted cells; each path profiled
+   with the collector paused, as the benchmark pauses it.
+2. *Local, identity-preserving rewrites* -- nothing a frozen boundary or a
+   persisted contract states. Each is measured against its predecessor and kept
+   only for a meaningful, repeatable improvement on the paths it targets.
+3. *Structural changes* -- the transient step (per-record working state
+   published immutable at the record boundary), single-pass report processing
+   and incremental risk. Each has its ADR, its invariants and an isolated
+   prototype with its equivalence and benchmark evidence, and comes to the
+   owner for review before it is adopted: the transient step rewrites the step
+   ADR-0030 froze.
+
+**Method, for every change.** Its predecessor and M11's start side by side;
+its invariants and observable behaviour stated; every `result_id`,
+`configuration_id`, `manifest_id` and digest unchanged, deterministic replay
+and exact accounting kept, the public API unchanged; the focused tests, the
+whole suite, the mutation catalogue, the stress programme and the recovery
+tests; the reference machine and then the authoritative hosted cells, per path
+and per interpreter, with peak traced memory; and a record of the result,
+including what was rejected and why. No workload, limit or measurement is
+changed, and no figure is averaged over paths or interpreters.
+
+**Where it starts** (2026-12-20, the reference machine, CPython 3.12.4, on
+mains power, side by side with M11's start at `76c1392`): pipeline 301.6 against
+171.7 microseconds a record (1.756), backtest 291.6 against 179.5 (1.624),
+replay 299.1 against 185.3 (1.614), marks 84.0 against 45.8 (1.835). Reaching
+2.00 here takes 12.2, 18.8, 19.3 and 8.3% of a record; the weakest hosted cell,
+3.12's replay at 1.565, takes about 22%, and about 25% with margin.
+
+**What a record costs** (the backtest, a fill on every record). 1,440 calls a
+record, 668 to Python functions and 772 to builtins. Timed alone, uninstrumented:
+`evolve` of the pipeline state 376 to 440 ns, 21.5 a record; a persistent map
+write 259 to 329 ns, 22 a record; a read 89 to 98 ns, 45 a record; a log's
+append 245 ns, 23.5 a record; the accounting context's switch 335 ns, 7 a
+record; an identifier 229 ns, 22 a record; an identified event's construction
+167 to 235 ns, about 22 a record. The identifiers and events identity fixes
+cost about 12 to 15 microseconds a record; the intermediate states nothing but
+the next transition reads, about 25; the rest is the work itself.
+
+**The projection, and the owner-review point.** ADR-0081 (proposed) sets out
+the transient step -- its read rule, its invariants and how it would be proved
+-- and projects D-14's items together at 12 to 20% of a backtest's record: the
+weakest hosted cell from about 1.57 to about 1.78 to 1.96, short of 2.00. The
+transient step rewrites the step ADR-0030 froze, so the programme stops there
+for the owner's decision, before any prototype is adopted.
+
 ## Where a record's time goes
 
 The backtest path, with a fill on every record, at `f660d07`. Conditions:

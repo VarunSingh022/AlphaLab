@@ -278,6 +278,31 @@
       "obligations": [],
       "status": "Complete",
       "evidence": []
+    },
+    {
+      "id": "W17",
+      "title": "D-14 (FUT-054): the structural programme's baseline, profile and cost model",
+      "obligations": [
+        "FUT-054"
+      ],
+      "status": "Complete",
+      "evidence": [
+        "On its own branch, work/fut-054-structural, from the candidate's head (76c1392), which it does not modify.",
+        "The reference machine side by side with M11's start (CPython 3.12.4, mains power): pipeline 1.756, backtest 1.624, replay 1.614, marks 1.835.",
+        "The backtest's record profiled with the collector paused: 1,440 calls (668 Python, 772 builtin); each container and glue operation timed alone, and the identity-bearing bookkeeping (identifiers, events) measured apart from the intermediate states (PERFORMANCE_BACKLOG.md, D-14)."
+      ]
+    },
+    {
+      "id": "W18",
+      "title": "D-14 (FUT-054): the transient step and the structural items -- ADR-0081, for the owner's review",
+      "obligations": [
+        "FUT-054",
+        "ADR-0081"
+      ],
+      "status": "Presented to the owner",
+      "evidence": [
+        "docs/ADR/0081-the-transient-step-and-fut-054s-remaining-gap.md, proposed: the transient step's design, read rule, invariants and proof; the measured cost model; D-14's items projected at 12 to 20% of a backtest's record, the weakest hosted cell to about 1.78 to 1.96 -- short of 2.00. Nothing implemented: the transient step rewrites the step ADR-0030 froze, and D-14 puts the owner's review before it."
+      ]
     }
   ],
   "decisions": [
@@ -932,6 +957,10 @@
     {
       "date": "2026-12-20",
       "entry": "On mains power: the whole suite catches all 37 of v4.4's mutants; the full stress programme passes at V44-F12's fix; hosted CI passed at adcb314 in all nine cells. The owner's D-14 is recorded: FUT-054 stays open and a structural pure-Python programme pursues it on its own branch, outside this candidate."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "D-14: the structural programme measured from the candidate's head on work/fut-054-structural; ADR-0081 proposed and presented for the owner's review before the transient step reopens ADR-0030's frozen step."
     }
   ]
 }
