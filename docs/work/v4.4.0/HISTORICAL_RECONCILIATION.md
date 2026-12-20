@@ -598,7 +598,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0078 | stress families over backtests and regime conditioned evaluation |  | **Accepted** (2026-12-13), under the owner's delegation of the programme's decisions within the charter's principles ... | 0078-stress-families-over-backtests-and-regime-conditioned-evaluation.md | 1. Completed and verified |  |
 | ADR-0079 | credit default swaps total return swaps securities loans and structured notes |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (the v4.4.0 exe... | 0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md | 1. Completed and verified |  |
 | ADR-0080 | overnight rates compounded in arrears and payment dates |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (recorded in `d... | 0080-overnight-rates-compounded-in-arrears-and-payment-dates.md | 1. Completed and verified |  |
-| ADR-0081 | the transient step and fut 054s remaining gap |  | **Proposed -- awaiting the owner's review** (2026-12-20), under the owner's decision D-14 (recorded in `docs/work/v4.... | 0081-the-transient-step-and-fut-054s-remaining-gap.md | 4. To be implemented in v4.4 | W18 |
+| ADR-0081 | the transient step and fut 054s remaining gap |  | **Proposed -- prototyped and measured, awaiting the owner's decision** (2026-12-20; the prototype 2026-12-21), under ... | 0081-the-transient-step-and-fut-054s-remaining-gap.md | 4. To be implemented in v4.4 | W18 |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

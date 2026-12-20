@@ -171,6 +171,21 @@ weakest hosted cell from about 1.57 to about 1.78 to 1.96, short of 2.00. The
 transient step rewrites the step ADR-0030 froze, so the programme stops there
 for the owner's decision, before any prototype is adopted.
 
+**The prototype** (2026-12-21, at the owner's request; ADR-0081, *The
+prototype*). The pipeline-level working copy (`d657925`): its eight tests
+of the owner's four requirements pass, but the whole suite does not (17,069
+passed, 11 failed) -- the publication's class assignment raises an audit event
+every record, and refusal paths that roll back to the state they started from
+find the in-place copy already changed. Measured at nothing -- every path within
+the noise of a machine on battery, the untouched digest moving as much -- and
+reverted, rejected on both counts. The OMS's
+bookkeeping for an order filled in the step that placed it, bounded by an
+experiment that leaves these workloads' states and identities unchanged:
+pipeline 2.1%, backtest 2.8%, replay 2.9%, marks 1.4% (digest 0.1%), a correct
+fusion's ceiling about 3.5 to 4.5%. The transient step in full at most about 7
+to 8%; with D-14's other items about 10 to 11%, the weakest hosted cell to
+about 1.75. FUT-054 stays open, out of this programme's reach.
+
 ## Where a record's time goes
 
 The backtest path, with a fill on every record, at `f660d07`. Conditions:

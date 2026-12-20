@@ -2,9 +2,11 @@
 
 ## Status
 
-**Proposed -- awaiting the owner's review** (2026-12-20), under the owner's
-decision D-14 (recorded in `docs/work/v4.4.0/programme.json`). Nothing it
-proposes is implemented. D-14 requires an ADR before a frozen architectural
+**Proposed -- prototyped and measured, awaiting the owner's decision**
+(2026-12-20; the prototype 2026-12-21), under the owner's decision D-14
+(recorded in `docs/work/v4.4.0/programme.json`). The owner asked for the
+prototype; it was built in isolation, proved and measured, and is not adopted
+(see *The prototype* below). Nothing it proposes is in the library. D-14 requires an ADR before a frozen architectural
 boundary changes and an owner-review point before any change that affects a
 frozen architecture or a persistence contract; the transient step rewrites
 the step ADR-0030 froze, so this record stops at that point. It changes no
@@ -188,6 +190,84 @@ record does and the bookkeeping identity fixes.
 
 ---
 
+# The prototype (2026-12-21)
+
+Built on its own branch (`spike/transient-step`, from `1b718e6`), at the
+owner's request, under the owner's four requirements: the existing step's
+observable semantics unchanged; the caller's immutable state unchanged; the
+private working representation never escaping; every published
+record-boundary state, and every identity-bearing output, the base's.
+
+**Increment 1 -- the pipeline-level working copy** (`d657925`). The step
+makes one private copy of the pipeline state from the published one it is
+given; `evolve` changes that copy in place (a transient class: a subclass
+adding nothing, registered beside `clonable`); the step publishes it -- an
+`ExecutionPipelineState` again, never changed after -- before its result
+leaves. Each requirement is a test
+(`tests/regression/test_transient_step_is_unobservable.py`, in that commit):
+sixty records with liquidity-capped fills leaving remainders working, each
+record's published state serialized and compared with the same code's with
+the in-place changes turned off, every record shown to have gone through a
+working copy; a backtest's `result_id` and final state; a paused replay's
+checkpoint, fresh restore and resume; the caller's state unchanged, field by
+field and as serialized; no working copy alive after a run, or after a step
+that raised. The equivalence harness's four workloads read as the base's, and
+the eight tests pass.
+
+**The whole suite does not** (17,069 passed, 11 failed), and its failures are
+the prototype's findings:
+
+- the publication's class assignment raises an `object.__setattr__` audit
+  event every record -- observable to any audit hook
+  (`test_spine_fill_defaults_td131.py`);
+- eight refusal paths -- a refused amendment (five tests), a refused package
+  leg, a refused financed exercise, an amend resting in a queue -- attempt a
+  change and, refused, return the state they started from, which the in-place
+  copy has already changed: an order a refused amendment cancelled stays
+  cancelled;
+- a test reapplying reports to a state captured mid-step (TD-145) sees the
+  first application; and the pin of the clonable classes counts the new one.
+
+A correct transient step would publish by copying rather than by assigning the
+class, and give every speculative path a copy of its own to attempt on: clones
+the working copy exists to avoid. The plain fill paths the eight tests and the
+harness exercise were not enough; the whole suite was.
+
+*Measured:* nothing. Side by side with the base on the reference machine,
+alternating, the fastest of four: every path 0.7 to 1.3% slower, with the
+digest -- which no step runs -- 1.1% slower too, so the difference is the
+noise of a machine on battery power. After the copy is made a record's step
+rebuilds the pipeline state about six times; an in-place change saves about
+250 ns of each, and the type check every `evolve` now makes, with attribute
+sites seeing two types, takes most of that back. **Reverted** and rejected,
+on both counts: it gains nothing, and as built it breaks the existing step's
+semantics.
+
+**The engines' bookkeeping -- a speed-of-light bound.** A record's two OMS
+transitions spend most of their time in `_store`, which keeps the book and its
+indexes; an order filled in the step that placed it is added to the active set
+and the working index and removed again. With those writes skipped -- an
+experiment, never committed, which leaves these workloads' final states and
+identities exactly as they were, the harness checking it -- the paths read:
+pipeline 2.1%, backtest 2.8%, replay 2.9% and marks 1.4% faster, the digest
+0.1% (the control). A correct fusion -- deferring the accepted order's store to
+its fill through every branch between them, the venue's, the kill's, the
+rest's, the withdrawal's -- would add the book's replace and one state, for a
+ceiling of about 3.5 to 4.5%. Allocation's reservation and contributions,
+risk's second refresh, the portfolio's second write and batched events are
+read between their writes or mint their events: from their measured costs,
+about 1% each.
+
+**What it measures the programme at.** The transient step, pipeline and
+engines together, at most about 7 to 8% of a record; with D-14's other items --
+the per-record hooks a dispatch plan would skip cost under a microsecond --
+about 10 to 11%: the weakest hosted cell from 1.565 to about 1.75. The
+projection above (12 to 20%) was high; 2.00 needs about 22%, and 25% with
+margin. **FUT-054 is out of the authorized programme's reach.** What it would
+take is the identity-bearing bookkeeping itself, and the work a record does.
+
+---
+
 # Alternatives considered
 
 - **Local rewrites alone** (D-13's option a): 5 to 10%. Not enough.
@@ -207,13 +287,14 @@ record does and the bookkeeping identity fixes.
 
 # Open questions for the owner
 
-1. Whether to proceed with the transient step -- a prototype in an isolated
-   workstream, with the equivalence harness and the measurements above, then
-   adoption only on proven equivalence and a meaningful, repeatable gain --
-   knowing that the projection, with every other item, falls short of 2.00 in
-   the weakest cells.
+Answered: the owner asked for the prototype, and it is above. What remains:
+
+1. Whether to build the OMS fusion properly -- its measured ceiling about 3.5
+   to 4.5% -- as an improvement in its own right: a change inside the step
+   ADR-0030 froze, so adopted only on the owner's decision, with the
+   equivalence tests above.
 2. Whether the identity-bearing bookkeeping should be reopened, at a major
-   version, for the remainder.
+   version: the only route to 2.00 the measurements leave within pure Python.
 
 ---
 

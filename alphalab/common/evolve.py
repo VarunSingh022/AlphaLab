@@ -35,14 +35,6 @@ the same ``__init__`` written each field through the field's own slot
 descriptor instead (v4.3, WS-15): the same parameters, defaults and
 annotations, the same fields in the same order, then ``__post_init__`` as
 before.
-
-A class marked :func:`transient` is a clonable class's private working copy:
-a subclass adding nothing, whose one instance a step makes from a published
-state and owns until it publishes it. :func:`evolve` changes that instance in
-place -- the step's intermediate states, which nothing but its next
-transition reads, are never built -- and the step publishes it by making it
-an instance of the clonable class again, which it never changes after
-(ADR-0081). An instance of any other class is copied exactly as before.
 """
 
 from __future__ import annotations
@@ -53,7 +45,7 @@ import types
 from collections.abc import Callable
 from typing import Any, Final
 
-__all__ = ["clonable", "evolve", "slot_init", "transient"]
+__all__ = ["clonable", "evolve", "slot_init"]
 
 #: Per class, a reader of its ``__init__`` fields' values in order and each field's
 #: position, or ``None`` for a class the fast form does not handle.
@@ -120,42 +112,6 @@ def clonable[C: type](cls: C) -> C:
     if getattr(getattr(init, "__code__", None), "co_filename", None) != "<string>":
         raise TypeError(f"{cls.__qualname__}'s __init__ is not the one dataclasses generates")
     _CLONABLE[cls] = frozenset(item.name for item in declared)
-    return cls
-
-
-class _InPlace(frozenset[str]):
-    """A :func:`transient` class's field names: :func:`evolve` changes its instance in place."""
-
-
-def transient[C: type](cls: C) -> C:
-    """Mark ``cls`` as the private working copy of the clonable class it subclasses.
-
-    Its instances are changed in place by :func:`evolve`: whoever makes one owns
-    it, never lets it be reached until it is published, and publishes it by
-    assigning it the clonable class (ADR-0081). ``cls`` adds nothing to that
-    class -- ``__slots__ = ()`` and no fields -- so the two share one layout
-    and the assignment is allowed.
-
-    Raises:
-        TypeError: If ``cls`` does not directly subclass a :func:`clonable`
-            class, or adds anything to it.
-    """
-
-    base = cls.__mro__[1]
-    names = _CLONABLE.get(base)
-    if names is None or type(names) is _InPlace:
-        raise TypeError(f"{cls.__qualname__} does not subclass a clonable class")
-    added = set(cls.__dict__) - {
-        "__module__",
-        "__qualname__",
-        "__doc__",
-        "__slots__",
-        "__firstlineno__",
-        "__static_attributes__",
-    }
-    if cls.__dict__.get("__slots__") != () or added:
-        raise TypeError(f"{cls.__qualname__} adds to {base.__qualname__}: {sorted(added)}")
-    _CLONABLE[cls] = _InPlace(names)
     return cls
 
 
@@ -258,10 +214,6 @@ def evolve[T](instance: T, /, **changes: Any) -> T:
     cls = type(instance)
     names = _CLONABLE.get(cls)
     if names is not None and changes.keys() <= names:
-        if names.__class__ is _InPlace:
-            # A step's private working copy, changed where it is (ADR-0081).
-            instance.__dict__.update(changes)
-            return instance
         # The copy's dictionary is the instance's merged with the changes, in its
         # fields' order, given to it whole: on CPython 3.13 and 3.14 asking a new
         # instance for its dictionary and filling it cost half again as much
