@@ -431,8 +431,9 @@ def newey_west_standard_error(values: Sequence[float], lag: int) -> float:
     Raises:
         AlphaLabValidationError: If ``lag`` is negative, the series has at most
             ``lag + 1`` values (the highest autocovariance would rest on one
-            product), any value is not finite, or the long-run variance is zero
-            -- a series with no variation has no standard error to report.
+            product), any value is not finite, the long-run variance leaves the
+            float range, as the sample variance's would, or it is zero -- a
+            series with no variation has no standard error to report.
     """
 
     if isinstance(lag, bool) or not isinstance(lag, int) or lag < 0:
@@ -446,13 +447,22 @@ def newey_west_standard_error(values: Sequence[float], lag: int) -> float:
     _require_finite(values, "A Newey-West standard error")
     average = _average(values)
     deviations = [value - average for value in values]
-    long_run = math.fsum(d * d for d in deviations) / count
-    for step in range(1, lag + 1):
-        weight = 1.0 - step / (lag + 1)
-        autocovariance = (
-            math.fsum(deviations[t] * deviations[t - step] for t in range(step, count)) / count
+    try:
+        long_run = math.fsum(d * d for d in deviations) / count
+        for step in range(1, lag + 1):
+            weight = 1.0 - step / (lag + 1)
+            autocovariance = (
+                math.fsum(deviations[t] * deviations[t - step] for t in range(step, count)) / count
+            )
+            long_run += 2.0 * weight * autocovariance
+    except ValueError:
+        # fsum met an overflowed product of each sign: -inf + inf (v4.4, W14).
+        long_run = math.inf
+    if not math.isfinite(long_run):
+        raise AlphaLabValidationError(
+            f"The long-run variance of these {count} values exceeds the float range; rescale "
+            "the series before computing its standard error."
         )
-        long_run += 2.0 * weight * autocovariance
     if not long_run > 0.0:
         raise AlphaLabValidationError(
             f"The long-run variance of these {count} values is {long_run!r}: a series with no "

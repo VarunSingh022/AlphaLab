@@ -12,11 +12,11 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**797 items.**
+**798 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 583 |
+| 1. Completed and verified | 584 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 5 |
 | 4. To be implemented in v4.4 | 0 |
@@ -59,7 +59,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-387 items: completed and verified 336, partially implemented 2, superseded or reclassified 1, deliberately excluded 48.
+388 items: completed and verified 337, partially implemented 2, superseded or reclassified 1, deliberately excluded 48.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -411,6 +411,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | LIM-018 | Four limitations ADR-0070 settled at implementation, classified by v4.4.0's ADR reader (TST-027): no book is walked, a marketable order taking the best level's displayed size per event (limitation 1); queue models rea... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
 | LIM-019 | Three limitations ADR-0071 states of the release path, classified by v4.4.0's ADR reader (TST-027): the GitHub interface can still publish a draft; the release environment and its reviewer are repository settings only... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
 | PER-011 | Found by v4.4.0's hardening (W14, programme finding V44-F09): every frozen v4.2.1 and v4.3.0 payload corrupted one change at a time -- a key removed, a value retyped, a value of the right type no state can hold, every... | v4.4.0 | implemented (v4.4.0) | tests/regression/test_corrupt_payloads_are_refused.py; tests/regression/test_corrupt_payloads_are_refused.py | 1. Completed and verified |  |
+| NUM-020 | Found by v4.4.0's hardening (W14, programme finding V44-F10): given finite values whose deviations' products leave the float range -- [1e308, -1e308, 1e308] repeated -- newey_west_standard_error raised a bare ValueErr... | v4.4.0 | implemented (v4.4.0) | tests/unit/common/test_statistics_v311.py | 1. Completed and verified |  |
 | HIS-001 | v2.2.0, ADR-0010 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |
 | HIS-002 | v2.3.0, ADR-0011 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |
 | HIS-003 | v2.3.0, ADR-0012 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |

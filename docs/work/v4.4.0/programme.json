@@ -253,7 +253,8 @@
       "obligations": [],
       "status": "In progress",
       "evidence": [
-        "V44-F09 and ledger PER-011: corrupt persisted payloads, about 30,000 decodes; tests/regression/test_corrupt_payloads_are_refused.py"
+        "V44-F09 and ledger PER-011: corrupt persisted payloads, about 30,000 decodes; tests/regression/test_corrupt_payloads_are_refused.py",
+        "V44-F10 and ledger NUM-020: a probe of every public numerical function with degenerate series; the run probed with empty, single, duplicate-time, out-of-order and extreme-price datasets (each handled)"
       ]
     },
     {
@@ -560,6 +561,17 @@
       "cause": "Decoders checked types field by field but read enums, instants and records unguarded in places, trusted domain constructors' validation to be their own, and parsed decimals that may be non-finite.",
       "fix": "Each site checks its field or converts the domain's declared refusal, naming the field; a persisted decimal is finite at every reader; the run's decoder holds the order annotations it reads back as numbers. The OMS's and broker's own errors still reach an enclosing caller as themselves (v2.9's decision).",
       "tests": "tests/regression/test_corrupt_payloads_are_refused.py (26 tests; all 26 fail on the code before the fix)",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F10",
+      "date": "2026-12-20",
+      "workstream": "W14",
+      "kind": "defect (released, found by this programme's hardening)",
+      "what": "newey_west_standard_error raised a bare ValueError ('-inf + inf in fsum') on finite values whose products overflow, where its sibling statistics refuse with AlphaLabValidationError.",
+      "cause": "Its autocovariance sums were not checked for leaving the float range.",
+      "fix": "An overflowing long-run variance is refused as the sample variance's is (ledger NUM-020); finite results are unchanged.",
+      "tests": "tests/unit/common/test_statistics_v311.py::test_newey_west_refusals",
       "status": "Fixed"
     }
   ],

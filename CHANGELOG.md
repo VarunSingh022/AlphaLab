@@ -204,6 +204,11 @@ v4.3 identity is reproduced without it.
   and no state this library persists holds either. The annotations a run
   reads back from an order's metadata as instants or counts are held to being
   them when a run's payload is read.
+- **`newey_west_standard_error` raised a bare `ValueError` on finite values
+  whose products overflow** (ledger NUM-020, W14). `math.fsum` met an
+  overflowed product of each sign, `-inf + inf`. It now refuses with
+  `AlphaLabValidationError`, "exceeds the float range", as `sample_variance`
+  and `sample_covariance` always have; every finite result is unchanged.
 - **A swap was closed at its fixed leg's last payment** (ledger ACC-019).
   Legs whose conventions end them on different days -- a fixed leg modified
   following, a floating leg following, to a Saturday -- made a record trading
