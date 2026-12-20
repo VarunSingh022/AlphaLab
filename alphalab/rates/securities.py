@@ -42,6 +42,7 @@ from alphalab.rates.pricing import (
     Fixings,
     Valuation,
     _accrued_fraction,
+    _compounded_to,
     _floating_rate,
     _key,
     _require_curves,
@@ -200,7 +201,15 @@ def value_floater(
         )
         if period.start < as_of < period.end:
             fraction = _accrued_fraction(leg, period, as_of, tenor_months(leg.schedule.step))
-            accrued += float(leg.notional) * (rate + float(leg.spread)) * fraction
+            # A compounded period has accrued what it compounded to the day,
+            # from the rates published before it -- not its projected whole
+            # period's rate, which the coupon reads (ADR-0080).
+            earned = (
+                _compounded_to(leg, period, as_of, fixings, read, calendars)
+                if leg.compounding is not None
+                else rate
+            )
+            accrued += float(leg.notional) * (earned + float(leg.spread)) * fraction
     coupon_value = math.fsum(coupons)
     principal = float(terms.redemption) * discount.discount(maturity)
     key = _key(

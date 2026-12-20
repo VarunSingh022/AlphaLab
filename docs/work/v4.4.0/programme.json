@@ -573,6 +573,17 @@
       "fix": "An overflowing long-run variance is refused as the sample variance's is (ledger NUM-020); finite results are unchanged.",
       "tests": "tests/unit/common/test_statistics_v311.py::test_newey_west_refusals",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F11",
+      "date": "2026-12-20",
+      "workstream": "W11",
+      "kind": "defect (own, unreleased, found in review)",
+      "what": "value_floater's accrued interest for a compounded leg multiplied the period's projected whole-period rate by the elapsed fraction, where a compounded period has accrued what it compounded to the day from the rates published before it.",
+      "cause": "The term floater's accrual -- its fixed rate times the fraction -- was reused for the compounded leg; swap_accrued already compounded to date.",
+      "fix": "value_floater accrues a compounded leg by _compounded_to, as swap_accrued does.",
+      "tests": "tests/unit/rates/test_overnight_compounding.py::test_a_compounded_floater_accrues_what_it_has_compounded_to_the_day",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -641,6 +652,12 @@
       "kind": "additive, one fix",
       "moves": "Nothing for terms that state neither convention. A registry whose terms pay late or compound is written at instrument snapshot version 5; a swap whose legs end on different days closes after both legs' last payments (ACC-019).",
       "migration": "None: every v4.3 payload reads as it did."
+    },
+    {
+      "change": "PER-011 and NUM-020: decoders refuse corrupt payloads; as_decimal refuses NaN and Infinity; an overflowing Newey-West variance is refused",
+      "kind": "correction",
+      "moves": "Nothing a valid payload or a finite series computes: every frozen v4.2.1 and v4.3.0 payload reads and writes back byte for byte. A corrupt payload is refused by its decoder's declared error, naming the field, where a raw exception escaped or the payload loaded; alphalab.persistence.as_decimal refuses NaN and Infinity, which no persisted state holds; newey_west_standard_error refuses where a bare ValueError escaped.",
+      "migration": "None."
     }
   ],
   "benchmarks": [

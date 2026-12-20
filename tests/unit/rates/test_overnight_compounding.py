@@ -462,3 +462,30 @@ def test_a_bond_payment_convention_and_its_calendars_come_together() -> None:
             None,
             (Weekdays(),),
         )
+
+
+def test_a_compounded_floater_accrues_what_it_has_compounded_to_the_day() -> None:
+    # Not its projected whole period's rate times the elapsed fraction: the
+    # rates published before the day, compounded, plus the spread (ADR-0080).
+    note = FloaterTerms(
+        "USD",
+        date(2026, 1, 5),
+        Tenor.parse("1Y"),
+        replace(_sofr(step="3M"), spread=D("0.004")),
+        D("1"),
+    )
+    as_of = date(2026, 1, 14)
+    later = replace(_curve(0.05), anchor=as_of)
+    published = {("USD-SOFR", date(2026, 1, 5) + timedelta(k)): D("0.0360") for k in range(9)}
+
+    valued = value_floater(
+        note, discount=later, projection=later, calendars=CALENDARS, fixings=published
+    )
+
+    growth = 1.0
+    for item in overnight_days(note.leg, date(2026, 1, 5), date(2026, 4, 6), CALENDARS):
+        if item.accrues < as_of:
+            growth *= 1.0 + 0.036 * min(item.days, (as_of - item.accrues).days) / 360
+    compounded_to_date = (growth - 1.0) * 360 / 9
+    by_hand = (compounded_to_date + 0.004) * 9 / 360
+    assert valued.accrued == pytest.approx(by_hand, rel=1e-12)
