@@ -280,9 +280,10 @@ V44_FINDINGS: Final[tuple[tuple[str, str, str, str, str], ...]] = (
         "Release Validation (release.yml) never runs for a published release: Release Publish "
         "publishes with GITHUB_TOKEN, whose events start no workflow. Its checks were run by "
         "hand for v4.3.0 on 2026-12-19.",
-        V44,
+        COMPLETED,
         "W13",
-        "release.yml gains workflow_dispatch and workflow_call; Release Publish calls it.",
+        "Fixed in v4.4.0 (W13, D-12): release.yml gains workflow_call and workflow_dispatch; "
+        "Release Publish calls it on the tag it published.",
     ),
     (
         "TST-027",

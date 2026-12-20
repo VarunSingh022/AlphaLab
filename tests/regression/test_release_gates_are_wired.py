@@ -267,6 +267,29 @@ def test_only_the_guarded_job_publishes_and_only_it_can_write() -> None:
     )
 
 
+def test_publication_calls_release_validation_on_the_tag_it_published() -> None:
+    """REL-V43-1 (v4.4): a token's publication starts no workflow, so publication calls it.
+
+    v4.3.0 was published by this workflow's GITHUB_TOKEN, and its validation's
+    ``release`` trigger never fired. The third job calls Release Validation on
+    the tag, after the publication and read-only, in the publication's own run.
+    """
+
+    validate = _workflow_job(PUBLISH, "validate")
+    assert "    needs: publish\n" in validate
+    assert "    uses: ./.github/workflows/release.yml\n" in validate
+    assert "      tag: ${{ inputs.tag }}\n" in validate
+    assert "      actions: read\n" in validate and "      contents: read\n" in validate
+    assert "write" not in validate and "environment" not in validate
+    release = WORKFLOWS["release.yml"]
+    for trigger in (
+        "  release:\n    types: [published]\n",
+        "  workflow_call:\n",
+        "  workflow_dispatch:\n",
+    ):
+        assert trigger in release, trigger
+
+
 def test_a_published_release_is_held_to_its_assets_after_the_fact() -> None:
     """RQ-06, RQ-07, RQ-09: after publication, the assets are checked, rebuilt and attested."""
 

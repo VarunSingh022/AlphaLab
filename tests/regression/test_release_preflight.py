@@ -454,7 +454,13 @@ def _release_job(name: str) -> str:
 def test_publication_still_rechecks_what_was_tagged() -> None:
     assert "types: [published]" in RELEASE
     assert 'release_preflight.py version --tag "${TAG}"' in RELEASE
-    assert "TAG: ${{ github.event.release.tag_name }}" in RELEASE
+    # v4.4 (REL-V43-1): the tag is the call's or the dispatch's input, or the
+    # release event's own; every reference reads it the one way.
+    assert "TAG: ${{ inputs.tag || github.event.release.tag_name }}" in RELEASE
+    assert "${{ github.event.release.tag_name }}" not in RELEASE
+    for trigger in ("workflow_call:", "workflow_dispatch:"):
+        block = RELEASE[RELEASE.index(trigger) :]
+        assert block.index("tag:") < block.index("required: true") < block.index("type: string")
     validate = _release_job("validate")
     assert "twine check --strict dist/*" in validate
     assert "release_preflight.py distributions dist" in validate
@@ -474,11 +480,12 @@ def test_release_validation_needs_the_approval_and_builds_only_the_approved_comm
     assert "needs: approval" in validate
     assert _checkout_refs(validate) == ["${{ needs.approval.outputs.sha }}"]
     approval = _release_job("approval")
-    assert _checkout_refs(approval) == ["${{ github.event.release.tag_name }}"]
+    assert _checkout_refs(approval) == ["${{ inputs.tag || github.event.release.tag_name }}"]
     assert "fetch-depth: 0" in approval
     assert "sha: ${{ steps.commit.outputs.sha }}" in approval
     commit = approval[approval.index("id: commit") : approval.index("- name: A release preflight")]
     assert "RUN_SHA: ${{ github.sha }}" in commit
+    assert "EVENT: ${{ github.event_name }}" in commit
     gate = approval[approval.index("- name: A release preflight") :]
     assert "release_preflight.py approval" in gate
     for variable in (
@@ -537,15 +544,19 @@ def _git(repository: Path, *arguments: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("tag_on", "run_sha", "passes"),
+    ("tag_on", "run_sha", "event", "passes"),
     [
-        ("head", "head", True),
-        ("first", "head", False),  # the tag names another commit than the checkout
-        ("head", "first", False),  # the event names another commit than the tag
+        ("head", "head", "release", True),
+        ("first", "head", "release", False),  # the tag names another commit than the checkout
+        ("head", "first", "release", False),  # the event names another commit than the tag
+        # v4.4 (REL-V43-1): a call or a dispatch runs on another ref's commit, so
+        # only the tag and the checkout are held to each other.
+        ("head", "first", "workflow_dispatch", True),
+        ("first", "head", "workflow_dispatch", False),
     ],
 )
 def test_the_tag_the_checkout_and_the_event_are_one_commit(
-    tag_on: str, run_sha: str, passes: bool, tmp_path: Path
+    tag_on: str, run_sha: str, event: str, passes: bool, tmp_path: Path
 ) -> None:
     """``release.yml``'s commit step, run in a repository built here."""
 
@@ -565,7 +576,13 @@ def test_the_tag_the_checkout_and_the_event_are_one_commit(
     script, fixed = _step(RELEASE, "commit")
     done, written = _run_step(
         script,
-        {**fixed, "TAG": "v9.9.9", "RUN_SHA": commits[run_sha], "PATH": os.environ["PATH"]},
+        {
+            **fixed,
+            "TAG": "v9.9.9",
+            "RUN_SHA": commits[run_sha],
+            "EVENT": event,
+            "PATH": os.environ["PATH"],
+        },
         repository,
         tmp_path,
     )

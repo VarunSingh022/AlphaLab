@@ -16,20 +16,20 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 579 |
+| 1. Completed and verified | 580 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 4 |
-| 4. To be implemented in v4.4 | 10 |
+| 4. To be implemented in v4.4 | 9 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 150 |
 
 ## Found by the v4.4 audit
 
-2 items: to be implemented in v4.4 2.
+2 items: completed and verified 1, to be implemented in v4.4 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
-| REL-V43-1 | Release Validation (release.yml) never runs for a published release: Release Publish publishes with GITHUB_TOKEN, whose events start no workflow. Its checks were run by hand for v4.3.0 on 2026-12-19. | v4.4.0 | found | release.yml gains workflow_dispatch and workflow_call; Release Publish calls it. | 4. To be implemented in v4.4 | W13 |
+| REL-V43-1 | Release Validation (release.yml) never runs for a published release: Release Publish publishes with GITHUB_TOKEN, whose events start no workflow. Its checks were run by hand for v4.3.0 on 2026-12-19. | v4.4.0 | found | Fixed in v4.4.0 (W13, D-12): release.yml gains workflow_call and workflow_dispatch; Release Publish calls it on the tag it published. | 1. Completed and verified | W13 |
 | TST-027 | The ADR reader classifies only the '**Known limitations**' bullets: the limitations the v4.3 ADRs record as settled at implementation (ADR-0063, 0065, 0066, 0067, 0070, 0071, 0077) were classified by nothing. | v4.4.0 | found | The reader reads them, and each is classified here and in the ledger. | 4. To be implemented in v4.4 | W01 |
 
 ## The v4.3 ADRs' settled limitations

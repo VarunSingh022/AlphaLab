@@ -76,7 +76,7 @@ Updated 2026-12-20. Remote head: 92a1d03 (W08, W09 and V44-F05's guards), passed
 | W10 | Credit default swaps, total return swaps, securities lending and structured products | FUT-055 | Pushed | docs/ADR/0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md; alphalab/rates/terms.py (CreditDefaultSwapTerms, TotalReturnSwapTerms, SecuritiesLoanTerms, StructuredNoteTerms, NoteCoupon, NoteAutocall, PayoffSegment); alphalab/rates/contracts.py (value_credit_default_swap, value_total_return_swap, value_securities_loan, loan_periods, value_structured_note); alphalab/backtesting/contract_payments.py (credit_default_payments, total_return_payments, securities_loan_payments, structured_note_payments); tests/integration/test_contracts_booking.py (each class on a run, cash by hand); tests/unit/rates/test_contract_valuations.py (valuations against closed forms and hand calculations); Ledger FUT-055 implemented; LIM-014 states what the classes do not express |
 | W11 | The v4.3 ADRs' settled limitations: each classified, and the deliverable ones built | ADR-0063 L1; ADR-0065 L1; ADR-0065 L2; ADR-0065 L3; ADR-0065 L4; ADR-0066 L1; ADR-0066 L2; ADR-0067 L1; ADR-0067 L2; ADR-0070 L1; ADR-0070 L2; ADR-0070 L3; ADR-0070 L4; ADR-0070 L5; ADR-0071 L1; ADR-0071 L2; ADR-0071 L3; ADR-0077 L1 | In progress | alphalab/futures/chain.py (RollTrigger.OPEN_INTEREST_CROSSOVER, OpenInterest): ADR-0066 limitation 2; tests/unit/futures/test_open_interest_roll.py; docs/ADR/0080-overnight-rates-compounded-in-arrears-and-payment-dates.md: ADR-0065 limitations 1 and 4 and FEA-010; alphalab/rates/overnight.py; alphalab/rates/terms.py (CompoundedInArrears, LegSchedule.payment_lag); alphalab/rates/pricing.py; alphalab/rates/quotes.py (BondQuote payment); alphalab/backtesting/rates_payments.py; tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py |
 | W12 | Twice the speed of M11's start on every run path | FUT-054 | Not started |  |
-| W13 | Release engineering: release validation that runs, and the preflight reviewed | REL-V43-1 | Not started |  |
+| W13 | Release engineering: release validation that runs, and the preflight reviewed | REL-V43-1 | Implemented locally | .github/workflows/release.yml (workflow_call and workflow_dispatch with a tag; the tag read one way; the event's commit held only for a release event); .github/workflows/release-publish.yml (validate: Release Validation called on the published tag, read-only); tests/regression/test_release_gates_are_wired.py::test_publication_calls_release_validation_on_the_tag_it_published; tests/regression/test_release_preflight.py (the commit step run for each event); actionlint 1.7.12 with shellcheck: both workflows clean |
 | W14 | Hardening and defect discovery across the engine |  | Not started |  |
 | W15 | Mutation, stress, benchmarks and cross-platform evidence |  | Not started |  |
 | W16 | Documentation, public API, version 4.4.0 and release readiness |  | Not started |  |
@@ -259,11 +259,27 @@ Updated 2026-12-20. Remote head: 92a1d03 (W08, W09 and V44-F05's guards), passed
 
 **Record.** ADR-0080; ledger FEA-010, ACC-019, LIM-015; CHANGELOG [4.4.0]; docs/RATES.md; docs/STATE_MODEL.md.
 
+### D-12: REL-V43-1: publication calls Release Validation
+
+*2026-12-20, W13.*
+
+**Problem.** Release Publish publishes with GITHUB_TOKEN, and an event a workflow's token causes starts no workflow, so Release Validation's release trigger never fired for v4.3.0.
+
+**Alternatives.** (a) Publish with a personal access token: a long-lived write credential in the repository, which ADR-0071 avoids. (b) A workflow_run trigger on Release Publish: it runs on the default branch's workflow and cannot be bound to the tag that run published. (c) workflow_call from Release Publish after its publish job, with workflow_dispatch for a tag published before.
+
+**Decision.** (c): release.yml takes a tag by call or dispatch and keeps its release trigger; Release Publish's validate job calls it read-only.
+
+**Rationale.** The validation runs every time the documented path publishes, bound to the tag it published, with no new credential and nothing able to write.
+
+**Compatibility.** Workflow configuration only; no package content moves.
+
+**Record.** REL-V43-1 (Fixed); the workflows' comments; tests/regression/test_release_gates_are_wired.py.
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| REL-V43-1 | 2026-12-20 | W13 | defect (release engineering) | Release Validation (release.yml, on: release published) never ran for v4.3.0. | Release Publish publishes with GITHUB_TOKEN, and GitHub starts no workflow from that token's events. | release.yml gains workflow_dispatch(tag) and workflow_call; Release Publish calls it after publishing. | to be written with the fix | Open |
+| REL-V43-1 | 2026-12-20 | W13 | defect (release engineering) | Release Validation (release.yml, on: release published) never ran for v4.3.0. | Release Publish publishes with GITHUB_TOKEN, and GitHub starts no workflow from that token's events. | Release Validation gains workflow_call and workflow_dispatch, each taking the tag; Release Publish's third job calls it on the tag it published, read-only, in the publication's own run; the release trigger stays for a release published another way. The runbook's post-publication step is rewritten with the 4.4.0 runbook (W16). | tests/regression/test_release_gates_are_wired.py::test_publication_calls_release_validation_on_the_tag_it_published; tests/regression/test_release_preflight.py::test_the_tag_the_checkout_and_the_event_are_one_commit | Fixed |
 | TST-027 | 2026-12-20 | W01 | gap (classification guard) | Eighteen limitations the v4.3 ADRs record as settled at implementation (ADR-0063, 0065, 0066, 0067, 0070, 0071, 0077) were classified by no ledger entry. | tests/regression/test_every_adr_deferral_is_classified.py reads only '**Known limitations**' bullets; the settled lists are numbered, or bulleted under a '# Known limitations' heading. | Each is classified in the historical register now; the reader is extended, and each gains its ledger entry, as W11 resolves it. | tests/regression/test_historical_reconciliation_v44.py; the extended reader | Open |
 | NUM-019 | 2026-12-20 | W02 | defect (cross-host determinism) | Figures documented as class 2 -- the sample variance (a run report's volatility and Sharpe ratio, EXPERIMENT evidence's experiment.sharpe), the standardized moments, the correlations, the Sortino ratio -- raised floats to integer powers, which CPython computes with the host's pow; the report path's guard accepted any integer exponent as exact. | IEEE 754 does not require pow to be correctly rounded; macOS arm64's pow(x, 2) differs from x * x for 0.13% of inputs, pow being the less accurate. | Multiplication on every class-2 path; the guard refuses ** on anything but integer literals and holds the whole statistics module. | tests/regression/test_run_record_is_host_independent.py (the variance pin 40.08309160485131, the guard, its guard) | Fixed |
 | V44-F01 | 2026-12-20 | W04 | nit (pre-existing, kept) | The univariate regime models' initial distribution is the first instant's smoothed probabilities, products the backward recursion rounds: it can sum to one plus a few ulps (1.0000000000000036 seen). | Rabiner's scaled recursion does not renormalise the smoothed probabilities. | The multivariate model renormalises. The univariate models are left as they are: their fitted values are pinned, class 3, and the excess is below 1e-14. | tests/unit/econometrics/test_multivariate_hmm.py::test_the_model_is_recovered_within_its_standard_errors (the renormalised sum) | Kept with its reason |
@@ -311,6 +327,7 @@ None yet.
 | Release Preflight passes on the candidate (by label or dispatch, never by publication) | Not started |
 | Built artifacts are reproducible and pass twine, the distributions check and the installed-artifact smoke test | Not started |
 | The CHANGELOG, README, ROADMAP and the release-facing documents describe 4.4.0 as a candidate, never as released | Not started |
+| The release runbook is the 4.4.0 runbook, its post-publication step reading Release Publish's validate job (REL-V43-1) | Not started |
 | No v4.4.0 tag, GitHub Release or package publication exists | Not started |
 
 ## Continuation log
@@ -327,3 +344,4 @@ None yet.
 - **2026-12-20.** W08 committed (572c857). W09 implemented locally: the manifest migration delivered; FUT-042's default flip kept for 5.0 with its obstacle stated (D-09).
 - **2026-12-20.** Hosted CI on df1dcec failed every Quality Gates cell on one guard (V44-F05); 92a1d03 fixes it, passed the full local gate (16,956 tests), and is pushed. W10 implemented locally: the four classes of FUT-055 by ADR-0079, LIM-014 stating what they do not express.
 - **2026-12-20.** W10 and the open-interest trigger (e8906bc) each passed the full local gate (16,988 and 17,001 tests) and are pushed. W11: overnight compounding and payment dates (ADR-0080) implemented locally, with V44-F06 (a released defect), V44-F07 (an unreleased one) and V44-F08 (the gap) recorded.
+- **2026-12-20.** W13 implemented locally: Release Validation is called by Release Publish on the tag it published, and can be dispatched for a tag (REL-V43-1). The NDF mark and the book walk (W11) are held until after W12, which rewrites the paths they touch.

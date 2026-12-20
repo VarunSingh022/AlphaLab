@@ -234,8 +234,13 @@
       "obligations": [
         "REL-V43-1"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        ".github/workflows/release.yml (workflow_call and workflow_dispatch with a tag; the tag read one way; the event's commit held only for a release event)",
+        ".github/workflows/release-publish.yml (validate: Release Validation called on the published tag, read-only)",
+        "tests/regression/test_release_gates_are_wired.py::test_publication_calls_release_validation_on_the_tag_it_published; tests/regression/test_release_preflight.py (the commit step run for each event)",
+        "actionlint 1.7.12 with shellcheck: both workflows clean"
+      ]
     },
     {
       "id": "W14",
@@ -391,6 +396,18 @@
       "rationale": "It expresses the market's conventions exactly while every v4.3 payload, key and identity stays as it was, and a release that cannot represent a convention refuses it rather than misreading it.",
       "compatibility": "Additive, plus one fix: a swap whose legs end on different days closes after both legs' last payments. INSTRUMENT_SNAPSHOT_SCHEMA is 5, version 4 still written for every registry without the new conventions.",
       "record": "ADR-0080; ledger FEA-010, ACC-019, LIM-015; CHANGELOG [4.4.0]; docs/RATES.md; docs/STATE_MODEL.md."
+    },
+    {
+      "id": "D-12",
+      "date": "2026-12-20",
+      "workstream": "W13",
+      "title": "REL-V43-1: publication calls Release Validation",
+      "problem": "Release Publish publishes with GITHUB_TOKEN, and an event a workflow's token causes starts no workflow, so Release Validation's release trigger never fired for v4.3.0.",
+      "alternatives": "(a) Publish with a personal access token: a long-lived write credential in the repository, which ADR-0071 avoids. (b) A workflow_run trigger on Release Publish: it runs on the default branch's workflow and cannot be bound to the tag that run published. (c) workflow_call from Release Publish after its publish job, with workflow_dispatch for a tag published before.",
+      "decision": "(c): release.yml takes a tag by call or dispatch and keeps its release trigger; Release Publish's validate job calls it read-only.",
+      "rationale": "The validation runs every time the documented path publishes, bound to the tag it published, with no new credential and nothing able to write.",
+      "compatibility": "Workflow configuration only; no package content moves.",
+      "record": "REL-V43-1 (Fixed); the workflows' comments; tests/regression/test_release_gates_are_wired.py."
     }
   ],
   "findings": [
@@ -401,9 +418,9 @@
       "kind": "defect (release engineering)",
       "what": "Release Validation (release.yml, on: release published) never ran for v4.3.0.",
       "cause": "Release Publish publishes with GITHUB_TOKEN, and GitHub starts no workflow from that token's events.",
-      "fix": "release.yml gains workflow_dispatch(tag) and workflow_call; Release Publish calls it after publishing.",
-      "tests": "to be written with the fix",
-      "status": "Open"
+      "fix": "Release Validation gains workflow_call and workflow_dispatch, each taking the tag; Release Publish's third job calls it on the tag it published, read-only, in the publication's own run; the release trigger stays for a release published another way. The runbook's post-publication step is rewritten with the 4.4.0 runbook (W16).",
+      "tests": "tests/regression/test_release_gates_are_wired.py::test_publication_calls_release_validation_on_the_tag_it_published; tests/regression/test_release_preflight.py::test_the_tag_the_checkout_and_the_event_are_one_commit",
+      "status": "Fixed"
     },
     {
       "id": "TST-027",
@@ -635,6 +652,10 @@
       "status": "Not started"
     },
     {
+      "item": "The release runbook is the 4.4.0 runbook, its post-publication step reading Release Publish's validate job (REL-V43-1)",
+      "status": "Not started"
+    },
+    {
       "item": "No v4.4.0 tag, GitHub Release or package publication exists",
       "status": "Not started"
     }
@@ -730,6 +751,10 @@
     {
       "date": "2026-12-20",
       "entry": "W10 and the open-interest trigger (e8906bc) each passed the full local gate (16,988 and 17,001 tests) and are pushed. W11: overnight compounding and payment dates (ADR-0080) implemented locally, with V44-F06 (a released defect), V44-F07 (an unreleased one) and V44-F08 (the gap) recorded."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W13 implemented locally: Release Validation is called by Release Publish on the tag it published, and can be dispatched for a tag (REL-V43-1). The NDF mark and the book walk (W11) are held until after W12, which rewrites the paths they touch."
     }
   ]
 }
