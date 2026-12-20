@@ -718,7 +718,7 @@
     },
     {
       "item": "The release certificate (certify_release.py --check) is current",
-      "status": "Not started"
+      "status": "Local validation passed"
     },
     {
       "item": "The public API manifest records 4.4.0, and every change is in the CHANGELOG",
@@ -746,7 +746,7 @@
     },
     {
       "item": "Built artifacts are reproducible and pass twine, the distributions check and the installed-artifact smoke test",
-      "status": "Not started"
+      "status": "Local validation passed"
     },
     {
       "item": "The CHANGELOG, README, ROADMAP and the release-facing documents describe 4.4.0 as a candidate, never as released",
@@ -872,6 +872,10 @@
     {
       "date": "2026-12-20",
       "entry": "W15: v4.4's 34 mutations all caught by their rules' tests in focused replays; the full-suite harness confirmed 6 before it was stopped to keep power for the gate. af234f4 passed the full gate (17,067 tests) and is pushed."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "The release commit RELEASE_COMMIT.md drafts was made in a scratch clone of bf18432 (never pushed) and passed the release gate, the release-facing guards, the build, twine, the distributions check and the rehearsal (docs/work/v4.4.0/RELEASE_COMMIT.md, section 4)."
     }
   ]
 }

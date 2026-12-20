@@ -79,3 +79,19 @@ once the heading is dated (`tests/regression/test_release_facing_versions.py`,
 `python docs/audit/scripts/release_preflight.py version --expected 4.4.0` must
 print `release identity: 4.4.0, the package's version, everywhere`, and the
 whole suite must pass on the commit, before step 1 of the runbook.
+
+## 4. Verified before handoff
+
+On 2026-12-20 the programme made this commit in a scratch clone of `bf18432`
+-- never pushed -- with `DATE` 2026-12-21, the summary above and the documents
+moved: `release_preflight.py version --expected 4.4.0` printed the release
+identity; the release-facing guards passed (236 tests); and the release's own
+build, `twine check --strict`, `release_preflight.py distributions` (each
+artifact installed alone, `pip check` clean, no runtime requirement, 748
+modules and 3,464 public names as the manifest records, the examples and the
+consumer contract run with the network refused) and `release_preflight.py
+rehearse` (the four assets pass the guard; an extra, a missing and a
+substituted asset, a FAILED record and a release already published are each
+refused) all passed. The owner's commit is made on the reviewed head, with the
+day the tag is made.
+

@@ -344,14 +344,14 @@ Updated 2026-12-20. Remote head: 92a1d03 (W08, W09 and V44-F05's guards), passed
 | The whole suite passes under -W error on the release tree, with no skip and no deprecation warning | Not started |
 | ruff, ruff format and mypy . pass under the newest tools CI installs | Not started |
 | Every example runs | Not started |
-| The release certificate (certify_release.py --check) is current | Not started |
+| The release certificate (certify_release.py --check) is current | Local validation passed |
 | The public API manifest records 4.4.0, and every change is in the CHANGELOG | Not started |
 | The mutation series over v4.4's code has every survivor killed or justified | Local validation passed |
 | The stress programme passes | Local validation passed |
 | FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell | Not started |
 | Hosted CI passes in all nine cells, CodeQL and the optional distributions | Not started |
 | Release Preflight passes on the candidate (by label or dispatch, never by publication) | Not started |
-| Built artifacts are reproducible and pass twine, the distributions check and the installed-artifact smoke test | Not started |
+| Built artifacts are reproducible and pass twine, the distributions check and the installed-artifact smoke test | Local validation passed |
 | The CHANGELOG, README, ROADMAP and the release-facing documents describe 4.4.0 as a candidate, never as released | Not started |
 | The release runbook is the 4.4.0 runbook, its post-publication step reading Release Publish's validate job (REL-V43-1) | Not started |
 | No v4.4.0 tag, GitHub Release or package publication exists | Not started |
@@ -375,3 +375,4 @@ Updated 2026-12-20. Remote head: 92a1d03 (W08, W09 and V44-F05's guards), passed
 - **2026-12-20.** W11 closed locally: the v4.3 ADRs' eighteen settled limitations are each classified -- the open-interest trigger, overnight compounding and payment dates built; the NDF mark, the book walk, an L3 queue position, native pegs and the rest kept with their reasons (LIM-016 to LIM-019); the ADR reader reads the heading form (TST-027).
 - **2026-12-20.** W14: corrupting every frozen payload one change at a time found undeclared exceptions escaping the decoders and non-finite decimals loading silently (V44-F09); fixed at each site and pinned by 26 tests, every one failing on the code before.
 - **2026-12-20.** W15: v4.4's 34 mutations all caught by their rules' tests in focused replays; the full-suite harness confirmed 6 before it was stopped to keep power for the gate. af234f4 passed the full gate (17,067 tests) and is pushed.
+- **2026-12-20.** The release commit RELEASE_COMMIT.md drafts was made in a scratch clone of bf18432 (never pushed) and passed the release gate, the release-facing guards, the build, twine, the distributions check and the rehearsal (docs/work/v4.4.0/RELEASE_COMMIT.md, section 4).
