@@ -835,9 +835,27 @@
     }
   ],
   "state": {
-    "updated": "2026-12-20",
-    "remote_head": "the head carrying this record, pushed after its local gate; af234f4 holds the candidate's run paths, adcb314 passed hosted CI with every test but V44-F12's, and 9c65927 fixed V44-F12",
+    "updated": "2026-12-21",
+    "remote_head": "the v4.4.0 candidate is work/v4.4.0-development at 76c1392 (PR #23), which passed hosted CI; D-14's records are on work/fut-054-structural (PR #24, stacked on #23), whose head carries this record, gated before its push",
     "hosted_ci": [
+      {
+        "sha": "76c1392",
+        "workflow": "Continuous Integration",
+        "run": "50660120922",
+        "result": "success: all nine Quality Gates cells (the candidate's head)"
+      },
+      {
+        "sha": "76c1392",
+        "workflow": "CodeQL",
+        "run": "50660120926",
+        "result": "success"
+      },
+      {
+        "sha": "76c1392",
+        "workflow": "Optional Distributions",
+        "run": "50660120973",
+        "result": "success"
+      },
       {
         "sha": "adcb314",
         "workflow": "Continuous Integration",
@@ -985,6 +1003,10 @@
     {
       "date": "2026-12-21",
       "entry": "The owner's D-15 closes D-14: the transient step rejected for adoption (its prototype and revert kept as evidence), the OMS fusion not authorized, D-14's other local optimizations not pursued, identifier and event bookkeeping research only for a future major version. FUT-054 not met and open; nothing from D-14 adopted. W18 closed by D-15; ADR-0081 rejected for adoption."
+    },
+    {
+      "date": "2026-12-21",
+      "entry": "Hosted CI passed at the v4.4.0 candidate's head, 76c1392 (PR #23): Continuous Integration 50660120922 in all nine cells, CodeQL and Optional Distributions; Release Preflight skipped on the branch by design."
     }
   ]
 }

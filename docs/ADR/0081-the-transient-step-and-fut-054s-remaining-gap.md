@@ -168,6 +168,9 @@ an equivalence harness that runs every benchmark workload and the stress
 programme's runs through the current step and the transient one, comparing
 every published state, event and identity record by record.
 
+The prototype went no further than the whole suite, which it failed (*The
+prototype* below): no mutation series or stress run was made over it.
+
 ---
 
 # What it can buy -- the projection (before the prototype)

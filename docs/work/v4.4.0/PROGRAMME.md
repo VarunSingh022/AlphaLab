@@ -49,10 +49,13 @@ Granted 2026-12-20, the owner's v4.4.0 execution brief. Delegated technical and 
 
 ## Current state
 
-Updated 2026-12-20. Remote head: the head carrying this record, pushed after its local gate; af234f4 holds the candidate's run paths, adcb314 passed hosted CI with every test but V44-F12's, and 9c65927 fixed V44-F12. Next: The owner's review of the v4.4.0 candidate (PR #23, docs/work/v4.4.0/REPORT.md); then, at release time, the release commit (docs/work/v4.4.0/RELEASE_COMMIT.md) and the runbook's steps. D-14 is closed by the owner's D-15: nothing adopted; FUT-054 not met and open; identifier and event bookkeeping research only, for a future major version. v4.5.0 is not begun.
+Updated 2026-12-21. Remote head: the v4.4.0 candidate is work/v4.4.0-development at 76c1392 (PR #23), which passed hosted CI; D-14's records are on work/fut-054-structural (PR #24, stacked on #23), whose head carries this record, gated before its push. Next: The owner's review of the v4.4.0 candidate (PR #23, docs/work/v4.4.0/REPORT.md); then, at release time, the release commit (docs/work/v4.4.0/RELEASE_COMMIT.md) and the runbook's steps. D-14 is closed by the owner's D-15: nothing adopted; FUT-054 not met and open; identifier and event bookkeeping research only, for a future major version. v4.5.0 is not begun.
 
 | Commit | Workflow | Run | Result |
 | --- | --- | --- | --- |
+| 76c1392 | Continuous Integration | 50660120922 | success: all nine Quality Gates cells (the candidate's head) |
+| 76c1392 | CodeQL | 50660120926 | success |
+| 76c1392 | Optional Distributions | 50660120973 | success |
 | adcb314 | Continuous Integration | 50646891559 | success: all nine Quality Gates cells |
 | adcb314 | CodeQL | 50646891600 | success |
 | adcb314 | Optional Distributions | 50646891519 | success |
@@ -420,3 +423,4 @@ Updated 2026-12-20. Remote head: the head carrying this record, pushed after its
 - **2026-12-20.** D-14: the structural programme measured from the candidate's head on work/fut-054-structural; ADR-0081 proposed and presented for the owner's review before the transient step reopens ADR-0030's frozen step.
 - **2026-12-21.** D-14: the transient-step prototype built at the owner's request (increment 1, d657925): its own tests pass, the whole suite does not (an audit event a record; refusal paths rolling back to a state the in-place copy changed), and it measures at nothing -- reverted and rejected. The OMS's bookkeeping bounded at 2.1 to 2.9% of a record. ADR-0081 records the results and the owner's remaining questions.
 - **2026-12-21.** The owner's D-15 closes D-14: the transient step rejected for adoption (its prototype and revert kept as evidence), the OMS fusion not authorized, D-14's other local optimizations not pursued, identifier and event bookkeeping research only for a future major version. FUT-054 not met and open; nothing from D-14 adopted. W18 closed by D-15; ADR-0081 rejected for adoption.
+- **2026-12-21.** Hosted CI passed at the v4.4.0 candidate's head, 76c1392 (PR #23): Continuous Integration 50660120922 in all nine cells, CodeQL and Optional Distributions; Release Preflight skipped on the branch by design.
