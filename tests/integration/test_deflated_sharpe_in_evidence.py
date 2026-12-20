@@ -139,3 +139,23 @@ def test_an_exact_deflation_is_refused() -> None:
         deflated_sharpe_ratio(
             returns, [0.1, 0.2, 0.3], independent_trials=3, numerical_class=NumericalClass.EXACT
         )
+
+
+def test_a_correctly_rounded_psr_is_the_correctly_rounded_cdf_of_its_statistic() -> None:
+    """On every host, ``CORRECTLY_ROUNDED`` reads the correctly rounded CDF, never the host's.
+
+    Exactly equal on every host for correct code. A build reading the host's
+    CDF instead differs wherever the host's libm is not correctly rounded --
+    on macOS arm64, across the left tail these benchmarks reach (W15, VF01).
+    """
+
+    from alphalab.common.distributions import correctly_rounded_normal_cdf
+    from alphalab.research.sharpe_inference import probabilistic_sharpe_ratio
+
+    returns = [0.004 * ((k * 7) % 11 - 5) + 0.001 for k in range(250)]
+    for benchmark in [0.0, 0.1, 0.2, 0.3, 0.35, 0.4, 0.45, 0.5]:
+        inference = probabilistic_sharpe_ratio(
+            returns, benchmark, numerical_class=NumericalClass.CORRECTLY_ROUNDED
+        )
+        statistic = (inference.sharpe - inference.benchmark_sharpe) / inference.standard_error
+        assert inference.probabilistic_sharpe == correctly_rounded_normal_cdf(statistic)

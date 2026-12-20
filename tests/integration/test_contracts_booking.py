@@ -290,6 +290,21 @@ def test_a_total_return_receiver_is_paid_the_reference_s_return_less_its_funding
     assert closed(result, trs())
 
 
+def test_a_dividend_ex_on_a_reset_belongs_to_the_period_it_ends() -> None:
+    # Ex on 17 April, the first period's end and the second's start: the 17th's
+    # price is already ex, so the first period, whose return the drop is in,
+    # is paid the dividend, and the second, which starts from the ex price,
+    # is not (W15, VF16).
+    dividend = ReferenceDividend("REF", date(2025, 4, 17), D("2"), ny(date(2025, 4, 1), 9))
+    payments = total_return_payments(
+        trs(), CALENDARS, PAID, start=FIRST, end=LAST, prices=PRICES, dividends=[dividend]
+    )
+    with accounting_context():
+        first = D("10") * (D("105") - D("100") + D("2")) - D("1000") * D("0.04") * D(repr(90 / 360))
+        second = D("10") * (D("102") - D("105")) - D("1000") * D("0.04") * D(repr(91 / 360))
+    assert [d.per_unit for d in payments.distributions] == [first, second]
+
+
 def test_a_reset_price_not_yet_published_is_refused() -> None:
     late = [replace(PRICES[1], at=ny(date(2025, 4, 18), 9)), PRICES[0], PRICES[2]]
     with pytest.raises(ScheduleValidationError, match="after it"):

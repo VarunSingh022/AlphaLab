@@ -215,3 +215,14 @@ def test_a_continuous_series_rolls_on_published_open_interest() -> None:
     assert f"trigger={RollTrigger.OPEN_INTEREST_CROSSOVER.name}" in series.canonical_key
     with pytest.raises(FuturesInputError, match="none was supplied"):
         continuous_series(transform, bars)
+
+
+def test_a_tie_does_not_roll() -> None:
+    # The 2nd's figures equal (250,000 each): the next contract does not yet
+    # hold more, so the roll waits for the 3rd's, published on the 4th (VF20).
+    figures = _figures()
+    figures[futures_symbol(MARCH)][1] = _published(date(2026, 3, 2), "260000")
+
+    (first, _) = roll_schedule(CHAIN, POLICY, open_interest=figures)
+
+    assert first.timestamp == _at(2026, 3, 4, 8)

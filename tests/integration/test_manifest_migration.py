@@ -120,3 +120,17 @@ def test_a_manifest_that_cannot_be_migrated_is_refused(
     other = replace(original, result_id="0" * 64)
     with pytest.raises(LifecycleInputError):
         migrate_manifest(other, result, schedule=data.schedule())
+
+
+def test_a_manifest_naming_another_run_is_refused(
+    example: ModuleType, data: Any, result: BacktestResult
+) -> None:
+    """A manifest that verifies, for another run, migrates nothing from this one (W15, VF13)."""
+
+    other_data = example.inputs(late_score="0.10")
+    other = example.run(other_data)
+    manifest = _manifest(example, other_data, other)
+    assert manifest.result_id != _manifest(example, data, result).result_id
+
+    with pytest.raises(LifecycleInputError, match="the run supplied is"):
+        migrate_manifest(manifest, result, schedule=other_data.schedule())
