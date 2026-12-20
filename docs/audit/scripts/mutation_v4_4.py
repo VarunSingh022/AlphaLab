@@ -20,6 +20,9 @@ v4.1's:
   is anchored on the univariate model's own context.
 * **MA59**, **MA75** and **MA76** (M10's rates): ADR-0080 discounts and books
   each coupon on the day it pays, ``period.pays``, its end unless lagged.
+* **C04** (v4.1, release validation proceeding when the tag is another
+  commit): REL-V43-1 splits the commit check, the tag and the checkout held to
+  each other always and the event's commit only for a release event.
 
 v4.4's own series (``V44``) holds one mutation per rule the programme added,
 each named for the defect it would be.
@@ -97,6 +100,13 @@ RETARGETED: dict[str, Any] = {
         _REGIMES,
         "        if change <= tolerance:\n            report = ConvergenceReport(\n",
         "        if change <= 1e3 * tolerance:\n            report = ConvergenceReport(\n",
+    ),
+    "C04": Mutation(
+        "C04",
+        "release validation proceeds when the tag is another commit",
+        ".github/workflows/release.yml",
+        '          if [ "${tagged}" != "${head}" ]; then\n',
+        "          if false; then\n",
     ),
     "MA59": Mutation(
         "MA59",
