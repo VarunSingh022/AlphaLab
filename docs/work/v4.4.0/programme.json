@@ -177,7 +177,7 @@
       "obligations": [
         "FUT-055"
       ],
-      "status": "Implemented locally",
+      "status": "Pushed",
       "evidence": [
         "docs/ADR/0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md",
         "alphalab/rates/terms.py (CreditDefaultSwapTerms, TotalReturnSwapTerms, SecuritiesLoanTerms, StructuredNoteTerms, NoteCoupon, NoteAutocall, PayoffSegment)",
@@ -211,8 +211,13 @@
         "ADR-0071 L3",
         "ADR-0077 L1"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "In progress",
+      "evidence": [
+        "alphalab/futures/chain.py (RollTrigger.OPEN_INTEREST_CROSSOVER, OpenInterest): ADR-0066 limitation 2; tests/unit/futures/test_open_interest_roll.py",
+        "docs/ADR/0080-overnight-rates-compounded-in-arrears-and-payment-dates.md: ADR-0065 limitations 1 and 4 and FEA-010",
+        "alphalab/rates/overnight.py; alphalab/rates/terms.py (CompoundedInArrears, LegSchedule.payment_lag); alphalab/rates/pricing.py; alphalab/rates/quotes.py (BondQuote payment); alphalab/backtesting/rates_payments.py",
+        "tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py"
+      ]
     },
     {
       "id": "W12",
@@ -374,6 +379,18 @@
       "rationale": "A run, its checkpoints, its capture and its identity need nothing new, and the booked cash is exact while every valuation stays an estimate beside an identity, as ADR-0058 requires.",
       "compatibility": "Additive: enum members appended, RatesTerms widened (CouponTerms names the five it held); no schema version, identity or digest moves.",
       "record": "ADR-0079; ledger FUT-055 (implemented) and LIM-014; CHANGELOG [4.4.0]; docs/RATES.md."
+    },
+    {
+      "id": "D-11",
+      "date": "2026-12-20",
+      "workstream": "W11",
+      "title": "Overnight compounding and payment dates on ADR-0065's legs",
+      "problem": "A floating leg read one fixing a period, so every post-transition swap and note on SOFR, ESTR, SONIA or TONA was read as a term rate; every coupon paid on its period's end (ADR-0065 limitation 4); a bond quote discounted at unadjusted dates (limitation 1).",
+      "alternatives": "(a) A separate overnight leg class: every instrument taking a floating leg would need a second path. (b) Book a projected compounded rate: booked cash must read published rates. (c) Trailing fields with defaults on FloatingLeg, LegSchedule, CouponPeriod and BondQuote, written only when stated; a compounded leg written so that v4.3 refuses it; the instrument registry at version 5 only when a record needs it (D-01).",
+      "decision": "(c), recorded as ADR-0080; ledger FEA-010 (implemented), ACC-019 (the swap's final payment, fixed), LIM-015 (kept).",
+      "rationale": "It expresses the market's conventions exactly while every v4.3 payload, key and identity stays as it was, and a release that cannot represent a convention refuses it rather than misreading it.",
+      "compatibility": "Additive, plus one fix: a swap whose legs end on different days closes after both legs' last payments. INSTRUMENT_SNAPSHOT_SCHEMA is 5, version 4 still written for every registry without the new conventions.",
+      "record": "ADR-0080; ledger FEA-010, ACC-019, LIM-015; CHANGELOG [4.4.0]; docs/RATES.md; docs/STATE_MODEL.md."
     }
   ],
   "findings": [
@@ -464,6 +481,39 @@
       "fix": "92a1d03 pins Apportionment and ScheduleRecording and the two guards W08 moved; it passed the full local gate (16,956 tests) before it was pushed. Every pushed head is gated first.",
       "tests": "tests/regression/test_persisted_enum_names.py",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F06",
+      "date": "2026-12-20",
+      "workstream": "W11",
+      "kind": "defect (released in v4.3.0, found by this programme)",
+      "what": "A swap was settled at its fixed leg's last payment: legs whose conventions end them on different days made a record trading until the floating leg's last coupon refused, and one stopped earlier lose that coupon.",
+      "cause": "rates_payments took final = fixed[-1].end, assuming both legs end together.",
+      "fix": "The swap closes after both legs' last payments (ledger ACC-019).",
+      "tests": "tests/integration/test_overnight_booking.py::test_a_swap_is_closed_after_both_legs_last_coupons",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F07",
+      "date": "2026-12-20",
+      "workstream": "W05",
+      "kind": "defect (own, unreleased, found in review)",
+      "what": "ReplaySnapshot's and RunSnapshot's schema_version defaulted to their new versions (4 and 6) once W05 and W08 raised the constants, so a snapshot built directly without a capture or a binding claimed the new version and was refused when read back; the instrument registry snapshot would have done the same at version 5.",
+      "cause": "The dataclass default was the newest-version constant, which D-01's lowest-version rule moved away from the version such a snapshot is written at.",
+      "fix": "Each defaults to the version written without the new content -- 3, 5 and 4, v4.3's -- so the recorded signatures are v4.3's again.",
+      "tests": "tests/regression/test_snapshot_defaults_are_v43s.py",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F08",
+      "date": "2026-12-20",
+      "workstream": "W11",
+      "kind": "gap (found by the historical audit)",
+      "what": "A floating leg could not compound an overnight rate in arrears, the convention of every SOFR, ESTR, SONIA and TONA swap and note since the IBOR transition; a leg naming such an index was read as a term rate.",
+      "cause": "ADR-0065 modelled a floating leg as one fixing a period, as IBOR was; no record held the overnight convention.",
+      "fix": "ADR-0080: FloatingLeg.compounding, payment delays and a bond quote's payment dates (ledger FEA-010).",
+      "tests": "tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -526,6 +576,12 @@
       "kind": "additive",
       "moves": "Nothing. Four AssetType members appended; RatesTerms widens to hold four terms classes, CouponTerms naming the five it held; a terms payload of v4.3's kinds is written as before.",
       "migration": "None."
+    },
+    {
+      "change": "ADR-0080: overnight compounding, payment lags, a bond quote's payment dates",
+      "kind": "additive, one fix",
+      "moves": "Nothing for terms that state neither convention. A registry whose terms pay late or compound is written at instrument snapshot version 5; a swap whose legs end on different days closes after both legs' last payments (ACC-019).",
+      "migration": "None: every v4.3 payload reads as it did."
     }
   ],
   "benchmarks": [],
@@ -670,6 +726,10 @@
     {
       "date": "2026-12-20",
       "entry": "Hosted CI on df1dcec failed every Quality Gates cell on one guard (V44-F05); 92a1d03 fixes it, passed the full local gate (16,956 tests), and is pushed. W10 implemented locally: the four classes of FUT-055 by ADR-0079, LIM-014 stating what they do not express."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W10 and the open-interest trigger (e8906bc) each passed the full local gate (16,988 and 17,001 tests) and are pushed. W11: overnight compounding and payment dates (ADR-0080) implemented locally, with V44-F06 (a released defect), V44-F07 (an unreleased one) and V44-F08 (the gap) recorded."
     }
   ]
 }

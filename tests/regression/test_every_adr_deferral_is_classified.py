@@ -209,6 +209,10 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ): "LIM-014",
     ("0079", "A structured note has one underlying, observed on stated days"): "LIM-014",
     ("0079", "A note is valued under one volatility"): "LIM-014",
+    # ADR-0080, v4.4: overnight rates compounded in arrears and payment dates.
+    ("0080", "A compounded rate is unrounded"): "LIM-015",
+    ("0080", "The days compounded are the leg's business days"): "LIM-015",
+    ("0080", "A quoted swap's floating leg compounds over its own accrual period"): "LIM-015",
 }
 
 

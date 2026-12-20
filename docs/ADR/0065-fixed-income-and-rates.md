@@ -394,6 +394,9 @@ recorded below.
    holiday itself, a day or two early. At a 5% rate a day's discounting is
    about 0.014% of the coupon. Payment adjustment for a bond quote is not built
    at M10.
+   - **Built in v4.4.0** (ADR-0080): a `BondQuote` may state a `payment`
+     convention and its calendars, each coupon then discounted from the
+     business day it is paid on.
 2. **A quoted swap's floating forward is its accrual period's** (settled
    point 7). A reset lag, and an index tenor that differs from the period, are
    not modelled in a quote. They are the instrument's declared terms when it is
@@ -405,6 +408,9 @@ recorded below.
 4. **A coupon pays at its period's end** (settled points 7 and 24). A payment
    lag, or a payment calendar other than the accrual's, is not modelled: each
    period pays on its last accrual date.
+   - **Built in v4.4.0** (ADR-0080): `LegSchedule.payment_lag` pays each
+     period a stated number of business days after its end, in the leg's
+     calendars; a payment calendar other than the accrual's is not stated.
 
 # Consequences
 

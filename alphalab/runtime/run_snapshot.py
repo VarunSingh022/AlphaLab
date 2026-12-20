@@ -213,7 +213,7 @@ class RunSnapshot:
     #: The binding of the schedule the run was given, when its configuration
     #: records it (v4.4, FUT-047); ``None`` otherwise, and then not written.
     schedule_binding: ScheduleBinding | None = None
-    schema_version: int = RUN_SNAPSHOT_SCHEMA
+    schema_version: int = _UNBOUND
 
     def __serializable__(self) -> dict[str, Any]:
         """Every field, but ``schedule_binding`` when the run records none (v4.4).

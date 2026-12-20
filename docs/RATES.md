@@ -249,6 +249,44 @@ record.
 
 ---
 
+## Overnight rates compounded in arrears (v4.4)
+
+A swap or note on SOFR, ESTR, SONIA or TONA compounds a published rate for
+every business day of each period (ADR-0080). Declare the floating leg with a
+`CompoundedInArrears` -- a lookback in business days, an observation shift, or
+a lockout, as the 2021 ISDA definitions state them -- and a reset lag of zero:
+
+```python
+from alphalab.rates import CompoundedInArrears, FloatingLeg, LegSchedule
+
+sofr = FloatingLeg(
+    Decimal("1"),
+    "USD-SOFR",
+    Decimal("0"),
+    DayCount.ACT_360,
+    LegSchedule(Tenor.parse("3M"), BusinessDayConvention.MODIFIED_FOLLOWING, ("USGS",), False, 2),
+    0,
+    "FRBNY",
+    CompoundedInArrears(lookback=0),
+)
+```
+
+- Each business day reads its rate, weighted by its calendar days to the next
+  business day; the period's rate is `(prod(1 + r_i d_i / B) - 1) B / D`,
+  unrounded, the spread added after (`overnight_days`, `compounded_rate`).
+- `LegSchedule`'s fifth argument is its payment lag: here each coupon pays two
+  business days after its period ends, as an OIS pays. Both legs of an OIS
+  state it.
+- On a run, `rates_payments` reads every day's rate as published by the
+  payment that needs it -- give `PublishedFixing`s with each day's publication
+  instant -- and refuses one missing or published late.
+- A valuation reads what has been published before its date and projects the
+  rest off the curve; with no lookback the projection is `P(start) / P(end)`.
+- A `BondQuote` may state a `payment` convention and its calendars, so a
+  coupon falling on a holiday is discounted from the day it is paid.
+
+---
+
 ## Credit, total return, lending and notes (v4.4)
 
 ADR-0079 adds four classes on the same footing. Each is declared with its
@@ -310,9 +348,11 @@ the duration book's cash to the cent.
 - Exotic rates options, CVA and XVA, and default simulation (BDY-014,
   narrowed): a credit event enters a run as published, never drawn.
 - What ADR-0079 does not express (LIM-014), listed above.
-- A stub in a schedule; a payment lag or a payment calendar other than the
-  accrual's (ADR-0065 known limitation 4); a bond coupon's payment adjusted to
-  a business day (known limitation 1).
+- A stub in a schedule; a payment calendar other than the accrual's (ADR-0065
+  known limitation 4, narrowed by ADR-0080's payment lag).
+- A compounded rate rounded as a document rounds it, an index compounded on a
+  calendar other than its leg's, and a lookback in a quoted swap (ADR-0080,
+  LIM-015).
 - A reset lag or an index tenor other than the period, in a quoted swap (known
   limitation 2).
 - A linker's floor's option value, and inflation projection curves (known

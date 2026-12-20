@@ -41,8 +41,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from itertools import pairwise
 
-from alphalab.conventions.business_days import BusinessDayConvention, Tenor
+from alphalab.conventions.business_days import BusinessDayConvention, Tenor, adjust
 from alphalab.conventions.daycount import DayCount
+from alphalab.conventions.exceptions import ConventionError
 from alphalab.conventions.settlement import TradingDayCalendar
 from alphalab.rates._checks import (
     accrual,
@@ -344,16 +345,21 @@ class BondQuote:
     period's year fraction under ``day_count``. A basis that needs the coupon
     period, ACT/ACT (ICMA) among them, reads each period's own. The coupons
     after settlement and the redemption of 100 at maturity are the bond's cash
-    flows, each discounted at its unadjusted date. A zero-coupon bond states a
-    coupon of zero.
+    flows, each discounted at its unadjusted date -- or, when ``payment``
+    states a convention (v4.4, ADR-0080), at the business day it moves that
+    date to in ``calendars``: a coupon falling on a holiday is paid after it.
+    Which coupons follow settlement, and what each pays, are read on the
+    unadjusted dates, as a bond accrues. A zero-coupon bond states a coupon of
+    zero.
 
     Attributes:
-        flows: Each cash flow after settlement, ``(date, amount)``, derived.
+        flows: Each cash flow after settlement, ``(date, amount)``, the date
+            it is discounted at, derived.
 
     Raises:
         RatesInputError: If a field is malformed, the frequency does not
-            divide a year into whole months, or maturity is not after
-            settlement.
+            divide a year into whole months, maturity is not after settlement,
+            or a payment convention is stated without a calendar.
     """
 
     settlement: date
@@ -362,6 +368,8 @@ class BondQuote:
     frequency: int
     day_count: DayCount
     price: float
+    payment: BusinessDayConvention | None = None
+    calendars: tuple[TradingDayCalendar, ...] = field(default=(), compare=False)
     flows: tuple[tuple[date, float], ...] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -369,6 +377,27 @@ class BondQuote:
         flows = fixed_bond_flows(
             self.settlement, self.maturity, self.coupon, self.frequency, self.day_count
         )
+        if self.payment is not None:
+            if not isinstance(self.payment, BusinessDayConvention):
+                raise RatesInputError(
+                    f"A bond's payment convention is a BusinessDayConvention, got {self.payment!r}."
+                )
+            found = tuple(self.calendars)
+            if not found:
+                raise RatesInputError(
+                    f"A bond paid {self.payment.name} names the calendars its payment dates are "
+                    "business days of: none is assumed open."
+                )
+            object.__setattr__(self, "calendars", found)
+            try:
+                flows = tuple((adjust(day, self.payment, found), amount) for day, amount in flows)
+            except ConventionError as exc:
+                raise RatesInputError(str(exc)) from exc
+        elif self.calendars:
+            raise RatesInputError(
+                "A bond's calendars move its payment dates, and it states no payment convention: "
+                "they would move nothing."
+            )
         object.__setattr__(self, "coupon", float(self.coupon))
         object.__setattr__(self, "flows", flows)
 
@@ -381,10 +410,14 @@ class BondQuote:
         return self.price
 
     def canonical(self) -> str:
-        return (
+        stated = (
             f"bond|{self.settlement.isoformat()}|{self.maturity.isoformat()}|{self.coupon!r}|"
             f"{self.frequency}|{self.day_count.name}|{self.price!r}"
         )
+        if self.payment is None:
+            return stated  # as v4.3 wrote it
+        paid = ",".join(day.isoformat() for day, _ in self.flows)
+        return f"{stated}|paid={self.payment.name}:{paid}"
 
 
 #: What a curve is bootstrapped from.

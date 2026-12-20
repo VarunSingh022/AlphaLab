@@ -66,6 +66,7 @@ from alphalab.rates.curve import (
     canonical_curve_key,
 )
 from alphalab.rates.exceptions import BootstrapError, CurveRangeError, RatesError, RatesInputError
+from alphalab.rates.overnight import OvernightDay, compounded_rate, overnight_days
 from alphalab.rates.pricing import (
     VALUATION_KEY_SCHEME,
     CouponPeriod,
@@ -99,7 +100,9 @@ from alphalab.rates.securities import (
     value_repo,
 )
 from alphalab.rates.terms import (
+    OVERNIGHT_BASES,
     RATES_TERMS_KINDS,
+    CompoundedInArrears,
     CouponTerms,
     CreditDefaultSwapTerms,
     FixedLeg,
@@ -118,6 +121,7 @@ from alphalab.rates.terms import (
     StructuredNoteTerms,
     SwapTerms,
     TotalReturnSwapTerms,
+    pays_late_or_compounds,
     rates_terms_from_primitives,
     rates_terms_to_primitives,
     resolve_calendars,
@@ -127,11 +131,13 @@ __all__ = [
     "BOOTSTRAP_KEY_SCHEME",
     "CURVE_KEY_SCHEME",
     "FORWARD_SEARCH",
+    "OVERNIGHT_BASES",
     "RATES_TERMS_KINDS",
     "SHIFT_KEY_SCHEME",
     "VALUATION_KEY_SCHEME",
     "BondQuote",
     "BootstrapError",
+    "CompoundedInArrears",
     "CouponPeriod",
     "CouponTerms",
     "CreditCurve",
@@ -156,6 +162,7 @@ __all__ = [
     "NoteAutocall",
     "NoteCoupon",
     "NoteValuation",
+    "OvernightDay",
     "PayoffSegment",
     "Pillar",
     "RateQuote",
@@ -172,6 +179,7 @@ __all__ = [
     "Valuation",
     "bootstrap_curve",
     "canonical_curve_key",
+    "compounded_rate",
     "fixed_bond_flows",
     "floater_maturity",
     "fra_settlement",
@@ -179,6 +187,8 @@ __all__ = [
     "leg_periods",
     "linker_principal",
     "loan_periods",
+    "overnight_days",
+    "pays_late_or_compounds",
     "rates_terms_from_primitives",
     "rates_terms_to_primitives",
     "reference_index",

@@ -64,14 +64,17 @@ from alphalab.portfolio.corporate_actions import CashFlowKind, ContractSettlemen
 from alphalab.rates import (
     CouponPeriod,
     FloaterTerms,
+    FloatingLeg,
     FraTerms,
     LinkerTerms,
     RatesError,
     RepoTerms,
     SwapTerms,
+    compounded_rate,
     fra_settlement,
     leg_periods,
     linker_principal,
+    overnight_days,
     reference_index,
     repo_repayment,
     resolve_calendars,
@@ -190,6 +193,37 @@ def _published(
     return value
 
 
+def _fixing_index(
+    fixings: Sequence[PublishedFixing],
+) -> dict[tuple[str, date], list[PublishedFixing]]:
+    """Every publication of each index's fixing on each day: a compounded leg reads hundreds."""
+
+    found: dict[tuple[str, date], list[PublishedFixing]] = {}
+    for item in fixings:
+        found.setdefault((item.index, item.fixed_on), []).append(item)
+    return found
+
+
+def _compounded(
+    leg: FloatingLeg,
+    period: CouponPeriod,
+    calendars: Mapping[str, TradingDayCalendar],
+    published: Mapping[tuple[str, date], Sequence[PublishedFixing]],
+    instant: float,
+    named: str,
+) -> Decimal:
+    """A compounded period's rate from each day's rate as published by ``instant`` (ADR-0080)."""
+
+    days = overnight_days(leg, period.start, period.end, calendars)
+    rates = {
+        day.rate_on: _published(
+            published.get((leg.index, day.rate_on), ()), leg.index, day.rate_on, instant, named
+        )
+        for day in days
+    }
+    return compounded_rate(leg, days, rates)
+
+
 def _prints(
     prints: Sequence[PublishedPrint], index: str, instant: float
 ) -> dict[tuple[str, date], Decimal]:
@@ -292,44 +326,53 @@ def _payments(
     final_price: Decimal
     if isinstance(terms, SwapTerms | FloaterTerms):
         floating = terms.floating if isinstance(terms, SwapTerms) else terms.leg
-        for period in leg_periods(floating, terms.start, terms.length, calendars):
-            at = paid.instant(period.end)
+        floating_periods = leg_periods(floating, terms.start, terms.length, calendars)
+        published = _fixing_index(fixings) if floating.compounding is not None else {}
+        for period in floating_periods:
+            # Each coupon on the day it pays: its period's end, or its leg's
+            # payment lag after it (v4.4, ADR-0080).
+            at = paid.instant(period.pays)
             if not start <= at <= end:
                 continue
-            assert period.fixing is not None
-            rate = _published(fixings, floating.index, period.fixing, at, named)
+            if floating.compounding is not None:
+                rate = _compounded(floating, period, calendars, published, at, named)
+            else:
+                assert period.fixing is not None
+                rate = _published(fixings, floating.index, period.fixing, at, named)
             amount = ctx.multiply(
                 ctx.multiply(floating.notional, ctx.add(rate, floating.spread)), _tau(period)
             )
-            add(period.end, "floating", -amount if isinstance(terms, SwapTerms) else amount)
+            add(period.pays, "floating", -amount if isinstance(terms, SwapTerms) else amount)
         if isinstance(terms, SwapTerms):
             fixed = leg_periods(terms.fixed, terms.start, terms.length, calendars)
             for period in fixed:
-                at = paid.instant(period.end)
+                at = paid.instant(period.pays)
                 if start <= at <= end:
                     add(
-                        period.end,
+                        period.pays,
                         "fixed",
                         ctx.multiply(
                             ctx.multiply(terms.fixed.notional, terms.fixed.rate), _tau(period)
                         ),
                     )
-            final, final_price = fixed[-1].end, Decimal(0)
+            # Closed after both legs' last payments: legs whose conventions end
+            # them on different days each pay their last before it (v4.4).
+            final, final_price = max(fixed[-1].pays, floating_periods[-1].pays), Decimal(0)
         else:
-            final = leg_periods(floating, terms.start, terms.length, calendars)[-1].end
+            final = floating_periods[-1].pays
             final_price = terms.redemption
     elif isinstance(terms, LinkerTerms):
         periods = leg_periods(terms.leg, terms.start, terms.length, calendars)
         for period in periods:
-            at = paid.instant(period.end)
+            at = paid.instant(period.pays)
             if not start <= at <= end:
                 continue
             ratio = ctx.divide(
                 reference_index(terms, period.end, _prints(prints, terms.index, at)), terms.base
             )
             real = ctx.multiply(ctx.multiply(terms.leg.notional, terms.leg.rate), _tau(period))
-            add(period.end, "indexed", ctx.multiply(real, ratio))
-        final = periods[-1].end
+            add(period.pays, "indexed", ctx.multiply(real, ratio))
+        final = periods[-1].pays
         final_price = linker_principal(
             terms, _prints(prints, terms.index, paid.instant(final)), calendars
         )

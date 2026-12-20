@@ -142,8 +142,9 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0065 L1",
         "0065",
         "A bond's coupon is discounted at its unadjusted date.",
-        V44,
-        "W11: a declared payment adjustment for a bond quote.",
+        COMPLETED,
+        "Built in v4.4.0 (W11, ADR-0080): BondQuote's payment convention and calendars; "
+        "tests/unit/rates/test_overnight_compounding.py.",
     ),
     Settled(
         "ADR-0065 L2",
@@ -165,8 +166,9 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0065 L4",
         "0065",
         "A coupon pays at its period's end: no payment lag or payment calendar.",
-        V44,
-        "W11: a declared payment lag and calendar.",
+        COMPLETED,
+        "Built in v4.4.0 (W11, ADR-0080): LegSchedule.payment_lag; a payment calendar other "
+        "than the accrual's is not stated (FEA-010).",
     ),
     Settled(
         "ADR-0066 L1",

@@ -37,6 +37,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from itertools import pairwise
+from types import MappingProxyType
 from typing import Any, Final
 
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor
@@ -48,7 +49,9 @@ from alphalab.rates.exceptions import RatesInputError
 from alphalab.rates.schedule import tenor_months
 
 __all__ = [
+    "OVERNIGHT_BASES",
     "RATES_TERMS_KINDS",
+    "CompoundedInArrears",
     "CouponTerms",
     "CreditDefaultSwapTerms",
     "FixedLeg",
@@ -67,6 +70,7 @@ __all__ = [
     "StructuredNoteTerms",
     "SwapTerms",
     "TotalReturnSwapTerms",
+    "pays_late_or_compounds",
     "rates_terms_from_primitives",
     "rates_terms_to_primitives",
     "resolve_calendars",
@@ -85,6 +89,16 @@ def _lag(value: object, what: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise RatesInputError(f"{what} is {value!r}; a non-negative number of business days.")
     return value
+
+
+def _on_time(schedule: LegSchedule, what: str) -> None:
+    """Refuse a payment lag where the contract pays on each period's end (ADR-0079)."""
+
+    if schedule.payment_lag:
+        raise RatesInputError(
+            f"{what} pays on each period's end, as ADR-0079 books it: a payment lag is not "
+            "one of its terms."
+        )
 
 
 def _calendar_ids(value: object, what: str) -> tuple[str, ...]:
@@ -127,12 +141,17 @@ class LegSchedule:
         calendars: The calendars a date must be a business day of, by id.
         end_of_month: Whether a start on its month's last business day holds
             each date to its month's last business day.
+        payment_lag: Business days, in ``calendars``, from each period's end
+            to the day it pays: an overnight-rate swap's payment delay (v4.4,
+            ADR-0080). Zero, the default, pays on the period's end, as every
+            leg did before.
     """
 
     step: Tenor
     convention: BusinessDayConvention
     calendars: tuple[str, ...]
     end_of_month: bool
+    payment_lag: int = 0
 
     def __post_init__(self) -> None:
         tenor_months(self.step)
@@ -143,6 +162,62 @@ class LegSchedule:
         object.__setattr__(self, "calendars", _calendar_ids(self.calendars, "A leg"))
         if not isinstance(self.end_of_month, bool):
             raise RatesInputError(f"end_of_month is True or False, got {self.end_of_month!r}.")
+        _lag(self.payment_lag, "A leg's payment lag")
+
+
+#: The day counts an overnight rate compounds under: a day's interest is its
+#: rate times its calendar days over a fixed year of days (ADR-0080).
+OVERNIGHT_BASES: Final[Mapping[DayCount, int]] = MappingProxyType(
+    {DayCount.ACT_360: 360, DayCount.ACT_365_FIXED: 365}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CompoundedInArrears:
+    """An overnight index compounded over each period, in arrears (v4.4, ADR-0080).
+
+    The convention of an overnight-rate swap or note -- SOFR, ESTR, SONIA,
+    TONA -- as the 2021 ISDA definitions state its options. Each business day
+    of a period reads one published overnight rate, weighted by the calendar
+    days to the next business day, and the period's rate is
+    ``(prod(1 + r_i * d_i / B) - 1) * B / D`` over its ``D`` days, ``B`` the
+    basis's days, the spread added after compounding.
+
+    Attributes:
+        lookback: Business days back from each day to the day whose rate it
+            reads: zero reads each day's own.
+        observation_shift: Whether the weights are the observation period's
+            -- the period shifted back ``lookback`` business days -- rather
+            than the accrual period's. Needs a lookback to shift by.
+        lockout: The period's last business days that read the rate before
+            them: zero locks none out. Not with a lookback.
+
+    Raises:
+        RatesInputError: If a count is not a non-negative integer, a shift has
+            no lookback, or a lockout is combined with one.
+    """
+
+    lookback: int = 0
+    observation_shift: bool = False
+    lockout: int = 0
+
+    def __post_init__(self) -> None:
+        _lag(self.lookback, "A compounded leg's lookback")
+        _lag(self.lockout, "A compounded leg's lockout")
+        if not isinstance(self.observation_shift, bool):
+            raise RatesInputError(
+                f"observation_shift is True or False, got {self.observation_shift!r}."
+            )
+        if self.observation_shift and not self.lookback:
+            raise RatesInputError(
+                "An observation shift moves the period back by its lookback, and the lookback "
+                "is zero: it would shift nothing."
+            )
+        if self.lockout and self.lookback:
+            raise RatesInputError(
+                f"A lockout of {self.lockout} with a lookback of {self.lookback}: the 2021 "
+                "definitions state each as its own option, and this states one at a time."
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +264,12 @@ class FloatingLeg:
         reset_lag: Business days from a period's fixing to its start.
         fixing_source: Where its fixings are published, as the supplied
             fixings name it.
+        compounding: For an overnight index, how each period compounds its
+            daily rates (v4.4, ADR-0080); ``None``, the default, reads one
+            fixing a period, as every leg did before. A compounded leg reads
+            a rate for every business day, so its ``reset_lag`` is zero -- its
+            lookback states how far back it reads -- and its basis is ACT/360
+            or ACT/365 (fixed). Its dates are business days of its calendars.
     """
 
     notional: Decimal
@@ -198,6 +279,7 @@ class FloatingLeg:
     schedule: LegSchedule
     reset_lag: int
     fixing_source: str
+    compounding: CompoundedInArrears | None = None
 
     def __post_init__(self) -> None:
         _decimal(self.notional, "A floating leg's notional", positive=True)
@@ -208,6 +290,28 @@ class FloatingLeg:
             raise RatesInputError(f"A leg's schedule is a LegSchedule, got {self.schedule!r}.")
         _lag(self.reset_lag, "A floating leg's reset lag")
         require_line(self.fixing_source, "A floating leg's fixing source")
+        compounding = self.compounding
+        if compounding is None:
+            return
+        if not isinstance(compounding, CompoundedInArrears):
+            raise RatesInputError(
+                f"A floating leg's compounding is CompoundedInArrears or None, got {compounding!r}."
+            )
+        if self.reset_lag:
+            raise RatesInputError(
+                f"A compounded leg reads every business day's rate, so it has no reset lag, got "
+                f"{self.reset_lag}: a lookback states how far back it reads."
+            )
+        if self.day_count not in OVERNIGHT_BASES:
+            raise RatesInputError(
+                f"A compounded leg accrues ACT/360 or ACT/365 (fixed), got {self.day_count.name}: "
+                "a day's interest is its rate times its days over a fixed year."
+            )
+        if self.schedule.convention is BusinessDayConvention.UNADJUSTED:
+            raise RatesInputError(
+                "A compounded leg's dates are business days, and its schedule is UNADJUSTED: "
+                "a period starting on a holiday has no rate to read that day."
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -469,6 +573,7 @@ class CreditDefaultSwapTerms:
                 "for, not paid to the buyer."
             )
         _whole(self.length, self.premium.schedule, "A credit default swap")
+        _on_time(self.premium.schedule, "A credit default swap's premium")
 
 
 @dataclass(frozen=True, slots=True)
@@ -506,6 +611,7 @@ class TotalReturnSwapTerms:
                 "A total return swap states its funding as a FixedLeg or a FloatingLeg."
             )
         _whole(self.length, self.funding.schedule, "A total return swap")
+        _on_time(self.funding.schedule, "A total return swap's funding")
 
 
 @dataclass(frozen=True, slots=True)
@@ -561,6 +667,8 @@ class SecuritiesLoanTerms:
             raise RatesInputError(
                 f"A securities loan's billing is a LegSchedule or None, got {self.billing!r}."
             )
+        if self.billing is not None:
+            _on_time(self.billing, "A securities loan's billing")
         require_line(self.collateral, "A securities loan's collateral")
 
 
@@ -762,12 +870,17 @@ CouponTerms = SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms
 
 
 def _schedule_out(schedule: LegSchedule) -> dict[str, Any]:
-    return {
+    written: dict[str, Any] = {
         "step": schedule.step.label,
         "convention": schedule.convention.name,
         "calendars": list(schedule.calendars),
         "end_of_month": schedule.end_of_month,
     }
+    if schedule.payment_lag:
+        # Written only when stated (v4.4, ADR-0080): every other schedule is
+        # written, and so identified, as v4.3 wrote it.
+        written["payment_lag"] = schedule.payment_lag
+    return written
 
 
 def _schedule_in(value: Mapping[str, Any]) -> LegSchedule:
@@ -776,6 +889,7 @@ def _schedule_in(value: Mapping[str, Any]) -> LegSchedule:
         BusinessDayConvention[value["convention"]],
         tuple(str(i) for i in value["calendars"]),
         value["end_of_month"],
+        value.get("payment_lag", 0),
     )
 
 
@@ -798,7 +912,7 @@ def _fixed_in(value: Mapping[str, Any]) -> FixedLeg:
 
 
 def _floating_out(leg: FloatingLeg) -> dict[str, Any]:
-    return {
+    written: dict[str, Any] = {
         "notional": str(leg.notional),
         "index": leg.index,
         "spread": str(leg.spread),
@@ -807,17 +921,43 @@ def _floating_out(leg: FloatingLeg) -> dict[str, Any]:
         "reset_lag": leg.reset_lag,
         "fixing_source": leg.fixing_source,
     }
+    compounding = leg.compounding
+    if compounding is not None:
+        # A compounded leg is written with its compounding in place of a reset
+        # lag it cannot have (v4.4, ADR-0080), so a reader that knows only
+        # one fixing a period refuses it rather than reading one.
+        del written["reset_lag"]
+        written["compounding"] = {
+            "lookback": compounding.lookback,
+            "observation_shift": compounding.observation_shift,
+            "lockout": compounding.lockout,
+        }
+    return written
 
 
 def _floating_in(value: Mapping[str, Any]) -> FloatingLeg:
+    stated = value.get("compounding")
+    compounding = None
+    reset_lag = 0
+    if stated is None:
+        reset_lag = value["reset_lag"]
+    else:
+        if "reset_lag" in value:
+            raise RatesInputError(
+                "A compounded leg is written with no reset lag: this one states both."
+            )
+        compounding = CompoundedInArrears(
+            stated["lookback"], stated["observation_shift"], stated["lockout"]
+        )
     return FloatingLeg(
         Decimal(value["notional"]),
         str(value["index"]),
         Decimal(value["spread"]),
         DayCount[value["day_count"]],
         _schedule_in(value["schedule"]),
-        value["reset_lag"],
+        reset_lag,
         str(value["fixing_source"]),
+        compounding,
     )
 
 
@@ -1127,3 +1267,32 @@ def rates_terms_from_primitives(value: Mapping[str, Any]) -> RatesTerms:
     raise RatesInputError(
         f"Rates terms are of kind {value.get('kind')!r}, not one of {', '.join(RATES_TERMS_KINDS)}."
     )
+
+
+def pays_late_or_compounds(terms: object) -> bool:
+    """Whether ``terms`` state a leg that pays late or compounds an overnight rate (v4.4).
+
+    What a payload must be written at a version that states them for: a
+    reader that knows neither convention would read such terms as paying on
+    each period's end, or reading one fixing a period (ADR-0080).
+    """
+
+    legs: tuple[object, ...]
+    if isinstance(terms, SwapTerms):
+        legs = (terms.fixed, terms.floating)
+    elif isinstance(terms, FloaterTerms | LinkerTerms):
+        legs = (terms.leg,)
+    elif isinstance(terms, CreditDefaultSwapTerms):
+        legs = (terms.premium,)
+    elif isinstance(terms, TotalReturnSwapTerms):
+        legs = (terms.funding,)
+    elif isinstance(terms, SecuritiesLoanTerms):
+        return terms.billing is not None and bool(terms.billing.payment_lag)
+    else:
+        return False
+    for leg in legs:
+        if isinstance(leg, FixedLeg | FloatingLeg) and leg.schedule.payment_lag:
+            return True
+        if isinstance(leg, FloatingLeg) and leg.compounding is not None:
+            return True
+    return False

@@ -123,6 +123,7 @@ from alphalab.persistence.decode import (
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
 from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.rates.terms import pays_late_or_compounds
 
 __all__ = [
     "INSTRUMENT_SCHEMA_HISTORY",
@@ -151,8 +152,16 @@ __all__ = [
 #: (ledger OFE-001); the index of each dimension's buckets is rebuilt, not
 #: carried. Version 4 (v4.1.1) carries each instrument's last trading instant
 #: (ledger FUT-012) and its contract terms (FUT-013); every earlier record
-#: declared neither.
-INSTRUMENT_SNAPSHOT_SCHEMA: Final = 4
+#: declared neither. Version 5 (v4.4, ADR-0080) carries terms whose legs pay
+#: late or compound an overnight rate, and is written only for a registry that
+#: holds such terms: every other is written at version 4, byte for byte as
+#: v4.3 wrote it (:data:`_BEFORE_OVERNIGHT`), so a reader that knows neither
+#: convention refuses the one it would misread.
+INSTRUMENT_SNAPSHOT_SCHEMA: Final = 5
+
+#: The version a registry is written at when no record's terms pay late or
+#: compound: one state, one payload.
+_BEFORE_OVERNIGHT: Final = 4
 
 _SUBSYSTEM: Final = "instrument"
 
@@ -250,7 +259,7 @@ class InstrumentRegistrySnapshot:
     """
 
     instruments: tuple[InstrumentRegistryRecord, ...]
-    schema_version: int = INSTRUMENT_SNAPSHOT_SCHEMA
+    schema_version: int = _BEFORE_OVERNIGHT
     #: The account's margin model, as
     #: :func:`~alphalab.instrument.margin.margin_model_to_primitives` writes it,
     #: or ``None`` (v4.2.0, ledger FUT-019).
@@ -358,9 +367,10 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
                 ),
             )
         )
+    late = any(pays_late_or_compounds(record.terms) for record in registry.instruments.values())
     return InstrumentRegistrySnapshot(
         instruments=tuple(entries),
-        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA,
+        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late else _BEFORE_OVERNIGHT,
         margin_model=margin_model_to_primitives(registry.margin_model),
         controls=controls_to_primitives(registry.controls),
         universes={
@@ -756,6 +766,12 @@ def _v3_to_v4(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _v4_to_v5(payload: dict[str, Any]) -> dict[str, Any]:
+    """A version-4 registry's terms neither pay late nor compound: neither existed before v4.4."""
+
+    return dict(payload)
+
+
 INSTRUMENT_SCHEMA_HISTORY = SchemaHistory(
     _SUBSYSTEM,
     INSTRUMENT_SNAPSHOT_SCHEMA,
@@ -778,6 +794,13 @@ INSTRUMENT_SCHEMA_HISTORY = SchemaHistory(
             "no earlier registry declared either",
             upgrade=_v3_to_v4,
         ),
+        SchemaStep(
+            4,
+            "version 5 carries terms whose legs pay late or compound an overnight rate; no "
+            "earlier registry declared either, and version 4 is still written for one that "
+            "declares neither",
+            upgrade=_v4_to_v5,
+        ),
     ),
 )
 
@@ -792,12 +815,26 @@ def from_primitives(payload: Mapping[str, Any]) -> InstrumentRegistrySnapshot:
     """
 
     payload = as_mapping(payload, "instrument registry snapshot")
-    payload = INSTRUMENT_SCHEMA_HISTORY.upgrade(payload)
+    payload, version = INSTRUMENT_SCHEMA_HISTORY.read(payload)
 
     records: Sequence[Any] = as_sequence(require(payload, "instruments"), "instruments")
+    instruments = tuple(_record(item, index) for index, item in enumerate(records))
+    late = any(
+        pays_late_or_compounds(_terms(record.terms, f"instruments[{index}].terms"))
+        for index, record in enumerate(instruments)
+    )
+    written = INSTRUMENT_SNAPSHOT_SCHEMA if late else _BEFORE_OVERNIGHT
+    if version >= _BEFORE_OVERNIGHT and version != written:
+        # One state has one payload: version 5 is written when, and only when,
+        # a record's terms pay late or compound (v4.4, ADR-0080).
+        raise StateDecodeError(
+            f"instrument registry snapshot declares schema version {version}, and a registry "
+            f"{'with' if late else 'without'} terms that pay late or compound is written at "
+            f"version {written}."
+        )
     return InstrumentRegistrySnapshot(
-        instruments=tuple(_record(item, index) for index, item in enumerate(records)),
-        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA,
+        instruments=instruments,
+        schema_version=written,
         # Written since v4.2.0 (FUT-019); absent from every earlier payload.
         margin_model=_optional_mapping(payload.get("margin_model"), "margin_model"),
         # Written since v4.2.0 (FUT-020); absent from every earlier payload.

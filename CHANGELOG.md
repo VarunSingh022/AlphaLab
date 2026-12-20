@@ -142,6 +142,24 @@ v4.3 identity is reproduced without it.
   `roll_schedule` and `continuous_series` take the figures as a keyword-only
   `open_interest`, required by that trigger and refused by every other.
 
+- **Overnight rates compounded in arrears, and payment dates** (ledger
+  FEA-010 and ADR-0065 known limitations 1 and 4, W11; ADR-0080). A
+  `FloatingLeg` gains a trailing `compounding`, a `CompoundedInArrears` --
+  lookback, observation shift, lockout -- under which each period compounds
+  every business day's published rate, `(prod(1 + r_i d_i / B) - 1) B / D`,
+  the spread added after: a SOFR, ESTR, SONIA or TONA swap or note, and a
+  TRS's overnight funding. `alphalab.rates` gains `overnight_days`,
+  `compounded_rate`, `OvernightDay` and `OVERNIGHT_BASES`. A `LegSchedule`
+  gains a trailing `payment_lag` and a `CouponPeriod` a trailing `payment`
+  (read as `pays`): each coupon is booked and discounted on the day it pays,
+  as an overnight-rate swap's payment delay states. A `BondQuote` may state
+  a `payment` convention and `calendars`, its coupons discounted from the
+  business day each is paid on. Each is written only when stated: a
+  compounded leg in place of a reset lag, which a release that knows one
+  fixing a period refuses, and `INSTRUMENT_SNAPSHOT_SCHEMA` is 5, version 5
+  written only for a registry whose terms pay late or compound
+  (`pays_late_or_compounds`), every other registry at version 4 as before.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the
@@ -168,6 +186,12 @@ v4.3 identity is reproduced without it.
   TWAP slices were apportioned 4, 3, 3; the default apportionment has always
   given 3, 4, 3 (EXE-015). It now says so, and names `Apportionment.EXACT`
   for 4, 3, 3.
+- **A swap was closed at its fixed leg's last payment** (ledger ACC-019).
+  Legs whose conventions end them on different days -- a fixed leg modified
+  following, a floating leg following, to a Saturday -- made a record trading
+  until the floating leg's last coupon refused, and one stopped earlier lose
+  that coupon. A swap is now closed after both legs' last payments; for legs
+  on one schedule that is the day it always was.
 
 ---
 

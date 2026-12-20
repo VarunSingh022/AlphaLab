@@ -192,7 +192,7 @@ and a typed decoder that refuses what it does not understand. Eleven do (v4.1):
 | `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 3 |
 | `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 9 |
 | `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 6 |
-| `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 4 |
+| `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 5 |
 | `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 2 |
 | `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 3 |
 | `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 1 |
@@ -209,6 +209,13 @@ instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 `FutureTerms`, enum members by name and amounts as text -- read back through
 the record's own validation, so a payload stating terms a contract cannot have
 is refused. Neither enters the identity key: every `asset_id` is what it was.
+
+`InstrumentRegistry` schema 5 (v4.4, ADR-0080) carries terms whose legs pay
+late (`LegSchedule.payment_lag`) or compound an overnight rate
+(`FloatingLeg.compounding`). It is written only for a registry holding such
+terms; every other is written at version 4, byte for byte as v4.3 wrote it, so
+its digest is unchanged, and a payload whose version contradicts its terms is
+refused.
 
 `PausedReplay` schema 3 and `LiveRunState` schema 3 (phase 6, ledger FUT-041)
 record `instruments_digest`, the digest of the instrument registry the run held

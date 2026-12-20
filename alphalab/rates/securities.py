@@ -134,9 +134,13 @@ def linker_principal(
 
 
 def floater_maturity(terms: FloaterTerms, calendars: Mapping[str, TradingDayCalendar]) -> date:
-    """The day a floater's last coupon and its redemption are paid."""
+    """The day a floater's last coupon and its redemption are paid.
 
-    return leg_periods(terms.leg, terms.start, terms.length, calendars)[-1].end
+    Its last period's end, or the day after it its leg's payment lag states
+    (v4.4, ADR-0080).
+    """
+
+    return leg_periods(terms.leg, terms.start, terms.length, calendars)[-1].pays
 
 
 def repo_repayment(terms: RepoTerms) -> Decimal:
@@ -173,7 +177,7 @@ def value_floater(
     curves = _require_curves(terms.currency, discount, projection)
     as_of = discount.anchor
     periods = leg_periods(terms.leg, terms.start, terms.length, calendars)
-    maturity = periods[-1].end
+    maturity = periods[-1].pays
     if maturity <= as_of:
         raise RatesInputError(
             f"The floater matured on {maturity}; on {as_of} nothing is left to value."
@@ -183,16 +187,18 @@ def value_floater(
     coupons: list[float] = []
     accrued = 0.0
     for period in periods:
-        if period.end <= as_of:
+        # Every coupon not yet paid, discounted from the day it pays: one whose
+        # period has ended but pays later is owed, not accrued (ADR-0080).
+        if period.pays <= as_of:
             continue
-        rate = _floating_rate(leg, period, as_of, projection, fixings, read)
+        rate = _floating_rate(leg, period, as_of, projection, fixings, read, calendars)
         coupons.append(
             float(leg.notional)
             * (rate + float(leg.spread))
             * period.accrual
-            * discount.discount(period.end)
+            * discount.discount(period.pays)
         )
-        if period.start < as_of:
+        if period.start < as_of < period.end:
             fraction = _accrued_fraction(leg, period, as_of, tenor_months(leg.schedule.step))
             accrued += float(leg.notional) * (rate + float(leg.spread)) * fraction
     coupon_value = math.fsum(coupons)
@@ -241,7 +247,7 @@ def value_linker(
         raise RatesInputError(f"A linker in {terms.currency} is valued off a real curve in it.")
     as_of = real.anchor
     periods = leg_periods(terms.leg, terms.start, terms.length, calendars)
-    maturity = periods[-1].end
+    maturity = periods[-1].pays
     if maturity <= as_of:
         raise RatesInputError(
             f"The linker matured on {maturity}; on {as_of} nothing is left to value."
@@ -252,12 +258,12 @@ def value_linker(
     coupons: list[float] = []
     accrued = 0.0
     for period in periods:
-        if period.end <= as_of:
+        if period.pays <= as_of:
             continue
         coupons.append(
-            float(leg.notional) * float(leg.rate) * period.accrual * real.discount(period.end)
+            float(leg.notional) * float(leg.rate) * period.accrual * real.discount(period.pays)
         )
-        if period.start < as_of:
+        if period.start < as_of < period.end:
             fraction = _accrued_fraction(leg, period, as_of, tenor_months(leg.schedule.step))
             accrued += float(leg.notional) * float(leg.rate) * fraction * ratio
     coupon_value = ratio * math.fsum(coupons)

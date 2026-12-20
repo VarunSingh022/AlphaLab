@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**787 items.**
+**791 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 574 |
+| 1. Completed and verified | 579 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 4 |
-| 4. To be implemented in v4.4 | 12 |
+| 4. To be implemented in v4.4 | 10 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 149 |
+| 6. Deliberately excluded | 150 |
 
 ## Found by the v4.4 audit
 
@@ -34,15 +34,15 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.3 ADRs' settled limitations
 
-18 items: completed and verified 2, to be implemented in v4.4 9, deliberately excluded 7.
+18 items: completed and verified 4, to be implemented in v4.4 7, deliberately excluded 7.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ADR-0063 L1 | WS-12's construction budget (1,000 assets, CVaR over 2,520 scenarios, 60 s) is not met by the pure-Python method (10,265 s). | v4.3.0 | stated in the ADR, classified by no ledger entry | Met at M11 through the optional compute backend (20.1 CPU s), the core certifying the result; the pure-Python figure is LIM-010's. | 1. Completed and verified | W11 |
-| ADR-0065 L1 | A bond's coupon is discounted at its unadjusted date. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: a declared payment adjustment for a bond quote. | 4. To be implemented in v4.4 | W11 |
+| ADR-0065 L1 | A bond's coupon is discounted at its unadjusted date. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11, ADR-0080): BondQuote's payment convention and calendars; tests/unit/rates/test_overnight_compounding.py. | 1. Completed and verified | W11 |
 | ADR-0065 L2 | A quoted swap's floating forward is its accrual period's: no reset lag or index tenor in a quote. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: investigated with L4. | 4. To be implemented in v4.4 | W11 |
 | ADR-0065 L3 | A linker's deflation floor has no option value: pricing it needs an inflation volatility model. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: classified once the inflation model's scope is decided. | 4. To be implemented in v4.4 | W11 |
-| ADR-0065 L4 | A coupon pays at its period's end: no payment lag or payment calendar. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: a declared payment lag and calendar. | 4. To be implemented in v4.4 | W11 |
+| ADR-0065 L4 | A coupon pays at its period's end: no payment lag or payment calendar. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11, ADR-0080): LegSchedule.payment_lag; a payment calendar other than the accrual's is not stated (FEA-010). | 1. Completed and verified | W11 |
 | ADR-0066 L1 | A Heston fit's line search can fail from a start, and returns NOT_CONVERGED with the reason. | v4.3.0 | stated in the ADR, classified by no ledger entry | A refusal, not a defect: the start and the difference step are the researcher's to state (AC-12); nothing returns a best effort. | 6. Deliberately excluded | W11 |
 | ADR-0066 L2 | No open-interest roll trigger: the roll triggers are calendar days, trading days and a volume crossover. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11): RollTrigger.OPEN_INTEREST_CROSSOVER on published OpenInterest figures; tests/unit/futures/test_open_interest_roll.py. | 1. Completed and verified | W11 |
 | ADR-0067 L1 | A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines). | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: classified against the margin model. | 4. To be implemented in v4.4 | W11 |
@@ -59,7 +59,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-378 items: completed and verified 332, partially implemented 1, to be implemented in v4.4 1, superseded or reclassified 1, deliberately excluded 43.
+381 items: completed and verified 334, partially implemented 1, to be implemented in v4.4 1, superseded or reclassified 1, deliberately excluded 44.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -402,6 +402,9 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FUT-055 | GAP-51's remainder. v4.3.0 narrowed GAP-51 at M10: interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065; TD-91, TD-92), non-FX forwards (ADR-0066; TD-100) and funds and ETFs (ADR-0076; TD... | v4.3.0 | implemented (v4.4.0) | tests/integration/test_contracts_booking.py; tests/unit/rates/test_contract_valuations.py; tests/regression/test_persisted_enum_names.py | 1. Completed and verified | W10 |
 | NUM-019 | A float raised to an integer power is CPython's float_pow, which calls the host's libm pow, and IEEE 754 does not require pow to be correctly rounded: on macOS arm64, x ** 2 differs from the correctly rounded x * x fo... | v4.4.0 | implemented (v4.4.0) | tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_in... | 1. Completed and verified |  |
 | LIM-014 | ADR-0079's stated limitations of the four classes it adds: a CDS has one reference entity, so an index swap is booked as one record per constituent at its weight; a securities loan's fee accrues on the value its terms... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
+| FEA-010 | Found by the v4.4.0 historical audit (W11): a floating leg read one fixing a period, reset_lag business days before its start -- a term rate's convention. An overnight index compounded in arrears, the convention of ev... | v4.4.0 | implemented (v4.4.0) | tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py | 1. Completed and verified |  |
+| ACC-019 | A swap was settled at its fixed leg's last payment. Legs whose conventions end them on different days -- a fixed leg modified following and a floating leg following, from 31 January to a Saturday -- made a record trad... | v4.4.0 | implemented (v4.4.0) | tests/integration/test_overnight_booking.py | 1. Completed and verified |  |
+| LIM-015 | ADR-0080's stated limitations: a compounded rate is unrounded, where a document may round it or each day's interest; the days compounded are the leg's business days, so an index published on another calendar is compou... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
 | HIS-001 | v2.2.0, ADR-0010 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |
 | HIS-002 | v2.3.0, ADR-0011 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |
 | HIS-003 | v2.3.0, ADR-0012 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |
@@ -504,7 +507,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-79 items: completed and verified 76, superseded or reclassified 3.
+80 items: completed and verified 77, superseded or reclassified 3.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -587,6 +590,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0077 | construction across currencies |  | **Accepted** (2026-11-29), under the owner's delegation of the programme's decisions within the charter's principles ... | 0077-construction-across-currencies.md | 1. Completed and verified |  |
 | ADR-0078 | stress families over backtests and regime conditioned evaluation |  | **Accepted** (2026-12-13), under the owner's delegation of the programme's decisions within the charter's principles ... | 0078-stress-families-over-backtests-and-regime-conditioned-evaluation.md | 1. Completed and verified |  |
 | ADR-0079 | credit default swaps total return swaps securities loans and structured notes |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (the v4.4.0 exe... | 0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md | 1. Completed and verified |  |
+| ADR-0080 | overnight rates compounded in arrears and payment dates |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (recorded in `d... | 0080-overnight-rates-compounded-in-arrears-and-payment-dates.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

@@ -18,6 +18,8 @@ v4.1's:
 * **EC24** and **EC25** (M6, a structural zero made free; EM stopping early):
   FUT-052's multivariate model shares the univariate lines, so each pattern
   is anchored on the univariate model's own context.
+* **MA59**, **MA75** and **MA76** (M10's rates): ADR-0080 discounts and books
+  each coupon on the day it pays, ``period.pays``, its end unless lagged.
 
 v4.4's own series (``V44``) holds one mutation per rule the programme added,
 each named for the defect it would be.
@@ -48,6 +50,8 @@ Mutation: Any = V43.Mutation
 _STATISTICS = "alphalab/common/statistics.py"
 _COINTEGRATION = "alphalab/econometrics/cointegration.py"
 _REGIMES = "alphalab/econometrics/regimes.py"
+_RATES_PRICING = "alphalab/rates/pricing.py"
+_RATES_PAYMENTS = "alphalab/backtesting/rates_payments.py"
 
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 RETARGETED: dict[str, Any] = {
@@ -93,6 +97,30 @@ RETARGETED: dict[str, Any] = {
         _REGIMES,
         "        if change <= tolerance:\n            report = ConvergenceReport(\n",
         "        if change <= 1e3 * tolerance:\n            report = ConvergenceReport(\n",
+    ),
+    "MA59": Mutation(
+        "MA59",
+        "a fixed coupon is discounted from its period's start",
+        _RATES_PRICING,
+        "        weight = float(fixed.notional) * period.accrual * discount.disco"
+        "unt(period.pays)\n",
+        "        weight = float(fixed.notional) * period.accrual * discount.disco"
+        "unt(period.start)\n",
+    ),
+    "MA75": Mutation(
+        "MA75",
+        "a swap's floating coupon is received",
+        _RATES_PAYMENTS,
+        '            add(period.pays, "floating", -amount if isinstance(terms, Swa'
+        "pTerms) else amount)\n",
+        '            add(period.pays, "floating", amount)\n',
+    ),
+    "MA76": Mutation(
+        "MA76",
+        "a linker's coupon is not indexed",
+        _RATES_PAYMENTS,
+        '            add(period.pays, "indexed", ctx.multiply(real, ratio))\n',
+        '            add(period.pays, "indexed", real)\n',
     ),
 }
 
