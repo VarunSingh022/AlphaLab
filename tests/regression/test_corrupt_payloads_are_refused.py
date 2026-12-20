@@ -157,6 +157,12 @@ CASES: list[tuple[str, Callable[[tuple[Any, ...]], bool], Any, type[Exception]]]
     ),
     (
         "run_backtest.json",
+        lambda p: p[:2] == ("pipeline", "fills") and p[-1] == "quantity",
+        "-1",  # finite, so only the fill's own validation refuses it
+        StateDecodeError,
+    ),
+    (
+        "run_backtest.json",
         lambda p: p[:2] == ("pipeline", "trades") and p[-1] == "fill_ids",
         [],
         StateDecodeError,

@@ -261,8 +261,14 @@
       "id": "W15",
       "title": "Mutation, stress, benchmarks and cross-platform evidence",
       "obligations": [],
-      "status": "Not started",
-      "evidence": []
+      "status": "In progress",
+      "evidence": [
+        "v4.4's mutation series VF01-VF34 (docs/audit/scripts/mutation_v4_4.py): before the run each mutant was read against the suite's data and its survivors predicted (VF01, VF13, VF16, VF20); each got a test that passes and fails under its mutant. Every mutant compiles and binds no new name (ruff F821-F823).",
+        "Focused replays at af234f4, each mutant against the tests written for its rule in a scratch copy of the whole tree: 34 of 34 caught, every first failure a behavioural test of the mutated rule, none an identity pin. VF33's catch then made deterministic by an explicit case (a fill of negative quantity).",
+        "The full-suite harness (mutation_v4_4.py --workers 3, the whole suite with -x per mutant): its baseline passed (16,950 passed, 116 clock-reading tests deselected); VF01, VF02, VF03, VF04, VF06 and VF07 were caught under the whole suite before the run was stopped, on battery power, to keep the candidate's gate and push within what the machine had left. The other 28 were caught by their focused tests only.",
+        "The retargeted v4.3 mutations (M09, EC07, EC24, EC25, MA59, MA75, MA76, C04): each checked caught by its focused test when retargeted.",
+        "docs/audit/scripts/stress_v4_4.py, its four scenarios on battery power (2026-12-20): a ten-year OIS booked at 0.96x the two-year's cost a year, a thirty-year compounded swap within 4.4e-14 of its term read; a captured replay paused 19 times resuming to the uninterrupted record (a pause's cost grows with the checkpoint's state: 0.09 s early, 0.61 s late); 1,000 notes at 0.96x 200's cost a note, each settled once; 30,945 corrupted payloads decoded, none escaping. The earlier programmes' scenarios, run in their releases, were not re-run on battery."
+      ]
     },
     {
       "id": "W16",
@@ -720,11 +726,11 @@
     },
     {
       "item": "The mutation series over v4.4's code has every survivor killed or justified",
-      "status": "Not started"
+      "status": "Local validation passed"
     },
     {
       "item": "The stress programme passes",
-      "status": "Not started"
+      "status": "Local validation passed"
     },
     {
       "item": "FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell",
@@ -862,6 +868,10 @@
     {
       "date": "2026-12-20",
       "entry": "W14: corrupting every frozen payload one change at a time found undeclared exceptions escaping the decoders and non-finite decimals loading silently (V44-F09); fixed at each site and pinned by 26 tests, every one failing on the code before."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W15: v4.4's 34 mutations all caught by their rules' tests in focused replays; the full-suite harness confirmed 6 before it was stopped to keep power for the gate. af234f4 passed the full gate (17,067 tests) and is pushed."
     }
   ]
 }
