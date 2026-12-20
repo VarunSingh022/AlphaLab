@@ -82,6 +82,9 @@ def test_a_broken_register_is_refused(
 
 def test_a_stale_rendering_is_refused(script: ModuleType) -> None:
     register = script.load()
-    stale = script.render(register).replace("Not started", "Complete", 1)
+    # A rendering one line short of the register's: stale whatever the register
+    # holds (the first form replaced a "Not started" status, which a finished
+    # programme no longer has).
+    stale = "\n".join(script.render(register).splitlines()[:-1]) + "\n"
 
     assert any("PROGRAMME.md" in problem for problem in script.problems(register, stale))

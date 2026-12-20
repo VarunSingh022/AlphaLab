@@ -70,7 +70,10 @@ Linux, benchmarks run 50582395378 at `92a1d03`:
 | digest (reported separately) | 2.256 | 2.207 | 2.513 |
 
 v4.3.0's last run (50501844139, `9bc5e55`) read 1.611 to 1.802; the
-difference is the runner's. On the reference machine, paired and alternating,
+difference is the runner's. At the candidate's code (`af234f4`, run 50641869873) the
+paths read 1.565 to 1.782: 3.12's pipeline, backtest, replay and marks 1.633,
+1.587, 1.565 and 1.756; 3.13's 1.647, 1.676, 1.616 and 1.778; 3.14's 1.577,
+1.570, 1.577 and 1.782. On the reference machine, paired and alternating,
 v4.4's changes against v4.3.0 read within 0.3% on every path (pipeline 173.6
 microseconds a record against 173.6, backtest 181.9 against 181.9, replay 187.5
 against 187.8, marks 46.4 against 46.3), and their peak traced allocation is

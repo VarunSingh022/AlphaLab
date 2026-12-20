@@ -54,7 +54,7 @@
       "id": "W01",
       "title": "Baseline verification, historical audit and the programme's registers",
       "obligations": [],
-      "status": "In progress",
+      "status": "Complete",
       "evidence": [
         "docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md (784 items)",
         "docs/audit/scripts/historical_reconciliation_v44.py",
@@ -69,7 +69,7 @@
         "FUT-051",
         "NUM-019"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/common/_exact_normal.py",
         "tests/unit/test_correctly_rounded_normal.py (pinned to an mpmath oracle)",
@@ -83,7 +83,7 @@
       "obligations": [
         "FUT-053"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/econometrics/cointegration.py (SmallSampleCorrection, johansen's correction)",
         "tests/unit/econometrics/test_johansen_small_sample.py (each case's null rate at T = 100 within three deviations, 2,000 replications a case)"
@@ -95,7 +95,7 @@
       "obligations": [
         "FUT-052"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/econometrics/regimes.py (fit_multivariate_gaussian_hmm)",
         "tests/unit/econometrics/test_multivariate_hmm.py (recovery within standard errors; singular covariance refused)",
@@ -108,7 +108,7 @@
       "obligations": [
         "FUT-049"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/backtesting/capture.py (run_captured_replay, resume_captured_replay, the capture state)",
         "alphalab/backtesting/replay.py (the observed loop)",
@@ -122,7 +122,7 @@
       "obligations": [
         "FUT-050"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/instrument/membership.py (stated settlement)",
         "alphalab/backtesting/schedule.py (RunSchedule.with_delistings)",
@@ -136,7 +136,7 @@
       "obligations": [
         "FUT-048"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/execution/algorithms.py (Apportionment, _apportion_exactly)",
         "alphalab/backtesting/algorithmic.py (the book writes the choice only when made)",
@@ -149,7 +149,7 @@
       "obligations": [
         "FUT-047"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/runtime/schedule_check.py (ScheduleRecording)",
         "alphalab/runtime/run.py (RunConfig.schedule_recording, RunState.schedule_binding)",
@@ -163,7 +163,7 @@
       "obligations": [
         "FUT-042"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/lifecycle/reproducibility.py (migrate_manifest, ManifestMigration)",
         "docs/ADR/0052-registry-identity-in-reproducibility-manifests.md (the migration procedure)",
@@ -177,7 +177,7 @@
       "obligations": [
         "FUT-055"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md",
         "alphalab/rates/terms.py (CreditDefaultSwapTerms, TotalReturnSwapTerms, SecuritiesLoanTerms, StructuredNoteTerms, NoteCoupon, NoteAutocall, PayoffSegment)",
@@ -211,7 +211,7 @@
         "ADR-0071 L3",
         "ADR-0077 L1"
       ],
-      "status": "Implemented locally",
+      "status": "Hosted CI passed",
       "evidence": [
         "alphalab/futures/chain.py (RollTrigger.OPEN_INTEREST_CROSSOVER, OpenInterest): ADR-0066 limitation 2; tests/unit/futures/test_open_interest_roll.py",
         "docs/ADR/0080-overnight-rates-compounded-in-arrears-and-payment-dates.md: ADR-0065 limitations 1 and 4 and FEA-010",
@@ -239,7 +239,7 @@
       "obligations": [
         "REL-V43-1"
       ],
-      "status": "Implemented locally",
+      "status": "Hosted CI passed",
       "evidence": [
         ".github/workflows/release.yml (workflow_call and workflow_dispatch with a tag; the tag read one way; the event's commit held only for a release event)",
         ".github/workflows/release-publish.yml (validate: Release Validation called on the published tag, read-only)",
@@ -251,7 +251,7 @@
       "id": "W14",
       "title": "Hardening and defect discovery across the engine",
       "obligations": [],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "evidence": [
         "V44-F09 and ledger PER-011: corrupt persisted payloads, about 30,000 decodes; tests/regression/test_corrupt_payloads_are_refused.py",
         "V44-F10 and ledger NUM-020: a probe of every public numerical function with degenerate series; the run probed with empty, single, duplicate-time, out-of-order and extreme-price datasets (each handled)"
@@ -261,7 +261,7 @@
       "id": "W15",
       "title": "Mutation, stress, benchmarks and cross-platform evidence",
       "obligations": [],
-      "status": "In progress",
+      "status": "Local validation passed",
       "evidence": [
         "v4.4's mutation series VF01-VF34 (docs/audit/scripts/mutation_v4_4.py): before the run each mutant was read against the suite's data and its survivors predicted (VF01, VF13, VF16, VF20); each got a test that passes and fails under its mutant. Every mutant compiles and binds no new name (ruff F821-F823).",
         "Focused replays at af234f4, each mutant against the tests written for its rule in a scratch copy of the whole tree: 34 of 34 caught, every first failure a behavioural test of the mutated rule, none an identity pin. VF33's catch then made deterministic by an explicit case (a fill of negative quantity).",
@@ -274,7 +274,7 @@
       "id": "W16",
       "title": "Documentation, public API, version 4.4.0 and release readiness",
       "obligations": [],
-      "status": "Not started",
+      "status": "Complete",
       "evidence": []
     }
   ],
@@ -701,20 +701,27 @@
       "where": "reference machine, cProfile with the collector paused as the benchmark runs it",
       "what": "where a backtest's record goes",
       "result": "Flat: builtins 18.7%, the persistent map 8.6%, then no module above 4.2% (allocation 4.2, evolve 4.0, the append log 3.8, reports 3.6, risk 3.1, ids 3.1). No hotspot remains, as M11's close found."
+    },
+    {
+      "date": "2026-12-20",
+      "commit": "af234f4",
+      "where": "hosted Linux, benchmarks run 50641869873 (the candidate's code)",
+      "what": "spine set side by side with M11's start (892470b)",
+      "result": "3.12: 1.633, 1.587, 1.565, 1.756. 3.13: 1.647, 1.676, 1.616, 1.778. 3.14: 1.577, 1.570, 1.577, 1.782. Every path above 1.50; none at 2.00 (FUT-054 not met, D-13)."
     }
   ],
   "release_checklist": [
     {
       "item": "The whole suite passes under -W error on the release tree, with no skip and no deprecation warning",
-      "status": "Not started"
+      "status": "Hosted CI passed"
     },
     {
       "item": "ruff, ruff format and mypy . pass under the newest tools CI installs",
-      "status": "Not started"
+      "status": "Hosted CI passed"
     },
     {
       "item": "Every example runs",
-      "status": "Not started"
+      "status": "Hosted CI passed"
     },
     {
       "item": "The release certificate (certify_release.py --check) is current",
@@ -722,7 +729,7 @@
     },
     {
       "item": "The public API manifest records 4.4.0, and every change is in the CHANGELOG",
-      "status": "Not started"
+      "status": "Hosted CI passed"
     },
     {
       "item": "The mutation series over v4.4's code has every survivor killed or justified",
@@ -734,15 +741,15 @@
     },
     {
       "item": "FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell",
-      "status": "Not started"
+      "status": "Presented to the owner"
     },
     {
       "item": "Hosted CI passes in all nine cells, CodeQL and the optional distributions",
-      "status": "Not started"
+      "status": "Hosted CI passed"
     },
     {
       "item": "Release Preflight passes on the candidate (by label or dispatch, never by publication)",
-      "status": "Not started"
+      "status": "Local validation passed"
     },
     {
       "item": "Built artifacts are reproducible and pass twine, the distributions check and the installed-artifact smoke test",
@@ -750,59 +757,53 @@
     },
     {
       "item": "The CHANGELOG, README, ROADMAP and the release-facing documents describe 4.4.0 as a candidate, never as released",
-      "status": "Not started"
+      "status": "Complete"
     },
     {
       "item": "The release runbook is the 4.4.0 runbook, its post-publication step reading Release Publish's validate job (REL-V43-1)",
-      "status": "Not started"
+      "status": "Complete"
     },
     {
       "item": "No v4.4.0 tag, GitHub Release or package publication exists",
-      "status": "Not started"
+      "status": "Complete"
     }
   ],
   "state": {
     "updated": "2026-12-20",
-    "remote_head": "92a1d03 (W08, W09 and V44-F05's guards), passed the full local gate and pushed 2026-12-20; hosted CI running",
+    "remote_head": "the head carrying this record, pushed after its local gate; the candidate's code is af234f4, which hosted CI passed",
     "hosted_ci": [
+      {
+        "sha": "af234f4",
+        "workflow": "Continuous Integration",
+        "run": "50641070618",
+        "result": "success: all nine Quality Gates cells"
+      },
+      {
+        "sha": "af234f4",
+        "workflow": "CodeQL",
+        "run": "50641070347",
+        "result": "success"
+      },
+      {
+        "sha": "af234f4",
+        "workflow": "Optional Distributions",
+        "run": "50641070346",
+        "result": "success"
+      },
+      {
+        "sha": "af234f4",
+        "workflow": "Benchmarks",
+        "run": "50641869873",
+        "result": "success; FUT-054 not met (1.565 to 1.782)"
+      },
       {
         "sha": "df1dcec",
         "workflow": "Continuous Integration",
         "run": "50537369226",
-        "result": "failure: all nine Quality Gates cells, one test each (V44-F05); 14 other checks passed"
-      },
-      {
-        "sha": "df1dcec",
-        "workflow": "CodeQL",
-        "run": "50537369250",
-        "result": "success"
-      },
-      {
-        "sha": "df1dcec",
-        "workflow": "Optional Distributions",
-        "run": "50537369232",
-        "result": "success"
-      },
-      {
-        "sha": "92a1d03",
-        "workflow": "CodeQL",
-        "run": "50580174869",
-        "result": "success"
-      },
-      {
-        "sha": "92a1d03",
-        "workflow": "Optional Distributions",
-        "run": "50580174892",
-        "result": "success"
-      },
-      {
-        "sha": "92a1d03",
-        "workflow": "Continuous Integration",
-        "run": "50580174902",
-        "result": "running"
+        "result": "failure: one guard in every cell (V44-F05), fixed at 92a1d03"
       }
     ],
-    "next": "Commit W10 (FUT-055), gate it, push; then W11 (the v4.3 ADRs' settled limitations, TST-027), W12 (FUT-054), W13 (REL-V43-1)."
+    "next": "The owner's review of the candidate (docs/work/v4.4.0/REPORT.md); then, at release time, the release commit (docs/work/v4.4.0/RELEASE_COMMIT.md) and the runbook's steps. The programme stops here: v4.5.0 is not begun."
   },
   "log": [
     {
@@ -876,6 +877,10 @@
     {
       "date": "2026-12-20",
       "entry": "The release commit RELEASE_COMMIT.md drafts was made in a scratch clone of bf18432 (never pushed) and passed the release gate, the release-facing guards, the build, twine, the distributions check and the rehearsal (docs/work/v4.4.0/RELEASE_COMMIT.md, section 4)."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "Hosted CI passed at af234f4 in all nine cells, with CodeQL and the optional distributions; the benchmarks read 1.565 to 1.782 of M11's start (FUT-054 not met, presented). No v4.4.0 tag, release or publication exists. The programme stops at the release-candidate handoff; the consolidated report is docs/work/v4.4.0/REPORT.md."
     }
   ]
 }
