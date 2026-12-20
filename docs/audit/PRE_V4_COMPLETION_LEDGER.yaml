@@ -7294,6 +7294,7 @@ findings:
     target_horizon: "v4.4"
     verified: "v4.3.0 M11 (PC-09)"
     v430_outcome: "Accepted as future work, with its completion criteria stated."
+    v440_outcome: "Not met, and presented to the owner (W12, programme decision D-13). Side by side with M11's start on hosted Linux (benchmarks run 50582395378): 3.12 reads 1.699, 1.667, 1.664, 1.802 for the pipeline, a backtest, its replay and marks; 3.13 1.599, 1.624, 1.602, 1.772; 3.14 1.557, 1.554, 1.553, 1.672. v4.4's own changes cost nothing measurable (a paired A/B against v4.3.0 within 0.3% on every path). The weakest cell needs about 22% of a record removed; with the collector paused the profile is flat, so the identity-preserving local rewrites M11 located are priced at 5 to 10%, and what remains large enough is the transient step, which rewrites the step and the engines' transition contracts and reopens ADR-0030 and AC-07: options presented in docs/work/v4.4.0/PERFORMANCE_BACKLOG.md for the owner's decision. Nothing was changed to the workloads, limits or measurement."
   - id: "FUT-055"
     category: "future_work"
     subsystem: "instrument; rates; portfolio"

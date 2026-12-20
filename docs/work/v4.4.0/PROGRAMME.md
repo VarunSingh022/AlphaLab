@@ -75,7 +75,7 @@ Updated 2026-12-20. Remote head: 92a1d03 (W08, W09 and V44-F05's guards), passed
 | W09 | A manifest that names the registry by its stated version | FUT-042 | Pushed | alphalab/lifecycle/reproducibility.py (migrate_manifest, ManifestMigration); docs/ADR/0052-registry-identity-in-reproducibility-manifests.md (the migration procedure); tests/integration/test_manifest_migration.py; FUT-042 stays accepted future work for 5.0: the obstacle and alternatives in its v440_outcome |
 | W10 | Credit default swaps, total return swaps, securities lending and structured products | FUT-055 | Pushed | docs/ADR/0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md; alphalab/rates/terms.py (CreditDefaultSwapTerms, TotalReturnSwapTerms, SecuritiesLoanTerms, StructuredNoteTerms, NoteCoupon, NoteAutocall, PayoffSegment); alphalab/rates/contracts.py (value_credit_default_swap, value_total_return_swap, value_securities_loan, loan_periods, value_structured_note); alphalab/backtesting/contract_payments.py (credit_default_payments, total_return_payments, securities_loan_payments, structured_note_payments); tests/integration/test_contracts_booking.py (each class on a run, cash by hand); tests/unit/rates/test_contract_valuations.py (valuations against closed forms and hand calculations); Ledger FUT-055 implemented; LIM-014 states what the classes do not express |
 | W11 | The v4.3 ADRs' settled limitations: each classified, and the deliverable ones built | ADR-0063 L1; ADR-0065 L1; ADR-0065 L2; ADR-0065 L3; ADR-0065 L4; ADR-0066 L1; ADR-0066 L2; ADR-0067 L1; ADR-0067 L2; ADR-0070 L1; ADR-0070 L2; ADR-0070 L3; ADR-0070 L4; ADR-0070 L5; ADR-0071 L1; ADR-0071 L2; ADR-0071 L3; ADR-0077 L1 | In progress | alphalab/futures/chain.py (RollTrigger.OPEN_INTEREST_CROSSOVER, OpenInterest): ADR-0066 limitation 2; tests/unit/futures/test_open_interest_roll.py; docs/ADR/0080-overnight-rates-compounded-in-arrears-and-payment-dates.md: ADR-0065 limitations 1 and 4 and FEA-010; alphalab/rates/overnight.py; alphalab/rates/terms.py (CompoundedInArrears, LegSchedule.payment_lag); alphalab/rates/pricing.py; alphalab/rates/quotes.py (BondQuote payment); alphalab/backtesting/rates_payments.py; tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py |
-| W12 | Twice the speed of M11's start on every run path | FUT-054 | Not started |  |
+| W12 | Twice the speed of M11's start on every run path | FUT-054 | Presented to the owner | docs/work/v4.4.0/PERFORMANCE_BACKLOG.md (v4.4.0's measurements, the gap per cell, and the options); Benchmark history in this register: hosted runs 50501844139 and 50582395378; the paired A/B and the allocation peaks; D-13: FUT-054 not met; presented for the owner's decision with the structural option and its cost |
 | W13 | Release engineering: release validation that runs, and the preflight reviewed | REL-V43-1 | Implemented locally | .github/workflows/release.yml (workflow_call and workflow_dispatch with a tag; the tag read one way; the event's commit held only for a release event); .github/workflows/release-publish.yml (validate: Release Validation called on the published tag, read-only); tests/regression/test_release_gates_are_wired.py::test_publication_calls_release_validation_on_the_tag_it_published; tests/regression/test_release_preflight.py (the commit step run for each event); actionlint 1.7.12 with shellcheck: both workflows clean |
 | W14 | Hardening and defect discovery across the engine |  | Not started |  |
 | W15 | Mutation, stress, benchmarks and cross-platform evidence |  | Not started |  |
@@ -275,6 +275,22 @@ Updated 2026-12-20. Remote head: 92a1d03 (W08, W09 and V44-F05's guards), passed
 
 **Record.** REL-V43-1 (Fixed); the workflows' comments; tests/regression/test_release_gates_are_wired.py.
 
+### D-13: FUT-054: not met within the constraints; presented for the owner's decision
+
+*2026-12-20, W12.*
+
+**Problem.** FUT-054 asks each run path at twice M11's start in every authoritative hosted Linux cell. The paths read 1.55 to 1.80 (benchmarks run 50582395378); the weakest cell, 3.14's replay at 1.553, needs about 22% of a record removed, more with the margin runner variance (up to 8% between runs) demands. v4.4's own changes cost nothing measurable (paired A/B within 0.3%).
+
+**Alternatives.** (a) Local, identity-preserving rewrites -- the risk resync's second pass, allocation's batch machinery for one intent, price_refusal's second call, the containers' membership checks: located by M11 and priced here at about 5 to 10% together, since the profile with the collector paused is flat (no module above 4.2% but the persistent map and builtins). Not enough alone. (b) The transient step of M11's backlog: each engine's state accumulated in a working copy private to the step and published once, with one pass over a record's reports and incremental risk -- the orchestration share (about 38% of a record) is what it targets. It rewrites the step every path runs through and the engines' transition contracts, reopens ADR-0030's frozen step and AC-07's state budget, and needs every identity proven unchanged across the suite, the frozen fixtures and the certificate: a programme of its own. (c) Compiled extensions: evaluated at M11 (mypyc 2 to 9% under 3.12, nothing under 3.13) and excluded by PC-09 and by this programme's constraints. (d) Changing the workloads, limits or measurement: forbidden.
+
+**Decision.** Report FUT-054 as not met, with the evidence, and present (a) and (b) for the owner's decision; spend this programme's effort on the obligations it can complete. FUT-054 stays open in the ledger, its outcome stating the measurements and the options.
+
+**Rationale.** The instruction forbids manufacturing the improvement or averaging away a failing cell, and asks for evidence and options where the objective cannot be met within correctness and the architecture's constraints. A partial rewrite of the step to gain 5 to 10% would leave the objective unmet while putting every identity at risk in the release's last stage.
+
+**Compatibility.** None: nothing was changed.
+
+**Record.** PERFORMANCE_BACKLOG.md (v4.4.0's section); ledger FUT-054 (v440_outcome); this register's benchmark history.
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -309,7 +325,13 @@ Updated 2026-12-20. Remote head: 92a1d03 (W08, W09 and V44-F05's guards), passed
 
 ## Benchmark history
 
-None yet.
+| Date | Commit | Where | What | Result |
+| --- | --- | --- | --- | --- |
+| 2026-12-19 | 9bc5e55 | hosted Linux, benchmarks run 50501844139 (v4.3.0's last benchmark run) | spine set side by side with M11's start (892470b): pipeline, backtest, replay, marks | 3.12: 1.701, 1.673, 1.670, 1.796. 3.13: 1.640, 1.628, 1.614, 1.792. 3.14: 1.646, 1.626, 1.611, 1.761. Every path met 1.50 (PC-09); none 2.00. |
+| 2026-12-20 | 92a1d03 | hosted Linux, benchmarks run 50582395378 | the same, after W02-W09 | 3.12: 1.699, 1.667, 1.664, 1.802. 3.13: 1.599, 1.624, 1.602, 1.772. 3.14: 1.557, 1.554, 1.553, 1.672. None 2.00; the weakest cell is 3.14's replay. |
+| 2026-12-20 | 67c6d78 vs e9f2916 | reference machine (arm64, CPython 3.12, on battery), paired A/B, fastest of 4 alternating runs | v4.4's changes against v4.3.0, microseconds a record | pipeline 173.6 vs 173.6, backtest 181.9 vs 181.9, replay 187.5 vs 187.8, marks 46.4 vs 46.3, digest 38.3 vs 38.4: within 0.3% on every path. The hosted 3.14 readings' fall is the runner's, not the code's. |
+| 2026-12-20 | 67c6d78 vs e9f2916 | reference machine, tracemalloc | peak traced allocation of each path, MiB | pipeline 41.10 vs 41.10, backtest 41.28 vs 41.03, replay 41.96 vs 41.71, marks 16.88 vs 16.88: +0.6% on backtest and replay (W05's and W08's state), none elsewhere. |
+| 2026-12-20 | 67c6d78 | reference machine, cProfile with the collector paused as the benchmark runs it | where a backtest's record goes | Flat: builtins 18.7%, the persistent map 8.6%, then no module above 4.2% (allocation 4.2, evolve 4.0, the append log 3.8, reports 3.6, risk 3.1, ids 3.1). No hotspot remains, as M11's close found. |
 
 ## Release-readiness checklist
 
@@ -345,3 +367,4 @@ None yet.
 - **2026-12-20.** Hosted CI on df1dcec failed every Quality Gates cell on one guard (V44-F05); 92a1d03 fixes it, passed the full local gate (16,956 tests), and is pushed. W10 implemented locally: the four classes of FUT-055 by ADR-0079, LIM-014 stating what they do not express.
 - **2026-12-20.** W10 and the open-interest trigger (e8906bc) each passed the full local gate (16,988 and 17,001 tests) and are pushed. W11: overnight compounding and payment dates (ADR-0080) implemented locally, with V44-F06 (a released defect), V44-F07 (an unreleased one) and V44-F08 (the gap) recorded.
 - **2026-12-20.** W13 implemented locally: Release Validation is called by Release Publish on the tag it published, and can be dispatched for a tag (REL-V43-1). The NDF mark and the book walk (W11) are held until after W12, which rewrites the paths they touch.
+- **2026-12-20.** W12: the spine read 1.55 to 1.80 of M11's start on hosted Linux; v4.4 costs nothing measurable (A/B within 0.3%, allocation +0.6% on two paths); the profile is flat. FUT-054 is not met and is presented to the owner with the structural option and its cost (D-13).

@@ -225,8 +225,12 @@
       "obligations": [
         "FUT-054"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Presented to the owner",
+      "evidence": [
+        "docs/work/v4.4.0/PERFORMANCE_BACKLOG.md (v4.4.0's measurements, the gap per cell, and the options)",
+        "Benchmark history in this register: hosted runs 50501844139 and 50582395378; the paired A/B and the allocation peaks",
+        "D-13: FUT-054 not met; presented for the owner's decision with the structural option and its cost"
+      ]
     },
     {
       "id": "W13",
@@ -408,6 +412,18 @@
       "rationale": "The validation runs every time the documented path publishes, bound to the tag it published, with no new credential and nothing able to write.",
       "compatibility": "Workflow configuration only; no package content moves.",
       "record": "REL-V43-1 (Fixed); the workflows' comments; tests/regression/test_release_gates_are_wired.py."
+    },
+    {
+      "id": "D-13",
+      "date": "2026-12-20",
+      "workstream": "W12",
+      "title": "FUT-054: not met within the constraints; presented for the owner's decision",
+      "problem": "FUT-054 asks each run path at twice M11's start in every authoritative hosted Linux cell. The paths read 1.55 to 1.80 (benchmarks run 50582395378); the weakest cell, 3.14's replay at 1.553, needs about 22% of a record removed, more with the margin runner variance (up to 8% between runs) demands. v4.4's own changes cost nothing measurable (paired A/B within 0.3%).",
+      "alternatives": "(a) Local, identity-preserving rewrites -- the risk resync's second pass, allocation's batch machinery for one intent, price_refusal's second call, the containers' membership checks: located by M11 and priced here at about 5 to 10% together, since the profile with the collector paused is flat (no module above 4.2% but the persistent map and builtins). Not enough alone. (b) The transient step of M11's backlog: each engine's state accumulated in a working copy private to the step and published once, with one pass over a record's reports and incremental risk -- the orchestration share (about 38% of a record) is what it targets. It rewrites the step every path runs through and the engines' transition contracts, reopens ADR-0030's frozen step and AC-07's state budget, and needs every identity proven unchanged across the suite, the frozen fixtures and the certificate: a programme of its own. (c) Compiled extensions: evaluated at M11 (mypyc 2 to 9% under 3.12, nothing under 3.13) and excluded by PC-09 and by this programme's constraints. (d) Changing the workloads, limits or measurement: forbidden.",
+      "decision": "Report FUT-054 as not met, with the evidence, and present (a) and (b) for the owner's decision; spend this programme's effort on the obligations it can complete. FUT-054 stays open in the ledger, its outcome stating the measurements and the options.",
+      "rationale": "The instruction forbids manufacturing the improvement or averaging away a failing cell, and asks for evidence and options where the objective cannot be met within correctness and the architecture's constraints. A partial rewrite of the step to gain 5 to 10% would leave the objective unmet while putting every identity at risk in the release's last stage.",
+      "compatibility": "None: nothing was changed.",
+      "record": "PERFORMANCE_BACKLOG.md (v4.4.0's section); ledger FUT-054 (v440_outcome); this register's benchmark history."
     }
   ],
   "findings": [
@@ -601,7 +617,43 @@
       "migration": "None: every v4.3 payload reads as it did."
     }
   ],
-  "benchmarks": [],
+  "benchmarks": [
+    {
+      "date": "2026-12-19",
+      "commit": "9bc5e55",
+      "where": "hosted Linux, benchmarks run 50501844139 (v4.3.0's last benchmark run)",
+      "what": "spine set side by side with M11's start (892470b): pipeline, backtest, replay, marks",
+      "result": "3.12: 1.701, 1.673, 1.670, 1.796. 3.13: 1.640, 1.628, 1.614, 1.792. 3.14: 1.646, 1.626, 1.611, 1.761. Every path met 1.50 (PC-09); none 2.00."
+    },
+    {
+      "date": "2026-12-20",
+      "commit": "92a1d03",
+      "where": "hosted Linux, benchmarks run 50582395378",
+      "what": "the same, after W02-W09",
+      "result": "3.12: 1.699, 1.667, 1.664, 1.802. 3.13: 1.599, 1.624, 1.602, 1.772. 3.14: 1.557, 1.554, 1.553, 1.672. None 2.00; the weakest cell is 3.14's replay."
+    },
+    {
+      "date": "2026-12-20",
+      "commit": "67c6d78 vs e9f2916",
+      "where": "reference machine (arm64, CPython 3.12, on battery), paired A/B, fastest of 4 alternating runs",
+      "what": "v4.4's changes against v4.3.0, microseconds a record",
+      "result": "pipeline 173.6 vs 173.6, backtest 181.9 vs 181.9, replay 187.5 vs 187.8, marks 46.4 vs 46.3, digest 38.3 vs 38.4: within 0.3% on every path. The hosted 3.14 readings' fall is the runner's, not the code's."
+    },
+    {
+      "date": "2026-12-20",
+      "commit": "67c6d78 vs e9f2916",
+      "where": "reference machine, tracemalloc",
+      "what": "peak traced allocation of each path, MiB",
+      "result": "pipeline 41.10 vs 41.10, backtest 41.28 vs 41.03, replay 41.96 vs 41.71, marks 16.88 vs 16.88: +0.6% on backtest and replay (W05's and W08's state), none elsewhere."
+    },
+    {
+      "date": "2026-12-20",
+      "commit": "67c6d78",
+      "where": "reference machine, cProfile with the collector paused as the benchmark runs it",
+      "what": "where a backtest's record goes",
+      "result": "Flat: builtins 18.7%, the persistent map 8.6%, then no module above 4.2% (allocation 4.2, evolve 4.0, the append log 3.8, reports 3.6, risk 3.1, ids 3.1). No hotspot remains, as M11's close found."
+    }
+  ],
   "release_checklist": [
     {
       "item": "The whole suite passes under -W error on the release tree, with no skip and no deprecation warning",
@@ -755,6 +807,10 @@
     {
       "date": "2026-12-20",
       "entry": "W13 implemented locally: Release Validation is called by Release Publish on the tag it published, and can be dispatched for a tag (REL-V43-1). The NDF mark and the book walk (W11) are held until after W12, which rewrites the paths they touch."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W12: the spine read 1.55 to 1.80 of M11's start on hosted Linux; v4.4 costs nothing measurable (A/B within 0.3%, allocation +0.6% on two paths); the profile is flat. FUT-054 is not met and is presented to the owner with the structural option and its cost (D-13)."
     }
   ]
 }

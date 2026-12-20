@@ -56,6 +56,43 @@ within noise on the fill paths (`0a0906f`, `c6b16a4`) read a backtest under
 3.14 at 1.34 and 1.46 times. A target is met with margin, or it is not reliably
 met.
 
+## Where v4.4.0 stands (2026-12-20)
+
+**Not met.** The spine set side by side with M11's start (`892470b`) on hosted
+Linux, benchmarks run 50582395378 at `92a1d03`:
+
+| Path | 3.12 | 3.13 | 3.14 |
+| --- | --- | --- | --- |
+| pipeline | 1.699 | 1.599 | 1.557 |
+| backtest | 1.667 | 1.624 | 1.554 |
+| replay | 1.664 | 1.602 | 1.553 |
+| marks | 1.802 | 1.772 | 1.672 |
+| digest (reported separately) | 2.256 | 2.207 | 2.513 |
+
+v4.3.0's last run (50501844139, `9bc5e55`) read 1.611 to 1.802; the
+difference is the runner's. On the reference machine, paired and alternating,
+v4.4's changes against v4.3.0 read within 0.3% on every path (pipeline 173.6
+microseconds a record against 173.6, backtest 181.9 against 181.9, replay 187.5
+against 187.8, marks 46.4 against 46.3), and their peak traced allocation is
+unchanged but for +0.6% on backtest and replay.
+
+**The gap.** The weakest cell, 3.14's replay at 1.553, needs about 22% of a
+record removed to reach 2.00, more for the margin a runner's variance asks
+(up to 8% between runs). With the collector paused as the benchmark pauses it,
+a backtest's profile is flat: builtins 18.7% and the persistent map 8.6%, then
+no module above 4.2%.
+
+**The options, for the owner's decision** (programme decision D-13):
+
+1. The local rewrites below, each identity-preserving: priced at about 5 to
+   10% together. Not enough alone.
+2. The transient step (structural item 1 with items 2 and 3): what remains
+   that is large enough. It rewrites the step every path runs through and the
+   engines' transition contracts, reopens ADR-0030's frozen step and AC-07's
+   state budget, and must prove every identity unchanged: a programme of its
+   own, not a release's last stage.
+3. Compiled extensions stay excluded (PC-09; measured at M11 below).
+
 ## Where a record's time goes
 
 The backtest path, with a fill on every record, at `f660d07`. Conditions:
