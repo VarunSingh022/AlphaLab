@@ -130,7 +130,15 @@ when the front contract changes, by a `RollTrigger`:
 - a stated number of calendar days before expiry, which reads no calendar;
 - a stated number of trading days before expiry, counted on the calendar given;
 - the first day the next contract trades more volume than the front one,
-  which reads the contracts' bars and requires them.
+  which reads the contracts' bars and requires them;
+- the first publication of open interest showing the next contract holding
+  more than the front one for the same session (v4.4), which reads each
+  contract's `OpenInterest` figures and requires them. An exchange publishes a
+  session's open interest the next morning, so each figure carries the instant
+  it was published; the roll is at that instant, never at the session it
+  describes, and a revised figure supersedes its session from its own
+  publication. `roll_schedule` and `continuous_series` take them as
+  `open_interest=`.
 
 `roll_schedule` is when each handover happened and why, as `RollEvent`s.
 `active_contract_at` is which contract was front at an instant. A trading-day
@@ -240,8 +248,7 @@ currency's cash to its variation margin by hand, to the unit.
 
 - A spread or a strip traded as one instrument: calendar spreads are analytics
   (`CalendarSpread`), and each leg trades as its own contract.
-- A roll rule beyond the three triggers, an open-interest switch among them
-  (ADR-0066 known limitation 2).
+- A roll rule beyond the four triggers.
 - A forward's netting, novation or collateral agreement, beyond the
   `futures_variation` settlement a collateralized forward declares.
 - FX forwards: those are `FxTerms` deals (ADR-0067, `docs/FX.md`).

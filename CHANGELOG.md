@@ -133,6 +133,15 @@ v4.3 identity is reproduced without it.
   a figure published after the payment that reads it. `RatesTerms` widens to
   hold the four terms classes; `CouponTerms` names the five it held.
 
+- **A futures roll on published open interest** (ADR-0066 known limitation
+  2, W11). `RollTrigger.OPEN_INTEREST_CROSSOVER`, appended, and
+  `alphalab.futures.OpenInterest`, one contract's figure for one session with
+  the instant it was published: the roll is at the first publication showing
+  the next contract holding more than the front one for the same session, a
+  revision superseding its session from its own publication.
+  `roll_schedule` and `continuous_series` take the figures as a keyword-only
+  `open_interest`, required by that trigger and refused by every other.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the

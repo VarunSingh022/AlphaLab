@@ -28,6 +28,7 @@ stated valuation (`value_forward`), the forward itself declared by
 
 from alphalab.futures.chain import (
     ContractChain,
+    OpenInterest,
     RollEvent,
     RollPolicy,
     RollTrigger,
@@ -91,6 +92,7 @@ __all__ = [
     "FuturesError",
     "FuturesInputError",
     "MarginPosture",
+    "OpenInterest",
     "RollEvent",
     "RollPolicy",
     "RollSegment",

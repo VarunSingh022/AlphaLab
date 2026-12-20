@@ -182,8 +182,9 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "0066",
         "No open-interest roll trigger: the roll triggers are calendar days, trading days and a "
         "volume crossover.",
-        V44,
-        "W11: an appended RollTrigger member and an open-interest reading.",
+        COMPLETED,
+        "Built in v4.4.0 (W11): RollTrigger.OPEN_INTEREST_CROSSOVER on published OpenInterest "
+        "figures; tests/unit/futures/test_open_interest_roll.py.",
     ),
     Settled(
         "ADR-0067 L1",

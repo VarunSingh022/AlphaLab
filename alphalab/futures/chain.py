@@ -42,10 +42,18 @@ volume printed after the decision instant would be a look-ahead.
 before** the instant it is deciding, and
 ``tests/regression/test_v34_invariants.py`` holds that property by truncating
 the observations and requiring the earlier rolls to be unchanged.
+
+Open interest is published after its session -- an exchange states a day's
+open interest the next morning -- so an :class:`OpenInterest` figure carries
+the instant it was published, and an open-interest crossover (v4.4) is decided
+at a publication: the first instant at which the figures then published show
+the incoming contract holding more open interest than the outgoing one for
+the same session.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -61,6 +69,7 @@ from alphalab.market.bar import Bar
 
 __all__ = [
     "ContractChain",
+    "OpenInterest",
     "RollEvent",
     "RollPolicy",
     "RollTrigger",
@@ -109,6 +118,50 @@ class RollTrigger(Enum):
     #: than approximating from dates when none is supplied.
     VOLUME_CROSSOVER = auto()
 
+    #: v4.4.0 (ADR-0066 known limitation 2): roll at the first publication of
+    #: open interest showing the next contract holding more than the front one
+    #: for the same session. It reads :class:`OpenInterest` figures, each with
+    #: the instant it was published, which it **requires**.
+    OPEN_INTEREST_CROSSOVER = auto()
+
+
+@dataclass(frozen=True, slots=True)
+class OpenInterest:
+    """One contract's open interest for one session, as published.
+
+    Attributes:
+        session: The trading day the figure is for.
+        value: The contracts open at that session's end, a ``Decimal`` at least
+            zero.
+        published_at: When the figure was published, in Unix seconds: after the
+            session, typically the next morning. A revised figure for the same
+            session is another ``OpenInterest`` with a later ``published_at``,
+            superseding it from then on.
+
+    Raises:
+        FuturesInputError: If a field is malformed.
+    """
+
+    session: date
+    value: Decimal
+    published_at: float
+
+    def __post_init__(self) -> None:
+        if type(self.session) is not date:
+            raise FuturesInputError(f"An open interest's session is a date, got {self.session!r}.")
+        if not isinstance(self.value, Decimal) or not self.value.is_finite() or self.value < 0:
+            raise FuturesInputError(
+                f"Open interest is a finite Decimal at least zero, got {self.value!r}."
+            )
+        if (
+            isinstance(self.published_at, bool)
+            or not isinstance(self.published_at, int | float)
+            or not math.isfinite(self.published_at)
+        ):
+            raise FuturesInputError(
+                f"An open interest's published_at is a finite Unix time, got {self.published_at!r}."
+            )
+
 
 @dataclass(frozen=True, slots=True)
 class RollPolicy:
@@ -117,9 +170,8 @@ class RollPolicy:
     Attributes:
         trigger: What decides the handover.
         offset_days: How many days before expiry, for the two date triggers.
-            Required for those and refused for
-            :attr:`RollTrigger.VOLUME_CROSSOVER`, where it would have no effect
-            and would suggest one.
+            Required for those and refused for the two crossovers, where it
+            would have no effect and would suggest one.
 
     Raises:
         FuturesInputError: If the offset is absent where it is needed, present
@@ -157,9 +209,15 @@ class RollPolicy:
 
     @property
     def needs_observations(self) -> bool:
-        """Whether resolving this policy requires market data."""
+        """Whether resolving this policy requires bars: a volume crossover's."""
 
         return self.trigger is RollTrigger.VOLUME_CROSSOVER
+
+    @property
+    def needs_open_interest(self) -> bool:
+        """Whether resolving this policy requires published open interest (v4.4)."""
+
+        return self.trigger is RollTrigger.OPEN_INTEREST_CROSSOVER
 
     @property
     def label(self) -> str:
@@ -167,6 +225,8 @@ class RollPolicy:
 
         if self.trigger is RollTrigger.VOLUME_CROSSOVER:
             return "volume crossover"
+        if self.trigger is RollTrigger.OPEN_INTEREST_CROSSOVER:
+            return "open-interest crossover"
         unit = "calendar" if self.trigger is RollTrigger.CALENDAR_DAYS_BEFORE_EXPIRY else "trading"
         return f"{self.offset_days} {unit} day(s) before expiry"
 
@@ -334,11 +394,48 @@ def _crossover_instant(
     return None
 
 
+def _open_interest_instant(
+    outgoing: FutureContract,
+    incoming: FutureContract,
+    figures: Mapping[str, Sequence[OpenInterest]],
+) -> float | None:
+    """The first publication at which the incoming contract holds more open interest.
+
+    Publications are read in time order, every one at an instant before the
+    comparison at it. At each, the latest session both contracts have a
+    figure for is compared, each figure as last published for it: a
+    crossover compares one session, as a volume crossover compares one bar.
+    """
+
+    front_symbol, back_symbol = futures_symbol(outgoing), futures_symbol(incoming)
+    published = sorted(
+        [(figure.published_at, 0, figure) for figure in figures.get(front_symbol, ())]
+        + [(figure.published_at, 1, figure) for figure in figures.get(back_symbol, ())],
+        key=lambda item: (item[0], item[1]),
+    )
+    known: tuple[dict[date, Decimal], dict[date, Decimal]] = ({}, {})
+    index = 0
+    while index < len(published):
+        instant = published[index][0]
+        while index < len(published) and published[index][0] == instant:
+            _, side, figure = published[index]
+            known[side][figure.session] = figure.value
+            index += 1
+        shared = set(known[0]) & set(known[1])
+        if shared:
+            session = max(shared)
+            if known[1][session] > known[0][session]:
+                return instant
+    return None
+
+
 def roll_schedule(
     chain: ContractChain,
     policy: RollPolicy,
     calendar: SessionCalendar | None = None,
     observations: Mapping[str, Sequence[Bar]] | None = None,
+    *,
+    open_interest: Mapping[str, Sequence[OpenInterest]] | None = None,
 ) -> tuple[RollEvent, ...]:
     """Every handover in a chain, under one policy, in chronological order.
 
@@ -353,6 +450,9 @@ def roll_schedule(
             otherwise, where supplying one would suggest holidays were skipped.
         observations: Bars per ``futures_symbol``. Required for
             :attr:`RollTrigger.VOLUME_CROSSOVER` and refused otherwise.
+        open_interest: Published open interest per ``futures_symbol``.
+            Required for :attr:`RollTrigger.OPEN_INTEREST_CROSSOVER` and refused
+            otherwise (v4.4).
 
     Raises:
         FuturesInputError: If a required input is absent, an unused one is
@@ -379,8 +479,18 @@ def roll_schedule(
         )
     if not policy.needs_observations and observations is not None:
         raise FuturesInputError(
-            f"{policy.label} is decided by dates alone, so the observations would not affect "
+            f"{policy.label} is not decided by bars, so the observations would not affect "
             "the roll instant."
+        )
+    if policy.needs_open_interest and open_interest is None:
+        raise FuturesInputError(
+            "An open-interest crossover is decided by published open interest, and none was "
+            "supplied. Supply each contract's figures with the instant each was published."
+        )
+    if not policy.needs_open_interest and open_interest is not None:
+        raise FuturesInputError(
+            f"{policy.label} does not read open interest, so the figures would not affect the "
+            "roll instant."
         )
 
     events: list[RollEvent] = []
@@ -397,6 +507,20 @@ def roll_schedule(
             reason = (
                 f"{futures_symbol(incoming)} first traded more volume than "
                 f"{futures_symbol(outgoing)} at {instant}"
+            )
+        elif policy.needs_open_interest:
+            assert open_interest is not None  # established by the guard above
+            instant = _open_interest_instant(outgoing, incoming, open_interest)
+            if instant is None:
+                raise FuturesInputError(
+                    f"{futures_symbol(incoming)}'s published open interest never exceeds "
+                    f"{futures_symbol(outgoing)}'s for a session both report. The crossover "
+                    "did not happen in the figures supplied, and choosing a date instead "
+                    "would be a different policy."
+                )
+            reason = (
+                f"{futures_symbol(incoming)}'s open interest was first published above "
+                f"{futures_symbol(outgoing)}'s at {instant}"
             )
         else:
             instant = _date_roll_instant(outgoing, policy, calendar)

@@ -16,10 +16,10 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 573 |
+| 1. Completed and verified | 574 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 4 |
-| 4. To be implemented in v4.4 | 13 |
+| 4. To be implemented in v4.4 | 12 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 149 |
 
@@ -34,7 +34,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.3 ADRs' settled limitations
 
-18 items: completed and verified 1, to be implemented in v4.4 10, deliberately excluded 7.
+18 items: completed and verified 2, to be implemented in v4.4 9, deliberately excluded 7.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0065 L3 | A linker's deflation floor has no option value: pricing it needs an inflation volatility model. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: classified once the inflation model's scope is decided. | 4. To be implemented in v4.4 | W11 |
 | ADR-0065 L4 | A coupon pays at its period's end: no payment lag or payment calendar. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: a declared payment lag and calendar. | 4. To be implemented in v4.4 | W11 |
 | ADR-0066 L1 | A Heston fit's line search can fail from a start, and returns NOT_CONVERGED with the reason. | v4.3.0 | stated in the ADR, classified by no ledger entry | A refusal, not a defect: the start and the difference step are the researcher's to state (AC-12); nothing returns a best effort. | 6. Deliberately excluded | W11 |
-| ADR-0066 L2 | No open-interest roll trigger: the roll triggers are calendar days, trading days and a volume crossover. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: an appended RollTrigger member and an open-interest reading. | 4. To be implemented in v4.4 | W11 |
+| ADR-0066 L2 | No open-interest roll trigger: the roll triggers are calendar days, trading days and a volume crossover. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11): RollTrigger.OPEN_INTEREST_CROSSOVER on published OpenInterest figures; tests/unit/futures/test_open_interest_roll.py. | 1. Completed and verified | W11 |
 | ADR-0067 L1 | A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines). | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: classified against the margin model. | 4. To be implemented in v4.4 | W11 |
 | ADR-0067 L2 | An NDF is in the book at nothing until it is fixed. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: an NDF valued before its fixing. | 4. To be implemented in v4.4 | W11 |
 | ADR-0070 L1 | No book is walked: a marketable order takes the best level's displayed size per event. | v4.3.0 | stated in the ADR, classified by no ledger entry | W11: a declared walk of the displayed levels. | 4. To be implemented in v4.4 | W11 |
