@@ -103,6 +103,20 @@ _REST_UNTIL: Final = "remainder_until"
 #: may first meet it, in its metadata (ADR-0060).
 _READY_AT: Final = "latency_ready_at"
 
+#: When a package may first fill: at the close of the instant it was decided in
+#: (``_PACKAGE_FROM``) or of a later one (``_PACKAGE_AFTER``) -- the run's fill
+#: timing, or a package placed from feedback, which rests.
+_PACKAGE_FROM: Final = "package_from"
+
+_PACKAGE_AFTER: Final = "package_after"
+
+#: The annotations a run writes in an order's metadata and reads back as an
+#: instant, and the one it reads back as a count: a payload restoring an order
+#: is held to them, so a corrupt one is refused when it is read, not followed
+#: as an instant no time ever reaches (v4.4, programme finding V44-F09).
+INSTANT_ANNOTATIONS: Final = (_READY_AT, _REST_UNTIL, _PACKAGE_FROM, _PACKAGE_AFTER, BUY_IN)
+COUNT_ANNOTATIONS: Final = (_REST_TURNS,)
+
 #: How a fund's order fills at its NAV: in full (ADR-0076).
 _DEALT_IN_FULL: Final = ImmediateFill()
 

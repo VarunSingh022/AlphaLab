@@ -43,6 +43,7 @@ from alphalab.deployment_manager.packaging import ReleasePackage
 from alphalab.deployment_manager.releases import DeploymentManager, DeploymentRecord
 from alphalab.experiment_tracking.tracker import ExperimentRun, ExperimentTracker, RunStatus
 from alphalab.lifecycle.evidence import ValidationEvidence, ValidationMethod
+from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.lifecycle.governance import ApprovalRecord
 from alphalab.lifecycle.identity import ModelRef
 from alphalab.lifecycle.state import LifecycleState
@@ -51,6 +52,7 @@ from alphalab.lifecycle.strategy_version import (
     StrategyVersion,
     StrategyVersionRegistry,
 )
+from alphalab.model_registry.exceptions import ModelRegistryInputError
 from alphalab.model_registry.registry import (
     ArtifactRef,
     DeploymentMetadata,
@@ -74,6 +76,7 @@ from alphalab.persistence.decode import (
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
 from alphalab.strategy.definition import StrategyDefinition
+from alphalab.strategy.exceptions import StrategyValidationError
 
 __all__ = [
     "LIFECYCLE_SCHEMA_HISTORY",
@@ -391,12 +394,15 @@ def _artifact(value: Any, where: str) -> ArtifactRef | None:
         return None
     payload = as_mapping(value, where)
     size = require(payload, "size_bytes")
-    return ArtifactRef(
-        uri=as_str(require(payload, "uri"), f"{where}.uri"),
-        media_type=as_str(require(payload, "media_type"), f"{where}.media_type"),
-        checksum=as_str(require(payload, "checksum"), f"{where}.checksum"),
-        size_bytes=None if size is None else as_int(size, f"{where}.size_bytes"),
-    )
+    try:
+        return ArtifactRef(
+            uri=as_str(require(payload, "uri"), f"{where}.uri"),
+            media_type=as_str(require(payload, "media_type"), f"{where}.media_type"),
+            checksum=as_str(require(payload, "checksum"), f"{where}.checksum"),
+            size_bytes=None if size is None else as_int(size, f"{where}.size_bytes"),
+        )
+    except ModelRegistryInputError as exc:
+        raise StateDecodeError(f"{where} is not an artifact reference: {exc}") from exc
 
 
 def _deployment_note(value: Any, where: str) -> DeploymentMetadata | None:
@@ -443,25 +449,31 @@ def _model_promotion(value: Any, index: int) -> PromotionRecord:
 
 def _definition(value: Any, where: str) -> StrategyDefinition:
     payload = as_mapping(value, where)
-    return StrategyDefinition(
-        strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
-        name=as_str(require(payload, "name"), f"{where}.name"),
-        version=as_str(require(payload, "version"), f"{where}.version"),
-        author=as_str(require(payload, "author"), f"{where}.author"),
-        description=as_str(require(payload, "description"), f"{where}.description"),
-        parameters=_param_mapping(require(payload, "parameters"), f"{where}.parameters"),
-        metadata=as_str_mapping(require(payload, "metadata"), f"{where}.metadata"),
-    )
+    try:
+        return StrategyDefinition(
+            strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
+            name=as_str(require(payload, "name"), f"{where}.name"),
+            version=as_str(require(payload, "version"), f"{where}.version"),
+            author=as_str(require(payload, "author"), f"{where}.author"),
+            description=as_str(require(payload, "description"), f"{where}.description"),
+            parameters=_param_mapping(require(payload, "parameters"), f"{where}.parameters"),
+            metadata=as_str_mapping(require(payload, "metadata"), f"{where}.metadata"),
+        )
+    except StrategyValidationError as exc:
+        raise StateDecodeError(f"{where} is not a strategy definition: {exc}") from exc
 
 
 def _model_ref(value: Any, where: str) -> ModelRef | None:
     if value is None:
         return None
     payload = as_mapping(value, where)
-    return ModelRef(
-        name=as_str(require(payload, "name"), f"{where}.name"),
-        version=as_int(require(payload, "version"), f"{where}.version"),
-    )
+    try:
+        return ModelRef(
+            name=as_str(require(payload, "name"), f"{where}.name"),
+            version=as_int(require(payload, "version"), f"{where}.version"),
+        )
+    except LifecycleInputError as exc:
+        raise StateDecodeError(f"{where} is not a model reference: {exc}") from exc
 
 
 def _strategy_version(value: Any, index: int) -> StrategyVersion:
@@ -542,16 +554,21 @@ def _evidence(value: Any, index: int) -> ValidationEvidence:
     where = f"evidence[{index}]"
     payload = as_mapping(value, where)
     seed = require(payload, "seed")
-    return ValidationEvidence(
-        evidence_id=as_str(require(payload, "evidence_id"), f"{where}.evidence_id"),
-        method=as_named_enum(ValidationMethod, require(payload, "method"), f"{where}.method"),
-        subject=as_str(require(payload, "subject"), f"{where}.subject"),
-        dataset_id=as_str(require(payload, "dataset_id"), f"{where}.dataset_id"),
-        metrics=_float_mapping(require(payload, "metrics"), f"{where}.metrics"),
-        seed=None if seed is None else as_int(seed, f"{where}.seed"),
-        produced_at=as_float(require(payload, "produced_at"), f"{where}.produced_at"),
-        source_id=as_str(require(payload, "source_id"), f"{where}.source_id"),
-    )
+    try:
+        return ValidationEvidence(
+            evidence_id=as_str(require(payload, "evidence_id"), f"{where}.evidence_id"),
+            method=as_named_enum(ValidationMethod, require(payload, "method"), f"{where}.method"),
+            subject=as_str(require(payload, "subject"), f"{where}.subject"),
+            dataset_id=as_str(require(payload, "dataset_id"), f"{where}.dataset_id"),
+            metrics=_float_mapping(require(payload, "metrics"), f"{where}.metrics"),
+            seed=None if seed is None else as_int(seed, f"{where}.seed"),
+            produced_at=as_float(require(payload, "produced_at"), f"{where}.produced_at"),
+            source_id=as_str(require(payload, "source_id"), f"{where}.source_id"),
+        )
+    except LifecycleInputError as exc:
+        # Well-formed fields no evidence can have: its refusal, as this
+        # decoder's (v4.4, V44-F09).
+        raise StateDecodeError(f"{where} is not validation evidence: {exc}") from exc
 
 
 #: How every lifecycle payload a release has written is read by this one. See

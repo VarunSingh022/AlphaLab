@@ -60,6 +60,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from decimal import Decimal
+from enum import Enum
 from typing import Any, Final
 from uuid import UUID
 
@@ -230,9 +231,13 @@ def _require(payload: Mapping[str, Any], key: str) -> Any:
 
 def _decimal(value: Any, field_name: str) -> Decimal:
     try:
-        return Decimal(str(value))
+        number = Decimal(str(value))
     except Exception as exc:  # pragma: no cover - defensive
         raise SnapshotDecodeError(f"{field_name} is not a decimal: {value!r}") from exc
+    if not number.is_finite():
+        # No OMS state is held non-finite: one in a payload is corruption (V44-F09).
+        raise SnapshotDecodeError(f"{field_name} is not a finite decimal: {value!r}")
+    return number
 
 
 def _optional_decimal(value: Any, field_name: str) -> Decimal | None:
@@ -249,23 +254,50 @@ def _order_id(value: Any) -> OrderId:
         raise SnapshotDecodeError(f"Not a valid OrderId: {value!r}") from exc
 
 
+def _text(value: Any, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise SnapshotDecodeError(f"{field_name} is not a string: {value!r}")
+    return value
+
+
+def _member[E: Enum](cls: type[E], value: Any, field_name: str) -> E:
+    try:
+        return cls(value)
+    except ValueError:
+        raise SnapshotDecodeError(
+            f"{field_name} {value!r} is not a {cls.__name__}. Known: "
+            f"{sorted(str(member.value) for member in cls)}"
+        ) from None
+
+
+def _instant(value: Any, field_name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise SnapshotDecodeError(f"{field_name} is not an instant: {value!r}")
+    return float(value)
+
+
 def _order(payload: Mapping[str, Any]) -> Order:
+    if not isinstance(payload, Mapping):
+        raise SnapshotDecodeError(f"An order is not an object: {payload!r}")
+    metadata = payload.get("metadata") or {}
+    if not isinstance(metadata, Mapping):
+        raise SnapshotDecodeError(f"metadata is not an object: {metadata!r}")
     return Order(
         order_id=_order_id(_require(payload, "order_id")),
-        strategy_id=str(_require(payload, "strategy_id")),
-        asset_id=str(_require(payload, "asset_id")),
-        side=Side(_require(payload, "side")),
-        order_type=OrderType(_require(payload, "order_type")),
-        status=OrderStatus(_require(payload, "status")),
+        strategy_id=_text(_require(payload, "strategy_id"), "strategy_id"),
+        asset_id=_text(_require(payload, "asset_id"), "asset_id"),
+        side=_member(Side, _require(payload, "side"), "side"),
+        order_type=_member(OrderType, _require(payload, "order_type"), "order_type"),
+        status=_member(OrderStatus, _require(payload, "status"), "status"),
         quantity=_decimal(_require(payload, "quantity"), "quantity"),
         filled_quantity=_decimal(_require(payload, "filled_quantity"), "filled_quantity"),
         remaining_quantity=_decimal(_require(payload, "remaining_quantity"), "remaining_quantity"),
         limit_price=_optional_decimal(payload.get("limit_price"), "limit_price"),
         stop_price=_optional_decimal(payload.get("stop_price"), "stop_price"),
         average_fill_price=_decimal(_require(payload, "average_fill_price"), "average_fill_price"),
-        created_at=float(_require(payload, "created_at")),
-        updated_at=float(_require(payload, "updated_at")),
-        metadata=dict(payload.get("metadata") or {}),
+        created_at=_instant(_require(payload, "created_at"), "created_at"),
+        updated_at=_instant(_require(payload, "updated_at"), "updated_at"),
+        metadata=dict(metadata),
         time_in_force=_time_in_force(_require(payload, "time_in_force")),
         expire_at=_optional_instant(_require(payload, "expire_at"), "expire_at"),
         triggered_at=_optional_instant(_require(payload, "triggered_at"), "triggered_at"),
@@ -298,12 +330,14 @@ _EVENT_FIELD_DECODERS: Mapping[str, Callable[[Any], Any]] = {
     "fill_price": lambda value: _decimal(value, "fill_price"),
     "new_quantity": lambda value: _decimal(value, "new_quantity"),
     "new_limit_price": lambda value: _optional_decimal(value, "new_limit_price"),
-    "timestamp": float,
+    "timestamp": lambda value: _instant(value, "timestamp"),
 }
 
 
 def _event(record: Mapping[str, Any]) -> OMSEvent:
-    event_type = str(_require(record, "event_type"))
+    if not isinstance(record, Mapping):
+        raise SnapshotDecodeError(f"An OMS event record is not an object: {record!r}")
+    event_type = _text(_require(record, "event_type"), "event_type")
     cls = _EVENT_TYPES.get(event_type)
     if cls is None:
         raise SnapshotDecodeError(f"Unknown OMS event type: {event_type!r}")
@@ -318,6 +352,13 @@ def _event(record: Mapping[str, Any]) -> OMSEvent:
         decoder = _EVENT_FIELD_DECODERS.get(field.name)
         kwargs[field.name] = decoder(raw) if decoder is not None else raw
     return cls(**kwargs)
+
+
+def _event_record(record: Any) -> OMSEventRecord:
+    """One history or event record: its type, and its event decoded by it."""
+
+    event = _event(record)  # refuses a record that is not an object, first
+    return OMSEventRecord(record["event_type"], event)
 
 
 def _sequence(payload: Mapping[str, Any], key: str) -> Sequence[Any]:
@@ -457,13 +498,7 @@ def from_primitives(payload: Mapping[str, Any]) -> OMSSnapshot:
         orders=tuple(_order(order) for order in _sequence(payload, "orders")),
         active_orders=tuple(_order_id(oid) for oid in _sequence(payload, "active_orders")),
         completed_orders=tuple(_order_id(oid) for oid in _sequence(payload, "completed_orders")),
-        history=tuple(
-            OMSEventRecord(str(record["event_type"]), _event(record))
-            for record in _sequence(payload, "history")
-        ),
-        events=tuple(
-            OMSEventRecord(str(record["event_type"]), _event(record))
-            for record in _sequence(payload, "events")
-        ),
+        history=tuple(_event_record(record) for record in _sequence(payload, "history")),
+        events=tuple(_event_record(record) for record in _sequence(payload, "events")),
         schema_version=OMS_SNAPSHOT_SCHEMA,
     )

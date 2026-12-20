@@ -107,6 +107,7 @@ from alphalab.common.persistent_map import PersistentMap
 from alphalab.common.serialization import to_serializable
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import Side
+from alphalab.core.exceptions import DomainValidationError
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.ids import AssetId, FillId, TradeId
 from alphalab.core.ids import OrderId as CoreOrderId
@@ -198,6 +199,7 @@ from alphalab.risk.events import (
     RiskEvent,
     RiskRejected,
 )
+from alphalab.risk.exceptions import RiskError
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.limits import (
     ClassificationLimit,
@@ -218,6 +220,7 @@ from alphalab.risk.surfaces import (
     observed_from_primitives,
     observed_to_primitives,
 )
+from alphalab.runtime._pipeline.common import COUNT_ANNOTATIONS, INSTANT_ANNOTATIONS
 from alphalab.runtime.assumptions import describe
 from alphalab.runtime.calendars import VenueCalendars, venue_calendars_from_primitives
 from alphalab.runtime.execution_pipeline import (
@@ -2408,36 +2411,44 @@ def _performance(value: Any, where: str) -> PerformanceReport:
 
 def _fill(value: Any, where: str) -> CoreFill:
     payload = as_mapping(value, where)
-    return CoreFill(
-        fill_id=FillId(as_str(require(payload, "fill_id"), f"{where}.fill_id")),
-        order_id=CoreOrderId(as_str(require(payload, "order_id"), f"{where}.order_id")),
-        asset_id=AssetId(as_str(require(payload, "asset_id"), f"{where}.asset_id")),
-        side=as_value_enum(Side, require(payload, "side"), f"{where}.side"),
-        quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
-        price=as_decimal(require(payload, "price"), f"{where}.price"),
-        filled_at=as_float(require(payload, "filled_at"), f"{where}.filled_at"),
-        commission=as_decimal(require(payload, "commission"), f"{where}.commission"),
-    )
+    try:
+        return CoreFill(
+            fill_id=FillId(as_str(require(payload, "fill_id"), f"{where}.fill_id")),
+            order_id=CoreOrderId(as_str(require(payload, "order_id"), f"{where}.order_id")),
+            asset_id=AssetId(as_str(require(payload, "asset_id"), f"{where}.asset_id")),
+            side=as_value_enum(Side, require(payload, "side"), f"{where}.side"),
+            quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
+            price=as_decimal(require(payload, "price"), f"{where}.price"),
+            filled_at=as_float(require(payload, "filled_at"), f"{where}.filled_at"),
+            commission=as_decimal(require(payload, "commission"), f"{where}.commission"),
+        )
+    except DomainValidationError as exc:
+        # Well-formed fields no fill can have: the domain's refusal, as this
+        # decoder's (v4.4, V44-F09).
+        raise StateDecodeError(f"{where} is not a fill: {exc}") from exc
 
 
 def _trade(value: Any, where: str) -> CoreTrade:
     payload = as_mapping(value, where)
     order_id = as_optional_str(require(payload, "order_id"), f"{where}.order_id")
-    return CoreTrade(
-        trade_id=TradeId(as_str(require(payload, "trade_id"), f"{where}.trade_id")),
-        asset_id=AssetId(as_str(require(payload, "asset_id"), f"{where}.asset_id")),
-        side=as_value_enum(Side, require(payload, "side"), f"{where}.side"),
-        quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
-        average_price=as_decimal(require(payload, "average_price"), f"{where}.average_price"),
-        fill_ids=tuple(
-            FillId(as_str(item, f"{where}.fill_ids[{index}]"))
-            for index, item in enumerate(
-                as_sequence(require(payload, "fill_ids"), f"{where}.fill_ids")
-            )
-        ),
-        executed_at=as_float(require(payload, "executed_at"), f"{where}.executed_at"),
-        order_id=None if order_id is None else CoreOrderId(order_id),
-    )
+    try:
+        return CoreTrade(
+            trade_id=TradeId(as_str(require(payload, "trade_id"), f"{where}.trade_id")),
+            asset_id=AssetId(as_str(require(payload, "asset_id"), f"{where}.asset_id")),
+            side=as_value_enum(Side, require(payload, "side"), f"{where}.side"),
+            quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
+            average_price=as_decimal(require(payload, "average_price"), f"{where}.average_price"),
+            fill_ids=tuple(
+                FillId(as_str(item, f"{where}.fill_ids[{index}]"))
+                for index, item in enumerate(
+                    as_sequence(require(payload, "fill_ids"), f"{where}.fill_ids")
+                )
+            ),
+            executed_at=as_float(require(payload, "executed_at"), f"{where}.executed_at"),
+            order_id=None if order_id is None else CoreOrderId(order_id),
+        )
+    except DomainValidationError as exc:
+        raise StateDecodeError(f"{where} is not a trade: {exc}") from exc
 
 
 def _trade_record(value: Any, where: str) -> TradeRecord:
@@ -2904,8 +2915,85 @@ def _risk(value: Any) -> RiskRecord:
         day_start_nav=_optional_decimal(
             require(payload, "day_start_nav"), f"{where}.day_start_nav"
         ),
-        surfaces=observed_from_primitives(payload.get("surfaces", {})),
+        surfaces=_surfaces(payload.get("surfaces", {}), f"{where}.surfaces"),
     )
+
+
+def _annotated(oms: OMSSnapshot) -> OMSSnapshot:
+    """The OMS's orders, each annotation the run reads back as a number held to being one.
+
+    The run writes an order's latency, its rest, its package's first instant
+    and its buy-in into the order's metadata as text, and reads each back as an
+    instant or a count. The OMS keeps metadata as text it does not read, so the
+    run's decoder checks what the run will read: a corrupt annotation is refused
+    here rather than followed as an instant no time reaches (v4.4, V44-F09).
+    """
+
+    for order in oms.orders:
+        metadata = order.metadata
+        for key in INSTANT_ANNOTATIONS:
+            text = metadata.get(key)
+            if text is None:
+                continue
+            try:
+                number = float(text)
+            except (TypeError, ValueError):
+                number = math.nan
+            if not math.isfinite(number):
+                raise StateDecodeError(
+                    f"oms order {order.order_id}'s {key} is not a finite instant: {text!r}"
+                )
+        for key in COUNT_ANNOTATIONS:
+            text = metadata.get(key)
+            if text is not None and not (isinstance(text, str) and text.isdecimal()):
+                raise StateDecodeError(
+                    f"oms order {order.order_id}'s {key} is not a count: {text!r}"
+                )
+    return oms
+
+
+def _float_text(value: Any, field: str) -> float:
+    """A float written as its ``repr``: a string that reads back as a finite float."""
+
+    text = as_str(value, field)
+    try:
+        number = float(text)
+    except ValueError:
+        raise StateDecodeError(f"{field} is not a number written as text: {value!r}") from None
+    if not math.isfinite(number):
+        raise StateDecodeError(f"{field} is not finite: {value!r}")
+    return number
+
+
+def _surfaces(value: Any, where: str) -> dict[str, tuple[ObservedSurface, ...]]:
+    """The observed surfaces (FUT-039), each field checked as every other risk field is.
+
+    Until v4.4 the payload went straight to the surfaces' reader, so a corrupt
+    one raised a ``KeyError`` or a ``TypeError`` rather than this decoder's
+    refusal (programme finding V44-F09).
+    """
+
+    payload = as_mapping(value, where)
+    for underlying, items in payload.items():
+        for index, item in enumerate(as_sequence(items, f"{where}[{underlying!r}]")):
+            at = f"{where}[{underlying!r}][{index}]"
+            entry = as_mapping(item, at)
+            as_float(require(entry, "timestamp"), f"{at}.timestamp")
+            as_float(require(entry, "known_at"), f"{at}.known_at")
+            as_str(require(entry, "source"), f"{at}.source")
+            as_str(require(entry, "version"), f"{at}.version")
+            for k, point in enumerate(as_sequence(require(entry, "points"), f"{at}.points")):
+                triple = as_sequence(point, f"{at}.points[{k}]")
+                if len(triple) != 3:
+                    raise StateDecodeError(
+                        f"{at}.points[{k}] is a strike, an expiry and a volatility, got {point!r}"
+                    )
+                for part in triple:
+                    _float_text(part, f"{at}.points[{k}]")
+    try:
+        return observed_from_primitives(payload)
+    except RiskError as exc:
+        raise StateDecodeError(f"{where}: {exc}") from exc
 
 
 def _execution(value: Any) -> ExecutionRecord:
@@ -3001,7 +3089,7 @@ def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
             as_mapping(require(payload, "allocation"), "allocation")
         ),
         risk=_risk(require(payload, "risk")),
-        oms=oms_from_primitives(as_mapping(require(payload, "oms"), "oms")),
+        oms=_annotated(oms_from_primitives(as_mapping(require(payload, "oms"), "oms"))),
         execution=_execution(require(payload, "execution")),
         portfolio=portfolio_from_primitives(as_mapping(require(payload, "portfolio"), "portfolio")),
         analytics=_analytics(require(payload, "analytics")),

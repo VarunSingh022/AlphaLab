@@ -47,6 +47,8 @@ from alphalab.runtime._pipeline.common import (
     _NO_ROUTING,
     _NOT_ORDERS,
     _PACKAGE,
+    _PACKAGE_AFTER,
+    _PACKAGE_FROM,
     _REST_TURNS,
     _REST_UNTIL,
     _Routed,
@@ -395,13 +397,6 @@ _PACKAGE_LEGS: Final = "package_legs"
 
 #: The package's label, its intent's ``instrument``: recorded, never resolved.
 _PACKAGE_LABEL: Final = "package_label"
-
-#: When a package may first fill: at the close of the instant it was decided in
-#: (``_PACKAGE_FROM``) or of a later one (``_PACKAGE_AFTER``) -- the run's fill
-#: timing, or a package placed from feedback, which rests.
-_PACKAGE_FROM: Final = "package_from"
-
-_PACKAGE_AFTER: Final = "package_after"
 
 #: The times in force a market package may have: it works until it fills, or
 #: its day ends.

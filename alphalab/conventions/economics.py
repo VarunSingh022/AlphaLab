@@ -158,9 +158,12 @@ def _decimal(value: Any, where: str) -> Decimal:
     if isinstance(value, bool) or not isinstance(value, str | int | Decimal):
         raise ConventionInputError(f"{where} is a decimal written as text, got {value!r}.")
     try:
-        return Decimal(value)
+        number = Decimal(value)
     except InvalidOperation as exc:
         raise ConventionInputError(f"{where} is not a decimal: {value!r}.") from exc
+    if not number.is_finite():
+        raise ConventionInputError(f"{where} is not a finite decimal: {value!r}.")
+    return number
 
 
 def economics_from_primitives(value: Any, where: str = "economics") -> InstrumentEconomics:

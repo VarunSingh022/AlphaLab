@@ -25,6 +25,7 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Any
 
+from alphalab.common.arithmetic import finite_decimal, finite_float
 from alphalab.conventions.daycount import DayCount, require_accrual_basis
 from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.instrument.exceptions import InstrumentInputError
@@ -273,10 +274,14 @@ def borrow_from_primitives(value: Any, where: str = "borrow") -> BorrowTerms | N
         return BorrowTerms(
             tuple(
                 BorrowAvailability(
-                    float(entry["effective_at"]),
-                    None if entry["available"] is None else Decimal(entry["available"]),
-                    Decimal(entry["annual_rate"]),
-                    None if entry.get("buy_in_at") is None else float(entry["buy_in_at"]),
+                    finite_float(entry["effective_at"], "effective_at"),
+                    None
+                    if entry["available"] is None
+                    else finite_decimal(entry["available"], "available"),
+                    finite_decimal(entry["annual_rate"], "annual_rate"),
+                    None
+                    if entry.get("buy_in_at") is None
+                    else finite_float(entry["buy_in_at"], "buy_in_at"),
                     _optional(entry.get("buy_in_premium")),
                     _optional(entry.get("buy_in_fee")),
                     tuple((name, Decimal(q)) for name, q in entry.get("allocations", ())),

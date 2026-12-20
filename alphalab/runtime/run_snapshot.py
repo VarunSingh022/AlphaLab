@@ -500,8 +500,8 @@ def _v2_to_v3(payload: dict[str, Any]) -> dict[str, Any]:
     """
 
     steps = [
-        {**step, "orders": [order_v1_to_v2(order) for order in step.get("orders", ())]}
-        if isinstance(step, dict)
+        {**step, "orders": [order_v1_to_v2(order) for order in step["orders"]]}
+        if isinstance(step, dict) and isinstance(step.get("orders"), list)
         else step
         for step in payload.get("steps", ())
     ]

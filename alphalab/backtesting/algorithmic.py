@@ -104,7 +104,7 @@ from uuid import UUID
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.backtesting.exceptions import BacktestError
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.arithmetic import canonical_text
+from alphalab.common.arithmetic import canonical_text, finite_decimal, finite_float
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.core.capabilities import (
@@ -986,7 +986,11 @@ def _algorithm_in(payload: Mapping[str, Any]) -> ExecutionAlgorithm:
     kind = payload["kind"]
     apportionment = Apportionment(payload.get("apportionment", Apportionment.ROUNDED.value))
     if kind == "twap":
-        return TWAP(int(payload["slices"]), Urgency(Decimal(payload["urgency"])), apportionment)
+        return TWAP(
+            int(payload["slices"]),
+            Urgency(finite_decimal(payload["urgency"], "urgency")),
+            apportionment,
+        )
     if kind == "vwap":
         return VWAP(
             VolumeProfile(
@@ -997,12 +1001,12 @@ def _algorithm_in(payload: Mapping[str, Any]) -> ExecutionAlgorithm:
                 payload["source"],
             ),
             MissingVolumePolicy(payload["missing_volume"]),
-            Urgency(Decimal(payload["urgency"])),
+            Urgency(finite_decimal(payload["urgency"], "urgency")),
             apportionment,
         )
     if kind == "participation":
         return Participation(
-            Decimal(payload["rate"]),
+            finite_decimal(payload["rate"], "rate"),
             _read_decimal(payload["min"]),
             _read_decimal(payload["max"]),
             IncompletePolicy(payload["at_end"]),
@@ -1015,7 +1019,7 @@ def _algorithm_in(payload: Mapping[str, Any]) -> ExecutionAlgorithm:
     if kind == "iceberg":
         drawn = payload["randomization"]
         return Iceberg(
-            Decimal(payload["display"]),
+            finite_decimal(payload["display"], "display"),
             None
             if drawn is None
             else TrancheRandomization(Decimal(drawn["spread"]), int(drawn["seed"])),
@@ -1039,7 +1043,9 @@ def _terms_in(payload: Mapping[str, Any]) -> OrderTerms:
         limit_price=_read_decimal(payload["limit_price"]),
         stop_price=_read_decimal(payload["stop_price"]),
         time_in_force=TimeInForce[payload["time_in_force"]],
-        expire_at=None if payload["expire_at"] is None else float(payload["expire_at"]),
+        expire_at=None
+        if payload["expire_at"] is None
+        else finite_float(payload["expire_at"], "expire_at"),
     )
 
 
@@ -1063,9 +1069,9 @@ def _request_in(payload: Mapping[str, Any]) -> OrderRequest:
         strategy_id=payload["strategy_id"],
         asset_id=payload["asset_id"],
         side=Side[payload["side"]],
-        quantity=Decimal(payload["quantity"]),
-        price=Decimal(payload["price"]),
-        timestamp=float(payload["timestamp"]),
+        quantity=finite_decimal(payload["quantity"], "quantity"),
+        price=finite_decimal(payload["price"], "price"),
+        timestamp=finite_float(payload["timestamp"], "timestamp"),
         contributions=tuple(
             StrategyContribution(sid, Decimal(quantity))
             for sid, quantity in payload["contributions"]
@@ -1138,11 +1144,13 @@ def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
             sequence=sequence,
             asset_id=started.parent.asset_id,
             side=started.parent.side,
-            quantity=Decimal(entry["quantity"]),
+            quantity=finite_decimal(entry["quantity"], "quantity"),
             order_type=started.terms.order_type,
             limit_price=started.terms.limit_price,
-            released_at=float(entry["released_at"]),
-            expires_at=None if entry["expires_at"] is None else float(entry["expires_at"]),
+            released_at=finite_float(entry["released_at"], "released_at"),
+            expires_at=None
+            if entry["expires_at"] is None
+            else finite_float(entry["expires_at"], "expires_at"),
             strategy_id=started.parent.strategy_id,
             contributions=started.parent.contributions,
             algorithm_id=started.algorithm_id,
@@ -1151,7 +1159,9 @@ def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
         children = children.set(
             child.child_id,
             ChildProgress(
-                child, Decimal(entry["filled"]), None if outcome is None else OrderStatus[outcome]
+                child,
+                finite_decimal(entry["filled"], "filled"),
+                None if outcome is None else OrderStatus[outcome],
             ),
         )
     executions: PersistentSet[str] = PersistentSet()
@@ -1161,11 +1171,11 @@ def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
     return replace(
         started,
         children=children,
-        released=Decimal(payload["released"]),
-        filled=Decimal(payload["filled"]),
-        returned=Decimal(payload["returned"]),
+        released=finite_decimal(payload["released"], "released"),
+        filled=finite_decimal(payload["filled"], "filled"),
+        returned=finite_decimal(payload["returned"], "returned"),
         executions=executions,
-        observed_volume=Decimal(payload["observed_volume"]),
+        observed_volume=finite_decimal(payload["observed_volume"], "observed_volume"),
         observed_until=None if until is None else float(until),
         status=AlgorithmStatus(payload["status"]),
         reason=payload["reason"],
@@ -1236,7 +1246,7 @@ def book_from_primitives(payload: Mapping[str, Any], plan: ExecutionPlan) -> Alg
             FinishedParent(
                 entry["order_id"],
                 OrderStatus[entry["status"]],
-                float(entry["at"]),
+                finite_float(entry["at"], "at"),
                 entry["reason"],
                 None if recorded is None else _state_in(recorded),
             ),

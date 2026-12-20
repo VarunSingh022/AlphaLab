@@ -31,6 +31,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Any
 
+from alphalab.common.arithmetic import finite_float
 from alphalab.conventions.tick import RoundingDirection, TickSchedule, round_to_tick
 from alphalab.instrument.exceptions import InstrumentInputError
 
@@ -1070,7 +1071,7 @@ def delivered_from_primitives(value: Any) -> dict[str, tuple[DeliveredAuction, .
                 DeliveredAuction(
                     _book_from(item["book"]) if "book" in item else _indication_from(
                         item["indication"]),
-                    float(item["known_at"]),
+                    finite_float(item["known_at"], "known_at"),
                     item["source"],
                     item["version"],
                 )
@@ -1402,7 +1403,7 @@ def delivered_controls_from_primitives(value: Any) -> tuple[DeliveredControl, ..
             read.append(
                 DeliveredControl(
                     control,
-                    float(item["known_at"]),
+                    finite_float(item["known_at"], "known_at"),
                     item["source"],
                     item["notice"],
                     item["version"],

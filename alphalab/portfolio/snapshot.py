@@ -60,7 +60,7 @@ from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.currency_units import ISO_4217_MINOR_UNITS, CurrencyUnits
 from alphalab.common.exceptions import AlphaLabValidationError
 from alphalab.conventions.economics import InstrumentEconomics, economics_from_primitives
-from alphalab.conventions.exceptions import ConventionInputError
+from alphalab.conventions.exceptions import ConventionError
 from alphalab.persistence.decode import (
     as_bool,
     as_decimal,
@@ -101,6 +101,7 @@ from alphalab.portfolio.events import (
     PositionSplit,
     VariationSettled,
 )
+from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.ledger import TransactionLedger
 from alphalab.portfolio.position import Position
 from alphalab.portfolio.settlement import pending_from
@@ -332,19 +333,24 @@ def _account(value: Any) -> Account:
 def _position(value: Any, index: int) -> Position:
     where = f"positions[{index}]"
     payload = as_mapping(value, where)
-    return Position(
-        asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
-        quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
-        average_cost=as_decimal(require(payload, "average_cost"), f"{where}.average_cost"),
-        market_price=as_decimal(require(payload, "market_price"), f"{where}.market_price"),
-        realized_pnl=as_decimal(require(payload, "realized_pnl"), f"{where}.realized_pnl"),
-        currency=as_str(require(payload, "currency"), f"{where}.currency"),
-        last_updated=as_float(require(payload, "last_updated"), f"{where}.last_updated"),
-        cost_basis=as_optional_decimal(require(payload, "cost_basis"), f"{where}.cost_basis"),
-        opened_at=_optional_float(require(payload, "opened_at"), f"{where}.opened_at"),
-        minor_units=_optional_int(require(payload, "minor_units"), f"{where}.minor_units"),
-        economics=_economics(require(payload, "economics"), f"{where}.economics"),
-    )
+    try:
+        return Position(
+            asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
+            quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
+            average_cost=as_decimal(require(payload, "average_cost"), f"{where}.average_cost"),
+            market_price=as_decimal(require(payload, "market_price"), f"{where}.market_price"),
+            realized_pnl=as_decimal(require(payload, "realized_pnl"), f"{where}.realized_pnl"),
+            currency=as_str(require(payload, "currency"), f"{where}.currency"),
+            last_updated=as_float(require(payload, "last_updated"), f"{where}.last_updated"),
+            cost_basis=as_optional_decimal(require(payload, "cost_basis"), f"{where}.cost_basis"),
+            opened_at=_optional_float(require(payload, "opened_at"), f"{where}.opened_at"),
+            minor_units=_optional_int(require(payload, "minor_units"), f"{where}.minor_units"),
+            economics=_economics(require(payload, "economics"), f"{where}.economics"),
+        )
+    except PortfolioError as exc:
+        # Well-formed fields no position can have: the position's refusal, as
+        # this decoder's (v4.4, V44-F09).
+        raise StateDecodeError(f"{where} is not a position: {exc}") from exc
 
 
 def _economics(value: Any, where: str) -> InstrumentEconomics | None:
@@ -354,7 +360,9 @@ def _economics(value: Any, where: str) -> InstrumentEconomics | None:
         return None
     try:
         return economics_from_primitives(value, where)
-    except ConventionInputError as exc:
+    except ConventionError as exc:
+        # An input refusal or a violation -- a lot that is not one, say -- both
+        # say the payload holds no economics (v4.4, V44-F09).
         raise StateDecodeError(f"{where} are not an instrument's economics: {exc}") from exc
 
 

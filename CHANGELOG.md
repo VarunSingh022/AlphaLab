@@ -186,6 +186,24 @@ v4.3 identity is reproduced without it.
   TWAP slices were apportioned 4, 3, 3; the default apportionment has always
   given 3, 4, 3 (EXE-015). It now says so, and names `Apportionment.EXACT`
   for 4, 3, 3.
+- **A corrupt persisted payload could escape its decoder, or load** (ledger
+  PER-011, W14). Corrupting every frozen v4.2.1 and v4.3.0 payload one change
+  at a time -- about 30,000 decodes -- found raw `ValueError`, `TypeError`,
+  `KeyError` and `InvalidOperation` escaping the OMS and broker decoders, the
+  observed surfaces' and the instrument economics' readers, and domain refusals
+  (a fill's, a trade's, a rate's, a position's, a strategy definition's,
+  evidence's) escaping where a decoder promised its own; and a `NaN` or an
+  `Infinity` in any of hundreds of amounts, prices and quantities read without
+  complaint, a quiet `NaN` then passing through additions into cash and
+  equity. Every site now checks its field or turns the domain's refusal into
+  the decoder's, naming the field: `StateDecodeError`, or the OMS's and the
+  broker's own decode errors, which reach an enclosing decoder's caller as
+  themselves, as they always have. `alphalab.persistence.as_decimal` -- and
+  so `as_optional_decimal` and `as_decimal_mapping` -- refuses `NaN` and
+  `Infinity`: its contract is a monetary or quantity value, which neither is,
+  and no state this library persists holds either. The annotations a run
+  reads back from an order's metadata as instants or counts are held to being
+  them when a run's payload is read.
 - **A swap was closed at its fixed leg's last payment** (ledger ACC-019).
   Legs whose conventions end them on different days -- a fixed leg modified
   following, a floating leg following, to a Saturday -- made a record trading

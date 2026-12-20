@@ -111,20 +111,30 @@ def as_sequence(value: Any, field: str) -> Sequence[Any]:
 
 
 def as_decimal(value: Any, field: str) -> Decimal:
-    """Decode a monetary or quantity value.
+    """Decode a monetary or quantity value: a finite number.
 
     ``Decimal(str(value))`` is the same conversion
     :mod:`alphalab.market.normalization` uses, for the same reason: the encoder
     writes a ``Decimal`` as its exact string, and going back through ``str``
     returns the number that was written rather than a float's binary expansion.
+
+    ``NaN`` and ``Infinity`` are refused (v4.4, programme finding V44-F09). No
+    state this library persists holds either -- every amount, price and
+    quantity is held finite where it is made -- so one in a payload is
+    corruption. Read, a quiet ``NaN`` passed through additions unsignalled into
+    cash and equity, and signalled ``InvalidOperation`` from inside the first
+    comparison that met it.
     """
 
     if isinstance(value, bool) or value is None:
         raise StateDecodeError(f"{field} is not a decimal: {value!r}")
     try:
-        return Decimal(str(value))
+        number = Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError) as exc:
         raise StateDecodeError(f"{field} is not a decimal: {value!r}") from exc
+    if not number.is_finite():
+        raise StateDecodeError(f"{field} is not a finite decimal: {value!r}")
+    return number
 
 
 def as_optional_decimal(value: Any, field: str) -> Decimal | None:

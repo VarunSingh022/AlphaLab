@@ -508,14 +508,20 @@ def restore(snapshot: FxFeedSnapshot) -> FxFeedState:
 
 
 def _rate_from(payload: Mapping[str, Any], where: str) -> FxRate:
-    return FxRate(
-        base=as_str(require(payload, "base"), f"{where}.base"),
-        quote=as_str(require(payload, "quote"), f"{where}.quote"),
-        rate=as_decimal(require(payload, "rate"), f"{where}.rate"),
-        as_of=as_float(require(payload, "as_of"), f"{where}.as_of"),
-        source=as_str(require(payload, "source"), f"{where}.source"),
-        derived=as_bool(require(payload, "derived"), f"{where}.derived"),
-    )
+    try:
+        return FxRate(
+            base=as_str(require(payload, "base"), f"{where}.base"),
+            quote=as_str(require(payload, "quote"), f"{where}.quote"),
+            rate=as_decimal(require(payload, "rate"), f"{where}.rate"),
+            as_of=as_float(require(payload, "as_of"), f"{where}.as_of"),
+            source=as_str(require(payload, "source"), f"{where}.source"),
+            derived=as_bool(require(payload, "derived"), f"{where}.derived"),
+        )
+    except PortfolioError as exc:
+        # Well-formed fields no rate can have -- a rate of nothing, one
+        # currency quoted in itself: the rate's refusal, as this decoder's
+        # (v4.4, V44-F09).
+        raise StateDecodeError(f"{where} is not a rate: {exc}") from exc
 
 
 def _decision_from(payload: Mapping[str, Any], where: str) -> FxFeedDecision:

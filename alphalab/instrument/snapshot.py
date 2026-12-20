@@ -68,7 +68,7 @@ from typing import Any, Final
 
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.conventions.economics import economics_from_primitives
-from alphalab.conventions.exceptions import ConventionInputError
+from alphalab.conventions.exceptions import ConventionError, ConventionInputError
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
 from alphalab.conventions.tick import TickSchedule, tick_from_primitives, tick_to_primitives
 from alphalab.core.enums import AssetType
@@ -698,7 +698,9 @@ def _economics(value: Any, where: str) -> InstrumentEconomics | None:
         return None
     try:
         return economics_from_primitives(value, where)
-    except ConventionInputError as exc:
+    except ConventionError as exc:
+        # An input refusal or a violation -- a lot that is not one, say -- both
+        # say the payload holds no instrument's economics (V44-F09).
         raise StateDecodeError(f"{where} are not an instrument's economics: {exc}") from exc
 
 

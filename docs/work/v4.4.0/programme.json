@@ -251,8 +251,10 @@
       "id": "W14",
       "title": "Hardening and defect discovery across the engine",
       "obligations": [],
-      "status": "Not started",
-      "evidence": []
+      "status": "In progress",
+      "evidence": [
+        "V44-F09 and ledger PER-011: corrupt persisted payloads, about 30,000 decodes; tests/regression/test_corrupt_payloads_are_refused.py"
+      ]
     },
     {
       "id": "W15",
@@ -548,6 +550,17 @@
       "fix": "ADR-0080: FloatingLeg.compounding, payment delays and a bond quote's payment dates (ledger FEA-010).",
       "tests": "tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F09",
+      "date": "2026-12-20",
+      "workstream": "W14",
+      "kind": "defect (released, found by this programme's hardening)",
+      "what": "Corrupt persisted payloads escaped their decoders as undeclared exceptions, or loaded: raw ValueError/TypeError/KeyError/InvalidOperation from the OMS, broker, surfaces and economics readers; domain refusals where a decoder promised its own; NaN and Infinity read without complaint into hundreds of amounts, prices and quantities.",
+      "cause": "Decoders checked types field by field but read enums, instants and records unguarded in places, trusted domain constructors' validation to be their own, and parsed decimals that may be non-finite.",
+      "fix": "Each site checks its field or converts the domain's declared refusal, naming the field; a persisted decimal is finite at every reader; the run's decoder holds the order annotations it reads back as numbers. The OMS's and broker's own errors still reach an enclosing caller as themselves (v2.9's decision).",
+      "tests": "tests/regression/test_corrupt_payloads_are_refused.py (26 tests; all 26 fail on the code before the fix)",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -816,6 +829,10 @@
     {
       "date": "2026-12-20",
       "entry": "W11 closed locally: the v4.3 ADRs' eighteen settled limitations are each classified -- the open-interest trigger, overnight compounding and payment dates built; the NDF mark, the book walk, an L3 queue position, native pegs and the rest kept with their reasons (LIM-016 to LIM-019); the ADR reader reads the heading form (TST-027)."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "W14: corrupting every frozen payload one change at a time found undeclared exceptions escaping the decoders and non-finite decimals loading silently (V44-F09); fixed at each site and pinned by 26 tests, every one failing on the code before."
     }
   ]
 }

@@ -30,6 +30,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from enum import Enum, auto
 from typing import Any, Final, Protocol, runtime_checkable
 
+from alphalab.common.arithmetic import finite_decimal, finite_float
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.options.binomial import BinomialLattice, binomial_value
 from alphalab.options.carry import Carry, CarryKind
@@ -182,9 +183,9 @@ def margin_from_primitives(value: Any, where: str = "margin") -> MarginTerms | N
     try:
         return MarginTerms(
             MarginBasis[value["basis"]],
-            Decimal(value["initial"]),
-            Decimal(value["maintenance"]),
-            Decimal(value["haircut"]),
+            finite_decimal(value["initial"], "initial"),
+            finite_decimal(value["maintenance"], "maintenance"),
+            finite_decimal(value["haircut"], "haircut"),
             int(value["priority"]),
             bool(value.get("purchase_on_margin", False)),
         )
@@ -791,7 +792,7 @@ def _surface_primitives(surface: VolatilitySurface) -> dict[str, Any]:
 def _surface_from(value: Any) -> VolatilitySurface:
     return VolatilitySurface(
         value["underlying"],
-        float(value["timestamp"]),
+        finite_float(value["timestamp"], "timestamp"),
         tuple(VolPoint(float(k), float(e), float(v)) for k, e, v in value["points"]),
     )
 
@@ -819,13 +820,15 @@ def margin_model_from_primitives(value: Any, where: str = "margin_model") -> Mar
                     )
                     for s in value["scenarios"]
                 ),
-                Decimal(value["maintenance_ratio"]),
-                Decimal(value["floor_rate"]),
+                finite_decimal(value["maintenance_ratio"], "maintenance_ratio"),
+                finite_decimal(value["floor_rate"], "floor_rate"),
                 {
                     a: OptionPricing(
-                        None if p["volatility"] is None else Decimal(p["volatility"]),
-                        Decimal(p["rate"]),
-                        Carry(CarryKind[p["carry"]], float(p["carry_yield"])),
+                        None
+                        if p["volatility"] is None
+                        else finite_decimal(p["volatility"], "volatility"),
+                        finite_decimal(p["rate"], "rate"),
+                        Carry(CarryKind[p["carry"]], finite_float(p["carry_yield"], "carry_yield")),
                         p["lattice_steps"],
                     )
                     for a, p in value.get("repriced", {}).items()

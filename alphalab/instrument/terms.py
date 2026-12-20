@@ -84,7 +84,7 @@ from decimal import Decimal, InvalidOperation
 from enum import Enum, auto
 from typing import Any
 
-from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, finite_decimal, finite_float
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor
 from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.instrument.exceptions import InstrumentInputError
@@ -1065,7 +1065,7 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
 def _deliverable_in(value: Any) -> Deliverable | None:
     if value is None:
         return None
-    return Deliverable(str(value["asset_id"]), Decimal(value["units"]))
+    return Deliverable(str(value["asset_id"]), finite_decimal(value["units"], "units"))
 
 
 def _basket_in(value: Any) -> tuple[Deliverable, ...]:
@@ -1083,13 +1083,15 @@ def _adjustment_in(value: Any) -> TermsAdjustment:
     if deliverable is None:
         raise InstrumentInputError("An adjustment's deliverable is never null.")
     return TermsAdjustment(
-        effective_at=float(value["effective_at"]),
-        strike=Decimal(value["strike"]),
+        effective_at=finite_float(value["effective_at"], "effective_at"),
+        strike=finite_decimal(value["strike"], "strike"),
         deliverable=deliverable,
         basket=_basket_in(value["basket"]),
-        cash_per_contract=Decimal(value["cash_per_contract"]),
+        cash_per_contract=finite_decimal(value["cash_per_contract"], "cash_per_contract"),
         reason=str(value["reason"]),
-        announced_at=None if value.get("announced_at") is None else float(value["announced_at"]),
+        announced_at=None
+        if value.get("announced_at") is None
+        else finite_float(value["announced_at"], "announced_at"),
     )
 
 
@@ -1157,8 +1159,8 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
         if kind == "forward":
             return ForwardContractTerms(
                 underlying=str(value["underlying"]),
-                delivers_at=float(value["delivers_at"]),
-                delivery_price=Decimal(value["delivery_price"]),
+                delivers_at=finite_float(value["delivers_at"], "delivers_at"),
+                delivery_price=finite_decimal(value["delivery_price"], "delivery_price"),
                 settlement=SettlementStyle[value["settlement"]],
                 deliverable=_deliverable_in(value["deliverable"]),
             )
@@ -1171,15 +1173,17 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
             fractions = value.get("fractions")
             return OptionTerms(
                 option_type=OptionType[value["option_type"]],
-                strike=Decimal(value["strike"]),
+                strike=finite_decimal(value["strike"], "strike"),
                 exercise_style=ExerciseStyle[value["exercise_style"]],
                 settlement=SettlementStyle[value["settlement"]],
                 deliverable=deliverable,
-                expires_at=float(value["expires_at"]),
+                expires_at=finite_float(value["expires_at"], "expires_at"),
                 automatic_exercise=None if rule is None else AutomaticExercise(Decimal(rule)),
                 exercisable_from=None if start is None else float(start),
                 basket=_basket_in(value.get("basket", ())),
-                cash_per_contract=Decimal(value.get("cash_per_contract", "0")),
+                cash_per_contract=finite_decimal(
+                    value.get("cash_per_contract", "0"), "cash_per_contract"
+                ),
                 consideration_currency=value.get("consideration_currency"),
                 fractions=None
                 if fractions is None
@@ -1193,7 +1197,7 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
                 consideration_rate=(
                     None
                     if value.get("consideration_rate") is None
-                    else Decimal(value["consideration_rate"])
+                    else finite_decimal(value["consideration_rate"], "consideration_rate")
                 ),
             )
     except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
