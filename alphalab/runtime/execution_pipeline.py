@@ -154,7 +154,7 @@ from alphalab.runtime._pipeline.margin_calls import _buy_ins, _margin_call
 # The step's helpers and public types, in the internal modules (v4.3, GAP-34). Each
 # name another module imports from here is re-exported by name.
 from alphalab.runtime._pipeline.model import BorrowClaim as BorrowClaim
-from alphalab.runtime._pipeline.model import ChildTurn
+from alphalab.runtime._pipeline.model import ChildTurn, _published, _working
 from alphalab.runtime._pipeline.model import ContextFactory as ContextFactory
 from alphalab.runtime._pipeline.model import ExecutionPipelineConfig as ExecutionPipelineConfig
 from alphalab.runtime._pipeline.model import ExecutionPipelineResult as ExecutionPipelineResult
@@ -702,7 +702,11 @@ class ExecutionPipeline:
             policy = _FULL_FILL
         else:
             policy = StaticFill(fill_status, fill_quantity)
-        current = evolve(state, market_prices=market_prices, portfolio=portfolio, risk=risk)
+        # The step's private working copy (ADR-0081): every transition from here
+        # to the step's end changes it in place, ``state`` -- the caller's,
+        # published -- is never changed, and the copy is published before the
+        # result leaves the step.
+        current = _working(state, market_prices=market_prices, portfolio=portfolio, risk=risk)
 
         # What the step starts from, kept for the feedback it delivers at its end:
         # who asked for each order (the ledger retires an order's entry when it
@@ -825,7 +829,7 @@ class ExecutionPipeline:
         routed = routed.then(bought_in).then(liquidation)
         if queue is not None:
             queue = _queue_after_step(queue, current, event, update, resting_before)
-        return _step_result(
+        result = _step_result(
             current,
             event,
             asked,
@@ -834,6 +838,8 @@ class ExecutionPipeline:
             rates,
             queue,
         )
+        _published(result.state)
+        return result
 
     @staticmethod
     @in_accounting_context

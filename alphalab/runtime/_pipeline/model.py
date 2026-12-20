@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from enum import Enum, auto
 from types import MappingProxyType
+from typing import Any, Final
 
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.constraints import AllocationConstraints
@@ -23,7 +24,7 @@ from alphalab.analytics.engine import PortfolioSnapshot
 from alphalab.analytics.state import AnalyticsState
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
-from alphalab.common.evolve import clonable, slot_init
+from alphalab.common.evolve import clonable, slot_init, transient
 from alphalab.common.ids import IdStreamPosition
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.fill import Fill as CoreFill
@@ -429,6 +430,51 @@ class ExecutionPipelineState:
     #: it has already used. ``seed=None`` for an unseeded run, which has no
     #: cursor and needs none. See ADR-0022.
     id_position: IdStreamPosition = field(default_factory=IdStreamPosition)
+
+
+@transient
+class _WorkingState(ExecutionPipelineState):
+    """A step's private working copy of the pipeline state (ADR-0081).
+
+    :func:`~alphalab.common.evolve.evolve` changes it in place, so the states
+    between a step's transitions, which nothing but the next transition reads,
+    are never built. It is made from a published state, which it never changes,
+    by :func:`_working`; it is reached by nothing but the step's own frames and
+    the transitions they call; and :func:`_published` makes it an
+    :class:`ExecutionPipelineState` again before anything outside the step can
+    hold it, after which nothing changes it. It adds nothing to the class.
+    """
+
+    __slots__ = ()
+
+
+_FIELDS: Final = frozenset(ExecutionPipelineState.__dataclass_fields__)
+
+
+def _working(state: ExecutionPipelineState, /, **changes: Any) -> ExecutionPipelineState:
+    """A working copy of ``state`` with ``changes``, private to the step that makes it.
+
+    ``state`` itself is never changed: the copy holds its fields' values, which
+    are immutable, and every change after lands on the copy alone.
+    """
+
+    if not changes.keys() <= _FIELDS:
+        raise TypeError(f"no such field: {sorted(changes.keys() - _FIELDS)}")
+    copy = object.__new__(_WorkingState)
+    object.__setattr__(copy, "__dict__", state.__dict__ | changes)
+    return copy
+
+
+def _published(state: ExecutionPipelineState) -> ExecutionPipelineState:
+    """``state``, published: an :class:`ExecutionPipelineState`, never changed after.
+
+    A working copy becomes one in place, holding the values its step left; a
+    state that is already published is returned as it is.
+    """
+
+    if type(state) is _WorkingState:
+        object.__setattr__(state, "__class__", ExecutionPipelineState)
+    return state
 
 
 @slot_init
