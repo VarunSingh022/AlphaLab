@@ -1,7 +1,8 @@
 # AlphaLab v4.4.0: the consolidated programme report
 
 > On `work/fut-054-structural` this report describes the v4.4.0 candidate as it
-> was handed over, at `76c1392`. The owner's D-14 work since is recorded in
+> was handed over, at `76c1392`. The owner's D-14 work since -- closed by the
+> owner's D-15, with nothing adopted and FUT-054 still open -- is recorded in
 > `PERFORMANCE_BACKLOG.md` (D-14), the register's W17 and W18 and ADR-0081.
 
 For the owner's review. The release candidate is the head of

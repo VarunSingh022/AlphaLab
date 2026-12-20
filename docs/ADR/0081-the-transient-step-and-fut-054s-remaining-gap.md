@@ -2,15 +2,19 @@
 
 ## Status
 
-**Proposed -- prototyped and measured, awaiting the owner's decision**
-(2026-12-20; the prototype 2026-12-21), under the owner's decision D-14
-(recorded in `docs/work/v4.4.0/programme.json`). The owner asked for the
-prototype; it was built in isolation, proved and measured, and is not adopted
-(see *The prototype* below). Nothing it proposes is in the library. D-14 requires an ADR before a frozen architectural
-boundary changes and an owner-review point before any change that affects a
-frozen architecture or a persistence contract; the transient step rewrites
-the step ADR-0030 froze, so this record stops at that point. It changes no
-accepted decision until the owner accepts it.
+**Rejected for adoption -- the owner's decision D-15** (2026-12-21; proposed
+2026-12-20 under D-14, recorded in `docs/work/v4.4.0/programme.json`). The
+transient step was prototyped at the owner's request, in isolation, and
+rejected: as built it broke the existing step's semantics -- an audit event
+every record, and refusal paths that roll back finding the state already
+changed -- a correct version would need the copies it exists to avoid, and it
+gained nothing measurable. Its commit and revert stay in the history as
+evidence. The OMS fusion it measured is not authorized, under D-14, v4.4 or
+v4.5. Redesigning identity-bearing identifiers and events is authorized as
+research only; any implementation needs a separate major-version proposal and
+the owner's explicit approval. Nothing this record proposed is in the library;
+the immutable-state and rollback guarantees remain mandatory. Kept for its
+measurements, its prototype and its decisions.
 
 ---
 
@@ -94,7 +98,7 @@ frame.
 
 ---
 
-# Decision (proposed)
+# The proposal (rejected for adoption)
 
 ## 1. The transient step
 
@@ -166,9 +170,10 @@ every published state, event and identity record by record.
 
 ---
 
-# What it can buy -- the projection
+# What it can buy -- the projection (before the prototype)
 
-From the measured costs above, for the backtest path:
+The projection made before the prototype, from the measured costs above, for the
+backtest path; *The prototype* above measured it high:
 
 | Item | What it removes | Projected, us a record |
 | --- | --- | ---: |
@@ -228,6 +233,24 @@ the prototype's findings:
 - a test reapplying reports to a state captured mid-step (TD-145) sees the
   first application; and the pin of the clonable classes counts the new one.
 
+The eleven, as the gate at `d657925` reported them:
+
+- `tests/integration/test_financed_delivery.py::test_a_strategys_exercise_beyond_its_initial_margin_is_refused_and_moves_nothing`
+- `tests/integration/test_package_intents.py::test_risk_refusing_one_leg_refuses_the_package`
+- `tests/integration/test_phase4_interactions.py::test_an_amend_resting_in_a_queue_frees_its_ceiling_and_keeps_its_place`
+- `tests/integration/test_strategy_amends.py::test_an_increase_risk_refuses_leaves_the_order_working_as_it_was`
+- `tests/integration/test_strategy_amends.py::test_an_increase_the_cash_cannot_pay_keeps_the_order_and_its_reservation`
+- `tests/integration/test_strategy_amends.py::test_a_new_price_the_venue_refuses_leaves_the_order_working` (both of its cases, a price grid and a band)
+- `tests/integration/test_strategy_amends.py::test_an_increase_beyond_the_ceiling_is_refused_and_the_original_keeps_its_share`
+- `tests/regression/test_spine_fill_defaults_td131.py::test_a_run_with_fills_raises_no_audit_event`
+- `tests/regression/test_spine_fused_states_td145.py::test_an_order_filled_by_several_reports_takes_the_states_it_took`
+- `tests/regression/test_spine_states_cloned_td126.py::test_the_clonable_classes_are_the_execution_path_states`
+
+The revert, `6dd1550`, passed the whole gate: 17,072 tests under `-W error`,
+ruff, `mypy .`, the certificate, both registers, the reconciliation and the
+mutation catalogue. Its code, tests and certificate are the base's, byte for
+byte.
+
 A correct transient step would publish by copying rather than by assigning the
 class, and give every speculative path a copy of its own to attempt on: clones
 the working copy exists to avoid. The plain fill paths the eight tests and the
@@ -258,8 +281,14 @@ risk's second refresh, the portfolio's second write and batched events are
 read between their writes or mint their events: from their measured costs,
 about 1% each.
 
-**What it measures the programme at.** The transient step, pipeline and
-engines together, at most about 7 to 8% of a record; with D-14's other items --
+The equivalence harness (the spine set's four workloads, deterministic, each
+reduced to its `result_id` and a digest of its serialized final state) and
+this experiment ran from the programme's tooling outside the repository; what
+they read is recorded here and in the performance backlog.
+
+**What it measures the programme at -- an estimate, not a benchmark.** The
+transient step, pipeline and engines together, at most about 7 to 8% of a
+record; with D-14's other items --
 the per-record hooks a dispatch plan would skip cost under a microsecond --
 about 10 to 11%: the weakest hosted cell from 1.565 to about 1.75. The
 projection above (12 to 20%) was high; 2.00 needs about 22%, and 25% with
@@ -285,23 +314,35 @@ take is the identity-bearing bookkeeping itself, and the work a record does.
 
 ---
 
-# Open questions for the owner
+# The owner's decision (D-15, 2026-12-21)
 
-Answered: the owner asked for the prototype, and it is above. What remains:
+| Item | Disposition |
+| --- | --- |
+| The transient-step prototype | Rejected for adoption; its commit (`d657925`) and revert (`6dd1550`) kept as evidence |
+| The pipeline-level working copy | Reverted; not to be reimplemented in this design |
+| The OMS fusion | Not authorized under D-14, v4.4 or v4.5; its measured potential kept in the performance backlog as a rejected option |
+| D-14's other local optimizations | Not implemented merely to accumulate marginal gains |
+| The identifier and event bookkeeping | Research and architecture proposals only; any implementation a separate major-version proposal, on the owner's explicit approval |
+| FUT-054 | Not met; open |
 
-1. Whether to build the OMS fusion properly -- its measured ceiling about 3.5
-   to 4.5% -- as an improvement in its own right: a change inside the step
-   ADR-0030 froze, so adopted only on the owner's decision, with the
-   equivalence tests above.
-2. Whether the identity-bearing bookkeeping should be reopened, at a major
-   version: the only route to 2.00 the measurements leave within pure Python.
+The owner's reasons: the experiment answered the architectural question it was
+built for; the measured ceilings do not justify the execution path's
+complexity and risk -- around venue blocks, fill-or-kill orders, partially
+filled and resting orders, cancellations and withdrawals, acceptance, fill and
+rollback, the order book's visibility and the identity-bearing events; and the
+in-place design cannot keep the immutable-state and rollback guarantees, which
+remain mandatory. No frozen-state protection is to be bypassed, no rollback
+semantics weakened, and no test weakened to make such a design pass.
 
 ---
 
 # Consequences
 
-None until the owner decides: nothing is implemented. If the transient step is
-adopted, every path's record cost falls by what the prototype measures, the
-step gains a private working-copy form of each engine's transitions beside
-their public ones, and ADR-0030's frozen step is amended to name the read rule
-above.
+Nothing is adopted: no performance optimization from the transient-step
+experiment is in the library, and the step ADR-0030 froze is as it was. FUT-054
+is not met and stays open; the latest estimate of every opportunity D-14
+authorized -- about 10 to 11% of a record, against about 22 to 25% needed -- is
+an estimate, not a benchmark result. The evidence stays: the prototype's commit
+and revert, its eleven failures, the revert's passing gate, and the
+measurements above. What would close the gap -- the identity-bearing
+identifiers and events -- is research for a future major version.

@@ -186,6 +186,49 @@ fusion's ceiling about 3.5 to 4.5%. The transient step in full at most about 7
 to 8%; with D-14's other items about 10 to 11%, the weakest hosted cell to
 about 1.75. FUT-054 stays open, out of this programme's reach.
 
+**The owner's decision closing D-14 (D-15, 2026-12-21).**
+
+| Item | Disposition |
+| --- | --- |
+| The transient-step prototype | Rejected for adoption; its commit (`d657925`) and revert (`6dd1550`) kept as evidence |
+| The pipeline-level working copy | Reverted; the in-place working-copy design is not to be reimplemented |
+| The OMS fusion | Not authorized under D-14, v4.4 or v4.5 (below) |
+| D-14's other local optimizations | Not implemented merely to accumulate marginal gains |
+| The identifier and event bookkeeping | Research and architecture proposals only; any implementation a separate major-version proposal, on the owner's explicit approval |
+| FUT-054 | Not met; open |
+
+What is implemented, validated and adopted from D-14: nothing in the library.
+What was built and rejected: the transient step's pipeline-level working copy
+(prototyped, eleven failures in the whole suite, no measurable gain,
+reverted). What was measured and not implemented: the OMS fusion, and the
+other items above, from their measured costs. The 10 to 11% across every
+opportunity D-14 authorized is an **estimate, not a benchmark result**, against
+about 22 to 25% needed for 2.00 with margin.
+
+**A rejected implementation option: the OMS fusion.** *Measured potential:* an
+order filled in the step that placed it is written to the OMS's active set and
+working index and removed again within the step; an experiment that skipped
+those writes, leaving these workloads' final states and identities unchanged,
+read pipeline 2.1%, backtest 2.8%, replay 2.9% and marks 1.4% faster (the
+digest, which runs no step, 0.1%). A correct fusion -- the accepted order's
+store deferred to its fill, the book's replace and one OMS state saved -- would
+reach at most about 3.5 to 4.5%. *Why it is not built:* the deferred store
+must be correct through every branch between acceptance and fill -- venue
+blocks, fill-or-kill orders, partially filled and resting orders,
+cancellations and withdrawals, acceptance, fill and rollback -- while keeping
+the order book's visibility to every reader and the identity-bearing events
+and their order; the owner judged that complexity and risk unjustified by the
+ceiling. Not to be implemented under D-14, v4.4 or v4.5.
+
+**Research only, for a future major version.** The remainder lies in the
+identity-bearing bookkeeping -- the 22 identifiers and about 22 events a record
+mints and persists -- and in the work a record does. Alternative
+representations and generation mechanisms, the allocations and repeated work
+in them, the deterministic identity and event-ordering requirements, and their
+persistence, replay, migration and reproducibility implications may be
+researched and proposed. None may be implemented, and no identity semantics,
+persisted format or public contract changed, under v4.4 or v4.5.
+
 ## Where a record's time goes
 
 The backtest path, with a fill on every record, at `f660d07`. Conditions:

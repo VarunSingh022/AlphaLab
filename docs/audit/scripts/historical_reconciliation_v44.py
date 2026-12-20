@@ -506,6 +506,30 @@ def _gap_rows() -> tuple[list[Row], list[str]]:
     return rows, problems
 
 
+def _adr_disposition(status: str) -> str | None:
+    """An ADR's disposition, read from its status; ``None`` when the status says none.
+
+    Superseded, then the two states a record can hold without its decision
+    being in force -- read before "accepted", which their statuses may mention:
+    a **proposal** is open work its programme takes up, pending the owner's
+    decision (ADR-0081, D-14); a proposal the owner **rejected** is deliberately
+    excluded, its reasons in the record (ADR-0081, D-15). Neither is ever
+    counted as completed. Then accepted.
+    """
+
+    lowered = status.lower()
+    if "superseded" in lowered and "supersedes" not in lowered[: lowered.find("superseded")]:
+        return SUPERSEDED
+    opening = lowered.lstrip("*")
+    if opening.startswith("proposed"):
+        return V44
+    if opening.startswith("rejected"):
+        return EXCLUDED
+    if "accepted" in lowered:
+        return COMPLETED
+    return None
+
+
 def _adr_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
     rows, problems = [], []
     obligations = {
@@ -518,19 +542,14 @@ def _adr_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
         number = path.name[:4]
         if not status:
             problems.append(f"ADR-{number} states no status")
-        lowered = status.lower()
-        if "superseded" in lowered and "supersedes" not in lowered[: lowered.find("superseded")]:
-            disposition = SUPERSEDED
-        elif lowered.lstrip("*").startswith("proposed"):
-            # A proposal is open work its programme takes up, pending the owner's
-            # decision, and is never counted as completed -- read before
-            # "accepted", which a proposal's status may mention (ADR-0081, D-14).
-            disposition = V44
-        elif "accepted" in lowered:
-            disposition = COMPLETED
-        else:
-            problems.append(f"ADR-{number}'s status is neither accepted nor superseded")
+        found = _adr_disposition(status)
+        if found is None:
+            problems.append(
+                f"ADR-{number}'s status is neither accepted, superseded, proposed nor rejected"
+            )
             disposition = VALIDATE
+        else:
+            disposition = found
         title = path.stem[5:].replace("-", " ")
         rows.append(
             Row(

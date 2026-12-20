@@ -67,6 +67,35 @@ def test_the_ledgers_reader_agrees_with_every_entry_it_reads(script: ModuleType)
     assert all(finding.get("finding") for finding in findings)
 
 
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("**Accepted** (2026-12-20), under the owner's delegation.", "COMPLETED"),
+        ("Superseded by ADR-0042, which states the rule whole.", "SUPERSEDED"),
+        ("Accepted; supersedes ADR-0011's narrower rule.", "COMPLETED"),
+        (
+            "**Proposed -- awaiting the owner's review**. It changes no accepted decision "
+            "until the owner accepts it.",
+            "V44",
+        ),
+        (
+            "**Rejected for adoption** -- the owner's decision. The decisions it records "
+            "were accepted; its proposal was not.",
+            "EXCLUDED",
+        ),
+        ("Draft, under discussion.", None),
+    ],
+)
+def test_an_adrs_disposition_is_read_from_its_status(
+    script: ModuleType, status: str, expected: str | None
+) -> None:
+    """A proposal or a rejected proposal is never completed, whatever its status mentions."""
+
+    assert script._adr_disposition(status) == (
+        None if expected is None else getattr(script, expected)
+    )
+
+
 def test_every_obligation_taken_up_names_its_workstream(script: ModuleType) -> None:
     rows, _ = script.build()
 

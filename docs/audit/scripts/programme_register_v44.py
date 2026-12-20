@@ -14,10 +14,18 @@ compatibility and migration record, the benchmark history, the release
 checklist and a dated continuation log. ``PROGRAMME.md`` is its rendering and
 is never edited by hand.
 
+The status vocabulary is the register's own ``statuses`` list. One status says
+what a workstream's evidence alone would not: ``Closed by the owner's
+decision`` -- the workstream ended on a recorded owner decision without its
+proposal being adopted, its evidence kept. It is not complete work. Such a
+workstream names the decision in ``closed_by``, which must be one the register
+records, and no other workstream carries ``closed_by`` (D-15).
+
 ``--check`` -- which ``tests/regression/test_programme_register_v44.py`` runs --
 fails when the rendering is stale, a status is outside the vocabulary, a
-workstream or decision is repeated or out of order, a decision omits what it
-must state, or the log is empty or out of date order.
+closed workstream names no recorded decision, a workstream or decision is
+repeated or out of order, a decision omits what it must state, or the log is
+empty or out of date order.
 """
 
 from __future__ import annotations
@@ -51,6 +59,8 @@ KEYS: Final = (
     "state",
     "log",
 )
+#: A workstream that ended on the owner's decision, its proposal not adopted (D-15).
+CLOSED: Final = "Closed by the owner's decision"
 DECISION_KEYS: Final = (
     "id",
     "date",
@@ -100,6 +110,12 @@ def problems(register: Mapping[str, Any], rendered: str | None = None) -> list[s
             found.append(f"{stream['id']}'s status {stream['status']!r} is outside the vocabulary")
     known = set(streams)
     decisions = [decision.get("id") for decision in register["decisions"]]
+    for stream in register["workstreams"]:
+        closed_by = stream.get("closed_by")
+        if stream["status"] == CLOSED and closed_by not in decisions:
+            found.append(f"{stream['id']} is closed but its closed_by names no recorded decision")
+        elif stream["status"] != CLOSED and closed_by is not None:
+            found.append(f"{stream['id']} names a closed_by decision but is not closed")
     if decisions != [f"D-{number:02d}" for number in range(1, len(decisions) + 1)]:
         found.append(f"the technical decisions are not D-01 onwards in order: {decisions}")
     for decision in register["decisions"]:
@@ -202,7 +218,13 @@ def render(register: Mapping[str, Any]) -> str:
         "| ID | Workstream | Obligations | Status | Evidence |",
         "| --- | --- | --- | --- | --- |",
         *(
-            _row(s["id"], s["title"], s["obligations"], s["status"], s["evidence"])
+            _row(
+                s["id"],
+                s["title"],
+                s["obligations"],
+                f"{s['status']} ({s['closed_by']})" if "closed_by" in s else s["status"],
+                s["evidence"],
+            )
             for s in register["workstreams"]
         ),
         "",

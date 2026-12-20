@@ -19,9 +19,9 @@ behavioural evidence. An item this programme takes up names its workstream in
 | 1. Completed and verified | 585 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 4 |
-| 4. To be implemented in v4.4 | 1 |
+| 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 161 |
+| 6. Deliberately excluded | 162 |
 
 ## Found by the v4.4 audit
 
@@ -514,7 +514,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-81 items: completed and verified 77, to be implemented in v4.4 1, superseded or reclassified 3.
+81 items: completed and verified 77, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -598,7 +598,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0078 | stress families over backtests and regime conditioned evaluation |  | **Accepted** (2026-12-13), under the owner's delegation of the programme's decisions within the charter's principles ... | 0078-stress-families-over-backtests-and-regime-conditioned-evaluation.md | 1. Completed and verified |  |
 | ADR-0079 | credit default swaps total return swaps securities loans and structured notes |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (the v4.4.0 exe... | 0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md | 1. Completed and verified |  |
 | ADR-0080 | overnight rates compounded in arrears and payment dates |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (recorded in `d... | 0080-overnight-rates-compounded-in-arrears-and-payment-dates.md | 1. Completed and verified |  |
-| ADR-0081 | the transient step and fut 054s remaining gap |  | **Proposed -- prototyped and measured, awaiting the owner's decision** (2026-12-20; the prototype 2026-12-21), under ... | 0081-the-transient-step-and-fut-054s-remaining-gap.md | 4. To be implemented in v4.4 | W18 |
+| ADR-0081 | the transient step and fut 054s remaining gap |  | **Rejected for adoption -- the owner's decision D-15** (2026-12-21; proposed 2026-12-20 under D-14, recorded in `docs... | 0081-the-transient-step-and-fut-054s-remaining-gap.md | 6. Deliberately excluded | W18 |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
