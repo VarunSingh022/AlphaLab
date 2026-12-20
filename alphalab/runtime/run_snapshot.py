@@ -593,6 +593,7 @@ RUN_SCHEMA_HISTORY = SchemaHistory(
             "version 6 records the binding of the schedule a run was given, for a run "
             "configured to record it (v4.4, FUT-047); a version-5 run recorded none",
             upgrade=_v5_to_v6,
+            in_place=False,
         ),
     ),
 )

@@ -802,6 +802,7 @@ INSTRUMENT_SCHEMA_HISTORY = SchemaHistory(
             "earlier registry declared either, and version 4 is still written for one that "
             "declares neither",
             upgrade=_v4_to_v5,
+            in_place=False,
         ),
     ),
 )

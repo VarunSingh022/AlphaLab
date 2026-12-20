@@ -24,14 +24,16 @@ v4.1's:
   commit): REL-V43-1 splits the commit check, the tag and the checkout held to
   each other always and the event's commit only for a release event.
 
-v4.4's own series (``V44``, VF01-VF34) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF37) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
 (W06), exact apportionment (W07), the schedule in the record (W08), the
 manifest migration (W09), the four contracts (W10), the open-interest roll,
-overnight compounding and payment dates (W11), and the hardening's decoders
-and Newey-West refusal (W14). Run them with ``--only VF01,...``.
+overnight compounding and payment dates (W11), the hardening's decoders
+and Newey-West refusal (W14), and the upgrade chain reading what this build
+writes below the current version without a deep copy (V44-F12). Run them
+with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -401,6 +403,29 @@ V44: tuple[Any, ...] = (
         _STATISTICS,
         "    if not math.isfinite(long_run):\n",
         "    if False:\n",
+    ),
+    # W15's stress programme: what this build writes below the current version
+    # is read without a deep copy (V44-F12).
+    Mutation(
+        "VF35",
+        "a chain of steps that modify nothing is deep-copied anyway",
+        "alphalab/persistence/upgrade.py",
+        "            if all(not step.in_place for step in remaining)\n",
+        "            if False\n",
+    ),
+    Mutation(
+        "VF36",
+        "a chain with a step that edits in place is copied only at its top level",
+        "alphalab/persistence/upgrade.py",
+        "            if all(not step.in_place for step in remaining)\n",
+        "            if True\n",
+    ),
+    Mutation(
+        "VF37",
+        "the pipeline's version-8 step no longer says it modifies nothing",
+        "alphalab/runtime/snapshot.py",
+        "            upgrade=lambda payload: payload,\n            in_place=False,\n",
+        "            upgrade=lambda payload: payload,\n",
     ),
 )
 

@@ -163,6 +163,7 @@ REPLAY_SCHEMA_HISTORY = SchemaHistory(
             "version 4 records a captured replay's capture state (v4.4, ledger FUT-049); "
             "a version-3 replay could not be captured, and reads as one that was not",
             upgrade=_v3_to_v4,
+            in_place=False,
         ),
     ),
 )

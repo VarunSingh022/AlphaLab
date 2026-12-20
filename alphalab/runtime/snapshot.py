@@ -814,6 +814,7 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             "version 9 records M8's execution options, written only when a run declares one; "
             "a version-8 payload declares none, which is what it already meant",
             upgrade=lambda payload: payload,
+            in_place=False,
         ),
     ),
 )

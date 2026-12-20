@@ -19,8 +19,11 @@ A subsystem declares a :class:`SchemaHistory`: its current version and one
 
 * **explicit** -- one function per step, written and reviewed like any other
   code, with a sentence saying what changed;
-* **pure** -- a step receives a deep copy of plain JSON primitives and returns
-  new ones; it reads no clock, no registry and no global state;
+* **pure** -- a step receives plain JSON primitives and returns new ones; it
+  reads no clock, no registry and no global state. It is given a deep copy,
+  which it may edit in place, unless it declares that it modifies nothing it is
+  given (``in_place=False``): a chain of such steps reads a payload without
+  copying it whole;
 * **composable** -- a version-1 payload read by a version-4 build passes through
   steps 1->2, 2->3 and 3->4 in order, and nothing else;
 * **honest** -- a step supplies a value only when it is what the older payload
@@ -99,12 +102,17 @@ class SchemaStep:
             honest upgrade exists.
         refusal: Why a payload at ``from_version`` cannot be upgraded. Required
             exactly when ``upgrade`` is ``None``.
+        in_place: Whether ``upgrade`` may modify the mapping it is given,
+            nested values included, and so must be given a deep copy -- as any
+            step could until v4.4. ``False`` declares a step that builds a new
+            mapping and modifies nothing it reads.
     """
 
     from_version: int
     change: str
     upgrade: Upgrade | None = None
     refusal: str | None = None
+    in_place: bool = True
 
     def __post_init__(self) -> None:
         if (self.upgrade is None) == (self.refusal is None):
@@ -172,8 +180,10 @@ class SchemaHistory:
         """``payload`` brought to :attr:`current`, or raise.
 
         A payload already at :attr:`current` is returned as it is. Anything
-        older is deep-copied and passed through each step in order; the input
-        is never modified.
+        older is passed through each step in order, and the input is never
+        modified: it is deep-copied first, unless every step on its way declares
+        that it modifies nothing it is given, when a copy of its top level takes
+        the versions each step stamps.
 
         Raises:
             StateDecodeError: If the payload declares no version, a non-integer
@@ -193,8 +203,17 @@ class SchemaHistory:
                 "subsystem never existed."
             )
 
-        data: dict[str, Any] = copy.deepcopy(dict(payload))
-        for step in self.steps[version - self.first_version :]:
+        remaining = self.steps[version - self.first_version :]
+        # A payload written below the current version because nothing in it
+        # needs the current one (v4.4, D-01; a pipeline's since v4.3's M8) passes
+        # only through steps that copy what they change: copying it whole first
+        # cost more than decoding it (V44-F12).
+        data: dict[str, Any] = (
+            dict(payload)
+            if all(not step.in_place for step in remaining)
+            else copy.deepcopy(dict(payload))
+        )
+        for step in remaining:
             if step.upgrade is None:
                 raise SchemaUpgradeRefused(
                     f"{self.subsystem} snapshot schema version {step.from_version} cannot be "
