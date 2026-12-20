@@ -113,6 +113,26 @@ v4.3 identity is reproduced without it.
   by; ADR-0052 documents the procedure. The default stays version 1: making
   version 2 the default changes what an existing call returns, and is 5.0's.
 
+- **Credit default swaps, total return swaps, securities loans and
+  structured notes** (ledger FUT-055, W10; ADR-0079). `AssetType` -- and
+  `alphalab.broker.BrokerAssetClass`, its name there -- gains
+  `CREDIT_DEFAULT_SWAP`, `TOTAL_RETURN_SWAP`, `SECURITIES_LOAN` and
+  `STRUCTURED_NOTE`; `alphalab.rates` gains their terms --
+  `CreditDefaultSwapTerms`, `TotalReturnSwapTerms`, `SecuritiesLoanTerms`,
+  `StructuredNoteTerms`, with a note's `NoteCoupon`, `NoteAutocall` and
+  `PayoffSegment` -- and their valuations: `value_credit_default_swap` (on a
+  `CreditCurve`, with accrual on default), `value_total_return_swap`,
+  `value_securities_loan` (its fee leg, or with `market_fee` its mark against
+  the market), `loan_periods`, and `value_structured_note`, closed form
+  without an autocall, seeded Monte Carlo with one (`NoteValuation` states
+  which, and its standard error). `alphalab.backtesting` gains their
+  payments: `credit_default_payments` (a `CreditEvent` settles the swap at
+  one less its auction's recovery), `total_return_payments` (on the
+  reference's `PublishedPrice` and `ReferenceDividend`),
+  `securities_loan_payments` and `structured_note_payments`, each refusing
+  a figure published after the payment that reads it. `RatesTerms` widens to
+  hold the four terms classes; `CouponTerms` names the five it held.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the

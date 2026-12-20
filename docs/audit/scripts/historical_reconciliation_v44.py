@@ -103,7 +103,12 @@ V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
     "FUT-052": ("W04", COMPLETED, "Delivered in v4.4.0 (W04): the ledger cites its tests."),
     "FUT-053": ("W03", COMPLETED, "Delivered in v4.4.0 (W03): the ledger cites its tests."),
     "FUT-054": ("W12", V44, "Target v4.4 (the owner's decision of 2026-12-06, PC-09)."),
-    "FUT-055": ("W10", V44, "Target v4.4 (the owner's decision of 2026-12-19)."),
+    "FUT-055": (
+        "W10",
+        COMPLETED,
+        "Delivered in v4.4.0 (W10, ADR-0079): the ledger cites its tests; what the four "
+        "classes do not express is LIM-014, kept and stated.",
+    ),
 }
 
 

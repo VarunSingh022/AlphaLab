@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from enum import Enum
+from itertools import pairwise
 from typing import Any, Final
 
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor
@@ -48,6 +49,8 @@ from alphalab.rates.schedule import tenor_months
 
 __all__ = [
     "RATES_TERMS_KINDS",
+    "CouponTerms",
+    "CreditDefaultSwapTerms",
     "FixedLeg",
     "FloaterTerms",
     "FloatingLeg",
@@ -55,9 +58,15 @@ __all__ = [
     "Indexation",
     "LegSchedule",
     "LinkerTerms",
+    "NoteAutocall",
+    "NoteCoupon",
+    "PayoffSegment",
     "RatesTerms",
     "RepoTerms",
+    "SecuritiesLoanTerms",
+    "StructuredNoteTerms",
     "SwapTerms",
+    "TotalReturnSwapTerms",
     "rates_terms_from_primitives",
     "rates_terms_to_primitives",
     "resolve_calendars",
@@ -416,8 +425,335 @@ def _whole(length: Tenor, schedule: LegSchedule, what: str) -> None:
         )
 
 
-#: A rates instrument's terms.
-RatesTerms = SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms
+# --------------------------------------------------------------------------- #
+# Credit default swaps, total return swaps, securities loans and structured
+# notes (v4.4, ADR-0079, ledger FUT-055)
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True, slots=True)
+class CreditDefaultSwapTerms:
+    """A single-name credit default swap's terms (v4.4, ADR-0079).
+
+    One unit held buys protection on ``reference``. It pays the premium leg --
+    ``premium.rate`` a year on ``premium.notional``, accrued under
+    ``premium.day_count`` over each period of ``premium.schedule`` from
+    ``start`` for ``length`` -- and, if a credit event of ``reference`` is
+    determined on or before the last period's end, receives the notional less
+    the recovery the event's auction sets, paying the premium accrued since the
+    last payment. A negative quantity sells protection. Which events count, and
+    the auction that settles them, are the market's (ISDA's); the run is given
+    each event as published (``backtesting.contract_payments.CreditEvent``).
+
+    Raises:
+        RatesInputError: If a field is malformed, or ``length`` is not a whole
+            number of the premium's steps.
+    """
+
+    currency: str
+    start: date
+    length: Tenor
+    reference: str
+    premium: FixedLeg
+
+    def __post_init__(self) -> None:
+        require_currency(self.currency, "A credit default swap's currency")
+        require_day(self.start, "A credit default swap's start")
+        tenor_months(self.length)
+        require_line(self.reference, "A credit default swap's reference entity")
+        if not isinstance(self.premium, FixedLeg):
+            raise RatesInputError("A credit default swap states its premium as a FixedLeg.")
+        if self.premium.rate < 0:
+            raise RatesInputError(
+                f"A credit default swap's coupon is {self.premium.rate}: protection is paid "
+                "for, not paid to the buyer."
+            )
+        _whole(self.length, self.premium.schedule, "A credit default swap")
+
+
+@dataclass(frozen=True, slots=True)
+class TotalReturnSwapTerms:
+    """A total return swap's terms (v4.4, ADR-0079).
+
+    One unit held receives the total return of ``units`` of ``reference`` --
+    the change in its published price over each period of the funding leg's
+    schedule, and every dividend it goes ex in the period -- and pays the
+    funding leg on the leg's own notional: a floating index plus a spread, or a
+    fixed rate. Each period is settled at its end, the reference's price then
+    its next start, so the swap is reset to its reference every period. A
+    negative quantity pays the total return and receives the funding.
+
+    Raises:
+        RatesInputError: If a field is malformed, the units are not positive,
+            or ``length`` is not a whole number of the funding leg's steps.
+    """
+
+    currency: str
+    start: date
+    length: Tenor
+    reference: str
+    units: Decimal
+    funding: FixedLeg | FloatingLeg
+
+    def __post_init__(self) -> None:
+        require_currency(self.currency, "A total return swap's currency")
+        require_day(self.start, "A total return swap's start")
+        tenor_months(self.length)
+        require_line(self.reference, "A total return swap's reference")
+        _decimal(self.units, "A total return swap's reference units", positive=True)
+        if not isinstance(self.funding, FixedLeg | FloatingLeg):
+            raise RatesInputError(
+                "A total return swap states its funding as a FixedLeg or a FloatingLeg."
+            )
+        _whole(self.length, self.funding.schedule, "A total return swap")
+
+
+@dataclass(frozen=True, slots=True)
+class SecuritiesLoanTerms:
+    """A securities loan's terms, as an instrument (v4.4, ADR-0079).
+
+    One unit held lends ``units`` of ``security`` from ``start`` to ``end`` and
+    earns ``fee`` a year on the loan's stated ``value``, accrued under
+    ``day_count`` and billed at the end of each step of ``billing`` from
+    ``start``, each date a business day by its convention and calendars, the
+    last period ending at ``end`` -- short, if the term is not a whole number
+    of steps, as a lending agreement's last bill is -- or once, at ``end``,
+    when ``billing`` is ``None``. ``start`` and ``end`` are the loan's own
+    dates, stated as a repo's are. A negative quantity borrows, and pays the fee.
+    The lent units stay the lender's economically: a dividend they go ex in the
+    loan reaches the lender through its holding, as the borrower's manufactured
+    payment would. What secures the loan is ``collateral``, named and not booked.
+
+    Raises:
+        RatesInputError: If a field is malformed, the period is not one, or a
+            units, value or fee is negative.
+    """
+
+    currency: str
+    security: str
+    units: Decimal
+    value: Decimal
+    fee: Decimal
+    day_count: DayCount
+    start: date
+    end: date
+    billing: LegSchedule | None
+    collateral: str
+
+    def __post_init__(self) -> None:
+        require_currency(self.currency, "A securities loan's currency")
+        require_line(self.security, "A securities loan's security")
+        _decimal(self.units, "A securities loan's units", positive=True)
+        _decimal(self.value, "A securities loan's value", positive=True)
+        _decimal(self.fee, "A securities loan's fee")
+        if self.fee < 0:
+            raise RatesInputError(
+                f"A securities loan's fee is {self.fee}: a lender is paid for lending."
+            )
+        require_basis(self.day_count, "A securities loan's day count", terms_free=True)
+        require_day(self.start, "A securities loan's start")
+        require_day(self.end, "A securities loan's end")
+        if self.end <= self.start:
+            raise RatesInputError(
+                f"A securities loan runs from {self.start} to a later date, not {self.end}."
+            )
+        if self.billing is not None and not isinstance(self.billing, LegSchedule):
+            raise RatesInputError(
+                f"A securities loan's billing is a LegSchedule or None, got {self.billing!r}."
+            )
+        require_line(self.collateral, "A securities loan's collateral")
+
+
+@dataclass(frozen=True, slots=True)
+class NoteCoupon:
+    """One coupon of a structured note.
+
+    Attributes:
+        observed: The day the underlying is observed for it.
+        paid: The day it is paid: on or after ``observed``.
+        rate: The coupon, a fraction of the notional (not a year's rate).
+        barrier: Paid only if the underlying closes at or above this fraction
+            of its initial level on ``observed``; ``None`` pays it whatever the
+            level.
+    """
+
+    observed: date
+    paid: date
+    rate: Decimal
+    barrier: Decimal | None
+
+    def __post_init__(self) -> None:
+        require_day(self.observed, "A coupon's observation")
+        require_day(self.paid, "A coupon's payment")
+        if self.paid < self.observed:
+            raise RatesInputError("A coupon is paid on or after the day it is observed for.")
+        _decimal(self.rate, "A coupon's rate")
+        if self.rate < 0:
+            raise RatesInputError(f"A coupon is not negative, got {self.rate}.")
+        if self.barrier is not None:
+            _decimal(self.barrier, "A coupon's barrier", positive=True)
+
+
+@dataclass(frozen=True, slots=True)
+class NoteAutocall:
+    """One early redemption of a structured note.
+
+    Attributes:
+        observed: The day the underlying is observed for it.
+        paid: The day the note is redeemed, if it is: on or after ``observed``.
+        level: Redeemed if the underlying closes at or above this fraction of
+            its initial level on ``observed``.
+        redemption: What it is redeemed at, a fraction of the notional.
+    """
+
+    observed: date
+    paid: date
+    level: Decimal
+    redemption: Decimal
+
+    def __post_init__(self) -> None:
+        require_day(self.observed, "An autocall's observation")
+        require_day(self.paid, "An autocall's payment")
+        if self.paid < self.observed:
+            raise RatesInputError("An autocall is paid on or after the day it is observed for.")
+        _decimal(self.level, "An autocall's level", positive=True)
+        _decimal(self.redemption, "An autocall's redemption")
+        if self.redemption < 0:
+            raise RatesInputError(f"A redemption is not negative, got {self.redemption}.")
+
+
+@dataclass(frozen=True, slots=True)
+class PayoffSegment:
+    """One piece of a note's redemption at maturity, linear in the underlying's performance.
+
+    On performances ``x`` -- the final level over the initial -- in
+    ``[lower, upper)`` (``upper`` ``None`` for every ``x`` above ``lower``), the
+    note redeems ``intercept + slope * x`` of its notional.
+    """
+
+    lower: Decimal
+    upper: Decimal | None
+    intercept: Decimal
+    slope: Decimal
+
+    def __post_init__(self) -> None:
+        _decimal(self.lower, "A payoff segment's lower bound")
+        if self.lower < 0:
+            raise RatesInputError(f"A performance is not negative, got {self.lower}.")
+        if self.upper is not None:
+            _decimal(self.upper, "A payoff segment's upper bound")
+            if self.upper <= self.lower:
+                raise RatesInputError(
+                    f"A payoff segment covers [{self.lower}, {self.upper}), which is empty."
+                )
+        _decimal(self.intercept, "A payoff segment's intercept")
+        _decimal(self.slope, "A payoff segment's slope")
+
+    def redemption(self, performance: Decimal) -> Decimal:
+        """``intercept + slope * performance``, a fraction of the notional."""
+
+        return self.intercept + self.slope * performance
+
+
+@dataclass(frozen=True, slots=True)
+class StructuredNoteTerms:
+    """A structured note's terms: coupons, early redemptions and a redemption at maturity (v4.4).
+
+    One unit held is ``notional`` of a note on ``underlying``: it receives each
+    coupon whose condition holds on its observation day, is redeemed early at
+    the first autocall whose level is reached, and otherwise at ``maturity`` at
+    ``payoff``'s redemption of the performance on ``final_observed``. Levels are
+    fractions of the initial level: ``initial``, stated, or ``None`` to read it
+    from the price published for ``issue``. Payments after an early redemption
+    are not made. The issuer's credit is not modelled: a note pays what its
+    terms say (ADR-0079).
+
+    Raises:
+        RatesInputError: If a field is malformed; coupons or autocalls are out
+            of order or fall after the final observation; or the payoff's
+            segments do not cover every performance from zero, once, in order.
+    """
+
+    currency: str
+    issue: date
+    maturity: date
+    notional: Decimal
+    underlying: str
+    initial: Decimal | None
+    coupons: tuple[NoteCoupon, ...]
+    autocalls: tuple[NoteAutocall, ...]
+    final_observed: date
+    payoff: tuple[PayoffSegment, ...]
+
+    def __post_init__(self) -> None:
+        require_currency(self.currency, "A structured note's currency")
+        require_day(self.issue, "A structured note's issue")
+        require_day(self.maturity, "A structured note's maturity")
+        require_day(self.final_observed, "A structured note's final observation")
+        if not self.issue < self.final_observed <= self.maturity:
+            raise RatesInputError(
+                "A structured note is issued, observed for the last time and matures in that "
+                f"order: {self.issue}, {self.final_observed}, {self.maturity}."
+            )
+        _decimal(self.notional, "A structured note's notional", positive=True)
+        require_line(self.underlying, "A structured note's underlying")
+        if self.initial is not None:
+            _decimal(self.initial, "A structured note's initial level", positive=True)
+        for name, kind in (
+            ("coupons", NoteCoupon),
+            ("autocalls", NoteAutocall),
+            ("payoff", PayoffSegment),
+        ):
+            items = tuple(getattr(self, name))
+            object.__setattr__(self, name, items)
+            if not all(isinstance(item, kind) for item in items):
+                raise RatesInputError(f"A structured note's {name} are {kind.__name__} values.")
+        for name, items in (("coupons", self.coupons), ("autocalls", self.autocalls)):
+            observed = [item.observed for item in items]
+            if observed != sorted(set(observed)):
+                raise RatesInputError(f"A structured note's {name} are observed in order, once.")
+            if any(day <= self.issue or day > self.final_observed for day in observed):
+                raise RatesInputError(
+                    f"A structured note's {name} are observed after its issue and by its final "
+                    "observation."
+                )
+        segments = self.payoff
+        if not segments or segments[0].lower != 0:
+            raise RatesInputError("A note's payoff covers every performance from zero.")
+        for previous, current in pairwise(segments):
+            if previous.upper != current.lower:
+                raise RatesInputError(
+                    "A note's payoff segments meet: each one's upper bound is the next one's "
+                    "lower bound."
+                )
+        if segments[-1].upper is not None:
+            raise RatesInputError("A note's last payoff segment covers every higher performance.")
+
+    def redemption(self, performance: Decimal) -> Decimal:
+        """The redemption at maturity of ``performance``, a fraction of the notional."""
+
+        for segment in self.payoff:
+            if segment.upper is None or performance < segment.upper:
+                return segment.redemption(performance)
+        raise AssertionError("the payoff covers every performance")  # pragma: no cover
+
+
+#: A rates instrument's terms -- since v4.4 (ADR-0079), the credit, total return,
+#: lending and structured contracts too.
+RatesTerms = (
+    SwapTerms
+    | FraTerms
+    | FloaterTerms
+    | LinkerTerms
+    | RepoTerms
+    | CreditDefaultSwapTerms
+    | TotalReturnSwapTerms
+    | SecuritiesLoanTerms
+    | StructuredNoteTerms
+)
+
+#: The terms ADR-0065 books through ``backtesting.rates_payments``.
+CouponTerms = SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms
 
 
 # --------------------------------------------------------------------------- #
@@ -485,9 +821,169 @@ def _floating_in(value: Mapping[str, Any]) -> FloatingLeg:
     )
 
 
+def _leg_out(leg: FixedLeg | FloatingLeg) -> dict[str, Any]:
+    if isinstance(leg, FixedLeg):
+        return {"fixed": _fixed_out(leg)}
+    return {"floating": _floating_out(leg)}
+
+
+def _leg_in(value: Mapping[str, Any]) -> FixedLeg | FloatingLeg:
+    if set(value) == {"fixed"}:
+        return _fixed_in(value["fixed"])
+    if set(value) == {"floating"}:
+        return _floating_in(value["floating"])
+    raise RatesInputError(f"A leg is written as fixed or floating, got {sorted(value)}.")
+
+
+def _optional_decimal(value: Any) -> Decimal | None:
+    return None if value is None else Decimal(value)
+
+
+def _contract_out(terms: RatesTerms) -> dict[str, Any] | None:
+    """ADR-0079's four contracts as primitives, or ``None`` for ADR-0065's terms."""
+
+    if isinstance(terms, CreditDefaultSwapTerms):
+        return {
+            "kind": "credit_default_swap",
+            "currency": terms.currency,
+            "start": terms.start.isoformat(),
+            "length": terms.length.label,
+            "reference": terms.reference,
+            "premium": _fixed_out(terms.premium),
+        }
+    if isinstance(terms, TotalReturnSwapTerms):
+        return {
+            "kind": "total_return_swap",
+            "currency": terms.currency,
+            "start": terms.start.isoformat(),
+            "length": terms.length.label,
+            "reference": terms.reference,
+            "units": str(terms.units),
+            "funding": _leg_out(terms.funding),
+        }
+    if isinstance(terms, SecuritiesLoanTerms):
+        return {
+            "kind": "securities_loan",
+            "currency": terms.currency,
+            "security": terms.security,
+            "units": str(terms.units),
+            "value": str(terms.value),
+            "fee": str(terms.fee),
+            "day_count": terms.day_count.name,
+            "start": terms.start.isoformat(),
+            "end": terms.end.isoformat(),
+            "billing": None if terms.billing is None else _schedule_out(terms.billing),
+            "collateral": terms.collateral,
+        }
+    if isinstance(terms, StructuredNoteTerms):
+        return {
+            "kind": "structured_note",
+            "currency": terms.currency,
+            "issue": terms.issue.isoformat(),
+            "maturity": terms.maturity.isoformat(),
+            "notional": str(terms.notional),
+            "underlying": terms.underlying,
+            "initial": None if terms.initial is None else str(terms.initial),
+            "coupons": [
+                [
+                    c.observed.isoformat(),
+                    c.paid.isoformat(),
+                    str(c.rate),
+                    None if c.barrier is None else str(c.barrier),
+                ]
+                for c in terms.coupons
+            ],
+            "autocalls": [
+                [a.observed.isoformat(), a.paid.isoformat(), str(a.level), str(a.redemption)]
+                for a in terms.autocalls
+            ],
+            "final_observed": terms.final_observed.isoformat(),
+            "payoff": [
+                [
+                    str(p.lower),
+                    None if p.upper is None else str(p.upper),
+                    str(p.intercept),
+                    str(p.slope),
+                ]
+                for p in terms.payoff
+            ],
+        }
+    return None
+
+
+def _contract_in(kind: str, value: Mapping[str, Any]) -> RatesTerms:
+    if kind == "credit_default_swap":
+        return CreditDefaultSwapTerms(
+            currency=str(value["currency"]),
+            start=date.fromisoformat(value["start"]),
+            length=Tenor.parse(str(value["length"])),
+            reference=str(value["reference"]),
+            premium=_fixed_in(value["premium"]),
+        )
+    if kind == "total_return_swap":
+        return TotalReturnSwapTerms(
+            currency=str(value["currency"]),
+            start=date.fromisoformat(value["start"]),
+            length=Tenor.parse(str(value["length"])),
+            reference=str(value["reference"]),
+            units=Decimal(value["units"]),
+            funding=_leg_in(value["funding"]),
+        )
+    if kind == "securities_loan":
+        billing = value["billing"]
+        return SecuritiesLoanTerms(
+            currency=str(value["currency"]),
+            security=str(value["security"]),
+            units=Decimal(value["units"]),
+            value=Decimal(value["value"]),
+            fee=Decimal(value["fee"]),
+            day_count=DayCount[value["day_count"]],
+            start=date.fromisoformat(value["start"]),
+            end=date.fromisoformat(value["end"]),
+            billing=None if billing is None else _schedule_in(billing),
+            collateral=str(value["collateral"]),
+        )
+    return StructuredNoteTerms(
+        currency=str(value["currency"]),
+        issue=date.fromisoformat(value["issue"]),
+        maturity=date.fromisoformat(value["maturity"]),
+        notional=Decimal(value["notional"]),
+        underlying=str(value["underlying"]),
+        initial=_optional_decimal(value["initial"]),
+        coupons=tuple(
+            NoteCoupon(
+                date.fromisoformat(observed),
+                date.fromisoformat(paid),
+                Decimal(rate),
+                _optional_decimal(barrier),
+            )
+            for observed, paid, rate, barrier in value["coupons"]
+        ),
+        autocalls=tuple(
+            NoteAutocall(
+                date.fromisoformat(observed),
+                date.fromisoformat(paid),
+                Decimal(level),
+                Decimal(redemption),
+            )
+            for observed, paid, level, redemption in value["autocalls"]
+        ),
+        final_observed=date.fromisoformat(value["final_observed"]),
+        payoff=tuple(
+            PayoffSegment(
+                Decimal(lower), _optional_decimal(upper), Decimal(intercept), Decimal(slope)
+            )
+            for lower, upper, intercept, slope in value["payoff"]
+        ),
+    )
+
+
 def rates_terms_to_primitives(terms: RatesTerms) -> dict[str, Any]:
     """The terms as plain primitives: enum members by name, amounts and dates as text."""
 
+    contract = _contract_out(terms)
+    if contract is not None:
+        return contract
     if isinstance(terms, SwapTerms):
         return {
             "kind": "swap",
@@ -530,6 +1026,7 @@ def rates_terms_to_primitives(terms: RatesTerms) -> dict[str, Any]:
             "day_count": terms.day_count.name,
             "haircut": str(terms.haircut),
         }
+    assert isinstance(terms, FraTerms), "every other kind is written above"
     return {
         "kind": "fra",
         "currency": terms.currency,
@@ -545,8 +1042,20 @@ def rates_terms_to_primitives(terms: RatesTerms) -> dict[str, Any]:
     }
 
 
-#: The kinds :func:`rates_terms_to_primitives` writes.
-RATES_TERMS_KINDS: Final = ("swap", "fra", "floater", "linker", "repo")
+#: The kinds :func:`rates_terms_to_primitives` writes; the last four since v4.4 (ADR-0079).
+RATES_TERMS_KINDS: Final = (
+    "swap",
+    "fra",
+    "floater",
+    "linker",
+    "repo",
+    "credit_default_swap",
+    "total_return_swap",
+    "securities_loan",
+    "structured_note",
+)
+
+_CONTRACT_KINDS: Final = frozenset(RATES_TERMS_KINDS[5:])
 
 
 def rates_terms_from_primitives(value: Mapping[str, Any]) -> RatesTerms:
@@ -560,6 +1069,8 @@ def rates_terms_from_primitives(value: Mapping[str, Any]) -> RatesTerms:
 
     try:
         kind = value["kind"]
+        if kind in _CONTRACT_KINDS:
+            return _contract_in(kind, value)
         if kind == "swap":
             return SwapTerms(
                 currency=str(value["currency"]),

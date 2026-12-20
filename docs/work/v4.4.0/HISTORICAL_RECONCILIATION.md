@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**785 items.**
+**787 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 571 |
+| 1. Completed and verified | 573 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 4 |
-| 4. To be implemented in v4.4 | 14 |
+| 4. To be implemented in v4.4 | 13 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 148 |
+| 6. Deliberately excluded | 149 |
 
 ## Found by the v4.4 audit
 
@@ -59,7 +59,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-377 items: completed and verified 331, partially implemented 1, to be implemented in v4.4 2, superseded or reclassified 1, deliberately excluded 42.
+378 items: completed and verified 332, partially implemented 1, to be implemented in v4.4 1, superseded or reclassified 1, deliberately excluded 43.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -399,8 +399,9 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FUT-052 | Statistical regime models switch a single series: a hidden Markov model over several series at once, with a covariance matrix per state, is not offered. | v4.3.0 | implemented (v4.4.0) | tests/unit/econometrics/test_multivariate_hmm.py; tests/unit/econometrics/test_multivariate_hmm.py; tests/unit/econometrics/test_multivariate_hmm.py | 1. Completed and verified | W04 |
 | FUT-053 | Johansen's critical values are MacKinnon, Haug and Michelis's asymptotic ones. The tests over-reject in small samples: with a restricted trend, 150 observations read the 5 percent test at 7 to 10 percent. No small-sam... | v4.3.0 | implemented (v4.4.0) | tests/unit/econometrics/test_johansen_small_sample.py; tests/unit/econometrics/test_johansen_small_sample.py; tests/unit/econometrics/test_johansen_small_sam... | 1. Completed and verified | W03 |
 | FUT-054 | WS-15's original objective, twice the speed of M11's start (892470b) on each of the spine set's four run paths -- the execution pipeline, a backtest, its replay and marks -- is not v4.3.0's. On 2026-12-06 the owner re... | v4.3.0 | accepted as future work (v4.4, the owner's decision of 2026-12-06): ROADMAP Future work FUT-054 | n/a | 4. To be implemented in v4.4 | W12 |
-| FUT-055 | GAP-51's remainder. v4.3.0 narrowed GAP-51 at M10: interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065; TD-91, TD-92), non-FX forwards (ADR-0066; TD-100) and funds and ETFs (ADR-0076; TD... | v4.3.0 | accepted as future work (v4.4, the owner's decision of 2026-12-19): ROADMAP Future work FUT-055 | n/a | 4. To be implemented in v4.4 | W10 |
+| FUT-055 | GAP-51's remainder. v4.3.0 narrowed GAP-51 at M10: interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065; TD-91, TD-92), non-FX forwards (ADR-0066; TD-100) and funds and ETFs (ADR-0076; TD... | v4.3.0 | implemented (v4.4.0) | tests/integration/test_contracts_booking.py; tests/unit/rates/test_contract_valuations.py; tests/regression/test_persisted_enum_names.py | 1. Completed and verified | W10 |
 | NUM-019 | A float raised to an integer power is CPython's float_pow, which calls the host's libm pow, and IEEE 754 does not require pow to be correctly rounded: on macOS arm64, x ** 2 differs from the correctly rounded x * x fo... | v4.4.0 | implemented (v4.4.0) | tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_in... | 1. Completed and verified |  |
+| LIM-014 | ADR-0079's stated limitations of the four classes it adds: a CDS has one reference entity, so an index swap is booked as one record per constituent at its weight; a securities loan's fee accrues on the value its terms... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
 | HIS-001 | v2.2.0, ADR-0010 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |
 | HIS-002 | v2.3.0, ADR-0011 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |
 | HIS-003 | v2.3.0, ADR-0012 stated 3 deferred, excluded or open items under 'Not in scope', and no ledger entry classified them until the v4.0 archaeology (TST-017). | v4.0.0 | implemented (v4.0.0): every item classified | tests/regression/test_every_adr_deferral_is_classified.py | 1. Completed and verified |  |
@@ -503,7 +504,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-78 items: completed and verified 75, superseded or reclassified 3.
+79 items: completed and verified 76, superseded or reclassified 3.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -585,6 +586,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0076 | funds and etfs as booking classes |  | **Accepted** (2026-11-28), under the owner's delegation of the programme's decisions within the charter's principles ... | 0076-funds-and-etfs-as-booking-classes.md | 1. Completed and verified |  |
 | ADR-0077 | construction across currencies |  | **Accepted** (2026-11-29), under the owner's delegation of the programme's decisions within the charter's principles ... | 0077-construction-across-currencies.md | 1. Completed and verified |  |
 | ADR-0078 | stress families over backtests and regime conditioned evaluation |  | **Accepted** (2026-12-13), under the owner's delegation of the programme's decisions within the charter's principles ... | 0078-stress-families-over-backtests-and-regime-conditioned-evaluation.md | 1. Completed and verified |  |
+| ADR-0079 | credit default swaps total return swaps securities loans and structured notes |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (the v4.4.0 exe... | 0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

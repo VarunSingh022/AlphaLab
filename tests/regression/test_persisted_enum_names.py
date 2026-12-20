@@ -263,6 +263,12 @@ VALUES: dict[str, tuple[str, ...]] = {
         "repo",
         # v4.3.0 (ADR-0066): a non-FX forward, settled at its delivery by its terms.
         "forward",
+        # v4.4.0 (ADR-0079, FUT-055): a CDS, a TRS, a securities loan and a
+        # structured note, each booked by its declared terms.
+        "credit_default_swap",
+        "total_return_swap",
+        "securities_loan",
+        "structured_note",
     ),
     "alphalab.core.enums.OrderStatus": (
         "new",

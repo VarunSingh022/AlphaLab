@@ -155,6 +155,10 @@ swap zero rate of 4.953% (`tests/unit/rates/test_bootstrap.py`).
 | `BOND` | `FloaterTerms` | a floating leg's coupons and a redemption |
 | `BOND` | `LinkerTerms` | real coupons and principal scaled by an index ratio |
 | `REPO` | `RepoTerms` | one unit of cash lent at a rate against collateral less a haircut |
+| `CREDIT_DEFAULT_SWAP` | `CreditDefaultSwapTerms` | buys protection on a reference entity, paying a fixed premium (v4.4) |
+| `TOTAL_RETURN_SWAP` | `TotalReturnSwapTerms` | receives a reference asset's total return on stated units, pays the funding (v4.4) |
+| `SECURITIES_LOAN` | `SecuritiesLoanTerms` | lends units of a security for a fee on a stated value; a negative quantity borrows (v4.4) |
+| `STRUCTURED_NOTE` | `StructuredNoteTerms` | a note's conditional coupons, early redemptions and redemption at maturity (v4.4) |
 
 A bond declaring no terms is a fixed-rate bond, as it always was. Each leg is
 a `FixedLeg` or a `FloatingLeg` on a `LegSchedule`: a step, a convention,
@@ -245,6 +249,45 @@ record.
 
 ---
 
+## Credit, total return, lending and notes (v4.4)
+
+ADR-0079 adds four classes on the same footing. Each is declared with its
+terms, valued in `alphalab.rates.contracts` from inputs you state, and booked
+on a run by `backtesting.contract_payments` as schedule entries, every figure
+read only as published by the payment that needs it.
+
+- **A credit default swap** is valued on a `CreditCurve` and a discount curve
+  (`value_credit_default_swap`: its protection and premium legs, the premium
+  accrued to a default paid at it, its par spread and risky annuity). On a
+  run, `credit_default_payments` books its premium; a `CreditEvent` of its
+  reference -- determined on a day, its auction's recovery, settled on a day,
+  published at an instant -- stops the premium, books the accrued premium to
+  the determination day, and settles the swap at one less the recovery.
+- **A total return swap** pays at each period's end its units times the
+  reference's change in `PublishedPrice` and the `ReferenceDividend`s it went
+  ex in the period, less the funding coupon, fixed or floating
+  (`total_return_payments`, `value_total_return_swap`).
+- **A securities loan** bills its fee on its billing schedule, each date a
+  business day, as a `FEE` (`securities_loan_payments`). `value_securities_loan`
+  gives the fee leg; with `market_fee`, its mark against the market. A loan is
+  entered at nothing, so its economics allow a negative price, as a swap's do.
+- **A structured note** pays each coupon whose barrier holds on its
+  observation day, the first early redemption reached, or the piecewise-linear
+  redemption of its final performance (`structured_note_payments`).
+  `value_structured_note` values it under a lognormal underlying with a stated
+  volatility: in closed form without an early redemption, by seeded Monte
+  Carlo with one, its standard error reported.
+
+A contract that ends early settles then, so its record stops trading by then.
+A market's standard contract is a declaration of these terms: a standard CDS
+accrues from its previous roll date, declared as its start, and a dividend
+paid net of withholding is given net. ADR-0079 states what is not expressed:
+an index CDS other than as its constituents, a loan re-marked daily, a TRS
+whose notional resets, a note on several underlyings or with a continuous
+barrier, a volatility smile (LIM-014).
+
+---
+
 ## S-06, end to end
 
 `examples/85_trade_a_duration_neutral_curve_book.py` holds a two-year Treasury
@@ -264,12 +307,9 @@ the duration book's cash to the cent.
 
 ## Not here
 
-- Exotic rates options, CVA and XVA, structured products, and default
-  simulation (BDY-014, narrowed). Structured products are FUT-055 (v4.4).
-- Credit default swaps, total return swaps and securities lending as
-  instruments: GAP-51's remainder, which moves to v4.4 (FUT-055). Credit is
-  read through spread and hazard curves (ADR-0065 section 5), and a borrow is
-  a short's financing.
+- Exotic rates options, CVA and XVA, and default simulation (BDY-014,
+  narrowed): a credit event enters a run as published, never drawn.
+- What ADR-0079 does not express (LIM-014), listed above.
 - A stub in a schedule; a payment lag or a payment calendar other than the
   accrual's (ADR-0065 known limitation 4); a bond coupon's payment adjusted to
   a business day (known limitation 1).

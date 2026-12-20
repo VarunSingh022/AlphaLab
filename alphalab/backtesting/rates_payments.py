@@ -260,7 +260,10 @@ def rates_payments(
     named = f"{record.symbol} on {record.exchange}"
     if not isinstance(terms, SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms):
         raise ScheduleValidationError(
-            f"{named} declares no rates terms, so nothing states what it pays."
+            f"{named} declares no rates terms this books -- a swap's, an FRA's, a floater's, a "
+            "linker's or a repo's -- so nothing here states what it pays. A credit default "
+            "swap, a total return swap, a securities loan and a structured note are booked by "
+            "backtesting.contract_payments (ADR-0079)."
         )
     try:
         return _payments(record, terms, calendars, paid, start, end, fixings, prints, named)

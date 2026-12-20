@@ -200,6 +200,15 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0074", "Johansen's critical values are asymptotic"): "FUT-053",
     # ADR-0075, v4.3: statistical regime models.
     ("0075", "Emissions are univariate"): "FUT-052",
+    # ADR-0079, v4.4: CDS, TRS, securities loans and structured notes (FUT-055).
+    ("0079", "An index CDS is booked as its constituents"): "LIM-014",
+    ("0079", "A securities loan's fee accrues on its stated value"): "LIM-014",
+    (
+        "0079",
+        "A total return swap's funding notional is fixed, and only its current period is valued",
+    ): "LIM-014",
+    ("0079", "A structured note has one underlying, observed on stated days"): "LIM-014",
+    ("0079", "A note is valued under one volatility"): "LIM-014",
 }
 
 

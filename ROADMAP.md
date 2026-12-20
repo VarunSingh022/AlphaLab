@@ -622,7 +622,12 @@ have a regression test that a future "simplification" would have to break first 
   read only from a checked surface, Heston is priced in semi-closed form and
   fitted across expiries, and a seeded Monte Carlo pricer gives the same bits
   on every host (TD-96, TD-97; `docs/VOLATILITY.md`). Exotics beyond the
-  vanillas and barriers it prices, and structured products, stay out.
+  vanillas and barriers it prices stay out. **Since v4.4 structured notes are
+  in** (ADR-0079, FUT-055): a note on one underlying, with conditional
+  coupons, early redemptions and a piecewise-linear redemption, books by its
+  declared terms and is valued in closed form or by seeded Monte Carlo; a
+  basket note and a continuously monitored barrier are not expressed
+  (LIM-014).
 - ~~**No American option pricing.**~~ **Implemented in v3.13** (NUM-006,
   BDY-016): a Cox–Ross–Rubinstein lattice prices early exercise and discrete
   cash dividends, its step count part of the model's stated assumptions, and an
@@ -940,7 +945,6 @@ Every horizon is a proposal for the maintainer to confirm.
 |---|---|---|---|---|
 | FUT-042 | **A default manifest that names the registry** (the default flip; ADR-0052's option C is adopted, opt-in) | `manifest_for_run(identity_version=2)` or `instruments=True`; run provenance records the registry; the assessment's finding; since v4.4 `migrate_manifest` re-keys a store ahead of the flip (ADR-0052) | v5.0 | REP-006, REP-007, ADR-0053 |
 | FUT-054 | **Twice the speed of M11's start on every run path** (WS-15's original objective; the owner moved it from M11 to v4.4 on 2026-12-06) | M11's requirement: the pipeline, a backtest, its replay and marks each at least 1.50 times M11's start, side by side, in every authoritative hosted Linux cell | v4.4 | M11's speed-ups and the side-by-side method; the structural items of `docs/work/v4.4.0/PERFORMANCE_BACKLOG.md`, in pure Python |
-| FUT-055 | **CDS, TRS, securities lending as an instrument, and structured products** (GAP-51's remainder; GAP-51 accepted as narrowed at M10, the rest moved to v4.4 by the owner on 2026-12-19) | interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065), non-FX forwards (ADR-0066) and funds and ETFs (ADR-0076) book by declared terms; credit is read through spread and hazard curves (ADR-0065 section 5); a borrow is the financing of a short, not an instrument | v4.4 | the declared-terms booking of ADR-0065, ADR-0066 and ADR-0076; credit curves; a short's borrow and financing; an `AssetType` addition by ADR for each class |
 
 ---
 

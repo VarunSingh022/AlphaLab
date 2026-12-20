@@ -83,7 +83,16 @@ from alphalab.instrument.terms import (
     FxTerms,
     OptionTerms,
 )
-from alphalab.rates.terms import FloaterTerms, FraTerms, LinkerTerms, RepoTerms, SwapTerms
+from alphalab.rates.terms import (
+    CreditDefaultSwapTerms,
+    FraTerms,
+    RatesTerms,
+    RepoTerms,
+    SecuritiesLoanTerms,
+    StructuredNoteTerms,
+    SwapTerms,
+    TotalReturnSwapTerms,
+)
 
 __all__ = ["DatedAlias", "InstrumentRecord", "normalize_key_field", "normalize_sector_label"]
 
@@ -517,9 +526,23 @@ _RATES_ECONOMICS: Final[dict[AssetType, tuple[frozenset[SettlementModel], bool]]
     ),
     AssetType.BOND: (frozenset({SettlementModel.CASH_EQUITY}), False),
     AssetType.REPO: (frozenset({SettlementModel.CASH_EQUITY}), False),
+    # v4.4 (ADR-0079): a CDS's and a TRS's price is its value per unit of
+    # notional, negative whenever the reference moves against the holder. A
+    # securities loan is entered at nothing and marked against the market's fee,
+    # negative when that fee rises above its own; a note is paid in full.
+    AssetType.CREDIT_DEFAULT_SWAP: (
+        frozenset({SettlementModel.CASH_EQUITY, SettlementModel.FUTURES_VARIATION}),
+        True,
+    ),
+    AssetType.TOTAL_RETURN_SWAP: (
+        frozenset({SettlementModel.CASH_EQUITY, SettlementModel.FUTURES_VARIATION}),
+        True,
+    ),
+    AssetType.SECURITIES_LOAN: (frozenset({SettlementModel.CASH_EQUITY}), True),
+    AssetType.STRUCTURED_NOTE: (frozenset({SettlementModel.CASH_EQUITY}), False),
 }
 
-type _RatesTerms = SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms
+type _RatesTerms = RatesTerms
 
 
 def _rates_type(terms: _RatesTerms) -> AssetType:
@@ -529,6 +552,14 @@ def _rates_type(terms: _RatesTerms) -> AssetType:
         return AssetType.FRA
     if isinstance(terms, RepoTerms):
         return AssetType.REPO
+    if isinstance(terms, CreditDefaultSwapTerms):
+        return AssetType.CREDIT_DEFAULT_SWAP
+    if isinstance(terms, TotalReturnSwapTerms):
+        return AssetType.TOTAL_RETURN_SWAP
+    if isinstance(terms, SecuritiesLoanTerms):
+        return AssetType.SECURITIES_LOAN
+    if isinstance(terms, StructuredNoteTerms):
+        return AssetType.STRUCTURED_NOTE
     return AssetType.BOND  # a floater or a linker is a bond with declared coupon terms
 
 
@@ -629,7 +660,7 @@ def _require_consistent_terms(record: InstrumentRecord) -> None:
     if isinstance(terms, ForwardContractTerms):
         _require_consistent_forward_terms(record, terms, named)
         return
-    if isinstance(terms, SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms):
+    if isinstance(terms, RatesTerms):
         _require_consistent_rates_terms(record, terms, named)
         return
     if isinstance(terms, OptionTerms):

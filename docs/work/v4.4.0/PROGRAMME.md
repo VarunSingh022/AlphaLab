@@ -49,22 +49,31 @@ Granted 2026-12-20, the owner's v4.4.0 execution brief. Delegated technical and 
 
 ## Current state
 
-Updated 2026-12-20. Remote head: df1dcec (W07), pushed 2026-12-20; hosted CI pending at the time of writing. Next: Gate W02 and W03 together, push, open the pull request; then W04 (FUT-052).
+Updated 2026-12-20. Remote head: 92a1d03 (W08, W09 and V44-F05's guards), passed the full local gate and pushed 2026-12-20; hosted CI running. Next: Commit W10 (FUT-055), gate it, push; then W11 (the v4.3 ADRs' settled limitations, TST-027), W12 (FUT-054), W13 (REL-V43-1).
+
+| Commit | Workflow | Run | Result |
+| --- | --- | --- | --- |
+| df1dcec | Continuous Integration | 50537369226 | failure: all nine Quality Gates cells, one test each (V44-F05); 14 other checks passed |
+| df1dcec | CodeQL | 50537369250 | success |
+| df1dcec | Optional Distributions | 50537369232 | success |
+| 92a1d03 | CodeQL | 50580174869 | success |
+| 92a1d03 | Optional Distributions | 50580174892 | success |
+| 92a1d03 | Continuous Integration | 50580174902 | running |
 
 ## Workstreams
 
 | ID | Workstream | Obligations | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | W01 | Baseline verification, historical audit and the programme's registers |  | In progress | docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md (784 items); docs/audit/scripts/historical_reconciliation_v44.py; tests/regression/test_historical_reconciliation_v44.py; tests/regression/test_programme_register_v44.py |
-| W02 | A host-independent normal CDF and quantile; the deflated Sharpe ratio in EXPERIMENT evidence | FUT-051; NUM-019 | Implemented locally | alphalab/common/_exact_normal.py; tests/unit/test_correctly_rounded_normal.py (pinned to an mpmath oracle); tests/integration/test_deflated_sharpe_in_evidence.py (the class-2 DSR and its evidence_id pinned); tests/regression/test_run_record_is_host_independent.py (NUM-019) |
-| W03 | A small-sample correction for Johansen's tests | FUT-053 | Implemented locally | alphalab/econometrics/cointegration.py (SmallSampleCorrection, johansen's correction); tests/unit/econometrics/test_johansen_small_sample.py (each case's null rate at T = 100 within three deviations, 2,000 replications a case) |
-| W04 | A Gaussian hidden Markov model over several series | FUT-052 | Implemented locally | alphalab/econometrics/regimes.py (fit_multivariate_gaussian_hmm); tests/unit/econometrics/test_multivariate_hmm.py (recovery within standard errors; singular covariance refused); standard errors 0.84 to 1.09 times the estimates' spread over 40 simulated samples (recorded in the ledger) |
-| W05 | Capturing a paused replay | FUT-049 | Implemented locally | alphalab/backtesting/capture.py (run_captured_replay, resume_captured_replay, the capture state); alphalab/backtesting/replay.py (the observed loop); alphalab/backtesting/replay_snapshot.py (schema 4); tests/integration/test_capturing_a_paused_replay.py (every boundary x three extractors; multi-pause) |
-| W06 | A delisting settling the positions held through it | FUT-050 | Implemented locally | alphalab/instrument/membership.py (stated settlement); alphalab/backtesting/schedule.py (RunSchedule.with_delistings); alphalab/portfolio/corporate_actions.py (_ExtinguishedHolding); alphalab/runtime/_pipeline/exchange.py; tests/integration/test_delisting_settles_held_positions.py (hand-computed long, short, worthless and unstated delistings; replay and paused replay) |
-| W07 | Exact apportionment of an execution schedule | FUT-048 | Implemented locally | alphalab/execution/algorithms.py (Apportionment, _apportion_exactly); alphalab/backtesting/algorithmic.py (the book writes the choice only when made); tests/unit/execution/test_exact_apportionment.py |
-| W08 | A run's record naming its schedule's binding | FUT-047 | Implemented locally | alphalab/runtime/schedule_check.py (ScheduleRecording); alphalab/runtime/run.py (RunConfig.schedule_recording, RunState.schedule_binding); alphalab/runtime/run_snapshot.py (version 6, written only for a recording run); tests/integration/test_schedule_in_the_record.py |
-| W09 | A manifest that names the registry by its stated version | FUT-042 | Implemented locally | alphalab/lifecycle/reproducibility.py (migrate_manifest, ManifestMigration); docs/ADR/0052-registry-identity-in-reproducibility-manifests.md (the migration procedure); tests/integration/test_manifest_migration.py; FUT-042 stays accepted future work for 5.0: the obstacle and alternatives in its v440_outcome |
-| W10 | Credit default swaps, total return swaps, securities lending and structured products | FUT-055 | Not started |  |
+| W02 | A host-independent normal CDF and quantile; the deflated Sharpe ratio in EXPERIMENT evidence | FUT-051; NUM-019 | Pushed | alphalab/common/_exact_normal.py; tests/unit/test_correctly_rounded_normal.py (pinned to an mpmath oracle); tests/integration/test_deflated_sharpe_in_evidence.py (the class-2 DSR and its evidence_id pinned); tests/regression/test_run_record_is_host_independent.py (NUM-019) |
+| W03 | A small-sample correction for Johansen's tests | FUT-053 | Pushed | alphalab/econometrics/cointegration.py (SmallSampleCorrection, johansen's correction); tests/unit/econometrics/test_johansen_small_sample.py (each case's null rate at T = 100 within three deviations, 2,000 replications a case) |
+| W04 | A Gaussian hidden Markov model over several series | FUT-052 | Pushed | alphalab/econometrics/regimes.py (fit_multivariate_gaussian_hmm); tests/unit/econometrics/test_multivariate_hmm.py (recovery within standard errors; singular covariance refused); standard errors 0.84 to 1.09 times the estimates' spread over 40 simulated samples (recorded in the ledger) |
+| W05 | Capturing a paused replay | FUT-049 | Pushed | alphalab/backtesting/capture.py (run_captured_replay, resume_captured_replay, the capture state); alphalab/backtesting/replay.py (the observed loop); alphalab/backtesting/replay_snapshot.py (schema 4); tests/integration/test_capturing_a_paused_replay.py (every boundary x three extractors; multi-pause) |
+| W06 | A delisting settling the positions held through it | FUT-050 | Pushed | alphalab/instrument/membership.py (stated settlement); alphalab/backtesting/schedule.py (RunSchedule.with_delistings); alphalab/portfolio/corporate_actions.py (_ExtinguishedHolding); alphalab/runtime/_pipeline/exchange.py; tests/integration/test_delisting_settles_held_positions.py (hand-computed long, short, worthless and unstated delistings; replay and paused replay) |
+| W07 | Exact apportionment of an execution schedule | FUT-048 | Pushed | alphalab/execution/algorithms.py (Apportionment, _apportion_exactly); alphalab/backtesting/algorithmic.py (the book writes the choice only when made); tests/unit/execution/test_exact_apportionment.py |
+| W08 | A run's record naming its schedule's binding | FUT-047 | Pushed | alphalab/runtime/schedule_check.py (ScheduleRecording); alphalab/runtime/run.py (RunConfig.schedule_recording, RunState.schedule_binding); alphalab/runtime/run_snapshot.py (version 6, written only for a recording run); tests/integration/test_schedule_in_the_record.py |
+| W09 | A manifest that names the registry by its stated version | FUT-042 | Pushed | alphalab/lifecycle/reproducibility.py (migrate_manifest, ManifestMigration); docs/ADR/0052-registry-identity-in-reproducibility-manifests.md (the migration procedure); tests/integration/test_manifest_migration.py; FUT-042 stays accepted future work for 5.0: the obstacle and alternatives in its v440_outcome |
+| W10 | Credit default swaps, total return swaps, securities lending and structured products | FUT-055 | Implemented locally | docs/ADR/0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md; alphalab/rates/terms.py (CreditDefaultSwapTerms, TotalReturnSwapTerms, SecuritiesLoanTerms, StructuredNoteTerms, NoteCoupon, NoteAutocall, PayoffSegment); alphalab/rates/contracts.py (value_credit_default_swap, value_total_return_swap, value_securities_loan, loan_periods, value_structured_note); alphalab/backtesting/contract_payments.py (credit_default_payments, total_return_payments, securities_loan_payments, structured_note_payments); tests/integration/test_contracts_booking.py (each class on a run, cash by hand); tests/unit/rates/test_contract_valuations.py (valuations against closed forms and hand calculations); Ledger FUT-055 implemented; LIM-014 states what the classes do not express |
 | W11 | The v4.3 ADRs' settled limitations: each classified, and the deliverable ones built | ADR-0063 L1; ADR-0065 L1; ADR-0065 L2; ADR-0065 L3; ADR-0065 L4; ADR-0066 L1; ADR-0066 L2; ADR-0067 L1; ADR-0067 L2; ADR-0070 L1; ADR-0070 L2; ADR-0070 L3; ADR-0070 L4; ADR-0070 L5; ADR-0071 L1; ADR-0071 L2; ADR-0071 L3; ADR-0077 L1 | Not started |  |
 | W12 | Twice the speed of M11's start on every run path | FUT-054 | Not started |  |
 | W13 | Release engineering: release validation that runs, and the preflight reviewed | REL-V43-1 | Not started |  |
@@ -218,6 +227,22 @@ Updated 2026-12-20. Remote head: df1dcec (W07), pushed 2026-12-20; hosted CI pen
 
 **Record.** Ledger FUT-042 (accepted future work, v5.0, updated); ADR-0052; CHANGELOG [4.4.0].
 
+### D-10: FUT-055: four classes on ADR-0065's declared-terms booking
+
+*2026-12-20, W10.*
+
+**Problem.** A CDS, a TRS, a securities loan and a structured product could not be booked: research on protection, synthetic exposure, a lending book or a note had to go through a bond, a curve or financing, or outside AlphaLab. FUT-055's criterion asks each to book by declared terms with an AssetType by ADR, its cash and valuation tested, every identity unchanged.
+
+**Alternatives.** (a) A new booking path per class: a second way for cash to enter a run, with its own checkpoints and identity. (b) Simulate defaults and note observations in the run: a backtest replays history, and these are history. (c) One payoff language for every structured product: a programme of its own. (d) Each class as terms booked by schedule entries a run already applies -- distributions and a settlement -- every input read as published, values in a separate module from stated inputs.
+
+**Decision.** (d), recorded as ADR-0079: AssetType gains four members, appended; the terms persist by kind beside v4.3's five; contract_payments books them, contracts values them; what they do not express is LIM-014.
+
+**Rationale.** A run, its checkpoints, its capture and its identity need nothing new, and the booked cash is exact while every valuation stays an estimate beside an identity, as ADR-0058 requires.
+
+**Compatibility.** Additive: enum members appended, RatesTerms widened (CouponTerms names the five it held); no schema version, identity or digest moves.
+
+**Record.** ADR-0079; ledger FUT-055 (implemented) and LIM-014; CHANGELOG [4.4.0]; docs/RATES.md.
+
 ## Findings: defects and gaps found by v4.4
 
 | ID | Date | Workstream | Kind | What | Cause | Fix | Tests | Status |
@@ -229,6 +254,7 @@ Updated 2026-12-20. Remote head: df1dcec (W07), pushed 2026-12-20; hosted CI pen
 | V44-F02 | 2026-12-20 | W05 | defect (own, caught by the gate) | W05's first form wrote every replay checkpoint at schema 4 with "capture": null, so the frozen v4.2.1 and v4.3.0 replay payloads no longer wrote back byte for byte (31 fixture tests), and ReplayBacktest.resume no longer named RunEngine.resume (the driver boundary test). | A schema step applied to every payload, against D-01's lowest-version rule; resume's body moved into a helper. | ReplaySnapshot writes version 3 without the key for an uncaptured replay (its __serializable__), version 4 only with a capture, and the reader refuses a version that does not match; resume delegates to RunEngine.resume itself again. | tests/regression/test_schema_upgrades_v4_2_1.py; tests/regression/test_schema_upgrades_v4_3_0.py; tests/regression/test_run_runtime_boundary.py; tests/integration/test_capturing_a_paused_replay.py::test_the_checkpoint_carries_the_capture_under_schema_4 | Fixed |
 | V44-F03 | 2026-12-20 | W07 | defect (documentation) | alphalab.execution.algorithms' module docstring said ten units over three TWAP slices were apportioned 4, 3, 3; the default has always given 3, 4, 3 (EXE-015 pinned it). | The paragraph described exact apportionment, which did not exist. | The paragraph names both apportionments and what each gives. | tests/unit/execution/test_exact_apportionment.py::test_equal_shares_tie_to_the_earliest_slice_only_when_exact | Fixed |
 | V44-F04 | 2026-12-20 | W08 | defect (own, caught by its test) | The first form of the run snapshot's version-5-to-6 upgrade added schedule_binding: null over whatever the payload held, so a version-5 payload carrying a binding was read with the binding silently dropped. | An upgrade step written as an unconditional merge. | The step refuses a version-5 payload that carries a binding. | tests/integration/test_schedule_in_the_record.py::test_a_payload_whose_version_contradicts_its_content_is_refused | Fixed |
+| V44-F05 | 2026-12-20 | W07 | process (own, caught by hosted CI) | Hosted CI on df1dcec failed all nine Quality Gates cells on one test, test_persisted_enum_names.py::test_every_enum_a_decoder_reads_is_pinned: W07's Apportionment, a decoded enum, had no pin. 16,939 or 16,940 other tests passed in each cell. | df1dcec was pushed after W06's gated head without a gate of its own: W07's guards were run, not the full suite that holds every decoded enum pinned. | 92a1d03 pins Apportionment and ScheduleRecording and the two guards W08 moved; it passed the full local gate (16,956 tests) before it was pushed. Every pushed head is gated first. | tests/regression/test_persisted_enum_names.py | Fixed |
 
 ## Compatibility and migration
 
@@ -243,6 +269,7 @@ Updated 2026-12-20. Remote head: df1dcec (W07), pushed 2026-12-20; hosted CI pen
 | FUT-048: Apportionment on TWAP and VWAP | additive | Nothing unless EXACT is chosen; then the configuration_id and, where the shares tie, the allocation. | 5.0 may make EXACT the default. |
 | FUT-047: ScheduleRecording.IN_RECORD; run snapshot version 6 | additive (a stated identity reset for runs choosing it) | Nothing unless IN_RECORD is chosen; then the run's result_id and configuration_id, and its snapshot is version 6. Every other run snapshot is written at version 5, byte for byte. | 5.0 may make IN_RECORD the default. |
 | FUT-042: migrate_manifest and ManifestMigration | additive | Nothing. | The procedure for 5.0's default identity version 2 (ADR-0052). |
+| FUT-055: CDS, TRS, securities loans and structured notes | additive | Nothing. Four AssetType members appended; RatesTerms widens to hold four terms classes, CouponTerms naming the five it held; a terms payload of v4.3's kinds is written as before. | None. |
 
 ## Benchmark history
 
@@ -278,3 +305,4 @@ None yet.
 - **2026-12-20.** W05 fix committed (50bf6a2). W07 implemented locally: FUT-048 delivered as a stated choice; the module docstring's wrong 4, 3, 3 corrected (V44-F03).
 - **2026-12-20.** The fix head 50bf6a2 passed the full local gate (16,931 tests); pushed with W07 (df1dcec) to origin/work/v4.4.0-development; draft PR #23 opened. W08 implemented locally: FUT-047 delivered as a stated choice.
 - **2026-12-20.** W08 committed (572c857). W09 implemented locally: the manifest migration delivered; FUT-042's default flip kept for 5.0 with its obstacle stated (D-09).
+- **2026-12-20.** Hosted CI on df1dcec failed every Quality Gates cell on one guard (V44-F05); 92a1d03 fixes it, passed the full local gate (16,956 tests), and is pushed. W10 implemented locally: the four classes of FUT-055 by ADR-0079, LIM-014 stating what they do not express.

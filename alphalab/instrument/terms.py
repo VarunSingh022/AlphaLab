@@ -93,11 +93,16 @@ from alphalab.options.expiration import SettlementStyle
 from alphalab.rates.exceptions import RatesInputError
 from alphalab.rates.terms import (
     RATES_TERMS_KINDS,
+    CreditDefaultSwapTerms,
     FloaterTerms,
     FraTerms,
     LinkerTerms,
+    RatesTerms,
     RepoTerms,
+    SecuritiesLoanTerms,
+    StructuredNoteTerms,
     SwapTerms,
+    TotalReturnSwapTerms,
     rates_terms_from_primitives,
     rates_terms_to_primitives,
 )
@@ -941,6 +946,10 @@ type ContractTerms = (
     | FloaterTerms
     | LinkerTerms
     | RepoTerms
+    | CreditDefaultSwapTerms
+    | TotalReturnSwapTerms
+    | SecuritiesLoanTerms
+    | StructuredNoteTerms
 )
 
 
@@ -960,7 +969,7 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
 
     if terms is None:
         return None
-    if isinstance(terms, SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms):
+    if isinstance(terms, RatesTerms):
         return rates_terms_to_primitives(terms)
     if isinstance(terms, FxTerms):
         dates = terms.value_dates
