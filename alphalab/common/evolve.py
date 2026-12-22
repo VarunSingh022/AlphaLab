@@ -84,10 +84,11 @@ def _plan(cls: type) -> tuple[Callable[[Any], tuple[Any, ...]], dict[str, int]] 
     return _reader(tuple(names)), {name: index for index, name in enumerate(names)}
 
 
-#: Per :func:`clonable` class, the names of its fields.
-_CLONABLE: Final[dict[type, frozenset[str]]] = {}
+#: Per :func:`clonable` class, what gives an instance of it its dictionary: the
+#: setter of the class's own ``__dict__`` descriptor, which ``object.__setattr__``
+#: looks up by name on every call (v4.4, FUT-054).
+_CLONABLE: Final[dict[type, Callable[[Any, dict[str, Any]], None]]] = {}
 _new: Final = object.__new__
-_set: Final = object.__setattr__
 
 
 def clonable[C: type](cls: C) -> C:
@@ -111,7 +112,8 @@ def clonable[C: type](cls: C) -> C:
     init = cls.__dict__.get("__init__")
     if getattr(getattr(init, "__code__", None), "co_filename", None) != "<string>":
         raise TypeError(f"{cls.__qualname__}'s __init__ is not the one dataclasses generates")
-    _CLONABLE[cls] = frozenset(item.name for item in declared)
+    holder = next(k.__dict__["__dict__"] for k in cls.__mro__ if "__dict__" in k.__dict__)
+    _CLONABLE[cls] = holder.__set__
     return cls
 
 
@@ -212,15 +214,19 @@ def evolve[T](instance: T, /, **changes: Any) -> T:
     """
 
     cls = type(instance)
-    names = _CLONABLE.get(cls)
-    if names is not None and changes.keys() <= names:
+    give = _CLONABLE.get(cls)
+    if give is not None:
         # The copy's dictionary is the instance's merged with the changes, in its
         # fields' order, given to it whole: on CPython 3.13 and 3.14 asking a new
         # instance for its dictionary and filling it cost half again as much
-        # (v4.3, WS-15, TD-141).
-        clone = _new(cls)
-        _set(clone, "__dict__", instance.__dict__ | changes)
-        return clone
+        # (v4.3, WS-15, TD-141). The instance's holds every field, so a change
+        # naming none of them makes the merged one longer.
+        held = instance.__dict__
+        merged = held | changes
+        if len(merged) == len(held):
+            clone = _new(cls)
+            give(clone, merged)
+            return clone
     try:
         plan = _PLANS[cls]
     except KeyError:
