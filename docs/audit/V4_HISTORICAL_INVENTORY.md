@@ -13,7 +13,7 @@ and still-open sections from v2.0.0 to v3.13.0, and the open questions of
 `nowandfuture.md` and the strategy-runtime design. Each section is one `HIS-xxx`
 ledger entry; each item its own row below.
 
-**257 items in 39 sections:** DELIVERED 115, FIXED-v4 1, BOUNDARY 80, LIMITATION 10, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
+**257 items in 39 sections:** DELIVERED 118, FIXED-v4 1, BOUNDARY 79, LIMITATION 8, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
 had not read; what v4.0 itself wrote about them is prose beside the lists, not
 an item in them.
 
@@ -57,7 +57,7 @@ Source: `docs/ADR/0012-broker-boundary-and-environment-parity.md`.
 | --- | --- | --- | --- |
 | Strategies still do not receive the marked portfolio; StrategyContext comes from the caller's context_facto... | DELIVERED | ADR-0026 (v2.10) | The pipeline overlays the marked portfolio onto every context. |
 | The pipeline still mints a fresh order per market event rather than re-working a partially-filled one. Live... | DELIVERED | EXE-003 (v3.11) | Resting simulated orders with time in force since v3.11. |
-| An async live session loop, order-state polling, and reconnect scheduling. These need a transport that does... | BOUNDARY | BDY-011 | No supervised process; LiveSession.advance is driven by the host. Reconnect is in the WebSocket client since v2.15. |
+| An async live session loop, order-state polling, and reconnect scheduling. These need a transport that does... | BOUNDARY | BDY-011 | No supervised process: the host drives LiveSession.advance. The item's own reason, that no transport exists, ended in v2.15; market-data transports exist and reconnect. |
 
 ## HIS-004 — v2.6.0, ADR-0015: Not in scope
 
@@ -88,7 +88,7 @@ Source: `docs/ADR/0017-dataset-identity-and-evidence-derivation.md`.
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
 | Content-addressed or registry-issued dataset ids. | DELIVERED | ADR-0036; KD-004 (v3.10) | A dataset version is derived from its content since v3.1; rows-ingested identity since v3.10. |
-| A dataset registry, or any uniqueness guarantee. | BOUNDARY | ADR-0036 | A version identifies content; storing datasets is the host's. |
+| A dataset registry, or any uniqueness guarantee. | BOUNDARY | ADR-0017 | A caller's dataset identity is propagated, never made unique; the data catalogue issues none. |
 | Adding fields to ValidationEvidence, ExperimentRun or ResearchState. | EXPIRED | ADR-0017 | A v2.7 scope fence. |
 | Adding a dataset component to release_manifest(). | SUPERSEDED | ADR-0041 | The reproducibility manifest (v3.6) names the dataset. |
 | Any lifecycle schema version movement. | EXPIRED | ADR-0018 | A v2.7 scope fence; the lifecycle schema moved in v2.16. |
@@ -101,7 +101,7 @@ Source: `docs/ADR/0018-governance-actors-lifecycle-enterprise-boundary.md`.
 
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
-| Authentication, credentials, password or key handling. alphalab.enterprise models session lifecycle only, a... | BOUNDARY | BDY-010; BRK-007; BND-002 | Permanent; enterprise left the library in v3.11. |
+| Authentication, credentials, password or key handling. alphalab.enterprise models session lifecycle only, a... | BOUNDARY | BDY-010; BRK-007; BND-002 | Permanent, and wider than its wording: enterprise, with its access roles, workspaces and secrets, left the library in v3.11. |
 | A full IAM system, an identity provider, or federation. | BOUNDARY | BDY-010 | Permanent. |
 | Auto-emitted audit events from RBAC, workspace or secret operations. | REMOVED | BND-002 (v3.11) | RBAC left the library; PermissionAuthority is the host's. |
 | Coupling LifecycleState to EnterpriseState as a field. | REMOVED | BND-002 (v3.11) | EnterpriseState no longer exists. |
@@ -124,7 +124,7 @@ Source: `docs/ADR/0019-currency-roles-and-settlement-semantics.md`.
 | Any FX rate source, conversion, or multi-currency aggregation (ADR-0020). | DELIVERED | ADR-0033; ADR-0035 | Conversion with stated rates since v2.16; the rate feed boundary v2.17; no rate data (EXTERNAL). |
 | Any change to asset_id derivation, its four inputs, or the instrument namespace. | BOUNDARY | tests/regression/test_instrument_identity_reaches_a_fill.py | Identity derivation is frozen. |
 | Extending the currency check to NAVCalculator, portfolio_value, long_value or short_value. *(Settled by ADR... | SUPERSEDED | ADR-0028 decision 7 | Settled as the ADR's own amendment states. |
-| Normalizing or case-folding currency codes anywhere. | BOUNDARY | alphalab/common/currency.py | Codes are compared as written. |
+| Normalizing or case-folding currency codes anywhere. | BOUNDARY | alphalab/common/currency.py | Codes are compared as written. One place normalizes: an instrument record trims and capitalizes its own key fields, its currency included. |
 | Deriving a canonical record's venue from an instrument's exchange. | BOUNDARY | tests/regression/test_venue_concepts_stay_distinct.py | Listing exchange and execution venue are distinct concepts. |
 | Restricting foreign-currency instruments from being held or booked. | BOUNDARY | ADR-0035 | Held and booked under settlement-currency rules. |
 
@@ -135,7 +135,7 @@ Source: `docs/ADR/0020-mixed-currency-aggregation-boundary.md`.
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
 | An FX rate source, provider, or conversion of any kind. | DELIVERED | ADR-0033; ADR-0035 | As HIS-009. |
-| Rate caching, triangulation, or a reference-currency hierarchy. | BOUNDARY | BDY-009 | No implicit FX. |
+| Rate caching, triangulation, or a reference-currency hierarchy. | BOUNDARY | BDY-009 | None unasked: since v3.4 FxRates.cross_rate derives a cross through a currency the caller names, marked derived. |
 | Extending the refusal to portfolio_value, long_value, short_value or NAVCalculator. *(Done for the first an... | SUPERSEDED | ADR-0028 | Done for two, declined for two, with reasons. |
 | Preventing foreign-currency instruments from being held, booked or traded. | BOUNDARY | ADR-0035 | As HIS-009. |
 | Per-currency sub-valuations returned as a breakdown. | BOUNDARY | ADR-0035; API-004 | No per-currency equity; BacktestResult.valuation_in values in a stated currency. |
@@ -200,7 +200,7 @@ Source: `docs/ADR/0025-strategy-state-ownership-and-capture-contract.md`.
 
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
-| Arbitrary object pickling. pickle, dill, __reduce__ and every equivalent. They are not deterministic, not i... | BOUNDARY | alphalab/persistence/decode.py | Permanent. |
+| Arbitrary object pickling. pickle, dill, __reduce__ and every equivalent. They are not deterministic, not i... | BOUNDARY | alphalab/persistence/decode.py | Permanent: nothing is saved by pickling. Four value types define __reduce__ so that they can be copied between processes. |
 | Reflective object reconstruction. No decoding a dataclass by walking its fields, no type registry keyed by ... | BOUNDARY | alphalab/persistence/decode.py | Permanent. |
 | A new encoder branch. DeterministicEncoder is unchanged. A strategy needing a projection uses __serializabl... | EXPIRED | ADR-0025 | A v2.10 scope fence. |
 | StrategyContext design or population. Deferred to ADR-0026. | DELIVERED | ADR-0026 | v2.10. |
@@ -252,7 +252,7 @@ Source: `docs/ADR/0028-currency-authority-and-the-settlement-boundary.md`.
 | --- | --- | --- | --- |
 | Any FX rate source, rate type, provider, conversion, triangulation, rate caching or reference-currency hier... | DELIVERED | ADR-0033; ADR-0035; BDY-009 | Stated-rate conversion; no implicit FX. |
 | Aggregating two currencies into one figure. MixedCurrencyValuationError keeps its meaning and its message. | BOUNDARY | ADR-0020 | MixedCurrencyValuationError stands; valuation_in states its rates. |
-| A per-currency breakdown on PortfolioValuationSnapshot. Under this decision a pipeline book holds one curre... | BOUNDARY | ADR-0035 | Settlement records are per-currency; equity is not. |
+| A per-currency breakdown on PortfolioValuationSnapshot. Under this decision a pipeline book holds one curre... | BOUNDARY | ADR-0035 | Settlement records are per-currency; equity is one figure. The item's reason, that a book holds one currency, ended in v2.17: a mixed book is valued through stated rates. |
 | Per-currency minor units. CURRENCY_QUANT stays 0.01, and a JPY or KWD book still rounds to two places. | DELIVERED | ACC-001 (v3.10) | alphalab.common.currency_units. |
 | Automatic cash conversion on a foreign buy — that is an FX trade, with an FX position and its own P&L attri... | BOUNDARY | ADR-0035 | An FX trade is a stated act. |
 | Currency on TradeRecord, OrderRequest or oms.Order. | DELIVERED | alphalab/analytics/attribution.py:TradeRecord | TradeRecord's attribution facts carry the settlement currency (v3.3). |
@@ -273,12 +273,12 @@ Source: `docs/ADR/0029-run-state-store-and-the-durability-boundary.md`.
 | --- | --- | --- | --- |
 | No FX, and no multi-currency valuation. | DELIVERED | ADR-0033; ADR-0035 | v2.16-v2.17. |
 | No ArtifactStore, and no artifact-byte backend. Nothing in the tree produces artifact bytes: reporting.expo... | DELIVERED | ADR-0031; alphalab/model_registry | Artifact storage since v2.15; the evidence store since v3.12 (OFE-016). |
-| No cloud or vendor-specific storage of any kind. | BOUNDARY | BDY-023 | Permanent. |
+| No cloud or vendor-specific storage of any kind. | BOUNDARY | ADR-0029; ADR-0056 | The core has no runtime dependency; a host supplies its own store. |
 | No streaming. | DELIVERED | ADR-0031 | v2.15. |
 | No live venue transport. | DELIVERED | ADR-0031; BRK-007 | Protocol transports since v2.15; the credential-bearing transport moved to the test tree in v3.11. |
 | No broad runtime rewrite. The archaeology establishes that the final persistence boundary does not require ... | EXPIRED | ADR-0029 | A v2.13 scope fence. |
 | No RunManager, run facade, or new orchestration object. ExecutionPipeline keeps canonical ownership of the ... | BOUNDARY | ADR-0030 | The drivers hold no state. |
-| No compatibility aliases and no re-exports. | BOUNDARY | ADR-0048 rejected alternatives | No aliases at the freeze either. |
+| No compatibility aliases and no re-exports. | BOUNDARY | ADR-0048 rejected alternatives | No aliases at the freeze either. The rule is about removed names: alphalab.api and alphalab.allocation re-export live ones on purpose. |
 | No migration framework or version-translation layer. | DELIVERED | PER-001 (v3.10) | As HIS-013. |
 | No schema move for convenience — see decision 9. | BOUNDARY | docs/STATE_MODEL.md | Every move since is for a recorded field. |
 | No change to ArtifactRef, and no move of it. | EXPIRED | ADR-0029 | A v2.13 scope fence. |
@@ -330,7 +330,7 @@ Source: `docs/ADR/0032-the-refactor-audit-and-the-v3-condition.md`.
 | Renaming a public symbol to resolve a name collision. B1, B2 and C3 are ambiguities at an import site, not ... | DELIVERED | API-001 (v3.13) | 52 shared names reduced to 31, each kept with a recorded reason. |
 | Converting the ten remaining packages to the canonical containers. C1. Nothing documented is false and noth... | DELIVERED | CHANGELOG 2.17.0 section 4 | Every ADR-0032 category C item delivered in v2.17. |
 | Removing anything already deprecated. kernel, production, integrations, persistence.store, core.events, Com... | REMOVED | CHANGELOG 2.17.0 section 5 | Removed in v2.17. |
-| Routing depth events to a strategy hook. Decision 1 states the boundary instead; giving StrategyProtocol a ... | BOUNDARY | BDY-003 | No depth hook. |
+| Routing depth events to a strategy hook. Decision 1 states the boundary instead; giving StrategyProtocol a ... | DELIVERED | ADR-0070; BDY-003 | v4.3.0: on_depth, for a strategy that defines it; no other hook. |
 | Weakening benchmark_workbench.py to make it exit zero. It runs its full declared 100,000-iteration workload... | REMOVED | BND-003 (v3.11) | The workbench left the library. |
 
 ## HIS-023 — v2.16.0, ADR-0033: Explicit non-goals
@@ -339,13 +339,13 @@ Source: `docs/ADR/0033-the-integrated-runtime-governance-and-fx.md`.
 
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
-| No second run state, and no field on RunState. Decisions 1 and 5. | BOUNDARY | ADR-0033 | Unchanged. |
+| No second run state, and no field on RunState. Decisions 1 and 5. | BOUNDARY | ADR-0033 | One run state, still. The item's other half, no field on RunState, was v2.16's scope: later releases added fields to it. |
 | No RunDriver protocol. ADR-0030 considered and rejected one; a driver is a shape, not an interface, and Liv... | BOUNDARY | ADR-0030 | As HIS-020. |
 | No feed abstraction for fills. poll_executions is deliberately not on BrokerProtocol — "how fills arrive is... | BOUNDARY | ADR-0033 | advance takes the executions that arrived. |
 | No cancel-on-disconnect and no cancel-on-finalize. Disconnecting is not cancelling and finalize is not an o... | BOUNDARY | ADR-0033 | A consequence at a venue belongs to a person. |
-| No authentication, credentials, IAM or federation, and no auto-emitted audit events from RBAC, workspace or... | BOUNDARY | BDY-010 | Permanent. |
+| No authentication, credentials, IAM or federation, and no auto-emitted audit events from RBAC, workspace or... | BOUNDARY | BDY-010 | Permanent, and wider than its wording: enterprise and its secret references left the library in v3.11. |
 | No EnterpriseState field on LifecycleState. Option (a), still rejected. | REMOVED | BND-002 | EnterpriseState no longer exists. |
-| No FX triangulation, caching or reference-currency hierarchy. ADR-0020's non-goals, kept. | BOUNDARY | BDY-009 | Permanent. |
+| No FX triangulation, caching or reference-currency hierarchy. ADR-0020's non-goals, kept. | BOUNDARY | BDY-009 | Permanent, and none unasked: FxRates.cross_rate derives a cross only through a currency the caller names. |
 | No settlement-level multi-currency trading. Decision 13, with its four blockers named. | DELIVERED | ADR-0035 (v2.17) | also_settles. |
 | No rate feed. AlphaLab ships no FX data, exactly as it ships no classification data. | DELIVERED | ADR-0035 | The feed boundary since v2.17; no rate data (EXTERNAL). |
 | Nothing from ADR-0032's category C. Those classifications are frozen and this release did not reopen them. | DELIVERED | CHANGELOG 2.17.0 section 4 | Delivered in v2.17. |
@@ -368,12 +368,12 @@ Source: `docs/ADR/0035-settlement-currency-the-fx-feed-and-the-strategy-registry
 
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
-| No implicit FX anywhere. No fill converts cash to cover itself, no shortfall is financed, and no rate is tr... | BOUNDARY | BDY-009 | Permanent. |
+| No implicit FX anywhere. No fill converts cash to cover itself, no shortfall is financed, and no rate is tr... | BOUNDARY | BDY-009 | Permanent. The item's no shortfall is financed has ended: since v4.2 one is where margin terms say so, and since v4.3 where an FX line does (ADR-0077). |
 | No per-currency equity. ADR-0020 rejected turning a valuation figure into a mapping and that stands; what b... | BOUNDARY | ADR-0020 | Unchanged. |
 | No rate table on run configuration or run state. Decision 12. | BOUNDARY | tests/regression/test_fx_valuation.py::test_the_pipeline_config_carries_no_rate_table | Unchanged. |
 | No registry in the lifecycle. Decision 9. | BOUNDARY | ADR-0035 | Unchanged. |
 | No class-name resolution. Decision 9. | BOUNDARY | alphalab/runtime/snapshot.py:_require_object | A recorded name is evidence, never an import. |
-| No FX in alphalab.allocation. Decision 6, with the measurement. | BOUNDARY | ADR-0035 | Unchanged. |
+| No FX in alphalab.allocation. Decision 6, with the measurement. | BOUNDARY | ADR-0035 | True of the allocation engine. Since v3.8 capital allocation converts through a converter the caller passes; it holds no rate. |
 | No migration of a v2 portfolio payload. Decision 11. | BOUNDARY | docs/STATE_MODEL.md | The portfolio decoder refuses its versions 1 and 2. |
 | AlphaLab still ships no FX data. Decision 8. | EXTERNAL | ROADMAP External dependencies | Permanent. |
 
@@ -427,7 +427,7 @@ Source: `CHANGELOG.md#2.8.0`.
 | StrategyContext population | DELIVERED | ADR-0026 | v2.10. |
 | live transport, streaming and reconnect | DELIVERED | ADR-0031 | v2.15. |
 | sector classification | DELIVERED | ADR-0027 | v2.11; the data is EXTERNAL. |
-| a dataset registry | BOUNDARY | ADR-0036 | As HIS-006. |
+| a dataset registry | BOUNDARY | ADR-0017 | As HIS-006. |
 | an artifact store | DELIVERED | ADR-0031 | v2.15. |
 | and the removal of integrations, kernel, core.events or CommonEvent. | REMOVED | CHANGELOG 2.17.0 section 5 | v2.17. |
 
@@ -530,8 +530,8 @@ Source: `CHANGELOG.md#3.13.0`.
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
 | Per-order memory [PRF-011]: the order book, execution reports by order and a live session's routed and sett... | LIMITATION | PRF-011 | Re-measured in v4.0 (docs/audit/V4_RELEASE_AUDIT.md); kept. |
-| Other hosts: certified identities are SHA-256 digests of what the engine writes; a host whose libm rounds e... | LIMITATION | LIM-005 | Stated only in the CHANGELOG until v4.0; now a ledger entry. The certificate records the host and --check names a mismatch. |
-| The one-asset paths against 3.11 [PRF-012, an explicit limitation]: a backtest 1.06x, a replay 1.11x, the p... | LIMITATION | PRF-012 | Kept. |
+| Other hosts: certified identities are SHA-256 digests of what the engine writes; a host whose libm rounds e... | DELIVERED | LIM-005 | v4.1.0: a run's record is the same on every host. The standalone engines' libm functions stay a stated limitation. |
+| The one-asset paths against 3.11 [PRF-012, an explicit limitation]: a backtest 1.06x, a replay 1.11x, the p... | DELIVERED | PRF-012 | No longer so: v4.4.0 runs them in 0.52 to 0.61 of 3.11's time. Every run still pays for the per-record checks. |
 | The limitations the release ADRs state [LIM-001, LIM-002, LIM-003]: each re-read against the code and kept ... | LIMITATION | LIM-001; LIM-002; LIM-003 | Kept. |
 
 ## HIS-038 — v3.0.0 to v3.13.0, nowandfuture.md: 20. Open questions

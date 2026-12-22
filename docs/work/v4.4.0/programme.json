@@ -1,7 +1,7 @@
 {
   "register_version": 1,
   "programme": "AlphaLab v4.4.0 -- engine completion, historical roadmap reconciliation and hardening",
-  "objective": "Take AlphaLab from the published v4.3.0 baseline to a fully implemented, tested, documented, committed and pushed v4.4.0 release candidate: reconcile every historical obligation from v2.0 to v4.3, deliver the inherited future work (FUT-042, FUT-047 to FUT-055) wherever it is safely deliverable inside the 4.x compatibility boundary, harden the engine, and stop at the release-candidate boundary. The tag, the GitHub Release and any package publication are the owner's.",
+  "objective": "Take AlphaLab from the published v4.3.0 baseline to a fully implemented, tested, documented, committed and pushed v4.4.0 release candidate: reconcile every historical obligation from v2.0 to v4.3, deliver the inherited future work (FUT-042, FUT-047 to FUT-055) and, since 2026-12-23 (D-18), every item once placed in v4.5, v5.0, later or research, each inside the 4.x compatibility boundary, harden the engine, and stop at the release-candidate boundary. The tag, the GitHub Release and any package publication are the owner's.",
   "baseline": {
     "release": "4.3.0, published 2026-12-19 18:47:52 UTC (Release Publish run 50525149306, immutable, four assets)",
     "tag": "v4.3.0 (annotated, object fc6c40228a2230fb2c84205a8f37b685cdf88426)",
@@ -26,8 +26,8 @@
     "Closed by the owner's decision"
   ],
   "authority": {
-    "granted": "2026-12-20, the owner's v4.4.0 execution brief",
-    "summary": "Delegated technical and implementation authority for v4.4.0 only: inspect everything; create and manage v4.4 branches and pull requests; refactor where justified; implement, test and document every approved capability and inherited obligation; commit and push v4.4 work; monitor CI and fix causes; run benchmarks, mutation, stress and security validation; keep the registers, ADRs and evidence.",
+    "granted": "2026-12-20, the owner's v4.4.0 execution brief; extended 2026-12-23 by the owner's v4.4.0 execution mandate (D-18)",
+    "summary": "Delegated technical and implementation authority for v4.4.0 only: inspect everything; create and manage v4.4 branches and pull requests; refactor where justified; implement, test and document every approved capability and inherited obligation; commit and push v4.4 work; monitor CI and fix causes; run benchmarks, mutation, stress and security validation; keep the registers, ADRs and evidence. Since 2026-12-23 (D-18): build in v4.4.0 every item the 2026-12-23 decision package had placed in v4.5, v5.0, later or research, and merge v4.4 work into work/v4.4.0-development when its dependencies and required checks pass.",
     "binding": [
       "The core stays strategy-agnostic: no individual strategy is hard-coded into the engine.",
       "Global markets, never US-only assumptions.",
@@ -47,7 +47,8 @@
       "Triggering or performing final release publication.",
       "Representing v4.4.0 as released.",
       "Force-pushing, rewriting published history, or moving or deleting any existing tag or release.",
-      "Beginning v4.5.0 or its strategy research programme."
+      "Creating v4.5.0 or v5.0 as a destination for v4.4.0's work, or beginning the v4.5.0 strategy research programme.",
+      "Merging into main: the pull request against main is the owner's."
     ]
   },
   "workstreams": [
@@ -327,6 +328,166 @@
         "V44-F13, found in the owner's final verification: new_id had been made to convert the answer of a caller's own identifier source. Since 489eced it returns the object itself again, as every release did; the engines' recorded text and every measured gain are kept (tests/regression/test_a_callers_own_identifier_source.py).",
         "FUT-054 closed by the owner's D-17, not achieved: docs/work/v4.4.0/FUT-054-CLOSURE.md."
       ]
+    },
+    {
+      "id": "W20",
+      "title": "D-18: the 162-item package's record corrections, the v3.11.0 comparison and the release-validation check",
+      "obligations": [
+        "PRF-012",
+        "LIM-002"
+      ],
+      "status": "In progress",
+      "evidence": [
+        "The package's corrections made where they belong: nine records of delivered or finished work closed on the evidence they cite (BDY-003, BDY-014, BDY-015, BDY-018, BDY-027, HIS-022.149, HIS-037.244, ADR-0071 L2, and PRF-012 with HIS-037.245 on the reading below), three citations or reasons corrected, 21 boundaries given their own reasons in the ledger, fourteen notes clarified without moving a boundary, and five outdated passages in ROADMAP, docs/VOLATILITY.md and nowandfuture.md.",
+        "A position's multiplier, said as it has been since v3.11 (ACC-005), in the six library docstrings that denied it, example 40, invariant 30 and a test's docstring.",
+        "docs/audit/scripts/one_asset_against_v3_11.py: v4.4.0 at 5430b19 runs the one-asset paths in 0.52 to 0.61 of v3.11.0's time under CPython 3.12, 3.13 and 3.14."
+      ]
+    },
+    {
+      "id": "W21",
+      "title": "A run's series captured in a currency the caller asks for, at rates the caller supplies",
+      "obligations": [
+        "LIM-012"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W22",
+      "title": "Contracts: a credit index, a loan re-valued daily, a resetting total return swap, a note on several underlyings, a barrier watched continuously",
+      "obligations": [
+        "LIM-014"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W23",
+      "title": "Margin on an FX forward before it settles",
+      "obligations": [
+        "ADR-0067 L1",
+        "LIM-017"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W24",
+      "title": "A non-deliverable forward valued before its fixing",
+      "obligations": [
+        "ADR-0067 L2",
+        "LIM-017"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W25",
+      "title": "A fill model that takes several price levels",
+      "obligations": [
+        "ADR-0070 L1",
+        "LIM-018"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W26",
+      "title": "An order's exact queue position, from order-by-order data",
+      "obligations": [
+        "ADR-0070 L2",
+        "LIM-018"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W27",
+      "title": "Portfolio construction: limits maximum diversification and risk parity refused",
+      "obligations": [
+        "LIM-002"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W28",
+      "title": "Scale, event rates, per-order memory and the captured trace, measured and improved within D-16's bounds",
+      "obligations": [
+        "LIM-006",
+        "LIM-013",
+        "PRF-011"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W29",
+      "title": "Rates: overnight conventions, a quote's reset dates and a linker's deflation floor",
+      "obligations": [
+        "LIM-015",
+        "LIM-016",
+        "ADR-0065 L2",
+        "ADR-0065 L3"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W30",
+      "title": "A live session's settlement currency checked before the venue is reached",
+      "obligations": [],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W31",
+      "title": "Whole-nanosecond timestamps, beside decimal seconds and never in place of them",
+      "obligations": [
+        "DAT-008",
+        "ADR-0070 L3"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W32",
+      "title": "A typed round trip for a strategy's undeclared settings",
+      "obligations": [
+        "LIM-004"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W33",
+      "title": "Identifiers and events: the five research records evaluated together, and what is safe built",
+      "obligations": [],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W34",
+      "title": "The universal-engine review, over the repository's 52 strategy families",
+      "obligations": [],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W35",
+      "title": "The compatibility review: interfaces, identities, saved state, precision, replay and ordering",
+      "obligations": [
+        "FUT-042"
+      ],
+      "status": "Not started",
+      "evidence": []
+    },
+    {
+      "id": "W36",
+      "title": "The extended candidate: mutation, stress, benchmarks, documents, every local and hosted gate, and the report",
+      "obligations": [],
+      "status": "Not started",
+      "evidence": []
     }
   ],
   "decisions": [
@@ -533,6 +694,30 @@
       "rationale": "The owner's: past a dozen small costs, what remains is not local. The step's intermediate states go only by restructuring the step ADR-0030 froze, whose prototype broke rollback and audit semantics and gained nothing (ADR-0081, D-15); the identifiers and events every run records are what its identities are, and change only at a major version. That is architectural change out of proportion to this objective, and an obligation nobody intends to meet must not stand open.",
       "compatibility": "None: a record of a decision. It adds a status to the ledger and a disposition to the historical reconciliation -- closed by the owner's decision, not achieved -- each held by guards, so that what was retired is never read as delivered. No other item's classification changes but GAP-14's, whose remainder FUT-054 was and which follows it.",
       "record": "docs/work/v4.4.0/FUT-054-CLOSURE.md; ledger FUT-054 and LIM-006; HISTORICAL_RECONCILIATION.md (disposition 7); PERFORMANCE_BACKLOG.md; ROADMAP.md (Known limitations); W12 and W19."
+    },
+    {
+      "id": "D-18",
+      "date": "2026-12-23",
+      "workstream": "W20",
+      "title": "The owner's mandate: what the decision package placed in v4.5, v5.0, later or research is v4.4.0's",
+      "problem": "The 162 records AlphaLab deliberately excludes were audited, and a decision package of 2026-12-23 sorted them: 109 permanent boundaries, 15 responsibilities outside the library, 9 records overtaken by delivered work, and 29 records of work, which it had proposed for v4.5, v5.0, a later release or research only.",
+      "alternatives": "(a) Release the candidate as it stood at 76c1392 and plan the rest by version, as the package proposed. (b) Take up only the items a listed strategy needs, once a list exists. (c) Build all of it in v4.4.0.",
+      "decision": "The owner's, given 2026-12-23: (c). All 29 records of work, the review of the engine against its own strategy families and the compatibility review belong in v4.4.0; no v4.5 or v5.0 is created to hold any of them. The permanent boundaries and outside responsibilities stay, unless a capability that is genuinely needed requires a reasoned change. The package's corrections are accepted. D-14's branch and D-16's are merged into the v4.4.0 line. The research-only limit D-15 put on identifiers is widened to what is safe and compatible; its rejection of ADR-0081's transient step and of the OMS fusion stands, as does D-17's retirement of FUT-054.",
+      "rationale": "The owner's: one completed, tested and releasable v4.4.0, not a plan for another release.",
+      "compatibility": "The stability policy is unchanged (docs/api/PUBLIC_API.md): every v4.2.1 and v4.3.0 identity, digest and payload is reproduced, and what would move one is a choice a caller states, with a versioned form of its own (D-01).",
+      "record": "docs/work/v4.4.0/programme.json (authority, W20 to W36); the merge commits 9cdfd4a and 5430b19."
+    },
+    {
+      "id": "D-19",
+      "date": "2026-12-23",
+      "workstream": "W20",
+      "title": "PRF-012 closed: the one-asset paths cost less than v3.11.0's",
+      "problem": "PRF-012 and HIS-037.245 record that a one-asset backtest, its replay and the pipeline cost more than v3.11's. Faster readings since compare with M11's start (892470b), another commit, and cannot close them.",
+      "alternatives": "(a) Close them on FUT-054's readings: another baseline, so no evidence. (b) Measure on hosted Linux too: PRF-012's own figures are one machine's, and the benchmark workflow accepts no other baseline. (c) Measure against the v3.11.0 tag on the reference machine under every supported Python, and close only if every path's median is at or below v3.11.0's.",
+      "decision": "(c), by a script anyone can re-run: docs/audit/scripts/one_asset_against_v3_11.py. Both libraries run one workload under one timer, each in a fresh process, the order alternating, with identical totals required. Every median is between 0.519 and 0.609, so both records close. It is read again on the final candidate.",
+      "rationale": "The claim is about v3.11.0, so it is tested against v3.11.0. The rule was fixed before the reading was taken.",
+      "compatibility": "None: a measurement.",
+      "record": "Ledger PRF-012; HISTORICAL_RECONCILIATION.md (HIS-037.245); ROADMAP.md (Known limitations); this register's benchmark history."
     }
   ],
   "findings": [
@@ -710,6 +895,17 @@
       "cause": "D-16's 4a0ca59 and ed3f568 took str(new_id()) down to new_id() at the eight sites a record passes, and had new_id convert a caller's answer so that those sites still recorded text. The change was stated in the CHANGELOG as following what the engines did, and not compared with what new_id itself had returned.",
       "fix": "new_id returns the object the source answered, neither converted nor checked. The eight sites mint through _new_id_text, str(new_id()) in one call: the bytecode they were measured with, so no gain is given up (instructions a record within 0.2% on every path under CPython 3.12, 3.13 and 3.14). use_id_source's docstring and ARCHITECTURE.md state the contract. Every return type tried answers as in v4.3.0 under all three interpreters. Mutation VF45 is turned round, and VF77 to VF80 hold the engines' mint.",
       "tests": "tests/regression/test_a_callers_own_identifier_source.py; tests/regression/test_spine_containers_fut054.py",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F14",
+      "date": "2026-12-23",
+      "workstream": "W20",
+      "kind": "defect (an optional distribution, met with a dependency's new release)",
+      "what": "alphalab-models did not type-check with XGBoost 3.5.0, released 2026-12-21: strict MyPy refused every xgboost.XGBClassifier, XGBRegressor and XGBRanker, in the three hosted cells on the newest frameworks and on every branch, main included. Nothing failed at run time.",
+      "cause": "XGBoost 3.5.0 hands its scikit-learn estimators on through a module __getattr__, imports them under TYPE_CHECKING only, and names them in __all__ by unpacking a tuple. MyPy cannot read that as an explicit export.",
+      "fix": "42470e3: the adapter and its tests import the estimators from xgboost.sklearn, the module that defines them in 3.0.5, 3.4.1 and 3.5.0 alike. They are the same classes, so no artifact and no behaviour changes; nothing is ignored, relaxed or excluded, and the supported range is what it was.",
+      "tests": "distributions/alphalab-models/tests/test_xgboost_and_lightgbm.py::test_xgboosts_own_name_and_its_defining_module_give_one_class; Optional Distributions runs 51169088492 (42470e3) and 51169149869 (9cdfd4a), every cell",
       "status": "Fixed"
     }
   ],
@@ -919,6 +1115,13 @@
       "where": "hosted Linux, benchmarks run 51120556645",
       "what": "spine set side by side with M11's start (892470b), after V44-F13's correction",
       "result": "3.12: 1.982, 1.917, 1.891, 2.085. 3.13: 1.897, 1.865, 1.855, 1.979. 3.14: 1.981, 1.949, 1.951, 2.260. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.28 to 12.82 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-23",
+      "commit": "5430b19",
+      "where": "the reference machine, mains power",
+      "what": "the one-asset paths against v3.11.0, five alternating rounds of 4,000 records, medians of paired ratios (below 1.00 is faster)",
+      "result": "Backtest, replay, pipeline: 3.12.4: 0.565, 0.573, 0.519. 3.13.18: 0.590, 0.596, 0.541. 3.14.10: 0.600, 0.609, 0.552. The highest single round is 0.610. Identical totals in every process."
     }
   ],
   "release_checklist": [
@@ -980,9 +1183,39 @@
     }
   ],
   "state": {
-    "updated": "2026-12-22",
-    "remote_head": "the v4.4.0 candidate is work/v4.4.0-development at 76c1392 (PR #23), which passed hosted CI; D-14's records are work/fut-054-structural at bd50baa (PR #24, stacked on #23), which passed too; D-16's bounded work and FUT-054's closure are on work/fut-054-bounded (PR #25, stacked on both), whose head carries this record, gated before its push",
+    "updated": "2026-12-23",
+    "remote_head": "work/v4.4.0-development at 42470e3 (PR #23), the candidate 76c1392 with XGBoost 3.5.0's typing fixed; work/fut-054-structural at bd50baa (PR #24); work/fut-054-bounded at 9cdfd4a (PR #25), which carries both. All three are merged locally into the v4.4.0 line (5430b19), pushed once PR #25's checks pass",
     "hosted_ci": [
+      {
+        "sha": "9cdfd4a",
+        "workflow": "Optional Distributions",
+        "run": "51169149869",
+        "result": "success: every cell, XGBoost 3.5.0 included"
+      },
+      {
+        "sha": "9cdfd4a",
+        "workflow": "CodeQL",
+        "run": "51169149596",
+        "result": "success"
+      },
+      {
+        "sha": "42470e3",
+        "workflow": "Optional Distributions",
+        "run": "51169088492",
+        "result": "success: every cell, XGBoost 3.5.0 included"
+      },
+      {
+        "sha": "42470e3",
+        "workflow": "CodeQL",
+        "run": "51169088224",
+        "result": "success"
+      },
+      {
+        "sha": "03fd72b",
+        "workflow": "Continuous Integration",
+        "run": "51130733026",
+        "result": "success: all nine Quality Gates cells (D-16's work before the merge)"
+      },
       {
         "sha": "768bc65",
         "workflow": "Benchmarks",
@@ -1212,7 +1445,7 @@
         "result": "failure: one guard in every cell (V44-F05), fixed at 92a1d03"
       }
     ],
-    "next": "The owner's review of the v4.4.0 candidate (PR #23, docs/work/v4.4.0/REPORT.md), then of D-14's record (PR #24) and of the bounded performance work with FUT-054's closure (PR #25), merged in that order if at all; then, at release time, the release commit (docs/work/v4.4.0/RELEASE_COMMIT.md) and the runbook's steps. FUT-054 is closed by the owner's decision, not achieved (D-17): no performance work follows without a new proposal the owner approves. v4.5.0 is not begun."
+    "next": "D-18's workstreams, W21 to W35 in the order of their dependencies, each merged into the v4.4.0 line when its checks pass; then the extended candidate's gates (W36) and the owner's review of PR #23. The release commit (docs/work/v4.4.0/RELEASE_COMMIT.md), the tag and the publication are the owner's. FUT-054 is closed by the owner's decision, not achieved (D-17)."
   },
   "log": [
     {
@@ -1338,6 +1571,18 @@
     {
       "date": "2026-12-22",
       "entry": "The corrected library measured on hosted Linux (benchmarks runs 51120534480 and 51120556645, at 768bc65): 1.855 to 2.260 times M11's start, every reading above 1.75, so D-16's minimum and stretch hold for the library this branch ends with. Its full gate, stress programme and 198 mutations pass. FUT-054 and GAP-14 stay closed by D-17, not achieved."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "The owner's mandate (D-18): the work the 2026-12-23 decision package had placed in v4.5, v5.0, later or research is v4.4.0's. W20 to W36 opened."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "XGBoost 3.5.0's typing failure fixed at 42470e3 (V44-F14) and verified in every hosted optional-distribution cell; the fix merged into D-16's branch (9cdfd4a), and both performance branches merged into the v4.4.0 line (5430b19)."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "The package's record corrections made (W20), and PRF-012 closed by a reading against the v3.11.0 tag: 0.52 to 0.61 of its time on every one-asset path under all three interpreters (D-19)."
     }
   ]
 }

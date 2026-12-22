@@ -417,8 +417,9 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "BOUNDARY",
             "BDY-011",
             (
-                "No supervised process; LiveSession.advance is driven by the host. Reconnect is "
-                "in the WebSocket client since v2.15."
+                "No supervised process: the host drives LiveSession.advance. The item's own "
+                "reason, that no transport exists, ended in v2.15; market-data transports "
+                "exist and reconnect."
             ),
         ),
     ),
@@ -496,8 +497,11 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         (
             "A dataset registry, or any uniqueness guarantee",
             "BOUNDARY",
-            "ADR-0036",
-            "A version identifies content; storing datasets is the host's.",
+            "ADR-0017",
+            (
+                "A caller's dataset identity is propagated, never made unique; the data catalogue "
+                "issues none."
+            ),
         ),
         (
             "Adding fields to ValidationEvidence",
@@ -535,7 +539,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "Authentication, credentials, password or key handling",
             "BOUNDARY",
             "BDY-010; BRK-007; BND-002",
-            "Permanent; enterprise left the library in v3.11.",
+            (
+                "Permanent, and wider than its wording: enterprise, with its access roles, "
+                "workspaces and secrets, left the library in v3.11."
+            ),
         ),
         (
             "A full IAM system",
@@ -596,7 +603,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "Normalizing or case-folding currency codes",
             "BOUNDARY",
             "alphalab/common/currency.py",
-            "Codes are compared as written.",
+            (
+                "Codes are compared as written. One place normalizes: an instrument record trims "
+                "and capitalizes its own key fields, its currency included."
+            ),
         ),
         (
             "Deriving a canonical record's venue",
@@ -622,7 +632,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "Rate caching, triangulation",
             "BOUNDARY",
             "BDY-009",
-            "No implicit FX.",
+            (
+                "None unasked: since v3.4 FxRates.cross_rate derives a cross through a currency "
+                "the caller names, marked derived."
+            ),
         ),
         (
             "Extending the refusal to portfolio_value",
@@ -812,7 +825,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "Arbitrary object pickling",
             "BOUNDARY",
             "alphalab/persistence/decode.py",
-            "Permanent.",
+            (
+                "Permanent: nothing is saved by pickling. Four value types define __reduce__ so "
+                "that they can be copied between processes."
+            ),
         ),
         (
             "Reflective object reconstruction",
@@ -1019,7 +1035,11 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "A per-currency breakdown on PortfolioValuationSnapshot",
             "BOUNDARY",
             "ADR-0035",
-            "Settlement records are per-currency; equity is not.",
+            (
+                "Settlement records are per-currency; equity is one figure. The item's reason, "
+                "that a book holds one currency, ended in v2.17: a mixed book is valued through "
+                "stated rates."
+            ),
         ),
         (
             "Per-currency minor units.",
@@ -1104,8 +1124,8 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         (
             "No cloud or vendor-specific storage",
             "BOUNDARY",
-            "BDY-023",
-            "Permanent.",
+            "ADR-0029; ADR-0056",
+            "The core has no runtime dependency; a host supplies its own store.",
         ),
         (
             "No streaming.",
@@ -1138,7 +1158,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "No compatibility aliases and no re-exports.",
             "BOUNDARY",
             "ADR-0048 rejected alternatives",
-            "No aliases at the freeze either.",
+            (
+                "No aliases at the freeze either. The rule is about removed names: alphalab.api "
+                "and alphalab.allocation re-export live ones on purpose."
+            ),
         ),
         (
             "No migration framework or version-translation layer.",
@@ -1338,9 +1361,9 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         ),
         (
             "Routing depth events to a strategy hook.",
-            "BOUNDARY",
-            "BDY-003",
-            "No depth hook.",
+            "DELIVERED",
+            "ADR-0070; BDY-003",
+            "v4.3.0: on_depth, for a strategy that defines it; no other hook.",
         ),
         (
             "Weakening benchmark_workbench.py",
@@ -1354,7 +1377,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "No second run state",
             "BOUNDARY",
             "ADR-0033",
-            "Unchanged.",
+            (
+                "One run state, still. The item's other half, no field on RunState, was v2.16's "
+                "scope: later releases added fields to it."
+            ),
         ),
         (
             "No RunDriver protocol.",
@@ -1378,7 +1404,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "No authentication, credentials, IAM",
             "BOUNDARY",
             "BDY-010",
-            "Permanent.",
+            (
+                "Permanent, and wider than its wording: enterprise and its secret references left "
+                "the library in v3.11."
+            ),
         ),
         (
             "No EnterpriseState field on LifecycleState.",
@@ -1390,7 +1419,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "No FX triangulation, caching",
             "BOUNDARY",
             "BDY-009",
-            "Permanent.",
+            (
+                "Permanent, and none unasked: FxRates.cross_rate derives a cross only through a "
+                "currency the caller names."
+            ),
         ),
         (
             "No settlement-level multi-currency trading.",
@@ -1448,7 +1480,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "No implicit FX anywhere.",
             "BOUNDARY",
             "BDY-009",
-            "Permanent.",
+            (
+                "Permanent. The item's no shortfall is financed has ended: since v4.2 one is "
+                "where margin terms say so, and since v4.3 where an FX line does (ADR-0077)."
+            ),
         ),
         (
             "No per-currency equity.",
@@ -1480,7 +1515,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "No FX in alphalab.allocation.",
             "BOUNDARY",
             "ADR-0035",
-            "Unchanged.",
+            (
+                "True of the allocation engine. Since v3.8 capital allocation converts through a "
+                "converter the caller passes; it holds no rate."
+            ),
         ),
         (
             "No migration of a v2 portfolio payload.",
@@ -1654,7 +1692,7 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         (
             "a dataset registry",
             "BOUNDARY",
-            "ADR-0036",
+            "ADR-0017",
             "As HIS-006.",
         ),
         (
@@ -1957,18 +1995,21 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         ),
         (
             "Other hosts: certified identities",
-            "LIMITATION",
+            "DELIVERED",
             "LIM-005",
             (
-                "Stated only in the CHANGELOG until v4.0; now a ledger entry. The certificate "
-                "records the host and --check names a mismatch."
+                "v4.1.0: a run's record is the same on every host. The standalone engines' "
+                "libm functions stay a stated limitation."
             ),
         ),
         (
             "The one-asset paths against 3.11 [PRF-012",
-            "LIMITATION",
+            "DELIVERED",
             "PRF-012",
-            "Kept.",
+            (
+                "No longer so: v4.4.0 runs them in 0.52 to 0.61 of 3.11's time. Every run "
+                "still pays for the per-record checks."
+            ),
         ),
         (
             "The limitations the release ADRs state",

@@ -16,12 +16,12 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 585 |
+| 1. Completed and verified | 595 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 162 |
+| 6. Deliberately excluded | 152 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -35,32 +35,32 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.3 ADRs' settled limitations
 
-18 items: completed and verified 4, deliberately excluded 14.
+18 items: completed and verified 5, deliberately excluded 13.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ADR-0063 L1 | WS-12's construction budget (1,000 assets, CVaR over 2,520 scenarios, 60 s) is not met by the pure-Python method (10,265 s). | v4.3.0 | stated in the ADR, classified by no ledger entry | Met at M11 through the optional compute backend (20.1 CPU s), the core certifying the result; the pure-Python figure is LIM-010's. | 1. Completed and verified | W11 |
 | ADR-0065 L1 | A bond's coupon is discounted at its unadjusted date. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11, ADR-0080): BondQuote's payment convention and calendars; tests/unit/rates/test_overnight_compounding.py. | 1. Completed and verified | W11 |
-| ADR-0065 L2 | A quoted swap's floating forward is its accrual period's: no reset lag or index tenor in a quote. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-016): a quote's reset lag moves its forward period by days; a booked instrument states its own lag and tenor. | 6. Deliberately excluded | W11 |
-| ADR-0065 L3 | A linker's deflation floor has no option value: pricing it needs an inflation volatility model. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-016): the floor's value needs an inflation volatility model the researcher states, not one the engine assumes. | 6. Deliberately excluded | W11 |
+| ADR-0065 L2 | A quoted swap's floating forward is its accrual period's: no reset lag or index tenor in a quote. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-016): a quote's reset lag moves its forward period by days; a booked instrument states its own lag and tenor. | 6. Deliberately excluded | W29 |
+| ADR-0065 L3 | A linker's deflation floor has no option value: pricing it needs an inflation volatility model. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-016): the floor's value needs an inflation volatility model the researcher states, not one the engine assumes. | 6. Deliberately excluded | W29 |
 | ADR-0065 L4 | A coupon pays at its period's end: no payment lag or payment calendar. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11, ADR-0080): LegSchedule.payment_lag; a payment calendar other than the accrual's is not stated (FEA-010). | 1. Completed and verified | W11 |
 | ADR-0066 L1 | A Heston fit's line search can fail from a start, and returns NOT_CONVERGED with the reason. | v4.3.0 | stated in the ADR, classified by no ledger entry | A refusal, not a defect: the start and the difference step are the researcher's to state (AC-12); nothing returns a best effort. | 6. Deliberately excluded | W11 |
 | ADR-0066 L2 | No open-interest roll trigger: the roll triggers are calendar days, trading days and a volume crossover. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11): RollTrigger.OPEN_INTEREST_CROSSOVER on published OpenInterest figures; tests/unit/futures/test_open_interest_roll.py. | 1. Completed and verified | W11 |
-| ADR-0067 L1 | A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines). | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-017): a deal holds no position for a margin model to read; ADR-0077's lines bound what a deal may leave owing. | 6. Deliberately excluded | W11 |
-| ADR-0067 L2 | An NDF is in the book at nothing until it is fixed. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-017): its value before fixing is its forward's, which spot rates do not state; marking at spot would misstate it by its carry. | 6. Deliberately excluded | W11 |
-| ADR-0070 L1 | No book is walked: a marketable order takes the best level's displayed size per event. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): one quantity at one price per order per event (ADR-0060); sweeping levels is a venue's matching, left to per-venue models. | 6. Deliberately excluded | W11 |
-| ADR-0070 L2 | Queue models read the L2 aggregate: an L3 feed's per-order priority is not used. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): an L3 queue position is a venue's matching behaviour, as ADR-0070 limitation 5 holds. | 6. Deliberately excluded | W11 |
-| ADR-0070 L3 | Float-second time. | v4.3.0 | stated in the ADR, classified by no ledger entry | DAT-008: integer-nanosecond time changes every instant's representation and every identity over it, a 5.0 change by the stability policy. | 6. Deliberately excluded | W11 |
+| ADR-0067 L1 | A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines). | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-017): a deal holds no position for a margin model to read; ADR-0077's lines bound what a deal may leave owing. | 6. Deliberately excluded | W23 |
+| ADR-0067 L2 | An NDF is in the book at nothing until it is fixed. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-017): its value before fixing is its forward's, which spot rates do not state; marking at spot would misstate it by its carry. | 6. Deliberately excluded | W24 |
+| ADR-0070 L1 | No book is walked: a marketable order takes the best level's displayed size per event. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): one quantity at one price per order per event (ADR-0060); sweeping levels is a venue's matching, left to per-venue models. | 6. Deliberately excluded | W25 |
+| ADR-0070 L2 | Queue models read the L2 aggregate: an L3 feed's per-order priority is not used. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): an L3 queue position is a venue's matching behaviour, as ADR-0070 limitation 5 holds. | 6. Deliberately excluded | W26 |
+| ADR-0070 L3 | Float-second time. | v4.3.0 | stated in the ADR, classified by no ledger entry | DAT-008: integer-nanosecond time changes every instant's representation and every identity over it, a 5.0 change by the stability policy. | 6. Deliberately excluded | W31 |
 | ADR-0070 L4 | No native pegged orders. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): GAP-52 closed at After M13 with pegs and trailing stops as strategy recipes held by tests (ADR-0070 section 9); a peg the venue re-prices is ... | 6. Deliberately excluded | W11 |
 | ADR-0070 L5 | No venue's matching rules: each venue's matching engine is the host's or a pack's. | v4.3.0 | stated in the ADR, classified by no ledger entry | A venue's matching engine is the venue's (plan WS-17 item 6); AlphaLab supplies the queue and depth models a researcher states. | 6. Deliberately excluded | W11 |
 | ADR-0071 L1 | The GitHub interface can still publish a draft release. | v4.3.0 | stated in the ADR, classified by no ledger entry | D-W3: a repository setting outside the code; publication through any other path is detected after the fact. | 6. Deliberately excluded | W11 |
-| ADR-0071 L2 | The release environment and its reviewer are repository settings only the owner can create. | v4.3.0 | stated in the ADR, classified by no ledger entry | The owner's (created 2026-12-19). | 6. Deliberately excluded | W11 |
+| ADR-0071 L2 | The release environment and its reviewer are repository settings only the owner can create. | v4.3.0 | stated in the ADR, classified by no ledger entry | Created by the owner on 2026-12-19; it approved the publication of v4.3.0 the same day. | 1. Completed and verified | W11 |
 | ADR-0071 L3 | The owner's scratch-repository rehearsal is the owner's to run (D-W2). | v4.3.0 | stated in the ADR, classified by no ledger entry | The owner's. | 6. Deliberately excluded | W11 |
 | ADR-0077 L1 | A line's leg settles from the cash at its value date; a shortfall is owed, not refused. | v4.3.0 | stated in the ADR, classified by no ledger entry | Stated behaviour, not a gap: an obligation is recorded as every obligation is. | 6. Deliberately excluded | W11 |
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 337, partially implemented 1, superseded or reclassified 1, deliberately excluded 48, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 343, partially implemented 1, superseded or reclassified 1, deliberately excluded 42, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -195,7 +195,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FEA-006 | Engine-parity certification report for a release | v3.13.0 | implemented (v3.13.0) | tests/regression/test_release_certification.py; tests/regression/test_release_certification.py | 1. Completed and verified |  |
 | BDY-001 | Deliberate boundary re-examined: No single runtime spanning all engines | v3.13.0 | kept as a boundary (v3.13.0) | tests/regression/test_shared_names_stay_distinct.py | 6. Deliberately excluded |  |
 | BDY-002 | Deliberate boundary re-examined: No allocation visibility inside StrategyContext | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
-| BDY-003 | Deliberate boundary re-examined: No depth hook on StrategyProtocol | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
+| BDY-003 | Deliberate boundary re-examined: No depth hook on StrategyProtocol | v3.13.0 | implemented (v4.3.0) | tests/integration/test_depth_backtest.py | 1. Completed and verified |  |
 | BDY-004 | Deliberate boundary re-examined: No per-environment promotion policy | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
 | BDY-005 | Deliberate boundary re-examined: No remediation in health or reconciliation | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
 | BDY-006 | Deliberate boundary re-examined: No default tolerance anywhere | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
@@ -206,11 +206,11 @@ behavioural evidence. An item this programme takes up names its workstream in
 | BDY-011 | Deliberate boundary re-examined: No supervised live process; no CLI/server/daemon/event bus | v3.13.0 | kept as a boundary (v3.13.0) | tests/regression/test_shared_names_stay_distinct.py | 6. Deliberately excluded |  |
 | BDY-012 | Deliberate boundary re-examined: No way to fill a missing price; no repair of an impossible bar | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
 | BDY-013 | Deliberate boundary re-examined: No holiday data, corporate-action feed, exchange registry, tick table, venue list | v3.13.0 | kept as an external boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
-| BDY-014 | Deliberate boundary re-examined: No curve bootstrapper; no fixed-income engine | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
-| BDY-015 | Deliberate boundary re-examined: No volatility-surface fit; no interpolation across expiries | v3.13.0 | kept as a boundary, partly changed (v3.13.0) | tests/unit/options/test_binomial.py | 6. Deliberately excluded |  |
+| BDY-014 | Deliberate boundary re-examined: No curve bootstrapper; no fixed-income engine | v3.13.0 | implemented (v4.3.0) | tests/unit/rates/test_bootstrap.py | 1. Completed and verified |  |
+| BDY-015 | Deliberate boundary re-examined: No volatility-surface fit; no interpolation across expiries | v3.13.0 | implemented (v4.3.0) | tests/unit/options/test_binomial.py; tests/unit/options/test_smile_models.py | 1. Completed and verified |  |
 | BDY-016 | Deliberate boundary re-examined: No American option pricing | v3.13.0 | implemented (v3.13.0) | tests/unit/options/test_binomial.py | 1. Completed and verified |  |
 | BDY-017 | Deliberate boundary re-examined: No inferred roll rule | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
-| BDY-018 | Deliberate boundary re-examined: No trade or depth ingestion from a flat file | v3.12.0 | kept as a boundary, partly changed (v3.12.0) | tests/integration/test_trade_prints.py | 6. Deliberately excluded |  |
+| BDY-018 | Deliberate boundary re-examined: No trade or depth ingestion from a flat file | v3.12.0 | implemented (v4.3.0) | tests/integration/test_trade_prints.py; tests/unit/market/test_depth_files.py | 1. Completed and verified |  |
 | BDY-019 | Deliberate boundary re-examined: No marketplace logic; no overall certification score; no verdict accepted as evidence | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
 | BDY-020 | Deliberate boundary re-examined: No dependency resolver and no environment snapshot | v3.13.0 | kept as a boundary (v3.13.0) | tests/unit/lifecycle/test_lock_file_reader.py | 6. Deliberately excluded |  |
 | BDY-021 | Deliberate boundary re-examined: No adaptation for portability | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
@@ -268,7 +268,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | DOC-007 | The valuation module's docstring said the rate-source release "has not arrived"; 2.16 delivered it (FxRates), as nav.py says. | v3.13.0 | implemented (v3.13.0) | documentation | 1. Completed and verified |  |
 | TST-014 | Nothing checked that the tests the ledger cites exist: the v3.12 gates found DET-002 naming a test deleted with the optimizer. | v3.13.0 | implemented (v3.13.0) | tests/regression/test_ledger_references_exist.py | 1. Completed and verified |  |
 | BND-005 | Importing the research path loaded the market-data transports -- socket, ssl, http.client and alphalab.common.tls -- because market/provider.py imported the wire bar through alphalab.marketdata, the transports' packag... | v3.13.0 | implemented (v3.13.0) | tests/regression/test_v313_invariants.py; tests/regression/test_v313_invariants.py | 1. Completed and verified |  |
-| PRF-012 | Against v3.11 the one-asset paths cost more from v3.12 on: the v3.12 release measured a backtest at 1.03x, a replay at 1.07x and the pipeline at 1.00x of v3.11 (medians of five interleaved rounds), and left the cause ... | v3.13.0 | kept as a stated limitation (v3.13.0) | n/a (measurement) | 6. Deliberately excluded |  |
+| PRF-012 | Against v3.11 the one-asset paths cost more from v3.12 on: the v3.12 release measured a backtest at 1.03x, a replay at 1.07x and the pipeline at 1.00x of v3.11 (medians of five interleaved rounds), and left the cause ... | v3.13.0 | implemented (v4.4.0) | benchmarks/benchmark_backtesting.py; benchmarks/benchmark_execution_pipeline.py | 1. Completed and verified |  |
 | LIM-001 | ADR-0042 (v3.7) stated seven known limitations, and the pre-v4 ledger recorded none of them. Three are classified by entries that exist (OFE-009, OFE-011, BDY-022); four stand: the single-instant fundamental helpers r... | v3.13.0 | kept as a stated limitation (v3.13.0) | tests/regression/test_every_adr_deferral_is_classified.py | 6. Deliberately excluded |  |
 | LIM-002 | ADR-0043 (v3.8) stated sixteen known limitations, and the pre-v4 ledger recorded none of them. Seven are classified by entries that exist or that v3.13 adds (FEA-007, FEA-009, RSK-007, OFE-002, OFE-003, OFE-015, PRF-0... | v3.13.0 | kept as a stated limitation (v3.13.0) | tests/regression/test_every_adr_deferral_is_classified.py | 6. Deliberately excluded |  |
 | LIM-003 | ADR-0044 (v3.9) stated eleven known limitations, and the pre-v4 ledger recorded six of them only as deferrals. Five stand: a capability projection refuses what is undeclared; VWAP assumes volume is uniform within a pr... | v3.13.0 | kept as a stated limitation (v3.13.0) | tests/regression/test_every_adr_deferral_is_classified.py | 6. Deliberately excluded |  |
@@ -307,7 +307,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | TST-022 | A test pinned that dataclasses.replace refuses to set InstrumentRecord's derived asset_id with ValueError; CPython 3.13 raises TypeError for the same refusal (a documented change to dataclasses.replace), and the test ... | v4.1.0 | implemented (v4.1.0) | tests/unit/instrument/test_instrument_classification.py | 1. Completed and verified |  |
 | PER-010 | A declared RetentionPolicy bounds every subsystem's audit trail and a run's other derived histories, and did not reach the replay cursor's lifecycle log: a replay kept one ReplayAdvanced per record whatever the run de... | v4.1.0 | implemented (v4.1.0) | tests/regression/test_replay_pause_and_resume.py; tests/regression/test_replay_checkpoint_complexity.py | 1. Completed and verified |  |
 | DOC-011 | Two commands handed to the maintainer during the v4.0.0 release failed in zsh before running anything: git add <reviewed-files>, a placeholder written as a command, and a command whose line continuation was malformed.... | v4.1.0 | implemented (v4.1.0) | tests/regression/test_documented_commands_parse.py; tests/regression/test_documented_commands_parse.py | 1. Completed and verified |  |
-| BDY-027 | No document stated which operating systems AlphaLab supports. The library carries one Windows branch (persistence.durable.fsync_directory does nothing on Windows) and CONTRIBUTING shows a Windows activation line, but ... | v4.1.0 | kept as a boundary (v4.1.0) | tests/regression/test_release_gates_are_wired.py | 6. Deliberately excluded |  |
+| BDY-027 | No document stated which operating systems AlphaLab supports. The library carries one Windows branch (persistence.durable.fsync_directory does nothing on Windows) and CONTRIBUTING shows a Windows activation line, but ... | v4.1.0 | implemented (v4.3.0) | tests/regression/test_release_gates_are_wired.py | 1. Completed and verified |  |
 | REP-005 | CAGR and the geometric return raised a ratio to a fractional power with math.pow, which IEEE 754 does not require to be correctly rounded: on macOS arm64 it differed from the correctly rounded power in the last one or... | v4.1.0 | implemented (v4.1.0) | tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_independent.py | 1. Completed and verified |  |
 | REP-006 | A run's manifest did not identify the instrument registry it was given: its records, venue controls, borrow terms, margin model and volatility surfaces are a live object the record names by type only (ADR-0023), so tw... | v4.2.0 | implemented (phase 4, on the v4.2.0 candidate branch after its phase 3 checkpoint at bbc4085; assigned to v4.2.0 by t... | tests/integration/test_registry_in_the_manifest.py; tests/integration/test_registry_in_the_manifest.py; tests/integration/test_registry_in_the_manifest.py | 1. Completed and verified |  |
 | REP-007 | A manifest asked for nothing new names a run's instrument registry by type alone, and no assessment of it said so: a rerun under other terms whose record agreed -- an extra record, a classification, a margin model tha... | v4.2.0 | implemented (phase 5, on the development branch after the phase 4 checkpoint at cde89f6; assigned to v4.2.0 by the ma... | tests/integration/test_registry_identity.py; tests/integration/test_registry_identity.py; tests/integration/test_registry_identity.py; tests/integration/test... | 1. Completed and verified |  |
@@ -603,7 +603,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
-257 items: completed and verified 118, superseded or reclassified 40, deliberately excluded 99.
+257 items: completed and verified 121, superseded or reclassified 40, deliberately excluded 96.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -625,7 +625,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-005.16 | Detecting an Intent that names an unresolved or unpriced instrument. |  | DELIVERED | alphalab/runtime/execution_pipeline.py:UnpricedReason | 1. Completed and verified |  |
 | HIS-005.17 | Any change to Fill / Trade validation. |  | EXPIRED | ADR-0044 | 5. Superseded or reclassified |  |
 | HIS-006.18 | Content-addressed or registry-issued dataset ids. |  | DELIVERED | ADR-0036; KD-004 (v3.10) | 1. Completed and verified |  |
-| HIS-006.19 | A dataset registry, or any uniqueness guarantee. |  | BOUNDARY | ADR-0036 | 6. Deliberately excluded |  |
+| HIS-006.19 | A dataset registry, or any uniqueness guarantee. |  | BOUNDARY | ADR-0017 | 6. Deliberately excluded |  |
 | HIS-006.20 | Adding fields to ValidationEvidence, ExperimentRun or ResearchState. |  | EXPIRED | ADR-0017 | 5. Superseded or reclassified |  |
 | HIS-006.21 | Adding a dataset component to release_manifest(). |  | SUPERSEDED | ADR-0041 | 5. Superseded or reclassified |  |
 | HIS-006.22 | Any lifecycle schema version movement. |  | EXPIRED | ADR-0018 | 5. Superseded or reclassified |  |
@@ -719,7 +719,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-018.110 | Sector- or currency-based risk limits. RiskLimits is unchanged and no check reads a currency. |  | DELIVERED | OFE-001 (v3.12) | 1. Completed and verified |  |
 | HIS-019.111 | No FX, and no multi-currency valuation. |  | DELIVERED | ADR-0033; ADR-0035 | 1. Completed and verified |  |
 | HIS-019.112 | No ArtifactStore, and no artifact-byte backend. Nothing in the tree produces artifact bytes: reporting.expo... |  | DELIVERED | ADR-0031; alphalab/model_registry | 1. Completed and verified |  |
-| HIS-019.113 | No cloud or vendor-specific storage of any kind. |  | BOUNDARY | BDY-023 | 6. Deliberately excluded |  |
+| HIS-019.113 | No cloud or vendor-specific storage of any kind. |  | BOUNDARY | ADR-0029; ADR-0056 | 6. Deliberately excluded |  |
 | HIS-019.114 | No streaming. |  | DELIVERED | ADR-0031 | 1. Completed and verified |  |
 | HIS-019.115 | No live venue transport. |  | DELIVERED | ADR-0031; BRK-007 | 1. Completed and verified |  |
 | HIS-019.116 | No broad runtime rewrite. The archaeology establishes that the final persistence boundary does not require ... |  | EXPIRED | ADR-0029 | 5. Superseded or reclassified |  |
@@ -755,7 +755,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-022.146 | Renaming a public symbol to resolve a name collision. B1, B2 and C3 are ambiguities at an import site, not ... |  | DELIVERED | API-001 (v3.13) | 1. Completed and verified |  |
 | HIS-022.147 | Converting the ten remaining packages to the canonical containers. C1. Nothing documented is false and noth... |  | DELIVERED | CHANGELOG 2.17.0 section 4 | 1. Completed and verified |  |
 | HIS-022.148 | Removing anything already deprecated. kernel, production, integrations, persistence.store, core.events, Com... |  | REMOVED | CHANGELOG 2.17.0 section 5 | 5. Superseded or reclassified |  |
-| HIS-022.149 | Routing depth events to a strategy hook. Decision 1 states the boundary instead; giving StrategyProtocol a ... |  | BOUNDARY | BDY-003 | 6. Deliberately excluded |  |
+| HIS-022.149 | Routing depth events to a strategy hook. Decision 1 states the boundary instead; giving StrategyProtocol a ... |  | DELIVERED | ADR-0070; BDY-003 | 1. Completed and verified |  |
 | HIS-022.150 | Weakening benchmark_workbench.py to make it exit zero. It runs its full declared 100,000-iteration workload... |  | REMOVED | BND-003 (v3.11) | 5. Superseded or reclassified |  |
 | HIS-023.151 | No second run state, and no field on RunState. Decisions 1 and 5. |  | BOUNDARY | ADR-0033 | 6. Deliberately excluded |  |
 | HIS-023.152 | No RunDriver protocol. ADR-0030 considered and rejected one; a driver is a shape, not an interface, and Liv... |  | BOUNDARY | ADR-0030 | 6. Deliberately excluded |  |
@@ -803,7 +803,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-029.194 | StrategyContext population |  | DELIVERED | ADR-0026 | 1. Completed and verified |  |
 | HIS-029.195 | live transport, streaming and reconnect |  | DELIVERED | ADR-0031 | 1. Completed and verified |  |
 | HIS-029.196 | sector classification |  | DELIVERED | ADR-0027 | 1. Completed and verified |  |
-| HIS-029.197 | a dataset registry |  | BOUNDARY | ADR-0036 | 6. Deliberately excluded |  |
+| HIS-029.197 | a dataset registry |  | BOUNDARY | ADR-0017 | 6. Deliberately excluded |  |
 | HIS-029.198 | an artifact store |  | DELIVERED | ADR-0031 | 1. Completed and verified |  |
 | HIS-029.199 | and the removal of integrations, kernel, core.events or CommonEvent. |  | REMOVED | CHANGELOG 2.17.0 section 5 | 5. Superseded or reclassified |  |
 | HIS-030.200 | StrategyStateProtocol and StrategyContext completion |  | DELIVERED | ADR-0025; ADR-0026 | 1. Completed and verified |  |
@@ -850,8 +850,8 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-035.241 | v3.12.0: exchange calendars inside simulation, and the ledger's correctness, numerics, persistence and adve... |  | DELIVERED | EXE-010; docs/audit/PRE_V4_COMPLETION_LEDGER.yaml | 1. Completed and verified |  |
 | HIS-036.242 | v3.13.0: the final pre-v4 audit and every finding it produces. Nothing in this release is v4 work. |  | DELIVERED | TST-015; ADR-0048 | 1. Completed and verified |  |
 | HIS-037.243 | Per-order memory [PRF-011]: the order book, execution reports by order and a live session's routed and sett... |  | LIMITATION | PRF-011 | 6. Deliberately excluded |  |
-| HIS-037.244 | Other hosts: certified identities are SHA-256 digests of what the engine writes; a host whose libm rounds e... |  | LIMITATION | LIM-005 | 6. Deliberately excluded |  |
-| HIS-037.245 | The one-asset paths against 3.11 [PRF-012, an explicit limitation]: a backtest 1.06x, a replay 1.11x, the p... |  | LIMITATION | PRF-012 | 6. Deliberately excluded |  |
+| HIS-037.244 | Other hosts: certified identities are SHA-256 digests of what the engine writes; a host whose libm rounds e... |  | DELIVERED | LIM-005 | 1. Completed and verified |  |
+| HIS-037.245 | The one-asset paths against 3.11 [PRF-012, an explicit limitation]: a backtest 1.06x, a replay 1.11x, the p... |  | DELIVERED | PRF-012 | 1. Completed and verified |  |
 | HIS-037.246 | The limitations the release ADRs state [LIM-001, LIM-002, LIM-003]: each re-read against the code and kept ... |  | LIMITATION | LIM-001; LIM-002; LIM-003 | 6. Deliberately excluded |  |
 | HIS-038.247 | UNKNOWN: how the transports behave against a real venue. They are correct against the protocols as written ... |  | EXTERNAL | ROADMAP External dependencies | 6. Deliberately excluded |  |
 | HIS-038.248 | UNKNOWN: whether the linear scaling holds at a workload far beyond what is measured. The stress programs (v... |  | LIMITATION | LIM-006; docs/audit/V4_RELEASE_AUDIT.md | 6. Deliberately excluded |  |

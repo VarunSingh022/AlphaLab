@@ -276,8 +276,8 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "0071",
         "The release environment and its reviewer are repository settings only the owner can "
         "create.",
-        EXCLUDED,
-        "The owner's (created 2026-12-19).",
+        COMPLETED,
+        "Created by the owner on 2026-12-19; it approved the publication of v4.3.0 the same day.",
     ),
     Settled(
         "ADR-0071 L3",

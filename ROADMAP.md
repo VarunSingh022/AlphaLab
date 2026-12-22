@@ -548,9 +548,11 @@ have a regression test that a future "simplification" would have to break first 
   making the book mixed, which the next valuation refuses without rates — or
   convert, which is FX and is a deliberate act with a recorded rate (ADR-0028,
   ADR-0035).
-- **No triangulation, no implicit inversion, no default rate.** A configured rate
-  is an invented one. `with_inverses()` will mint the opposite direction, and
-  marks what it mints as `derived` (ADR-0020, ADR-0035).
+- **No triangulation unasked, no implicit inversion, no default rate.** A
+  configured rate is an invented one. `with_inverses()` will mint the opposite
+  direction, and `cross_rate(base, quote, via)` a cross rate through a third
+  currency the caller names; each marks what it mints as `derived` (ADR-0020,
+  ADR-0035).
 - ~~**No migration framework.**~~ **Replaced in v3.10** (BDY-007, PER-001): every
   snapshot subsystem declares its schema history and upgrades an older payload
   through explicit, pure steps that refuse rather than invent (ADR-0045).
@@ -595,17 +597,24 @@ have a regression test that a future "simplification" would have to break first 
     researcher supplies, and refuses a quote it cannot meet.
 
   `YieldCurve` and `discount_factor_at` are unchanged (ADR-0039 decision 11).
-- **No fixed-income engine.** `alphalab.macro.bond` covers what a fixed-rate
-  bond with known coupon dates admits exactly. Credit spreads and default,
-  embedded calls and puts, and floating and inflation-linked coupons are each
-  absent because each needs a model whose choice is the researcher's. The
-  module, the example and this line all say *foundation*. Since v4.3 the day
-  counts of the world's bond and swap markets are in `conventions.daycount`
-  (N21): 30E/360, 30E/360 (ISDA), ACT/ACT (ISDA), ACT/ACT (ICMA), ACT/365L,
-  NL/365 and BUS/252. A basis that needs an instrument's own terms -- its coupon
-  period, termination date or business calendar -- takes them explicitly and
-  never infers them. ICMA's notional periods for an irregular coupon stay the
-  schedule's own. The rest of this boundary is ADR-0065's, at M10.
+- ~~**No fixed-income engine.**~~ **Reopened in v4.3 on its own reason**
+  (ADR-0065, BDY-014). Floating and inflation-linked coupons, swaps, credit and
+  default were absent because each needs a model whose choice is the
+  researcher's. `alphalab.rates` keeps the choice the researcher's:
+  - swaps, floaters and inflation-linked bonds book by their declared terms and
+    are valued on a curve the researcher bootstrapped (ADR-0065);
+  - since v4.4 so do credit default swaps, total return swaps, securities loans
+    and structured notes, from inputs the researcher states (ADR-0079);
+  - the day counts of the world's bond and swap markets are in
+    `conventions.daycount` (N21): 30E/360, 30E/360 (ISDA), ACT/ACT (ISDA),
+    ACT/ACT (ICMA), ACT/365L, NL/365 and BUS/252. A basis that needs an
+    instrument's own terms -- its coupon period, termination date or business
+    calendar -- takes them explicitly and never infers them. ICMA's notional
+    periods for an irregular coupon stay the schedule's own.
+
+  `alphalab.macro.bond` is unchanged: it covers what a fixed-rate bond with known
+  coupon dates admits exactly. What stays out: a bond's embedded calls and puts,
+  exotic rates options, CVA and XVA, and default simulation.
 - **No volatility-surface fit; between expiries, only by name — since v3.13.**
   A `VolatilitySurface` interpolates along strikes at a matching expiry. Between
   two quoted expiries it interpolates only when asked to by name
@@ -732,12 +741,14 @@ have a regression test that a future "simplification" would have to break first 
 
 Real, and not AlphaLab's engineering to complete.
 
-- **Verification against a commercial venue.** The venue transport and the
-  WebSocket client are written to protocol and exercised end to end over real
-  sockets against local servers that verify signatures, timestamp windows,
-  idempotency keys and accept tokens. They have never been pointed at a
-  commercial venue: this environment has no network egress and holds no vendor
-  credentials. Both transports say so in their own docstrings.
+- **Verification against a commercial venue.** The market-data WebSocket client
+  is the library's. The signed venue transport is not: it left in v3.11 with the
+  credentials it held (BRK-007), and is the reference adapter in the test tree
+  (`tests/reference_adapter/transport.py`). Both are written to protocol and
+  exercised end to end over real sockets against local servers that verify
+  signatures, timestamp windows, idempotency keys and accept tokens. Neither has
+  been pointed at a commercial venue: this environment has no network egress and
+  holds no vendor credentials. Both say so in their own docstrings.
 - **Named vendor request shapes.** Pointing a transport at a named venue needs
   that venue's request shapes, which differ per venue and belong to an adapter.
 - **FX data.** v2.17 adds the rate-feed *boundary* — ordering, deduplication,
@@ -750,9 +761,10 @@ Real, and not AlphaLab's engineering to complete.
   schedule, the lot specification, the settlement rule, the multiplier — and
   **not one venue's values**. An exchange publishes them and revises them.
 - **Deposit and discount curves.** `covered_forward_rate` requires both deposit
-  rates and the day-count basis as arguments; AlphaLab holds no curve and
-  bootstraps none. A computed parity forward is arbitrage-free and is not a
-  price anyone traded.
+  rates and the day-count basis as arguments, and AlphaLab ships no curve and no
+  quote. Since v4.3 `alphalab.rates` bootstraps a curve from the quotes a caller
+  supplies, under an interpolation the caller names (ADR-0065). A computed parity
+  forward is arbitrage-free and is not a price anyone traded.
 - **Futures margin figures.** A clearing house sets initial and maintenance
   margin per contract and revises them without notice. `ContractMarginSpec`
   carries what was published, and `position_margin` refuses a specification
@@ -821,6 +833,10 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   and 4.0 on one machine): portfolio engine 1.33x, backtest 1.10x, replay 1.07x,
   pipeline 1.10x and OMS 0.70x of 3.9.0, inside the budget in every round, and
   every median within 0.99x-1.00x of 3.13.0 (`docs/audit/V4_RELEASE_AUDIT.md`).
+  Against v3.11.0, whose paths v3.12 and v3.13 cost more than, v4.4.0 is faster:
+  a backtest, a replay and the pipeline take 0.52x to 0.61x of its time under
+  Python 3.12, 3.13 and 3.14 on one machine, with identical totals
+  (`docs/audit/scripts/one_asset_against_v3_11.py`; PRF-012, closed).
 - **The measured operating envelope** (LIM-006): 10,000 assets, 1,000
   strategies, 100 venues, 20,000-record checkpoint chains and construction at
   10,000 assets are measured (`docs/audit/V4_RELEASE_AUDIT.md`), and since v4.1
