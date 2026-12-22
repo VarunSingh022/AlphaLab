@@ -70,15 +70,16 @@ the 48 readings reach it: 13 of 16 under 3.12 (1.964 to 2.334), 12 of 16 under
 | marks | 3.14 | 1.782 | 2.035 | 1.931 | 2.172 | 2.002 | **1.931** |
 
 "Before" is the candidate's run paths (`af234f4`, run 50641869873). The four
-runs are the library this branch ends with, at `0f60186` and `98a962f`, which
-hold it byte for byte. Each times that tree and M11's start in turn on its own
-runner. One cell's reading has differed by up to 14% between runs of the same
-run paths, so every run is given whole and none is averaged. At the checkpoint
-`edfdc0e`, before the capture's change below and with the same run paths, two
-runs read 1.810 to 2.246 (51061017774 and 51061045275). The benchmark has not
-changed either, but for the sentence of its description that states the
-objective. The final head differs from `98a962f` only in these records; its own
-run is in the pull request.
+runs are of one library, byte for byte, at `0f60186` and `98a962f`. One
+correction came after them (`489eced`, *Compatibility* below), which costs a
+record nothing measurable: its instructions are within 0.2%. Each run times its
+tree and M11's start in turn on its own runner. One cell's reading has differed
+by up to 14% between runs of the same run paths, so every run is given whole and
+none is averaged. At the checkpoint `edfdc0e`, before the capture's change below
+and with the same run paths, two runs read 1.810 to 2.246 (51061017774 and
+51061045275). The benchmark has not changed either, but for the sentence of its
+description that states the objective. The corrected library's own runs are in
+the pull request.
 
 ## What was implemented, and what each part measured
 
@@ -208,8 +209,13 @@ this objective does not justify.
   every interpreter.
 - **Compatibility.** The public API manifest, the package's metadata, the
   examples and the persisted formats are unchanged, and there is still no
-  runtime dependency. `new_id` answers text whatever a caller's own identifier
-  source returns, as every engine already took it.
+  runtime dependency. One change to a public function was found after the runs
+  above and taken back (V44-F13). `4a0ca59` and `ed3f568` had `new_id` convert
+  the answer of a caller's own identifier source to text; every release since
+  v2.2.0 returned the object itself, and a subclass of `str` is within the
+  contract. Since `489eced` it does again. The engines, which have always
+  recorded that answer's text, mint it in one call of their own, with the code
+  measured above. It was in no release and in no other pull request.
 
 ## If performance is taken up again
 
