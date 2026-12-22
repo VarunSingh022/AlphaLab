@@ -322,6 +322,13 @@ def _apply(
     return CurrencyTotals(count, longs, shorts, long_value, short_value, unrealized, settled)
 
 
+def _dropped_if_empty(totals: dict[str, CurrencyTotals], currency: str) -> None:
+    """Leave ``currency`` out of ``totals`` when no position declares it any more."""
+
+    if not totals[currency].positions:
+        del totals[currency]
+
+
 class PositionBook(Mapping[str, Position]):
     """An immutable mapping of asset to position that keeps its own totals.
 
@@ -543,10 +550,13 @@ class PositionBook(Mapping[str, Position]):
         totals[position.currency] = _apply(
             totals.get(position.currency, _NO_TOTALS), position, entry, 1
         )
+        if previous is not None and previous.currency != position.currency:
+            # The one currency that can have lost its last position here.
+            _dropped_if_empty(totals, previous.currency)
         return PositionBook._of(
             self._positions.set(asset_id, position),
             entries.set(asset_id, entry),
-            MappingProxyType({c: t for c, t in totals.items() if t.positions}),
+            MappingProxyType(totals),
             groups,
             group_totals,
         )
@@ -557,22 +567,21 @@ class PositionBook(Mapping[str, Position]):
         previous = self._positions.get(asset_id)
         if previous is None:
             return self
+        currency = previous.currency
+        # Read once, before either map is written (v4.4, FUT-054).
+        entry = self._entries[asset_id]
         totals = dict(self._totals)
-        totals[previous.currency] = _apply(
-            totals[previous.currency], previous, self._entries[asset_id], -1
-        )
+        totals[currency] = _apply(totals[currency], previous, entry, -1)
+        _dropped_if_empty(totals, currency)
+        groups = self._groups
         return PositionBook._of(
             self._positions.delete(asset_id),
             self._entries.delete(asset_id),
-            MappingProxyType({c: t for c, t in totals.items() if t.positions}),
-            self._groups,
-            _regrouped(
-                self._groups,
-                self._group_totals,
-                asset_id,
-                (previous.currency, self._entries[asset_id][0]),
-                None,
-            ),
+            MappingProxyType(totals),
+            groups,
+            self._group_totals
+            if groups is None
+            else _regrouped(groups, self._group_totals, asset_id, (currency, entry[0]), None),
         )
 
     # -- what the book sums to ----------------------------------------------

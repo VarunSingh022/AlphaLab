@@ -44,7 +44,7 @@ own since v2.7, so those two halves were already right; these two were the ones
 that were not. See ADR-0035.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -631,11 +631,11 @@ class PortfolioEngine:
         # A position a fill leaves open is priced at the fill until the market
         # prices it again; a closed one needs no mark at all.
         pending = state.pending_marks
-        if asset_id in positions:
-            if asset_id not in pending:
-                pending = _pending(pending, add=(asset_id,))
-        elif asset_id in pending:
-            pending = _pending(pending, remove=(asset_id,))
+        if new_pos.quantity == 0:
+            if asset_id in pending:
+                pending = _without(pending, (asset_id,))
+        elif asset_id not in pending:
+            pending = _pending(pending, add=(asset_id,)) if pending else (asset_id,)
         # Built field by field rather than through ``dataclasses.replace``, which
         # introspects the class on every call: this runs on every fill (PRF-006).
         return PortfolioState(
@@ -1111,7 +1111,7 @@ class PortfolioEngine:
         """
 
         pending = state.pending_marks
-        if changed is None:
+        if changed is None or changed in pending:
             assets = pending
         elif not pending:
             # What _pending would sort out of nothing pending and one asset.
@@ -1923,7 +1923,7 @@ def _marked(
     return evolve(
         state,
         positions=positions,
-        pending_marks=(_pending(state.pending_marks, remove=marked) if state.pending_marks else ()),
+        pending_marks=(_without(state.pending_marks, marked) if state.pending_marks else ()),
         cash=cash,
         realized_pnl=realized,
         ledger=ledger,
@@ -1931,13 +1931,16 @@ def _marked(
     )
 
 
-def _pending(
-    pending: tuple[str, ...], add: Iterable[str] = (), remove: Iterable[str] = ()
-) -> tuple[str, ...]:
-    """``pending`` with ``add`` included and ``remove`` left out, sorted and unique."""
+def _pending(pending: tuple[str, ...], add: Iterable[str] = ()) -> tuple[str, ...]:
+    """``pending`` with ``add`` included, sorted and unique."""
 
-    removed = set(remove)
-    return tuple(sorted({*pending, *add} - removed))
+    return tuple(sorted({*pending, *add}))
+
+
+def _without(pending: tuple[str, ...], marked: Container[str]) -> tuple[str, ...]:
+    """``pending``, which a state keeps sorted and unique, without what ``marked`` holds."""
+
+    return tuple([asset for asset in pending if asset not in marked])
 
 
 def _positive_money(state: PortfolioState, amount: Decimal, currency: str, what: str) -> Decimal:
