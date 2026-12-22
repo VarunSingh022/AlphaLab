@@ -47,8 +47,10 @@ default (AC-12):
   and the cash deposited into or withdrawn from the account -- not the two legs
   of a currency conversion, which move no value in or out -- converted at the
   rates the period's closing point was valued at (price return).
-* **currency** -- the run's base currency, which the series is in. Converting a
-  series is not done here (LIM-012).
+* **currency** -- the currency the series is in: the run's base currency, or,
+  since v4.4, another one whose rates the extractor states
+  (:class:`SeriesConversion`, ledger LIM-012). See "A series in another
+  currency" below.
 * **insolvency** -- equity at or below zero at a grid instant either refuses the
   capture (:attr:`Insolvency.REFUSE`) or ends the series there
   (:attr:`Insolvency.TRUNCATE`): the return into that instant, whose base was
@@ -60,6 +62,27 @@ under :data:`~alphalab.common.arithmetic.ACCOUNTING_CONTEXT`, converted to
 excluded. An ``EVERY_INSTANT``, ``NET``, ``INCLUDED`` series is therefore
 :attr:`~alphalab.analytics.report.ReturnSummary.period_returns` of the same run
 with full history, value for value, for every run that stays solvent.
+
+A series in another currency (v4.4, ADR-0082)
+---------------------------------------------
+The rates a series is converted at are the researcher's, never the capture's:
+``ReturnExtractor(currency="EUR", conversion=SeriesConversion(quotes, ...))``
+states every one, dated, and a currency other than the run's base without them
+is refused. At each grid instant the equity -- with the commission added back
+under :attr:`Costs.GROSS` -- is multiplied by the last quote at or before that
+instant, exactly, and the return is the one above taken over the products; an
+excluded flow is converted at the quote of the period's closing instant. So a
+period's return is the run's own, compounded with the change of the currency,
+and at a rate that does not change it is the run's own. The converted equity is
+not rounded to a minor unit: it is a ratio's numeraire, never a booked amount,
+so a currency with no minor unit -- gold, a token -- serves as well. An instant
+before the first quote, or one whose quote is older than ``max_age_seconds``,
+refuses the capture. Nothing is interpolated, inverted or crossed.
+
+The quotes are part of what the series is: the extractor's identity covers them
+(:data:`CAPTURE_CONVERTED_EXTRACTOR_SCHEME`), the record holds them
+(:attr:`CaptureRecord.conversion`), and a paused replay carries them. The trace
+is the run's own history, in the run's own currencies, and does not change.
 
 How a booking meets the point that shows it
 --------------------------------------------
@@ -121,6 +144,7 @@ from dataclasses import dataclass, fields, is_dataclass, replace
 from decimal import Decimal
 from enum import Enum, auto, unique
 from fractions import Fraction
+from itertools import pairwise
 from json.encoder import encode_basestring_ascii as _quote
 from operator import le
 from types import MappingProxyType, UnionType
@@ -161,6 +185,9 @@ from alphalab.runtime.run_snapshot import capture as capture_run
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = [
+    "CAPTURE_CONVERSION_SCHEME",
+    "CAPTURE_CONVERTED_EXTRACTOR_SCHEME",
+    "CAPTURE_CONVERTED_STATE_SCHEME",
     "CAPTURE_EXTRACTOR_SCHEME",
     "CAPTURE_SERIES_SCHEME",
     "CAPTURE_STATE_SCHEME",
@@ -178,8 +205,10 @@ __all__ = [
     "Insolvency",
     "InsolventCaptureError",
     "ReturnExtractor",
+    "SeriesConversion",
     "TraceCounts",
     "canonical_captured_series_key",
+    "canonical_conversion_key",
     "canonical_extractor_key",
     "resume_captured_replay",
     "run_captured",
@@ -189,6 +218,13 @@ __all__ = [
 #: The scheme an extractor's canonical key is written under (ADR-0055).
 CAPTURE_EXTRACTOR_SCHEME: Final = "alphalab.capture.extractor.v1"
 
+#: The scheme of an extractor that states a conversion, and of no other (v4.4,
+#: ADR-0082): every extractor written before it keeps its key and its identity.
+CAPTURE_CONVERTED_EXTRACTOR_SCHEME: Final = "alphalab.capture.extractor.v2"
+
+#: The scheme a conversion's quotes are identified under (v4.4, ADR-0082).
+CAPTURE_CONVERSION_SCHEME: Final = "alphalab.capture.conversion.v1"
+
 #: The scheme a captured series' canonical text is written under.
 CAPTURE_SERIES_SCHEME: Final = "alphalab.capture.series.v1"
 
@@ -197,6 +233,10 @@ CAPTURE_TRACE_SCHEME: Final = "alphalab.capture.trace.v1"
 
 #: The scheme a capture's state is written under in a paused replay (v4.4, FUT-049).
 CAPTURE_STATE_SCHEME: Final = "alphalab.capture.state.v1"
+
+#: The scheme of a converted capture's state, which carries the quotes as well,
+#: and of no other's (v4.4, ADR-0082).
+CAPTURE_CONVERTED_STATE_SCHEME: Final = "alphalab.capture.state.v2"
 
 _HEX = frozenset("0123456789abcdef")
 
@@ -306,6 +346,104 @@ class Insolvency(Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class SeriesConversion:
+    """The rates a series is converted at: the researcher's own, each dated (v4.4, ADR-0082).
+
+    ``quotes`` is one pair's history, from the run's base currency to the
+    series': each :class:`~alphalab.portfolio.fx.FxRate` states what it is, when
+    it was true and where it came from. A grid instant is converted at the last
+    quote at or before it. Nothing here is supplied by AlphaLab: a rate quoted the
+    other way round is inverted by its owner (:meth:`FxRate.inverse`, which says
+    it was derived), and a cross rate is one the caller derived and named
+    (:meth:`~alphalab.portfolio.fx.FxRates.cross_rate`).
+
+    Attributes:
+        quotes: The pair's rates, in strictly increasing order of ``as_of``.
+        max_age_seconds: How old a quote may be at the instant it converts, or
+            ``None`` for no limit. It has no default: a quote carried over a
+            weekend and one carried over a year are both the last one known.
+
+    Raises:
+        CaptureError: If there are no quotes, one is not an ``FxRate`` or not
+            dated by a finite instant, they are not one pair's, they are not in
+            strictly increasing order, or the limit is not a finite number of
+            seconds, zero or more.
+    """
+
+    quotes: tuple[FxRate, ...]
+    max_age_seconds: float | None
+
+    def __post_init__(self) -> None:
+        quotes = tuple(self.quotes)
+        object.__setattr__(self, "quotes", quotes)
+        if not quotes:
+            raise CaptureError(
+                "A SeriesConversion states no quote. AlphaLab holds no rate of its own: supply "
+                "the ones the series is converted at."
+            )
+        for quote in quotes:
+            if not isinstance(quote, FxRate):
+                raise CaptureError(f"SeriesConversion.quotes must be FxRates, got {quote!r}.")
+            as_of = quote.as_of
+            if isinstance(as_of, bool) or not isinstance(as_of, int | float):
+                raise CaptureError(f"A quote's as_of must be a number, got {as_of!r}.")
+            if not math.isfinite(as_of):
+                raise CaptureError(f"A quote's as_of must be finite, got {as_of!r}.")
+            if quote.pair != quotes[0].pair:
+                raise CaptureError(
+                    f"A SeriesConversion converts one pair: it holds {quotes[0].base}/"
+                    f"{quotes[0].quote} and {quote.base}/{quote.quote}."
+                )
+        for earlier, later in pairwise(quotes):
+            if later.as_of <= earlier.as_of:
+                raise CaptureError(
+                    f"The quotes must be in strictly increasing order: one as of {later.as_of} "
+                    f"follows one as of {earlier.as_of}. Two at one instant would be two answers "
+                    "to what the rate was."
+                )
+        limit = self.max_age_seconds
+        if limit is not None:
+            if isinstance(limit, bool) or not isinstance(limit, int | float):
+                raise CaptureError(
+                    f"SeriesConversion.max_age_seconds must be a number or None, got {limit!r}."
+                )
+            if not math.isfinite(limit) or limit < 0:
+                raise CaptureError(
+                    "SeriesConversion.max_age_seconds must be finite and not negative, got "
+                    f"{limit!r}."
+                )
+            object.__setattr__(self, "max_age_seconds", float(limit))
+
+    @property
+    def base(self) -> str:
+        """The currency converted from: the base currency of the run captured."""
+
+        return self.quotes[0].base
+
+    @property
+    def currency(self) -> str:
+        """The currency converted to: the series'."""
+
+        return self.quotes[0].quote
+
+    @property
+    def conversion_id(self) -> str:
+        """SHA-256 of :func:`canonical_conversion_key`: these quotes and this limit."""
+
+        return _sha256(canonical_conversion_key(self))
+
+
+def canonical_conversion_key(conversion: SeriesConversion) -> str:
+    """The canonical text of ``conversion``, under :data:`CAPTURE_CONVERSION_SCHEME`.
+
+    Every quote in full -- its rate, its instant, its source and whether it was
+    derived -- because each is what the series was converted at.
+    """
+
+    return serialize({**_conversion_state(conversion), "scheme": CAPTURE_CONVERSION_SCHEME})
+
+
+@dataclass(frozen=True, slots=True)
 class ReturnExtractor:
     """Every choice that turns a run's equity into a series, stated (ADR-0055, AC-12).
 
@@ -313,11 +451,15 @@ class ReturnExtractor:
         grid: :data:`EVERY_INSTANT` or a :class:`FixedInterval`.
         costs: :attr:`Costs.NET` or :attr:`Costs.GROSS`.
         cash_flows: :attr:`CashFlows.INCLUDED` or :attr:`CashFlows.EXCLUDED`.
-        currency: The run's base currency, which the series is in.
+        currency: The currency the series is in: the run's base currency, or the
+            one ``conversion`` converts to.
         insolvency: :attr:`Insolvency.REFUSE` or :attr:`Insolvency.TRUNCATE`.
+        conversion: The rates a series in another currency is converted at (v4.4,
+            ADR-0082); ``None`` for a series in the run's base currency.
 
     Raises:
-        CaptureError: If a choice is not one of its kind's.
+        CaptureError: If a choice is not one of its kind's, or ``conversion``
+            does not convert to ``currency``.
     """
 
     grid: EveryInstant | FixedInterval
@@ -325,6 +467,7 @@ class ReturnExtractor:
     cash_flows: CashFlows
     currency: str
     insolvency: Insolvency
+    conversion: SeriesConversion | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.grid, EveryInstant | FixedInterval):
@@ -341,6 +484,18 @@ class ReturnExtractor:
             raise CaptureError(
                 f"ReturnExtractor.currency must name a currency, got {self.currency!r}."
             )
+        conversion = self.conversion
+        if conversion is not None:
+            if not isinstance(conversion, SeriesConversion):
+                raise CaptureError(
+                    f"ReturnExtractor.conversion must be a SeriesConversion, got {conversion!r}."
+                )
+            if conversion.currency != self.currency:
+                raise CaptureError(
+                    f"The extractor reads a series in {self.currency}, and its conversion's "
+                    f"quotes are {conversion.base}/{conversion.currency}: they convert to "
+                    "another currency."
+                )
 
     @property
     def extractor_id(self) -> str:
@@ -350,7 +505,12 @@ class ReturnExtractor:
 
 
 def canonical_extractor_key(extractor: ReturnExtractor) -> str:
-    """The canonical text of ``extractor``, under :data:`CAPTURE_EXTRACTOR_SCHEME`."""
+    """The canonical text of ``extractor``, under :data:`CAPTURE_EXTRACTOR_SCHEME`.
+
+    An extractor that states a conversion is written under
+    :data:`CAPTURE_CONVERTED_EXTRACTOR_SCHEME`, with the pair it converts and its
+    :attr:`~SeriesConversion.conversion_id`; every other keeps the key it had.
+    """
 
     grid: dict[str, Any] = (
         {
@@ -361,16 +521,22 @@ def canonical_extractor_key(extractor: ReturnExtractor) -> str:
         if isinstance(extractor.grid, FixedInterval)
         else {"kind": "EVERY_INSTANT"}
     )
-    return serialize(
-        {
-            "cash_flows": extractor.cash_flows.name,
-            "costs": extractor.costs.name,
-            "currency": extractor.currency,
-            "grid": grid,
-            "insolvency": extractor.insolvency.name,
-            "scheme": CAPTURE_EXTRACTOR_SCHEME,
+    key: dict[str, Any] = {
+        "cash_flows": extractor.cash_flows.name,
+        "costs": extractor.costs.name,
+        "currency": extractor.currency,
+        "grid": grid,
+        "insolvency": extractor.insolvency.name,
+        "scheme": CAPTURE_EXTRACTOR_SCHEME,
+    }
+    conversion = extractor.conversion
+    if conversion is not None:
+        key["conversion"] = {
+            "base": conversion.base,
+            "conversion_id": conversion.conversion_id,
         }
-    )
+        key["scheme"] = CAPTURE_CONVERTED_EXTRACTOR_SCHEME
+    return serialize(key)
 
 
 @dataclass(frozen=True, slots=True)
@@ -470,6 +636,10 @@ class CaptureRecord:
             is the same under every retention, where this is not.
         trace_id: The trace's last link; ``None`` without a trace.
         traced: What the trace absorbed; ``None`` without a trace.
+        conversion: The rates the series was converted at (v4.4, ADR-0082);
+            ``None`` for a series in the run's base currency. ``extractor_id``
+            covers them. A record rebuilt from a trial ledger, which keeps the
+            identity and not the quotes, holds ``None``.
 
     Raises:
         CaptureError: If the series is not one: a return more or fewer than its
@@ -487,6 +657,7 @@ class CaptureRecord:
     configuration_id: str | None
     trace_id: str | None
     traced: TraceCounts | None
+    conversion: SeriesConversion | None = None
 
     def __post_init__(self) -> None:
         if len(self.returns) != max(len(self.instants) - 1, 0):
@@ -656,9 +827,12 @@ def run_captured(
 
     Raises:
         CaptureError: If ``capture`` is not a :class:`CaptureSpec`; if its
-            currency is not the run's; if retention dropped entries the capture
-            had not read; or, with a trace, if the run's configuration has no
-            deterministic form to start it from.
+            currency is not the run's and it states no conversion, or one from
+            another currency than the run's; if a grid instant has no quote
+            known by then, or only one older than the conversion allows; if
+            retention dropped entries the capture had not read; or, with a
+            trace, if the run's configuration has no deterministic form to start
+            it from.
         InsolventCaptureError: If equity reaches zero or below at a grid
             instant under :attr:`Insolvency.REFUSE`.
     """
@@ -803,7 +977,8 @@ class _Series:
         self._fixed = isinstance(extractor.grid, FixedInterval)
         self._excluded = extractor.cash_flows is CashFlows.EXCLUDED
         self._refuse = extractor.insolvency is Insolvency.REFUSE
-        self._currency = extractor.currency
+        # The currency the run's figures are in, which the flows are totalled in.
+        self._currency = _base_currency(extractor)
         self._units: Any = None
         self.instants: list[float] = []
         self.returns: list[float] = []
@@ -941,6 +1116,51 @@ class _Series:
             self._currency, point[3], point[0], units=self._units
         )
         return total
+
+
+class _ConvertedSeries(_Series):
+    """A series in another currency: each grid instant's equity at the quote known by then.
+
+    A class of its own, so a series in the run's own currency reads its points
+    as it always has.
+    """
+
+    def __init__(self, extractor: ReturnExtractor, conversion: SeriesConversion) -> None:
+        super().__init__(extractor)
+        self._quotes = conversion.quotes
+        self._limit = conversion.max_age_seconds
+        # The quote in effect at the last instant read; instants only ascend.
+        self._quote = -1
+        self._rate = Decimal(1)
+
+    def _emit(self, instant: float, point: _Point) -> None:
+        self._rate = self._rate_at(instant)
+        converted = _ACCOUNTING.multiply(point[1], self._rate)
+        super()._emit(instant, (point[0], converted, point[2], point[3]))
+
+    def _flows_between(self, previous: _Point, point: _Point) -> Decimal:
+        # At the closing instant's quote, as the equity they are removed from is.
+        return _ACCOUNTING.multiply(super()._flows_between(previous, point), self._rate)
+
+    def _rate_at(self, instant: float) -> Decimal:
+        quotes, known = self._quotes, self._quote
+        while known + 1 < len(quotes) and quotes[known + 1].as_of <= instant:
+            known += 1
+        self._quote = known
+        if known < 0:
+            raise CaptureError(
+                f"No {quotes[0].base}/{quotes[0].quote} quote was known at {instant}: the first "
+                f"is as of {quotes[0].as_of}. Converting there would use a rate that did not "
+                "exist yet."
+            )
+        quote = quotes[known]
+        if self._limit is not None and instant - quote.as_of > self._limit:
+            raise CaptureError(
+                f"The last {quote.base}/{quote.quote} quote at {instant} is as of {quote.as_of}, "
+                f"{instant - quote.as_of:.0f} seconds old, and the conversion allows "
+                f"{self._limit:.0f}. It came from {quote.source!r}."
+            )
+        return quote.rate
 
 
 #: How a Decimal and a UUID are written: their text, quoted. Neither text holds
@@ -1338,7 +1558,11 @@ class _Capture:
         self._excluded = extractor.cash_flows is CashFlows.EXCLUDED
         self._adjusted = self._gross or self._excluded
         self._wants_trace = spec.trace
-        self._series = _Series(extractor)
+        conversion = extractor.conversion
+        self._series = (
+            _Series(extractor) if conversion is None else _ConvertedSeries(extractor, conversion)
+        )
+        self._base = _base_currency(extractor)
         self._trace: _Trace | None = None
         self._points_read = 0
         self._events_read = 0
@@ -1367,12 +1591,18 @@ class _Capture:
     def _start(self, state: RunState) -> None:
         pipeline = state.pipeline
         base = pipeline.config.currency
-        if self._extractor.currency != base:
+        if self._base != base:
+            stated = self._extractor.conversion
             raise CaptureError(
                 f"The extractor reads a series in {self._extractor.currency}, and this run "
-                f"values its book in {base}. A series is in the run's base currency: "
-                "converting one needs a rate source the capture would have to state, and is "
-                "not done here (LIM-012)."
+                f"values its book in {base}. "
+                + (
+                    "A series in another currency needs the rates to convert it at, which are "
+                    "the researcher's to supply: state them as the extractor's conversion "
+                    f"(SeriesConversion, from {base}; LIM-012)."
+                    if stated is None
+                    else f"Its conversion is from {stated.base}: state the quotes from {base}."
+                )
             )
         self._bind(state)
         if self._wants_trace:
@@ -1407,8 +1637,12 @@ class _Capture:
         self.settle()
         trace = self._trace
         extractor = self._extractor
+        conversion = extractor.conversion
+        # A conversion's quotes, which the extractor's key only identifies.
+        converted = {} if conversion is None else {"conversion": _conversion_state(conversion)}
         state: Mapping[str, Any] = _frozen(
             {
+                **converted,
                 "configuration_id": None if trace is None else self._configuration_id,
                 "counts": None if trace is None else list(trace.counts),
                 "extractor": json.loads(canonical_extractor_key(extractor)),
@@ -1421,7 +1655,9 @@ class _Capture:
                     "portfolio_events": self._events_read,
                     "transactions": self._transactions_read,
                 },
-                "scheme": CAPTURE_STATE_SCHEME,
+                "scheme": (
+                    CAPTURE_STATE_SCHEME if conversion is None else CAPTURE_CONVERTED_STATE_SCHEME
+                ),
                 "series": self._series.state(),
                 "started": self._started,
                 "steps": self._steps,
@@ -1439,13 +1675,20 @@ class _Capture:
         """
 
         try:
-            if not isinstance(state, Mapping) or state.get("scheme") != CAPTURE_STATE_SCHEME:
+            scheme = state.get("scheme") if isinstance(state, Mapping) else None
+            if scheme not in (CAPTURE_STATE_SCHEME, CAPTURE_CONVERTED_STATE_SCHEME):
                 raise CaptureError(
-                    f"A paused replay's capture is written under {CAPTURE_STATE_SCHEME!r}; "
-                    f"this one is not: {dict(state) if isinstance(state, Mapping) else state!r}"
+                    f"A paused replay's capture is written under {CAPTURE_STATE_SCHEME!r}, or, "
+                    f"converted, under {CAPTURE_CONVERTED_STATE_SCHEME!r}; this one is not: "
+                    f"{dict(state) if isinstance(state, Mapping) else state!r}"
                 )
+            conversion = (
+                None if scheme == CAPTURE_STATE_SCHEME else _conversion_from(state["conversion"])
+            )
             capture = cls(
-                CaptureSpec(_extractor_from(state["extractor"]), _boolean(state, "trace"))
+                CaptureSpec(
+                    _extractor_from(state["extractor"], conversion), _boolean(state, "trace")
+                )
             )
             capture._series.restore(state["series"])
             capture._flows = {
@@ -1556,7 +1799,7 @@ class _Capture:
         flows = self._flows
         if self._gross:
             commission, _ = pipeline.portfolio.commission_paid.total_in(
-                self._extractor.currency, rates, points[-1].timestamp, units=self._units
+                self._base, rates, points[-1].timestamp, units=self._units
             )
             for point in points:
                 series.point((point.timestamp, point.total_equity + commission, flows, rates))
@@ -1641,6 +1884,7 @@ class _Capture:
                 configuration_id=None if trace is None else self._configuration_id,
                 trace_id=None if trace is None else trace.link.hex(),
                 traced=None if trace is None else TraceCounts(*trace.counts),
+                conversion=self._extractor.conversion,
             )
         finally:
             _IDENTIFIED[0] = None
@@ -1648,6 +1892,13 @@ class _Capture:
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _base_currency(extractor: ReturnExtractor) -> str:
+    """The base currency of the runs ``extractor`` reads: the series', unless it is converted."""
+
+    conversion = extractor.conversion
+    return extractor.currency if conversion is None else conversion.base
 
 
 # --- a capture's state in a paused replay (v4.4, ledger FUT-049) ------------------------
@@ -1673,35 +1924,57 @@ def _number(value: Any, name: str) -> float:
     return float(value)
 
 
+def _rate_state(rate: FxRate) -> dict[str, Any]:
+    return {
+        "as_of": rate.as_of,
+        "base": rate.base,
+        "derived": rate.derived,
+        "quote": rate.quote,
+        "rate": str(rate.rate),
+        "source": rate.source,
+    }
+
+
+def _rate_from(entry: Mapping[str, Any]) -> FxRate:
+    return FxRate(
+        base=str(entry["base"]),
+        quote=str(entry["quote"]),
+        rate=Decimal(str(entry["rate"])),
+        as_of=_number(entry["as_of"], "as_of"),
+        source=str(entry["source"]),
+        derived=bool(entry["derived"]),
+    )
+
+
+def _conversion_state(conversion: SeriesConversion) -> dict[str, Any]:
+    return {
+        "max_age_seconds": conversion.max_age_seconds,
+        # As a number however the caller wrote it, so one instant has one text.
+        "quotes": [
+            {**_rate_state(quote), "as_of": float(quote.as_of)} for quote in conversion.quotes
+        ],
+    }
+
+
+def _conversion_from(state: Mapping[str, Any]) -> SeriesConversion:
+    limit = state["max_age_seconds"]
+    return SeriesConversion(
+        quotes=tuple(_rate_from(entry) for entry in state["quotes"]),
+        max_age_seconds=None if limit is None else _number(limit, "max_age_seconds"),
+    )
+
+
 def _rates_state(rates: FxRates) -> dict[str, Any]:
     return {
         "declared_units": dict(rates.currency_units.declared),
         "max_age_seconds": rates.max_age_seconds,
-        "rates": [
-            {
-                "as_of": rate.as_of,
-                "base": rate.base,
-                "derived": rate.derived,
-                "quote": rate.quote,
-                "rate": str(rate.rate),
-                "source": rate.source,
-            }
-            for _, rate in sorted(rates.rates.items())
-        ],
+        "rates": [_rate_state(rate) for _, rate in sorted(rates.rates.items())],
     }
 
 
 def _rates_from(state: Mapping[str, Any]) -> FxRates:
     table = {
-        (str(entry["base"]), str(entry["quote"])): FxRate(
-            base=str(entry["base"]),
-            quote=str(entry["quote"]),
-            rate=Decimal(str(entry["rate"])),
-            as_of=_number(entry["as_of"], "as_of"),
-            source=str(entry["source"]),
-            derived=bool(entry["derived"]),
-        )
-        for entry in state["rates"]
+        (str(entry["base"]), str(entry["quote"])): _rate_from(entry) for entry in state["rates"]
     }
     age = state["max_age_seconds"]
     return FxRates(
@@ -1736,13 +2009,24 @@ def _point_from(state: Mapping[str, Any] | None) -> _Point | None:
     )
 
 
-def _extractor_from(state: Mapping[str, Any]) -> ReturnExtractor:
-    """The extractor :func:`canonical_extractor_key` wrote, read back."""
+def _extractor_from(
+    state: Mapping[str, Any], conversion: SeriesConversion | None = None
+) -> ReturnExtractor:
+    """The extractor :func:`canonical_extractor_key` wrote, read back.
 
-    if state.get("scheme") != CAPTURE_EXTRACTOR_SCHEME:
-        raise CaptureError(
-            f"The capture state's extractor is not under {CAPTURE_EXTRACTOR_SCHEME!r}."
-        )
+    A converted one's key identifies its quotes, which the capture's state holds
+    beside it: ``conversion``, held here to the identity the key states.
+    """
+
+    converted = conversion is not None
+    expected = CAPTURE_CONVERTED_EXTRACTOR_SCHEME if converted else CAPTURE_EXTRACTOR_SCHEME
+    if state.get("scheme") != expected:
+        raise CaptureError(f"The capture state's extractor is not under {expected!r}.")
+    if conversion is not None and state["conversion"] != {
+        "base": conversion.base,
+        "conversion_id": conversion.conversion_id,
+    }:
+        raise CaptureError("The capture state's quotes are not the ones its extractor names.")
     grid_state = state["grid"]
     grid: EveryInstant | FixedInterval
     if grid_state["kind"] == "EVERY_INSTANT":
@@ -1760,4 +2044,5 @@ def _extractor_from(state: Mapping[str, Any]) -> ReturnExtractor:
         cash_flows=CashFlows[str(state["cash_flows"])],
         currency=str(state["currency"]),
         insolvency=Insolvency[str(state["insolvency"])],
+        conversion=conversion,
     )

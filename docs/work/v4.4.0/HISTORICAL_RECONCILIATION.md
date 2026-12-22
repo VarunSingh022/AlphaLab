@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**799 items.**
+**800 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 595 |
+| 1. Completed and verified | 597 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 152 |
+| 6. Deliberately excluded | 151 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 343, partially implemented 1, superseded or reclassified 1, deliberately excluded 42, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 344, partially implemented 1, superseded or reclassified 1, deliberately excluded 41, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -392,7 +392,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FUT-048 | A schedule's increments are computed to 34 digits, so slices whose exact shares are equal can differ in their last digit and the larger takes the remainder's unit: ten units over three TWAP slices are 3, 4, 3, where e... | v4.3.0 | implemented (v4.4.0) | tests/unit/execution/test_exact_apportionment.py; tests/unit/execution/test_exact_apportionment.py; tests/unit/execution/test_exact_apportionment.py; tests/u... | 1. Completed and verified | W07 |
 | DOC-015 | Example 39 printed a bond's accrued interest under each day count and said 'Same bond, same dates, three answers', but ACT/365F and ACT/360 gave the same accrual (1.24309392): a bond accrues the fraction of its coupon... | v4.3.0 | implemented (v4.3.0) | tests/regression/test_corrected_statements_stay_corrected.py | 1. Completed and verified |  |
 | FUT-049 | A paused replay cannot be captured: run_captured drives a run end to end, and a capture's running trace and series would have to travel in a paused replay's snapshot to survive the pause. | v4.3.0 | implemented (v4.4.0) | tests/integration/test_capturing_a_paused_replay.py; tests/integration/test_capturing_a_paused_replay.py; tests/integration/test_capturing_a_paused_replay.py... | 1. Completed and verified | W05 |
-| LIM-012 | A captured series is in the run's base currency: the extractor states the currency and must name the base, because converting a series needs a rate source that capture would otherwise choose for the researcher. | v4.3.0 | kept as a stated limitation (v4.3.0) | n/a | 6. Deliberately excluded |  |
+| LIM-012 | A captured series is in the run's base currency: the extractor states the currency and must name the base, because converting a series needs a rate source that capture would otherwise choose for the researcher. | v4.4.0 | implemented (v4.4.0) | tests/integration/test_a_series_in_another_currency.py; tests/regression/test_capture_identities_are_pinned.py | 1. Completed and verified |  |
 | LIM-013 | A capture's trace costs more than the plan's 10 percent budget: series and trace together cost 12.6 to 14.4 percent of a run whose strategy does no work of its own, measured at four trade densities when PC-07 was prop... | v4.3.0 | kept as a stated limitation (v4.3.0) | benchmarks/benchmark_capture.py | 6. Deliberately excluded |  |
 | BDY-029 | A spawned trial worker refuses the network through an audit hook it installs before anything of the researcher's is imported, but a separate process is not a secure sandbox: code that escapes Python's audit events -- ... | v4.3.0 | kept as a boundary (v4.3.0) | tests/integration/test_spawned_trials.py; tests/regression/test_release_facing_versions.py | 6. Deliberately excluded |  |
 | FUT-050 | A delisting ends an asset's membership of a historical universe, but does not settle a position held through it: the run's positions are cashed out only by a settlement it is given. | v4.3.0 | implemented (v4.4.0) | tests/integration/test_delisting_settles_held_positions.py; tests/integration/test_delisting_settles_held_positions.py; tests/integration/test_delisting_sett... | 1. Completed and verified | W06 |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-81 items: completed and verified 77, superseded or reclassified 3, deliberately excluded 1.
+82 items: completed and verified 78, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -600,6 +600,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0079 | credit default swaps total return swaps securities loans and structured notes |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (the v4.4.0 exe... | 0079-credit-default-swaps-total-return-swaps-securities-loans-and-structured-notes.md | 1. Completed and verified |  |
 | ADR-0080 | overnight rates compounded in arrears and payment dates |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (recorded in `d... | 0080-overnight-rates-compounded-in-arrears-and-payment-dates.md | 1. Completed and verified |  |
 | ADR-0081 | the transient step and fut 054s remaining gap |  | **Rejected for adoption -- the owner's decision D-15** (2026-12-21; proposed 2026-12-20 under D-14, recorded in `docs... | 0081-the-transient-step-and-fut-054s-remaining-gap.md | 6. Deliberately excluded | W18 |
+| ADR-0082 | a captured series in another currency |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0082-a-captured-series-in-another-currency.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

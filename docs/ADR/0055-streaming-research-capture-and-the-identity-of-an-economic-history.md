@@ -76,7 +76,7 @@ series:
 | `grid` | `EVERY_INSTANT`; `FixedInterval(seconds, origin)` | Which instants the series is read at: each instant's last equity point, as analytics reads them, or the last point at or before each grid instant |
 | `costs` | `NET`; `GROSS` | Whether commissions and fees stay in the equity, or are added back, converted at the step's rates |
 | `cash_flows` | `INCLUDED`; `EXCLUDED` | Whether dividends, interest, fees, funding and other booked flows are part of a period's return (total return), or are removed from it (price return) |
-| `currency` | a currency code | The currency the series is in. It must be the run's base currency; converting a series is not done here |
+| `currency` | a currency code | The currency the series is in: the run's base currency, or, since v4.4, one whose rates the extractor states (ADR-0082) |
 | `insolvency` | `REFUSE`; `TRUNCATE` | Whether equity at or below zero refuses the capture, or ends the series at the last solvent instant, the record saying so |
 
 A return between two grid instants is `(E_t - E_s) / E_s` in `Decimal` under
@@ -380,9 +380,10 @@ None moves an identity made before; each is held by a test
   Capture covers runs driven end to end,
   which is what a search makes. Capturing a replay that pauses and resumes needs
   the capture's state in the replay's snapshot.
-- **A series is in the run's base currency.** Converting a captured series to
-  another currency needs a rate source the capture would have to state, and is
-  not done here.
+- **A series is in the run's base currency.** (Settled in v4.4, LIM-012: the
+  extractor may state the rates a series in another currency is converted at,
+  ADR-0082.) Converting a captured series to another currency needs a rate
+  source, and the capture chooses none.
 - **A trace costs more than the plan's budget.** Since v4.4 series and trace
   together cost 7.18 to 9.11 percent of a run whose strategy does no work of
   its own on the reference machine, and 6.82 to 12.82 on hosted Linux, under

@@ -50,6 +50,9 @@ from alphalab.backtesting.algorithmic import (
     VenueCheck,
 )
 from alphalab.backtesting.capture import (
+    CAPTURE_CONVERSION_SCHEME,
+    CAPTURE_CONVERTED_EXTRACTOR_SCHEME,
+    CAPTURE_CONVERTED_STATE_SCHEME,
     CAPTURE_EXTRACTOR_SCHEME,
     CAPTURE_SERIES_SCHEME,
     CAPTURE_STATE_SCHEME,
@@ -67,8 +70,10 @@ from alphalab.backtesting.capture import (
     Insolvency,
     InsolventCaptureError,
     ReturnExtractor,
+    SeriesConversion,
     TraceCounts,
     canonical_captured_series_key,
+    canonical_conversion_key,
     canonical_extractor_key,
     resume_captured_replay,
     run_captured,
@@ -216,6 +221,9 @@ def __getattr__(name: str) -> Any:
 
 
 __all__ = [
+    "CAPTURE_CONVERSION_SCHEME",
+    "CAPTURE_CONVERTED_EXTRACTOR_SCHEME",
+    "CAPTURE_CONVERTED_STATE_SCHEME",
     "CAPTURE_EXTRACTOR_SCHEME",
     "CAPTURE_SERIES_SCHEME",
     "CAPTURE_STATE_SCHEME",
@@ -312,6 +320,7 @@ __all__ = [
     "ScheduledInterest",
     "ScheduledSettlement",
     "ScheduledSplit",
+    "SeriesConversion",
     "StaticFill",
     "StressError",
     "StrictLiquidityCappedFill",
@@ -322,6 +331,7 @@ __all__ = [
     "VenueCheck",
     "advance",
     "canonical_captured_series_key",
+    "canonical_conversion_key",
     "canonical_extractor_key",
     "commission_paid",
     "credit_default_payments",

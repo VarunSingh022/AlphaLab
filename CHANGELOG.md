@@ -162,6 +162,20 @@ v4.3 identity is reproduced without it.
   written only for a registry whose terms pay late or compound
   (`pays_late_or_compounds`), every other registry at version 4 as before.
 
+- **A captured series in another currency** (ledger LIM-012, W21, ADR-0082).
+  `ReturnExtractor` gains a trailing `conversion`, a
+  `alphalab.backtesting.SeriesConversion`: the caller's own dated `FxRate`s from
+  the run's base currency, and how old one may be. Each grid instant's equity is
+  converted at the last quote known by then, exactly and unrounded, so a return
+  is the run's own compounded with the currency's; excluded flows convert at the
+  closing instant's quote; a missing or stale quote refuses the capture. The
+  rates are part of the extractor's identity (`canonical_conversion_key`,
+  `CAPTURE_CONVERSION_SCHEME`, `CAPTURE_CONVERTED_EXTRACTOR_SCHEME`), stay on
+  the record (`CaptureRecord` gains a trailing `conversion`) and travel with a
+  paused replay (`CAPTURE_CONVERTED_STATE_SCHEME`). A currency other than the
+  run's base is still refused without them, and every capture that states no
+  conversion keeps its identities and its checkpoint, byte for byte.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the

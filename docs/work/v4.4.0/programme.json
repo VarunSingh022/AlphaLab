@@ -349,8 +349,12 @@
       "obligations": [
         "LIM-012"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0082-a-captured-series-in-another-currency.md",
+        "alphalab/backtesting/capture.py (SeriesConversion, ReturnExtractor.conversion, CaptureRecord.conversion)",
+        "tests/integration/test_a_series_in_another_currency.py: 51 tests, every return held to exact rational arithmetic, every replay boundary; tests/regression/test_capture_identities_are_pinned.py: the converted identities, equal under CPython 3.12, 3.13 and 3.14"
+      ]
     },
     {
       "id": "W22",
@@ -987,6 +991,12 @@
       "kind": "internal",
       "moves": "Nothing: every result, configuration and manifest identity, every trace_id and series_id, every digest, event, event order and persisted byte is what it was. So is what new_id returns for a caller's own identifier source, since V44-F13's correction.",
       "migration": "None."
+    },
+    {
+      "change": "LIM-012 (ADR-0082): a capture may state the rates its series is converted at",
+      "kind": "additive",
+      "moves": "Nothing without a conversion: every extractor_id, series_id, trace_id, experiment identity and checkpoint byte is v4.3's. A converting extractor's key is alphalab.capture.extractor.v2 and its paused state alphalab.capture.state.v2, which v4.3 refuses rather than misreads.",
+      "migration": "None."
     }
   ],
   "benchmarks": [
@@ -1583,6 +1593,10 @@
     {
       "date": "2026-12-23",
       "entry": "The package's record corrections made (W20), and PRF-012 closed by a reading against the v3.11.0 tag: 0.52 to 0.61 of its time on every one-asset path under all three interpreters (D-19)."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W21 built (LIM-012, ADR-0082): a capture's extractor may state its own dated quotes, from the run's base currency, and the series is read at them: the last quote known at each instant, exactly, with the rates in the extractor's identity, on the record and in a paused replay."
     }
   ]
 }

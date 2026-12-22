@@ -29,6 +29,7 @@ from alphalab.backtesting.capture import (
     FixedInterval,
     Insolvency,
     ReturnExtractor,
+    SeriesConversion,
     TraceCounts,
     canonical_captured_series_key,
     canonical_extractor_key,
@@ -54,7 +55,19 @@ def test_the_schemes_are_the_records() -> None:
 
 
 def test_an_extractor_has_no_defaults() -> None:
-    for item in (*fields(ReturnExtractor), *fields(CaptureSpec), *fields(FixedInterval)):
+    stated = (
+        *fields(ReturnExtractor),
+        *fields(CaptureSpec),
+        *fields(FixedInterval),
+        *fields(SeriesConversion),
+    )
+    for item in stated:
+        if item.name == "conversion":
+            # The one field that may be left out (v4.4, ADR-0082), because leaving it
+            # out chooses nothing: a series in another currency than the run's is
+            # refused without its rates (test_a_series_in_another_currency.py).
+            assert item.default is None
+            continue
         assert item.default is MISSING and item.default_factory is MISSING, item.name
 
 

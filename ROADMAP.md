@@ -873,9 +873,6 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   which round-trips exactly. Since the v4.2.0 candidate a strategy that declares
   its configuration's type reads it back typed (FUT-002, above); one that
   declares nothing reads back as stated here.
-- **A captured series is in the run's base currency** (LIM-012): converting it
-  needs a rate source the researcher states; capture records the base
-  currency's series exactly (ADR-0055).
 - **A capture's trace costs more than the plan's budget** (LIM-013): since v4.4
   series and trace together cost 7.2 to 9.1 percent of a run whose strategy
   does no work of its own on the reference machine, and 6.82 to 12.82 on hosted

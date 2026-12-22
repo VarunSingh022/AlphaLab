@@ -207,6 +207,34 @@ experiment = lab.experiment(
 )
 ```
 
+The series above is in the run's own currency. To judge the idea in another
+one, state the rates it is converted at. Each is yours, dated and sourced, and
+is used from its own instant on, never before; the capture supplies none and
+interpolates nothing (ADR-0082). The rates are part of the series' identity and
+stay on its record.
+
+```python
+from alphalab.backtesting.capture import SeriesConversion
+from alphalab.portfolio.fx import FxRate
+
+in_euros = ReturnExtractor(
+    EVERY_INSTANT,
+    Costs.NET,
+    CashFlows.INCLUDED,
+    "EUR",
+    Insolvency.TRUNCATE,
+    conversion=SeriesConversion(
+        quotes=(
+            FxRate("USD", "EUR", Decimal("0.90"), START - DAY, "your source"),
+            FxRate("USD", "EUR", Decimal("0.92"), START + 60 * DAY, "your source"),
+        ),
+        max_age_seconds=None,
+    ),
+)
+assert in_euros.currency == "EUR"
+assert in_euros.conversion.base == "USD"
+```
+
 ## 7. Run it: every candidate counted
 
 Each candidate is a trial in the ledger, the failures included. Running the
