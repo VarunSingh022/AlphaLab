@@ -255,6 +255,14 @@ v4.3 identity is reproduced without it.
   until the floating leg's last coupon refused, and one stopped earlier lose
   that coupon. A swap is now closed after both legs' last payments; for legs
   on one schedule that is the day it always was.
+- **`alphalab-models` did not type-check with XGBoost 3.5.0** (V44-F14).
+  XGBoost 3.5.0, released 2026-12-21, hands its scikit-learn estimators on
+  only when they are first asked for, and names them in `__all__` through a
+  tuple. A type checker cannot read that as an export, so strict checking
+  refused every `xgboost.XGBClassifier`, `XGBRegressor` and `XGBRanker`. The
+  adapter now imports them from `xgboost.sklearn`, the module that defines
+  them in every supported XGBoost. They are the same classes: nothing changes
+  at run time, in an artifact or in the supported range (`>=3.0,<4`).
 
 ---
 
