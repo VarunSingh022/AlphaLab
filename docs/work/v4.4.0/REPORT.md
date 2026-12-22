@@ -153,12 +153,12 @@ or a persistence contract comes back to the owner before it is adopted.
 **The outcome (D-16 and D-17, 2026-12-22).** The owner withdrew the 2.00
 requirement and set a bounded one: at least 1.70 on every path in every cell,
 1.75 as the stretch. Eleven small changes to the step, on their own branch
-(`work/fut-054-bounded`), bring the paths to 1.833 to 2.334 on hosted Linux,
-every identity unchanged. A twelfth, to the capture, keeps its cost within
-PC-07's limit, which a cheaper step had pushed it over in one cell. **Twice was
-not achieved:** 14 of the 24 readings reach 2.00, not every path in every cell
-as it required. The owner retires it permanently, and FUT-054 is closed by that
-decision, not completed: `FUT-054-CLOSURE.md`.
+(`work/fut-054-bounded`), bring the paths to 1.783 to 2.334 in four hosted
+Linux runs, every identity unchanged. A twelfth, to the capture, keeps its cost
+within PC-07's limit, which a cheaper step had pushed it over in one cell.
+**Twice was not achieved:** 28 of the 48 readings reach 2.00, not every path in
+every cell as it required. The owner retires it permanently, and FUT-054 is
+closed by that decision, not completed: `FUT-054-CLOSURE.md`.
 
 ## 8. Tests, mutation, security and stress
 

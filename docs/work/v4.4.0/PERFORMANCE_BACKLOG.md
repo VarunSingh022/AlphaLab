@@ -274,15 +274,21 @@ instructions found others.
 | 51075535671 | 3.12 | 2.088 | 2.061 | 2.036 | 2.334 |
 | 51075535671 | 3.13 | 2.075 | 2.030 | 2.036 | 2.331 |
 | 51075535671 | 3.14 | 1.864 | 1.855 | 1.833 | 1.931 |
+| 51086587884 | 3.12 | 2.075 | 1.994 | 1.964 | 2.128 |
+| 51086587884 | 3.13 | 2.023 | 2.017 | 2.000 | 2.223 |
+| 51086587884 | 3.14 | 1.963 | 1.959 | 1.934 | 2.172 |
+| 51086617254 | 3.12 | 2.041 | 2.006 | 1.984 | 2.122 |
+| 51086617254 | 3.13 | 2.024 | 2.004 | 1.983 | 2.132 |
+| 51086617254 | 3.14 | 1.817 | 1.783 | 1.793 | 2.002 |
 
 The checkpoint `edfdc0e`, with the same run paths, read 1.810 to 2.246 (runs
-51061017774 and 51061045275). A capture's series and trace read 7.04 to 11.70
+51061017774 and 51061045275). A capture's series and trace read 6.82 to 11.90
 percent of the run after its change, 9.39 to 15.59 at the checkpoint.
 
 Every reading is above 1.70; every one is above 1.75. **2.00 is not achieved:**
-14 of the 24 readings reach 2.00, not every path in every cell as it required.
-From 1.810, the lowest reading of all four runs of these run paths, 2.00 would
-take another 9.5% of a record, and more for a margin: one cell's readings have
+28 of the 48 readings reach 2.00, not every path in every cell as it required.
+From 1.783, the lowest reading of all six runs of these run paths, 2.00 would
+take another 11% of a record, and more for a margin: one cell's readings have
 differed by up to 14%. The small costs found and left are some 5 to 13% by the
 profile if every one could be made free, which none can. Past them are the
 step's intermediate states and the identifiers and events a run records, and

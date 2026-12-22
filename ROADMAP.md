@@ -839,9 +839,9 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   its replay and marks -- to run at least 1.50 times as fast as at M11's start,
   side by side on one runner in every authoritative hosted Linux cell
   (`benchmarks/benchmark_spine_set.py`; the owner's revision of 2026-12-06).
-  Since v4.4 they read 1.833 to 2.334 times there, above the owner's revised
-  minimum of 1.70 (D-16). The original objective, twice (FUT-054), was not
-  achieved and is retired by the owner's decision (D-17,
+  Since v4.4 they read 1.783 to 2.334 times there, in four runs, above the
+  owner's revised minimum of 1.70 (D-16). The original objective, twice
+  (FUT-054), was not achieved and is retired by the owner's decision (D-17,
   `docs/work/v4.4.0/FUT-054-CLOSURE.md`): what limits a record now is the
   step's intermediate states and the identifiers and events a run records. The
   engine stays pure Python: a native-compilation spike was evaluated and not
@@ -862,9 +862,9 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   currency's series exactly (ADR-0055).
 - **A capture's trace costs more than the plan's budget** (LIM-013): since v4.4
   series and trace together cost 7.2 to 9.1 percent of a run whose strategy
-  does no work of its own on the reference machine, and 7.04 to 11.70 on hosted
+  does no work of its own on the reference machine, and 6.82 to 11.90 on hosted
   Linux. The plan budgeted 10 percent. The series alone costs 1.1 to 3.4
-  percent on that machine and 0.34 to 5.24 on hosted Linux
+  percent on that machine and 0.34 to 5.34 on hosted Linux
   (`benchmarks/benchmark_capture.py`). The owner approved 15 percent as the
   ceiling (PC-07): the benchmark enforces it, and a result above it is a failed
   gate. PC-07 is judged on hosted Linux under CPython 3.12, 3.13 and 3.14. A

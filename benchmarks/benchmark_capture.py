@@ -52,8 +52,8 @@ How it got there, every change output-identical (the pinned identities hold):
   its field names, an order's id from the text it keeps, and a step's lists in
   one write. On the reference machine, on mains power on 2026-12-22, every
   density went to that from 10.19 to 11.88, under CPython 3.12.4, 3.13.18 and
-  3.14.10. Hosted Linux then read 7.04 to 11.70 (runs 51075512082 and
-  51075535671).
+  3.14.10. Hosted Linux then read 6.82 to 11.90 (runs 51075512082, 51075535671,
+  51086587884 and 51086617254).
 
 The figures before the fourth change bear on what narrowing would buy: with a
 trade on every eighth record the trace cost 12.2 percent without the order

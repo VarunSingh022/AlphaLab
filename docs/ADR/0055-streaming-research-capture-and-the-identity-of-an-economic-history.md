@@ -352,8 +352,9 @@ None moves an identity made before; each is held by a test
     trace went from 10.19 to 11.88 percent of the run to 7.18 to 9.11, under
     CPython 3.12, 3.13 and 3.14; building the functions adds about a
     millisecond, once, to a process's first capture. Hosted Linux then read
-    7.04 to 11.70 percent, and the series alone 0.34 to 5.24 (runs 51075512082
-    and 51075535671, `0f60186`). The limits, and what the trace covers, are
+    6.82 to 11.90 percent over the 48 readings of four runs, and the series
+    alone 0.34 to 5.34 (51075512082, 51075535671, 51086587884 and 51086617254,
+    at `0f60186` and `98a962f`). The limits, and what the trace covers, are
     unchanged. `tests/regression/test_capture_text_fut054.py` holds the text to
     `serialize` for every kind of entry, whatever a field declares and whatever
     it holds.
@@ -384,7 +385,7 @@ None moves an identity made before; each is held by a test
   not done here.
 - **A trace costs more than the plan's budget.** Since v4.4 series and trace
   together cost 7.18 to 9.11 percent of a run whose strategy does no work of
-  its own on the reference machine, and 7.04 to 11.70 on hosted Linux, under
+  its own on the reference machine, and 6.82 to 11.90 on hosted Linux, under
   CPython 3.12, 3.13 and 3.14. The plan budgeted 10 percent, and the owner
   approved 15 (PC-07). The cost is a fixed amount of Python work per step, so
   it is a smaller share of a run whose strategy computes anything, and a larger

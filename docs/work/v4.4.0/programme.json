@@ -320,10 +320,10 @@
       "evidence": [
         "On its own branch, work/fut-054-bounded, from D-14's record (bd50baa): the v4.4.0 candidate (76c1392) and the existing pull requests are untouched.",
         "Eleven changes, 641ff2d to 1238db0, each its own commit, measured alone on every path under CPython 3.12, 3.13 and 3.14 and compared with bd50baa's results, states and identities: identical (FUT-054-CLOSURE.md).",
-        "Hosted Linux side by side with M11's start (benchmarks runs 51075512082 and 51075535671, 0f60186): 1.833 to 2.334 over 24 readings. The minimum of 1.70 is met by every one; the stretch of 1.75 by 24 of 24. 2.00 is not achieved: 14 of the 24 readings reach 2.00, not every path in every cell as it required.",
-        "The faster step pushed a capture's share of the run over PC-07's 15 percent in one hosted cell of the checkpoint edfdc0e (15.59, CPython 3.14, run 51061017774): a failed gate. dbb8459 makes the capture cheaper, every trace and series the same; hosted Linux then reads 7.04 to 11.70 percent. The limit and what a trace covers are unchanged.",
+        "Hosted Linux side by side with M11's start (benchmarks runs 51075512082, 51075535671, 51086587884 and 51086617254, at 0f60186 and 98a962f, one library byte for byte): 1.783 to 2.334 over 48 readings. The minimum of 1.70 is met by every one; the stretch of 1.75 by 48 of 48. 2.00 is not achieved: 28 of the 48 readings reach 2.00, not every path in every cell as it required.",
+        "The faster step pushed a capture's share of the run over PC-07's 15 percent in one hosted cell of the checkpoint edfdc0e (15.59, CPython 3.14, run 51061017774): a failed gate. dbb8459 makes the capture cheaper, every trace and series the same; hosted Linux then reads 6.82 to 11.90 percent. The limit and what a trace covers are unchanged.",
         "tests/regression/test_capture_text_fut054.py; tests/regression/test_spine_positional_values.py; tests/regression/test_spine_containers_fut054.py; tests/regression/test_spine_states_constructed_fut054.py; tests/regression/test_spine_batch_and_fill_fut054.py; tests/regression/test_spine_questions_fut054.py. tests/regression/test_capture_costs_td143.py names the capture's new writer where it named the helper it replaced, its cases kept.",
-        "All 194 mutations of the files this work changed are caught at `0f60186`: its own 39 (VF38 to VF76) and 155 earlier ones, the patterns it moved re-targeted. Those a pinned digest caught first were replayed without the pins, and a test of behaviour catches each.",
+        "All 194 mutations of the files this work changed are caught at `98a962f`: its own 39 (VF38 to VF76) and 155 earlier ones, the patterns it moved re-targeted. Those a pinned digest caught first were replayed without the pins, and a test of behaviour catches each.",
         "FUT-054 closed by the owner's D-17, not achieved: docs/work/v4.4.0/FUT-054-CLOSURE.md."
       ]
     }
@@ -526,7 +526,7 @@
       "date": "2026-12-22",
       "workstream": "W19",
       "title": "FUT-054 closed: twice M11's start permanently retired, not achieved",
-      "problem": "D-16 asks that the original objective be retired permanently once the bounded work is done, on the record and not left open. The work is done: every run path reads 1.833 to 2.334 times M11's start on hosted Linux (benchmarks runs 51075512082 and 51075535671). 2.00 is not achieved: 14 of the 24 readings reach 2.00, not every path in every cell as it required. From 1.810, the lowest reading of all four runs of these run paths, 2.00 would take another 9.5% of a record, and more for a margin: one cell's readings have differed by up to 14%.",
+      "problem": "D-16 asks that the original objective be retired permanently once the bounded work is done, on the record and not left open. The work is done: every run path reads 1.783 to 2.334 times M11's start on hosted Linux (benchmarks runs 51075512082, 51075535671, 51086587884 and 51086617254). 2.00 is not achieved: 28 of the 48 readings reach 2.00, not every path in every cell as it required. From 1.783, the lowest reading of all six runs of these run paths, 2.00 would take another 11% of a record, and more for a margin: one cell's readings have differed by up to 14%.",
       "alternatives": "(a) Leave FUT-054 open against 2.00: an obligation nobody intends to meet, standing indefinitely, which the owner rules out. (b) Restate it at 1.70 and call it completed: that would record 2.00 as achieved, which it was not. (c) Close it by decision, its requirement and its result both on the record.",
       "decision": "The owner's, given 2026-12-22 with D-16 and recorded here when the bounded work was done. The original 2.00 objective is permanently retired. FUT-054 is closed by the owner's decision, not achieved: it is not completed work and no record may count it so, and it is not open work and no record may plan it. The revised target it was measured against at the end, and the result, are stated in its closure record. Any future performance initiative needs a new, separately justified proposal approved by the owner, under an identifier of its own; FUT-054 is not revived by one.",
       "rationale": "The owner's: past a dozen small costs, what remains is not local. The step's intermediate states go only by restructuring the step ADR-0030 froze, whose prototype broke rollback and audit semantics and gained nothing (ADR-0081, D-15); the identifiers and events every run records are what its identities are, and change only at a major version. That is architectural change out of proportion to this objective, and an obligation nobody intends to meet must not stand open.",
@@ -872,6 +872,20 @@
       "where": "hosted Linux, benchmarks run 51075535671",
       "what": "spine set side by side with M11's start (892470b), after D-16",
       "result": "3.12: 2.088, 2.061, 2.036, 2.334. 3.13: 2.075, 2.030, 2.036, 2.331. 3.14: 1.864, 1.855, 1.833, 1.931. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 8.80 to 11.70 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "98a962f",
+      "where": "hosted Linux, benchmarks run 51086587884",
+      "what": "spine set side by side with M11's start (892470b), after D-16",
+      "result": "3.12: 2.075, 1.994, 1.964, 2.128. 3.13: 2.023, 2.017, 2.000, 2.223. 3.14: 1.963, 1.959, 1.934, 2.172. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.09 to 11.90 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "98a962f",
+      "where": "hosted Linux, benchmarks run 51086617254",
+      "what": "spine set side by side with M11's start (892470b), after D-16",
+      "result": "3.12: 2.041, 2.006, 1.984, 2.122. 3.13: 2.024, 2.004, 1.983, 2.132. 3.14: 1.817, 1.783, 1.793, 2.002. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 6.82 to 9.21 percent (PC-07: 15)."
     }
   ],
   "release_checklist": [
@@ -936,6 +950,36 @@
     "updated": "2026-12-22",
     "remote_head": "the v4.4.0 candidate is work/v4.4.0-development at 76c1392 (PR #23), which passed hosted CI; D-14's records are work/fut-054-structural at bd50baa (PR #24, stacked on #23), which passed too; D-16's bounded work and FUT-054's closure are on work/fut-054-bounded (PR #25, stacked on both), whose head carries this record, gated before its push",
     "hosted_ci": [
+      {
+        "sha": "98a962f",
+        "workflow": "Benchmarks",
+        "run": "51086587884",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took two macOS diagnostic cells"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "Benchmarks",
+        "run": "51086617254",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took a macOS diagnostic cell"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "Continuous Integration",
+        "run": "51086596809",
+        "result": "seven of the nine Quality Gates cells passed; the run ends failure because no runner took the macOS CPython 3.12 and 3.13 cells, which were cancelled unrun"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "CodeQL",
+        "run": "51086596653",
+        "result": "success"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "Optional Distributions",
+        "run": "51086596815",
+        "result": "failure, not this branch's: in the three cells on the newest frameworks, MyPy refuses names XGBoost 3.5.0 (released 2026-12-21) no longer exports explicitly; every other cell passed"
+      },
       {
         "sha": "0f60186",
         "workflow": "Benchmarks",
@@ -1190,11 +1234,11 @@
     },
     {
       "date": "2026-12-22",
-      "entry": "Hosted Linux fails PC-07 at the checkpoint edfdc0e: a capture's series and trace read 15.59 percent of the run under CPython 3.14 at a trade on every record (run 51061017774), against 15. The step had become cheaper and the capture had not. The capture is made cheaper (dbb8459), byte for byte the same; the limit is unchanged. Hosted Linux then reads 7.04 to 11.70 percent."
+      "entry": "Hosted Linux fails PC-07 at the checkpoint edfdc0e: a capture's series and trace read 15.59 percent of the run under CPython 3.14 at a trade on every record (run 51061017774), against 15. The step had become cheaper and the capture had not. The capture is made cheaper (dbb8459), byte for byte the same; the limit is unchanged. Hosted Linux then reads 6.82 to 11.90 percent."
     },
     {
       "date": "2026-12-22",
-      "entry": "Eleven changes to the step and one to the capture adopted, every identity unchanged. Hosted Linux reads 1.833 to 2.334 times M11's start (benchmarks runs 51075512082 and 51075535671): the revised minimum is met, and the stretch."
+      "entry": "Eleven changes to the step and one to the capture adopted, every identity unchanged. Hosted Linux reads 1.783 to 2.334 times M11's start (benchmarks runs 51075512082, 51075535671, 51086587884 and 51086617254): the revised minimum is met, and the stretch."
     },
     {
       "date": "2026-12-22",
