@@ -94,6 +94,7 @@ from alphalab.rates.exceptions import RatesInputError
 from alphalab.rates.terms import (
     RATES_TERMS_KINDS,
     CreditDefaultSwapTerms,
+    CreditIndexTerms,
     FloaterTerms,
     FraTerms,
     LinkerTerms,
@@ -947,6 +948,7 @@ type ContractTerms = (
     | LinkerTerms
     | RepoTerms
     | CreditDefaultSwapTerms
+    | CreditIndexTerms
     | TotalReturnSwapTerms
     | SecuritiesLoanTerms
     | StructuredNoteTerms

@@ -31,7 +31,7 @@ fill owes), **W37** (a rebase), **X07** (a repeated intent), **SP40**, **SP57** 
 and **SP84** (a simulated fill's submission). Its cheaper capture (PC-07) rewrote four
 more: **SP116** to **SP119** (how a traced record's fields are read and written).
 
-v4.4's own series (``V44``, VF01-VF80) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF109) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -39,9 +39,10 @@ rounded normal and host-independent squares (W02), the Johansen correction
 manifest migration (W09), the four contracts (W10), the open-interest roll,
 overnight compounding and payment dates (W11), the hardening's decoders
 and Newey-West refusal (W14), and the upgrade chain reading what this build
-writes below the current version without a deep copy (V44-F12), and what
-FUT-054's bounded work must leave as it was (W19, VF38-VF80). Run them with
-``--only VF01,...``.
+writes below the current version without a deep copy (V44-F12), what
+FUT-054's bounded work must leave as it was (W19, VF38-VF80), a series captured
+in another currency (W21, VF81-VF85), and the contracts ADR-0083 completes (W22,
+VF86-VF109). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -261,6 +262,10 @@ RETARGETED: dict[str, Any] = {
 }
 
 _CONTRACTS = "alphalab/backtesting/contract_payments.py"
+_CONTRACT_VALUES = "alphalab/rates/contracts.py"
+_NOTES = "alphalab/rates/notes.py"
+_TERMS = "alphalab/rates/terms.py"
+_CAPTURE = "alphalab/backtesting/capture.py"
 _OVERNIGHT = "alphalab/rates/overnight.py"
 _RUNTIME_SNAPSHOT = "alphalab/runtime/snapshot.py"
 
@@ -372,8 +377,8 @@ V44: tuple[Any, ...] = (
         "VF14",
         "a credit event's accrued premium is not paid",
         _CONTRACTS,
-        "        if accrued:\n            distributions.append(\n",
-        "        if False:\n            distributions.append(\n",
+        "            if accrued:\n                label = ",
+        "            if False:\n                label = ",
     ),
     Mutation(
         "VF15",
@@ -866,6 +871,222 @@ V44: tuple[Any, ...] = (
         _OMS_ENGINE,
         "        event = OrderAccepted(_new_id_text(), timestamp, order.order_id)\n",
         "        event = OrderAccepted(new_id(), timestamp, order.order_id)\n",
+    ),
+    # W21: a captured series in another currency (LIM-012, ADR-0082).
+    Mutation(
+        "VF81",
+        "a quote converts an instant before it was known",
+        _CAPTURE,
+        "        while known + 1 < len(quotes) and quotes[known + 1].as_of <= instant:\n",
+        "        while known + 1 < len(quotes) and quotes[known].as_of <= instant:\n",
+    ),
+    Mutation(
+        "VF82",
+        "a quote older than the conversion allows still converts",
+        _CAPTURE,
+        "        if self._limit is not None and instant - quote.as_of > self._limit:\n",
+        "        if self._limit is None and instant - quote.as_of > 0:\n",
+    ),
+    Mutation(
+        "VF83",
+        "a flow taken out of a converted series stays in the base currency",
+        _CAPTURE,
+        "        return _ACCOUNTING.multiply(super()._flows_between(previous, point),"
+        " self._rate)\n",
+        "        return super()._flows_between(previous, point)\n",
+    ),
+    Mutation(
+        "VF84",
+        "an extractor's identity leaves out which quotes convert it",
+        _CAPTURE,
+        '            "conversion_id": conversion.conversion_id,\n        }\n        key["scheme"]',
+        '        }\n        key["scheme"]',
+    ),
+    Mutation(
+        "VF85",
+        "a paused capture forgets the quotes it converts at",
+        _CAPTURE,
+        "        converted = {} if conversion is None else "
+        '{"conversion": _conversion_state(conversion)}\n',
+        "        converted: dict[str, Any] = {}\n",
+    ),
+    # W22: an index, a reset, a daily mark, a basket and a watched barrier (LIM-014, ADR-0083).
+    Mutation(
+        "VF86",
+        "an index's premium is still paid on a name that has left it",
+        _CONTRACTS,
+        "            if event is None or period.end <= event.determined_on:\n",
+        "            if event is None or period.end:\n",
+    ),
+    Mutation(
+        "VF87",
+        "an index ends before its last auction is paid",
+        _CONTRACTS,
+        "    closes = max([*auctions, *((paid.instant(periods[-1].end),) if left else ())])\n",
+        "    closes = paid.instant(periods[-1].end)\n",
+    ),
+    Mutation(
+        "VF88",
+        "a constituent's event pays its whole weight, its recovery ignored",
+        _CONTRACTS,
+        "            _CTX.multiply(leg.notional, member.weight), _CTX.subtract(Decimal(1),"
+        " event.recovery)\n",
+        "            _CTX.multiply(leg.notional, member.weight), Decimal(1)\n",
+    ),
+    Mutation(
+        "VF89",
+        "payments due at one instant are booked apart",
+        _CONTRACTS,
+        "    due: dict[float, list[tuple[str, Decimal]]] = {}\n    for at, label, amount in"
+        " parts:\n",
+        "    due: dict[float, list[tuple[str, Decimal]]] = {}\n    if parts:\n        return"
+        " [_distribution(record, amount, at, label) for at, label, amount in parts]\n    for at,"
+        " label, amount in parts:\n",
+    ),
+    Mutation(
+        "VF90",
+        "premium accrues to an event determined on a coupon day",
+        _CONTRACTS,
+        "    current = next((p for p in periods if p.start <= event.determined_on < p.end),"
+        " None)\n",
+        "    current = next((p for p in periods if p.start < event.determined_on <= p.end),"
+        " None)\n",
+    ),
+    Mutation(
+        "VF91",
+        "a reset sets the first period's exposure too",
+        _TERMS,
+        "        if first or self.reset is TotalReturnReset.NONE:\n",
+        "        if self.reset is TotalReturnReset.NONE:\n",
+    ),
+    Mutation(
+        "VF92",
+        "a units reset multiplies the notional by the price",
+        _TERMS,
+        "        return self.funding.notional / opening, self.funding.notional\n",
+        "        return self.funding.notional * opening, self.funding.notional\n",
+    ),
+    Mutation(
+        "VF93",
+        "a reset is not written in the terms",
+        _TERMS,
+        '        if terms.reset is not TotalReturnReset.NONE:\n            written["reset"]',
+        '        if terms.reset is None:\n            written["reset"]',
+    ),
+    Mutation(
+        "VF94",
+        "a later period is valued as if it opened at today's price",
+        _CONTRACT_VALUES,
+        "            opening = forward.price(period.start)\n",
+        "            opening = float(spot)\n",
+    ),
+    Mutation(
+        "VF95",
+        "a day the market is shut is marked at the next open day",
+        _CONTRACT_VALUES,
+        "                period.start + timedelta(days=step), BusinessDayConvention.PRECEDING,"
+        " found\n",
+        "                period.start + timedelta(days=step), BusinessDayConvention.FOLLOWING,"
+        " found\n",
+    ),
+    Mutation(
+        "VF96",
+        "a loan's mark ignores its lag",
+        _CONTRACT_VALUES,
+        "            day = subtract_business_days(open_day, marking.lag, found)\n",
+        "            day = subtract_business_days(open_day, 0, found)\n",
+    ),
+    Mutation(
+        "VF97",
+        "a marked loan's fee leaves out its margin",
+        _CONTRACTS,
+        "    scale = _CTX.multiply(terms.units, marking.margin)\n",
+        "    scale = terms.units\n",
+    ),
+    Mutation(
+        "VF98",
+        "a barrier from above is read from each day's highest price",
+        _CONTRACTS,
+        "                extreme = traded.low if down else traded.high\n",
+        "                extreme = traded.high if down else traded.low\n",
+    ),
+    Mutation(
+        "VF99",
+        "only the first day of a barrier's window is watched",
+        _CONTRACTS,
+        "    down = barrier.direction is BarrierDirection.DOWN\n    for day in days:\n",
+        "    down = barrier.direction is BarrierDirection.DOWN\n    for day in days[:1]:\n",
+    ),
+    Mutation(
+        "VF100",
+        "a note redeems its ordinary payoff though its barrier was touched",
+        _CONTRACTS,
+        "                redemption = terms.redemption(performance, touched=touched)\n",
+        "                redemption = terms.redemption(performance)\n",
+    ),
+    Mutation(
+        "VF101",
+        "an initial level is needed by the hour the issue day would pay at",
+        _CONTRACTS,
+        "        initials = _initials(terms, stated, payment, named)\n",
+        "        initials = _initials(terms, stated, paid.instant(terms.issue), named)\n",
+    ),
+    Mutation(
+        "VF102",
+        "a worst-of note reads its best member",
+        _TERMS,
+        "            return min(performances)\n",
+        "            return max(performances)\n",
+    ),
+    Mutation(
+        "VF103",
+        "a payoff is computed in whatever decimal context the caller left",
+        _TERMS,
+        "    @in_accounting_context\n    def redemption(self, performance: Decimal) -> Decimal:\n",
+        "    def redemption(self, performance: Decimal) -> Decimal:\n",
+    ),
+    Mutation(
+        "VF104",
+        "a valuation's identity leaves out the terms it values",
+        _CONTRACT_VALUES,
+        '            f"terms={json.dumps(rates_terms_to_primitives(terms), sort_keys=True)}",\n',
+        "",
+    ),
+    Mutation(
+        "VF105",
+        "a default's cost leaves out the premium accrued",
+        _CONTRACT_VALUES,
+        "                (1.0 - curve.recovery) - coupon * book.accrued - (protection - coupon *"
+        " annuity)\n",
+        "                (1.0 - curve.recovery) - (protection - coupon * annuity)\n",
+    ),
+    Mutation(
+        "VF106",
+        "a barrier watched continuously is crossed too rarely between two steps",
+        _NOTES,
+        "        chance *= -math.expm1(-2.0 * a * b / (deviation * deviation))\n",
+        "        chance *= -math.expm1(-4.0 * a * b / (deviation * deviation))\n",
+    ),
+    Mutation(
+        "VF107",
+        "a touched path redeems the payoff it had before",
+        _NOTES,
+        "                final += (1.0 - intact) * _segment_value(changed, level_reached)\n",
+        "                final += (1.0 - intact) * _segment_value(ordinary, level_reached)\n",
+    ),
+    Mutation(
+        "VF108",
+        "a basket's underlyings are drawn as if independent",
+        _NOTES,
+        "    lower = [tuple(row[: i + 1]) for i, row in enumerate(factor)]\n",
+        "    lower = [(0.0,) * i + (1.0,) for i, _ in enumerate(factor)]\n",
+    ),
+    Mutation(
+        "VF109",
+        "a delta is a change for a fraction of the price, not for one of it",
+        _NOTES,
+        "        deltas.append((model.asset_id, (up - down) / (2.0 * float(step))))\n",
+        "        deltas.append((model.asset_id, (up - down) / (2.0 * spot_move)))\n",
     ),
 )
 

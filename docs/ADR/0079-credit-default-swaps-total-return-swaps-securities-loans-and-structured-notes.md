@@ -197,21 +197,24 @@ discount curve.
 
 **Known limitations**
 
-- **An index CDS is booked as its constituents.** A CDS has one reference
-  entity. An index swap is booked as one record per constituent at its
-  weight: a standard index pays one coupon on its surviving notional and a
-  constituent's event settles its weight, so the booked cash is the index's.
-- **A securities loan's fee accrues on its stated value.** The value is fixed
-  by the terms; a loan re-marked daily to its security's price is not
-  expressed, and is declared as one loan per period at that period's value.
-- **A total return swap's funding notional is fixed, and only its current
-  period is valued.** A swap whose notional resets to the reference at each
-  period is not expressed; a later period under fixed funding has a value the
-  valuation does not state.
-- **A structured note has one underlying, observed on stated days.** A
-  worst-of or basket note needs a joint model of its underlyings, and a
-  barrier monitored continuously a path between observations; neither is
-  expressed.
+- **An index CDS is booked as its constituents.** (Settled in v4.4, ADR-0083
+  section 1: `CreditIndexTerms`.) A CDS has one reference entity. An index swap
+  is booked as one record per constituent at its weight: a standard index pays
+  one coupon on its surviving notional and a constituent's event settles its
+  weight, so the booked cash is the index's.
+- **A securities loan's fee accrues on its stated value.** (Settled in v4.4,
+  ADR-0083 section 3: `LoanRevaluation`.) The value is fixed by the terms; a
+  loan re-marked daily to its security's price is not expressed, and is declared
+  as one loan per period at that period's value.
+- **A total return swap's funding notional is fixed, and only its current period
+  is valued.** (Settled in v4.4, ADR-0083 section 2: `TotalReturnReset`,
+  `total_return_swap_present_value`.) A swap whose notional resets to the
+  reference at each period is not expressed; a later period under fixed funding
+  has a value the valuation does not state.
+- **A structured note has one underlying, observed on stated days.** (Settled in
+  v4.4, ADR-0083 sections 4 and 5: `NoteBasket`, `NoteBarrier`.) A worst-of or
+  basket note needs a joint model of its underlyings, and a barrier monitored
+  continuously a path between observations; neither is expressed.
 - **A note is valued under one volatility.** The lognormal model takes a flat
   volatility and dividend yield: no smile, no term structure. The booked cash
   reads published prices and is unaffected.

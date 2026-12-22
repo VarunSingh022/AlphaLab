@@ -200,6 +200,23 @@ def test_a_protection_buyer_pays_its_premium_and_is_paid_at_the_credit_event() -
     assert closed(result, cds())
 
 
+@pytest.mark.parametrize(("determined", "days"), [(date(2025, 7, 17), 0), (date(2025, 7, 18), 1)])
+def test_an_event_on_a_coupon_day_owes_no_premium_past_that_coupon(
+    determined: date, days: int
+) -> None:
+    # The coupon of 17 July pays for every day to it, and the third period has 92.
+    event = replace(EVENT, determined_on=determined)
+    payments = credit_default_payments(
+        cds(), CALENDARS, PAID, start=FIRST, end=LAST, events=[event]
+    )
+    coupons, owed = payments.distributions[:2], payments.distributions[2:]
+    assert [d.at for d in coupons] == [ny(date(2025, 4, 17), 17), ny(date(2025, 7, 17), 17)]
+    with accounting_context():
+        accrued = [-(D("0.01") * D(repr(92 / 360)) * D(days) / D(92))] if days else []
+    assert [d.per_unit for d in owed] == accrued
+    assert payments.settlements[0].settlement.price == D("0.65")
+
+
 def test_without_an_event_the_protection_expires_at_nothing() -> None:
     # Its year ends on Saturday 17 January 2026, Monday the 19th, modified following.
     record = cds(last_trade_at=ny(date(2026, 1, 19), 17))
@@ -393,7 +410,9 @@ def note(last_trade_at: float, autocall: bool = True) -> InstrumentRecord:
 def test_a_note_pays_the_coupon_whose_barrier_holds_and_is_called_at_par() -> None:
     size = D("10")
     record = note(ny(date(2025, 7, 17), 17))
-    payments = structured_note_payments(record, PAID, start=FIRST, end=LAST, prices=NOTE_PRICES)
+    payments = structured_note_payments(
+        record, CALENDARS, PAID, start=FIRST, end=LAST, prices=NOTE_PRICES
+    )
 
     (coupon,) = payments.distributions  # April's at 76% is below its 80% barrier
     assert (coupon.per_unit, coupon.at) == (D("20"), ny(date(2025, 7, 17), 17))
@@ -411,7 +430,9 @@ def test_a_note_pays_the_coupon_whose_barrier_holds_and_is_called_at_par() -> No
 def test_a_note_never_called_redeems_its_performance_below_the_barrier() -> None:
     size = D("10")
     record = note(ny(MATURITY, 17), autocall=False)
-    payments = structured_note_payments(record, PAID, start=FIRST, end=LAST, prices=NOTE_PRICES)
+    payments = structured_note_payments(
+        record, CALENDARS, PAID, start=FIRST, end=LAST, prices=NOTE_PRICES
+    )
 
     (coupon,) = payments.distributions
     assert coupon.per_unit == D("20")
@@ -428,8 +449,52 @@ def test_a_note_never_called_redeems_its_performance_below_the_barrier() -> None
     assert closed(result, record)
 
 
+def test_two_coupons_paid_on_one_day_are_booked_as_one_payment() -> None:
+    # A note that saves its coupons for maturity: a run applies one payment of a kind to an
+    # asset at an instant, and refused these as two before v4.4.0's release (W22).
+    base = note(ny(MATURITY, 17), autocall=False)
+    assert isinstance(base.terms, StructuredNoteTerms)
+    saved = tuple(replace(c, paid=MATURITY, barrier=None) for c in base.terms.coupons)
+    record = replace(base, terms=replace(base.terms, coupons=saved))
+    payments = structured_note_payments(
+        record, CALENDARS, PAID, start=FIRST, end=LAST, prices=NOTE_PRICES
+    )
+
+    (both,) = payments.distributions
+    assert (both.per_unit, both.at) == (D("40"), ny(MATURITY, 17))
+    result = run(record, "99", D("10"), payments)
+    (fill,) = result.fills
+    expected = START_CASH - D("9900") - fill.commission + D("400") + D("6000")
+    assert result.state.portfolio.cash.balance("USD") == expected
+
+
+def test_an_initial_level_is_read_as_published_by_the_payment_that_needs_it() -> None:
+    # Nothing is paid on the issue day, so the level it sets is needed by the first payment that
+    # reads it: 17 April's coupon, whose observation is then below its barrier at 76%.
+    record = note(ny(MATURITY, 17), autocall=False)
+    observed = NOTE_PRICES[1:]
+
+    def redeemed(*struck: PublishedPrice) -> Decimal:
+        payments = structured_note_payments(
+            record, CALENDARS, PAID, start=FIRST, end=LAST, prices=[*struck, *observed]
+        )
+        assert [d.at for d in payments.distributions] == [ny(date(2025, 7, 17), 17)]
+        return payments.settlements[0].settlement.price
+
+    def struck(level: str, at: float) -> PublishedPrice:
+        return PublishedPrice("UND", STRIKE_DAY, D(level), at)
+
+    evening = struck("50", ny(STRIKE_DAY, 20))  # after the hour that day's payments are made at
+    assert redeemed(evening) == D("60")
+    # Corrected to 40 in June: the payments after it read 30 at the end as 75%, above the barrier.
+    assert redeemed(evening, struck("40", ny(date(2025, 6, 2), 9))) == D("100")
+    assert redeemed(evening, struck("40", ny(MATURITY, 18))) == D("60")
+    with pytest.raises(ScheduleValidationError, match=f"price on {STRIKE_DAY}, published only"):
+        redeemed(struck("50", ny(date(2025, 4, 17), 18)))
+
+
 def test_a_note_called_early_but_still_trading_is_refused() -> None:
     with pytest.raises(ScheduleValidationError, match="early redemption"):
         structured_note_payments(
-            note(ny(MATURITY, 17)), PAID, start=FIRST, end=LAST, prices=NOTE_PRICES
+            note(ny(MATURITY, 17)), CALENDARS, PAID, start=FIRST, end=LAST, prices=NOTE_PRICES
         )

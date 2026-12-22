@@ -604,7 +604,9 @@ have a regression test that a future "simplification" would have to break first 
   - swaps, floaters and inflation-linked bonds book by their declared terms and
     are valued on a curve the researcher bootstrapped (ADR-0065);
   - since v4.4 so do credit default swaps, total return swaps, securities loans
-    and structured notes, from inputs the researcher states (ADR-0079);
+    and structured notes, from inputs the researcher states (ADR-0079), and
+    credit indices, resetting swaps, loans marked each day, and notes on several
+    underlyings or with a watched barrier (ADR-0083);
   - the day counts of the world's bond and swap markets are in
     `conventions.daycount` (N21): 30E/360, 30E/360 (ISDA), ACT/ACT (ISDA),
     ACT/ACT (ICMA), ACT/365L, NL/365 and BUS/252. A basis that needs an
@@ -632,11 +634,11 @@ have a regression test that a future "simplification" would have to break first 
   fitted across expiries, and a seeded Monte Carlo pricer gives the same bits
   on every host (TD-96, TD-97; `docs/VOLATILITY.md`). Exotics beyond the
   vanillas and barriers it prices stay out. **Since v4.4 structured notes are
-  in** (ADR-0079, FUT-055): a note on one underlying, with conditional
-  coupons, early redemptions and a piecewise-linear redemption, books by its
-  declared terms and is valued in closed form or by seeded Monte Carlo; a
-  basket note and a continuously monitored barrier are not expressed
-  (LIM-014).
+  in** (ADR-0079, ADR-0083, FUT-055, LIM-014): a note on one underlying or
+  several, with conditional coupons, early redemptions, a piecewise-linear
+  redemption and a barrier watched on closes or continuously, books by its
+  declared terms and is valued in closed form or by seeded Monte Carlo, under
+  one stated volatility an underlying.
 - ~~**No American option pricing.**~~ **Implemented in v3.13** (NUM-006,
   BDY-016): a Cox–Ross–Rubinstein lattice prices early exercise and discrete
   cash dividends, its step count part of the model's stated assumptions, and an

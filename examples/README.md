@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-Ninety-four runnable scripts, each demonstrating one part of AlphaLab against
+Ninety-five runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all ninety-four are executed as a
+paths far more thoroughly under `tests/` — but all ninety-five are executed as a
 release gate, and a change that breaks one is a change that breaks a documented
 API.
 
@@ -112,6 +112,7 @@ API.
 | 92 | `92_an_unanticipated_idea_in_a_lab_session.py` | **An unanticipated idea in a lab session** (v4.3, S-12): a signal no part of AlphaLab anticipates, composed into a strategy and run through `alphalab.lab` in a session of at most 60 lines -- a declared configuration, four counted trials, the family assessed, the lockbox read once and refused a second time, and an export |
 | 93 | `93_a_live_session_told_of_a_halt_and_a_band.py` | **A live session told of a halt and a band** (v4.3, S-10's live leg, FUT-044): announcements delivered as they arrive -- a halt, its end, a new band -- each applied by the order gate and shown to the strategy from when it was heard, and what the session heard replayed to the same decisions |
 | 94 | `94_a_passive_market_maker_on_replayed_depth.py` | **A passive market maker on replayed depth** (v4.3, WS-17, ADR-0070): an L2 feed read from a depth table through its declared columns and replayed into the run's book; a market maker quoting a lot at each best price from the book it reads, re-quoting only when the best prices move and holding its inventory inside a limit; the same quotes judged with no queue model, price-time, pro rata, declared hidden liquidity and a declared fill probability -- how much filled is the queue model's answer |
+| 95 | `95_hold_an_index_through_a_default_and_a_note_through_its_barrier.py` | **Hold an index through a default, and a note through its barrier** (v4.4, ADR-0083): protection on five names marked weekly on each name's curve, what a default would add read the week before one and compared with what it did, its auction paid and the index going on with four names; and a worst-of note whose barrier, watched on every price traded, is touched on a day that closed above it |
 
 ## Reading order
 

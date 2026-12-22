@@ -125,15 +125,41 @@ v4.3 identity is reproduced without it.
   `PayoffSegment` -- and their valuations: `value_credit_default_swap` (on a
   `CreditCurve`, with accrual on default), `value_total_return_swap`,
   `value_securities_loan` (its fee leg, or with `market_fee` its mark against
-  the market), `loan_periods`, and `value_structured_note`, closed form
-  without an autocall, seeded Monte Carlo with one (`NoteValuation` states
-  which, and its standard error). `alphalab.backtesting` gains their
+  the market), `loan_periods`, and `value_structured_note` from an
+  `UnderlyingModel`, in closed form where one exists and by seeded Monte Carlo
+  otherwise (`NoteValuation` states which, and its standard error).
+  `alphalab.backtesting` gains their
   payments: `credit_default_payments` (a `CreditEvent` settles the swap at
   one less its auction's recovery), `total_return_payments` (on the
   reference's `PublishedPrice` and `ReferenceDividend`),
   `securities_loan_payments` and `structured_note_payments`, each refusing
   a figure published after the payment that reads it. `RatesTerms` widens to
   hold the four terms classes; `CouponTerms` names the five it held.
+
+- **A credit index, a resetting swap, a loan marked each day, a note on several
+  underlyings and a barrier that is watched** (ledger LIM-014, W22; ADR-0083):
+  what those four classes left out.
+  - `CreditIndexTerms` is a swap on every `IndexConstituent` at its weight, one
+    `CREDIT_DEFAULT_SWAP` record. `credit_index_payments` pays its premium on
+    what survives and each name's event at its own auction, and
+    `value_credit_index` values it on one curve or one a name.
+    `jump_to_default` gives what each name's default would change a swap's or
+    an index's value by.
+  - `TotalReturnSwapTerms.reset` sets the funding notional or the units again
+    each period (`TotalReturnReset`), and `total_return_swap_present_value`
+    values every period to the swap's end.
+  - `SecuritiesLoanTerms.revaluation` (`LoanRevaluation`), in place of a stated
+    value, accrues the fee on the security's published price each day;
+    `loan_marks` lists the marks a bill reads.
+  - `StructuredNoteTerms.underlying` may be a `NoteBasket`, read as its
+    `BasketMember`s' worst, best or weighted performance, and its `barrier` a
+    `NoteBarrier`, watched on each day's published price or continuously, on
+    the day's `PublishedRange`. `value_structured_note` simulates several
+    underlyings under a stated correlation and weighs a continuous barrier's
+    crossing between two steps by its Brownian bridge;
+    `structured_note_sensitivities` gives deltas, vegas and rho on the same
+    paths. `barrier_touched` and `barrier_days` say what a barrier's window
+    has read. A barrier a day's ranges cannot decide is refused.
 
 - **A futures roll on published open interest** (ADR-0066 known limitation
   2, W11). `RollTrigger.OPEN_INTEREST_CROSSOVER`, appended, and

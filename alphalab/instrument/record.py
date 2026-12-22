@@ -85,6 +85,7 @@ from alphalab.instrument.terms import (
 )
 from alphalab.rates.terms import (
     CreditDefaultSwapTerms,
+    CreditIndexTerms,
     FraTerms,
     RatesTerms,
     RepoTerms,
@@ -552,8 +553,8 @@ def _rates_type(terms: _RatesTerms) -> AssetType:
         return AssetType.FRA
     if isinstance(terms, RepoTerms):
         return AssetType.REPO
-    if isinstance(terms, CreditDefaultSwapTerms):
-        return AssetType.CREDIT_DEFAULT_SWAP
+    if isinstance(terms, CreditDefaultSwapTerms | CreditIndexTerms):
+        return AssetType.CREDIT_DEFAULT_SWAP  # an index swap is one on every constituent
     if isinstance(terms, TotalReturnSwapTerms):
         return AssetType.TOTAL_RETURN_SWAP
     if isinstance(terms, SecuritiesLoanTerms):

@@ -29,6 +29,11 @@ recorded:
   monthly prints by a stated lag and :class:`Indexation`, never assumed.
 * **Credit** by a stated spread curve or a :class:`CreditCurve` of hazard
   rates and a stated recovery (:func:`spread_value`, :func:`risky_value`).
+* **Credit default swaps and indices, total return swaps, securities loans and
+  structured notes** by declared terms, each valued from what a caller states
+  (:func:`value_credit_default_swap`, :func:`value_credit_index`,
+  :func:`total_return_swap_present_value`, :func:`value_securities_loan`,
+  :func:`value_structured_note`), and its risk read by valuing it again.
 
 The engine ships no curve and no quote (AC-22). The package imports
 ``alphalab.common`` and ``alphalab.conventions``, and nothing else in AlphaLab.
@@ -42,11 +47,14 @@ from alphalab.rates.bootstrap import (
     bootstrap_curve,
 )
 from alphalab.rates.contracts import (
-    NoteValuation,
+    LoanMark,
+    jump_to_default,
+    loan_marks,
     loan_periods,
+    total_return_swap_present_value,
     value_credit_default_swap,
+    value_credit_index,
     value_securities_loan,
-    value_structured_note,
     value_total_return_swap,
 )
 from alphalab.rates.credit import (
@@ -66,6 +74,14 @@ from alphalab.rates.curve import (
     canonical_curve_key,
 )
 from alphalab.rates.exceptions import BootstrapError, CurveRangeError, RatesError, RatesInputError
+from alphalab.rates.notes import (
+    NoteSensitivities,
+    NoteValuation,
+    UnderlyingModel,
+    barrier_days,
+    structured_note_sensitivities,
+    value_structured_note,
+)
 from alphalab.rates.overnight import OvernightDay, compounded_rate, overnight_days
 from alphalab.rates.pricing import (
     VALUATION_KEY_SCHEME,
@@ -102,17 +118,26 @@ from alphalab.rates.securities import (
 from alphalab.rates.terms import (
     OVERNIGHT_BASES,
     RATES_TERMS_KINDS,
+    BarrierDirection,
+    BarrierObservation,
+    BasketMember,
+    BasketPerformance,
     CompoundedInArrears,
     CouponTerms,
     CreditDefaultSwapTerms,
+    CreditIndexTerms,
     FixedLeg,
     FloaterTerms,
     FloatingLeg,
     FraTerms,
     Indexation,
+    IndexConstituent,
     LegSchedule,
     LinkerTerms,
+    LoanRevaluation,
     NoteAutocall,
+    NoteBarrier,
+    NoteBasket,
     NoteCoupon,
     PayoffSegment,
     RatesTerms,
@@ -120,6 +145,7 @@ from alphalab.rates.terms import (
     SecuritiesLoanTerms,
     StructuredNoteTerms,
     SwapTerms,
+    TotalReturnReset,
     TotalReturnSwapTerms,
     pays_late_or_compounds,
     rates_terms_from_primitives,
@@ -135,6 +161,10 @@ __all__ = [
     "RATES_TERMS_KINDS",
     "SHIFT_KEY_SCHEME",
     "VALUATION_KEY_SCHEME",
+    "BarrierDirection",
+    "BarrierObservation",
+    "BasketMember",
+    "BasketPerformance",
     "BondQuote",
     "BootstrapError",
     "CompoundedInArrears",
@@ -142,6 +172,7 @@ __all__ = [
     "CouponTerms",
     "CreditCurve",
     "CreditDefaultSwapTerms",
+    "CreditIndexTerms",
     "CurveBootstrap",
     "CurveRangeError",
     "DepositQuote",
@@ -154,13 +185,19 @@ __all__ = [
     "FraQuote",
     "FraTerms",
     "FutureQuote",
+    "IndexConstituent",
     "IndexPrints",
     "Indexation",
     "Interpolation",
     "LegSchedule",
     "LinkerTerms",
+    "LoanMark",
+    "LoanRevaluation",
     "NoteAutocall",
+    "NoteBarrier",
+    "NoteBasket",
     "NoteCoupon",
+    "NoteSensitivities",
     "NoteValuation",
     "OvernightDay",
     "PayoffSegment",
@@ -175,8 +212,11 @@ __all__ = [
     "StructuredNoteTerms",
     "SwapQuote",
     "SwapTerms",
+    "TotalReturnReset",
     "TotalReturnSwapTerms",
+    "UnderlyingModel",
     "Valuation",
+    "barrier_days",
     "bootstrap_curve",
     "canonical_curve_key",
     "compounded_rate",
@@ -184,8 +224,10 @@ __all__ = [
     "floater_maturity",
     "fra_settlement",
     "hazard_curve",
+    "jump_to_default",
     "leg_periods",
     "linker_principal",
+    "loan_marks",
     "loan_periods",
     "overnight_days",
     "pays_late_or_compounds",
@@ -198,9 +240,12 @@ __all__ = [
     "risky_value",
     "spread_curve",
     "spread_value",
+    "structured_note_sensitivities",
     "swap_accrued",
     "tenor_months",
+    "total_return_swap_present_value",
     "value_credit_default_swap",
+    "value_credit_index",
     "value_floater",
     "value_flows",
     "value_fra",

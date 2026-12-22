@@ -124,7 +124,7 @@ V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
         "W10",
         COMPLETED,
         "Delivered in v4.4.0 (W10, ADR-0079): the ledger cites its tests; what the four "
-        "classes do not express is LIM-014, kept and stated.",
+        "classes did not express is LIM-014, delivered too (W22, ADR-0083).",
     ),
 }
 

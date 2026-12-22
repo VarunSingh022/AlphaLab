@@ -29,6 +29,13 @@ as the earlier programmes measured.
             Build the payments of 200 and then 1,000 five-year notes, each with
             quarterly barrier coupons and early redemptions: every note settles
             exactly once, and the cost of a note stays flat as the book grows.
+``watched_book`` (W22, ADR-0083)
+            Three contracts read from a published figure for every business
+            day, two years and then ten: a note on the worst of three watched
+            continuously, touched on its last day; a loan marked each day; and an
+            index of 125 names, thirty in default. Each is held to an
+            independent count of the same figures, and a year of each must cost
+            about the same however long the contract.
 ``corrupt_payloads`` (W14, PER-011)
             Corrupt every frozen v4.2.1 and v4.3.0 payload one change at a time
             -- each field removed, retyped and given a value no state holds, two
@@ -348,6 +355,7 @@ def _notes(count: int) -> tuple[float, int]:
         begun = time.process_time()
         payments = structured_note_payments(
             record,
+            {},
             paid,
             start=datetime.combine(issue, clock(10), tzinfo=NY).timestamp(),
             end=datetime.combine(maturity + timedelta(days=5), clock(18), tzinfo=NY).timestamp(),
@@ -367,6 +375,255 @@ def scenario_note_book() -> None:
     ratio = (large / 1_000) / (small / 200)
     print(f"  a note's cost, 1,000 against 200: {ratio:.2f}x")
     assert ratio < 1.5, "a note's cost stays flat as the book grows"
+
+
+def _stamp(day: date, hour: int) -> float:
+    return datetime.combine(day, clock(hour), tzinfo=NY).timestamp()
+
+
+def _watched_note(years: int) -> tuple[float, int]:
+    """A worst-of-three note whose third member trades through its barrier on the last day."""
+
+    from alphalab.backtesting import (
+        PaymentTime,
+        PublishedPrice,
+        PublishedRange,
+        structured_note_payments,
+    )
+    from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
+    from alphalab.core.enums import AssetType
+    from alphalab.instrument.record import InstrumentRecord
+    from alphalab.rates import (
+        BarrierDirection,
+        BarrierObservation,
+        BasketMember,
+        BasketPerformance,
+        NoteBarrier,
+        NoteBasket,
+        PayoffSegment,
+        StructuredNoteTerms,
+    )
+
+    issue, last = date(2025, 1, 15), date(2025 + years, 1, 15)
+    final = _business_days(issue, last)[-1]
+    days = _business_days(issue + timedelta(days=1), final)
+    names = ("AAA", "BBB", "CCC")
+    worse = (PayoffSegment(D(0), D(1), D(0), D(1)), PayoffSegment(D(1), None, D(1), D(0)))
+    terms = StructuredNoteTerms(
+        "USD",
+        issue,
+        final + timedelta(days=2),
+        D("1000"),
+        NoteBasket(tuple(BasketMember(n, D("100")) for n in names), BasketPerformance.WORST_OF),
+        None,
+        (),
+        (),
+        final,
+        (PayoffSegment(D(0), None, D(1), D(0)),),
+        NoteBarrier(
+            D("0.7"),
+            BarrierDirection.DOWN,
+            BarrierObservation.CONTINUOUS,
+            days[0],
+            final,
+            ("USGS",),
+            worse,
+        ),
+    )
+    record = InstrumentRecord(
+        "WATCHED",
+        AssetType.STRUCTURED_NOTE,
+        "XOTC",
+        "USD",
+        economics=InstrumentEconomics(D("10"), SettlementModel.CASH_EQUITY),
+        last_trade_at=_stamp(issue, 17),
+        terms=terms,
+    )
+    ranges = [
+        PublishedRange(
+            name,
+            day,
+            D("69") if name == "CCC" and day == final else D("80"),
+            D("105"),
+            _stamp(day, 18),
+        )
+        for day in days
+        for name in names
+    ]
+    prices = [PublishedPrice(name, final, D("90"), _stamp(final, 16)) for name in names]
+    begun = time.process_time()
+    payments = structured_note_payments(
+        record,
+        _CALENDARS,
+        PaymentTime("America/New_York", clock(17)),
+        start=_stamp(issue, 10),
+        end=_stamp(final + timedelta(days=5), 18),
+        prices=prices,
+        ranges=ranges,
+    )
+    spent = time.process_time() - begun
+    (settled,) = payments.settlements
+    assert settled.settlement.price == D("90"), "touched on its last day, it redeems the worst"
+    return spent, len(ranges)
+
+
+def _marked_loan(years: int) -> tuple[float, int]:
+    from alphalab.backtesting import PaymentTime, PublishedPrice, securities_loan_payments
+    from alphalab.common.arithmetic import accounting_context
+    from alphalab.conventions import BusinessDayConvention, DayCount, Tenor
+    from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
+    from alphalab.core.enums import AssetType
+    from alphalab.instrument.record import InstrumentRecord
+    from alphalab.rates import LegSchedule, LoanRevaluation, SecuritiesLoanTerms
+    from alphalab.rates.contracts import loan_periods
+
+    start, end = date(2025, 1, 15), _business_days(date(2025, 1, 15), date(2025 + years, 1, 15))[-1]
+    terms = SecuritiesLoanTerms(
+        currency="USD",
+        security="SHARE",
+        units=D("1000"),
+        value=None,
+        fee=D("0.02"),
+        day_count=DayCount.ACT_360,
+        start=start,
+        end=end,
+        billing=LegSchedule(
+            Tenor.parse("1M"), BusinessDayConvention.MODIFIED_FOLLOWING, ("USGS",), False
+        ),
+        collateral="cash",
+        revaluation=LoanRevaluation(D("1.02"), 1, ("USGS",)),
+    )
+    record = InstrumentRecord(
+        "LOAN",
+        AssetType.SECURITIES_LOAN,
+        "XOTC",
+        "USD",
+        economics=InstrumentEconomics(
+            D("1"), SettlementModel.CASH_EQUITY, allows_negative_prices=True
+        ),
+        last_trade_at=_stamp(end, 17),
+        terms=terms,
+    )
+    rng = random.Random(4422)
+    days = _business_days(start - timedelta(days=5), end)
+    level = {day: D(rng.randint(4000, 6000)) / 100 for day in days}
+    prices = [PublishedPrice("SHARE", day, value, _stamp(day, 16)) for day, value in level.items()]
+    begun = time.process_time()
+    payments = securities_loan_payments(
+        record,
+        _CALENDARS,
+        PaymentTime("America/New_York", clock(17)),
+        start=_stamp(start, 10),
+        end=_stamp(end, 18),
+        prices=prices,
+    )
+    spent = time.process_time() - begun
+    # Independently: each calendar day on the close of the business day before it, or before
+    # the last open one where it is shut.
+    placed = {day: index for index, day in enumerate(days)}
+    with accounting_context():
+        total, day = D(0), start
+        while day < end:
+            opened = day
+            while opened.weekday() >= 5:
+                opened -= timedelta(days=1)
+            total += level[days[placed[opened] - 1]]
+            day += timedelta(days=1)
+        expected = D("0.02") * D("1020") * total / 360
+        booked = sum((d.per_unit for d in payments.distributions), D(0))
+        assert abs(booked - expected) < D("1e-20"), "every day of the loan is marked once"
+    assert len(payments.distributions) == len(loan_periods(terms, _CALENDARS))
+    return spent, (end - start).days
+
+
+def _index(years: int, names: int, events: int) -> tuple[float, int]:
+    from alphalab.backtesting import CreditEvent, PaymentTime, credit_index_payments
+    from alphalab.common.arithmetic import accounting_context
+    from alphalab.conventions import BusinessDayConvention, DayCount, Tenor
+    from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
+    from alphalab.core.enums import AssetType
+    from alphalab.instrument.record import InstrumentRecord
+    from alphalab.rates import (
+        CreditIndexTerms,
+        FixedLeg,
+        IndexConstituent,
+        LegSchedule,
+        leg_periods,
+    )
+
+    start = date(2025, 1, 15)
+    weight = D(1) / D(names)
+    schedule = LegSchedule(
+        Tenor.parse("3M"), BusinessDayConvention.MODIFIED_FOLLOWING, ("USGS",), False
+    )
+    terms = CreditIndexTerms(
+        "USD",
+        start,
+        Tenor.parse(f"{years}Y"),
+        "IDX",
+        tuple(IndexConstituent(f"N{k}", weight) for k in range(names)),
+        FixedLeg(D("1"), D("0.01"), DayCount.ACT_360, schedule),
+    )
+    periods = leg_periods(terms.premium, start, terms.length, _CALENDARS)
+    end = periods[-1].end
+    record = InstrumentRecord(
+        "INDEX",
+        AssetType.CREDIT_DEFAULT_SWAP,
+        "XOTC",
+        "USD",
+        economics=InstrumentEconomics(
+            D("1"), SettlementModel.CASH_EQUITY, allows_negative_prices=True
+        ),
+        last_trade_at=_stamp(end, 17),
+        terms=terms,
+    )
+    rng = random.Random(4483)
+    open_days = _business_days(start + timedelta(days=1), end - timedelta(days=60))
+    struck = [
+        CreditEvent(f"N{k}", day, D("0.4"), day + timedelta(days=28), _stamp(day, 12))
+        for k, day in enumerate(rng.sample(open_days, events))
+    ]
+    begun = time.process_time()
+    payments = credit_index_payments(
+        record,
+        _CALENDARS,
+        PaymentTime("America/New_York", clock(17)),
+        start=_stamp(start, 10),
+        end=_stamp(end, 18),
+        events=struck,
+    )
+    spent = time.process_time() - begun
+    # Independently: every name pays the coupon a day at a time until it goes.
+    gone = {event.reference: event.determined_on for event in struck}
+    with accounting_context():
+        paid = D(0)
+        for name in range(names):
+            until = gone.get(f"N{name}", end)
+            for period in periods:
+                span = (min(period.end, until) - period.start).days
+                if span > 0:
+                    paid += D("0.01") * weight * D(span) / 360
+        lost = weight * D(events) * D("0.6")
+        booked = sum((d.per_unit for d in payments.distributions), D(0))
+        # An accrual's binary year fraction, as every valuation reads it, is the difference.
+        assert abs(booked - (lost - paid)) < D("1e-14"), (booked, lost - paid)
+    (settled,) = payments.settlements
+    assert settled.settlement.price == 0
+    return spent, len(periods)
+
+
+def scenario_watched_book() -> None:
+    print("watched_book (W22, ADR-0083)")
+    for what, build, rounds in (
+        ("a note watched continuously", _watched_note, 12),
+        ("a loan marked each day", _marked_loan, 4),
+        ("an index of 125 names, thirty in default", lambda y: _index(y, 125, 30), 8),
+    ):
+        short = min(build(2)[0] for _ in range(rounds))
+        long, read = min(build(10) for _ in range(rounds))
+        ratio = (long / 10) / (short / 2)
+        print(f"  {what}: two years {short:.3f}s, ten {long:.3f}s, {read:,} read; {ratio:.2f}x")
+        assert ratio < 1.5, "a year's cost stays flat as the contract lengthens"
 
 
 def scenario_corrupt_payloads() -> None:
@@ -409,6 +666,7 @@ SCENARIOS: dict[str, Callable[[], None]] = {
     "overnight_book": scenario_overnight_book,
     "captured_pauses": scenario_captured_pauses,
     "note_book": scenario_note_book,
+    "watched_book": scenario_watched_book,
     "corrupt_payloads": scenario_corrupt_payloads,
 }
 

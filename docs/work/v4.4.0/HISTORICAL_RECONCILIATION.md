@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**800 items.**
+**801 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 597 |
+| 1. Completed and verified | 599 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 151 |
+| 6. Deliberately excluded | 150 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 344, partially implemented 1, superseded or reclassified 1, deliberately excluded 41, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 345, partially implemented 1, superseded or reclassified 1, deliberately excluded 40, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -402,7 +402,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FUT-054 | WS-15's original objective, twice the speed of M11's start (892470b) on each of the spine set's four run paths -- the execution pipeline, a backtest, its replay and marks -- is not v4.3.0's. On 2026-12-06 the owner re... | v4.3.0 | closed by the owner's decision, not achieved (v4.4.0, D-17) | tests/regression/test_spine_positional_values.py; tests/regression/test_spine_containers_fut054.py; tests/regression/test_spine_states_constructed_fut054.py;... | 7. Closed by the owner's decision, not achieved | W19 |
 | FUT-055 | GAP-51's remainder. v4.3.0 narrowed GAP-51 at M10: interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065; TD-91, TD-92), non-FX forwards (ADR-0066; TD-100) and funds and ETFs (ADR-0076; TD... | v4.3.0 | implemented (v4.4.0) | tests/integration/test_contracts_booking.py; tests/unit/rates/test_contract_valuations.py; tests/regression/test_persisted_enum_names.py | 1. Completed and verified | W10 |
 | NUM-019 | A float raised to an integer power is CPython's float_pow, which calls the host's libm pow, and IEEE 754 does not require pow to be correctly rounded: on macOS arm64, x ** 2 differs from the correctly rounded x * x fo... | v4.4.0 | implemented (v4.4.0) | tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_in... | 1. Completed and verified |  |
-| LIM-014 | ADR-0079's stated limitations of the four classes it adds: a CDS has one reference entity, so an index swap is booked as one record per constituent at its weight; a securities loan's fee accrues on the value its terms... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
+| LIM-014 | ADR-0079's stated limitations of the four classes it adds: a CDS has one reference entity, so an index swap is booked as one record per constituent at its weight; a securities loan's fee accrues on the value its terms... | v4.4.0 | implemented (v4.4.0) | tests/integration/test_index_reset_and_barrier_booking.py; tests/unit/rates/test_index_swaps_resets_and_marked_loans.py; tests/unit/rates/test_note_baskets_a... | 1. Completed and verified |  |
 | FEA-010 | Found by the v4.4.0 historical audit (W11): a floating leg read one fixing a period, reset_lag business days before its start -- a term rate's convention. An overnight index compounded in arrears, the convention of ev... | v4.4.0 | implemented (v4.4.0) | tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py | 1. Completed and verified |  |
 | ACC-019 | A swap was settled at its fixed leg's last payment. Legs whose conventions end them on different days -- a fixed leg modified following and a floating leg following, from 31 January to a Saturday -- made a record trad... | v4.4.0 | implemented (v4.4.0) | tests/integration/test_overnight_booking.py | 1. Completed and verified |  |
 | LIM-015 | ADR-0080's stated limitations: a compounded rate is unrounded, where a document may round it or each day's interest; the days compounded are the leg's business days, so an index published on another calendar is compou... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-82 items: completed and verified 78, superseded or reclassified 3, deliberately excluded 1.
+83 items: completed and verified 79, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -601,6 +601,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0080 | overnight rates compounded in arrears and payment dates |  | **Accepted** (2026-12-20), under the owner's delegation of the v4.4.0 programme's technical decisions (recorded in `d... | 0080-overnight-rates-compounded-in-arrears-and-payment-dates.md | 1. Completed and verified |  |
 | ADR-0081 | the transient step and fut 054s remaining gap |  | **Rejected for adoption -- the owner's decision D-15** (2026-12-21; proposed 2026-12-20 under D-14, recorded in `docs... | 0081-the-transient-step-and-fut-054s-remaining-gap.md | 6. Deliberately excluded | W18 |
 | ADR-0082 | a captured series in another currency |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0082-a-captured-series-in-another-currency.md | 1. Completed and verified |  |
+| ADR-0083 | an index a reset a daily mark a basket and a watched barrier |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0083-an-index-a-reset-a-daily-mark-a-basket-and-a-watched-barrier.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

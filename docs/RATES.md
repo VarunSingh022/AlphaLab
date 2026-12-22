@@ -289,10 +289,10 @@ sofr = FloatingLeg(
 
 ## Credit, total return, lending and notes (v4.4)
 
-ADR-0079 adds four classes on the same footing. Each is declared with its
-terms, valued in `alphalab.rates.contracts` from inputs you state, and booked
-on a run by `backtesting.contract_payments` as schedule entries, every figure
-read only as published by the payment that needs it.
+ADR-0079 adds four classes on the same footing, and ADR-0083 what they left
+out. Each is declared with its terms, valued in `alphalab.rates` from inputs you
+state, and booked on a run by `backtesting.contract_payments` as schedule
+entries, every figure read only as published by the payment that needs it.
 
 - **A credit default swap** is valued on a `CreditCurve` and a discount curve
   (`value_credit_default_swap`: its protection and premium legs, the premium
@@ -301,28 +301,133 @@ read only as published by the payment that needs it.
   reference -- determined on a day, its auction's recovery, settled on a day,
   published at an instant -- stops the premium, books the accrued premium to
   the determination day, and settles the swap at one less the recovery.
+- **A credit index** is one record on many names (`CreditIndexTerms`, each
+  `IndexConstituent` at its weight). `credit_index_payments` pays the premium
+  on the weights still in it, and each name's event at its own auction, and
+  stands until the last of them. `value_credit_index` reads one curve for the
+  index, or one a name for its intrinsic value; `jump_to_default` says what
+  each name's default today would cost.
 - **A total return swap** pays at each period's end its units times the
   reference's change in `PublishedPrice` and the `ReferenceDividend`s it went
   ex in the period, less the funding coupon, fixed or floating
-  (`total_return_payments`, `value_total_return_swap`).
+  (`total_return_payments`). Its `reset` sets the funding notional or the units
+  again at each period's start, or neither. `value_total_return_swap` is what
+  has accrued; `total_return_swap_present_value` is every period to its end,
+  from a stated yield and curves.
 - **A securities loan** bills its fee on its billing schedule, each date a
-  business day, as a `FEE` (`securities_loan_payments`). `value_securities_loan`
-  gives the fee leg; with `market_fee`, its mark against the market. A loan is
-  entered at nothing, so its economics allow a negative price, as a swap's do.
+  business day, as a `FEE` (`securities_loan_payments`): on a stated value, or
+  on the security's published price each day (`LoanRevaluation`: the margin it
+  is valued at, and how many business days before each day its mark is).
+  `value_securities_loan` gives the fee leg; with `market_fee`, its mark against
+  the market. A loan is entered at nothing, so its economics allow a negative
+  price, as a swap's do.
 - **A structured note** pays each coupon whose barrier holds on its
   observation day, the first early redemption reached, or the piecewise-linear
-  redemption of its final performance (`structured_note_payments`).
-  `value_structured_note` values it under a lognormal underlying with a stated
-  volatility: in closed form without an early redemption, by seeded Monte
-  Carlo with one, its standard error reported.
+  redemption of its final performance (`structured_note_payments`). It is on
+  one underlying, or on a `NoteBasket` read as its members' worst, best or
+  weighted performance.
+- **A note's barrier** (`NoteBarrier`) changes what it redeems if it is touched
+  on a business day of its window: watched on each day's published price
+  (`DAILY_CLOSE`), or continuously, on the day's `PublishedRange` -- the lowest
+  and highest price it traded at. Every day of the window needs its figure up
+  to the first that touches it. A barrier that daily ranges cannot decide, such
+  as an average's, is refused `CONTINUOUS`.
+
+`value_structured_note` values a note from an `UnderlyingModel` for each
+underlying -- spot, volatility, yield, past fixings -- and their correlation: in
+closed form for one underlying without an early redemption or a barrier, by
+seeded Monte Carlo otherwise, its standard error reported. This is a worst-of
+note that redeems the worse share's performance if either trades 30% down:
+
+```python
+import math
+from datetime import date
+from decimal import Decimal
+
+from alphalab.conventions import DayCount
+from alphalab.rates import (
+    BarrierDirection,
+    BarrierObservation,
+    BasketMember,
+    BasketPerformance,
+    DiscountCurve,
+    Interpolation,
+    NoteBarrier,
+    NoteBasket,
+    PayoffSegment,
+    Pillar,
+    StructuredNoteTerms,
+    UnderlyingModel,
+    structured_note_sensitivities,
+    value_structured_note,
+)
+
+issue, final, maturity = date(2026, 1, 2), date(2027, 1, 4), date(2027, 1, 6)
+par = (PayoffSegment(Decimal(0), None, Decimal(1), Decimal(0)),)
+the_worse_below_par = (
+    PayoffSegment(Decimal(0), Decimal(1), Decimal(0), Decimal(1)),
+    PayoffSegment(Decimal(1), None, Decimal(1), Decimal(0)),
+)
+note = StructuredNoteTerms(
+    currency="USD",
+    issue=issue,
+    maturity=maturity,
+    notional=Decimal(1000),
+    underlying=NoteBasket(
+        (BasketMember("AAA", Decimal(100)), BasketMember("BBB", Decimal(50))),
+        BasketPerformance.WORST_OF,
+    ),
+    initial=None,
+    coupons=(),
+    autocalls=(),
+    final_observed=final,
+    payoff=par,
+    barrier=NoteBarrier(
+        level=Decimal("0.7"),
+        direction=BarrierDirection.DOWN,
+        observation=BarrierObservation.CONTINUOUS,
+        first=date(2026, 1, 5),
+        last=final,
+        calendars=("XNYS",),
+        payoff=the_worse_below_par,
+    ),
+)
+curve = DiscountCurve(
+    "USD-FLAT",
+    "USD",
+    issue,
+    DayCount.ACT_365_FIXED,
+    (Pillar(maturity, math.exp(-0.04 * (maturity - issue).days / 365)),),
+    Interpolation.LOG_LINEAR_DISCOUNT,
+    None,
+)
+inputs = {
+    "underlyings": (
+        UnderlyingModel("AAA", Decimal(100), 0.25, 0.01, {}),
+        UnderlyingModel("BBB", Decimal(50), 0.35, 0.0, {}),
+    ),
+    "correlation": ((1.0, 0.5), (0.5, 1.0)),
+    "discount": curve,
+    "touched": False,  # nothing of its window had traded by the curve's date
+    "step_days": 14,
+    "paths": 4000,
+    "seed": 7,
+}
+valued = value_structured_note(note, **inputs)
+risk = structured_note_sensitivities(
+    note, spot_move=0.01, volatility_move=0.01, rate_move=0.0001, **inputs
+)
+# About 848, two or three either way: a bond worth 960 less what the barrier may cost.
+print(valued.valuation.value, valued.standard_error)
+print(dict(risk.deltas))  # the shares of each that hedge one note
+```
 
 A contract that ends early settles then, so its record stops trading by then.
 A market's standard contract is a declaration of these terms: a standard CDS
 accrues from its previous roll date, declared as its start, and a dividend
-paid net of withholding is given net. ADR-0079 states what is not expressed:
-an index CDS other than as its constituents, a loan re-marked daily, a TRS
-whose notional resets, a note on several underlyings or with a continuous
-barrier, a volatility smile (LIM-014).
+paid net of withholding is given net. A note's value is under one stated
+volatility an underlying: a smile is an exotic's model, and yours (BDY-015); its
+cash depends on none.
 
 ---
 
@@ -347,7 +452,8 @@ the duration book's cash to the cent.
 
 - Exotic rates options, CVA and XVA, and default simulation (BDY-014,
   narrowed): a credit event enters a run as published, never drawn.
-- What ADR-0079 does not express (LIM-014), listed above.
+- A structured note valued under a volatility smile (BDY-015): its cash reads
+  published prices, and its value one stated volatility an underlying.
 - A stub in a schedule; a payment calendar other than the accrual's (ADR-0065
   known limitation 4, narrowed by ADR-0080's payment lag).
 - A compounded rate rounded as a document rounds it, an index compounded on a

@@ -38,6 +38,7 @@ from alphalab.rates import (
     SecuritiesLoanTerms,
     StructuredNoteTerms,
     TotalReturnSwapTerms,
+    UnderlyingModel,
     loan_periods,
     rates_terms_from_primitives,
     rates_terms_to_primitives,
@@ -318,6 +319,10 @@ def _note(
     )
 
 
+def _lognormal(fixings: dict[date, Decimal] | None = None) -> list[UnderlyingModel]:
+    return [UnderlyingModel("UNDERLYING", SPOT, SIGMA, DIVIDENDS, fixings or {})]
+
+
 def _forward_and_d(strike: float, day: date) -> tuple[float, float, float, float]:
     t = _t(day)
     discount = math.exp(-RATE * t)
@@ -334,9 +339,7 @@ def test_a_capital_protected_note_is_a_bond_and_a_call() -> None:
             PayoffSegment(D(1), None, D(1) - participation, participation),
         )
     )
-    valued = value_structured_note(
-        note, spot=SPOT, volatility=SIGMA, dividend_yield=DIVIDENDS, discount=_flat(), fixings={}
-    )
+    valued = value_structured_note(note, underlyings=_lognormal(), discount=_flat())
     forward, discount, d1, d2 = _forward_and_d(100.0, MATURITY)
     call = discount * (forward * normal_cdf(d1) - 100.0 * normal_cdf(d2))
 
@@ -353,9 +356,7 @@ def test_a_reverse_convertible_is_a_bond_less_a_put_at_its_barrier() -> None:
         (PayoffSegment(D(0), barrier, D(0), D(1)), PayoffSegment(barrier, None, D(1), D(0))),
         coupons=(coupon,),
     )
-    valued = value_structured_note(
-        note, spot=SPOT, volatility=SIGMA, dividend_yield=DIVIDENDS, discount=_flat(), fixings={}
-    )
+    valued = value_structured_note(note, underlyings=_lognormal(), discount=_flat())
     forward, discount, d1, d2 = _forward_and_d(70.0, MATURITY)
     # Below the barrier the note pays the performance, above it par.
     redemption = 1000 * discount * ((forward / 100.0) * (1 - normal_cdf(d1)) + normal_cdf(d2))
@@ -368,33 +369,20 @@ def test_a_reverse_convertible_is_a_bond_less_a_put_at_its_barrier() -> None:
 
 def test_monte_carlo_agrees_with_the_closed_form_and_an_autocall_redeems_early() -> None:
     payoff = (PayoffSegment(D(0), D("0.7"), D(0), D(1)), PayoffSegment(D("0.7"), None, D(1), D(0)))
-    closed = value_structured_note(
-        _note(payoff),
-        spot=SPOT,
-        volatility=SIGMA,
-        dividend_yield=DIVIDENDS,
-        discount=_flat(),
-        fixings={},
-    )
+    closed = value_structured_note(_note(payoff), underlyings=_lognormal(), discount=_flat())
     never = NoteAutocall(date(2027, 1, 4), date(2027, 1, 6), D("1000"), D("1"))
     simulated = value_structured_note(
         _note(payoff, autocalls=(never,)),
-        spot=SPOT,
-        volatility=SIGMA,
-        dividend_yield=DIVIDENDS,
+        underlyings=_lognormal(),
         discount=_flat(),
-        fixings={},
         paths=4000,
         seed=7,
     )
     always = NoteAutocall(date(2027, 1, 4), date(2027, 1, 6), D("0.0001"), D("1.05"))
     called = value_structured_note(
         _note(payoff, autocalls=(always,)),
-        spot=SPOT,
-        volatility=SIGMA,
-        dividend_yield=DIVIDENDS,
+        underlyings=_lognormal(),
         discount=_flat(),
-        fixings={},
         paths=50,
         seed=7,
     )
@@ -411,21 +399,16 @@ def test_a_note_needs_its_method_and_its_past_observations() -> None:
     payoff = (PayoffSegment(D(0), None, D(1), D(0)),)
     with pytest.raises(RatesInputError, match="closed form, from neither"):
         value_structured_note(
-            _note(payoff), spot=SPOT, volatility=SIGMA, dividend_yield=DIVIDENDS,
-            discount=_flat(), fixings={}, paths=100, seed=1,
-        )  # fmt: skip
+            _note(payoff), underlyings=_lognormal(), discount=_flat(), paths=100, seed=1
+        )
     unstruck = StructuredNoteTerms(
         "USD", date(2025, 12, 1), MATURITY, D("1000"), "UNDERLYING", None, (), (), MATURITY, payoff
     )
     with pytest.raises(RatesInputError, match="not supplied"):
-        value_structured_note(
-            unstruck, spot=SPOT, volatility=SIGMA, dividend_yield=DIVIDENDS,
-            discount=_flat(), fixings={},
-        )  # fmt: skip
+        value_structured_note(unstruck, underlyings=_lognormal(), discount=_flat())
     struck = value_structured_note(
-        unstruck, spot=SPOT, volatility=SIGMA, dividend_yield=DIVIDENDS,
-        discount=_flat(), fixings={date(2025, 12, 1): D("95")},
-    )  # fmt: skip
+        unstruck, underlyings=_lognormal({date(2025, 12, 1): D("95")}), discount=_flat()
+    )
     assert struck.valuation.value == pytest.approx(1000 * math.exp(-RATE * _t(MATURITY)))
 
 

@@ -364,8 +364,15 @@
       "obligations": [
         "LIM-014"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0083-an-index-a-reset-a-daily-mark-a-basket-and-a-watched-barrier.md",
+        "alphalab/rates/terms.py, contracts.py and notes.py; alphalab/backtesting/contract_payments.py",
+        "tests/integration/test_index_reset_and_barrier_booking.py, test_contracts_booking.py and test_index_and_barrier_note_end_to_end.py; tests/unit/rates/test_index_swaps_resets_and_marked_loans.py and test_note_baskets_and_barriers.py: booked against independent counts, valued against the reflection principle, Margrabe, Broadie-Glasserman-Kou and arbitrage",
+        "docs/audit/scripts/stress_v4_4.py's watched_book: a note, a loan and an index read from a figure for every business day, a year's cost flat from two years to ten",
+        "Mutations VF14-VF19 and VF86-VF109, each caught",
+        "examples/95_hold_an_index_through_a_default_and_a_note_through_its_barrier.py"
+      ]
     },
     {
       "id": "W23",
@@ -913,6 +920,50 @@
       "fix": "42470e3: the adapter and its tests import the estimators from xgboost.sklearn, the module that defines them in 3.0.5, 3.4.1 and 3.5.0 alike. They are the same classes, so no artifact and no behaviour changes; nothing is ignored, relaxed or excluded, and the supported range is what it was.",
       "tests": "distributions/alphalab-models/tests/test_xgboost_and_lightgbm.py::test_xgboosts_own_name_and_its_defining_module_give_one_class; Optional Distributions runs 51169088492 (42470e3) and 51169149869 (9cdfd4a), every cell",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F15",
+      "date": "2026-12-23",
+      "workstream": "W22",
+      "kind": "defect (own, unreleased, found while building W22)",
+      "what": "The valuations W10 added for a CDS, a total return swap, a securities loan and a structured note named their curves, prices and periods in canonical_key and not the terms they valued. Two notes alike in every input and different in their payoff, worth 913.86 and 1,827.71, had one valuation_id; so did two swaps on different notionals.",
+      "cause": "Each key was written by hand from the inputs its valuation reads. v4.3.0's value_swap, which these were modelled on, writes its terms too; the four did not.",
+      "fix": "One helper writes every key of these contracts and takes the terms whole, as the registry persists them. No release has these identities, so none moves. Mutation VF104.",
+      "tests": "tests/unit/rates/test_note_baskets_and_barriers.py::test_two_notes_are_two_problems_however_alike_their_inputs",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F16",
+      "date": "2026-12-23",
+      "workstream": "W22",
+      "kind": "defect (own, unreleased, found while building W22)",
+      "what": "A structured note with two coupons paid on one day could not be run: its booking gave the run two interest payments of one asset at one instant, and a run's schedule refuses a second. A note that saves its coupons for maturity is one.",
+      "cause": "The booking placed one distribution a coupon. A run applies one distribution of a kind to an asset at an instant, which no test of a note had met.",
+      "fix": "What a contract pays at one instant is booked as one payment, its net: a note's coupons, and an index event's protection with the premium accrued on it. Mutation VF89.",
+      "tests": "tests/integration/test_contracts_booking.py::test_two_coupons_paid_on_one_day_are_booked_as_one_payment; tests/integration/test_index_reset_and_barrier_booking.py::test_an_index_pays_each_event_and_goes_on_with_the_rest",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F17",
+      "date": "2026-12-23",
+      "workstream": "W22",
+      "kind": "defect (own, unreleased, found by example 95)",
+      "what": "A structured note that leaves its initial level to its issue day needed that day's price published by the hour the day's payments would be made, though a note pays nothing then. One struck at the close, or with payments booked at noon, was refused; a level corrected the next morning was read as it was first published.",
+      "cause": "The level was read as published by the issue day's own payment instant, and not, as every other figure is, by the payment that needs it.",
+      "fix": "Each observation reads the initial level with its own prices, as published by the first payment it decides. Mutation VF101.",
+      "tests": "tests/integration/test_contracts_booking.py::test_an_initial_level_is_read_as_published_by_the_payment_that_needs_it",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F18",
+      "date": "2026-12-23",
+      "workstream": "W22",
+      "kind": "defect (own, unreleased, found while building W22)",
+      "what": "A payoff segment computed its redemption in whatever decimal context its caller had set: under a precision of four, a performance of 1.23456789 redeemed 1.235.",
+      "cause": "PayoffSegment.redemption is public arithmetic on Decimals and did not enter the accounting context, as every figure a run books does. The booking multiplied exactly around it.",
+      "fix": "The terms' own arithmetic -- a redemption, a basket's performance, a swap's exposure -- runs in the accounting context whoever calls it. Mutation VF103.",
+      "tests": "tests/unit/rates/test_note_baskets_and_barriers.py::test_a_performance_and_a_redemption_are_exact_whatever_context_the_caller_is_in",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -998,6 +1049,12 @@
       "change": "LIM-012 (ADR-0082): a capture may state the rates its series is converted at",
       "kind": "additive",
       "moves": "Nothing without a conversion: every extractor_id, series_id, trace_id, experiment identity and checkpoint byte is v4.3's. A converting extractor's key is alphalab.capture.extractor.v2 and its paused state alphalab.capture.state.v2, which v4.3 refuses rather than misreads.",
+      "migration": "None."
+    },
+    {
+      "change": "LIM-014 (ADR-0083): credit index terms, and trailing fields on the total return swap, securities loan and structured note terms v4.4.0 adds",
+      "kind": "additive",
+      "moves": "Nothing v4.3 wrote or published. The fields are written only when stated, so ADR-0079's payloads are what they were, and a registry holding none of these records is written at the version it was.",
       "migration": "None."
     }
   ],
@@ -1603,6 +1660,10 @@
     {
       "date": "2026-12-23",
       "entry": "W20 closed. The publish-to-validation transition was rehearsed without publishing: Release Validation, called as release-publish.yml calls it and with its permissions, passed on v4.3.0 in all five jobs (run 51172885128). The publication step itself is the one part no rehearsal can run."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W22 built (LIM-014, ADR-0083): a credit index as one record, a total return swap that resets, a loan marked each day, a note on several underlyings and a barrier watched on closes or continuously, each with its terms, booking, valuation, persistence and risk measures. Four defects of W10's found on the way and fixed (V44-F15 to V44-F18)."
     }
   ]
 }
