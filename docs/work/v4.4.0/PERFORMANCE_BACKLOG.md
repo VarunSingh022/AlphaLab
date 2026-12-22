@@ -1,8 +1,16 @@
 # v4.4.0 performance backlog: twice the speed of M11's start (FUT-054)
 
-This backlog is planned engineering, not a commitment of scope or a release
+> **Closed on 2026-12-22 by the owner's decision (D-17). Twice M11's start was
+> not achieved, and the objective is permanently retired.** The closure record
+> is `FUT-054-CLOSURE.md`; the bounded work that preceded it is *D-16*, below.
+> Nothing here is planned work any longer. The rest of this document is kept as
+> it was written, as evidence: what it calls open, planned or remaining is what
+> was so on the date it gives. Any future performance work needs a new,
+> separately justified proposal approved by the owner.
+
+This backlog was planned engineering, not a commitment of scope or a release
 date. It records what v4.3.0 left for WS-15's original objective, so that work
-starts from the evidence rather than from scratch.
+started from the evidence rather than from scratch.
 
 ## The objective, and where it came from
 
@@ -228,6 +236,60 @@ in them, the deterministic identity and event-ordering requirements, and their
 persistence, replay, migration and reproducibility implications may be
 researched and proposed. None may be implemented, and no identity semantics,
 persisted format or public contract changed, under v4.4 or v4.5.
+
+## D-16: the bounded work
+
+The owner's D-16 (2026-12-22) withdrew 2.00 and set a bounded target on the same
+paths, cells, workloads, baseline and method: at least 1.70 times M11's start,
+1.75 as the stretch, by small local pure-Python changes only. The transient
+step, the OMS fusion and any identifier or event redesign stayed prohibited. The
+work has its own branch, `work/fut-054-bounded`, cut from D-14's record
+(`bd50baa`); the v4.4.0 candidate is untouched.
+
+**What was done.** Eleven changes to the step (`641ff2d` to `1238db0`). None
+changes what a record builds; each changes how: a value built by position rather
+than by name, a constant named once rather than parsed every record, a question
+answered without building a set, a batch read in one pass, a state given its
+whole dictionary. A twelfth (`dbb8459`) makes a capture cheaper: a faster step had
+pushed its share of the run over PC-07's 15 percent in one hosted cell
+(15.59, a failed gate at `edfdc0e`), and the limit was not touched.
+`FUT-054-CLOSURE.md` lists each with what it measured alone.
+
+**How each was judged.** By the instructions a record retires on the reference
+machine (`proc_pid_rusage`), which repeat within about 0.1%, so a change of half
+a percent can be told from noise where the clock cannot; every path, under all
+three interpreters. A change was kept only for a repeatable gain with every
+identity unchanged. The clock then read all eleven together against `bd50baa`:
+13 to 15% less a record on every path under every interpreter. That is more
+than the estimates above, which priced the opportunities then located: counting
+instructions found others.
+
+**The result.** Side by side with M11's start on hosted Linux:
+
+| Run | Python | pipeline | backtest | replay | marks |
+| --- | --- | --- | --- | --- | --- |
+| 51075512082 | 3.12 | 2.072 | 2.055 | 2.028 | 2.299 |
+| 51075512082 | 3.13 | 1.993 | 1.967 | 1.942 | 2.077 |
+| 51075512082 | 3.14 | 1.963 | 1.954 | 1.915 | 2.035 |
+| 51075535671 | 3.12 | 2.088 | 2.061 | 2.036 | 2.334 |
+| 51075535671 | 3.13 | 2.075 | 2.030 | 2.036 | 2.331 |
+| 51075535671 | 3.14 | 1.864 | 1.855 | 1.833 | 1.931 |
+
+The checkpoint `edfdc0e`, with the same run paths, read 1.810 to 2.246 (runs
+51061017774 and 51061045275). A capture's series and trace read 7.04 to 11.70
+percent of the run after its change, 9.39 to 15.59 at the checkpoint.
+
+Every reading is above 1.70; every one is above 1.75. **2.00 is not achieved:**
+14 of the 24 readings reach 2.00, not every path in every cell as it required.
+From 1.810, the lowest reading of all four runs of these run paths, 2.00 would
+take another 9.5% of a record, and more for a margin: one cell's readings have
+differed by up to 14%. The small costs found and left are some 5 to 13% by the
+profile if every one could be made free, which none can. Past them are the
+step's intermediate states and the identifiers and events a run records, and
+changing either is the architectural change this objective does not justify.
+
+**The owner's decision closing FUT-054 (D-17, 2026-12-22).** The 2.00 objective
+is permanently retired, not achieved, and FUT-054 is closed by that decision.
 
 ## Where a record's time goes
 

@@ -838,11 +838,15 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   each of the spine set's four run paths -- the execution pipeline, a backtest,
   its replay and marks -- to run at least 1.50 times as fast as at M11's start,
   side by side on one runner in every authoritative hosted Linux cell
-  (`benchmarks/benchmark_spine_set.py`; the owner's revision of 2026-12-06);
-  twice is v4.4's objective (FUT-054, below). The engine stays pure Python: a
-  native-compilation spike was evaluated and not adopted. Beyond the measured
-  sizes is extrapolation. A run is single-threaded by design; parallelism is
-  one run per process, which the host owns.
+  (`benchmarks/benchmark_spine_set.py`; the owner's revision of 2026-12-06).
+  Since v4.4 they read 1.833 to 2.334 times there, above the owner's revised
+  minimum of 1.70 (D-16). The original objective, twice (FUT-054), was not
+  achieved and is retired by the owner's decision (D-17,
+  `docs/work/v4.4.0/FUT-054-CLOSURE.md`): what limits a record now is the
+  step's intermediate states and the identifiers and events a run records. The
+  engine stays pure Python: a native-compilation spike was evaluated and not
+  adopted. Beyond the measured sizes is extrapolation. A run is single-threaded
+  by design; parallelism is one run per process, which the host owns.
 - **A strategy's configuration is read back as JSON reads it** (LIM-004): a
   `Decimal` in `configure`'s value reads back as its exact text, a tuple as a
   list, a non-string mapping key as its text, an enum, `UUID` or dataclass as its
@@ -856,18 +860,19 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
 - **A captured series is in the run's base currency** (LIM-012): converting it
   needs a rate source the researcher states; capture records the base
   currency's series exactly (ADR-0055).
-- **A capture's trace costs more than the plan's budget** (LIM-013): series and
-  trace together cost 7.6 to 8.9 percent of a run whose strategy does no work
-  of its own on the reference machine. Shared hosted runners read more: up to
-  16.8 percent on CPython 3.12 before the chain was batched (v4.3 M6). The plan
-  budgeted 10 percent. The series alone costs 1 to 4 percent
+- **A capture's trace costs more than the plan's budget** (LIM-013): since v4.4
+  series and trace together cost 7.2 to 9.1 percent of a run whose strategy
+  does no work of its own on the reference machine, and 7.04 to 11.70 on hosted
+  Linux. The plan budgeted 10 percent. The series alone costs 1.1 to 3.4
+  percent on that machine and 0.34 to 5.24 on hosted Linux
   (`benchmarks/benchmark_capture.py`). The owner approved 15 percent as the
   ceiling (PC-07): the benchmark enforces it, and a result above it is a failed
-  gate. PC-07 is judged on hosted Linux under CPython 3.12, 3.13 and 3.14, and
-  passed there at 7.41 to 9.92 percent. A fixed reference machine monitors
-  regressions, and hosted macOS timing is diagnostic only (the owner's decision,
-  2026-11-16). The trace is opt-in, and its cost is a fixed amount of work per
-  step.
+  gate. PC-07 is judged on hosted Linux under CPython 3.12, 3.13 and 3.14. A
+  fixed reference machine monitors regressions, and hosted macOS timing is
+  diagnostic only (the owner's decision, 2026-11-16). The trace is opt-in, and
+  its cost is a fixed amount of work per step, so a faster run raises its
+  share: v4.4's faster step brought it to 15.59 in one hosted cell, until the
+  capture was made cheaper (D-16).
 - **Selection statistics assume stationarity** (LIM-011): CSCV, the Reality
   Check and SPA treat a sample as stationary; a regime change inside it violates
   them, and the result states the assumption rather than testing it (ADR-0054).
@@ -944,7 +949,6 @@ Every horizon is a proposal for the maintainer to confirm.
 | ID | What it is not yet | Meanwhile | Horizon | Builds on (delivered unless new) |
 |---|---|---|---|---|
 | FUT-042 | **A default manifest that names the registry** (the default flip; ADR-0052's option C is adopted, opt-in) | `manifest_for_run(identity_version=2)` or `instruments=True`; run provenance records the registry; the assessment's finding; since v4.4 `migrate_manifest` re-keys a store ahead of the flip (ADR-0052) | v5.0 | REP-006, REP-007, ADR-0053 |
-| FUT-054 | **Twice the speed of M11's start on every run path** (WS-15's original objective; the owner moved it from M11 to v4.4 on 2026-12-06) | M11's requirement: the pipeline, a backtest, its replay and marks each at least 1.50 times M11's start, side by side, in every authoritative hosted Linux cell | v4.4 | M11's speed-ups and the side-by-side method; the structural items of `docs/work/v4.4.0/PERFORMANCE_BACKLOG.md`, in pure Python |
 
 ---
 

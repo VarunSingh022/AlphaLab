@@ -190,19 +190,23 @@ v4.3 identity is reproduced without it.
   configuration and manifest identity, every digest, every event and its order,
   and every persisted byte is what it was: held by the pinned identities, by
   comparison with the code each replaced, and by thirty mutations (VF38-VF67).
-  The measured effect is in `docs/work/v4.4.0/PERFORMANCE_BACKLOG.md`.
+  On hosted Linux each run path reads 1.833 to 2.334 times M11's start, against
+  1.565 to 1.782 before, above the owner's revised minimum of 1.70 (D-16). The
+  original objective, twice, was not achieved and is retired by the owner's
+  decision (D-17): `docs/work/v4.4.0/FUT-054-CLOSURE.md`.
   `alphalab.common.ids.new_id` now answers text whatever a caller's own
   identifier source returns, as every engine already took it.
-- **A capture's series and trace cost 18 to 40 percent less** (ADR-0055,
-  PC-07, the owner's D-16, W19). A cheaper record raised the capture's share of
-  a run, and hosted Linux read 15.59 percent in one cell before this change:
-  over PC-07's 15, a failed gate. A traced record is now written by one function
+- **A capture's series and trace cost 18 to 40 percent less** (ADR-0055, PC-07,
+  the owner's D-16, W19). A cheaper record raised the capture's share of a run,
+  and hosted Linux read 15.59 percent in one cell before this change: over
+  PC-07's 15, a failed gate. A traced record is now written by one function
   built for its kind, an order's id from the text it keeps, a step's lists in
   one write, and a log's one new entry read without a slice. Every `trace_id`
   and `series_id` is what it was, the text held to `serialize` for every kind
   of entry and field and by nine mutations (VF68-VF76); PC-07's limits and what
   a trace covers are unchanged. On the reference machine series and trace went
-  from 10.2 to 11.9 percent of the run to 7.2 to 9.1.
+  from 10.2 to 11.9 percent of the run to 7.2 to 9.1; hosted Linux then read
+  7.04 to 11.70.
 
 ## Fixed
 

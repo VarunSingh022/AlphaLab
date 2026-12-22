@@ -351,10 +351,12 @@ None moves an identity made before; each is held by a test
     new entry is read without a slice. On the reference machine series and
     trace went from 10.19 to 11.88 percent of the run to 7.18 to 9.11, under
     CPython 3.12, 3.13 and 3.14; building the functions adds about a
-    millisecond, once, to a process's first capture. The limits, and what the
-    trace covers, are unchanged. `tests/regression/test_capture_text_fut054.py`
-    holds the text to `serialize` for every kind of entry, whatever a field
-    declares and whatever it holds.
+    millisecond, once, to a process's first capture. Hosted Linux then read
+    7.04 to 11.70 percent, and the series alone 0.34 to 5.24 (runs 51075512082
+    and 51075535671, `0f60186`). The limits, and what the trace covers, are
+    unchanged. `tests/regression/test_capture_text_fut054.py` holds the text to
+    `serialize` for every kind of entry, whatever a field declares and whatever
+    it holds.
 - **The grid's third member, a declared calendar's sessions, waits for the
   calendars.** Sessions come from ADR-0059's reference packs, which M3 begins.
   A grid from a pack is added when a pack can supply one. `EVERY_INSTANT` and
@@ -380,13 +382,16 @@ None moves an identity made before; each is held by a test
 - **A series is in the run's base currency.** Converting a captured series to
   another currency needs a rate source the capture would have to state, and is
   not done here.
-- **A trace costs more than the plan's budget.** Series and trace together
-  cost 8.7 to 10.3 percent of a run whose strategy does no work of its own, on
-  the reference machine under CPython 3.12 and 3.13 since TD-154, a share
-  M11's faster runs raised. Shared hosted runners read more: up to 16.8 percent before the
-  chain was batched, and 16.33 before the steps were. The plan budgeted 10 percent, and the owner
+- **A trace costs more than the plan's budget.** Since v4.4 series and trace
+  together cost 7.18 to 9.11 percent of a run whose strategy does no work of
+  its own on the reference machine, and 7.04 to 11.70 on hosted Linux, under
+  CPython 3.12, 3.13 and 3.14. The plan budgeted 10 percent, and the owner
   approved 15 (PC-07). The cost is a fixed amount of Python work per step, so
-  it is a smaller share of a run whose strategy computes anything.
+  it is a smaller share of a run whose strategy computes anything, and a larger
+  one of a faster run. Hosted runners have read over the ceiling, and each time
+  the capture was made cheaper and the limit left alone: up to 16.8 percent
+  before the chain was batched, 16.33 before the steps were, and 15.59 before
+  v4.4's.
 
 # Consequences
 

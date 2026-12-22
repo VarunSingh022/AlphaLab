@@ -18,10 +18,11 @@ behavioural evidence. An item this programme takes up names its workstream in
 | --- | ---: |
 | 1. Completed and verified | 585 |
 | 2. Implemented, further validation required | 0 |
-| 3. Partially implemented | 4 |
+| 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
 | 6. Deliberately excluded | 162 |
+| 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
 
@@ -59,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 337, partially implemented 2, superseded or reclassified 1, deliberately excluded 48.
+388 items: completed and verified 337, partially implemented 1, superseded or reclassified 1, deliberately excluded 48, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -398,7 +399,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FUT-051 | A promotion policy cannot threshold the deflated Sharpe ratio. The ratio runs through the normal distribution's CDF and quantile, which are host-libm arithmetic (class 3, ADR-0058). EXPERIMENT evidence's identity cove... | v4.3.0 | implemented (v4.4.0) | tests/unit/test_correctly_rounded_normal.py; tests/integration/test_deflated_sharpe_in_evidence.py; tests/integration/test_deflated_sharpe_in_evidence.py | 1. Completed and verified | W02 |
 | FUT-052 | Statistical regime models switch a single series: a hidden Markov model over several series at once, with a covariance matrix per state, is not offered. | v4.3.0 | implemented (v4.4.0) | tests/unit/econometrics/test_multivariate_hmm.py; tests/unit/econometrics/test_multivariate_hmm.py; tests/unit/econometrics/test_multivariate_hmm.py | 1. Completed and verified | W04 |
 | FUT-053 | Johansen's critical values are MacKinnon, Haug and Michelis's asymptotic ones. The tests over-reject in small samples: with a restricted trend, 150 observations read the 5 percent test at 7 to 10 percent. No small-sam... | v4.3.0 | implemented (v4.4.0) | tests/unit/econometrics/test_johansen_small_sample.py; tests/unit/econometrics/test_johansen_small_sample.py; tests/unit/econometrics/test_johansen_small_sam... | 1. Completed and verified | W03 |
-| FUT-054 | WS-15's original objective, twice the speed of M11's start (892470b) on each of the spine set's four run paths -- the execution pipeline, a backtest, its replay and marks -- is not v4.3.0's. On 2026-12-06 the owner re... | v4.3.0 | accepted as future work (v4.4, the owner's decision of 2026-12-06): ROADMAP Future work FUT-054 | n/a | 3. Partially implemented | W12 |
+| FUT-054 | WS-15's original objective, twice the speed of M11's start (892470b) on each of the spine set's four run paths -- the execution pipeline, a backtest, its replay and marks -- is not v4.3.0's. On 2026-12-06 the owner re... | v4.3.0 | closed by the owner's decision, not achieved (v4.4.0, D-17) | tests/regression/test_spine_positional_values.py; tests/regression/test_spine_containers_fut054.py; tests/regression/test_spine_states_constructed_fut054.py;... | 7. Closed by the owner's decision, not achieved | W19 |
 | FUT-055 | GAP-51's remainder. v4.3.0 narrowed GAP-51 at M10: interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065; TD-91, TD-92), non-FX forwards (ADR-0066; TD-100) and funds and ETFs (ADR-0076; TD... | v4.3.0 | implemented (v4.4.0) | tests/integration/test_contracts_booking.py; tests/unit/rates/test_contract_valuations.py; tests/regression/test_persisted_enum_names.py | 1. Completed and verified | W10 |
 | NUM-019 | A float raised to an integer power is CPython's float_pow, which calls the host's libm pow, and IEEE 754 does not require pow to be correctly rounded: on macOS arm64, x ** 2 differs from the correctly rounded x * x fo... | v4.4.0 | implemented (v4.4.0) | tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_in... | 1. Completed and verified |  |
 | LIM-014 | ADR-0079's stated limitations of the four classes it adds: a CDS has one reference entity, so an index swap is booked as one record per constituent at its weight; a securities loan's fee accrues on the value its terms... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
@@ -454,7 +455,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## v4.3.0's gap register
 
-53 items: completed and verified 47, partially implemented 2, superseded or reclassified 4.
+53 items: completed and verified 47, partially implemented 1, superseded or reclassified 4, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -471,7 +472,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | GAP-11 | No econometrics | v4.3.0 | Closed | Closed at M6 (WS-07, ADR-0074, ADR-0075): the econometrics package -- unit roots with MacKinnon's tables, Engle-Granger, Johansen, the VECM, the OU half-life... | 1. Completed and verified |  |
 | GAP-12 | No model protocol | v4.3.0 | Closed | Closed at M7 (WS-08, ADR-0064, TD-48): ml.Model is the protocol every model implements, the core's three reference models and alphalab-models' three adapters... | 1. Completed and verified |  |
 | GAP-13 | ML dataset not PIT | v4.3.0 | Closed | Closed at M7 (WS-08, ADR-0064, TD-49, TD-51), both ways the plan offers: ML builds point-in-time panels from the factor library's feature panels and labels t... | 1. Completed and verified |  |
-| GAP-14 | Throughput | v4.3.0 | Closed | Baseline measured at M11's start (TD-109, 892470b, reference machine): a fill on every record costs about 300 microseconds through the pipeline, a backtest o... | 3. Partially implemented |  |
+| GAP-14 | Throughput | v4.3.0 | Closed | Baseline measured at M11's start (TD-109, 892470b, reference machine): a fill on every record costs about 300 microseconds through the pipeline, a backtest o... | 7. Closed by the owner's decision, not achieved |  |
 | GAP-15 | Charter conflict | v4.3.0 | Closed | Closed on the owner's acceptance of G0 and M0 (2026-12-19): the charter accepted as ADR-0056 and the five documents reconciled with it. | 1. Completed and verified |  |
 | GAP-16 | No reference-data packs | v4.3.0 | Closed | Closed at M10's close (TD-87, ca73c49; GR-1): a reference pack states a venue's sessions, holidays and settlement cycle beside a universe's membership; calen... | 1. Completed and verified |  |
 | GAP-17 | One execution model per run | v4.3.0 | Closed | Closed at M8 (WS-26, ADR-0061, TD-67): a model per declared venue, every simulated order routed to one and filled by its model; GR-4 holds a two-venue run's ... | 1. Completed and verified |  |

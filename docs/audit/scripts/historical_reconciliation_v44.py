@@ -21,7 +21,12 @@ rather than copying them, so the register cannot drift from its sources:
   ledger entry classified (found by this audit: :data:`SETTLED_LIMITATIONS`);
 * what v4.4 itself found (:data:`V44_FINDINGS`).
 
-Each item gets one of the brief's six dispositions. The evidence an item's
+Each item gets one of the brief's six dispositions, or the one the brief has no
+name for: **7. Closed by the owner's decision, not achieved** -- an obligation
+the owner retired without its being met (D-17, which retired FUT-054's 2.00
+times M11's start). It is neither completed nor open: its ledger entry says
+both that the owner closed it and that it was not achieved, and names the
+decision, which the programme register records. The evidence an item's
 disposition rests on is checked, not trusted: a ledger entry closed as
 implemented must cite a test, benchmark or example that exists in the tree,
 or be one of the documentation entries :data:`DOCUMENTATION_ONLY` names, and
@@ -51,14 +56,21 @@ PROGRAMME: Final = ROOT / "docs" / "work" / "v4.4.0" / "programme.json"
 ADR_DIR: Final = ROOT / "docs" / "ADR"
 OUTPUT: Final = ROOT / "docs" / "work" / "v4.4.0" / "HISTORICAL_RECONCILIATION.md"
 
-#: The brief's six dispositions, in its order.
+#: The brief's six dispositions, in its order, then the one for an obligation the
+#: owner retired without its being achieved (D-17): never counted as completed.
 COMPLETED: Final = "1. Completed and verified"
 VALIDATE: Final = "2. Implemented, further validation required"
 PARTIAL: Final = "3. Partially implemented"
 V44: Final = "4. To be implemented in v4.4"
 SUPERSEDED: Final = "5. Superseded or reclassified"
 EXCLUDED: Final = "6. Deliberately excluded"
-DISPOSITIONS: Final = (COMPLETED, VALIDATE, PARTIAL, V44, SUPERSEDED, EXCLUDED)
+RETIRED: Final = "7. Closed by the owner's decision, not achieved"
+DISPOSITIONS: Final = (COMPLETED, VALIDATE, PARTIAL, V44, SUPERSEDED, EXCLUDED, RETIRED)
+
+#: How the ledger states such a closure, naming the owner's decision.
+_RETIRED_STATUS: Final = re.compile(
+    r"closed by the owner's decision, not achieved \(v\d+\.\d+\.\d+, (D-\d\d)\)"
+)
 
 #: Ledger entries closed with no test to cite, and the evidence they rest on instead.
 DOCUMENTATION_ONLY: Final[Mapping[str, str]] = {
@@ -103,10 +115,10 @@ V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
     "FUT-052": ("W04", COMPLETED, "Delivered in v4.4.0 (W04): the ledger cites its tests."),
     "FUT-053": ("W03", COMPLETED, "Delivered in v4.4.0 (W03): the ledger cites its tests."),
     "FUT-054": (
-        "W12",
-        PARTIAL,
-        "1.55 to 1.80 of M11's start on hosted Linux against the 2.00 objective (run "
-        "50582395378); not met, and presented to the owner with the options (D-13).",
+        "W19",
+        RETIRED,
+        "The 2.00 objective was not achieved. The owner withdrew it (D-16) and, the bounded "
+        "work done, retired it permanently (D-17): docs/work/v4.4.0/FUT-054-CLOSURE.md.",
     ),
     "FUT-055": (
         "W10",
@@ -385,9 +397,11 @@ _CITED = re.compile(r"((?:tests|benchmarks|examples)/[\w/.\-]+\.py)")
 def _ledger_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
     rows: list[Row] = []
     problems: list[str] = []
+    recorded = {decision["id"] for decision in programme["decisions"]}
     for finding in _ledger():
         identifier = finding["id"]
         status = str(finding.get("implementation_status", ""))
+        retired = _RETIRED_STATUS.fullmatch(status)
         cited = _CITED.findall(str(finding.get("test_status", "")))
         missing = [path for path in cited if not (ROOT / path).exists()]
         workstream = ""
@@ -405,12 +419,25 @@ def _ledger_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
                 disposition = VALIDATE
         elif status.startswith("kept"):
             disposition = EXCLUDED
+        elif retired is not None:
+            disposition = RETIRED
         elif status.startswith("accepted as future work"):
             problems.append(f"{identifier} is future work this programme does not take up")
             disposition = V44
         else:
             problems.append(f"{identifier} has an unrecognised status {status!r}")
             disposition = VALIDATE
+        # The ledger and this register agree on what the owner retired, and the
+        # decision that did is one the programme records (D-17).
+        if (retired is not None) != (disposition == RETIRED):
+            problems.append(
+                f"{identifier} is {disposition!r} here and {status!r} in the ledger: "
+                "an obligation the owner retired says so in both"
+            )
+        elif retired is not None and retired.group(1) not in recorded:
+            problems.append(
+                f"{identifier} is closed by {retired.group(1)}, which the programme does not record"
+            )
         evidence = "; ".join(cited) or DOCUMENTATION_ONLY.get(
             identifier, LEDGER_SUPERSEDED.get(identifier, str(finding.get("test_status", "")))
         )
@@ -477,13 +504,15 @@ def _gap_rows() -> tuple[list[Row], list[str]]:
         identifier = gap["id"]
         if gap["status"] == "Closed":
             # A gap closed as narrowed follows its remainder: complete once v4.4
-            # delivers the remainder (GAP-51's, FUT-055), partial while it is not.
+            # delivers the remainder (GAP-51's, FUT-055), closed by the owner's
+            # decision when the owner retired it (GAP-14's, FUT-054), partial
+            # while it is neither.
             remainder_id = _GAP_REMAINDERS.get(identifier)
-            delivered = (
-                remainder_id is not None
-                and V44_DISPOSITIONS.get(remainder_id, ("", "", ""))[1] == COMPLETED
-            )
-            disposition = PARTIAL if remainder_id is not None and not delivered else COMPLETED
+            follows = V44_DISPOSITIONS.get(remainder_id or "", ("", PARTIAL, ""))[1]
+            if remainder_id is None:
+                disposition = COMPLETED
+            else:
+                disposition = follows if follows in (COMPLETED, RETIRED) else PARTIAL
         elif gap["status"] == "Discarded":
             disposition = SUPERSEDED
         else:

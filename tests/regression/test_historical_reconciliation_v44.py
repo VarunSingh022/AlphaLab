@@ -17,6 +17,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -94,6 +95,71 @@ def test_an_adrs_disposition_is_read_from_its_status(
     assert script._adr_disposition(status) == (
         None if expected is None else getattr(script, expected)
     )
+
+
+def test_the_2x_objective_is_closed_by_the_owner_and_never_counted_as_achieved(
+    script: ModuleType,
+) -> None:
+    """FUT-054 and the gap it was the remainder of: retired by D-17, not met, not open."""
+
+    rows, _ = script.build()
+    by_id = {row.identifier: row for row in rows}
+
+    for identifier in ("FUT-054", "GAP-14"):
+        assert by_id[identifier].disposition == script.RETIRED
+    assert by_id["FUT-054"].status.startswith("closed by the owner's decision, not achieved")
+    assert "not achieved" in script.RETIRED
+    # Two items, and no other: a second retirement is a decision to record here.
+    assert [row.identifier for row in rows if row.disposition == script.RETIRED] == [
+        "FUT-054",
+        "GAP-14",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("status", "found"),
+    [
+        # The ledger says it is delivered, or left for later: this register would hide which.
+        ("implemented (v4.4.0)", "says so in both"),
+        ("accepted as future work (v5.0): ROADMAP Future work FUT-054", "says so in both"),
+        # Retired, but by a decision nobody recorded, or without saying it was not achieved.
+        (
+            "closed by the owner's decision, not achieved (v4.4.0, D-99)",
+            "D-99, which the programme does not record",
+        ),
+        ("closed by the owner's decision (v4.4.0, D-17)", "says so in both"),
+    ],
+)
+def test_a_retirement_the_records_do_not_agree_on_is_refused(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, status: str, found: str
+) -> None:
+    entries: list[dict[str, Any]] = [dict(finding) for finding in script._ledger()]
+    for entry in entries:
+        if entry["id"] == "FUT-054":
+            entry["implementation_status"] = status
+    monkeypatch.setattr(script, "_ledger", lambda: entries)
+
+    _, problems = script.build()
+
+    assert any(p.startswith("FUT-054") and found in p for p in problems), problems
+
+
+def test_an_entry_retired_in_the_ledger_alone_is_refused(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other way round: this register still calls it delivered."""
+
+    entries: list[dict[str, Any]] = [dict(finding) for finding in script._ledger()]
+    for entry in entries:
+        if entry["id"] == "FUT-055":
+            entry["implementation_status"] = (
+                "closed by the owner's decision, not achieved (v4.4.0, D-17)"
+            )
+    monkeypatch.setattr(script, "_ledger", lambda: entries)
+
+    _, problems = script.build()
+
+    assert any(p.startswith("FUT-055") and "says so in both" in p for p in problems), problems
 
 
 def test_every_obligation_taken_up_names_its_workstream(script: ModuleType) -> None:

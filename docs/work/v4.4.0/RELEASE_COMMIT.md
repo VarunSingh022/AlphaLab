@@ -50,9 +50,10 @@ What it changes, file by file. `DATE` is the day the tag is made.
 >   declared error, and no persisted decimal may be NaN or infinite (PER-011);
 >   a swap pays both legs' last coupons (ACC-019); an overflowing Newey-West
 >   variance is refused (NUM-020).
-> - **Not met: twice the speed of M11's start (FUT-054).** Every run path
->   reads 1.55 to 1.80 times M11's start on hosted Linux; the options are the
->   owner's (`docs/work/v4.4.0/PERFORMANCE_BACKLOG.md`).
+> - **Performance.** Every run path reads 1.833 to 2.334 times M11's start on
+>   hosted Linux, against 1.565 to 1.782 before, with every identity unchanged.
+>   The original objective, twice (FUT-054), was not achieved and is retired by
+>   the owner's decision (D-17).
 >
 > The record: `docs/work/v4.4.0/programme.json` and its rendering,
 > `docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md`, and this section.

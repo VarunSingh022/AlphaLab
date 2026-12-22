@@ -3,10 +3,12 @@
 M11 requires each of the four run paths -- the pipeline, a backtest, its replay
 and marks -- at least 1.50 times as fast as M11's start, with identical
 identities, in every authoritative hosted Linux cell: the owner's revision of
-2026-12-06 (PC-09). WS-15's original objective, twice, is v4.4.0's (FUT-054).
-The digest is reported on its own and compensates for no run path. This is the
-set: five per-record costs, each the fastest of several untraced samples with
-the collector paused (``_stable_timing``):
+2026-12-06 (PC-09). WS-15's original objective, twice, was v4.4.0's (FUT-054)
+until the owner retired it, not achieved, on 2026-12-22 (D-17); the revised
+minimum there is 1.70 times (D-16), read from the same figures. The digest is
+reported on its own and compensates for no run path. This is the set: five
+per-record costs, each the fastest of several untraced samples with the
+collector paused (``_stable_timing``):
 
 * the pipeline, a fill on every quote (``benchmark_execution_pipeline``'s);
 * a backtest with a fill on every record, and its replay

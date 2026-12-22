@@ -16,6 +16,10 @@ the owner's explicit approval. Nothing this record proposed is in the library;
 the immutable-state and rollback guarantees remain mandatory. Kept for its
 measurements, its prototype and its decisions.
 
+FUT-054, which this record calls open as it was then, was closed by the owner
+on 2026-12-22 (D-17), its objective not achieved:
+`docs/work/v4.4.0/FUT-054-CLOSURE.md`.
+
 ---
 
 # Context
