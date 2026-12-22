@@ -282,4 +282,8 @@ def _since[E](log: AppendOnlyLog[E], read: int) -> tuple[tuple[E, ...], int, int
     if added <= 0:
         return (), total, kept
     end = log._start + kept
+    if added == 1 and kept:
+        # What a reader that follows every operation finds: one new entry, read
+        # without a slice or a copy of one (v4.4, PC-07).
+        return (log._buffer[end - 1],), total, kept
     return tuple(log._buffer[end - min(added, kept) : end]), total, kept
