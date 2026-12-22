@@ -177,6 +177,22 @@ v4.3 identity is reproduced without it.
   nothing they are given, and say so (`SchemaStep.in_place`, V44-F12). A
   paused replay's checkpoint decodes in 32 to 46% less time than v4.3.0's;
   a payload an older release wrote is copied first, as before.
+- **A record costs less on every run path** (ledger FUT-054, the owner's
+  D-16, W19). Eleven changes to how the pipeline's step builds what it builds,
+  and none to what that is: values built by position, which the interpreter
+  constructs without a call of its own; a state constructed, and copied, by its
+  dictionary, whole; an order's next state written field by field; an
+  identifier already written handed out as it is; one lookup where a persistent
+  map made two; events always recorded together appended together; a batch
+  netted in one pass; a fill booked with one read of the book; one zero a
+  module, where some twenty literals a record were parsed; and questions the
+  configuration answers no longer built into sets to ask. Every result,
+  configuration and manifest identity, every digest, every event and its order,
+  and every persisted byte is what it was: held by the pinned identities, by
+  comparison with the code each replaced, and by thirty mutations (VF38-VF67).
+  The measured effect is in `docs/work/v4.4.0/PERFORMANCE_BACKLOG.md`.
+  `alphalab.common.ids.new_id` now answers text whatever a caller's own
+  identifier source returns, as every engine already took it.
 
 ## Fixed
 
