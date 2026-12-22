@@ -124,12 +124,12 @@ class ExecutionEngine:
         """
         # 1. Log submission event
         sub_event = ExecutionSubmitted(
-            event_id=ExecutionEngine._create_event_id(),
-            timestamp=timestamp,
-            order_id=instruction.order_id,
-            asset_id=instruction.asset_id,
-            quantity=instruction.quantity,
-            price=instruction.price,
+            ExecutionEngine._create_event_id(),  # event_id
+            timestamp,
+            instruction.order_id,
+            instruction.asset_id,
+            instruction.quantity,
+            instruction.price,
         )
 
         # 2. Simulate
@@ -178,12 +178,12 @@ def _executed(
     """
 
     event = ExecutionCompleted(
-        event_id=ExecutionEngine._create_event_id(),
-        timestamp=report.timestamp,
-        order_id=report.order_id,
-        execution_id=report.execution_id,
-        fill_price=report.fill_price,
-        fill_quantity=report.fill_quantity,
+        ExecutionEngine._create_event_id(),  # event_id
+        report.timestamp,
+        report.order_id,
+        report.execution_id,
+        report.fill_price,
+        report.fill_quantity,
     )
     return evolve(
         state,

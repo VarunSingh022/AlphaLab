@@ -65,11 +65,7 @@ class MarketEngine:
         """Validates and processes an incoming Top of Book quote."""
         validate_quote(quote)
 
-        event = QuoteReceived(
-            event_id=MarketEngine._create_event_id(),
-            timestamp=quote.timestamp,
-            quote=quote,
-        )
+        event = QuoteReceived(MarketEngine._create_event_id(), quote.timestamp, quote)
 
         return evolve(
             state,
@@ -83,11 +79,7 @@ class MarketEngine:
         """Validates and processes a completed OHLCV bar."""
         validate_bar(bar)
 
-        event = BarClosed(
-            event_id=MarketEngine._create_event_id(),
-            timestamp=bar.timestamp,
-            bar=bar,
-        )
+        event = BarClosed(MarketEngine._create_event_id(), bar.timestamp, bar)
 
         return evolve(
             state,

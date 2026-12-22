@@ -504,8 +504,10 @@ class PortfolioEngine:
                 ZERO_MONEY,
                 currency,
                 timestamp,
-                minor_units=minor_units,
-                economics=declared,
+                None,  # cost_basis
+                None,  # opened_at
+                minor_units,
+                declared,  # economics
             )
             if held is None
             else held

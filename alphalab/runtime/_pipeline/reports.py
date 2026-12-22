@@ -500,8 +500,8 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
         request.timestamp,
         request.timestamp,
         {"reference_price": str(request.price)},
-        time_in_force=terms.time_in_force,
-        expire_at=expire_at,
+        terms.time_in_force,
+        expire_at,
     )
 
 
@@ -519,7 +519,7 @@ def _instruction(order: OMSOrder, state: ExecutionPipelineState) -> OrderInstruc
         currency,
         # The account's unit for the settlement currency, so a simulated fill's
         # cash costs are rounded where the portfolio will book them.
-        minor_units=state.config.account.currency_units.minor_units(currency),
+        state.config.account.currency_units.minor_units(currency),
     )
 
 

@@ -164,17 +164,13 @@ class OMSEngine:
             raise DuplicateOrderError(f"Order already exists: {order.order_id}")
         validate_order(order, timestamp)
         submitted = OrderSubmitted(
-            event_id=str(new_id()),
-            timestamp=timestamp,
-            order_id=order.order_id,
-            order=order,
+            new_id(),  # event_id
+            timestamp,
+            order.order_id,
+            order,
         )
         accepted = order.accept(timestamp)
-        event = OrderAccepted(
-            event_id=str(new_id()),
-            timestamp=timestamp,
-            order_id=order.order_id,
-        )
+        event = OrderAccepted(new_id(), timestamp, order.order_id)
         return OMSEngine._store(state, accepted, submitted, event, new=True), accepted
 
     # =====================================================
@@ -380,11 +376,11 @@ class OMSEngine:
         )
 
         event = OrderFilled(
-            event_id=str(new_id()),
-            timestamp=timestamp,
-            order_id=order_id,
-            fill_quantity=quantity,
-            fill_price=price,
+            new_id(),  # event_id
+            timestamp,
+            order_id,
+            quantity,  # fill_quantity
+            price,  # fill_price
         )
 
         return OMSEngine._record(

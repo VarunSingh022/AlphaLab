@@ -365,20 +365,20 @@ class AllocationEngine:
             emitted.append(
                 (
                     OrderRequest(
-                        order_id=AllocationEngine._create_id(),
+                        AllocationEngine._create_id(),  # order_id
                         # A netted order can represent several strategies, so it has
                         # no single owner and says so. Until v2.6 this carried the
                         # fabricated "ALLOC-NETTED", which the OMS then indexed as
                         # though it were a strategy. Attribution reads
                         # ``contributions``. See ADR-0015 decision 4.
-                        strategy_id="",
-                        asset_id=asset_id,
-                        side=side,
-                        quantity=abs_qty,
-                        price=price,
-                        timestamp=timestamp,
-                        contributions=asked,
-                        terms=terms,
+                        "",  # strategy_id
+                        asset_id,
+                        side,
+                        abs_qty,  # quantity
+                        price,
+                        timestamp,
+                        asked,  # contributions
+                        terms,
                     ),
                     commitment,
                     reduces,

@@ -225,20 +225,20 @@ def project(
     )
 
     return RiskProjection(
-        asset_id=request.asset_id,
-        order_quantity=signed,
-        price=price,
-        committed_position=committed_position,
-        projected_position=projected_position,
-        committed_gross=committed_gross,
-        projected_gross=projected_gross,
-        committed_net=committed_net,
-        projected_net=projected_net,
-        increasing_notional=increasing,
-        available_buying_power=ctx.subtract(state.buying_power, working_growth),
-        nav=state.current_nav,
-        margin_requirement=None if margin is None else margin[0],
-        margin_equity=None if margin is None else margin[1],
+        request.asset_id,
+        signed,  # order_quantity
+        price,
+        committed_position,
+        projected_position,
+        committed_gross,
+        projected_gross,
+        committed_net,
+        projected_net,
+        increasing,  # increasing_notional
+        ctx.subtract(state.buying_power, working_growth),  # available_buying_power
+        state.current_nav,  # nav
+        None if margin is None else margin[0],  # margin_requirement
+        None if margin is None else margin[1],  # margin_equity
     )
 
 

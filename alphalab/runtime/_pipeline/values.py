@@ -84,12 +84,12 @@ def _decide_fill(
 
     decision = policy.decide(
         LiquidityContext(
-            asset_id=order.asset_id,
-            side=order.side,
-            requested_quantity=order.remaining_quantity,
-            price=price,
-            available_quantity=_available_quantity(event, order.side),
-            timestamp=event.timestamp,
+            order.asset_id,
+            order.side,
+            order.remaining_quantity,  # requested_quantity
+            price,
+            _available_quantity(event, order.side),  # available_quantity
+            event.timestamp,
         )
     )
     if not whole_units or decision.status is not FillStatus.PARTIAL_FILL:

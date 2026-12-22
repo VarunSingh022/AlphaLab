@@ -31,7 +31,7 @@ class CashLedger:
     def deposit(self, amount: Decimal, currency: str) -> "CashLedger":
         new_balances = dict(self.balances)
         new_balances[currency] = new_balances.get(currency, ZERO_MONEY) + amount
-        return CashLedger(balances=new_balances, reserved=self.reserved)
+        return CashLedger(new_balances, self.reserved)
 
     def withdraw(self, amount: Decimal, currency: str) -> "CashLedger":
         avail = self.available_cash(currency)
@@ -39,7 +39,7 @@ class CashLedger:
             raise InsufficientFundsError(f"Cannot withdraw {amount} {currency}. Available: {avail}")
         new_balances = dict(self.balances)
         new_balances[currency] = new_balances.get(currency, ZERO_MONEY) - amount
-        return CashLedger(balances=new_balances, reserved=self.reserved)
+        return CashLedger(new_balances, self.reserved)
 
     def settle(self, amount: Decimal, currency: str) -> "CashLedger":
         """Move ``currency``'s balance by a signed ``amount`` the account owes or is owed.
@@ -53,21 +53,21 @@ class CashLedger:
 
         new_balances = dict(self.balances)
         new_balances[currency] = new_balances.get(currency, ZERO_MONEY) + amount
-        return CashLedger(balances=new_balances, reserved=self.reserved)
+        return CashLedger(new_balances, self.reserved)
 
     def reserve(self, amount: Decimal, currency: str) -> "CashLedger":
         if self.available_cash(currency) < amount:
             raise InsufficientFundsError("Insufficient funds to reserve.")
         new_reserved = dict(self.reserved)
         new_reserved[currency] = new_reserved.get(currency, ZERO_MONEY) + amount
-        return CashLedger(balances=self.balances, reserved=new_reserved)
+        return CashLedger(self.balances, new_reserved)
 
     def release(self, amount: Decimal, currency: str) -> "CashLedger":
         current_res = self.reserved.get(currency, ZERO_MONEY)
         release_amt = min(amount, current_res)
         new_reserved = dict(self.reserved)
         new_reserved[currency] = current_res - release_amt
-        return CashLedger(balances=self.balances, reserved=new_reserved)
+        return CashLedger(self.balances, new_reserved)
 
     def balance(self, currency: str) -> Decimal:
         return self.balances.get(currency, ZERO_MONEY)

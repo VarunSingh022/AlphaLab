@@ -194,15 +194,16 @@ class RiskEngine:
             projection.available_buying_power if projection is not None else state.buying_power
         )
         return RiskDecision(
-            decision_id=decision_id,
-            timestamp=timestamp,
-            order_id=request.order_id,
-            approved=True,
-            reason="All risk checks passed.",
-            required_margin=committed,
-            remaining_buying_power=available - committed,
-            exposure=state.exposure,
-            breaches=breaches,
+            decision_id,
+            timestamp,
+            request.order_id,
+            True,  # approved
+            "All risk checks passed.",  # reason
+            (),  # violations
+            committed,  # required_margin
+            available - committed,  # remaining_buying_power
+            state.exposure,
+            breaches,
         )
 
     @staticmethod

@@ -206,13 +206,13 @@ def _trade_record(
             break
 
     return TradeRecord(
-        trade_id=report.execution_id,
-        asset_id=report.asset_id,
-        sector_id=sector,
-        realized_pnl=realized,
-        notional_value=ACCOUNTING_CONTEXT.multiply(report.fill_quantity, report.fill_price),
-        holding_period_seconds=holding_period,
-        contributions=contributions,
+        report.execution_id,  # trade_id
+        report.asset_id,
+        sector,  # sector_id
+        realized,  # realized_pnl
+        ACCOUNTING_CONTEXT.multiply(report.fill_quantity, report.fill_price),  # notional_value
+        holding_period,  # holding_period_seconds
+        contributions,
     )
 
 

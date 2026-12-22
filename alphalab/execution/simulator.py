@@ -178,17 +178,17 @@ class ExecutionSimulator:
         """
 
         return CostContext(
-            asset_id=instruction.asset_id,
-            side=instruction.side,
-            quantity=fill_quantity,
-            reference_price=market_price,
-            currency=instruction.currency,
-            venue=instruction.venue,
-            timestamp=timestamp + self.latency_model.calculate(instruction.order_id, timestamp),
-            bid=bid,
-            ask=ask,
-            available_liquidity=available_liquidity,
-            minor_units=instruction.minor_units,
+            instruction.asset_id,
+            instruction.side,
+            fill_quantity,  # quantity
+            market_price,  # reference_price
+            instruction.currency,
+            instruction.venue,
+            timestamp + self.latency_model.calculate(instruction.order_id, timestamp),  # timestamp
+            bid,
+            ask,
+            available_liquidity,
+            instruction.minor_units,
         )
 
     def simulate_costs(
@@ -262,25 +262,25 @@ class ExecutionSimulator:
             )
 
         return ExecutionReport(
-            execution_id=str(new_id()),
-            order_id=instruction.order_id,
-            asset_id=instruction.asset_id,
-            strategy_id=instruction.strategy_id,
-            timestamp=context.timestamp,
-            fill_price=fill_price,
-            fill_quantity=fill_quantity,
+            new_id(),  # execution_id
+            instruction.order_id,
+            instruction.asset_id,
+            instruction.strategy_id,
+            context.timestamp,
+            fill_price,
+            fill_quantity,
             # The single cash channel: commission, fees and tax reach the
             # portfolio as one debit, because apply_fill takes one. The split
             # between the three is recovered from simulate_costs, never by
             # adding a second charge here -- that would be the double count
             # alphalab.execution.costs exists to prevent.
-            commission=costs.cash_charged,
+            costs.cash_charged,  # commission
             # The per-unit concession, which is already inside fill_price.
-            slippage=costs.price_concession,
-            liquidity_flag="MAKER" if passive else "TAKER",
-            venue=instruction.venue,
-            currency=instruction.currency,
-            status=status,
+            costs.price_concession,  # slippage
+            "MAKER" if passive else "TAKER",  # liquidity_flag
+            instruction.venue,
+            instruction.currency,
+            status,
         )
 
 

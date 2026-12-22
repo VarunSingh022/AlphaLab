@@ -13,7 +13,7 @@ class TransactionLedger:
     transactions: AppendOnlyLog[Transaction] = field(default_factory=AppendOnlyLog)
 
     def append(self, transaction: Transaction) -> "TransactionLedger":
-        return TransactionLedger(transactions=self.transactions.append(transaction))
+        return TransactionLedger(self.transactions.append(transaction))
 
     def history(self) -> AppendOnlyLog[Transaction]:
         return self.transactions
