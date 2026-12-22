@@ -34,6 +34,7 @@ SITES = (
     ("alphalab/oms/engine.py", "fill", "OrderFilled"),
     ("alphalab/oms/engine.py", "submit_and_accept", "OrderAccepted"),
     ("alphalab/oms/engine.py", "submit_and_accept", "OrderSubmitted"),
+    ("alphalab/oms/order.py", "_moved", "Order"),
     ("alphalab/portfolio/valuation.py", "snapshot", "PortfolioValuationSnapshot"),
     ("alphalab/risk/engine.py", "approve", "RiskDecision"),
     ("alphalab/risk/projection.py", "project", "RiskProjection"),
