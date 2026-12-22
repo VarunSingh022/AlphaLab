@@ -340,6 +340,21 @@ None moves an identity made before; each is held by a test
     brought it to 9.1 to 9.5 percent, and every density to 8.73 to 10.15
     percent under CPython 3.12 and 9.03 to 10.31 under 3.13. The limits are
     unchanged.
+  * **v4.4's faster step narrowed it again** (FUT-054, the owner's D-16). The
+    bounded work made a record about 14 percent cheaper and left the capture's
+    cost where it was. Hosted Linux failed PC-07 at `edfdc0e`: 15.59 percent
+    under CPython 3.14, at a trade on every record (benchmarks run
+    51061017774). The other 23 readings of two runs were 9.39 to 14.81. The
+    capture was made cheaper again, every byte the same: each kind of record is
+    written by one function built from its field names, an order's id from the
+    text it already keeps, a step's four lists in one write, and a log's one
+    new entry is read without a slice. On the reference machine series and
+    trace went from 10.19 to 11.88 percent of the run to 7.18 to 9.11, under
+    CPython 3.12, 3.13 and 3.14; building the functions adds about a
+    millisecond, once, to a process's first capture. The limits, and what the
+    trace covers, are unchanged. `tests/regression/test_capture_text_fut054.py`
+    holds the text to `serialize` for every kind of entry, whatever a field
+    declares and whatever it holds.
 - **The grid's third member, a declared calendar's sessions, waits for the
   calendars.** Sessions come from ADR-0059's reference packs, which M3 begins.
   A grid from a pack is added when a pack can supply one. `EVERY_INSTANT` and
