@@ -105,7 +105,6 @@ class RiskEngine:
         validate_order_request(request)
 
         start_event = RiskCheckStarted(RiskEngine._create_id(), timestamp, request)
-        events = state.events.append(start_event)
 
         projection = project(
             state,
@@ -141,7 +140,7 @@ class RiskEngine:
             reject_event = RiskRejected(
                 RiskEngine._create_id(), timestamp, decision_id, request.order_id, decision.reason
             )
-            events = events.append(reject_event)
+            events = state.events.extend((start_event, reject_event))
         else:
             decision = RiskEngine.approve(
                 decision_id, request, timestamp, state, projection, breaches
@@ -149,7 +148,7 @@ class RiskEngine:
             approve_event = RiskApproved(
                 RiskEngine._create_id(), timestamp, decision_id, request.order_id
             )
-            events = events.append(approve_event)
+            events = state.events.extend((start_event, approve_event))
 
         new_state = evolve(
             state,
@@ -289,7 +288,7 @@ class RiskEngine:
             state,
             exposure=exposure,
             margin=margin,
-            events=state.events.append(exposure_event).append(margin_event),
+            events=state.events.extend((exposure_event, margin_event)),
             cash=cash,
             buying_power=max(_ZERO_MONEY, cash),
             current_nav=nav,

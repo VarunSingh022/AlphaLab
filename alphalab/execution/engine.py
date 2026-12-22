@@ -2,12 +2,10 @@
 
 from decimal import Decimal
 
-from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
 from alphalab.execution.events import (
     ExecutionCompleted,
-    ExecutionEvent,
     ExecutionExpired,
     ExecutionPartiallyFilled,
     ExecutionRejected,
@@ -32,7 +30,7 @@ class ExecutionEngine:
         report: ExecutionReport,
     ) -> ExecutionState:
         """Applies a full fill execution report to the state."""
-        return _executed(state, state.events, report)
+        return _executed(state, report)
 
     @staticmethod
     def partial_fill(
@@ -134,9 +132,6 @@ class ExecutionEngine:
             price=instruction.price,
         )
 
-        submitted = state.events.append(sub_event)
-        state_with_sub = None if status == FillStatus.FULL_FILL else evolve(state, events=submitted)
-
         # 2. Simulate
         report = simulator.simulate_fill(
             instruction=instruction,
@@ -153,9 +148,9 @@ class ExecutionEngine:
         # 3. Apply state change
         if status == FillStatus.FULL_FILL:
             # One state rather than two: the submission's alone is read by
-            # nothing (v4.3, WS-15, TD-138).
-            return _executed(state, submitted, report)
-        assert state_with_sub is not None
+            # nothing (v4.3, WS-15, TD-138), and so is its log's (v4.4, FUT-054).
+            return _executed(state, report, sub_event)
+        state_with_sub = evolve(state, events=state.events.append(sub_event))
         if status == FillStatus.PARTIAL_FILL:
             remaining = instruction.quantity - fill_quantity
             return ExecutionEngine.partial_fill(state_with_sub, report, remaining)
@@ -173,13 +168,13 @@ class ExecutionEngine:
 
 
 def _executed(
-    state: ExecutionState, events: AppendOnlyLog[ExecutionEvent], report: ExecutionReport
+    state: ExecutionState, report: ExecutionReport, submitted: ExecutionSubmitted | None = None
 ) -> ExecutionState:
-    """``state`` with ``report`` recorded and its completion appended to ``events``.
+    """``state`` with ``report`` recorded and its completion appended to its events.
 
-    :meth:`ExecutionEngine.execute`, given the log it appends to: the state's own,
-    or -- from :meth:`ExecutionEngine.simulate` -- its own with the submission
-    already appended, so one state is built where two were (v4.3, WS-15, TD-138).
+    :meth:`ExecutionEngine.execute`; from :meth:`ExecutionEngine.simulate`, with
+    the submission recorded before the completion, so one state is built where two
+    were (v4.3, WS-15, TD-138).
     """
 
     event = ExecutionCompleted(
@@ -194,5 +189,7 @@ def _executed(
         state,
         reports=state.reports.set(report.execution_id, report),
         history=state.history.append(report),
-        events=events.append(event),
+        events=state.events.append(event)
+        if submitted is None
+        else state.events.extend((submitted, event)),
     )
