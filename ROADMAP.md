@@ -862,9 +862,9 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   currency's series exactly (ADR-0055).
 - **A capture's trace costs more than the plan's budget** (LIM-013): since v4.4
   series and trace together cost 7.2 to 9.1 percent of a run whose strategy
-  does no work of its own on the reference machine, and 6.82 to 11.90 on hosted
+  does no work of its own on the reference machine, and 6.82 to 12.82 on hosted
   Linux. The plan budgeted 10 percent. The series alone costs 1.1 to 3.4
-  percent on that machine and 0.34 to 5.34 on hosted Linux
+  percent on that machine and 0.34 to 6.29 on hosted Linux
   (`benchmarks/benchmark_capture.py`). The owner approved 15 percent as the
   ceiling (PC-07): the benchmark enforces it, and a result above it is a failed
   gate. PC-07 is judged on hosted Linux under CPython 3.12, 3.13 and 3.14. A

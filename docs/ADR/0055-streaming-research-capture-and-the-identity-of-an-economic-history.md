@@ -385,7 +385,7 @@ None moves an identity made before; each is held by a test
   not done here.
 - **A trace costs more than the plan's budget.** Since v4.4 series and trace
   together cost 7.18 to 9.11 percent of a run whose strategy does no work of
-  its own on the reference machine, and 6.82 to 11.90 on hosted Linux, under
+  its own on the reference machine, and 6.82 to 12.82 on hosted Linux, under
   CPython 3.12, 3.13 and 3.14. The plan budgeted 10 percent, and the owner
   approved 15 (PC-07). The cost is a fixed amount of Python work per step, so
   it is a smaller share of a run whose strategy computes anything, and a larger

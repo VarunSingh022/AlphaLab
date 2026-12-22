@@ -206,8 +206,8 @@ v4.3 identity is reproduced without it.
   and `series_id` is what it was, the text held to `serialize` for every kind
   of entry and field and by nine mutations (VF68-VF76); PC-07's limits and what
   a trace covers are unchanged. On the reference machine series and trace went
-  from 10.2 to 11.9 percent of the run to 7.2 to 9.1; hosted Linux then read
-  6.82 to 11.90.
+  from 10.2 to 11.9 percent of the run to 7.2 to 9.1; hosted Linux has since read
+  6.82 to 12.82.
 
 ## Fixed
 

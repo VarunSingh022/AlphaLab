@@ -283,7 +283,9 @@ instructions found others.
 
 The checkpoint `edfdc0e`, with the same run paths, read 1.810 to 2.246 (runs
 51061017774 and 51061045275). A capture's series and trace read 6.82 to 11.90
-percent of the run after its change, 9.39 to 15.59 at the checkpoint.
+percent of the run after its change, 9.39 to 15.59 at the checkpoint. A
+correction came after these runs (V44-F13); the corrected library's own are in
+`FUT-054-CLOSURE.md`.
 
 Every reading is above 1.70; every one is above 1.75. **2.00 is not achieved:**
 28 of the 48 readings reach 2.00, not every path in every cell as it required.

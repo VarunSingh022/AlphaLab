@@ -320,10 +320,10 @@
       "evidence": [
         "On its own branch, work/fut-054-bounded, from D-14's record (bd50baa): the v4.4.0 candidate (76c1392) and the existing pull requests are untouched.",
         "Eleven changes, 641ff2d to 1238db0, each its own commit, measured alone on every path under CPython 3.12, 3.13 and 3.14 and compared with bd50baa's results, states and identities: identical (FUT-054-CLOSURE.md).",
-        "Hosted Linux side by side with M11's start (benchmarks runs 51075512082, 51075535671, 51086587884 and 51086617254, at 0f60186 and 98a962f, one library byte for byte): 1.783 to 2.334 over 48 readings. The minimum of 1.70 is met by every one; the stretch of 1.75 by 48 of 48. 2.00 is not achieved: 28 of the 48 readings reach 2.00, not every path in every cell as it required.",
-        "The faster step pushed a capture's share of the run over PC-07's 15 percent in one hosted cell of the checkpoint edfdc0e (15.59, CPython 3.14, run 51061017774): a failed gate. dbb8459 makes the capture cheaper, every trace and series the same; hosted Linux then reads 6.82 to 11.90 percent. The limit and what a trace covers are unchanged.",
-        "tests/regression/test_capture_text_fut054.py; tests/regression/test_spine_positional_values.py; tests/regression/test_spine_containers_fut054.py; tests/regression/test_spine_states_constructed_fut054.py; tests/regression/test_spine_batch_and_fill_fut054.py; tests/regression/test_spine_questions_fut054.py. tests/regression/test_capture_costs_td143.py names the capture's new writer where it named the helper it replaced, its cases kept.",
-        "All 194 mutations of the files this work changed are caught at `98a962f`: its own 39 (VF38 to VF76) and 155 earlier ones, the patterns it moved re-targeted. Those a pinned digest caught first were replayed without the pins, and a test of behaviour catches each.",
+        "Hosted Linux side by side with M11's start (benchmarks runs 51075512082, 51075535671, 51086587884 and 51086617254, at 0f60186 and 98a962f, one library byte for byte): 1.783 to 2.334 over 48 readings. The minimum of 1.70 is met by every one; the stretch of 1.75 by 48 of 48. 2.00 is not achieved: 28 of the 48 readings reach 2.00, not every path in every cell as it required. The corrected library's own two runs (51120534480 and 51120556645, at 768bc65) read 1.855 to 2.260 over 24 readings, every one above 1.75.",
+        "The faster step pushed a capture's share of the run over PC-07's 15 percent in one hosted cell of the checkpoint edfdc0e (15.59, CPython 3.14, run 51061017774): a failed gate. dbb8459 makes the capture cheaper, every trace and series the same; hosted Linux then reads 6.82 to 11.90 percent, and 6.82 to 12.82 over every run since. The limit and what a trace covers are unchanged.",
+        "tests/regression/test_capture_text_fut054.py; tests/regression/test_spine_positional_values.py; tests/regression/test_spine_containers_fut054.py; tests/regression/test_spine_states_constructed_fut054.py; tests/regression/test_spine_batch_and_fill_fut054.py; tests/regression/test_spine_questions_fut054.py; tests/regression/test_a_callers_own_identifier_source.py. tests/regression/test_capture_costs_td143.py names the capture's new writer where it named the helper it replaced, its cases kept.",
+        "All 198 mutations of the files this work changed are caught at `768bc65`: its own 43 (VF38 to VF80) and 155 earlier ones, the patterns it moved re-targeted. Those a pinned digest caught first were replayed without the pins, and a test of behaviour catches each.",
         "V44-F13, found in the owner's final verification: new_id had been made to convert the answer of a caller's own identifier source. Since 489eced it returns the object itself again, as every release did; the engines' recorded text and every measured gain are kept (tests/regression/test_a_callers_own_identifier_source.py).",
         "FUT-054 closed by the owner's D-17, not achieved: docs/work/v4.4.0/FUT-054-CLOSURE.md."
       ]
@@ -898,6 +898,27 @@
       "where": "hosted Linux, benchmarks run 51086617254",
       "what": "spine set side by side with M11's start (892470b), after D-16",
       "result": "3.12: 2.041, 2.006, 1.984, 2.122. 3.13: 2.024, 2.004, 1.983, 2.132. 3.14: 1.817, 1.783, 1.793, 2.002. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 6.82 to 9.21 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "a0ae962",
+      "where": "hosted Linux, benchmarks run 51098494994",
+      "what": "spine set side by side with M11's start (892470b), after D-16",
+      "result": "3.12: 1.951, 1.928, 1.881, 2.083. 3.13: 1.947, 1.975, 1.952, 2.069. 3.14: 1.949, 1.955, 1.930, 2.060. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.09 to 10.99 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "768bc65",
+      "where": "hosted Linux, benchmarks run 51120534480",
+      "what": "spine set side by side with M11's start (892470b), after V44-F13's correction",
+      "result": "3.12: 2.060, 2.030, 2.010, 2.120. 3.13: 2.125, 2.055, 2.034, 2.253. 3.14: 1.968, 1.930, 1.927, 2.207. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.54 to 12.74 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "768bc65",
+      "where": "hosted Linux, benchmarks run 51120556645",
+      "what": "spine set side by side with M11's start (892470b), after V44-F13's correction",
+      "result": "3.12: 1.982, 1.917, 1.891, 2.085. 3.13: 1.897, 1.865, 1.855, 1.979. 3.14: 1.981, 1.949, 1.951, 2.260. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.28 to 12.82 percent (PC-07: 15)."
     }
   ],
   "release_checklist": [
@@ -962,6 +983,60 @@
     "updated": "2026-12-22",
     "remote_head": "the v4.4.0 candidate is work/v4.4.0-development at 76c1392 (PR #23), which passed hosted CI; D-14's records are work/fut-054-structural at bd50baa (PR #24, stacked on #23), which passed too; D-16's bounded work and FUT-054's closure are on work/fut-054-bounded (PR #25, stacked on both), whose head carries this record, gated before its push",
     "hosted_ci": [
+      {
+        "sha": "768bc65",
+        "workflow": "Benchmarks",
+        "run": "51120534480",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took any of its three macOS diagnostic cells"
+      },
+      {
+        "sha": "768bc65",
+        "workflow": "Benchmarks",
+        "run": "51120556645",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took two macOS diagnostic cells"
+      },
+      {
+        "sha": "768bc65",
+        "workflow": "Continuous Integration",
+        "run": "51120496590",
+        "result": "six of the nine Quality Gates cells passed, every Linux and Windows one; at its first attempt no runner took the three macOS cells, which were cancelled unrun"
+      },
+      {
+        "sha": "768bc65",
+        "workflow": "CodeQL",
+        "run": "51120496704",
+        "result": "success"
+      },
+      {
+        "sha": "768bc65",
+        "workflow": "Optional Distributions",
+        "run": "51120496596",
+        "result": "failure, not this branch's: in the three cells on the newest frameworks, MyPy refuses names XGBoost 3.5.0 (released 2026-12-21) no longer exports explicitly; every other cell passed"
+      },
+      {
+        "sha": "a0ae962",
+        "workflow": "Benchmarks",
+        "run": "51098494994",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took a macOS diagnostic cell"
+      },
+      {
+        "sha": "a0ae962",
+        "workflow": "Continuous Integration",
+        "run": "51098499683",
+        "result": "eight of the nine Quality Gates cells passed; the run ends failure because no runner took the macOS CPython 3.14 cell in three attempts, so it was cancelled unrun"
+      },
+      {
+        "sha": "a0ae962",
+        "workflow": "CodeQL",
+        "run": "51098499564",
+        "result": "success"
+      },
+      {
+        "sha": "a0ae962",
+        "workflow": "Optional Distributions",
+        "run": "51098499485",
+        "result": "failure, not this branch's: in the three cells on the newest frameworks, MyPy refuses names XGBoost 3.5.0 (released 2026-12-21) no longer exports explicitly; every other cell passed"
+      },
       {
         "sha": "98a962f",
         "workflow": "Benchmarks",
@@ -1259,6 +1334,10 @@
     {
       "date": "2026-12-22",
       "entry": "The owner's final verification of D-16's work asks whether new_id's contract for a caller's own identifier source had changed. It had: V44-F13, corrected at 489eced, on this branch alone and in no release."
+    },
+    {
+      "date": "2026-12-22",
+      "entry": "The corrected library measured on hosted Linux (benchmarks runs 51120534480 and 51120556645, at 768bc65): 1.855 to 2.260 times M11's start, every reading above 1.75, so D-16's minimum and stretch hold for the library this branch ends with. Its full gate, stress programme and 198 mutations pass. FUT-054 and GAP-14 stay closed by D-17, not achieved."
     }
   ]
 }
