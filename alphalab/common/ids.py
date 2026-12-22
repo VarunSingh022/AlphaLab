@@ -293,11 +293,22 @@ def new_id() -> Identifier:
 
     source = _ID_SOURCE.get()
     # ``Identifier`` is a NewType, the text itself at run time: not called here,
-    # where every identifier would pay the call (v4.3, WS-15).
-    if source is None:
+    # where every identifier would pay the call (v4.3, WS-15). One already
+    # written is taken here, as the source's own call takes it, without the call
+    # (v4.4, FUT-054); a subclass's call is its own, and is made.
+    if type(source) is DeterministicIdSource:
+        minted = source._minted
+        if minted:
+            source._draws += 1
+            return minted.pop()  # type: ignore[return-value]
+    elif source is None:
         # What ``uuid4()`` draws -- sixteen bytes from the OS, read big-endian.
-        return _unseeded_text()  # type: ignore[return-value]
-    return source()  # type: ignore[return-value]
+        try:
+            return _entropy.pop()  # type: ignore[return-value]
+        except IndexError:
+            return _unseeded_text()  # type: ignore[return-value]
+    # Any other source's answer as text, whatever it returned.
+    return str(source())  # type: ignore[return-value]
 
 
 @contextmanager

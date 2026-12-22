@@ -56,9 +56,9 @@ _LAST_DAY: tuple[DailyLossLimit | None, float, str] = (None, 0.0, "")
 class RiskEngine:
     """Stateless engine responsible for generating deterministic risk decisions."""
 
-    @staticmethod
-    def _create_id() -> str:
-        return str(new_id())
+    #: :func:`~alphalab.common.ids.new_id` itself: a record mints some twenty
+    #: identifiers, and a method of its own was a frame each (v4.4, FUT-054).
+    _create_id = staticmethod(new_id)
 
     @staticmethod
     def reset(limits: RiskLimits) -> RiskState:

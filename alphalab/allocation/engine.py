@@ -46,9 +46,9 @@ from alphalab.strategy.validation import validate_intent
 class AllocationEngine:
     """Stateless engine responsible for sizing, netting, and budgeting."""
 
-    @staticmethod
-    def _create_id() -> str:
-        return str(new_id())
+    #: :func:`~alphalab.common.ids.new_id` itself: a record mints some twenty
+    #: identifiers, and a method of its own was a frame each (v4.4, FUT-054).
+    _create_id = staticmethod(new_id)
 
     @staticmethod
     def initialize(budget: CapitalBudget) -> AllocationState:

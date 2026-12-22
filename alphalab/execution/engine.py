@@ -22,9 +22,9 @@ from alphalab.execution.state import ExecutionState
 class ExecutionEngine:
     """Stateless functional execution engine."""
 
-    @staticmethod
-    def _create_event_id() -> str:
-        return str(new_id())
+    #: :func:`~alphalab.common.ids.new_id` itself: a record mints some twenty
+    #: identifiers, and a method of its own was a frame each (v4.4, FUT-054).
+    _create_event_id = staticmethod(new_id)
 
     @staticmethod
     def execute(
