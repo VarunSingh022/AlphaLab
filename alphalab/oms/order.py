@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
+from typing import Any, Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, plain
 from alphalab.common.evolve import evolve, slot_init
@@ -32,6 +32,9 @@ from alphalab.core.lifecycle import (
 )
 from alphalab.oms.exceptions import InvalidTransitionError
 from alphalab.oms.ids import OrderId
+
+#: Zero, one value rather than a literal parsed on every fill (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
 
 
 @slot_init
@@ -102,8 +105,8 @@ class Order:
     @property
     def fill_ratio(self) -> Decimal:
         """Calculates the ratio of filled quantity to total requested quantity."""
-        if self.quantity == Decimal("0"):
-            return Decimal("0")
+        if self.quantity == _ZERO:
+            return _ZERO
         return self.filled_quantity / self.quantity
 
     def _next(self, event: ExecutionEventKind, refusal: str) -> OrderStatus:
@@ -154,7 +157,7 @@ class Order:
     def _filled_by(self, fill_qty: Decimal, fill_price: Decimal) -> tuple[Decimal, Decimal]:
         """The filled quantity and average price after a fill, refusing a non-fill."""
 
-        if fill_qty <= Decimal("0"):
+        if fill_qty <= _ZERO:
             raise InvalidTransitionError(
                 f"A fill of {fill_qty} is not a fill; a fill moves a positive quantity."
             )

@@ -1,14 +1,18 @@
 """Validation rules ensuring structural integrity of risk evaluations."""
 
 from decimal import Decimal
+from typing import Final
 
 from alphalab.core.order_request import OrderRequest
 from alphalab.risk.exceptions import RiskValidationError
 
+#: Zero, one value rather than a literal parsed on every request (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
+
 
 def validate_order_request(request: OrderRequest) -> None:
     """Validates structural integrity of an incoming order request."""
-    if request.quantity <= Decimal("0"):
+    if request.quantity <= _ZERO:
         raise RiskValidationError(f"Order quantity must be positive, got {request.quantity}")
 
     # Whether a non-positive price is one the instrument takes is its declared

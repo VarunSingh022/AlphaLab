@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from decimal import Decimal
+from typing import Final
 from uuid import UUID
 
 from alphalab.allocation.engine import AllocationEngine
@@ -61,6 +62,9 @@ from alphalab.runtime._pipeline.venues import (
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.execution_adapters import canonical_execution_from_report
+
+#: Zero, one value rather than a literal parsed on every order (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
 
 
 def _submit_and_accept_order(
@@ -492,11 +496,11 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
         terms.order_type,
         OrderStatus.NEW,
         request.quantity,
-        Decimal("0"),
+        _ZERO,
         request.quantity,
         terms.limit_price,
         terms.stop_price,
-        Decimal("0"),
+        _ZERO,
         request.timestamp,
         request.timestamp,
         {"reference_price": str(request.price)},

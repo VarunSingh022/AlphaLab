@@ -549,7 +549,7 @@ class AllocationEngine:
         unit_value = (
             ACCOUNTING_CONTEXT.divide(executed_notional, abs(signed_quantity))
             if ceilinged and executed_notional is not None
-            else Decimal("0")
+            else _ZERO
         )
         strategy_capital = state.strategy_capital
         for strategy_id, share in split_by_contribution(
@@ -559,7 +559,7 @@ class AllocationEngine:
             if held is None:
                 # Built only when missing, not as get's default on every fill (v4.3, WS-15).
                 held = PersistentMap()
-            before = held.get(asset_id, Decimal("0"))
+            before = held.get(asset_id, _ZERO)
             positions = positions.set(strategy_id, held.set(asset_id, before + share))
             if ceilinged and state.budget.strategy_ceiling(strategy_id) is not None:
                 capital = strategy_capital.get(strategy_id, _NO_CAPITAL)
@@ -732,14 +732,14 @@ class AllocationEngine:
         if reserved is None:
             # The order holds no reservation (it was released, or fully
             # consumed by earlier fills). Record the execution; nothing to free.
-            consumed = Decimal("0.00")
+            consumed = _ZERO_MONEY
             reservations = state.reservations
         else:
             consumed = min(reserved, executed_notional)
             remaining = reserved - consumed
             reservations = (
                 state.reservations.delete(order_id)
-                if remaining <= Decimal("0.00")
+                if remaining <= _ZERO_MONEY
                 else state.reservations.set(order_id, remaining)
             )
 

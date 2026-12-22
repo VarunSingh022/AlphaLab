@@ -125,6 +125,10 @@ from alphalab.portfolio.settlement import (
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
 
+#: What a position that is not open yet holds, and has paid a unit, one value rather
+#: than a literal parsed on every opening (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
+
 
 @slot_init
 @dataclass(frozen=True, slots=True)
@@ -498,8 +502,8 @@ class PortfolioEngine:
         pos = (
             Position(
                 asset_id,
-                Decimal("0"),
-                Decimal("0"),
+                _ZERO,
+                _ZERO,
                 price,
                 ZERO_MONEY,
                 currency,

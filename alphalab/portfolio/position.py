@@ -34,6 +34,9 @@ _KEEP_OPENED_AT = _KeepOpenedAt()
 
 _ONE = Decimal("1")
 
+#: What a closed position holds, and costs a unit (v4.4, FUT-054).
+_ZERO = Decimal("0")
+
 
 @slot_init
 @dataclass(frozen=True, slots=True)
@@ -314,7 +317,7 @@ class Position:
         average = (
             plain(ACCOUNTING_CONTEXT.divide(basis, self._scaled(abs(quantity))))
             if quantity != 0
-            else Decimal("0")
+            else _ZERO
         )
         # Field by field rather than through ``dataclasses.replace``, which
         # introspects the class on every call: this runs on every fill (PRF-006).
@@ -472,7 +475,7 @@ class Position:
 
             return (
                 self._rebased(
-                    Decimal("0"),
+                    _ZERO,
                     ZERO_MONEY,
                     self.realized_pnl + realized,
                     price,
@@ -574,7 +577,7 @@ class Position:
 
             return (
                 self._rebased(
-                    Decimal("0"),
+                    _ZERO,
                     ZERO_MONEY,
                     self.realized_pnl + realized,
                     price,

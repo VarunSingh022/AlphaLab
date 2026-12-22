@@ -108,6 +108,10 @@ def split_realized_pnl(
 #: arithmetic this module has divided P&L by since v2.6.
 _MONEY_QUANTUM = Decimal("0.01")
 
+#: Nothing, at the cent: what a strategy, an asset or a sector starts from. One value
+#: rather than a literal parsed on every trade (v4.4, FUT-054).
+_ZERO_MONEY = Decimal("0.00")
+
 
 def calculate_attribution(trades: Sequence[TradeRecord]) -> AttributionMetrics:
     """Generates immutable PnL groupings based on standard metadata tags.
@@ -123,11 +127,11 @@ def calculate_attribution(trades: Sequence[TradeRecord]) -> AttributionMetrics:
     by_sector: dict[str, Decimal] = {}
 
     for t in trades:
-        by_asset[t.asset_id] = by_asset.get(t.asset_id, Decimal("0.00")) + t.realized_pnl
+        by_asset[t.asset_id] = by_asset.get(t.asset_id, _ZERO_MONEY) + t.realized_pnl
         if t.sector_id is not None:
-            by_sector[t.sector_id] = by_sector.get(t.sector_id, Decimal("0.00")) + t.realized_pnl
+            by_sector[t.sector_id] = by_sector.get(t.sector_id, _ZERO_MONEY) + t.realized_pnl
         for strategy_id, share in split_realized_pnl(t.realized_pnl, t.contributions):
-            by_strat[strategy_id] = by_strat.get(strategy_id, Decimal("0.00")) + share
+            by_strat[strategy_id] = by_strat.get(strategy_id, _ZERO_MONEY) + share
 
     return AttributionMetrics(
         pnl_by_strategy=by_strat,
