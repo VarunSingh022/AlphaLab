@@ -84,14 +84,21 @@ def _plan(cls: type) -> tuple[Callable[[Any], tuple[Any, ...]], dict[str, int]] 
     return _reader(tuple(names)), {name: index for index, name in enumerate(names)}
 
 
-#: Per :func:`clonable` class, the names of its fields.
-_CLONABLE: Final[dict[type, frozenset[str]]] = {}
+#: Per :func:`clonable` class, what gives an instance of it its dictionary: the
+#: setter of the class's own ``__dict__`` descriptor, which ``object.__setattr__``
+#: looks up by name on every call (v4.4, FUT-054).
+_CLONABLE: Final[dict[type, Callable[[Any, dict[str, Any]], None]]] = {}
 _new: Final = object.__new__
-_set: Final = object.__setattr__
 
 
 def clonable[C: type](cls: C) -> C:
     """Mark a dataclass whose instances :func:`evolve` may copy by their dictionary.
+
+    Its ``__init__`` is replaced by one that takes the same parameters and gives
+    the new instance the same dictionary, whole, where the generated one writes a
+    field at a time (v4.4, FUT-054). An instance of a subclass is still built by
+    the generated one, which adds to whatever the subclass wrote before; so is
+    every instance of a class with a keyword-only field.
 
     Raises:
         TypeError: If ``cls`` is not a frozen dataclass whose generated
@@ -111,8 +118,76 @@ def clonable[C: type](cls: C) -> C:
     init = cls.__dict__.get("__init__")
     if getattr(getattr(init, "__code__", None), "co_filename", None) != "<string>":
         raise TypeError(f"{cls.__qualname__}'s __init__ is not the one dataclasses generates")
-    _CLONABLE[cls] = frozenset(item.name for item in declared)
+    holder = next(k.__dict__["__dict__"] for k in cls.__mro__ if "__dict__" in k.__dict__)
+    give = holder.__set__
+    if not any(item.kw_only for item in declared):
+        cells: dict[str, Any] = {"__cls__": cls, "__give__": give, "__generated__": init}
+        names, this, values = _parameters(cls, init, cells)
+        whole = ", ".join(f"{name!r}: {value}" for name, value in zip(names, values, strict=True))
+        body = [
+            f"        if type({this}) is __cls__:",
+            f"            __give__({this}, {{{whole}}})",
+            "        else:",
+            f"            __generated__({', '.join([this, *names])})",
+        ]
+        cls.__init__ = _init(cls, init, this, names, body, cells)  # type: ignore[method-assign]
+    _CLONABLE[cls] = give
     return cls
+
+
+def _parameters(
+    cls: type, generated: Any, cells: dict[str, Any]
+) -> tuple[list[str], str, list[str]]:
+    """Each field's name, the instance's, and what the generated ``__init__`` gives each field.
+
+    A field with a ``default_factory`` has for its default dataclasses' marker for
+    "not passed", and the factory is called when it is seen; both are put in
+    ``cells`` for the text to name.
+    """
+
+    declared = dataclasses.fields(cls)
+    names = [item.name for item in declared]
+    defaults: tuple[Any, ...] = generated.__defaults__ or ()
+    first_default = len(names) - len(defaults)
+    values: list[str] = []
+    for index, item in enumerate(declared):
+        value = item.name
+        if item.default_factory is not dataclasses.MISSING:
+            cells[f"__factory_{index}__"] = item.default_factory
+            cells[f"__absent_{index}__"] = defaults[index - first_default]
+            value = f"__factory_{index}__() if {item.name} is __absent_{index}__ else {item.name}"
+        values.append(value)
+    return names, "__dataclass_self__" if "self" in names else "self", values
+
+
+def _init(
+    cls: type, generated: Any, this: str, names: list[str], body: list[str], cells: dict[str, Any]
+) -> Any:
+    """An ``__init__`` of ``body``, taking and describing what ``generated`` does."""
+
+    if cells.keys() & set(names):
+        raise TypeError(f"{cls.__qualname__} names a field as this builds its own names")
+    source = (
+        f"def __build__({', '.join(cells)}):\n"
+        f"    def __init__({', '.join([this, *names])}):\n"
+        + "\n".join(body or ["        pass"])
+        + "\n    return __init__\n"
+    )
+    namespace: dict[str, Any] = {}
+    # Built here from the class's own field names and nothing a caller supplies,
+    # as dataclasses builds the __init__ it replaces.
+    exec(source, {}, namespace)
+    init = namespace["__build__"](**cells)
+    init.__qualname__ = f"{cls.__qualname__}.__init__"
+    init.__module__ = generated.__module__
+    init.__doc__ = generated.__doc__
+    init.__defaults__ = generated.__defaults__
+    init.__kwdefaults__ = generated.__kwdefaults__
+    try:
+        init.__annotations__ = dict(generated.__annotations__)
+    except NameError:  # pragma: no cover -- an annotation not yet evaluable (3.14): kept lazy
+        init.__annotate__ = generated.__annotate__
+    return init
 
 
 #: Per :func:`slot_init` class, the ``__init__`` dataclasses generated for it, which
@@ -157,50 +232,19 @@ def slot_init[C: type](cls: C) -> C:
             "or a keyword-only field"
         )
 
-    defaults: tuple[Any, ...] = generated.__defaults__ or ()  # type: ignore[union-attr]
-    first_default = len(names) - len(defaults)
-    this = "__dataclass_self__" if "self" in names else "self"
     cells: dict[str, Any] = {}
+    names, this, values = _parameters(cls, generated, cells)
     body: list[str] = []
-    for index, item in enumerate(declared):
-        slot = next((k.__dict__[item.name] for k in cls.__mro__ if item.name in k.__dict__), None)
+    for index, (name, value) in enumerate(zip(names, values, strict=True)):
+        slot = next((k.__dict__[name] for k in cls.__mro__ if name in k.__dict__), None)
         if type(slot) is not types.MemberDescriptorType:
-            raise TypeError(f"{cls.__qualname__}.{item.name} is not held in a slot")
+            raise TypeError(f"{cls.__qualname__}.{name} is not held in a slot")
         cells[f"__set_{index}__"] = slot.__set__
-        value = item.name
-        if item.default_factory is not dataclasses.MISSING:
-            # The generated __init__'s default for this parameter is dataclasses'
-            # marker for "not passed"; the factory is called when it is seen.
-            cells[f"__factory_{index}__"] = item.default_factory
-            cells[f"__absent_{index}__"] = defaults[index - first_default]
-            value = f"__factory_{index}__() if {item.name} is __absent_{index}__ else {item.name}"
         body.append(f"        __set_{index}__({this}, {value})")
-    if cells.keys() & set(names):
-        raise TypeError(f"{cls.__qualname__} names a field as this builds its own names")
     if hasattr(cls, "__post_init__"):
         body.append(f"        {this}.__post_init__()")
-    source = (
-        f"def __build__({', '.join(cells)}):\n"
-        f"    def __init__({', '.join([this, *names])}):\n"
-        + "\n".join(body or ["        pass"])
-        + "\n    return __init__\n"
-    )
-    namespace: dict[str, Any] = {}
-    # Built here from the class's own field names and nothing a caller supplies,
-    # as dataclasses builds the __init__ it replaces.
-    exec(source, {}, namespace)
-    init = namespace["__build__"](**cells)
-    init.__qualname__ = f"{cls.__qualname__}.__init__"
-    init.__module__ = generated.__module__
-    init.__doc__ = generated.__doc__
-    init.__defaults__ = generated.__defaults__  # type: ignore[union-attr]
-    init.__kwdefaults__ = generated.__kwdefaults__  # type: ignore[union-attr]
-    try:
-        init.__annotations__ = dict(generated.__annotations__)
-    except NameError:  # pragma: no cover -- an annotation not yet evaluable (3.14): kept lazy
-        init.__annotate__ = generated.__annotate__  # type: ignore[union-attr]
+    cls.__init__ = _init(cls, generated, this, names, body, cells)  # type: ignore[misc]
     _SLOT_INIT[cls] = generated  # type: ignore[assignment]
-    cls.__init__ = init  # type: ignore[misc]
     return cls
 
 
@@ -212,15 +256,19 @@ def evolve[T](instance: T, /, **changes: Any) -> T:
     """
 
     cls = type(instance)
-    names = _CLONABLE.get(cls)
-    if names is not None and changes.keys() <= names:
+    give = _CLONABLE.get(cls)
+    if give is not None:
         # The copy's dictionary is the instance's merged with the changes, in its
         # fields' order, given to it whole: on CPython 3.13 and 3.14 asking a new
         # instance for its dictionary and filling it cost half again as much
-        # (v4.3, WS-15, TD-141).
-        clone = _new(cls)
-        _set(clone, "__dict__", instance.__dict__ | changes)
-        return clone
+        # (v4.3, WS-15, TD-141). The instance's holds every field, so a change
+        # naming none of them makes the merged one longer.
+        held = instance.__dict__
+        merged = held | changes
+        if len(merged) == len(held):
+            clone = _new(cls)
+            give(clone, merged)
+            return clone
     try:
         plan = _PLANS[cls]
     except KeyError:

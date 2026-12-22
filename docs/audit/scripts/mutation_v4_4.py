@@ -24,7 +24,14 @@ v4.1's:
   commit): REL-V43-1 splits the commit check, the tag and the checkout held to
   each other always and the event's commit only for a release event.
 
-v4.4's own series (``V44``, VF01-VF37) holds one mutation per rule the
+FUT-054's bounded work (D-16) rewrote the lines nine more were anchored on, each
+re-targeted as the same defect in today's code: **V01** and **SP68** (the marks a
+fill owes), **W37** (a rebase), **X07** (a repeated intent), **SP40**, **SP57** and
+**SP97** (a copied state, a constructor's defaults), **SP83** (a refreshed margin)
+and **SP84** (a simulated fill's submission). Its cheaper capture (PC-07) rewrote four
+more: **SP116** to **SP119** (how a traced record's fields are read and written).
+
+v4.4's own series (``V44``, VF01-VF80) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -32,8 +39,9 @@ rounded normal and host-independent squares (W02), the Johansen correction
 manifest migration (W09), the four contracts (W10), the open-interest roll,
 overnight compounding and payment dates (W11), the hardening's decoders
 and Newey-West refusal (W14), and the upgrade chain reading what this build
-writes below the current version without a deep copy (V44-F12). Run them
-with ``--only VF01,...``.
+writes below the current version without a deep copy (V44-F12), and what
+FUT-054's bounded work must leave as it was (W19, VF38-VF80). Run them with
+``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -63,6 +71,19 @@ _COINTEGRATION = "alphalab/econometrics/cointegration.py"
 _REGIMES = "alphalab/econometrics/regimes.py"
 _RATES_PRICING = "alphalab/rates/pricing.py"
 _RATES_PAYMENTS = "alphalab/backtesting/rates_payments.py"
+_PORTFOLIO = "alphalab/portfolio/engine.py"
+_PERSISTENT_MAP = "alphalab/common/persistent_map.py"
+_ALLOCATION = "alphalab/allocation/engine.py"
+_EVOLVE = "alphalab/common/evolve.py"
+_EXECUTION = "alphalab/execution/engine.py"
+_IDS = "alphalab/common/ids.py"
+_NETTING = "alphalab/allocation/netting.py"
+_BOOK = "alphalab/portfolio/book.py"
+_ORDER = "alphalab/oms/order.py"
+_OMS_ENGINE = "alphalab/oms/engine.py"
+_AMOUNTS = "alphalab/portfolio/amounts.py"
+_CAPTURE = "alphalab/backtesting/capture.py"
+_APPEND_LOG = "alphalab/common/append_log.py"
 
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 RETARGETED: dict[str, Any] = {
@@ -139,6 +160,103 @@ RETARGETED: dict[str, Any] = {
         _RATES_PAYMENTS,
         '            add(period.pays, "indexed", ctx.multiply(real, ratio))\n',
         '            add(period.pays, "indexed", real)\n',
+    ),
+    "V01": Mutation(
+        "V01",
+        "incremental marking forgets pending marks",
+        _PORTFOLIO,
+        "        pending = state.pending_marks\n"
+        "        if changed is None or changed in pending:\n",
+        "        pending = ()\n        if changed is None or changed in pending:\n",
+    ),
+    "SP68": Mutation(
+        "SP68",
+        "a mark clears every pending mark",
+        _PORTFOLIO,
+        "        pending_marks=(_without(state.pending_marks, marked) "
+        "if state.pending_marks else ()),\n",
+        "        pending_marks=(),\n",
+    ),
+    "W37": Mutation(
+        "W37",
+        "a rebase keeps a deleted key (PRF-008)",
+        _PERSISTENT_MAP,
+        "            value = chains[key][-1]\n"
+        "            if value is _MISSING:\n"
+        "                continue\n",
+        "            value = chains[key][-1]\n"
+        "            if value is _MISSING:\n"
+        "                value = None\n",
+    ),
+    "X07": Mutation(
+        "X07",
+        "a duplicate intent sized twice (ALC-004)",
+        _ALLOCATION,
+        "            if len(seen) == counted:\n",
+        "            if False:\n",
+    ),
+    "SP40": Mutation(
+        "SP40",
+        "a copy keeps the old values over the changed ones",
+        _EVOLVE,
+        "        merged = held | changes\n",
+        "        merged = changes | held\n",
+    ),
+    "SP97": Mutation(
+        "SP97",
+        "a copy shares its dictionary with the original",
+        _EVOLVE,
+        "        merged = held | changes\n",
+        "        merged = held.__ior__(changes)\n",
+    ),
+    "SP57": Mutation(
+        "SP57",
+        "the generated __init__'s defaults not kept",
+        _EVOLVE,
+        "    init.__defaults__ = generated.__defaults__\n",
+        "    init.__defaults__ = None\n",
+    ),
+    "SP83": Mutation(
+        "SP83",
+        "the merged resync's margin taken as exposure and used as net asset value",
+        "alphalab/runtime/_pipeline/risk_sync.py",
+        "        nav,  # available_margin\n        exposure.gross_exposure,  # margin_used\n",
+        "        exposure.gross_exposure,  # available_margin\n        nav,  # margin_used\n",
+    ),
+    "SP84": Mutation(
+        "SP84",
+        "a simulated full fill recorded without its submission",
+        _EXECUTION,
+        "            return _executed(state, report, sub_event)\n",
+        "            return _executed(state, report)\n",
+    ),
+    "SP116": Mutation(
+        "SP116",
+        "a one-field record's field read off the record itself",
+        _CAPTURE,
+        '        lines += [f"    value = record.{name}", f"    text_{index} = {text}"]\n',
+        '        lines += ["    value = record", f"    text_{index} = {text}"]\n',
+    ),
+    "SP117": Mutation(
+        "SP117",
+        "a numeric record's values written by its template whatever their types",
+        _CAPTURE,
+        '"type(value) is Decimal"),\n',
+        '"True"),\n',
+    ),
+    "SP118": Mutation(
+        "SP118",
+        "a numeric record's infinite float written by its template",
+        _CAPTURE,
+        '"type(value) is float and value - value == 0.0"),\n',
+        '"type(value) is float"),\n',
+    ),
+    "SP119": Mutation(
+        "SP119",
+        "a numeric record's float quoted as a Decimal is",
+        _CAPTURE,
+        "    float: (\"f'{value!r}'\", ",
+        '    float: ("f\'\\"{value!r}\\"\'", ',
     ),
 }
 
@@ -426,6 +544,328 @@ V44: tuple[Any, ...] = (
         "alphalab/runtime/snapshot.py",
         "            upgrade=lambda payload: payload,\n            in_place=False,\n",
         "            upgrade=lambda payload: payload,\n",
+    ),
+    # W19 (FUT-054, D-16): each bounded change to the spine, held to what it replaced.
+    # A state is constructed, and copied, by its dictionary, whole.
+    Mutation(
+        "VF38",
+        "a subclass of a state loses what it wrote before calling the constructor",
+        _EVOLVE,
+        '            f"        if type({this}) is __cls__:",\n',
+        '            f"        if isinstance({this}, __cls__):",\n',
+    ),
+    Mutation(
+        "VF39",
+        "a default factory's one value is shared by every instance",
+        _EVOLVE,
+        '            cells[f"__factory_{index}__"] = item.default_factory\n',
+        '            cells[f"__factory_{index}__"] = '
+        "(lambda made: lambda: made)(item.default_factory())\n",
+    ),
+    Mutation(
+        "VF40",
+        "a clonable class's keyword-only field is taken by position",
+        _EVOLVE,
+        "    if not any(item.kw_only for item in declared):\n",
+        "    if True:\n",
+    ),
+    Mutation(
+        "VF41",
+        "a class clonable refuses is copied by its dictionary anyway",
+        _EVOLVE,
+        "    give = holder.__set__\n",
+        "    give = _CLONABLE[cls] = holder.__set__\n",
+    ),
+    Mutation(
+        "VF42",
+        "a change naming no field is taken into the copy",
+        _EVOLVE,
+        "        if len(merged) == len(held):\n",
+        "        if True:\n",
+    ),
+    # A written identifier is handed out without a call.
+    Mutation(
+        "VF43",
+        "an identifier new_id hands out is not counted",
+        _IDS,
+        "            source._draws += 1\n"
+        "            return minted.pop()  # type: ignore[return-value]\n",
+        "            return minted.pop()  # type: ignore[return-value]\n",
+    ),
+    Mutation(
+        "VF44",
+        "a subclass of the seeded source is read around",
+        _IDS,
+        "is made.\n    if type(source) is DeterministicIdSource:\n",
+        "is made.\n    if isinstance(source, DeterministicIdSource):\n",
+    ),
+    Mutation(
+        "VF45",
+        "a caller's own source's answer is converted, not handed on as it is",
+        _IDS,
+        "    return source()  # type: ignore[return-value]\n",
+        "    return str(source())  # type: ignore[return-value]\n",
+    ),
+    # A persistent map tells its tombstone by identity, and looks a key up once.
+    Mutation(
+        "VF46",
+        "a copied tombstone is another one, and what it deleted is back",
+        _PERSISTENT_MAP,
+        "        return _MISSING  # type: ignore[return-value]\n",
+        "        return _new(cls)\n",
+    ),
+    Mutation(
+        "VF47",
+        "a key is deleted from an older version by its newest value",
+        _PERSISTENT_MAP,
+        "        if (chain[-1] if chain[-2] <= self._version "
+        "else self._lookup(key)) is _MISSING:\n",
+        "        if chain[-1] is _MISSING:\n",
+    ),
+    Mutation(
+        "VF48",
+        "a member is discarded from an older version by its newest value",
+        _PERSISTENT_MAP,
+        "        newest = chain[-1] if chain[-2] <= members._version "
+        "else members._lookup(member)\n",
+        "        newest = chain[-1]\n",
+    ),
+    # Events always recorded together are appended as one view.
+    Mutation(
+        "VF49",
+        "an iterable that can be read once is taken for a sequence",
+        "alphalab/common/append_log.py",
+        "        added: Sequence[T] = items if type(items) is tuple else list(items)\n",
+        "        added: Sequence[T] = items\n",
+    ),
+    Mutation(
+        "VF50",
+        "an execution's completion is recorded before its submission",
+        _EXECUTION,
+        "        else state.events.extend((submitted, event)),\n",
+        "        else state.events.extend((event, submitted)),\n",
+    ),
+    Mutation(
+        "VF51",
+        "a risk check's approval is recorded before its start",
+        "alphalab/risk/engine.py",
+        "            events = state.events.extend((start_event, approve_event))\n",
+        "            events = state.events.extend((approve_event, start_event))\n",
+    ),
+    # A batch is netted in one pass.
+    Mutation(
+        "VF52",
+        "one intent nets at its own exponent, not at the cent",
+        _NETTING,
+        "        return ((asset_id, terms, _ZERO_MONEY + qty, asked),)\n",
+        "        return ((asset_id, terms, qty, asked),)\n",
+    ),
+    Mutation(
+        "VF53",
+        "a batch of which nothing is an order loses its refusals",
+        _ALLOCATION,
+        "        if not valid_intents:\n"
+        "            return evolve(state, events=state.events.extend(events)), ()\n",
+        "        if not valid_intents:\n"
+        "            return evolve(state, events=state.events.append(started)), ()\n",
+    ),
+    Mutation(
+        "VF54",
+        "an order netted from several intents was asked for by no one",
+        _NETTING,
+        "        (*key, net, contributions[key])\n",
+        "        (*key, net, ())\n",
+    ),
+    # Booking a fill reads the book once.
+    Mutation(
+        "VF55",
+        "a closed position is still owed a mark",
+        _PORTFOLIO,
+        "                pending = _without(pending, (asset_id,))\n",
+        "                pending = _without(pending, ())\n",
+    ),
+    Mutation(
+        "VF56",
+        "a currency whose last position closed keeps an empty total",
+        _BOOK,
+        "    if not totals[currency].positions:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF57",
+        "a position that changes currency leaves its old currency's total behind",
+        _BOOK,
+        "        if previous is not None and previous.currency != position.currency:\n",
+        "        if False:\n",
+    ),
+    # An order's next state is written field by field.
+    Mutation(
+        "VF58",
+        "a host's own order becomes a plain one at its first transition",
+        _ORDER,
+        "    if type(order) is not Order:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF59",
+        "an order's filled and remaining quantities are exchanged",
+        _ORDER,
+        "        filled,  # filled_quantity\n        remaining,  # remaining_quantity\n",
+        "        remaining,  # filled_quantity\n        filled,  # remaining_quantity\n",
+    ),
+    # Questions the configuration answers.
+    Mutation(
+        "VF60",
+        "a one-currency total is read, not summed from nothing: a loss of nothing is -0.00",
+        _AMOUNTS,
+        "            return ZERO_MONEY + amounts[currency], ()\n",
+        "            return amounts[currency], ()\n",
+    ),
+    Mutation(
+        "VF61",
+        "the one currency held is taken for the one asked for",
+        _AMOUNTS,
+        "        if len(amounts) == 1 and currency in amounts:\n",
+        "        if len(amounts) == 1:\n            currency = next(iter(amounts))\n",
+    ),
+    Mutation(
+        "VF62",
+        "the pipeline's own currency declared again makes a book of two",
+        "alphalab/runtime/_pipeline/model.py",
+        "        return bool(self.also_settles) and len(self.settlement_currencies) > 1\n",
+        "        return bool(self.also_settles)\n",
+    ),
+    Mutation(
+        "VF63",
+        "a report in a declared second currency is refused",
+        "alphalab/runtime/_pipeline/reports.py",
+        "    if report.currency == config.currency or report.currency in config.also_settles:\n",
+        "    if report.currency == config.currency:\n",
+    ),
+    Mutation(
+        "VF64",
+        "an instant that is a whole number is refused",
+        "alphalab/strategy/validation.py",
+        "        isinstance(intent.timestamp, (int, float))  "
+        "# a tuple: a union is built on every call\n",
+        "        isinstance(intent.timestamp, float)\n",
+    ),
+    # A zero is one value a module, at the exponent the literal had.
+    Mutation(
+        "VF65",
+        "a closed position holds money's zero, not a unit's",
+        "alphalab/portfolio/position.py",
+        '_ZERO = Decimal("0")\n',
+        '_ZERO = Decimal("0.00")\n',
+    ),
+    Mutation(
+        "VF66",
+        "a literal is parsed on every fill again",
+        _ORDER,
+        "        if fill_qty <= _ZERO:\n",
+        '        if fill_qty <= Decimal("0"):\n',
+    ),
+    # A value built by position has each argument in its field's place.
+    Mutation(
+        "VF67",
+        "a valuation's long and short values are exchanged where it is built",
+        "alphalab/portfolio/valuation.py",
+        "            long_value,\n            short_value,\n",
+        "            short_value,\n            long_value,\n",
+    ),
+    # A capture's text, whatever a field declares and whatever it holds (PC-07).
+    Mutation(
+        "VF68",
+        "an order id that holds no UUID written from its kept text",
+        _CAPTURE,
+        "    if type(value.value) is UUID:\n",
+        "    if True:\n",
+    ),
+    Mutation(
+        "VF69",
+        "a traced text written between quotes, unescaped",
+        _CAPTURE,
+        '    str: ("quote(value)", ',
+        '    str: ("f\'\\"{value}\\"\'", ',
+    ),
+    Mutation(
+        "VF70",
+        "a zero in a field that may be None traced as null",
+        _CAPTURE,
+        '"value is None"),\n',
+        '"not value"),\n',
+    ),
+    Mutation(
+        "VF71",
+        "a traced record's fields written in the order declared, not by name",
+        _CAPTURE,
+        "    names = sorted(item.name for item in fields(kind))\n    declared = _declared(kind)\n",
+        "    names = [item.name for item in fields(kind)]\n    declared = _declared(kind)\n",
+    ),
+    Mutation(
+        "VF72",
+        "a step's fills traced where its transactions belong",
+        _CAPTURE,
+        "            f\"{_entries(transactions) if transactions else '[]'},\"\n",
+        "            f\"{_entries(fills) if fills else '[]'},\"\n",
+    ),
+    Mutation(
+        "VF73",
+        "a kind whose declarations cannot be resolved fails the capture",
+        _CAPTURE,
+        "    except Exception:\n        return {}\n    options = {\n",
+        "    except Exception:\n        raise\n    options = {\n",
+    ),
+    Mutation(
+        "VF74",
+        "a field that may be None always asked of its writer",
+        _CAPTURE,
+        "        name: get_args(hint) if isinstance(hint, UnionType) else (hint,)\n",
+        "        name: (hint,)\n",
+    ),
+    # A log's reader that finds one new entry takes it without a slice.
+    Mutation(
+        "VF75",
+        "an older view of a log given a newer view's entry",
+        _APPEND_LOG,
+        "        return (log._buffer[end - 1],), total, kept\n",
+        "        return (log._buffer[-1],), total, kept\n",
+    ),
+    Mutation(
+        "VF76",
+        "an entry retention dropped looked for in what is kept",
+        _APPEND_LOG,
+        "    if added == 1 and kept:\n",
+        "    if added == 1:\n",
+    ),
+    # An engine's identifier is text whatever a caller's own source answered.
+    Mutation(
+        "VF77",
+        "an identifier an engine mints is not counted",
+        _IDS,
+        "            source._draws += 1\n            return minted.pop()\n",
+        "            return minted.pop()\n",
+    ),
+    Mutation(
+        "VF78",
+        "an engine's mint reads around a subclass of the seeded source",
+        _IDS,
+        "    source = _ID_SOURCE.get()\n    if type(source) is DeterministicIdSource:\n",
+        "    source = _ID_SOURCE.get()\n    if isinstance(source, DeterministicIdSource):\n",
+    ),
+    Mutation(
+        "VF79",
+        "an engine records what a caller's own source answered as it is, not as text",
+        _IDS,
+        "    return str(source())\n",
+        "    return source()\n",
+    ),
+    Mutation(
+        "VF80",
+        "an order's acceptance records a caller's own object",
+        _OMS_ENGINE,
+        "        event = OrderAccepted(_new_id_text(), timestamp, order.order_id)\n",
+        "        event = OrderAccepted(new_id(), timestamp, order.order_id)\n",
     ),
 )
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import decimal
 from collections.abc import Mapping
 from decimal import Decimal
+from typing import Final
 
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.allocation.state import AllocationState
@@ -38,6 +39,10 @@ from alphalab.runtime._pipeline.model import (
 )
 from alphalab.runtime._pipeline.values import _EXACT_SUM, _committed_value, _price_in_base
 from alphalab.strategy.events import Intent
+
+#: The position of an asset not held, one value rather than a literal parsed on every
+#: request (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
 
 
 def _classify_unpriced(state: ExecutionPipelineState, asset_id: str) -> tuple[UnpricedReason, str]:
@@ -102,7 +107,7 @@ def _committed_positions(
     oms = state.oms
     for asset_id in {intent.instrument for intent in intents}:
         held = state.portfolio.positions.get(asset_id)
-        total = Decimal("0") if held is None else held.quantity
+        total = _ZERO if held is None else held.quantity
         for order_id in oms.working_orders_for(asset_id):
             order = oms.orders.find(order_id)
             remaining = order.remaining_quantity
@@ -177,7 +182,7 @@ def _risk_decision(
         state.risk,
         request,
         timestamp,
-        position=position.quantity if position is not None else Decimal("0"),
+        position=position.quantity if position is not None else _ZERO,
         price=price,
         working=working,
         buckets=_bucket_exposures(state, request, price, working),

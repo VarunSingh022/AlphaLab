@@ -122,9 +122,9 @@ from decimal import Decimal
 from enum import Enum, auto, unique
 from fractions import Fraction
 from json.encoder import encode_basestring_ascii as _quote
-from operator import attrgetter, le
-from types import MappingProxyType
-from typing import Any, Final, get_type_hints, overload
+from operator import le
+from types import MappingProxyType, UnionType
+from typing import Any, Final, get_args, get_type_hints, overload
 from uuid import UUID
 
 from alphalab.alt_data.streaming import ObservationDelivery
@@ -147,6 +147,7 @@ from alphalab.common.append_log import AppendOnlyLog, _since
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.currency_units import CurrencyUnits
 from alphalab.execution.queue import QueueModel
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.persistence.exceptions import PersistenceError, SerializationError
 from alphalab.persistence.serializer import DeterministicEncoder, serialize
 from alphalab.portfolio.amounts import CurrencyAmounts
@@ -1017,97 +1018,69 @@ def _writer(kind: type) -> Callable[[Any], str]:
     return _defaulted
 
 
-def _record_writer(kind: type, opening: str = "", closing: str = "") -> Callable[[Any], str]:
-    """A dataclass's fields in name order, as one template filled once per record.
+#: How a value of exactly each of these types is written where it stands, without a
+#: call of its own, and when it may be: as its writer in ``_WRITERS`` writes it,
+#: character for character. A float JSON cannot hold is left to its writer, which
+#: refuses it.
+_INLINE: Final[Mapping[type, tuple[str, str]]] = {
+    str: ("quote(value)", "type(value) is str"),
+    Decimal: ("f'\"{value!s}\"'", "type(value) is Decimal"),
+    float: ("f'{value!r}'", "type(value) is float and value - value == 0.0"),
+    type(None): ("'null'", "value is None"),
+}
 
-    ``opening`` and ``closing`` are written around the record in the same
-    template: an entry's name, for one.
+
+def _record_writer(kind: type, opening: str = "", closing: str = "") -> Callable[[Any], str]:
+    """A dataclass's fields in name order, by one function built for the kind.
+
+    ``opening`` and ``closing`` are written around the record in the same piece of
+    text: an entry's name, for one. The function reads each field in turn, asks
+    whether it holds what it declares, and if so writes it where it stands
+    (``_INLINE``). A field holding anything else -- a nested record, a mapping, a
+    value of another type than it declares -- goes to its type's writer. What a
+    field declares decides how fast it is written, never what is written.
+
+    Built as :mod:`alphalab.common.evolve` builds an ``__init__``. One template
+    filled from a loop over the fields cost nearly twice as much for a trading
+    step's entries, and PC-07 bounds what a capture may cost (v4.4, FUT-054).
     """
 
     names = sorted(item.name for item in fields(kind))
-    escaped = opening.replace("%", "%%"), closing.replace("%", "%%")
-    if not names:
-        text = opening + "{}" + closing
-        return lambda value: text
-    template = (
-        escaped[0]
-        + "{"
-        + ",".join(_quote(name).replace("%", "%%") + ":%s" for name in names)
-        + "}"
-        + escaped[1]
-    )
-    writers = _WRITERS
-    if len(names) == 1:
-        # The one field's writer found by its exact type, as _write finds it,
-        # without the call to _write (TD-143).
-        read_one = attrgetter(names[0])
-
-        def write_one(value: Any) -> str:
-            item = read_one(value)
-            return template % (writers[type(item)](item),)
-
-        return write_one
-    read = attrgetter(*names)
-    numeric = _numeric_fields(kind, names)
-    if numeric is None:
-        return lambda value: template % tuple([writers[type(item)](item) for item in read(value)])
-    # Every field declared a Decimal, a float or an int -- an equity point's are:
-    # one template writes them all when each value is of its declared exact type,
-    # each float finite (TD-143). A Decimal's text is str's, quoted; a float's
-    # and an int's their repr's: what _QUOTED, _exact_float and int.__repr__
-    # write. Anything else is written field by field, as before.
-    signature, floats = numeric
-    fast = (
-        escaped[0]
-        + "{"
-        + ",".join(
-            _quote(name).replace("%", "%%") + _NUMERIC_FORMS[declared]
-            for name, declared in zip(names, signature, strict=True)
-        )
-        + "}"
-        + escaped[1]
-    )
-
-    def write_numeric(value: Any) -> str:
-        values = read(value)
-        if tuple(map(type, values)) == signature:
-            for index in floats:
-                item = values[index]
-                if item - item != 0.0:
-                    break
-            else:
-                return fast % values
-        return template % tuple([writers[type(item)](item) for item in values])
-
-    return write_numeric
+    declared = _declared(kind)
+    lines = ["def write(record):"]
+    pieces = [repr(opening + "{")]
+    for index, name in enumerate(names):
+        text = "writers[type(value)](value)"
+        for expected in declared.get(name, ()):
+            inline, when = _INLINE[expected]
+            text = f"{inline} if {when} else {text}"
+        lines += [f"    value = record.{name}", f"    text_{index} = {text}"]
+        pieces += [repr(("," if index else "") + _quote(name) + ":"), f"f'{{text_{index}}}'"]
+    lines.append(f"    return {' '.join([*pieces, repr('}' + closing)])}")
+    # Built from the kind's own field names, which are identifiers, and from text
+    # that repr writes as a literal: nothing a caller supplies is run.
+    namespace: dict[str, Any] = {"Decimal": Decimal, "quote": _quote, "writers": _WRITERS}
+    exec("\n".join(lines), namespace)
+    writer: Callable[[Any], str] = namespace["write"]
+    return writer
 
 
-#: How a field of each numeric exact type is written in a numeric record's template.
-_NUMERIC_FORMS: Final[Mapping[type, str]] = {Decimal: ':"%s"', float: ":%r", int: ":%d"}
+def _declared(kind: type) -> Mapping[str, Sequence[type]]:
+    """Which of ``_INLINE``'s types each field of ``kind`` declares, alone or in a union.
 
-
-def _numeric_fields(
-    kind: type, names: Sequence[str]
-) -> tuple[tuple[type, ...], tuple[int, ...]] | None:
-    """The exact types ``kind``'s fields declare, in ``names``' order, if all are numeric.
-
-    With the positions of the floats among them. ``None`` when a field declares
-    anything else, or the declarations cannot be resolved: such a record is
-    written field by field.
+    Nothing, for a kind whose declarations cannot be resolved at run time: each of
+    its fields is then written by its type's writer.
     """
 
     try:
         hints = get_type_hints(kind)
     except Exception:
-        return None
-    signature: list[type] = []
-    for name in names:
-        declared = hints.get(name)
-        if declared is None or declared not in _NUMERIC_FORMS:
-            return None
-        signature.append(declared)
-    floats = tuple(index for index, declared in enumerate(signature) if declared is float)
-    return tuple(signature), floats
+        return {}
+    options = {
+        name: get_args(hint) if isinstance(hint, UnionType) else (hint,)
+        for name, hint in hints.items()
+    }
+    return {name: [one for one in _INLINE if one in held] for name, held in options.items()}
 
 
 def _float(value: float) -> str:
@@ -1135,6 +1108,24 @@ def _exact_float(value: float) -> str:
 
 
 _WRITERS[float] = _exact_float
+
+
+def _order_id(value: OrderId) -> str:
+    """An order id as its record is written, from the text it keeps (v4.4, FUT-054, PC-07).
+
+    A trade's entries name its order four times. The run has written the id's text
+    by then, and :func:`~alphalab.oms.ids.order_text` keeps it; writing it from the
+    UUID each time was a sixth of what a trading step's entries cost. An id that
+    holds anything but an exact UUID is written field by field, as before.
+    """
+
+    if type(value.value) is UUID:
+        return '{"value":"' + order_text(value) + '"}'
+    return _ORDER_ID(value)
+
+
+_ORDER_ID: Final = _record_writer(OrderId)
+_WRITERS[OrderId] = _order_id
 
 
 def _quoted_text(value: Any) -> str:
@@ -1198,7 +1189,7 @@ class _EntryWriters(dict[type, Callable[[Any], str]]):
             and not issubclass(kind, type)
             and not hasattr(kind, "__serializable__")
         ):
-            # The record's own writer, with the entry's opening and closing in its template.
+            # The record's own writer, with the entry's opening and closing in its text.
             writer = _record_writer(kind, opening, "]")
         else:
             writer = lambda entry: opening + _write(entry) + "]"  # noqa: E731
@@ -1238,15 +1229,10 @@ def _payload(
                 return "[[],[],[],[" + _ENTRIES[type(point)](point) + "]]"
             return "[[],[],[]," + (_entries(points) if points else "[]") + "]"
         return (
-            "["
-            + (_entries(fills) if fills else "[]")
-            + ","
-            + (_entries(transactions) if transactions else "[]")
-            + ","
-            + (_entries(order_events) if order_events else "[]")
-            + ","
-            + (_entries(points) if points else "[]")
-            + "]"
+            f"[{_entries(fills) if fills else '[]'},"
+            f"{_entries(transactions) if transactions else '[]'},"
+            f"{_entries(order_events) if order_events else '[]'},"
+            f"{_entries(points) if points else '[]'}]"
         )
     except Exception as error:
         raise SerializationError(f"Failed to serialize object: {error}") from error

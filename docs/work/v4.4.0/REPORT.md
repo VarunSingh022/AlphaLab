@@ -1,5 +1,12 @@
 # AlphaLab v4.4.0: the consolidated programme report
 
+> On `work/fut-054-bounded` this report describes the v4.4.0 candidate as it was
+> handed over, at `76c1392`. What came after it is recorded elsewhere: the
+> owner's D-14 work, closed by D-15 with nothing adopted (ADR-0081, the
+> register's W17 and W18), and the bounded performance work of D-16 with
+> FUT-054's closure (D-17, W19, `FUT-054-CLOSURE.md`). Section 7 ends with that
+> outcome.
+
 For the owner's review. The release candidate is the head of
 `work/v4.4.0-development` (draft pull request #23); its records are
 `docs/work/v4.4.0/programme.json` (rendered as `PROGRAMME.md`),
@@ -143,6 +150,16 @@ candidate, which it does not modify. Each change is measured against its
 predecessor and M11's start, and any change that affects a frozen architecture
 or a persistence contract comes back to the owner before it is adopted.
 
+**The outcome (D-16 and D-17, 2026-12-22).** The owner withdrew the 2.00
+requirement and set a bounded one: at least 1.70 on every path in every cell,
+1.75 as the stretch. Eleven small changes to the step, on their own branch
+(`work/fut-054-bounded`), bring the paths to 1.783 to 2.334 in four hosted
+Linux runs, every identity unchanged. A twelfth, to the capture, keeps its cost
+within PC-07's limit, which a cheaper step had pushed it over in one cell.
+**Twice was not achieved:** 28 of the 48 readings reach 2.00, not every path in
+every cell as it required. The owner retires it permanently, and FUT-054 is
+closed by that decision, not completed: `FUT-054-CLOSURE.md`.
+
 ## 8. Tests, mutation, security and stress
 
 - **The suite.** 17,067 tests passed under `-W error` at `af234f4`'s full local
@@ -224,8 +241,8 @@ for 4.4.0.
 
 ## 11. Limitations and deferrals
 
-- FUT-054 not met (section 7): open, and pursued under the owner's D-14,
-  outside this candidate.
+- FUT-054 not met (section 7). It was open at the hand-over; the owner has
+  since closed it by decision, not achieved (D-17, `FUT-054-CLOSURE.md`).
 - FUT-042's default flip: 5.0's by the stability policy.
 - Kept with their reasons: LIM-014 (what the four new classes do not express),
   LIM-015 (overnight compounding's stated readings), LIM-016 to LIM-019 (the

@@ -51,6 +51,15 @@ def test_the_release_boundary_is_recorded_as_the_owners(script: ModuleType) -> N
 
 _EDITS: list[tuple[Callable[[dict[str, Any]], object], str]] = [
     (lambda r: r["workstreams"][0].update(status="Done"), "vocabulary"),
+    # A workstream closed by the owner names the recorded decision that closed it (D-15).
+    (lambda r: r["workstreams"][0].update(status="Closed by the owner's decision"), "closed_by"),
+    (
+        lambda r: r["workstreams"][0].update(
+            status="Closed by the owner's decision", closed_by="D-99"
+        ),
+        "closed_by",
+    ),
+    (lambda r: r["workstreams"][0].update(closed_by="D-01"), "closed_by"),
     (lambda r: r["workstreams"].pop(0), "W01"),
     (lambda r: r["log"].clear(), "continuation log is empty"),
     (lambda r: r["log"].append({"date": "2000-01-01", "entry": "x"}), "not in date order"),

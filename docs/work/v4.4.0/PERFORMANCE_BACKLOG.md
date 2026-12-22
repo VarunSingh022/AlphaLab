@@ -1,8 +1,16 @@
 # v4.4.0 performance backlog: twice the speed of M11's start (FUT-054)
 
-This backlog is planned engineering, not a commitment of scope or a release
+> **Closed on 2026-12-22 by the owner's decision (D-17). Twice M11's start was
+> not achieved, and the objective is permanently retired.** The closure record
+> is `FUT-054-CLOSURE.md`; the bounded work that preceded it is *D-16*, below.
+> Nothing here is planned work any longer. The rest of this document is kept as
+> it was written, as evidence: what it calls open, planned or remaining is what
+> was so on the date it gives. Any future performance work needs a new,
+> separately justified proposal approved by the owner.
+
+This backlog was planned engineering, not a commitment of scope or a release
 date. It records what v4.3.0 left for WS-15's original objective, so that work
-starts from the evidence rather than from scratch.
+started from the evidence rather than from scratch.
 
 ## The objective, and where it came from
 
@@ -114,6 +122,182 @@ Columnar books, batched events and wider engines each need their own ADR and
 evidence before adoption. The programme works on its own branch and leaves the
 v4.4.0 candidate as it is; a separate owner-review point precedes any change
 that affects a frozen architecture or a persistence contract.
+
+## D-14: the structural programme
+
+The owner's D-14 (2026-12-20) keeps FUT-054 open, unchanged, and authorizes a
+focused pure-Python structural programme to pursue it. It works on its own
+branch, `work/fut-054-structural`, cut from the v4.4.0 candidate's final head
+(`76c1392`), which it does not modify.
+
+**Stages.**
+
+1. *Measure.* The predecessor (the candidate's head) and M11's start, on the
+   reference machine and in the authoritative hosted cells; each path profiled
+   with the collector paused, as the benchmark pauses it.
+2. *Local, identity-preserving rewrites* -- nothing a frozen boundary or a
+   persisted contract states. Each is measured against its predecessor and kept
+   only for a meaningful, repeatable improvement on the paths it targets.
+3. *Structural changes* -- the transient step (per-record working state
+   published immutable at the record boundary), single-pass report processing
+   and incremental risk. Each has its ADR, its invariants and an isolated
+   prototype with its equivalence and benchmark evidence, and comes to the
+   owner for review before it is adopted: the transient step rewrites the step
+   ADR-0030 froze.
+
+**Method, for every change.** Its predecessor and M11's start side by side;
+its invariants and observable behaviour stated; every `result_id`,
+`configuration_id`, `manifest_id` and digest unchanged, deterministic replay
+and exact accounting kept, the public API unchanged; the focused tests, the
+whole suite, the mutation catalogue, the stress programme and the recovery
+tests; the reference machine and then the authoritative hosted cells, per path
+and per interpreter, with peak traced memory; and a record of the result,
+including what was rejected and why. No workload, limit or measurement is
+changed, and no figure is averaged over paths or interpreters.
+
+**Where it starts** (2026-12-20, the reference machine, CPython 3.12.4, on
+mains power, side by side with M11's start at `76c1392`): pipeline 301.6 against
+171.7 microseconds a record (1.756), backtest 291.6 against 179.5 (1.624),
+replay 299.1 against 185.3 (1.614), marks 84.0 against 45.8 (1.835). Reaching
+2.00 here takes 12.2, 18.8, 19.3 and 8.3% of a record; the weakest hosted cell,
+3.12's replay at 1.565, takes about 22%, and about 25% with margin.
+
+**What a record costs** (the backtest, a fill on every record). 1,440 calls a
+record, 668 to Python functions and 772 to builtins. Timed alone, uninstrumented:
+`evolve` of the pipeline state 376 to 440 ns, 21.5 a record; a persistent map
+write 259 to 329 ns, 22 a record; a read 89 to 98 ns, 45 a record; a log's
+append 245 ns, 23.5 a record; the accounting context's switch 335 ns, 7 a
+record; an identifier 229 ns, 22 a record; an identified event's construction
+167 to 235 ns, about 22 a record. The identifiers and events identity fixes
+cost about 12 to 15 microseconds a record; the intermediate states nothing but
+the next transition reads, about 25; the rest is the work itself.
+
+**The projection, and the owner-review point.** ADR-0081 (proposed) sets out
+the transient step -- its read rule, its invariants and how it would be proved
+-- and projects D-14's items together at 12 to 20% of a backtest's record: the
+weakest hosted cell from about 1.57 to about 1.78 to 1.96, short of 2.00. The
+transient step rewrites the step ADR-0030 froze, so the programme stops there
+for the owner's decision, before any prototype is adopted.
+
+**The prototype** (2026-12-21, at the owner's request; ADR-0081, *The
+prototype*). The pipeline-level working copy (`d657925`): its eight tests
+of the owner's four requirements pass, but the whole suite does not (17,069
+passed, 11 failed) -- the publication's class assignment raises an audit event
+every record, and refusal paths that roll back to the state they started from
+find the in-place copy already changed. Measured at nothing -- every path within
+the noise of a machine on battery, the untouched digest moving as much -- and
+reverted, rejected on both counts. The OMS's
+bookkeeping for an order filled in the step that placed it, bounded by an
+experiment that leaves these workloads' states and identities unchanged:
+pipeline 2.1%, backtest 2.8%, replay 2.9%, marks 1.4% (digest 0.1%), a correct
+fusion's ceiling about 3.5 to 4.5%. The transient step in full at most about 7
+to 8%; with D-14's other items about 10 to 11%, the weakest hosted cell to
+about 1.75. FUT-054 stays open, out of this programme's reach.
+
+**The owner's decision closing D-14 (D-15, 2026-12-21).**
+
+| Item | Disposition |
+| --- | --- |
+| The transient-step prototype | Rejected for adoption; its commit (`d657925`) and revert (`6dd1550`) kept as evidence |
+| The pipeline-level working copy | Reverted; the in-place working-copy design is not to be reimplemented |
+| The OMS fusion | Not authorized under D-14, v4.4 or v4.5 (below) |
+| D-14's other local optimizations | Not implemented merely to accumulate marginal gains |
+| The identifier and event bookkeeping | Research and architecture proposals only; any implementation a separate major-version proposal, on the owner's explicit approval |
+| FUT-054 | Not met; open |
+
+What is implemented, validated and adopted from D-14: nothing in the library.
+What was built and rejected: the transient step's pipeline-level working copy
+(prototyped, eleven failures in the whole suite, no measurable gain,
+reverted). What was measured and not implemented: the OMS fusion, and the
+other items above, from their measured costs. The 10 to 11% across every
+opportunity D-14 authorized is an **estimate, not a benchmark result**, against
+about 22 to 25% needed for 2.00 with margin.
+
+**A rejected implementation option: the OMS fusion.** *Measured potential:* an
+order filled in the step that placed it is written to the OMS's active set and
+working index and removed again within the step; an experiment that skipped
+those writes, leaving these workloads' final states and identities unchanged,
+read pipeline 2.1%, backtest 2.8%, replay 2.9% and marks 1.4% faster (the
+digest, which runs no step, 0.1%). A correct fusion -- the accepted order's
+store deferred to its fill, the book's replace and one OMS state saved -- would
+reach at most about 3.5 to 4.5%. *Why it is not built:* the deferred store
+must be correct through every branch between acceptance and fill -- venue
+blocks, fill-or-kill orders, partially filled and resting orders,
+cancellations and withdrawals, acceptance, fill and rollback -- while keeping
+the order book's visibility to every reader and the identity-bearing events
+and their order; the owner judged that complexity and risk unjustified by the
+ceiling. Not to be implemented under D-14, v4.4 or v4.5.
+
+**Research only, for a future major version.** The remainder lies in the
+identity-bearing bookkeeping -- the 22 identifiers and about 22 events a record
+mints and persists -- and in the work a record does. Alternative
+representations and generation mechanisms, the allocations and repeated work
+in them, the deterministic identity and event-ordering requirements, and their
+persistence, replay, migration and reproducibility implications may be
+researched and proposed. None may be implemented, and no identity semantics,
+persisted format or public contract changed, under v4.4 or v4.5.
+
+## D-16: the bounded work
+
+The owner's D-16 (2026-12-22) withdrew 2.00 and set a bounded target on the same
+paths, cells, workloads, baseline and method: at least 1.70 times M11's start,
+1.75 as the stretch, by small local pure-Python changes only. The transient
+step, the OMS fusion and any identifier or event redesign stayed prohibited. The
+work has its own branch, `work/fut-054-bounded`, cut from D-14's record
+(`bd50baa`); the v4.4.0 candidate is untouched.
+
+**What was done.** Eleven changes to the step (`641ff2d` to `1238db0`). None
+changes what a record builds; each changes how: a value built by position rather
+than by name, a constant named once rather than parsed every record, a question
+answered without building a set, a batch read in one pass, a state given its
+whole dictionary. A twelfth (`dbb8459`) makes a capture cheaper: a faster step had
+pushed its share of the run over PC-07's 15 percent in one hosted cell
+(15.59, a failed gate at `edfdc0e`), and the limit was not touched.
+`FUT-054-CLOSURE.md` lists each with what it measured alone.
+
+**How each was judged.** By the instructions a record retires on the reference
+machine (`proc_pid_rusage`), which repeat within about 0.1%, so a change of half
+a percent can be told from noise where the clock cannot; every path, under all
+three interpreters. A change was kept only for a repeatable gain with every
+identity unchanged. The clock then read all eleven together against `bd50baa`:
+13 to 15% less a record on every path under every interpreter. That is more
+than the estimates above, which priced the opportunities then located: counting
+instructions found others.
+
+**The result.** Side by side with M11's start on hosted Linux:
+
+| Run | Python | pipeline | backtest | replay | marks |
+| --- | --- | --- | --- | --- | --- |
+| 51075512082 | 3.12 | 2.072 | 2.055 | 2.028 | 2.299 |
+| 51075512082 | 3.13 | 1.993 | 1.967 | 1.942 | 2.077 |
+| 51075512082 | 3.14 | 1.963 | 1.954 | 1.915 | 2.035 |
+| 51075535671 | 3.12 | 2.088 | 2.061 | 2.036 | 2.334 |
+| 51075535671 | 3.13 | 2.075 | 2.030 | 2.036 | 2.331 |
+| 51075535671 | 3.14 | 1.864 | 1.855 | 1.833 | 1.931 |
+| 51086587884 | 3.12 | 2.075 | 1.994 | 1.964 | 2.128 |
+| 51086587884 | 3.13 | 2.023 | 2.017 | 2.000 | 2.223 |
+| 51086587884 | 3.14 | 1.963 | 1.959 | 1.934 | 2.172 |
+| 51086617254 | 3.12 | 2.041 | 2.006 | 1.984 | 2.122 |
+| 51086617254 | 3.13 | 2.024 | 2.004 | 1.983 | 2.132 |
+| 51086617254 | 3.14 | 1.817 | 1.783 | 1.793 | 2.002 |
+
+The checkpoint `edfdc0e`, with the same run paths, read 1.810 to 2.246 (runs
+51061017774 and 51061045275). A capture's series and trace read 6.82 to 11.90
+percent of the run after its change, 9.39 to 15.59 at the checkpoint. A
+correction came after these runs (V44-F13); the corrected library's own are in
+`FUT-054-CLOSURE.md`.
+
+Every reading is above 1.70; every one is above 1.75. **2.00 is not achieved:**
+28 of the 48 readings reach 2.00, not every path in every cell as it required.
+From 1.783, the lowest reading of all six runs of these run paths, 2.00 would
+take another 11% of a record, and more for a margin: one cell's readings have
+differed by up to 14%. The small costs found and left are some 5 to 13% by the
+profile if every one could be made free, which none can. Past them are the
+step's intermediate states and the identifiers and events a run records, and
+changing either is the architectural change this objective does not justify.
+
+**The owner's decision closing FUT-054 (D-17, 2026-12-22).** The 2.00 objective
+is permanently retired, not achieved, and FUT-054 is closed by that decision.
 
 ## Where a record's time goes
 

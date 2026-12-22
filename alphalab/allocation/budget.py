@@ -37,8 +37,13 @@ the default, is every run before v3.12 and changes nothing.
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
+from typing import Final
 
 from alphalab.allocation.exceptions import AllocationValidationError
+
+#: Nothing, at the cent: one value rather than a literal parsed on every read of what a
+#: budget has available (v4.4, FUT-054).
+_ZERO_MONEY: Final = Decimal("0.00")
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +100,7 @@ class CapitalBudget:
     @property
     def available_global_capital(self) -> Decimal:
         """Total capital allowed to be deployed after cash buffer."""
-        return max(Decimal("0.00"), self.global_capital - self.cash_buffer)
+        return max(_ZERO_MONEY, self.global_capital - self.cash_buffer)
 
     def available_strategy_capital(self, strategy_id: str) -> Decimal:
         """Capital available for a specific strategy."""

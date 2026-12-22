@@ -687,12 +687,12 @@ class ExecutionCostModel:
         tax = context.money(self.tax_model.tax(context, cash_base))
 
         return ExecutionCosts(
-            spread=spread,
-            slippage=slippage,
-            impact=impact,
-            commission=commission,
-            fees=fees,
-            tax=tax,
+            spread,
+            slippage,
+            impact,
+            commission,
+            fees,
+            tax,
         )
 
     @staticmethod

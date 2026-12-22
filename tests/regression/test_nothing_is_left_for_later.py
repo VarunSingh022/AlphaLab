@@ -32,13 +32,16 @@ CURRENT_STATE = (
 
 #: How a closed entry's status begins: delivered, kept with its reason, or --
 #: since v4.0 (TST-017) -- accepted as future work with its acceptance criteria,
-#: which ``test_accepted_future_work_is_stated_and_on_the_roadmap`` holds.
+#: which ``test_accepted_future_work_is_stated_and_on_the_roadmap`` holds; or, since
+#: v4.4 (D-17), retired by the owner without being achieved, which
+#: ``test_what_the_owner_retired_is_not_called_achieved_or_left_open`` holds.
 CLOSED = (
     "implemented (",
     "kept as a boundary",
     "kept as a stated limitation",
     "kept as an external boundary",
     "accepted as future work (",
+    "closed by the owner's decision, not achieved (",
 )
 
 #: What an accepted future-work entry must state, each by its label.
@@ -132,6 +135,34 @@ def test_accepted_future_work_is_stated_and_on_the_roadmap() -> None:
         assert identifier in future, f"{identifier} is not on ROADMAP's Future work"
     listed = set(re.findall(r"\bFUT-\d{3}\b", future))
     assert listed == {identifier for identifier, _ in accepted}, "ROADMAP lists other future work"
+
+
+def test_what_the_owner_retired_is_not_called_achieved_or_left_open() -> None:
+    """An obligation retired by decision is closed, and says what it did not reach (v4.4, D-17).
+
+    FUT-054's twice M11's start was not achieved, and the owner retired it. Its
+    entry keeps the requirement it had, names the decision, and says what
+    reviving it takes; ROADMAP no longer plans it.
+    """
+
+    text = LEDGER.read_text(encoding="utf-8")
+    roadmap = (ROOT / "ROADMAP.md").read_text(encoding="utf-8")
+    future = roadmap.split("\n# Future work", 1)[1].split("\n# ", 1)[0]
+    register = (ROOT / "docs" / "work" / "v4.4.0" / "programme.json").read_text(encoding="utf-8")
+    retired = {i: s for i, s, _ in _entries() if s.startswith("closed by the owner's decision")}
+
+    assert set(retired) == {"FUT-054"}
+    for identifier, status in retired.items():
+        decision = re.fullmatch(
+            r"closed by the owner's decision, not achieved \(v[\d.]+, (D-\d\d)\)", status
+        )
+        assert decision is not None, f"{identifier}: {status!r}"
+        assert f'"id": "{decision.group(1)}"' in register, f"{identifier}'s decision is unrecorded"
+        entry = text.split(f'\n  - id: "{identifier}"', 1)[1].split('\n  - id: "', 1)[0]
+        assert "Completion criteria:" in entry, f"{identifier} no longer states its requirement"
+        assert "was not achieved" in entry, f"{identifier} does not say it was not achieved"
+        assert "a new, separately justified proposal" in entry, f"{identifier}: how it is revived"
+        assert identifier not in future, f"{identifier} is retired and still on Future work"
 
 
 def test_every_ledger_entry_is_implemented_or_kept_with_its_reason() -> None:

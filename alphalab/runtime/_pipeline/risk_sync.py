@@ -162,7 +162,12 @@ def _valued_and_refreshed(
     # which is where the high-water mark and the daily loss are maintained: one
     # transition, as update_exposure, update_margin and mark give in turn
     # (TD-112). Margin is full-notional: gross exposure against net asset value.
-    margin = MarginStatus(available_margin=nav, margin_used=exposure.gross_exposure)
+    margin = MarginStatus(
+        _ZERO_MONEY,  # initial_margin
+        _ZERO_MONEY,  # maintenance_margin
+        nav,  # available_margin
+        exposure.gross_exposure,  # margin_used
+    )
     return _refresh(risk, exposure=exposure, margin=margin, nav=nav, cash=cash, timestamp=as_of)
 
 
@@ -340,14 +345,12 @@ def _risk_exposure(
         short_total = _ZERO_MONEY + totals.short_value
         values = book.market_values
         return ExposureStatus(
-            gross_exposure=long_total + abs(short_total),
-            net_exposure=long_total + short_total,
-            long_exposure=long_total,
-            short_exposure=short_total,
-            asset_exposure=values,
-            sector_exposure=(
-                _SectorExposure(values, instruments) if instruments is not None else {}
-            ),
+            long_total + abs(short_total),  # gross_exposure
+            long_total + short_total,  # net_exposure
+            long_total,  # long_exposure
+            short_total,  # short_exposure
+            values,  # asset_exposure
+            _SectorExposure(values, instruments) if instruments is not None else {},
         )
 
     # Mixed: refused if a currency has no rate into the base, through the one

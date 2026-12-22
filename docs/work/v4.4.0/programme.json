@@ -22,7 +22,8 @@
     "Pushed",
     "Hosted CI passed",
     "Complete",
-    "Presented to the owner"
+    "Presented to the owner",
+    "Closed by the owner's decision"
   ],
   "authority": {
     "granted": "2026-12-20, the owner's v4.4.0 execution brief",
@@ -226,12 +227,14 @@
       "obligations": [
         "FUT-054"
       ],
-      "status": "Presented to the owner",
+      "status": "Closed by the owner's decision",
       "evidence": [
         "docs/work/v4.4.0/PERFORMANCE_BACKLOG.md (v4.4.0's measurements, the gap per cell, and the options)",
         "Benchmark history in this register: hosted runs 50501844139 and 50582395378; the paired A/B and the allocation peaks",
-        "D-13: FUT-054 not met; presented for the owner's decision with the structural option and its cost"
-      ]
+        "D-13: FUT-054 not met; presented for the owner's decision with the structural option and its cost",
+        "Closed by the owner's D-17 (2026-12-22): the 2.00 objective permanently retired, not achieved (docs/work/v4.4.0/FUT-054-CLOSURE.md)."
+      ],
+      "closed_by": "D-17"
     },
     {
       "id": "W13",
@@ -278,6 +281,52 @@
       "obligations": [],
       "status": "Complete",
       "evidence": []
+    },
+    {
+      "id": "W17",
+      "title": "D-14 (FUT-054): the structural programme's baseline, profile and cost model",
+      "obligations": [
+        "FUT-054"
+      ],
+      "status": "Complete",
+      "evidence": [
+        "On its own branch, work/fut-054-structural, from the candidate's head (76c1392), which it does not modify.",
+        "The reference machine side by side with M11's start (CPython 3.12.4, mains power): pipeline 1.756, backtest 1.624, replay 1.614, marks 1.835.",
+        "The backtest's record profiled with the collector paused: 1,440 calls (668 Python, 772 builtin); each container and glue operation timed alone, and the identity-bearing bookkeeping (identifiers, events) measured apart from the intermediate states (PERFORMANCE_BACKLOG.md, D-14)."
+      ]
+    },
+    {
+      "id": "W18",
+      "title": "D-14 (FUT-054): the transient step and the structural items -- ADR-0081, its prototype, rejected for adoption",
+      "obligations": [
+        "FUT-054",
+        "ADR-0081"
+      ],
+      "status": "Closed by the owner's decision",
+      "evidence": [
+        "docs/ADR/0081-the-transient-step-and-fut-054s-remaining-gap.md, proposed: the transient step's design, read rule, invariants and proof; the measured cost model; D-14's items projected at 12 to 20% of a backtest's record, the weakest hosted cell to about 1.78 to 1.96 -- short of 2.00. Nothing implemented: the transient step rewrites the step ADR-0030 froze, and D-14 puts the owner's review before it.",
+        "The prototype (2026-12-21, at the owner's request, spike/transient-step): increment 1, the pipeline-level working copy (d657925), its eight tests of the owner's requirements pass (each published record-boundary state, the backtest's result_id, a paused replay's checkpoint, restore and resume, the caller's state unchanged, no working copy escaping), but the whole suite does not (17,069 passed, 11 failed): the publication's class assignment raises an object.__setattr__ audit event every record, and eight refusal paths (amendments, a package leg, a financed exercise, a queued amend) roll back to a state the in-place copy had already changed. Measured at nothing (every path within the noise, the untouched digest moving as much); reverted, rejected on both counts. The OMS's bookkeeping for an order opened and closed in one step, bounded by an experiment that leaves these workloads' states and identities unchanged: pipeline 2.1%, backtest 2.8%, replay 2.9%, marks 1.4%, digest 0.1%. The transient step in full at most about 7 to 8%, D-14's items together about 10 to 11%: the weakest hosted cell to about 1.75 -- FUT-054 out of the authorized programme's reach.",
+        "Closed by the owner's D-15 (2026-12-21): the transient step rejected for adoption, its commit (d657925) and revert (6dd1550) kept as evidence; the revert passed the whole gate (17,072 tests); the OMS fusion not authorized; D-14's other local optimizations not implemented; identifier and event bookkeeping research only, for a future major version. Nothing from D-14 is adopted. FUT-054 not met, open."
+      ],
+      "closed_by": "D-15"
+    },
+    {
+      "id": "W19",
+      "title": "D-16 (FUT-054): bounded local performance work to at least 1.70 times M11's start, and FUT-054's closure",
+      "obligations": [
+        "FUT-054"
+      ],
+      "status": "Complete",
+      "evidence": [
+        "On its own branch, work/fut-054-bounded, from D-14's record (bd50baa): the v4.4.0 candidate (76c1392) and the existing pull requests are untouched.",
+        "Eleven changes, 641ff2d to 1238db0, each its own commit, measured alone on every path under CPython 3.12, 3.13 and 3.14 and compared with bd50baa's results, states and identities: identical (FUT-054-CLOSURE.md).",
+        "Hosted Linux side by side with M11's start (benchmarks runs 51075512082, 51075535671, 51086587884 and 51086617254, at 0f60186 and 98a962f, one library byte for byte): 1.783 to 2.334 over 48 readings. The minimum of 1.70 is met by every one; the stretch of 1.75 by 48 of 48. 2.00 is not achieved: 28 of the 48 readings reach 2.00, not every path in every cell as it required. The corrected library's own two runs (51120534480 and 51120556645, at 768bc65) read 1.855 to 2.260 over 24 readings, every one above 1.75.",
+        "The faster step pushed a capture's share of the run over PC-07's 15 percent in one hosted cell of the checkpoint edfdc0e (15.59, CPython 3.14, run 51061017774): a failed gate. dbb8459 makes the capture cheaper, every trace and series the same; hosted Linux then reads 6.82 to 11.90 percent, and 6.82 to 12.82 over every run since. The limit and what a trace covers are unchanged.",
+        "tests/regression/test_capture_text_fut054.py; tests/regression/test_spine_positional_values.py; tests/regression/test_spine_containers_fut054.py; tests/regression/test_spine_states_constructed_fut054.py; tests/regression/test_spine_batch_and_fill_fut054.py; tests/regression/test_spine_questions_fut054.py; tests/regression/test_a_callers_own_identifier_source.py. tests/regression/test_capture_costs_td143.py names the capture's new writer where it named the helper it replaced, its cases kept.",
+        "All 198 mutations of the files this work changed are caught at `768bc65`: its own 43 (VF38 to VF80) and 155 earlier ones, the patterns it moved re-targeted. Those a pinned digest caught first were replayed without the pins, and a test of behaviour catches each.",
+        "V44-F13, found in the owner's final verification: new_id had been made to convert the answer of a caller's own identifier source. Since 489eced it returns the object itself again, as every release did; the engines' recorded text and every measured gain are kept (tests/regression/test_a_callers_own_identifier_source.py).",
+        "FUT-054 closed by the owner's D-17, not achieved: docs/work/v4.4.0/FUT-054-CLOSURE.md."
+      ]
     }
   ],
   "decisions": [
@@ -448,6 +497,42 @@
       "rationale": "The owner's: the requirement is pursued, not waived, by structural pure-Python work that keeps every identity, deterministic replay, exact accounting and the public API, with the governance a frozen boundary needs; the v4.4.0 candidate is not modified or destabilized to pursue it.",
       "compatibility": "None for this candidate, which the programme does not modify. The programme itself preserves every result_id, configuration_id, manifest_id and digest, deterministic replay, exact accounting and the public API.",
       "record": "PERFORMANCE_BACKLOG.md (the owner's decision); ledger FUT-054 (v440_outcome); the programme's own branch and its records."
+    },
+    {
+      "id": "D-15",
+      "date": "2026-12-21",
+      "workstream": "W18",
+      "title": "D-14 closed: the transient step rejected for adoption, the OMS fusion not authorized, identifier and event bookkeeping research only",
+      "problem": "The transient-step prototype (d657925) passed its eight tests of the owner's requirements and the equivalence harness but failed eleven tests of the whole suite -- an object.__setattr__ audit event every record, and eight refusal paths rolling back to a state the in-place copy had already changed -- and measured no gain; it was reverted (6dd1550), whose gate passed. The OMS fusion's measured ceiling is about 3.5 to 4.5%. D-14's opportunities together are estimated at about 10 to 11% of a record, against about 22 to 25% needed for 2.00 with margin.",
+      "alternatives": "(a) Make the transient step pass: copy-on-publish and a copy for every speculative path, the clones it exists to avoid. (b) Build the OMS fusion. (c) Accumulate D-14's other local optimizations. (d) Redesign the identity-bearing identifiers and events. (e) Weaken FUT-054, redefine its workloads or average away its cells: forbidden.",
+      "decision": "The owner's, 2026-12-21. The transient step is rejected for adoption; its prototype commit and revert stay in the history as evidence; the in-place working-copy design is not to be reimplemented, frozen-state protections not bypassed, rollback semantics not weakened, and no test weakened to make it pass; the immutable-state and rollback guarantees remain mandatory. The OMS fusion is not authorized under D-14, v4.4 or v4.5; its measured potential and rationale stay in the performance backlog as a rejected option. D-14's other local optimizations are not implemented merely to accumulate marginal gains. Identifier and event bookkeeping: research and architecture proposals only -- no redesign, no change to identity semantics, persisted formats or public contracts under v4.4 or v4.5; any implementation needs a separate major-version proposal and the owner's explicit approval. D-14's implementation workstream is closed. FUT-054 is not met and remains open; the 10 to 11% is an estimate, not a benchmark result. No release, tag, publication or merge under this decision; the v4.4.0 candidate (PR #23) is untouched by D-14.",
+      "rationale": "The owner's: the experiment answered the architectural question it was built for; the measured ceilings do not justify the execution path's complexity and risk; correctness, deterministic identities, immutable state and compatibility come first, and the 2.00 target is not to be chased through unsafe changes.",
+      "compatibility": "None: nothing is adopted. The D-14 branch's code, tests and certificate are the v4.4.0 candidate's, byte for byte.",
+      "record": "ADR-0081 (rejected for adoption); PERFORMANCE_BACKLOG.md (D-14, the owner's decision closing it); ledger FUT-054 (v440_outcome); W18 (closed by D-15)."
+    },
+    {
+      "id": "D-16",
+      "date": "2026-12-22",
+      "workstream": "W19",
+      "title": "FUT-054's 2.00 withdrawn by the owner; a bounded target in its place: 1.70 times M11's start, 1.75 as the stretch",
+      "problem": "FUT-054 asked for each run path at 2.00 times M11's start in every authoritative hosted Linux cell. The candidate's run paths read 1.565 to 1.782 (benchmarks run 50641869873), D-14's structural programme closed with nothing adopted (D-15), and its opportunities together were estimated at about 10 to 11% of a record against about 22 to 25% needed.",
+      "alternatives": "The options that stood: (a) keep 2.00 open and pursue it by restructuring the frozen step or redesigning identity-bearing identifiers and events; (b) retire it with no further work; (c) a bounded target within reach of small local changes, then retire 2.00.",
+      "decision": "The owner's, 2026-12-22: the 2.00 requirement is withdrawn. In its place a minimum of 1.70 times and a stretch of 1.75, applied to the pipeline, a backtest, its replay and marks independently, in every authoritative hosted Linux cell under CPython 3.12, 3.13 and 3.14, with the workloads, the baseline (892470b), the side-by-side method and the measurement rules unchanged. Only small, necessary, low-risk pure-Python improvements, supported by profiling and repeatable measurement, each measured alone and kept only for a measurable, repeatable benefit without regression, on a separate branch, the v4.4.0 candidate and the existing pull requests untouched. Every identity, digest, exact accounting, immutable state, rollback and persisted format preserved; no runtime dependency. Prohibited: the rejected transient step, the OMS fusion, any identifier or event redesign under v4.x, major restructuring, breaking a public API or a persisted format, and weakening a test, the mutation coverage, a stress check or a benchmark's criteria. The work is bounded: where more would need restructuring, an identity change or an unacceptable risk, it stops. No release, publication or merge under it.",
+      "rationale": "The owner's: a practical level of performance by sensible improvements that keep the engine's integrity, not an open-ended pursuit of a target only disproportionate architectural change could reach.",
+      "compatibility": "None. Every identity, event, digest and persisted byte is what it was. So is what alphalab.common.ids.new_id returns for a caller's own identifier source, since V44-F13's correction.",
+      "record": "PERFORMANCE_BACKLOG.md (D-16); FUT-054-CLOSURE.md; W19; CHANGELOG [4.4.0]; for the capture, ADR-0055 (PC-07) and ledger LIM-013."
+    },
+    {
+      "id": "D-17",
+      "date": "2026-12-22",
+      "workstream": "W19",
+      "title": "FUT-054 closed: twice M11's start permanently retired, not achieved",
+      "problem": "D-16 asks that the original objective be retired permanently once the bounded work is done, on the record and not left open. The work is done: every run path reads 1.783 to 2.334 times M11's start on hosted Linux (benchmarks runs 51075512082, 51075535671, 51086587884 and 51086617254). 2.00 is not achieved: 28 of the 48 readings reach 2.00, not every path in every cell as it required. From 1.783, the lowest reading of all six runs of these run paths, 2.00 would take another 11% of a record, and more for a margin: one cell's readings have differed by up to 14%.",
+      "alternatives": "(a) Leave FUT-054 open against 2.00: an obligation nobody intends to meet, standing indefinitely, which the owner rules out. (b) Restate it at 1.70 and call it completed: that would record 2.00 as achieved, which it was not. (c) Close it by decision, its requirement and its result both on the record.",
+      "decision": "The owner's, given 2026-12-22 with D-16 and recorded here when the bounded work was done. The original 2.00 objective is permanently retired. FUT-054 is closed by the owner's decision, not achieved: it is not completed work and no record may count it so, and it is not open work and no record may plan it. The revised target it was measured against at the end, and the result, are stated in its closure record. Any future performance initiative needs a new, separately justified proposal approved by the owner, under an identifier of its own; FUT-054 is not revived by one.",
+      "rationale": "The owner's: past a dozen small costs, what remains is not local. The step's intermediate states go only by restructuring the step ADR-0030 froze, whose prototype broke rollback and audit semantics and gained nothing (ADR-0081, D-15); the identifiers and events every run records are what its identities are, and change only at a major version. That is architectural change out of proportion to this objective, and an obligation nobody intends to meet must not stand open.",
+      "compatibility": "None: a record of a decision. It adds a status to the ledger and a disposition to the historical reconciliation -- closed by the owner's decision, not achieved -- each held by guards, so that what was retired is never read as delivered. No other item's classification changes but GAP-14's, whose remainder FUT-054 was and which follows it.",
+      "record": "docs/work/v4.4.0/FUT-054-CLOSURE.md; ledger FUT-054 and LIM-006; HISTORICAL_RECONCILIATION.md (disposition 7); PERFORMANCE_BACKLOG.md; ROADMAP.md (Known limitations); W12 and W19."
     }
   ],
   "findings": [
@@ -615,6 +700,17 @@
       "fix": "A step declares that it builds a new mapping and modifies nothing it is given (SchemaStep.in_place=False), and a chain of such steps copies only the payload's top level, where the versions are stamped; a chain with any step that may edit in place is still given a deep copy. The four steps what this build writes passes through declare it: replay 3 to 4, run 5 to 6, registry 4 to 5 and pipeline 8 to 9. A paused replay's checkpoint now decodes in 32 to 46% less time than v4.3.0's; a payload an older release wrote is copied first, as before. Mutations VF35 to VF37 are caught by tests of the rule.",
       "tests": "tests/regression/test_lower_versions_are_read_uncopied.py; tests/regression/test_schema_upgrades.py::test_a_chain_of_steps_that_modify_nothing_copies_only_its_top_level; tests/regression/test_schema_upgrades.py::test_a_chain_with_a_step_that_edits_in_place_is_given_a_deep_copy",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F13",
+      "date": "2026-12-22",
+      "workstream": "W19",
+      "kind": "defect (own, unreleased, found in the owner's final verification)",
+      "what": "new_id returned the str() of what a caller's own identifier source answered, where every release from v2.2.0 to v4.3.0 returned the object itself. use_id_source takes a Callable[[], str], and a subclass of str is within that contract: a caller whose source answers one got another object back, and from one whose str() is not its value, as a (str, Enum) member's is not, another value. That is what a valid input computes, which a 4.x release does not change (docs/api/PUBLIC_API.md). An answer that is not a str, which the contract has never included and no caller, test, example or document ever used, was converted too. What an engine records never differed.",
+      "cause": "D-16's 4a0ca59 and ed3f568 took str(new_id()) down to new_id() at the eight sites a record passes, and had new_id convert a caller's answer so that those sites still recorded text. The change was stated in the CHANGELOG as following what the engines did, and not compared with what new_id itself had returned.",
+      "fix": "new_id returns the object the source answered, neither converted nor checked. The eight sites mint through _new_id_text, str(new_id()) in one call: the bytecode they were measured with, so no gain is given up (instructions a record within 0.2% on every path under CPython 3.12, 3.13 and 3.14). use_id_source's docstring and ARCHITECTURE.md state the contract. Every return type tried answers as in v4.3.0 under all three interpreters. Mutation VF45 is turned round, and VF77 to VF80 hold the engines' mint.",
+      "tests": "tests/regression/test_a_callers_own_identifier_source.py; tests/regression/test_spine_containers_fut054.py",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -689,6 +785,12 @@
       "kind": "correction",
       "moves": "Nothing a valid payload or a finite series computes: every frozen v4.2.1 and v4.3.0 payload reads and writes back byte for byte. A corrupt payload is refused by its decoder's declared error, naming the field, where a raw exception escaped or the payload loaded; alphalab.persistence.as_decimal refuses NaN and Infinity, which no persisted state holds; newey_west_standard_error refuses where a bare ValueError escaped.",
       "migration": "None."
+    },
+    {
+      "change": "D-16 (FUT-054): eleven changes to how the step builds what it builds, and one to how a capture writes its trace",
+      "kind": "internal",
+      "moves": "Nothing: every result, configuration and manifest identity, every trace_id and series_id, every digest, event, event order and persisted byte is what it was. So is what new_id returns for a caller's own identifier source, since V44-F13's correction.",
+      "migration": "None."
     }
   ],
   "benchmarks": [
@@ -733,6 +835,90 @@
       "where": "hosted Linux, benchmarks run 50641869873 (the candidate's run paths)",
       "what": "spine set side by side with M11's start (892470b)",
       "result": "3.12: 1.633, 1.587, 1.565, 1.756. 3.13: 1.647, 1.676, 1.616, 1.778. 3.14: 1.577, 1.570, 1.577, 1.782. Every path above 1.50; none at 2.00 (FUT-054 not met, D-13)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "edfdc0e",
+      "where": "reference machine, mains power, CPython 3.12, 3.13 and 3.14, against bd50baa",
+      "what": "D-16's eleven changes together, microseconds a record (pipeline, backtest, replay, marks)",
+      "result": "3.12: 173.9 to 150.0, 182.0 to 156.8, 188.3 to 162.1, 53.9 to 45.9; 3.13: 172.6 to 149.6, 180.4 to 155.6, 186.8 to 160.7, 52.8 to 45.8; 3.14: 179.5 to 155.6, 187.4 to 162.2, 193.1 to 167.9, 54.4 to 47.4. 12.9 to 14.8% less on every path."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "edfdc0e",
+      "where": "reference machine, tracemalloc, CPython 3.12, 3.13 and 3.14, against bd50baa",
+      "what": "peak traced allocation of each run path",
+      "result": "1.2 to 2.2% lower on every path under every interpreter."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "dbb8459",
+      "where": "reference machine, instructions retired, CPython 3.12, 3.13 and 3.14, against edfdc0e",
+      "what": "what a capture's series and trace add a step (a trade on every record; on every eighth; on none)",
+      "result": "3.12: 300,004 to 189,248, 84,653 to 66,652, 46,298 to 41,562; 3.13: 273,257 to 173,724, 78,112 to 62,763, 43,149 to 39,900; 3.14: 265,789 to 170,644, 77,624 to 62,964, 43,868 to 40,414."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "edfdc0e",
+      "where": "hosted Linux, benchmarks run 51061017774 (the checkpoint, before the capture's change)",
+      "what": "spine set side by side with M11's start (892470b), and PC-07",
+      "result": "3.12: 2.099, 2.046, 2.015, 2.151. 3.13: 1.976, 2.007, 1.979, 2.246. 3.14: 1.873, 1.837, 1.810, 1.958. Series and trace 9.39 to 15.59 percent: over PC-07's 15, a failed gate."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "edfdc0e",
+      "where": "hosted Linux, benchmarks run 51061045275 (the checkpoint, before the capture's change)",
+      "what": "spine set side by side with M11's start (892470b), and PC-07",
+      "result": "3.12: 1.892, 1.906, 1.863, 2.044. 3.13: 1.970, 1.977, 1.958, 2.080. 3.14: 1.981, 1.949, 1.926, 2.078. Series and trace 9.71 to 14.78 percent."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "0f60186",
+      "where": "hosted Linux, benchmarks run 51075512082",
+      "what": "spine set side by side with M11's start (892470b), after D-16",
+      "result": "3.12: 2.072, 2.055, 2.028, 2.299. 3.13: 1.993, 1.967, 1.942, 2.077. 3.14: 1.963, 1.954, 1.915, 2.035. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.04 to 11.30 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "0f60186",
+      "where": "hosted Linux, benchmarks run 51075535671",
+      "what": "spine set side by side with M11's start (892470b), after D-16",
+      "result": "3.12: 2.088, 2.061, 2.036, 2.334. 3.13: 2.075, 2.030, 2.036, 2.331. 3.14: 1.864, 1.855, 1.833, 1.931. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 8.80 to 11.70 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "98a962f",
+      "where": "hosted Linux, benchmarks run 51086587884",
+      "what": "spine set side by side with M11's start (892470b), after D-16",
+      "result": "3.12: 2.075, 1.994, 1.964, 2.128. 3.13: 2.023, 2.017, 2.000, 2.223. 3.14: 1.963, 1.959, 1.934, 2.172. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.09 to 11.90 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "98a962f",
+      "where": "hosted Linux, benchmarks run 51086617254",
+      "what": "spine set side by side with M11's start (892470b), after D-16",
+      "result": "3.12: 2.041, 2.006, 1.984, 2.122. 3.13: 2.024, 2.004, 1.983, 2.132. 3.14: 1.817, 1.783, 1.793, 2.002. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 6.82 to 9.21 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "a0ae962",
+      "where": "hosted Linux, benchmarks run 51098494994",
+      "what": "spine set side by side with M11's start (892470b), after D-16",
+      "result": "3.12: 1.951, 1.928, 1.881, 2.083. 3.13: 1.947, 1.975, 1.952, 2.069. 3.14: 1.949, 1.955, 1.930, 2.060. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.09 to 10.99 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "768bc65",
+      "where": "hosted Linux, benchmarks run 51120534480",
+      "what": "spine set side by side with M11's start (892470b), after V44-F13's correction",
+      "result": "3.12: 2.060, 2.030, 2.010, 2.120. 3.13: 2.125, 2.055, 2.034, 2.253. 3.14: 1.968, 1.930, 1.927, 2.207. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.54 to 12.74 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "768bc65",
+      "where": "hosted Linux, benchmarks run 51120556645",
+      "what": "spine set side by side with M11's start (892470b), after V44-F13's correction",
+      "result": "3.12: 1.982, 1.917, 1.891, 2.085. 3.13: 1.897, 1.865, 1.855, 1.979. 3.14: 1.981, 1.949, 1.951, 2.260. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 7.28 to 12.82 percent (PC-07: 15)."
     }
   ],
   "release_checklist": [
@@ -765,8 +951,8 @@
       "status": "Complete"
     },
     {
-      "item": "FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell",
-      "status": "Presented to the owner"
+      "item": "FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell (the reading; FUT-054 itself is closed by the owner's decision, not achieved: D-17)",
+      "status": "Complete"
     },
     {
       "item": "Hosted CI passes in all nine cells, CodeQL and the optional distributions",
@@ -794,9 +980,189 @@
     }
   ],
   "state": {
-    "updated": "2026-12-20",
-    "remote_head": "the head carrying this record, pushed after its local gate; af234f4 holds the candidate's run paths, adcb314 passed hosted CI with every test but V44-F12's, and 9c65927 fixed V44-F12",
+    "updated": "2026-12-22",
+    "remote_head": "the v4.4.0 candidate is work/v4.4.0-development at 76c1392 (PR #23), which passed hosted CI; D-14's records are work/fut-054-structural at bd50baa (PR #24, stacked on #23), which passed too; D-16's bounded work and FUT-054's closure are on work/fut-054-bounded (PR #25, stacked on both), whose head carries this record, gated before its push",
     "hosted_ci": [
+      {
+        "sha": "768bc65",
+        "workflow": "Benchmarks",
+        "run": "51120534480",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took any of its three macOS diagnostic cells"
+      },
+      {
+        "sha": "768bc65",
+        "workflow": "Benchmarks",
+        "run": "51120556645",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took two macOS diagnostic cells"
+      },
+      {
+        "sha": "768bc65",
+        "workflow": "Continuous Integration",
+        "run": "51120496590",
+        "result": "six of the nine Quality Gates cells passed, every Linux and Windows one; at its first attempt no runner took the three macOS cells, which were cancelled unrun"
+      },
+      {
+        "sha": "768bc65",
+        "workflow": "CodeQL",
+        "run": "51120496704",
+        "result": "success"
+      },
+      {
+        "sha": "768bc65",
+        "workflow": "Optional Distributions",
+        "run": "51120496596",
+        "result": "failure, not this branch's: in the three cells on the newest frameworks, MyPy refuses names XGBoost 3.5.0 (released 2026-12-21) no longer exports explicitly; every other cell passed"
+      },
+      {
+        "sha": "a0ae962",
+        "workflow": "Benchmarks",
+        "run": "51098494994",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took a macOS diagnostic cell"
+      },
+      {
+        "sha": "a0ae962",
+        "workflow": "Continuous Integration",
+        "run": "51098499683",
+        "result": "eight of the nine Quality Gates cells passed; the run ends failure because no runner took the macOS CPython 3.14 cell in three attempts, so it was cancelled unrun"
+      },
+      {
+        "sha": "a0ae962",
+        "workflow": "CodeQL",
+        "run": "51098499564",
+        "result": "success"
+      },
+      {
+        "sha": "a0ae962",
+        "workflow": "Optional Distributions",
+        "run": "51098499485",
+        "result": "failure, not this branch's: in the three cells on the newest frameworks, MyPy refuses names XGBoost 3.5.0 (released 2026-12-21) no longer exports explicitly; every other cell passed"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "Benchmarks",
+        "run": "51086587884",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took two macOS diagnostic cells"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "Benchmarks",
+        "run": "51086617254",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took a macOS diagnostic cell"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "Continuous Integration",
+        "run": "51086596809",
+        "result": "seven of the nine Quality Gates cells passed; the run ends failure because no runner took the macOS CPython 3.12 and 3.13 cells, which were cancelled unrun"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "CodeQL",
+        "run": "51086596653",
+        "result": "success"
+      },
+      {
+        "sha": "98a962f",
+        "workflow": "Optional Distributions",
+        "run": "51086596815",
+        "result": "failure, not this branch's: in the three cells on the newest frameworks, MyPy refuses names XGBoost 3.5.0 (released 2026-12-21) no longer exports explicitly; every other cell passed"
+      },
+      {
+        "sha": "0f60186",
+        "workflow": "Benchmarks",
+        "run": "51075512082",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took two macOS diagnostic cells"
+      },
+      {
+        "sha": "0f60186",
+        "workflow": "Benchmarks",
+        "run": "51075535671",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took two macOS diagnostic cells"
+      },
+      {
+        "sha": "0f60186",
+        "workflow": "Continuous Integration",
+        "run": "51075527004",
+        "result": "eight of the nine Quality Gates cells passed; the run ends failure because no runner took the macOS CPython 3.12 cell, which was cancelled unrun"
+      },
+      {
+        "sha": "0f60186",
+        "workflow": "CodeQL",
+        "run": "51075526993",
+        "result": "success"
+      },
+      {
+        "sha": "0f60186",
+        "workflow": "Optional Distributions",
+        "run": "51075527008",
+        "result": "failure, not this branch's: in the three cells on the newest frameworks, MyPy refuses names XGBoost 3.5.0 (released 2026-12-21) no longer exports explicitly; every other cell passed"
+      },
+      {
+        "sha": "edfdc0e",
+        "workflow": "Benchmarks",
+        "run": "51061017774",
+        "result": "failure: PC-07 at 15.59 percent under CPython 3.14, against 15; answered at dbb8459"
+      },
+      {
+        "sha": "edfdc0e",
+        "workflow": "Benchmarks",
+        "run": "51061045275",
+        "result": "the three authoritative Linux cells passed; the run ends failure because no runner took a macOS diagnostic cell"
+      },
+      {
+        "sha": "edfdc0e",
+        "workflow": "Continuous Integration",
+        "run": "51061129903",
+        "result": "success: all nine Quality Gates cells"
+      },
+      {
+        "sha": "edfdc0e",
+        "workflow": "CodeQL",
+        "run": "51061129917",
+        "result": "success"
+      },
+      {
+        "sha": "edfdc0e",
+        "workflow": "Optional Distributions",
+        "run": "51061129905",
+        "result": "failure, not this branch's: in the three cells on the newest frameworks, MyPy refuses names XGBoost 3.5.0 (released 2026-12-21) no longer exports explicitly; every other cell passed"
+      },
+      {
+        "sha": "bd50baa",
+        "workflow": "Continuous Integration",
+        "run": "50681148834",
+        "result": "success: all nine Quality Gates cells (D-14's records' head)"
+      },
+      {
+        "sha": "bd50baa",
+        "workflow": "CodeQL",
+        "run": "50681148763",
+        "result": "success"
+      },
+      {
+        "sha": "bd50baa",
+        "workflow": "Optional Distributions",
+        "run": "50681148774",
+        "result": "success"
+      },
+      {
+        "sha": "76c1392",
+        "workflow": "Continuous Integration",
+        "run": "50660120922",
+        "result": "success: all nine Quality Gates cells (the candidate's head)"
+      },
+      {
+        "sha": "76c1392",
+        "workflow": "CodeQL",
+        "run": "50660120926",
+        "result": "success"
+      },
+      {
+        "sha": "76c1392",
+        "workflow": "Optional Distributions",
+        "run": "50660120973",
+        "result": "success"
+      },
       {
         "sha": "adcb314",
         "workflow": "Continuous Integration",
@@ -846,7 +1212,7 @@
         "result": "failure: one guard in every cell (V44-F05), fixed at 92a1d03"
       }
     ],
-    "next": "The owner's review of the candidate (docs/work/v4.4.0/REPORT.md); then, at release time, the release commit (docs/work/v4.4.0/RELEASE_COMMIT.md) and the runbook's steps. FUT-054 is pursued under D-14 on its own branch, outside the candidate. v4.5.0 is not begun."
+    "next": "The owner's review of the v4.4.0 candidate (PR #23, docs/work/v4.4.0/REPORT.md), then of D-14's record (PR #24) and of the bounded performance work with FUT-054's closure (PR #25), merged in that order if at all; then, at release time, the release commit (docs/work/v4.4.0/RELEASE_COMMIT.md) and the runbook's steps. FUT-054 is closed by the owner's decision, not achieved (D-17): no performance work follows without a new proposal the owner approves. v4.5.0 is not begun."
   },
   "log": [
     {
@@ -932,6 +1298,46 @@
     {
       "date": "2026-12-20",
       "entry": "On mains power: the whole suite catches all 37 of v4.4's mutants; the full stress programme passes at V44-F12's fix; hosted CI passed at adcb314 in all nine cells. The owner's D-14 is recorded: FUT-054 stays open and a structural pure-Python programme pursues it on its own branch, outside this candidate."
+    },
+    {
+      "date": "2026-12-20",
+      "entry": "D-14: the structural programme measured from the candidate's head on work/fut-054-structural; ADR-0081 proposed and presented for the owner's review before the transient step reopens ADR-0030's frozen step."
+    },
+    {
+      "date": "2026-12-21",
+      "entry": "D-14: the transient-step prototype built at the owner's request (increment 1, d657925): its own tests pass, the whole suite does not (an audit event a record; refusal paths rolling back to a state the in-place copy changed), and it measures at nothing -- reverted and rejected. The OMS's bookkeeping bounded at 2.1 to 2.9% of a record. ADR-0081 records the results and the owner's remaining questions."
+    },
+    {
+      "date": "2026-12-21",
+      "entry": "The owner's D-15 closes D-14: the transient step rejected for adoption (its prototype and revert kept as evidence), the OMS fusion not authorized, D-14's other local optimizations not pursued, identifier and event bookkeeping research only for a future major version. FUT-054 not met and open; nothing from D-14 adopted. W18 closed by D-15; ADR-0081 rejected for adoption."
+    },
+    {
+      "date": "2026-12-21",
+      "entry": "Hosted CI passed at the v4.4.0 candidate's head, 76c1392 (PR #23): Continuous Integration 50660120922 in all nine cells, CodeQL and Optional Distributions; Release Preflight skipped on the branch by design."
+    },
+    {
+      "date": "2026-12-22",
+      "entry": "The owner's D-16 withdraws FUT-054's 2.00 and sets a bounded target: at least 1.70 times M11's start on every path in every authoritative cell, 1.75 as the stretch, by small local pure-Python changes on a separate branch (work/fut-054-bounded, W19)."
+    },
+    {
+      "date": "2026-12-22",
+      "entry": "Hosted Linux fails PC-07 at the checkpoint edfdc0e: a capture's series and trace read 15.59 percent of the run under CPython 3.14 at a trade on every record (run 51061017774), against 15. The step had become cheaper and the capture had not. The capture is made cheaper (dbb8459), byte for byte the same; the limit is unchanged. Hosted Linux then reads 6.82 to 11.90 percent."
+    },
+    {
+      "date": "2026-12-22",
+      "entry": "Eleven changes to the step and one to the capture adopted, every identity unchanged. Hosted Linux reads 1.783 to 2.334 times M11's start (benchmarks runs 51075512082, 51075535671, 51086587884 and 51086617254): the revised minimum is met, and the stretch."
+    },
+    {
+      "date": "2026-12-22",
+      "entry": "FUT-054 closed by the owner's D-17, not achieved: twice M11's start is permanently retired (FUT-054-CLOSURE.md). W12 is closed by the same decision; any future performance work needs a new proposal the owner approves."
+    },
+    {
+      "date": "2026-12-22",
+      "entry": "The owner's final verification of D-16's work asks whether new_id's contract for a caller's own identifier source had changed. It had: V44-F13, corrected at 489eced, on this branch alone and in no release."
+    },
+    {
+      "date": "2026-12-22",
+      "entry": "The corrected library measured on hosted Linux (benchmarks runs 51120534480 and 51120556645, at 768bc65): 1.855 to 2.260 times M11's start, every reading above 1.75, so D-16's minimum and stretch hold for the library this branch ends with. Its full gate, stress programme and 198 mutations pass. FUT-054 and GAP-14 stay closed by D-17, not achieved."
     }
   ]
 }

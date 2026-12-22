@@ -617,13 +617,13 @@ class RunEngine:
             state.pipeline, record, context_factory, state.config.fill_policy, rates, queue=queue
         )
         step = RunStep(
-            index=state.processed,
-            event_id=record.event_id,
-            timestamp=record.timestamp,
-            orders=result.oms_orders,
-            reports=result.execution_reports,
-            fills=result.fills,
-            equity=result.state.portfolio_snapshots[-1].total_equity,
+            state.processed,  # index
+            record.event_id,
+            record.timestamp,
+            result.oms_orders,  # orders
+            result.execution_reports,  # reports
+            result.fills,
+            result.state.portfolio_snapshots[-1].total_equity,  # equity
         )
         advanced = evolve(
             state,

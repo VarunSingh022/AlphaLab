@@ -53,7 +53,7 @@ def validate_intent(intent: Intent) -> None:
     if not (isinstance(strength, Decimal) and strength.is_finite() and _ZERO <= strength <= _ONE):
         raise InvalidIntentError(f"Intent strength must be between 0.0 and 1.0, got {strength}.")
     if isinstance(intent.timestamp, bool) or not (
-        isinstance(intent.timestamp, int | float)
+        isinstance(intent.timestamp, (int, float))  # a tuple: a union is built on every call
         and math.isfinite(intent.timestamp)
         and intent.timestamp >= 0
     ):

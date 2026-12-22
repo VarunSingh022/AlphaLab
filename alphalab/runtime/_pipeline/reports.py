@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from decimal import Decimal
+from typing import Final
 from uuid import UUID
 
 from alphalab.allocation.engine import AllocationEngine
@@ -61,6 +62,9 @@ from alphalab.runtime._pipeline.venues import (
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.execution_adapters import canonical_execution_from_report
+
+#: Zero, one value rather than a literal parsed on every order (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
 
 
 def _submit_and_accept_order(
@@ -330,11 +334,12 @@ def _require_settlement_currency(state: ExecutionPipelineState, report: Executio
             one -- gets one name.
     """
 
-    permitted = state.config.settlement_currencies
-    if report.currency in permitted:
+    config = state.config
+    if report.currency == config.currency or report.currency in config.also_settles:
+        # One of config.settlement_currencies, asked without building the set (v4.4, FUT-054).
         return
 
-    settles = ", ".join(repr(each) for each in sorted(permitted))
+    settles = ", ".join(repr(each) for each in sorted(config.settlement_currencies))
     raise RuntimeValidationError(
         f"Execution report {report.execution_id} for asset {report.asset_id} is "
         f"denominated in {report.currency!r}, and this pipeline settles in "
@@ -492,16 +497,16 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
         terms.order_type,
         OrderStatus.NEW,
         request.quantity,
-        Decimal("0"),
+        _ZERO,
         request.quantity,
         terms.limit_price,
         terms.stop_price,
-        Decimal("0"),
+        _ZERO,
         request.timestamp,
         request.timestamp,
         {"reference_price": str(request.price)},
-        time_in_force=terms.time_in_force,
-        expire_at=expire_at,
+        terms.time_in_force,
+        expire_at,
     )
 
 
@@ -519,7 +524,7 @@ def _instruction(order: OMSOrder, state: ExecutionPipelineState) -> OrderInstruc
         currency,
         # The account's unit for the settlement currency, so a simulated fill's
         # cash costs are rounded where the portfolio will book them.
-        minor_units=state.config.account.currency_units.minor_units(currency),
+        state.config.account.currency_units.minor_units(currency),
     )
 
 

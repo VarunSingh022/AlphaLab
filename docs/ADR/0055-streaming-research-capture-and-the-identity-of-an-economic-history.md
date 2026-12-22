@@ -340,6 +340,24 @@ None moves an identity made before; each is held by a test
     brought it to 9.1 to 9.5 percent, and every density to 8.73 to 10.15
     percent under CPython 3.12 and 9.03 to 10.31 under 3.13. The limits are
     unchanged.
+  * **v4.4's faster step narrowed it again** (FUT-054, the owner's D-16). The
+    bounded work made a record about 14 percent cheaper and left the capture's
+    cost where it was. Hosted Linux failed PC-07 at `edfdc0e`: 15.59 percent
+    under CPython 3.14, at a trade on every record (benchmarks run
+    51061017774). The other 23 readings of two runs were 9.39 to 14.81. The
+    capture was made cheaper again, every byte the same: each kind of record is
+    written by one function built from its field names, an order's id from the
+    text it already keeps, a step's four lists in one write, and a log's one
+    new entry is read without a slice. On the reference machine series and
+    trace went from 10.19 to 11.88 percent of the run to 7.18 to 9.11, under
+    CPython 3.12, 3.13 and 3.14; building the functions adds about a
+    millisecond, once, to a process's first capture. Hosted Linux then read
+    6.82 to 11.90 percent over the 48 readings of four runs, and the series
+    alone 0.34 to 5.34 (51075512082, 51075535671, 51086587884 and 51086617254,
+    at `0f60186` and `98a962f`). The limits, and what the trace covers, are
+    unchanged. `tests/regression/test_capture_text_fut054.py` holds the text to
+    `serialize` for every kind of entry, whatever a field declares and whatever
+    it holds.
 - **The grid's third member, a declared calendar's sessions, waits for the
   calendars.** Sessions come from ADR-0059's reference packs, which M3 begins.
   A grid from a pack is added when a pack can supply one. `EVERY_INSTANT` and
@@ -365,13 +383,16 @@ None moves an identity made before; each is held by a test
 - **A series is in the run's base currency.** Converting a captured series to
   another currency needs a rate source the capture would have to state, and is
   not done here.
-- **A trace costs more than the plan's budget.** Series and trace together
-  cost 8.7 to 10.3 percent of a run whose strategy does no work of its own, on
-  the reference machine under CPython 3.12 and 3.13 since TD-154, a share
-  M11's faster runs raised. Shared hosted runners read more: up to 16.8 percent before the
-  chain was batched, and 16.33 before the steps were. The plan budgeted 10 percent, and the owner
+- **A trace costs more than the plan's budget.** Since v4.4 series and trace
+  together cost 7.18 to 9.11 percent of a run whose strategy does no work of
+  its own on the reference machine, and 6.82 to 12.82 on hosted Linux, under
+  CPython 3.12, 3.13 and 3.14. The plan budgeted 10 percent, and the owner
   approved 15 (PC-07). The cost is a fixed amount of Python work per step, so
-  it is a smaller share of a run whose strategy computes anything.
+  it is a smaller share of a run whose strategy computes anything, and a larger
+  one of a faster run. Hosted runners have read over the ceiling, and each time
+  the capture was made cheaper and the limit left alone: up to 16.8 percent
+  before the chain was batched, 16.33 before the steps were, and 15.59 before
+  v4.4's.
 
 # Consequences
 

@@ -177,6 +177,37 @@ v4.3 identity is reproduced without it.
   nothing they are given, and say so (`SchemaStep.in_place`, V44-F12). A
   paused replay's checkpoint decodes in 32 to 46% less time than v4.3.0's;
   a payload an older release wrote is copied first, as before.
+- **A record costs less on every run path** (ledger FUT-054, the owner's D-16,
+  W19). Eleven changes to how the pipeline's step builds what it builds, and
+  none to what that is: values built by position, which the interpreter
+  constructs without a call of its own; a state constructed, and copied, by its
+  dictionary, whole; an order's next state written field by field; an identifier
+  already written handed out as it is; one lookup where a persistent map made
+  two; events always recorded together appended together; a batch netted in one
+  pass; a fill booked with one read of the book; one zero a module, where some
+  twenty literals a record were parsed; and questions the configuration answers
+  no longer built into sets to ask. Every result, configuration and manifest
+  identity, every digest, every event and its order, and every persisted byte is
+  what it was: held by the pinned identities, by comparison with the code each
+  replaced, and by thirty-four mutations (VF38-VF67, VF77-VF80). In four hosted
+  Linux runs each run path read 1.783 to 2.334 times M11's start, against 1.565
+  to 1.782 before, above the owner's revised minimum of 1.70 (D-16). The
+  original objective, twice, was not achieved and is retired by the owner's
+  decision (D-17): `docs/work/v4.4.0/FUT-054-CLOSURE.md`. What a caller's own
+  identifier source answers is still what `alphalab.common.ids.new_id` returns,
+  the object itself, and its text is still what an engine records;
+  `use_id_source` now says so.
+- **A capture's series and trace cost 18 to 40 percent less** (ADR-0055, PC-07,
+  the owner's D-16, W19). A cheaper record raised the capture's share of a run,
+  and hosted Linux read 15.59 percent in one cell before this change: over
+  PC-07's 15, a failed gate. A traced record is now written by one function
+  built for its kind, an order's id from the text it keeps, a step's lists in
+  one write, and a log's one new entry read without a slice. Every `trace_id`
+  and `series_id` is what it was, the text held to `serialize` for every kind
+  of entry and field and by nine mutations (VF68-VF76); PC-07's limits and what
+  a trace covers are unchanged. On the reference machine series and trace went
+  from 10.2 to 11.9 percent of the run to 7.2 to 9.1; hosted Linux has since read
+  6.82 to 12.82.
 
 ## Fixed
 

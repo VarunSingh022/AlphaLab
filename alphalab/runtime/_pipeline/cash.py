@@ -46,7 +46,7 @@ def _currency_cash_refusal(
     (ADR-0067).
     """
 
-    if len(state.config.settlement_currencies) < 2:
+    if not state.config.is_multi_currency:
         return None
     fx = _fx_record(state, request.asset_id)
     if fx is not None:
@@ -337,7 +337,7 @@ def _spends_owed_cash(
     a purchase the cash covers is booked as it always was.
     """
 
-    if quantity <= 0 or len(state.config.settlement_currencies) < 2:
+    if quantity <= 0 or not state.config.is_multi_currency:
         return False
     economics = _economics_of(state, report.asset_id)
     if economics is not None and not economics.settlement.pays_notional:

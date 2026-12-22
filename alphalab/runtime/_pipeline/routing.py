@@ -15,6 +15,7 @@ from types import MappingProxyType
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.allocation.sizing import SizingModel
 from alphalab.allocation.state import AllocationState
+from alphalab.common.arithmetic import unpinned
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import current_id_position
 from alphalab.conventions.lot import LotSpecification
@@ -75,6 +76,11 @@ from alphalab.strategy.events import Intent
 #: The empty budget-price map a single-currency pipeline passes. A module-level
 #: constant so the per-event path allocates nothing for it.
 _NO_BUDGET_PRICES: Mapping[str, Decimal] = MappingProxyType({})
+
+#: :meth:`~alphalab.allocation.engine.AllocationEngine.allocate` for an empty batch,
+#: without the accounting context's switch: it records that it started and does no
+#: arithmetic (v4.4, FUT-054).
+_allocate_nothing = unpinned(AllocationEngine.allocate)
 
 
 def _budget_prices(
@@ -433,7 +439,8 @@ def _allocate(
         # or any asset's grid, each of which an empty batch leaves empty (v4.3,
         # WS-15). The budget's prices are still read: converting them is what
         # can refuse, in a multi-currency run, and a refusal is not skipped.
-        return AllocationEngine.allocate(
+        # It computes nothing either, so it needs no context of its own.
+        return _allocate_nothing(
             state.allocation,
             intents,
             market_prices,

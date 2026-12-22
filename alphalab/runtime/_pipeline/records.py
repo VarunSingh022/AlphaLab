@@ -53,6 +53,9 @@ from alphalab.runtime.exceptions import RuntimeValidationError
 #: every record (v4.3, WS-15, TD-140).
 _TWO: Final = Decimal("2")
 
+#: What a fill that closed nothing realized, at the cent (v4.4, FUT-054).
+_NOTHING_REALIZED: Final = Decimal("0.00")
+
 
 def _settlement_refusal(
     state: ExecutionPipelineState, asset_id: str, timestamp: float
@@ -194,25 +197,25 @@ def _trade_record(
     as though it were a breakdown and is not coming back.
     """
 
-    realized = Decimal("0.00")
+    realized = _NOTHING_REALIZED
     holding_period: float | None = None
     for evt in fill_events:
         # PositionReduced(timestamp, account_id, asset_id, reduced_quantity, price, realized_pnl)
         # PositionClosed(timestamp, account_id, asset_id, price, realized_pnl)
-        if isinstance(evt, PositionReduced | PositionClosed):
+        if isinstance(evt, (PositionReduced, PositionClosed)):
             realized = evt.realized_pnl
             if opened_at is not None:
                 holding_period = report.timestamp - opened_at
             break
 
     return TradeRecord(
-        trade_id=report.execution_id,
-        asset_id=report.asset_id,
-        sector_id=sector,
-        realized_pnl=realized,
-        notional_value=ACCOUNTING_CONTEXT.multiply(report.fill_quantity, report.fill_price),
-        holding_period_seconds=holding_period,
-        contributions=contributions,
+        report.execution_id,  # trade_id
+        report.asset_id,
+        sector,  # sector_id
+        realized,  # realized_pnl
+        ACCOUNTING_CONTEXT.multiply(report.fill_quantity, report.fill_price),  # notional_value
+        holding_period,  # holding_period_seconds
+        contributions,
     )
 
 

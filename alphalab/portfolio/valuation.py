@@ -585,15 +585,15 @@ class PortfolioValuation:
             conversions = (*settlement_conversions, *performed)
 
         return PortfolioValuationSnapshot(
-            timestamp=timestamp,
-            currency=base_currency,
-            cash=cash,
-            long_value=long_value,
-            short_value=short_value,
-            positions_value=positions_value,
-            unrealized_pnl=unrealized,
-            realized_pnl=realized,
-            commission_paid=commission,
-            equity=cash + positions_value,
-            conversions=conversions,
+            timestamp,
+            base_currency,  # currency
+            cash,
+            long_value,
+            short_value,
+            positions_value,
+            unrealized,  # unrealized_pnl
+            realized,  # realized_pnl
+            commission,  # commission_paid
+            cash + positions_value,  # equity
+            conversions,
         )
