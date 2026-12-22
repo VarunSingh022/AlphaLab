@@ -334,11 +334,12 @@ def _require_settlement_currency(state: ExecutionPipelineState, report: Executio
             one -- gets one name.
     """
 
-    permitted = state.config.settlement_currencies
-    if report.currency in permitted:
+    config = state.config
+    if report.currency == config.currency or report.currency in config.also_settles:
+        # One of config.settlement_currencies, asked without building the set (v4.4, FUT-054).
         return
 
-    settles = ", ".join(repr(each) for each in sorted(permitted))
+    settles = ", ".join(repr(each) for each in sorted(config.settlement_currencies))
     raise RuntimeValidationError(
         f"Execution report {report.execution_id} for asset {report.asset_id} is "
         f"denominated in {report.currency!r}, and this pipeline settles in "

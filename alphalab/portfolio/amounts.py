@@ -54,7 +54,7 @@ from decimal import Decimal
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.currency_units import CurrencyUnits
 from alphalab.common.evolve import slot_init
-from alphalab.portfolio.exceptions import PortfolioError
+from alphalab.portfolio.exceptions import MixedCurrencyValuationError, PortfolioError
 from alphalab.portfolio.fx import NO_RATES, FxConversion, FxRates
 from alphalab.portfolio.money import ZERO_MONEY
 
@@ -169,11 +169,14 @@ class CurrencyAmounts(Mapping[str, Decimal]):
                 tolerates at ``as_of``.
         """
 
-        from alphalab.portfolio.exceptions import MixedCurrencyValuationError
-
+        amounts = self.amounts
+        if len(amounts) == 1 and currency in amounts:
+            # The one currency there is, and the one asked for: added to nothing,
+            # as below, and nothing converted (v4.4, FUT-054).
+            return ZERO_MONEY + amounts[currency], ()
         total = ZERO_MONEY
         performed: list[FxConversion] = []
-        for held, amount in self.amounts.items():
+        for held, amount in amounts.items():
             if held == currency:
                 total += amount
                 continue

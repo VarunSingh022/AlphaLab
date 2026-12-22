@@ -263,7 +263,9 @@ class ExecutionPipelineConfig:
     def is_multi_currency(self) -> bool:
         """Whether this pipeline may produce a book holding two currencies."""
 
-        return len(self.settlement_currencies) > 1
+        # Without a second currency declared there is one; asked on every order, so the
+        # set is built only when one is (v4.4, FUT-054).
+        return bool(self.also_settles) and len(self.settlement_currencies) > 1
 
 
 class UnpricedReason(Enum):

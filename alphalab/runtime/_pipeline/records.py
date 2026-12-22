@@ -202,7 +202,7 @@ def _trade_record(
     for evt in fill_events:
         # PositionReduced(timestamp, account_id, asset_id, reduced_quantity, price, realized_pnl)
         # PositionClosed(timestamp, account_id, asset_id, price, realized_pnl)
-        if isinstance(evt, PositionReduced | PositionClosed):
+        if isinstance(evt, (PositionReduced, PositionClosed)):
             realized = evt.realized_pnl
             if opened_at is not None:
                 holding_period = report.timestamp - opened_at
