@@ -336,11 +336,13 @@
         "PRF-012",
         "LIM-002"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "evidence": [
         "The package's corrections made where they belong: nine records of delivered or finished work closed on the evidence they cite (BDY-003, BDY-014, BDY-015, BDY-018, BDY-027, HIS-022.149, HIS-037.244, ADR-0071 L2, and PRF-012 with HIS-037.245 on the reading below), three citations or reasons corrected, 21 boundaries given their own reasons in the ledger, fourteen notes clarified without moving a boundary, and five outdated passages in ROADMAP, docs/VOLATILITY.md and nowandfuture.md.",
         "A position's multiplier, said as it has been since v3.11 (ACC-005), in the six library docstrings that denied it, example 40, invariant 30 and a test's docstring.",
-        "docs/audit/scripts/one_asset_against_v3_11.py: v4.4.0 at 5430b19 runs the one-asset paths in 0.52 to 0.61 of v3.11.0's time under CPython 3.12, 3.13 and 3.14."
+        "docs/audit/scripts/one_asset_against_v3_11.py: v4.4.0 at 5430b19 runs the one-asset paths in 0.52 to 0.61 of v3.11.0's time under CPython 3.12, 3.13 and 3.14.",
+        "Release Validation rehearsed without publishing (run 51172885128, 2026-12-22, on a temporary branch at b7a3dc4, since deleted): a stand-in job, then the call release-publish.yml's validate job makes, to the same workflow with the same permissions, on the published v4.3.0. All five jobs passed: the tag, its commit and its approval; the release as exactly its four verified assets; the release installed and checked under CPython 3.12, 3.13 and 3.14.",
+        "What that cannot show: release-publish.yml's own publish job, which creates and publishes the release and so cannot run without publishing one. The safe alternative is the runbook's: if the call fails after a publication, the release stands and Release Validation is dispatched by hand for the tag, which reads and changes nothing."
       ]
     },
     {
@@ -1597,6 +1599,10 @@
     {
       "date": "2026-12-23",
       "entry": "W21 built (LIM-012, ADR-0082): a capture's extractor may state its own dated quotes, from the run's base currency, and the series is read at them: the last quote known at each instant, exactly, with the rates in the extractor's identity, on the record and in a paused replay."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W20 closed. The publish-to-validation transition was rehearsed without publishing: Release Validation, called as release-publish.yml calls it and with its permissions, passed on v4.3.0 in all five jobs (run 51172885128). The publication step itself is the one part no rehearsal can run."
     }
   ]
 }

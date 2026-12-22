@@ -283,6 +283,15 @@ repository -- never this one: run the preflight there, create a draft with its
 four assets as in step 8, and run `release_preflight.py draft-assets` against
 it. The rehearsal stops there; it publishes nothing.
 
+Release Publish's last job calls Release Validation on the tag it published.
+That call was rehearsed for v4.4.0 without publishing: a temporary branch's
+workflow made the same call, with the same permissions, on the published
+v4.3.0, and all five of its jobs passed (run 51172885128, 2026-12-22). The one
+step no rehearsal can run is the publication itself. If the call fails after
+it, the release stands: dispatch Release Validation for the tag
+(`gh workflow run release.yml --ref main -f tag=v4.4.0`), which reads the
+release and changes nothing.
+
 ## Rules
 
 * **Never** publish from the GitHub interface, or by any path but step 9.
