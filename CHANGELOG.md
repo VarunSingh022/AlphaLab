@@ -19,8 +19,10 @@ changed. The current state of the project is in `README.md`, `ROADMAP.md` and
 **In development on `work/v4.4.0-development`; not released.** The v4.4.0
 programme completes the engine's inherited future work (FUT-042, FUT-047 to
 FUT-055), reconciles every obligation recorded from v2.0 to v4.3
-(`docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md`) and hardens the engine. Its
-register is `docs/work/v4.4.0/programme.json`. Additive on the v4.3 contract:
+(`docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md`) and hardens the engine. By the
+owner's mandate of 2026-12-23 (D-18) it also builds what had been planned for a
+later version or kept as research. Its register is
+`docs/work/v4.4.0/programme.json`. Additive on the v4.3 contract:
 work that would move an identity is offered behind an explicit choice, and every
 v4.3 identity is reproduced without it.
 
@@ -193,7 +195,9 @@ v4.3 identity is reproduced without it.
   Linux runs each run path read 1.783 to 2.334 times M11's start, against 1.565
   to 1.782 before, above the owner's revised minimum of 1.70 (D-16). The
   original objective, twice, was not achieved and is retired by the owner's
-  decision (D-17): `docs/work/v4.4.0/FUT-054-CLOSURE.md`. What a caller's own
+  decision (D-17): `docs/work/v4.4.0/FUT-054-CLOSURE.md`. Against v3.11.0, whose
+  one-asset paths v3.12 and v3.13 cost more than (PRF-012), they take 0.52 to
+  0.61 of its time on one machine under all three interpreters. What a caller's own
   identifier source answers is still what `alphalab.common.ids.new_id` returns,
   the object itself, and its text is still what an engine records;
   `use_id_source` now says so.
@@ -255,6 +259,15 @@ v4.3 identity is reproduced without it.
   until the floating leg's last coupon refused, and one stopped earlier lose
   that coupon. A swap is now closed after both legs' last payments; for legs
   on one schedule that is the day it always was.
+- **Six docstrings said a position carries no contract multiplier** (ledger
+  ACC-005, W20). It has since v3.11: a position's `economics` states what one
+  unit is worth and scales its `market_value`, and one that states none counts
+  fully paid units. `portfolio.contracts`, `portfolio.multi_strategy`,
+  `portfolio.fx_research`, `conventions.market`, `futures.contract` and
+  `options.contract` now say so, with example 40 and invariant 30. No figure
+  changes: the code was right and the sentence was not, but a caller who followed
+  it and multiplied a booked position's `market_value` again would have
+  overstated the exposure by the multiplier.
 - **`alphalab-models` did not type-check with XGBoost 3.5.0** (V44-F14).
   XGBoost 3.5.0, released 2026-12-21, hands its scikit-learn estimators on
   only when they are first asked for, and names them in `__all__` through a

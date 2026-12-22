@@ -79,9 +79,15 @@ def open_future_position(
     """Opens a new futures position using the unmodified portfolio Position model.
 
     `quantity` follows the same sign convention as every other Position in AlphaLab:
-    positive to go long, negative to go short. Notional exposure is
-    `quantity * price * contract.multiplier`, computed by the caller -- Position has
-    no concept of a multiplier, consistent with it never being modified for futures.
+    positive to go long, negative to go short.
+
+    The position states no ``economics`` (ledger ACC-005), so its ``market_value``
+    is `quantity * price`, a multiplier of one: notional exposure is
+    `quantity * price * contract.multiplier`, which
+    :func:`~alphalab.portfolio.contracts.contract_exposures` computes from a declared
+    convention. A run that trades a registered future books its positions with the
+    contract's economics, multiplier and daily settlement included, and its figures
+    are already scaled.
 
     ``minor_units`` is the number of decimals of the position's currency's minor
     unit, passed to :class:`~alphalab.portfolio.position.Position`. ``None`` means

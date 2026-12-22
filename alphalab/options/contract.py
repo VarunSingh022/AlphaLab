@@ -93,10 +93,14 @@ def open_option_position(
 
     `quantity` follows the same sign convention as every other Position in AlphaLab:
     positive to go long the contract (buy to open), negative to go short (sell to
-    open/write). `price` is the per-share option premium; economic exposure is
-    `quantity * price * contract.multiplier`, computed by the caller, not stored here
-    -- Position itself has no concept of a multiplier, consistent with it never being
-    modified for options.
+    open/write). `price` is the per-share option premium.
+
+    The position states no ``economics`` (ledger ACC-005), so its ``market_value``
+    is `quantity * price`, a multiplier of one: economic exposure is
+    `quantity * price * contract.multiplier`, which
+    :func:`~alphalab.portfolio.contracts.contract_exposures` computes from a declared
+    convention. A run that trades a registered option books its positions with the
+    contract's economics, and its figures are already scaled.
 
     ``minor_units`` is the number of decimals of the position's currency's minor
     unit, passed to :class:`~alphalab.portfolio.position.Position`. ``None`` means

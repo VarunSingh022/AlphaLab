@@ -48,10 +48,11 @@ reports is read from :class:`Position` itself -- ``market_value`` for exposure,
 (ROADMAP, *No exposure computed by the comparison layer*). Per-strategy
 sub-ledgers inside the accounting engine remain optional future evolution.
 
-Share semantics: a :class:`Position` carries no multiplier (ADR-0039), so a
-contract belongs in a sleeve with its quantity already in underlying units --
-the rule :class:`~alphalab.portfolio.contracts.ContractHolding` states for a
-caller who has scaled.
+A contract belongs in a sleeve as the run booked it: its quantity in contracts,
+and what one contract is worth in the position's ``economics`` (ledger ACC-005),
+whose multiplier scales every money figure read here. A position that states no
+economics is one fully paid unit, so a contract made by hand states either its
+economics or its quantity in underlying units, and never both.
 
 Money in more than one currency
 -------------------------------

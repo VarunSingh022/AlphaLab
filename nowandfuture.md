@@ -564,7 +564,8 @@ count by a multiplier, and `test_v34_invariants.py` reads every module's source
 to keep a second from appearing. `ContractNotional` reports money and underlying
 units as separate fields.
 
-`Position` is unchanged and still carries no multiplier. `portfolio.contracts`
+`Position` was unchanged and carried no multiplier until v3.11 gave it its
+instrument's economics (ACC-005). `portfolio.contracts`
 pairs one with its convention and is a *different measurement* from
 `ExposureEngine`, not a better one — the 1,000x gap between them is
 demonstrated in `test_shared_names_stay_distinct.py`.
@@ -1679,10 +1680,13 @@ binds every such decision to; capability grows around them.
     required. `test_v34_invariants.py` sweeps dataclass fields as well as
     function parameters, and each surviving default is listed with the reason a
     wrong value there cannot produce a number.
-30. **A multiplier is multiplied in exactly one place.**
-    `conventions.market.contract_notional`. `Position` carries no multiplier and
-    never will. A regression test reads every module's source to keep a second
-    site from appearing.
+30. **A contract's multiplier is applied once.** A `Position` scales its own
+    money figures by the multiplier its `economics` states (v3.11, ACC-005);
+    one that states none is one fully paid unit. A declared convention's
+    multiplier is applied in exactly one place,
+    `conventions.market.contract_notional`, to the count and the price and never
+    to a market value. A regression test reads every module's source to keep a
+    second site from appearing.
 31. **`alphalab.conventions` imports `alphalab.common` and nothing else in
     `alphalab`.** The graph runs `data → options → portfolio`; an edge into any
     of those would close a package cycle and make the package unusable from the
@@ -1939,7 +1943,7 @@ internal work.
 
 | | Status |
 | --- | --- |
-| **Verification against a commercial venue** | EXTERNAL. The transports are written to protocol and exercised end to end over real sockets against local servers that verify signatures, timestamp windows, idempotency keys and accept tokens. This environment has no network egress and holds no vendor credentials |
+| **Verification against a commercial venue** | EXTERNAL. The market-data WebSocket client is the library's; the signed venue transport left in v3.11 and is the reference adapter in the test tree (BRK-007). Both are written to protocol and exercised end to end over real sockets against local servers that verify signatures, timestamp windows, idempotency keys and accept tokens. This environment has no network egress and holds no vendor credentials |
 | **Named vendor request shapes** | EXTERNAL. Each differs per venue and belongs to an adapter |
 | **FX data** | EXTERNAL. v2.17 ships the rate-feed boundary and not a single rate |
 | **Classification data** | EXTERNAL. v2.11 ships the mechanism and v2.15 its provenance; no taxonomy and no reference-data feed. v3.8's risk budgets and construction read any caller classification with a named source — a country file, say — and AlphaLab holds none |

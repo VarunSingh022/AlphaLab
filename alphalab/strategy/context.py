@@ -737,7 +737,8 @@ class NoUniverse:
 class StrategyContext:
     """
     The single object through which a strategy observes the outside world.
-    Constructed or pooled per hook invocation. Purely immutable and read-only.
+    Constructed for each hook invocation; nothing is pooled. Purely immutable and
+    read-only.
 
     ``history``, ``universe`` and, since v4.3, ``holdings`` default to
     :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`. A caller

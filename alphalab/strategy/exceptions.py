@@ -25,7 +25,12 @@ class StrategyValidationError(StrategyRuntimeError):
 
 
 class HookExecutionError(StrategyRuntimeError):
-    """Raised when a strategy hook throws an unhandled exception or exceeds timeout."""
+    """Raised when a strategy hook throws an unhandled exception.
+
+    A hook has no time limit: a run is single-threaded, so nothing outside a
+    hook could stop it, and a host that needs one runs the run in a process it
+    can end.
+    """
 
 
 class AdaptiveStateError(StrategyRuntimeError):

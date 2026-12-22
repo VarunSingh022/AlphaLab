@@ -1278,14 +1278,15 @@ def test_the_three_margins_answer_three_questions_from_three_inputs() -> None:
 
 
 def test_the_two_exposures_differ_in_whether_a_multiplier_exists() -> None:
-    """``ExposureEngine`` reads ``Position.market_value``, which is
-    ``quantity * market_price`` and means *shares*. ``Position`` carries no
-    multiplier and never will -- every contract bridge in the repository says
-    so and tells the caller to apply one.
+    """``ExposureEngine`` reads ``Position.market_value``, which is scaled by the
+    multiplier the position's own ``economics`` states (ACC-005) and, for a
+    position that states none, is ``quantity * market_price`` and means *shares*.
 
-    ``contract_exposures`` takes the convention that supplies it. It is not a
-    better version of the first: it answers a question the first cannot express,
-    and it needs an input the first does not have.
+    ``contract_exposures`` takes the convention that supplies a multiplier and
+    applies it to the count and the price, so a position that carries its own
+    is not scaled twice. It is not a better version of the first: it answers in
+    units of the underlying and in the quote currency, which needs an input the
+    first does not have.
     """
 
     from alphalab.portfolio.contracts import ContractHolding, contract_exposures
