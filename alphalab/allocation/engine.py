@@ -24,11 +24,10 @@ from alphalab.allocation.exceptions import (
     SizingRefusedError,
     UnknownReservationError,
 )
-from alphalab.allocation.netting import NettingEngine
+from alphalab.allocation.netting import _netted
 from alphalab.allocation.sizing import QUANTITY_QUANTUM, SizingModel
 from alphalab.allocation.state import AllocationState
 from alphalab.allocation.validation import validate_long_only, validate_net_quantity
-from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
@@ -146,9 +145,12 @@ class AllocationEngine:
                 its share of its working orders -- ``working`` -- so a reduction
                 commits nothing and always passes. See :mod:`alphalab.allocation.ceilings`.
         """
-        events = state.events.append(
-            AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
-        )
+        started = AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
+        if not intents:
+            return evolve(state, events=state.events.append(started)), ()
+        # The batch's events, appended to the state's together where it is
+        # returned: a view an event was read by nothing (v4.4, FUT-054).
+        events: list[AllocationEvent] = [started]
 
         # 1. Validation. Only a validation refusal is a rejection: anything else
         # raised here is a defect and propagates, where until v3.12 every
@@ -162,13 +164,13 @@ class AllocationEngine:
             try:
                 validate_intent(intent)
             except InvalidIntentError as refusal:
-                events = events.append(
+                events.append(
                     AllocationRejected(AllocationEngine._create_id(), timestamp, str(refusal))
                 )
                 continue
             if intent.kind is IntentKind.EXERCISE:
                 # Not an order (FUT-014): sized here it would read as a target.
-                events = events.append(
+                events.append(
                     AllocationRejected(
                         AllocationEngine._create_id(),
                         timestamp,
@@ -181,7 +183,7 @@ class AllocationEngine:
             if intent.kind is IntentKind.AMEND:
                 # Not an order: the pipeline amends the order, or places its
                 # replacement as an ordinary delta (FUT-029).
-                events = events.append(
+                events.append(
                     AllocationRejected(
                         AllocationEngine._create_id(),
                         timestamp,
@@ -192,7 +194,7 @@ class AllocationEngine:
                 continue
             if intent.kind is IntentKind.ELECT:
                 # Not an order: an election is recorded for its action (FUT-024).
-                events = events.append(
+                events.append(
                     AllocationRejected(
                         AllocationEngine._create_id(),
                         timestamp,
@@ -203,7 +205,7 @@ class AllocationEngine:
                 continue
             if intent.kind is IntentKind.CANCEL:
                 # Not an order either: the pipeline withdraws working orders.
-                events = events.append(
+                events.append(
                     AllocationRejected(
                         AllocationEngine._create_id(),
                         timestamp,
@@ -216,7 +218,7 @@ class AllocationEngine:
                 # Not one order but several, which the pipeline allocates as its
                 # legs, each package in a batch of its own (ADR-0062): sized
                 # here it would read as a delta of its label.
-                events = events.append(
+                events.append(
                     AllocationRejected(
                         AllocationEngine._create_id(),
                         timestamp,
@@ -225,9 +227,10 @@ class AllocationEngine:
                     )
                 )
                 continue
-            key = _intent_key(intent)
-            if key in seen:
-                events = events.append(
+            counted = len(seen)
+            seen.add(_intent_key(intent))
+            if len(seen) == counted:
+                events.append(
                     AllocationRejected(
                         AllocationEngine._create_id(),
                         timestamp,
@@ -237,11 +240,10 @@ class AllocationEngine:
                     )
                 )
                 continue
-            seen.add(key)
             valid_intents.append(intent)
 
         if not valid_intents:
-            return evolve(state, events=events), ()
+            return evolve(state, events=state.events.extend(events)), ()
 
         # 2. Sizing, one intent at a time: a refusal names its intent and the
         # rest of the batch is sized. A model that sizes by value reads what one
@@ -267,7 +269,7 @@ class AllocationEngine:
                         whole_units=constraints.enforce_integer_quantities,
                     )
             except SizingRefusedError as refusal:
-                events = events.append(
+                events.append(
                     AllocationRejected(AllocationEngine._create_id(), timestamp, str(refusal))
                 )
                 continue
@@ -280,13 +282,12 @@ class AllocationEngine:
         # exposure an order adds (OFE-003).
         strategy_commitments: Mapping[tuple[str, str, OrderTerms], Decimal] = _NO_COMMITMENTS
         if state.budget.enforce_strategy_budgets and sized_deltas:
-            sized_deltas, strategy_commitments, events = _within_ceilings(
+            sized_deltas, strategy_commitments = _within_ceilings(
                 state, sized_deltas, unit_prices, unit_budget_prices, working, timestamp, events
             )
 
         # 3. Netting, per asset and terms: only equal terms net (EXE-003).
-        net_quantities = NettingEngine.net_by_terms(sized_deltas)
-        contributions_by_key = NettingEngine.contributions_by_terms(sized_deltas)
+        netted = _netted(sized_deltas)
 
         # 4. Enforce constraints & Budget Pre-check
         total_notional = _ZERO_MONEY
@@ -298,7 +299,7 @@ class AllocationEngine:
         # now take two.
         projected = dict(positions) if positions is not None else None
 
-        for (asset_id, terms), net_qty in net_quantities.items():
+        for asset_id, terms, net_qty, asked in netted:
             if constraints.enforce_integer_quantities:
                 # Nearest unit, ties to even, before anything reads the quantity:
                 # long-only judges the order that will be sent.
@@ -322,9 +323,7 @@ class AllocationEngine:
                     else:
                         validate_long_only(asset_id, net_qty, held)
             except AllocationValidationError as e:
-                events = events.append(
-                    AllocationRejected(AllocationEngine._create_id(), timestamp, str(e))
-                )
+                events.append(AllocationRejected(AllocationEngine._create_id(), timestamp, str(e)))
                 continue
             if projected is not None and held is not None:
                 projected[asset_id] = held + net_qty
@@ -357,7 +356,7 @@ class AllocationEngine:
             commitment = adding * budget_price.copy_abs()
             total_notional += commitment
 
-            events = events.append(
+            events.append(
                 NettingCompleted(
                     AllocationEngine._create_id(), timestamp, asset_id, abs_qty, side.name
                 )
@@ -378,7 +377,7 @@ class AllocationEngine:
                         quantity=abs_qty,
                         price=price,
                         timestamp=timestamp,
-                        contributions=contributions_by_key.get((asset_id, terms), ()),
+                        contributions=asked,
                         terms=terms,
                     ),
                     commitment,
@@ -419,7 +418,7 @@ class AllocationEngine:
                 "Requested notional plus outstanding commitment exceeds global "
                 "capital or exposure limits."
             )
-            events = events.append(
+            events.append(
                 BudgetExceeded(
                     AllocationEngine._create_id(), timestamp, reason, total_notional, remaining
                 )
@@ -428,10 +427,10 @@ class AllocationEngine:
             # returned state differs from the input only by these events --
             # history, reservations and notional_allocated are untouched, so a
             # rejected allocation changes no prior reservation.
-            return evolve(state, events=events), ()
+            return evolve(state, events=state.events.extend(events)), ()
 
         # 6. Finalization
-        events = events.append(
+        events.append(
             AllocationCompleted(
                 AllocationEngine._create_id(), timestamp, len(orders), total_notional
             )
@@ -461,7 +460,7 @@ class AllocationEngine:
         new_state = evolve(
             state,
             history=state.history.extend(orders),
-            events=events,
+            events=state.events.extend(events),
             notional_allocated=state.notional_allocated + total_notional,
             reservations=reservations,
             contributions=contributions,
@@ -826,13 +825,14 @@ def _within_ceilings(
     unit_budget_prices: Mapping[str, Decimal],
     working: Mapping[tuple[str, str], Decimal],
     timestamp: float,
-    events: AppendOnlyLog[AllocationEvent],
+    events: list[AllocationEvent],
 ) -> tuple[
     list[tuple[str, str, OrderTerms, Decimal]],
     Mapping[tuple[str, str, OrderTerms], Decimal],
-    AppendOnlyLog[AllocationEvent],
 ]:
-    """The sized deltas each strategy's ceiling admits, what each commits, and the refusals.
+    """The sized deltas each strategy's ceiling admits and what each commits.
+
+    Each refusal is appended to ``events``, the batch's own.
 
     Judged in batch order, one delta at a time, against the strategy's committed
     capital plus what its earlier admitted deltas commit; a refused delta is not
@@ -880,9 +880,7 @@ def _within_ceilings(
                     "orders that reduce what it holds are not."
                 )
             if refusal is not None:
-                events = events.append(
-                    AllocationRejected(AllocationEngine._create_id(), timestamp, refusal)
-                )
+                events.append(AllocationRejected(AllocationEngine._create_id(), timestamp, refusal))
                 continue
             running[strategy_id] = ctx.add(running.get(strategy_id, Decimal("0")), commitment)
         projected[key] = ctx.add(held, quantity)
@@ -890,7 +888,7 @@ def _within_ceilings(
             commitments.get((strategy_id, asset_id, terms), Decimal("0")), commitment
         )
         admitted.append((strategy_id, asset_id, terms, quantity))
-    return admitted, commitments, events
+    return admitted, commitments
 
 
 def _plain(amount: Decimal) -> str:
@@ -1003,6 +1001,6 @@ def _intent_key(intent: Intent) -> tuple[object, ...]:
         intent.terms,
         intent.correlation_id,
         intent.timestamp,
-        tuple(sorted(intent.metadata.items())),
+        tuple(sorted(intent.metadata.items())) if intent.metadata else (),
         intent.kind,
     )

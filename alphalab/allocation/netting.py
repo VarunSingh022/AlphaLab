@@ -75,3 +75,25 @@ class NettingEngine:
         for strategy_id, asset_id, terms, qty in sized_intents:
             by_key.setdefault((asset_id, terms), []).append((strategy_id, qty))
         return {key: contributions_from(rows) for key, rows in by_key.items()}
+
+
+def _netted(
+    sized_intents: Sequence[tuple[str, str, OrderTerms, Decimal]],
+) -> Sequence[tuple[str, OrderTerms, Decimal, tuple[StrategyContribution, ...]]]:
+    """Each order a batch nets to: its asset, terms, net quantity and who asked for it.
+
+    What :meth:`NettingEngine.net_by_terms` and
+    :meth:`~NettingEngine.contributions_by_terms` answer, read together. One
+    intent, which most batches are, nets to itself, with no key to hash (v4.4,
+    FUT-054).
+    """
+
+    if len(sized_intents) == 1:
+        strategy_id, asset_id, terms, qty = sized_intents[0]
+        asked = contributions_from(((strategy_id, qty),))
+        return ((asset_id, terms, _ZERO_MONEY + qty, asked),)
+    contributions = NettingEngine.contributions_by_terms(sized_intents)
+    return [
+        (*key, net, contributions[key])
+        for key, net in NettingEngine.net_by_terms(sized_intents).items()
+    ]
