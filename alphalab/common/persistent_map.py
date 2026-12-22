@@ -72,7 +72,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Hashable, ItemsView, Iterable, Iterator, Mapping, ValuesView
 from collections.abc import Set as AbstractSet
-from typing import Any, Final, TypeVar, overload
+from typing import Any, Final, Self, TypeVar, overload
 
 K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
@@ -81,15 +81,24 @@ D = TypeVar("D")
 
 
 class _Missing:
-    """Tombstone marking a key as absent from some version onwards."""
+    """Tombstone marking a key as absent from some version onwards.
+
+    There is one, :data:`_MISSING`, so a read tells it by identity, at a third of
+    ``isinstance``'s cost (v4.4, FUT-054). Making another answers that one, which
+    is how a copied or an unpickled store comes to hold it too.
+    """
 
     __slots__ = ()
+
+    def __new__(cls) -> Self:
+        return _MISSING  # type: ignore[return-value]
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return "<missing>"
 
 
-_MISSING: Final = _Missing()
+_new: Final = object.__new__
+_MISSING: Final = _new(_Missing)
 
 
 #: A newest-version write rebases onto a fresh store once the store holds more
@@ -193,7 +202,7 @@ class PersistentMap(Mapping[K, V]):
             if history is not None and history[-1] != inserted_at:
                 continue
             value = chains[key][-1]
-            if isinstance(value, _Missing):
+            if value is _MISSING:
                 continue
             fresh[key] = [0, value]
             keys.append(key)
@@ -237,12 +246,13 @@ class PersistentMap(Mapping[K, V]):
         # here rather than through _lookup: the common case, without the frame
         # (v4.3, TD-113).
         chain = self._store.chains.get(key)
-        value: V | _Missing = (
-            chain[-1] if chain is not None and chain[-2] <= self._version else self._lookup(key)
-        )
-        if isinstance(value, _Missing):
+        if chain is None:
             raise KeyError(key)
-        return value
+        value: Any = chain[-1] if chain[-2] <= self._version else self._lookup(key)
+        if value is _MISSING:
+            raise KeyError(key)
+        found: V = value
+        return found
 
     @overload
     def get(self, key: K, /) -> V | None: ...
@@ -263,8 +273,10 @@ class PersistentMap(Mapping[K, V]):
         """
 
         chain = self._store.chains.get(key)
-        value = chain[-1] if chain is not None and chain[-2] <= self._version else self._lookup(key)
-        return default if isinstance(value, _Missing) else value
+        if chain is None:
+            return default
+        value = chain[-1] if chain[-2] <= self._version else self._lookup(key)
+        return default if value is _MISSING else value
 
     def __contains__(self, key: object) -> bool:
         # An annotated local, not ``cast``, which is a call (v4.3, TD-116).
@@ -277,8 +289,8 @@ class PersistentMap(Mapping[K, V]):
             # Never written: absent from every version.
             return False
         if chain[-2] <= self._version:
-            return not isinstance(chain[-1], _Missing)
-        return not isinstance(self._lookup(probe), _Missing)
+            return chain[-1] is not _MISSING
+        return self._lookup(probe) is not _MISSING
 
     def __len__(self) -> int:
         return self._size
@@ -315,7 +327,7 @@ class PersistentMap(Mapping[K, V]):
 
     def __iter__(self) -> Iterator[K]:
         for key, value in self._live():
-            if not isinstance(value, _Missing):
+            if value is not _MISSING:
                 yield key
 
     def _iter_items(self) -> Iterator[tuple[K, V]]:
@@ -331,8 +343,8 @@ class PersistentMap(Mapping[K, V]):
         """
 
         for key, value in self._live():
-            if not isinstance(value, _Missing):
-                yield key, value
+            if value is not _MISSING:
+                yield key, value  # type: ignore[misc]
 
     def items(self) -> ItemsView[K, V]:
         """A view of the map's items, iterating with one lookup per entry."""
@@ -367,7 +379,7 @@ class PersistentMap(Mapping[K, V]):
             store.inserted_at.append(version)
             size += 1
         else:
-            if isinstance(chain[-1], _Missing):
+            if chain[-1] is _MISSING:
                 # A re-insert: the key moves to the end, as it would in a dict.
                 store.keys.append(key)
                 store.inserted_at.append(version)
@@ -383,7 +395,7 @@ class PersistentMap(Mapping[K, V]):
         store.entries += 1
         store.live_version = version
         # The new view, built inline rather than through _view.
-        view: PersistentMap[K, V] = PersistentMap.__new__(PersistentMap)
+        view: PersistentMap[K, V] = _new(PersistentMap)
         view._store = store
         view._version = version
         view._size = size
@@ -392,8 +404,16 @@ class PersistentMap(Mapping[K, V]):
     def delete(self, key: K) -> PersistentMap[K, V]:
         """Return a new map without ``key``. Raises ``KeyError`` if absent."""
 
-        if isinstance(self._lookup(key), _Missing):
+        # Read as __getitem__ reads, the chain kept for the write (v4.4, FUT-054).
+        chain = self._store.chains.get(key)
+        if chain is None:
             raise KeyError(key)
+        if (chain[-1] if chain[-2] <= self._version else self._lookup(key)) is _MISSING:
+            raise KeyError(key)
+        return self._without(key, chain)
+
+    def _without(self, key: K, chain: list[Any]) -> PersistentMap[K, V]:
+        """This map without ``key``, which it holds, written in ``chain``."""
 
         store = self._store
         if (
@@ -403,12 +423,11 @@ class PersistentMap(Mapping[K, V]):
             return self._branch().delete(key)
 
         version = self._version + 1
-        chain = store.chains[key]
         chain.append(version)
         chain.append(_MISSING)
         store.entries += 1
         store.live_version = version
-        view: PersistentMap[K, V] = PersistentMap.__new__(PersistentMap)
+        view: PersistentMap[K, V] = _new(PersistentMap)
         view._store = store
         view._version = version
         view._size = self._size - 1
@@ -479,7 +498,7 @@ class PersistentSet(AbstractSet[T]):
 
     @classmethod
     def _wrap(cls, members: PersistentMap[T, None]) -> PersistentSet[T]:
-        wrapped: PersistentSet[T] = cls.__new__(cls)
+        wrapped: PersistentSet[T] = _new(cls)
         wrapped._members = members
         return wrapped
 
@@ -493,7 +512,7 @@ class PersistentSet(AbstractSet[T]):
         placed in an asset with none working (v4.3, WS-15, TD-139).
         """
 
-        members: PersistentMap[T, None] = PersistentMap.__new__(PersistentMap)
+        members: PersistentMap[T, None] = _new(PersistentMap)
         members._store = _Store({member: [0, None]}, [member], [0], 0, 1)
         members._version = 0
         members._size = 1
@@ -504,14 +523,26 @@ class PersistentSet(AbstractSet[T]):
 
         if member in self._members:
             return self
-        return PersistentSet._wrap(self._members.set(member, None))
+        wrapped: PersistentSet[T] = _new(PersistentSet)
+        wrapped._members = self._members.set(member, None)
+        return wrapped
 
     def discard(self, member: T) -> PersistentSet[T]:
         """Return a new set without ``member``; a no-op if it is absent."""
 
-        if member not in self._members:
+        members = self._members
+        try:
+            chain = members._store.chains.get(member)
+        except TypeError:  # an unhashable member is in no set
             return self
-        return PersistentSet._wrap(self._members.delete(member))
+        if chain is None:
+            return self
+        newest = chain[-1] if chain[-2] <= members._version else members._lookup(member)
+        if newest is _MISSING:
+            return self
+        wrapped: PersistentSet[T] = _new(PersistentSet)
+        wrapped._members = members._without(member, chain)
+        return wrapped
 
     def __contains__(self, member: object) -> bool:
         return member in self._members
@@ -520,7 +551,7 @@ class PersistentSet(AbstractSet[T]):
         return iter(self._members)
 
     def __len__(self) -> int:
-        return len(self._members)
+        return self._members._size
 
     def __serializable__(self) -> tuple[T, ...]:
         """Serialize as the ordered sequence of members.
