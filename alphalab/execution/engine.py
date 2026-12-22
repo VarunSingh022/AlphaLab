@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.execution.events import (
     ExecutionCompleted,
     ExecutionExpired,
@@ -20,9 +20,9 @@ from alphalab.execution.state import ExecutionState
 class ExecutionEngine:
     """Stateless functional execution engine."""
 
-    #: :func:`~alphalab.common.ids.new_id` itself: a record mints some twenty
-    #: identifiers, and a method of its own was a frame each (v4.4, FUT-054).
-    _create_event_id = staticmethod(new_id)
+    #: An identifier's text, minted in one call: a record mints some twenty, and a
+    #: method of its own was a frame each (v4.4, FUT-054).
+    _create_event_id = staticmethod(_new_id_text)
 
     @staticmethod
     def execute(

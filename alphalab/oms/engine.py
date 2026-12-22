@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text, new_id
 from alphalab.common.persistent_map import PersistentSet
 from alphalab.oms.events import (
     OMSEvent,
@@ -164,13 +164,13 @@ class OMSEngine:
             raise DuplicateOrderError(f"Order already exists: {order.order_id}")
         validate_order(order, timestamp)
         submitted = OrderSubmitted(
-            new_id(),  # event_id
+            _new_id_text(),  # event_id
             timestamp,
             order.order_id,
             order,
         )
         accepted = order.accept(timestamp)
-        event = OrderAccepted(new_id(), timestamp, order.order_id)
+        event = OrderAccepted(_new_id_text(), timestamp, order.order_id)
         return OMSEngine._store(state, accepted, submitted, event, new=True), accepted
 
     # =====================================================
@@ -376,7 +376,7 @@ class OMSEngine:
         )
 
         event = OrderFilled(
-            new_id(),  # event_id
+            _new_id_text(),  # event_id
             timestamp,
             order_id,
             quantity,  # fill_quantity

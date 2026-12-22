@@ -31,7 +31,7 @@ fill owes), **W37** (a rebase), **X07** (a repeated intent), **SP40**, **SP57** 
 and **SP84** (a simulated fill's submission). Its cheaper capture (PC-07) rewrote four
 more: **SP116** to **SP119** (how a traced record's fields are read and written).
 
-v4.4's own series (``V44``, VF01-VF76) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF80) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -40,7 +40,7 @@ manifest migration (W09), the four contracts (W10), the open-interest roll,
 overnight compounding and payment dates (W11), the hardening's decoders
 and Newey-West refusal (W14), and the upgrade chain reading what this build
 writes below the current version without a deep copy (V44-F12), and what
-FUT-054's bounded work must leave as it was (W19, VF38-VF76). Run them with
+FUT-054's bounded work must leave as it was (W19, VF38-VF80). Run them with
 ``--only VF01,...``.
 """
 
@@ -80,6 +80,7 @@ _IDS = "alphalab/common/ids.py"
 _NETTING = "alphalab/allocation/netting.py"
 _BOOK = "alphalab/portfolio/book.py"
 _ORDER = "alphalab/oms/order.py"
+_OMS_ENGINE = "alphalab/oms/engine.py"
 _AMOUNTS = "alphalab/portfolio/amounts.py"
 _CAPTURE = "alphalab/backtesting/capture.py"
 _APPEND_LOG = "alphalab/common/append_log.py"
@@ -595,15 +596,15 @@ V44: tuple[Any, ...] = (
         "VF44",
         "a subclass of the seeded source is read around",
         _IDS,
-        "    if type(source) is DeterministicIdSource:\n",
-        "    if isinstance(source, DeterministicIdSource):\n",
+        "is made.\n    if type(source) is DeterministicIdSource:\n",
+        "is made.\n    if isinstance(source, DeterministicIdSource):\n",
     ),
     Mutation(
         "VF45",
-        "a caller's own source's answer is handed out as it is, not as text",
+        "a caller's own source's answer is converted, not handed on as it is",
         _IDS,
-        "    return str(source())  # type: ignore[return-value]\n",
         "    return source()  # type: ignore[return-value]\n",
+        "    return str(source())  # type: ignore[return-value]\n",
     ),
     # A persistent map tells its tombstone by identity, and looks a key up once.
     Mutation(
@@ -836,6 +837,35 @@ V44: tuple[Any, ...] = (
         _APPEND_LOG,
         "    if added == 1 and kept:\n",
         "    if added == 1:\n",
+    ),
+    # An engine's identifier is text whatever a caller's own source answered.
+    Mutation(
+        "VF77",
+        "an identifier an engine mints is not counted",
+        _IDS,
+        "            source._draws += 1\n            return minted.pop()\n",
+        "            return minted.pop()\n",
+    ),
+    Mutation(
+        "VF78",
+        "an engine's mint reads around a subclass of the seeded source",
+        _IDS,
+        "    source = _ID_SOURCE.get()\n    if type(source) is DeterministicIdSource:\n",
+        "    source = _ID_SOURCE.get()\n    if isinstance(source, DeterministicIdSource):\n",
+    ),
+    Mutation(
+        "VF79",
+        "an engine records what a caller's own source answered as it is, not as text",
+        _IDS,
+        "    return str(source())\n",
+        "    return source()\n",
+    ),
+    Mutation(
+        "VF80",
+        "an order's acceptance records a caller's own object",
+        _OMS_ENGINE,
+        "        event = OrderAccepted(_new_id_text(), timestamp, order.order_id)\n",
+        "        event = OrderAccepted(new_id(), timestamp, order.order_id)\n",
     ),
 )
 

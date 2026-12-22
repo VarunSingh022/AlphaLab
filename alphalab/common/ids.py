@@ -289,7 +289,11 @@ if hasattr(os, "register_at_fork"):
 
 
 def new_id() -> Identifier:
-    """Return a new identifier from the current source (``uuid4`` by default)."""
+    """Return a new identifier from the current source (``uuid4`` by default).
+
+    A caller's own source (:func:`use_id_source`) answers for itself: the object it
+    returns is returned here, neither converted nor checked.
+    """
 
     source = _ID_SOURCE.get()
     # ``Identifier`` is a NewType, the text itself at run time: not called here,
@@ -307,13 +311,40 @@ def new_id() -> Identifier:
             return _entropy.pop()  # type: ignore[return-value]
         except IndexError:
             return _unseeded_text()  # type: ignore[return-value]
-    # Any other source's answer as text, whatever it returned.
-    return str(source())  # type: ignore[return-value]
+    return source()  # type: ignore[return-value]
+
+
+def _new_id_text() -> str:
+    """``str(new_id())`` in one call, for the engines every record passes through.
+
+    :func:`new_id` line for line but for the last. A record mints some twenty
+    identifiers, and wrapping each was a call more (v4.4, FUT-054). What an engine
+    records is text whatever a caller's own source returned, here as at every site
+    that writes ``str(new_id())``.
+    """
+
+    source = _ID_SOURCE.get()
+    if type(source) is DeterministicIdSource:
+        minted = source._minted
+        if minted:
+            source._draws += 1
+            return minted.pop()
+    elif source is None:
+        try:
+            return _entropy.pop()
+        except IndexError:
+            return _unseeded_text()
+    return str(source())
 
 
 @contextmanager
 def use_id_source(source: Callable[[], str] | None) -> Iterator[None]:
     """Mint identifiers from ``source`` for the duration of the block.
+
+    ``source`` is called once for each identifier and returns its text, a ``str``.
+    That is declared, not checked: :func:`new_id` returns the very object the
+    source answered, a subclass of ``str`` included, and what an engine records is
+    that object's ``str()``. An answer that is not a ``str`` is outside the contract.
 
     Passing ``None`` restores ``uuid4`` inside the block, which is how a run
     opts one section back out of determinism.

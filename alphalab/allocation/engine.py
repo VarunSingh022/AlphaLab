@@ -30,7 +30,7 @@ from alphalab.allocation.state import AllocationState
 from alphalab.allocation.validation import validate_long_only, validate_net_quantity
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.common.order_terms import OrderTerms
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.conventions.lot import LotSpecification, round_down_to_lot
@@ -45,9 +45,9 @@ from alphalab.strategy.validation import validate_intent
 class AllocationEngine:
     """Stateless engine responsible for sizing, netting, and budgeting."""
 
-    #: :func:`~alphalab.common.ids.new_id` itself: a record mints some twenty
-    #: identifiers, and a method of its own was a frame each (v4.4, FUT-054).
-    _create_id = staticmethod(new_id)
+    #: An identifier's text, minted in one call: a record mints some twenty, and a
+    #: method of its own was a frame each (v4.4, FUT-054).
+    _create_id = staticmethod(_new_id_text)
 
     @staticmethod
     def initialize(budget: CapitalBudget) -> AllocationState:

@@ -5,9 +5,10 @@ nothing: a written identifier was handed out through a call and copied to text
 again; a tombstone was told by ``isinstance``, and a delete, an add or a discard
 looked its key up twice; two events always recorded together were two views of
 the log. Each test here holds the shorter form to what the longer one answered,
-including the cases the shorter one could have dropped: a source of the caller's
-own, an older version of a map, a copied or unpickled tombstone, an unhashable
-member and an iterable that can be read once.
+including the cases the shorter one could have dropped: a subclass of the seeded
+source, an older version of a map, a copied or unpickled tombstone, an unhashable
+member and an iterable that can be read once. What becomes of the answer of a
+source of the caller's own is ``test_a_callers_own_identifier_source.py``'s.
 """
 
 from __future__ import annotations
@@ -15,26 +16,28 @@ from __future__ import annotations
 import copy
 import pickle
 import random
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 from uuid import UUID
 
 import pytest
 
-from alphalab.allocation.engine import AllocationEngine
 from alphalab.common import ids
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.ids import DeterministicIdSource, new_id, use_id_source
 from alphalab.common.persistent_map import _MISSING, PersistentMap, PersistentSet, _Missing
-from alphalab.execution.engine import ExecutionEngine
-from alphalab.market.engine import MarketEngine
-from alphalab.risk.engine import RiskEngine
 
 # --- identifiers ----------------------------------------------------------------------
 
+#: The two ways an identifier is minted: for a caller, and as text for an engine.
+MINTS = pytest.mark.parametrize("mint", [new_id, ids._new_id_text], ids=["new_id", "its text"])
 
+
+@MINTS
 @pytest.mark.parametrize("seed", [0, 1, 20220])
-def test_identifiers_taken_through_new_id_are_the_sources_own_calls(seed: int) -> None:
+def test_identifiers_taken_through_a_mint_are_the_sources_own_calls(
+    seed: int, mint: Callable[[], str]
+) -> None:
     """Past the first batch and into the next: the same texts, and the same position."""
 
     called = DeterministicIdSource(seed)
@@ -43,25 +46,27 @@ def test_identifiers_taken_through_new_id_are_the_sources_own_calls(seed: int) -
     with use_id_source(taken):
         minted = []
         for count in range(1, 601):
-            minted.append(new_id())
+            minted.append(mint())
             assert taken.draws == count, "every identifier handed out is counted"
 
     assert minted == expected
     assert taken.position == called.position
 
 
-def test_new_id_and_the_source_can_be_drawn_from_in_turn() -> None:
+@MINTS
+def test_a_mint_and_the_source_can_be_drawn_from_in_turn(mint: Callable[[], str]) -> None:
     """One stream, whichever hands it out."""
 
     alone = DeterministicIdSource(7)
     expected = [alone() for _ in range(80)]
     shared = DeterministicIdSource(7)
     with use_id_source(shared):
-        assert [new_id() if i % 3 else shared() for i in range(80)] == expected
+        assert [mint() if i % 3 else shared() for i in range(80)] == expected
     assert shared.draws == 80
 
 
-def test_a_subclass_of_the_source_is_asked_its_own_way() -> None:
+@MINTS
+def test_a_subclass_of_the_source_is_asked_its_own_way(mint: Callable[[], str]) -> None:
     """Its call may do more than hand out text; it is never read around."""
 
     class Counted(DeterministicIdSource):
@@ -76,37 +81,20 @@ def test_a_subclass_of_the_source_is_asked_its_own_way() -> None:
     source = Counted(3)
     with use_id_source(source):
         for _ in range(40):
-            new_id()
+            mint()
 
     assert source.asked == source.draws == 40
 
 
-def test_a_callers_own_source_answers_as_text_whatever_it_returns() -> None:
-    """An engine asked for ``str(new_id())``; ``new_id`` is now what it asks, and is text."""
-
-    known = [UUID(int=i, version=4) for i in range(8)]
-    answers = iter(known)
-    with use_id_source(lambda: next(answers)):  # type: ignore[arg-type,return-value]
-        minted = [
-            new_id(),
-            AllocationEngine._create_id(),
-            RiskEngine._create_id(),
-            MarketEngine._create_event_id(),
-            ExecutionEngine._create_event_id(),
-        ]
-
-    assert minted == [str(each) for each in known[:5]]
-    assert all(type(each) is str for each in minted)
-
-
+@MINTS
 def test_an_unseeded_identifier_is_the_next_one_read_from_the_os(
-    monkeypatch: pytest.MonkeyPatch,
+    mint: Callable[[], str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Taken from what was read ahead; read ahead again when nothing is left."""
 
     monkeypatch.setattr(ids, "_entropy", ["second", "first"])
-    assert (new_id(), new_id()) == ("first", "second")
-    third = new_id()
+    assert (mint(), mint()) == ("first", "second")
+    third = mint()
     assert UUID(third).version == 4 and str(UUID(third)) == third
     assert len(ids._entropy) == ids._ENTROPY_BYTES // 16 - 1
 

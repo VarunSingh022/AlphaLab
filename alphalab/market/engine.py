@@ -1,7 +1,7 @@
 """Pure functional Market Data engine."""
 
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.market.bar import Bar
 from alphalab.market.depth import DepthInput, DepthOrderEvent, replay_depth, top_of_book
 from alphalab.market.events import (
@@ -28,9 +28,9 @@ from alphalab.market.validation import (
 class MarketEngine:
     """Stateless functional market data routing and distribution engine."""
 
-    #: :func:`~alphalab.common.ids.new_id` itself: a record mints some twenty
-    #: identifiers, and a method of its own was a frame each (v4.4, FUT-054).
-    _create_event_id = staticmethod(new_id)
+    #: An identifier's text, minted in one call: a record mints some twenty, and a
+    #: method of its own was a frame each (v4.4, FUT-054).
+    _create_event_id = staticmethod(_new_id_text)
 
     @staticmethod
     def reset() -> MarketState:

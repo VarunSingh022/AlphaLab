@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
 
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.core.enums import Side
 from alphalab.execution.commission import CommissionModel, FixedCommission
 from alphalab.execution.costs import (
@@ -262,7 +262,7 @@ class ExecutionSimulator:
             )
 
         return ExecutionReport(
-            new_id(),  # execution_id
+            _new_id_text(),  # execution_id
             instruction.order_id,
             instruction.asset_id,
             instruction.strategy_id,

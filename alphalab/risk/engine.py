@@ -6,7 +6,7 @@ from typing import Final
 
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.core.order_request import OrderRequest
 from alphalab.risk.checks import (
     check_buying_power,
@@ -56,9 +56,9 @@ _LAST_DAY: tuple[DailyLossLimit | None, float, str] = (None, 0.0, "")
 class RiskEngine:
     """Stateless engine responsible for generating deterministic risk decisions."""
 
-    #: :func:`~alphalab.common.ids.new_id` itself: a record mints some twenty
-    #: identifiers, and a method of its own was a frame each (v4.4, FUT-054).
-    _create_id = staticmethod(new_id)
+    #: An identifier's text, minted in one call: a record mints some twenty, and a
+    #: method of its own was a frame each (v4.4, FUT-054).
+    _create_id = staticmethod(_new_id_text)
 
     @staticmethod
     def reset(limits: RiskLimits) -> RiskState:
