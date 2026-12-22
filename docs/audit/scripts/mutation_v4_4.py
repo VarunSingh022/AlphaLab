@@ -28,9 +28,10 @@ FUT-054's bounded work (D-16) rewrote the lines nine more were anchored on, each
 re-targeted as the same defect in today's code: **V01** and **SP68** (the marks a
 fill owes), **W37** (a rebase), **X07** (a repeated intent), **SP40**, **SP57** and
 **SP97** (a copied state, a constructor's defaults), **SP83** (a refreshed margin)
-and **SP84** (a simulated fill's submission).
+and **SP84** (a simulated fill's submission). Its cheaper capture (PC-07) rewrote four
+more: **SP116** to **SP119** (how a traced record's fields are read and written).
 
-v4.4's own series (``V44``, VF01-VF67) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF76) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -39,7 +40,7 @@ manifest migration (W09), the four contracts (W10), the open-interest roll,
 overnight compounding and payment dates (W11), the hardening's decoders
 and Newey-West refusal (W14), and the upgrade chain reading what this build
 writes below the current version without a deep copy (V44-F12), and what
-FUT-054's bounded work must leave as it was (W19, VF38-VF67). Run them with
+FUT-054's bounded work must leave as it was (W19, VF38-VF76). Run them with
 ``--only VF01,...``.
 """
 
@@ -80,6 +81,8 @@ _NETTING = "alphalab/allocation/netting.py"
 _BOOK = "alphalab/portfolio/book.py"
 _ORDER = "alphalab/oms/order.py"
 _AMOUNTS = "alphalab/portfolio/amounts.py"
+_CAPTURE = "alphalab/backtesting/capture.py"
+_APPEND_LOG = "alphalab/common/append_log.py"
 
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 RETARGETED: dict[str, Any] = {
@@ -225,6 +228,34 @@ RETARGETED: dict[str, Any] = {
         _EXECUTION,
         "            return _executed(state, report, sub_event)\n",
         "            return _executed(state, report)\n",
+    ),
+    "SP116": Mutation(
+        "SP116",
+        "a one-field record's field read off the record itself",
+        _CAPTURE,
+        '        lines += [f"    value = record.{name}", f"    text_{index} = {text}"]\n',
+        '        lines += ["    value = record", f"    text_{index} = {text}"]\n',
+    ),
+    "SP117": Mutation(
+        "SP117",
+        "a numeric record's values written by its template whatever their types",
+        _CAPTURE,
+        '"type(value) is Decimal"),\n',
+        '"True"),\n',
+    ),
+    "SP118": Mutation(
+        "SP118",
+        "a numeric record's infinite float written by its template",
+        _CAPTURE,
+        '"type(value) is float and value - value == 0.0"),\n',
+        '"type(value) is float"),\n',
+    ),
+    "SP119": Mutation(
+        "SP119",
+        "a numeric record's float quoted as a Decimal is",
+        _CAPTURE,
+        "    float: (\"f'{value!r}'\", ",
+        '    float: ("f\'\\"{value!r}\\"\'", ',
     ),
 }
 
@@ -740,6 +771,71 @@ V44: tuple[Any, ...] = (
         "alphalab/portfolio/valuation.py",
         "            long_value,\n            short_value,\n",
         "            short_value,\n            long_value,\n",
+    ),
+    # A capture's text, whatever a field declares and whatever it holds (PC-07).
+    Mutation(
+        "VF68",
+        "an order id that holds no UUID written from its kept text",
+        _CAPTURE,
+        "    if type(value.value) is UUID:\n",
+        "    if True:\n",
+    ),
+    Mutation(
+        "VF69",
+        "a traced text written between quotes, unescaped",
+        _CAPTURE,
+        '    str: ("quote(value)", ',
+        '    str: ("f\'\\"{value}\\"\'", ',
+    ),
+    Mutation(
+        "VF70",
+        "a zero in a field that may be None traced as null",
+        _CAPTURE,
+        '"value is None"),\n',
+        '"not value"),\n',
+    ),
+    Mutation(
+        "VF71",
+        "a traced record's fields written in the order declared, not by name",
+        _CAPTURE,
+        "    names = sorted(item.name for item in fields(kind))\n    declared = _declared(kind)\n",
+        "    names = [item.name for item in fields(kind)]\n    declared = _declared(kind)\n",
+    ),
+    Mutation(
+        "VF72",
+        "a step's fills traced where its transactions belong",
+        _CAPTURE,
+        "            f\"{_entries(transactions) if transactions else '[]'},\"\n",
+        "            f\"{_entries(fills) if fills else '[]'},\"\n",
+    ),
+    Mutation(
+        "VF73",
+        "a kind whose declarations cannot be resolved fails the capture",
+        _CAPTURE,
+        "    except Exception:\n        return {}\n    options = {\n",
+        "    except Exception:\n        raise\n    options = {\n",
+    ),
+    Mutation(
+        "VF74",
+        "a field that may be None always asked of its writer",
+        _CAPTURE,
+        "        name: get_args(hint) if isinstance(hint, UnionType) else (hint,)\n",
+        "        name: (hint,)\n",
+    ),
+    # A log's reader that finds one new entry takes it without a slice.
+    Mutation(
+        "VF75",
+        "an older view of a log given a newer view's entry",
+        _APPEND_LOG,
+        "        return (log._buffer[end - 1],), total, kept\n",
+        "        return (log._buffer[-1],), total, kept\n",
+    ),
+    Mutation(
+        "VF76",
+        "an entry retention dropped looked for in what is kept",
+        _APPEND_LOG,
+        "    if added == 1 and kept:\n",
+        "    if added == 1:\n",
     ),
 )
 
