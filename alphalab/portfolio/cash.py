@@ -27,11 +27,15 @@ class CashLedger:
     balances: Mapping[str, Decimal] = field(default_factory=dict)
     # Mapping of currency -> reserved amount (for open orders)
     reserved: Mapping[str, Decimal] = field(default_factory=dict)
+    # Mapping of dealer -> what it holds of the account's cash as FX margin, in its
+    # agreement's currency and counted in ``reserved`` (v4.4, ADR-0085); negative
+    # for a dealer's cash the account holds
+    posted: Mapping[str, Decimal] = field(default_factory=dict)
 
     def deposit(self, amount: Decimal, currency: str) -> "CashLedger":
         new_balances = dict(self.balances)
         new_balances[currency] = new_balances.get(currency, ZERO_MONEY) + amount
-        return CashLedger(new_balances, self.reserved)
+        return CashLedger(new_balances, self.reserved, self.posted)
 
     def withdraw(self, amount: Decimal, currency: str) -> "CashLedger":
         avail = self.available_cash(currency)
@@ -39,7 +43,7 @@ class CashLedger:
             raise InsufficientFundsError(f"Cannot withdraw {amount} {currency}. Available: {avail}")
         new_balances = dict(self.balances)
         new_balances[currency] = new_balances.get(currency, ZERO_MONEY) - amount
-        return CashLedger(new_balances, self.reserved)
+        return CashLedger(new_balances, self.reserved, self.posted)
 
     def settle(self, amount: Decimal, currency: str) -> "CashLedger":
         """Move ``currency``'s balance by a signed ``amount`` the account owes or is owed.
@@ -53,21 +57,38 @@ class CashLedger:
 
         new_balances = dict(self.balances)
         new_balances[currency] = new_balances.get(currency, ZERO_MONEY) + amount
-        return CashLedger(new_balances, self.reserved)
+        return CashLedger(new_balances, self.reserved, self.posted)
+
+    def post(self, dealer: str, amount: Decimal, currency: str) -> "CashLedger":
+        """Reserve a signed ``amount`` of ``currency`` as margin ``dealer`` holds (v4.4, ADR-0085).
+
+        A negative one is returned. No balance moves: the cash stays the
+        account's and only cannot be spent. Below zero, the account holds the
+        dealer's cash, and may spend it. Whether the account can pay it is the
+        caller's to have asked: a call is an obligation, as :meth:`settle`'s is.
+        """
+
+        new_posted = dict(self.posted)
+        held = new_posted.pop(dealer, ZERO_MONEY) + amount
+        if held:
+            new_posted[dealer] = held
+        new_reserved = dict(self.reserved)
+        new_reserved[currency] = new_reserved.get(currency, ZERO_MONEY) + amount
+        return CashLedger(self.balances, new_reserved, new_posted)
 
     def reserve(self, amount: Decimal, currency: str) -> "CashLedger":
         if self.available_cash(currency) < amount:
             raise InsufficientFundsError("Insufficient funds to reserve.")
         new_reserved = dict(self.reserved)
         new_reserved[currency] = new_reserved.get(currency, ZERO_MONEY) + amount
-        return CashLedger(self.balances, new_reserved)
+        return CashLedger(self.balances, new_reserved, self.posted)
 
     def release(self, amount: Decimal, currency: str) -> "CashLedger":
         current_res = self.reserved.get(currency, ZERO_MONEY)
         release_amt = min(amount, current_res)
         new_reserved = dict(self.reserved)
         new_reserved[currency] = current_res - release_amt
-        return CashLedger(self.balances, new_reserved)
+        return CashLedger(self.balances, new_reserved, self.posted)
 
     def balance(self, currency: str) -> Decimal:
         return self.balances.get(currency, ZERO_MONEY)

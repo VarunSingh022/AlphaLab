@@ -61,6 +61,7 @@ from alphalab.common.evolve import evolve, slot_init
 from alphalab.common.ids import new_id
 from alphalab.conventions.economics import CASH_EQUITY, InstrumentEconomics
 from alphalab.portfolio.account import Account
+from alphalab.portfolio.agreements import FxMarginAgreement, posted_in
 from alphalab.portfolio.amounts import CurrencyAmounts
 from alphalab.portfolio.book import PositionBook
 from alphalab.portfolio.cash import CashLedger
@@ -70,6 +71,7 @@ from alphalab.portfolio.events import (
     CashDeposited,
     CashFlowBooked,
     CashWithdrawn,
+    CollateralMoved,
     DeliveryAmended,
     FxDealBooked,
     MarketValueUpdated,
@@ -103,7 +105,9 @@ from alphalab.portfolio.settlement import (
     FORWARD_BASE,
     FORWARD_QUOTE,
     FORWARD_QUOTE_CASH,
+    FX_AGREEMENT,
     FX_DEAL,
+    FX_PARTS,
     NDF_FIXED_AS_OF,
     NDF_FIXES_ON,
     NDF_FIXING,
@@ -124,7 +128,7 @@ from alphalab.portfolio.settlement import (
     fixed_pending,
     payment_chain,
     settle_pending,
-    valued_forward,
+    settlement_entry,
 )
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
@@ -672,6 +676,8 @@ class PortfolioEngine:
         settles_at: float,
         financed: str | None = None,
         forward: bool = False,
+        agreement: str | None = None,
+        parts: Iterable[tuple[str, Decimal]] = (),
     ) -> PortfolioState:
         """Book an FX deal as the two currencies it exchanges (v4.3.0, ADR-0067).
 
@@ -701,12 +707,21 @@ class PortfolioEngine:
         ADR-0084) its base leg then records what valuing it needs; nothing else
         about the booking changes.
 
+        ``agreement`` names the dealer whose margin agreement a forward is dealt
+        under (v4.4, ADR-0085). Whatever it pays, the commission included, is
+        owed at the value date and not paid for: each leg names the agreement,
+        and the base leg records the deal and each strategy's ``parts`` of it,
+        units of the base, signed. What margin the deal needs is the caller's
+        to have asked (:mod:`~alphalab.portfolio.fx_margin`) and to post
+        (:meth:`move_collateral`).
+
         Exactly two ledger transactions and one event are produced per call.
 
         Raises:
             InvalidTransactionError: If the two currencies are one, the quantity
-                is zero, the price is not positive, a figure is not finite, or a
-                leg rounds to nothing at its currency's minor unit.
+                is zero, the price is not positive, a figure is not finite, a
+                leg rounds to nothing at its currency's minor unit, or an
+                agreement is named for a spot deal.
             InsufficientFundsError: If the account cannot pay the leg it owes.
             UnknownCurrencyUnitsError: If the account cannot say what a
                 currency's minor unit is.
@@ -723,6 +738,10 @@ class PortfolioEngine:
         if price <= 0:
             raise InvalidTransactionError(
                 f"An FX deal in {asset_id} at {price} is refused: a rate is positive."
+            )
+        if agreement is not None and not forward:
+            raise InvalidTransactionError(
+                f"{agreement}'s margin agreement covers forwards: a spot deal is paid for."
             )
         units = state.account.currency_units
         base_amount = to_money(abs(quantity), base, units)
@@ -742,8 +761,8 @@ class PortfolioEngine:
         for amount, currency in ((base_cash, base), (quote_settled, quote)):
             if amount > 0:
                 cash = cash.deposit(amount, currency)
-            elif amount < 0 and currency == financed:
-                cash = cash.settle(amount, currency)  # on the pair's line
+            elif amount < 0 and (agreement is not None or currency == financed):
+                cash = cash.settle(amount, currency)  # on margin, or on the pair's line
             elif amount < 0:
                 cash = cash.withdraw(-amount, currency)
 
@@ -754,14 +773,19 @@ class PortfolioEngine:
             VALUE_DATE: value_date.isoformat(),
             FX_DEAL: base_id,
         }
+        if agreement is not None:
+            metadata[FX_AGREEMENT] = agreement
         base_metadata = {**metadata, SETTLEMENT_CASH: str(base_cash)}
         policy = state.account.forwards
-        if forward and policy is not None and policy.deliverable:
+        valued = forward and policy is not None and policy.deliverable
+        if valued or agreement is not None:
             base_metadata |= {
                 FORWARD_BASE: base,
                 FORWARD_QUOTE: quote,
                 FORWARD_QUOTE_CASH: str(quote_cash),
             }
+        if agreement is not None:
+            base_metadata[FX_PARTS] = {sid: str(part) for sid, part in parts}
         base_leg = Transaction(
             base_id,
             timestamp,
@@ -787,21 +811,8 @@ class PortfolioEngine:
             {**metadata, SETTLEMENT_CASH: str(quote_settled)},
         )
         unsettled = state.unsettled
-        for leg, moved in ((base_leg, base_cash), (quote_leg, quote_settled)):
-            unsettled = settle_pending(
-                unsettled,
-                timestamp,
-                PendingSettlement(
-                    leg.transaction_id,
-                    asset_id,
-                    leg.currency,
-                    moved,
-                    Decimal("0"),
-                    timestamp,
-                    settles_at,
-                    forward=valued_forward(leg),
-                ),
-            )
+        for leg in (base_leg, quote_leg):
+            unsettled = settle_pending(unsettled, timestamp, settlement_entry(leg, settles_at))
         event = FxDealBooked(
             timestamp,
             account_id,
@@ -843,6 +854,8 @@ class PortfolioEngine:
         value_date: date,
         settles_at: float,
         fixes_on: date,
+        agreement: str | None = None,
+        parts: Iterable[tuple[str, Decimal]] = (),
     ) -> PortfolioState:
         """Book an NDF at its trade: no currency moves but the commission (ADR-0067).
 
@@ -859,6 +872,11 @@ class PortfolioEngine:
         value date unfixed is still there for the run to refuse. For an account
         that values its forwards before they settle (v4.4, ADR-0084) it also
         records the pair, which is what a forward curve is found by.
+
+        ``agreement`` names the dealer whose margin agreement it is dealt under
+        (v4.4, ADR-0085), and ``parts`` each strategy's part of its notional, as
+        :meth:`apply_fx_deal` takes them: the commission is then owed at the
+        value date, and what the fixing owes is under the agreement too.
 
         Raises:
             InvalidTransactionError: If the two currencies are one, the
@@ -882,10 +900,10 @@ class PortfolioEngine:
             )
         commission = to_money(commission, quote, state.account.currency_units)
         cash = state.cash
-        if commission > 0:
+        if commission > 0 and agreement is None:
             cash = cash.withdraw(commission, quote)
-        elif commission < 0:
-            cash = cash.deposit(-commission, quote)
+        elif commission != 0:
+            cash = cash.settle(-commission, quote)  # a rebate, or owed on margin
         account_id = state.account.account_id
         deal_id = str(new_id())
         recorded = {
@@ -900,6 +918,13 @@ class PortfolioEngine:
         }
         if state.account.forwards is not None:
             recorded |= {FORWARD_BASE: base, FORWARD_QUOTE: quote}
+        if agreement is not None:
+            recorded |= {
+                FORWARD_BASE: base,
+                FORWARD_QUOTE: quote,
+                FX_AGREEMENT: agreement,
+                FX_PARTS: {sid: str(part) for sid, part in parts},
+            }
         deal = Transaction(
             deal_id,
             timestamp,
@@ -912,21 +937,7 @@ class PortfolioEngine:
             quote,
             recorded,
         )
-        unsettled = settle_pending(
-            state.unsettled,
-            timestamp,
-            PendingSettlement(
-                deal_id,
-                asset_id,
-                quote,
-                -commission,
-                Decimal("0"),
-                timestamp,
-                settles_at,
-                fixes_on=fixes_on,
-                forward=valued_forward(deal),
-            ),
-        )
+        unsettled = settle_pending(state.unsettled, timestamp, settlement_entry(deal, settles_at))
         event = NdfDealt(
             timestamp,
             account_id,
@@ -979,6 +990,7 @@ class PortfolioEngine:
         now on the deal settles then (:func:`~alphalab.portfolio.settlement.fixed_pending`).
         An account that valued the deal at a forward until now (v4.4, ADR-0084)
         holds this amount instead: at a forward equal to the fixing, the same one.
+        The amount is under the deal's margin agreement, if it has one (ADR-0085).
 
         Raises:
             InvalidTransactionError: If ``deal`` is not an NDF's deal still
@@ -1009,6 +1021,17 @@ class PortfolioEngine:
         amount = to_money(owed, currency, state.account.currency_units)
         settles_at = float(meta[SETTLES_AT])
         account_id = state.account.account_id
+        recorded = {
+            SETTLES_AT: settles_at,
+            VALUE_DATE: meta[VALUE_DATE],
+            FX_DEAL: deal.transaction_id,
+            SETTLEMENT_CASH: str(amount),
+            NDF_FIXING: str(fixing),
+            NDF_SOURCE: source,
+            NDF_FIXED_AS_OF: fixing_as_of,
+        }
+        if FX_AGREEMENT in meta:
+            recorded[FX_AGREEMENT] = meta[FX_AGREEMENT]
         leg = Transaction(
             str(new_id()),
             timestamp,
@@ -1019,28 +1042,12 @@ class PortfolioEngine:
             fixing,
             ZERO_MONEY,
             currency,
-            {
-                SETTLES_AT: settles_at,
-                VALUE_DATE: meta[VALUE_DATE],
-                FX_DEAL: deal.transaction_id,
-                SETTLEMENT_CASH: str(amount),
-                NDF_FIXING: str(fixing),
-                NDF_SOURCE: source,
-                NDF_FIXED_AS_OF: fixing_as_of,
-            },
+            recorded,
         )
         unsettled = settle_pending(
             fixed_pending(state.unsettled, deal.transaction_id),
             timestamp,
-            PendingSettlement(
-                leg.transaction_id,
-                deal.asset_id,
-                currency,
-                amount,
-                Decimal("0"),
-                timestamp,
-                settles_at,
-            ),
+            settlement_entry(leg, settles_at),
         )
         event = NdfFixed(
             timestamp,
@@ -1068,12 +1075,79 @@ class PortfolioEngine:
         )
 
     @staticmethod
+    @in_accounting_context
+    def move_collateral(
+        state: PortfolioState, agreement: FxMarginAgreement, amount: Decimal, timestamp: float
+    ) -> PortfolioState:
+        """Post ``amount`` as margin under ``agreement``, or return a negative one (v4.4, ADR-0085).
+
+        The cash stays the account's: no balance, profit or equity moves, and
+        only what may be spent changes
+        (:attr:`~alphalab.portfolio.cash.CashLedger.posted`). When what is
+        posted falls below zero the account holds the dealer's cash. How much is
+        due, and whether the account can pay it, are the caller's to have asked
+        (:func:`~alphalab.portfolio.fx_margin.fx_margin_positions`).
+
+        One ``COLLATERAL`` ledger transaction and one event are produced per call.
+
+        Raises:
+            InvalidTransactionError: If ``agreement`` is not one of the
+                account's, or ``amount`` is zero, not finite, or finer than its
+                currency's minor unit.
+        """
+
+        currency = agreement.currency
+        if agreement not in state.account.agreements:
+            raise InvalidTransactionError(
+                f"The account has no margin agreement with {agreement.dealer} on these terms."
+            )
+        require_finite(amount, "A transfer of collateral", exception_type=InvalidTransactionError)
+        money = to_money(amount, currency, state.account.currency_units)
+        if money == 0 or money != amount:
+            raise InvalidTransactionError(
+                f"A transfer of collateral is a whole number of {currency}'s minor units, more "
+                f"or less than none, got {amount}."
+            )
+        cash = state.cash.post(agreement.dealer, money, currency)
+        moved = Transaction(
+            str(new_id()),
+            timestamp,
+            state.account.account_id,
+            TransactionType.COLLATERAL,
+            "CASH",
+            money,
+            Decimal("1"),
+            ZERO_MONEY,
+            currency,
+            {FX_AGREEMENT: agreement.dealer},
+        )
+        event = CollateralMoved(
+            timestamp,
+            state.account.account_id,
+            agreement.dealer,
+            money,
+            currency,
+            cash.posted.get(agreement.dealer, ZERO_MONEY),
+        )
+        return PortfolioState(
+            state.account,
+            cash,
+            state.positions,
+            state.ledger.append(moved),
+            state.events.append(event),
+            state.realized_pnl,
+            state.commission_paid,
+            state.pending_marks,
+            state.unsettled,
+        )
+
+    @staticmethod
     def cash_position(state: PortfolioState, currency: str, at: float) -> CashPosition:
         """``currency``'s cash at ``at``: trade-date, and what of it has not settled (FUT-015).
 
         See :mod:`alphalab.portfolio.settlement`. For a book whose instruments
         declare no settlement rule nothing is unsettled, and every figure is the
-        cash ledger's balance.
+        cash ledger's balance, less what is posted as margin (v4.4, ADR-0085).
         """
 
         credits = Decimal("0")
@@ -1085,7 +1159,8 @@ class PortfolioEngine:
                 credits += entry.cash
             else:
                 debits -= entry.cash
-        return CashPosition(currency, state.cash.balance(currency), credits, debits)
+        posted = posted_in(state.account.agreements, state.cash.posted, currency)
+        return CashPosition(currency, state.cash.balance(currency), credits, debits, posted)
 
     @staticmethod
     @in_accounting_context

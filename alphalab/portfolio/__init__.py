@@ -10,6 +10,10 @@ ledger.
 """
 
 from .account import Account as Account
+from .agreements import FxCloseOut as FxCloseOut
+from .agreements import FxMarginAgreement as FxMarginAgreement
+from .agreements import FxMarginRate as FxMarginRate
+from .agreements import FxNetting as FxNetting
 from .amounts import CurrencyAmounts as CurrencyAmounts
 from .cash import CashLedger as CashLedger
 from .contracts import ContractExposure as ContractExposure
@@ -97,6 +101,9 @@ from .fx_feed import FxFeedState as FxFeedState
 from .fx_feed import FxQuote as FxQuote
 from .fx_feed import FxRateSource as FxRateSource
 from .fx_feed import SequenceFxSource as SequenceFxSource
+from .fx_margin import FxMarginExposure as FxMarginExposure
+from .fx_margin import FxMarginPosition as FxMarginPosition
+from .fx_margin import fx_margin_positions as fx_margin_positions
 from .fx_research import CurrencyAttribution as CurrencyAttribution
 from .fx_research import CurrencyAttributionReport as CurrencyAttributionReport
 from .fx_research import ForwardTerms as ForwardTerms
@@ -181,9 +188,15 @@ __all__ = [
     "ForwardTerms",
     "ForwardValuationPolicy",
     "FutureDatedRateError",
+    "FxCloseOut",
     "FxConversion",
     "FxForwardCurve",
     "FxForwardPoint",
+    "FxMarginAgreement",
+    "FxMarginExposure",
+    "FxMarginPosition",
+    "FxMarginRate",
+    "FxNetting",
     "FxRate",
     "FxRates",
     "HoldingExchange",
@@ -238,6 +251,7 @@ __all__ = [
     "currency_exposures",
     "foreign_currencies",
     "forward_points",
+    "fx_margin_positions",
     "hedge_notional",
     "holding_notional",
     "relieve_lots",

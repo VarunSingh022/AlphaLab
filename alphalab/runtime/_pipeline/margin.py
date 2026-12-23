@@ -37,12 +37,15 @@ from alphalab.instrument.terms import OptionTerms
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.corporate_actions import CashFlow, CashFlowKind
-from alphalab.portfolio.engine import PortfolioEngine
+from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.fx import FxRates
+from alphalab.portfolio.fx_margin import converted, value_under
+from alphalab.portfolio.money import to_money
 from alphalab.portfolio.nav import NAVCalculator
 from alphalab.risk.surfaces import select
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, BUY_IN
 from alphalab.runtime._pipeline.economics import _economics_of, _unit_value, _working_shares
+from alphalab.runtime._pipeline.fx_margin import _margined_forward, _raises_exposure
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, MarginHolding, MarginPosition
 from alphalab.runtime._pipeline.values import _price_in_base, _whole_units
@@ -58,7 +61,9 @@ def margin_position(
     requires its initial and maintenance amounts on its own -- a rate of its
     absolute market value, or an amount per contract -- converted into the base
     currency by ``rates`` at ``as_of``. Margin equity is the book's net asset
-    value less each long, fully paid position's haircut on its market value. A
+    value less each long, fully paid position's haircut on its market value, and
+    without the FX forwards dealt on margin and what is posted against them:
+    those are between the account and their dealers (v4.4, ADR-0085). A
     book holding no margined position has no margin; only the instruments the
     registry's index says declare margin are read, so a run declaring none
     costs one emptiness check (FUT-017).
@@ -156,7 +161,7 @@ def margin_position(
                 ctx.multiply(ctx.multiply(entry.quantity, owed.market_price), owed.multiplier),
                 owed.currency,
             )
-    nav = NAVCalculator.of(portfolio, base, rates, as_of)
+    nav = _own_equity(portfolio, rates, as_of)
     holdings.sort(key=lambda h: (h.terms.priority, -h.initial, h.asset_id))
     if model is None:
         initial_total = sum((h.initial for h in holdings), Decimal("0"))
@@ -240,9 +245,37 @@ def _observed_volatility(
     return read_surface(chosen.surface, strike, expires_at)
 
 
-def _increases(state: ExecutionPipelineState, request: OrderRequest) -> bool:
-    """Whether ``request`` would open a position, increase one's size, or reverse it."""
+def _own_equity(portfolio: PortfolioState, rates: FxRates, as_of: float) -> Decimal:
+    """Net asset value, without the FX forwards on margin and what is posted for them (ADR-0085)."""
 
+    base = portfolio.account.base_currency
+    equity = NAVCalculator.of(portfolio, base, rates, as_of)
+    for agreement in portfolio.account.agreements:
+        dealt = value_under(portfolio, agreement, base, rates, as_of)
+        posted = converted(
+            portfolio.cash.posted.get(agreement.dealer, Decimal("0")),
+            agreement.currency,
+            base,
+            rates,
+            as_of,
+        )
+        elsewhere = ACCOUNTING_CONTEXT.add(dealt, posted)
+        equity = ACCOUNTING_CONTEXT.subtract(
+            equity, to_money(elsewhere, base, portfolio.account.currency_units)
+        )
+    return equity
+
+
+def _increases(state: ExecutionPipelineState, request: OrderRequest, at: float) -> bool:
+    """Whether ``request`` would open a position, increase one's size, or reverse it.
+
+    A forward on margin holds no position: it is read by what its agreement's
+    deals net to (v4.4, ADR-0085).
+    """
+
+    covered = _margined_forward(state, request.asset_id)
+    if covered is not None:
+        return _raises_exposure(state, covered, _signed(request), at)
     return _growth_of(state, request.asset_id, _signed(request)) > 0
 
 
@@ -458,8 +491,7 @@ def _initial_margin_refusal(
     ctx = ACCOUNTING_CONTEXT
     margin = margin_position(state, rates, at)
     if margin is None:
-        portfolio = state.portfolio
-        equity = NAVCalculator.of(portfolio, portfolio.account.base_currency, rates, at)
+        equity = _own_equity(state.portfolio, rates, at)
         initial = Decimal("0")
     else:
         equity, initial = margin.equity, margin.initial
@@ -763,8 +795,7 @@ def _projected_margin(
         return None
     margin = margin_position(state, rates, at)
     if margin is None:
-        portfolio = state.portfolio
-        nav = NAVCalculator.of(portfolio, portfolio.account.base_currency, rates, at)
+        nav = _own_equity(state.portfolio, rates, at)
         margin = MarginPosition(nav, Decimal("0"), Decimal("0"), (), registry.margin_model)
     ctx = ACCOUNTING_CONTEXT
     held = {holding.asset_id: holding for holding in margin.holdings}

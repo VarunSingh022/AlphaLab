@@ -246,7 +246,13 @@ def _resolve_option(
     elif not cash_settled:
         # Refused before anything moves.
         financed = _require_deliverable(
-            state, record, terms.deliverable, delivered_units, terms.strike, economics.multiplier
+            state,
+            record,
+            terms.deliverable,
+            delivered_units,
+            terms.strike,
+            economics.multiplier,
+            timestamp,
         )[3]
     current = evolve(
         state, allocation=AllocationEngine.apply_lifecycle(state.allocation, asset_id, parts)

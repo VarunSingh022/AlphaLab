@@ -838,7 +838,9 @@ class FxLine:
     line may leave ``currency`` owing beyond its cash, by at most ``amount``:
     the deficit a currency hedge carries, selling forward what the book holds
     in securities rather than cash. A line is a limit, not a margin: nothing
-    is required against it.
+    is required against it. A dealer that asks for collateral is an
+    :class:`~alphalab.portfolio.agreements.FxMarginAgreement` on the account
+    (v4.4, ADR-0085), and a pair is on one or the other.
 
     Attributes:
         currency: The currency deals in the pair may owe: the pair's base or

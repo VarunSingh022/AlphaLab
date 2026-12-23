@@ -131,9 +131,10 @@ class ExecutionAssumptions:
             and settlement terms -- one sentence each, empty when it declared
             none (phase 5 execution-realism audit). Each is the caller's
             declaration, not verified against a venue; a manifest identifies
-            them only with ``manifest_for_run(instruments=True)``. The last is
-            how the account values its unsettled forwards, when it states it
-            (v4.4, ADR-0084), since every figure of the run rests on it.
+            them only with ``manifest_for_run(instruments=True)``. The last are
+            how the account values its unsettled forwards (v4.4, ADR-0084) and
+            each margin agreement it deals them under (ADR-0085), when it states
+            them, since the run's figures rest on both.
     """
 
     routing: ExecutionRouting
@@ -325,14 +326,17 @@ def _count(n: int, one: str, many: str) -> str:
 
 
 def _valuation_conditions(account: Account) -> tuple[str, ...]:
-    """How ``account`` values its unsettled forwards, in a sentence, when it states it (ADR-0084).
+    """How ``account`` values its unsettled forwards, and each agreement it margins them under.
+
+    A sentence each, when it states them (ADR-0084, ADR-0085).
 
     Beside the venue's conditions rather than in a field of its own: an
     experiment's identity holds the assumptions whole, so a new field would move
     every one, and a sentence only a run that states a policy has moves its own.
     """
 
-    return () if account.forwards is None else (account.forwards.statement,)
+    valued = () if account.forwards is None else (account.forwards.statement,)
+    return (*valued, *(agreement.statement for agreement in account.agreements))
 
 
 def _venue_conditions(registry: InstrumentRegistry | None) -> tuple[str, ...]:

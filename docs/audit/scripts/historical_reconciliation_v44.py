@@ -211,9 +211,10 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0067 L1",
         "0067",
         "A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines).",
-        EXCLUDED,
-        "Kept (LIM-017): a deal holds no position for a margin model to read; ADR-0077's lines "
-        "bound what a deal may leave owing.",
+        COMPLETED,
+        "Built in v4.4.0 (W23, ADR-0085): an account states an FxMarginAgreement with each dealer, "
+        "and its forwards under it are owed, margined, called for and closed out by its terms; "
+        "tests/integration/test_fx_margin_in_a_run.py. One that states none is as it was.",
     ),
     Settled(
         "ADR-0067 L2",

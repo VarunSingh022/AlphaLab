@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**802 items.**
+**803 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 601 |
+| 1. Completed and verified | 604 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 149 |
+| 6. Deliberately excluded | 147 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -35,7 +35,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.3 ADRs' settled limitations
 
-18 items: completed and verified 6, deliberately excluded 12.
+18 items: completed and verified 7, deliberately excluded 11.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0065 L4 | A coupon pays at its period's end: no payment lag or payment calendar. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11, ADR-0080): LegSchedule.payment_lag; a payment calendar other than the accrual's is not stated (FEA-010). | 1. Completed and verified | W11 |
 | ADR-0066 L1 | A Heston fit's line search can fail from a start, and returns NOT_CONVERGED with the reason. | v4.3.0 | stated in the ADR, classified by no ledger entry | A refusal, not a defect: the start and the difference step are the researcher's to state (AC-12); nothing returns a best effort. | 6. Deliberately excluded | W11 |
 | ADR-0066 L2 | No open-interest roll trigger: the roll triggers are calendar days, trading days and a volume crossover. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11): RollTrigger.OPEN_INTEREST_CROSSOVER on published OpenInterest figures; tests/unit/futures/test_open_interest_roll.py. | 1. Completed and verified | W11 |
-| ADR-0067 L1 | A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines). | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-017): a deal holds no position for a margin model to read; ADR-0077's lines bound what a deal may leave owing. | 6. Deliberately excluded | W23 |
+| ADR-0067 L1 | A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines). | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W23, ADR-0085): an account states an FxMarginAgreement with each dealer, and its forwards under it are owed, margined, called for and closed... | 1. Completed and verified | W23 |
 | ADR-0067 L2 | An NDF is in the book at nothing until it is fixed. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W24, ADR-0084): an account that states a ForwardValuationPolicy values it at the forward curves the caller supplies; tests/integration/test_... | 1. Completed and verified | W24 |
 | ADR-0070 L1 | No book is walked: a marketable order takes the best level's displayed size per event. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): one quantity at one price per order per event (ADR-0060); sweeping levels is a venue's matching, left to per-venue models. | 6. Deliberately excluded | W25 |
 | ADR-0070 L2 | Queue models read the L2 aggregate: an L3 feed's per-order priority is not used. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): an L3 queue position is a venue's matching behaviour, as ADR-0070 limitation 5 holds. | 6. Deliberately excluded | W26 |
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 345, partially implemented 1, superseded or reclassified 1, deliberately excluded 40, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 346, partially implemented 1, superseded or reclassified 1, deliberately excluded 39, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -408,7 +408,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | LIM-015 | ADR-0080's stated limitations: a compounded rate is unrounded, where a document may round it or each day's interest; the days compounded are the leg's business days, so an index published on another calendar is compou... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
 | FEA-011 | ADR-0066 known limitation 2: section 5 names an open-interest switch among the roll rules a continuous series may state, and the roll triggers were v3.4's three -- calendar days or trading days before expiry, and a vo... | v4.4.0 | implemented (v4.4.0) | tests/unit/futures/test_open_interest_roll.py | 1. Completed and verified |  |
 | LIM-016 | Three limitations the v4.3 ADRs settled at implementation, classified by v4.4.0's ADR reader (TST-027): a quoted swap's floating forward is its accrual period's, with no reset lag or index tenor other than the period ... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
-| LIM-017 | Three limitations the FX ADRs settled at implementation, classified by v4.4.0's ADR reader (TST-027): a financed FX deal -- margining FX exposure by its pending legs -- is not built, narrowed by ADR-0077's lines (ADR-... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
+| LIM-017 | Three limitations the FX ADRs settled at implementation, classified by v4.4.0's ADR reader (TST-027): a financed FX deal -- margining FX exposure by its pending legs -- is not built, narrowed by ADR-0077's lines (ADR-... | v4.4.0 | implemented (v4.4.0) | tests/integration/test_fx_margin_in_a_run.py; tests/unit/portfolio/test_fx_margin.py; tests/integration/test_forward_valuation_in_a_run.py; tests/unit/portfo... | 1. Completed and verified |  |
 | LIM-018 | Four limitations ADR-0070 settled at implementation, classified by v4.4.0's ADR reader (TST-027): no book is walked, a marketable order taking the best level's displayed size per event (limitation 1); queue models rea... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
 | LIM-019 | Three limitations ADR-0071 states of the release path, classified by v4.4.0's ADR reader (TST-027): the GitHub interface can still publish a draft; the release environment and its reviewer are repository settings only... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
 | PER-011 | Found by v4.4.0's hardening (W14, programme finding V44-F09): every frozen v4.2.1 and v4.3.0 payload corrupted one change at a time -- a key removed, a value retyped, a value of the right type no state can hold, every... | v4.4.0 | implemented (v4.4.0) | tests/regression/test_corrupt_payloads_are_refused.py; tests/regression/test_corrupt_payloads_are_refused.py | 1. Completed and verified |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-84 items: completed and verified 80, superseded or reclassified 3, deliberately excluded 1.
+85 items: completed and verified 81, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -603,6 +603,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0082 | a captured series in another currency |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0082-a-captured-series-in-another-currency.md | 1. Completed and verified |  |
 | ADR-0083 | an index a reset a daily mark a basket and a watched barrier |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0083-an-index-a-reset-a-daily-mark-a-basket-and-a-watched-barrier.md | 1. Completed and verified |  |
 | ADR-0084 | a forward valued before it settles |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0084-a-forward-valued-before-it-settles.md | 1. Completed and verified |  |
+| ADR-0085 | fx forwards dealt on margin |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0085-fx-forwards-dealt-on-margin.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

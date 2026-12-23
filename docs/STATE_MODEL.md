@@ -212,6 +212,12 @@ at version 5, and its pipeline at version 8 or 9, byte for byte. The rate feed's
 version 2 holds the forward curves and discount factors it was offered; a feed
 offered none is written at version 1, byte for byte.
 
+An account that states a margin agreement on its forwards (v4.4, ADR-0085) is
+written at the same two versions. The portfolio's then records the agreements on
+the account, what each dealer holds (`posted`), and on each covered deal's ledger
+entries its agreement and each strategy's part. A transfer is a `COLLATERAL`
+transaction, and a call an `FxMarginCall` in the risk event log.
+
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 `FutureTerms`, enum members by name and amounts as text -- read back through

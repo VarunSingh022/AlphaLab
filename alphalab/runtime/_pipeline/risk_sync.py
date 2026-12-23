@@ -23,7 +23,7 @@ from alphalab.risk.engine import RiskEngine
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
-from alphalab.runtime._pipeline.cash import _on_a_line, _pending_path
+from alphalab.runtime._pipeline.cash import _is_owed, _pending_path
 from alphalab.runtime._pipeline.instruments import _sector_of
 
 #: No money, at the cent: one value, not a literal parsed on every resync (v4.3, WS-15).
@@ -82,12 +82,14 @@ def _sync_risk_from_portfolio(
     marked = (_valued_and_refreshed_body if context_kept else _valued_and_refreshed)(
         risk, portfolio, base, rates, as_of, exposure, cash
     )
-    if not portfolio.unsettled:
+    if not portfolio.unsettled and not portfolio.cash.posted:
         return marked
     # Proceeds traded and not yet received are not cash a run may spend
     # (FUT-015): buying power is trade-date cash less them, in the base currency.
-    # A pair's line owes its legs at their value date, so what they owe is
-    # counted back: it is not spent yet (ADR-0077). A debit paid from cash that
+    # A pair's line owes its legs at their value date, and so does a forward on
+    # margin, so what they owe is counted back: it is not spent yet (ADR-0077,
+    # ADR-0085). What margin is posted is spent on nothing else, and is taken
+    # out; a dealer's cash the account holds is there to use. A debit paid from cash that
     # credits arriving by its date pay is counted back too (ADR-0077, settled
     # point 8): what they pay of it is converted on its own, so a book in which
     # no credit arrives by a debit's date reads the figure it always read.
@@ -107,7 +109,7 @@ def _sync_risk_from_portfolio(
                     entry.cash, entry.currency, base, as_of, units=portfolio.account.currency_units
                 ).converted
             )
-        elif entry.cash < 0 and _on_a_line(instruments, entry.asset_id, entry.currency):
+        elif entry.cash < 0 and _is_owed(instruments, entry):
             owed += (
                 -entry.cash
                 if entry.currency == base
@@ -117,6 +119,16 @@ def _sync_risk_from_portfolio(
             )
         elif entry.cash < 0:
             debiting.add(entry.currency)
+    for agreement in portfolio.account.agreements:
+        held = portfolio.cash.posted.get(agreement.dealer)
+        if held:
+            owed -= (
+                held
+                if agreement.currency == base
+                else rates.convert(
+                    held, agreement.currency, base, as_of, units=portfolio.account.currency_units
+                ).converted
+            )
     if not credits and not owed:
         return marked
     for currency in sorted(paying & debiting):

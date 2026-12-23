@@ -38,8 +38,10 @@ Forwards, and what version 6 carries
 ------------------------------------
 
 An account that states how its forwards are valued before they settle (v4.4,
-ADR-0084) is written at version 6, with ``account.forwards``. Any other is
-written at version 5, byte for byte as before, so one state has one payload.
+ADR-0084), or the margin agreements they are dealt under (ADR-0085), is written
+at version 6, with ``account.forwards``, ``account.agreements`` and what each
+dealer holds, ``posted``. Any other is written at version 5, byte for byte as
+before, so one state has one payload.
 
 Round trip
 ----------
@@ -59,7 +61,7 @@ written at.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from decimal import Decimal
 from typing import Any, Final
 
@@ -85,6 +87,13 @@ from alphalab.persistence.decode import (
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, SchemaUpgradeRefused
 from alphalab.portfolio.account import Account
+from alphalab.portfolio.agreements import (
+    FxCloseOut,
+    FxMarginAgreement,
+    FxMarginRate,
+    FxNetting,
+    posted_in,
+)
 from alphalab.portfolio.amounts import CurrencyAmounts
 from alphalab.portfolio.cash import CashLedger
 from alphalab.portfolio.engine import PortfolioState
@@ -93,6 +102,7 @@ from alphalab.portfolio.events import (
     CashDeposited,
     CashFlowBooked,
     CashWithdrawn,
+    CollateralMoved,
     DeliveryAmended,
     FxDealBooked,
     MarketValueUpdated,
@@ -122,8 +132,8 @@ __all__ = [
     "PORTFOLIO_SNAPSHOT_SCHEMA",
     "PortfolioEventRecord",
     "PortfolioSnapshot",
+    "account_from",
     "capture",
-    "forward_valuation_from",
     "from_primitives",
     "restore",
 ]
@@ -169,14 +179,15 @@ __all__ = [
 #: version-4 position was booked as a fully paid unit of one, which is what
 #: ``economics: null`` says, so version 4 is upgraded with exactly that.
 #:
-#: Version 6 (v4.4, ADR-0084) records how the account values its forwards before
-#: they settle, and is written **only by an account that states it**: any other
-#: is written at version 5, byte for byte. A release that knows no version 6
-#: refuses one, rather than reading the account and valuing its forwards at
-#: nothing.
+#: Version 6 (v4.4) records how the account values its forwards before they
+#: settle (ADR-0084) and the margin agreements it deals them under, with what is
+#: posted under each (ADR-0085), and is written **only by an account that states
+#: either**: any other is written at version 5, byte for byte. A release that
+#: knows no version 6 refuses one, rather than reading the account and valuing
+#: its forwards at nothing, or spending what it has posted.
 PORTFOLIO_SNAPSHOT_SCHEMA = 6
 
-#: The version of an account that states no valuation of its forwards.
+#: The version of an account that states neither for its forwards.
 _WITHOUT_FORWARDS: Final = 5
 
 _SUBSYSTEM = "portfolio"
@@ -208,6 +219,8 @@ _EVENT_TYPES: Mapping[str, type[PortfolioEvent]] = {
         FxDealBooked,
         NdfDealt,
         NdfFixed,
+        # v4.4 (ADR-0085): written only by an account that margins its forwards.
+        CollateralMoved,
     )
 }
 
@@ -248,6 +261,8 @@ _EVENT_FIELD_DECODERS: Mapping[str, Any] = {
     "notional": as_decimal,
     "fixing": as_decimal,
     "fixing_as_of": as_float,
+    # CollateralMoved (v4.4, ADR-0085): what a dealer holds after a transfer.
+    "posted": as_decimal,
 }
 
 
@@ -274,6 +289,17 @@ class PortfolioSnapshot:
     #: Sorted; see :attr:`~alphalab.portfolio.engine.PortfolioState.pending_marks`.
     pending_marks: tuple[str, ...]
     schema_version: int = _WITHOUT_FORWARDS
+    #: What each dealer holds as margin; see
+    #: :attr:`~alphalab.portfolio.cash.CashLedger.posted`.
+    posted: Mapping[str, Decimal] = field(default_factory=dict)
+
+    def __serializable__(self) -> dict[str, Any]:
+        """Every field, but ``posted`` when nothing is (v4.4), as :class:`Account`'s is written."""
+
+        written = {each.name: getattr(self, each.name) for each in fields(self)}
+        if not self.posted:
+            del written["posted"]
+        return written
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +310,9 @@ class PortfolioSnapshot:
 def _written_version(account: Account) -> int:
     """The version a book of ``account`` is written at: one state, one payload (ADR-0084)."""
 
-    return _WITHOUT_FORWARDS if account.forwards is None else PORTFOLIO_SNAPSHOT_SCHEMA
+    if account.forwards is None and not account.agreements:
+        return _WITHOUT_FORWARDS
+    return PORTFOLIO_SNAPSHOT_SCHEMA
 
 
 def capture(state: PortfolioState) -> PortfolioSnapshot:
@@ -306,6 +334,7 @@ def capture(state: PortfolioState) -> PortfolioSnapshot:
         commission_paid=dict(state.commission_paid),
         pending_marks=state.pending_marks,
         schema_version=_written_version(state.account),
+        posted=dict(state.cash.posted),
     )
 
 
@@ -324,7 +353,11 @@ def restore(snapshot: PortfolioSnapshot) -> PortfolioState:
 
     return PortfolioState(
         account=snapshot.account,
-        cash=CashLedger(balances=dict(snapshot.balances), reserved=dict(snapshot.reserved)),
+        cash=CashLedger(
+            balances=dict(snapshot.balances),
+            reserved=dict(snapshot.reserved),
+            posted=dict(snapshot.posted),
+        ),
         positions={position.asset_id: position for position in snapshot.positions},
         ledger=TransactionLedger(transactions=AppendOnlyLog(snapshot.transactions)),
         events=AppendOnlyLog(record.event for record in snapshot.events),
@@ -341,7 +374,7 @@ def restore(snapshot: PortfolioSnapshot) -> PortfolioState:
 # ---------------------------------------------------------------------------
 
 
-def forward_valuation_from(value: Any, where: str) -> ForwardValuationPolicy | None:
+def _forward_valuation(value: Any, where: str) -> ForwardValuationPolicy | None:
     """An account's ``forwards`` as a payload holds it; ``None`` where it holds none (ADR-0084).
 
     Raises:
@@ -365,21 +398,103 @@ def forward_valuation_from(value: Any, where: str) -> ForwardValuationPolicy | N
         raise StateDecodeError(f"{where} is not a valuation of forwards: {exc}") from exc
 
 
-def _account(value: Any) -> Account:
-    payload = as_mapping(value, "account")
-    return Account(
-        account_id=as_str(require(payload, "account_id"), "account.account_id"),
-        base_currency=as_str(require(payload, "base_currency"), "account.base_currency"),
-        name=as_str(require(payload, "name"), "account.name"),
-        created_at=as_float(require(payload, "created_at"), "account.created_at"),
-        status=as_str(require(payload, "status"), "account.status"),
-        metadata=dict(as_mapping(require(payload, "metadata"), "account.metadata")),
-        currency_units=_currency_units(
-            require(payload, "currency_units"), "account.currency_units"
-        ),
-        # Written only when stated (version 6): absent states none.
-        forwards=forward_valuation_from(payload.get("forwards"), "account.forwards"),
-    )
+def _margin_agreements(value: Any, where: str) -> tuple[FxMarginAgreement, ...]:
+    """An account's ``agreements`` as a payload holds them; none where it holds none (ADR-0085).
+
+    Raises:
+        StateDecodeError: If one is not a margin agreement. The field is named.
+    """
+
+    if value is None:
+        return ()
+    found: list[FxMarginAgreement] = []
+    for index, item in enumerate(as_sequence(value, where)):
+        at = f"{where}[{index}]"
+        payload = as_mapping(item, at)
+        rates = [
+            (as_mapping(rate, f"{at}.rates[{n}]"), f"{at}.rates[{n}]")
+            for n, rate in enumerate(as_sequence(require(payload, "rates"), f"{at}.rates"))
+        ]
+        try:
+            found.append(
+                FxMarginAgreement(
+                    dealer=as_str(require(payload, "dealer"), f"{at}.dealer"),
+                    currency=as_str(require(payload, "currency"), f"{at}.currency"),
+                    rates=tuple(
+                        FxMarginRate(
+                            as_str(require(rate, "base"), f"{named}.base"),
+                            as_str(require(rate, "quote"), f"{named}.quote"),
+                            as_decimal(require(rate, "initial"), f"{named}.initial"),
+                            as_decimal(require(rate, "maintenance"), f"{named}.maintenance"),
+                        )
+                        for rate, named in rates
+                    ),
+                    netting=as_value_enum(FxNetting, require(payload, "netting"), f"{at}.netting"),
+                    threshold=as_decimal(require(payload, "threshold"), f"{at}.threshold"),
+                    dealer_threshold=as_optional_decimal(
+                        require(payload, "dealer_threshold"), f"{at}.dealer_threshold"
+                    ),
+                    minimum_transfer=as_decimal(
+                        require(payload, "minimum_transfer"), f"{at}.minimum_transfer"
+                    ),
+                    rounding=as_decimal(require(payload, "rounding"), f"{at}.rounding"),
+                    close_out=as_value_enum(
+                        FxCloseOut, require(payload, "close_out"), f"{at}.close_out"
+                    ),
+                )
+            )
+        except PortfolioError as exc:
+            raise StateDecodeError(f"{at} is not a margin agreement: {exc}") from exc
+    return tuple(found)
+
+
+def _posted(payload: Mapping[str, Any], account: Account) -> Mapping[str, Decimal]:
+    """What each dealer holds, by the account's own agreements and within what is reserved."""
+
+    posted = as_decimal_mapping(payload.get("posted", {}), "posted")
+    dealers = {agreement.dealer: agreement.currency for agreement in account.agreements}
+    if not dealers.keys() >= posted.keys():
+        raise StateDecodeError(
+            f"posted names {sorted(posted.keys() - dealers.keys())}, and the account has no margin "
+            "agreement with them."
+        )
+    reserved = as_decimal_mapping(require(payload, "reserved"), "reserved")
+    for currency in sorted({dealers[dealer] for dealer in posted}):
+        held = posted_in(account.agreements, posted, currency)
+        if reserved.get(currency, Decimal("0")) < held:
+            raise StateDecodeError(
+                f"reserved[{currency}] does not count the {held} {currency} posted as margin."
+            )
+    return posted
+
+
+def account_from(value: Any, where: str) -> Account:
+    """The account a payload holds at ``where``: a portfolio's own, or a run configuration's.
+
+    Raises:
+        StateDecodeError: If it is not an account, or states margin agreements no
+            one account can. The field is named.
+    """
+
+    payload = as_mapping(value, where)
+    units = _currency_units(require(payload, "currency_units"), f"{where}.currency_units")
+    # Each written only when stated (ADR-0084, ADR-0085): absent states none.
+    forwards = _forward_valuation(payload.get("forwards"), f"{where}.forwards")
+    agreements = _margin_agreements(payload.get("agreements"), f"{where}.agreements")
+    try:
+        return Account(
+            account_id=as_str(require(payload, "account_id"), f"{where}.account_id"),
+            base_currency=as_str(require(payload, "base_currency"), f"{where}.base_currency"),
+            name=as_str(require(payload, "name"), f"{where}.name"),
+            created_at=as_float(require(payload, "created_at"), f"{where}.created_at"),
+            status=as_str(require(payload, "status"), f"{where}.status"),
+            metadata=dict(as_mapping(require(payload, "metadata"), f"{where}.metadata")),
+            currency_units=units,
+            forwards=forwards,
+            agreements=agreements,
+        )
+    except PortfolioError as exc:
+        raise StateDecodeError(f"{where} is not an account: {exc}") from exc
 
 
 def _position(value: Any, index: int) -> Position:
@@ -464,13 +579,13 @@ def _event(value: Any, index: int) -> PortfolioEventRecord:
 
     payload = as_mapping(require(record, "event"), f"{where}.event")
     kwargs: dict[str, Any] = {}
-    for field in fields(cls):
-        raw = require(payload, field.name)
-        decoder = _EVENT_FIELD_DECODERS.get(field.name)
-        kwargs[field.name] = (
-            decoder(raw, f"{where}.{field.name}")
+    for member in fields(cls):
+        raw = require(payload, member.name)
+        decoder = _EVENT_FIELD_DECODERS.get(member.name)
+        kwargs[member.name] = (
+            decoder(raw, f"{where}.{member.name}")
             if decoder is not None
-            else as_str(raw, f"{where}.{field.name}")
+            else as_str(raw, f"{where}.{member.name}")
         )
     return PortfolioEventRecord(event_type, cls(**kwargs))
 
@@ -637,9 +752,9 @@ PORTFOLIO_SCHEMA_HISTORY = SchemaHistory(
         ),
         SchemaStep(
             5,
-            "version 6 records how the account values its forwards before they settle, written "
-            "only when it states it; a version-5 account states none, which is what it already "
-            "meant",
+            "version 6 records how the account values its forwards before they settle, and the "
+            "margin agreements it deals them under, written only when it states either; a "
+            "version-5 account states neither, which is what it already meant",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -676,7 +791,7 @@ def from_primitives(payload: Mapping[str, Any]) -> PortfolioSnapshot:
 
     payload = as_mapping(payload, "portfolio snapshot")
     payload, version = PORTFOLIO_SCHEMA_HISTORY.read(payload)
-    account = _account(require(payload, "account"))
+    account = account_from(require(payload, "account"), "account")
     written = _written_version(account)
     if version >= _WITHOUT_FORWARDS and version != written:
         raise StateDecodeError(
@@ -701,6 +816,7 @@ def from_primitives(payload: Mapping[str, Any]) -> PortfolioSnapshot:
         commission_paid=as_decimal_mapping(require(payload, "commission_paid"), "commission_paid"),
         pending_marks=_pending_marks(payload, positions),
         schema_version=written,
+        posted=_posted(payload, account),
     )
 
 

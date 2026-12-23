@@ -99,9 +99,8 @@ from alphalab.analytics.report import PerformanceReport, Periodicity, ReturnSumm
 from alphalab.analytics.state import AnalyticsState
 from alphalab.analytics.summary import TradeMetrics
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.currency_units import CurrencyUnits
 from alphalab.common.evolve import evolve
-from alphalab.common.exceptions import AlphaLabError, AlphaLabValidationError
+from alphalab.common.exceptions import AlphaLabError
 from alphalab.common.ids import IdStreamPosition
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.common.serialization import to_serializable
@@ -184,8 +183,8 @@ from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, SchemaUpgrad
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.snapshot import (
     PortfolioSnapshot,
+    account_from,
     declared_units_of_v3_book,
-    forward_valuation_from,
 )
 from alphalab.portfolio.snapshot import capture as capture_portfolio
 from alphalab.portfolio.snapshot import from_primitives as portfolio_from_primitives
@@ -196,6 +195,7 @@ from alphalab.risk.events import (
     BuyingPowerUpdated,
     DrawdownTriggered,
     ExposureUpdated,
+    FxMarginCall,
     MarginCall,
     MarginUpdated,
     RiskApproved,
@@ -225,6 +225,7 @@ from alphalab.risk.surfaces import (
     observed_to_primitives,
 )
 from alphalab.runtime._pipeline.common import COUNT_ANNOTATIONS, INSTANT_ANNOTATIONS
+from alphalab.runtime._pipeline.fx_margin import _require_marginable
 from alphalab.runtime.assumptions import describe
 from alphalab.runtime.calendars import VenueCalendars, venue_calendars_from_primitives
 from alphalab.runtime.execution_pipeline import (
@@ -352,10 +353,11 @@ __all__ = [
 #: its own configuration implies, and is refused otherwise, so one state has one
 #: payload.
 #:
-#: Version 10 (v4.4, ADR-0084) records how the account values its forwards before
-#: they settle, on the same terms: written only by a run whose account states it,
-#: so a release that knows no version 10 refuses the payload rather than valuing
-#: them as if nothing were stated.
+#: Version 10 (v4.4) records how the account values its forwards before they
+#: settle (ADR-0084) and the margin agreements it deals them under (ADR-0085), on
+#: the same terms: written only by a run whose account states either, so a release
+#: that knows no version 10 refuses the payload rather than valuing them, or
+#: dealing them, as if nothing were stated.
 PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
 #: The version a run declaring one of M8's execution options writes, whose
@@ -831,9 +833,9 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
         ),
         SchemaStep(
             9,
-            "version 10 records how the account values its forwards before they settle, written "
-            "only when it states it; a version-9 payload states nothing, which is what it "
-            "already meant",
+            "version 10 records how the account values its forwards before they settle, and the "
+            "margin agreements it deals them under, written only when it states either; a "
+            "version-9 payload states neither, which is what it already meant",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -936,6 +938,8 @@ _RISK_EVENTS: Mapping[str, type[RiskEvent]] = _types(
     # v4.2.0 (ledger FUT-022): written only by a run whose recalled short was
     # bought in.
     BuyIn,
+    # v4.4 (ADR-0085): written only by a run whose FX dealer called for margin.
+    FxMarginCall,
 )
 _EXECUTION_EVENTS: Mapping[str, type[ExecutionEvent]] = _types(
     ExecutionSubmitted,
@@ -1527,14 +1531,14 @@ def _written_version(config: ConfigRecord) -> int:
     """The schema version a pipeline configured as ``config`` is written at (ADR-0060).
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when its account states how its forwards are
-    valued (ADR-0084); version 9 when the run declares one of M8's execution
+    valued (ADR-0084) or margined (ADR-0085); version 9 when the run declares one of M8's execution
     options -- a ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
     latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
     each is written at the earliest version that can say what it says, and a run
     declaring none of it as it was before any of it existed.
     """
 
-    if config.account.forwards is not None:
+    if config.account.forwards is not None or config.account.agreements:
         return PIPELINE_SNAPSHOT_SCHEMA
     if (
         config.fill_timing is FillTiming.NEXT_OPEN
@@ -1882,15 +1886,17 @@ def restore(
             type, or the registry's terms are not the recorded ones.
         RuntimeValidationError: If the restored configuration fails a validation
             :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.initialize`
-            enforces -- that its two currencies agree, and that classification
-            limits have a registry to read. The checks run before the state is
-            built, so nothing is reconstructed against a refused configuration.
+            enforces -- that its two currencies agree, that classification
+            limits have a registry to read, and that its margin agreements can be
+            kept. The checks run before the state is built, so nothing is
+            reconstructed against a refused configuration.
     """
 
     config = _restore_config(snapshot.config, objects)
     verify_registry(snapshot.config.instruments_type, instruments_digest, config.instruments)
     _require_one_account_currency(config)
     _require_classifiable(config)
+    _require_marginable(config)
 
     state = ExecutionPipelineState(
         config=config,
@@ -2006,36 +2012,6 @@ def _event[EventT](
 
 
 # --- value types ------------------------------------------------------------
-
-
-def _account(value: Any, where: str = "config.account") -> Account:
-    payload = as_mapping(value, where)
-    return Account(
-        account_id=as_str(require(payload, "account_id"), f"{where}.account_id"),
-        base_currency=as_str(require(payload, "base_currency"), f"{where}.base_currency"),
-        name=as_str(require(payload, "name"), f"{where}.name"),
-        created_at=as_float(require(payload, "created_at"), f"{where}.created_at"),
-        status=as_str(require(payload, "status"), f"{where}.status"),
-        metadata=dict(as_mapping(require(payload, "metadata"), f"{where}.metadata")),
-        currency_units=_currency_units(
-            require(payload, "currency_units"), f"{where}.currency_units"
-        ),
-        # Written only when stated (version 10, ADR-0084): absent states none.
-        forwards=forward_valuation_from(payload.get("forwards"), f"{where}.forwards"),
-    )
-
-
-def _currency_units(value: Any, where: str) -> CurrencyUnits:
-    payload = as_mapping(value, where)
-    try:
-        return CurrencyUnits(
-            {
-                as_str(currency, f"{where} key"): as_int(units, f"{where}[{currency}]")
-                for currency, units in payload.items()
-            }
-        )
-    except AlphaLabValidationError as exc:
-        raise StateDecodeError(f"{where} is not a valid set of currency units: {exc}") from exc
 
 
 def _budget(value: Any, where: str = "config.budget") -> CapitalBudget:
@@ -2603,6 +2579,10 @@ _RISK_FIELDS: Mapping[str, Any] = {
     "short": as_decimal,
     "available": as_decimal,
     "excess": as_decimal,
+    # v4.4 (ADR-0085): what a dealer held, called for and was paid.
+    "posted": as_decimal,
+    "called": as_decimal,
+    "paid": as_decimal,
 }
 _EXECUTION_FIELDS: Mapping[str, Any] = {
     "timestamp": as_float,
@@ -2624,7 +2604,7 @@ def _config(value: Any) -> ConfigRecord:
     payload = as_mapping(value, where)
     instruments = require(payload, "instruments_type")
     return ConfigRecord(
-        account=_account(require(payload, "account")),
+        account=account_from(require(payload, "account"), "config.account"),
         starting_cash=as_decimal(require(payload, "starting_cash"), f"{where}.starting_cash"),
         budget=_budget(require(payload, "budget")),
         allocation_constraints=_constraints(require(payload, "allocation_constraints")),
@@ -3087,7 +3067,8 @@ def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
     if version >= _UNDECLARED and version != written:
         # One state has one payload: version 9 is written when, and only when, the
         # run declares one of M8's execution options (ADR-0060), and version 10
-        # when its account states how its forwards are valued (ADR-0084).
+        # when its account states how its forwards are valued or margined (ADR-0084,
+        # ADR-0085).
         raise StateDecodeError(
             f"pipeline snapshot declares schema version {version}, and its configuration "
             f"is written at version {written}."

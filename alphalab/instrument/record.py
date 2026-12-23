@@ -500,7 +500,8 @@ def _require_consistent_fx_terms(record: InstrumentRecord, terms: FxTerms, named
         raise InstrumentInputError(
             f"{named} declares FX terms and {'margin' if record.margin is not None else 'borrow'} "
             "terms: an FX deal holds no position for a margin model or a borrow to read. It is "
-            "paid from cash the account holds."
+            "paid from cash the account holds, or margined by the agreement its account states "
+            "(Account.agreements)."
         )
 
 

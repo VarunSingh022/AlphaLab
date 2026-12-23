@@ -226,9 +226,10 @@ reached it. This record settles one point, held by
 
 # Corrected in v4.4.0 (2026-12-23): a line's leg once it settles
 
-Building the margin of ADR-0067's forwards on settled point 8 found two
-defects, both in v4.3.0. They are held by
-`tests/integration/test_pending_cash_by_date.py`.
+Building the margin of ADR-0067's forwards on settled point 8 found three
+defects, all in v4.3.0. The first two are held by
+`tests/integration/test_pending_cash_by_date.py`, the third by
+`tests/integration/test_cash_owed_later.py`.
 
 10. **From its value date on, a line's leg is gone** (V44-F20). Point 6 counts
     the leg back "until then". Point 8's path left it out at every date, and
@@ -247,6 +248,20 @@ defects, both in v4.3.0. They are held by
     booked as paid from cash that was not there, and stopped the run. Both are
     now booked by one test: the cash alone falls short, and what lines still
     owe after the payment's own date makes it up.
+12. **Every payment reads one rule** (V44-F22). Point 6 says every other payment
+    counts a line's leg back. Three did not:
+    - a conversion was refused beyond the trade-date cash;
+    - a delivery an option, a package or a forward takes in was refused as one
+      the cash did not cover, or read as financed on margin where its
+      deliverable declares terms;
+    - a purchase was held back by a deal still waiting to be owed on a line,
+      which holds nothing back once it is dealt. A funded sale of the purchase's
+      own currency still waiting was not counted at all, so both were passed and
+      the second to fill stopped the run.
+
+    A conversion and a delivery now count the leg back, and are booked as the
+    obligation they leave where the cash alone falls short. A purchase counts
+    every waiting order that would pay its currency, and none owed on a line.
 
 # Compatibility
 
@@ -255,6 +270,10 @@ defects, both in v4.3.0. They are held by
   where a credit arriving by a line's leg's date was counted for a payment
   after it, or for a purchase a later funded deal was left short by. A run
   that met point 11, or point 10's later deal, never completed.
+- Settled point 12 passes payments v4.3.0 refused in a run that declares a line.
+  In any run it can refuse a purchase v4.3.0 passed: only beside a funded sale of
+  the purchase's own currency still waiting, where the two together are more
+  than the cash.
 - Additive. A strategy declaring no conversion is what it was, bit for bit,
   and so is a pair declaring no line.
 - Settled point 8 changes what a payment may spend only where a pending

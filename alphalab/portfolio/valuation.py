@@ -389,9 +389,12 @@ def book_totals_in(
 
 
 def _valued_forwards(
-    state: PortfolioState, rates: FxRates, as_of: float
+    state: PortfolioState, rates: FxRates, as_of: float, agreement: str | None = None
 ) -> Iterator[tuple[PendingSettlement, UnsettledForward, ForwardRate, Decimal | None, Decimal]]:
-    """Each unsettled deal ``state``'s account values: its entry, inputs and rounded value."""
+    """Each unsettled deal ``state``'s account values: its entry, inputs and rounded value.
+
+    ``agreement`` names a dealer, for the deals under its margin agreement alone.
+    """
 
     policy = state.account.forwards
     if policy is None:
@@ -400,6 +403,10 @@ def _valued_forwards(
     for entry in state.unsettled:
         deal = entry.forward
         if deal is None or not entry.pending_at(as_of):
+            continue
+        if deal.settles_in is None and not policy.deliverable:
+            continue  # recorded for its margin alone (ADR-0085)
+        if agreement is not None and entry.agreement != agreement:
             continue
         forward = rates.forward_at(deal.base, deal.quote, deal.value_date, as_of, policy)
         discount = (
@@ -413,7 +420,9 @@ def _valued_forwards(
         yield entry, deal, forward, discount, to_money(worth, deal.currency, units)
 
 
-def forward_amounts(state: PortfolioState, rates: FxRates, as_of: float) -> CurrencyAmounts:
+def forward_amounts(
+    state: PortfolioState, rates: FxRates, as_of: float, *, agreement: str | None = None
+) -> CurrencyAmounts:
     """What ``state``'s unsettled forwards add to its cash, in each currency (ADR-0084).
 
     :func:`forward_marks_in` before anything is converted: a non-deliverable
@@ -421,7 +430,8 @@ def forward_amounts(state: PortfolioState, rates: FxRates, as_of: float) -> Curr
     in its quote currency less the two amounts the cash ledger already holds. So
     the ledger's balances and these, converted once a currency, are what the
     account is worth beside its positions. Empty for an account that states no
-    policy.
+    policy. ``agreement`` names a dealer, for the forwards dealt under its margin
+    agreement alone (ADR-0085).
 
     Raises:
         MissingForwardError, FutureDatedRateError, StaleRateError: As
@@ -429,7 +439,7 @@ def forward_amounts(state: PortfolioState, rates: FxRates, as_of: float) -> Curr
     """
 
     amounts = CurrencyAmounts()
-    for _, deal, _, _, value in _valued_forwards(state, rates, as_of):
+    for _, deal, _, _, value in _valued_forwards(state, rates, as_of, agreement):
         amounts = amounts.add(value, deal.currency)
         if deal.settles_in is None:
             amounts = amounts.add(-deal.notional, deal.base).add(-deal.quote_cash, deal.quote)

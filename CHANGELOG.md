@@ -225,6 +225,27 @@ v4.3 identity is reproduced without it.
   values and is written byte for byte as before: `PORTFOLIO_SNAPSHOT_SCHEMA` is
   6, `PIPELINE_SNAPSHOT_SCHEMA` 10 and `FX_FEED_SNAPSHOT_SCHEMA` 2, each written
   only by a state that needs it.
+- **FX forwards dealt on margin** (ledger LIM-017, W23, ADR-0085). A forward was
+  paid for in full, or owed on a line that asks for nothing. An `Account` gains a
+  trailing `agreements`: a `FxMarginAgreement` for each dealer, stating the
+  initial and maintenance rate of every pair it covers (`FxMarginRate`), what
+  offsets what (`FxNetting`), the thresholds, the least it moves, its rounding,
+  and what follows a call the cash cannot pay (`FxCloseOut`: nothing, the least
+  that restores the requirement, or every deal). None has a default. A covered
+  forward, deliverable or not, then posts its initial margin at the deal and is
+  marked at the end of every step: the dealer calls below the maintenance
+  requirement and returns what is beyond the initial one. Collateral moves no
+  balance and no equity. It is reserved in the `CashLedger` (`posted`), so it
+  cannot be spent; `CashPosition` and the `PortfolioSnapshot` state it, each
+  transfer is a `TransactionType.COLLATERAL` entry and each call an
+  `alphalab.risk.FxMarginCall`, and `BalanceBasis.COLLATERAL` is the balance a
+  dealer pays interest on. An order the free cash could not margin is refused
+  before it exists; one that reduces what is owed never is.
+  `fx_margin_positions` reads what every agreement requires of a state, as
+  `FxMarginPosition`s and their `FxMarginExposure`s, and
+  `alphalab.portfolio.snapshot.account_from` decodes an account. An account that
+  states no agreement -- the default -- books and is written byte for byte as
+  before.
 
 ## Changed
 
@@ -291,6 +312,15 @@ v4.3 identity is reproduced without it.
   (V44-F21, ADR-0077). It was accepted, as ADR-0077 allows, then booked as paid
   from cash that was not there. It is now booked as the obligation it leaves,
   as a purchase is. No run that completed changes.
+- **A conversion, a delivery and a purchase read a currency's cash differently
+  from every other payment** (V44-F22, ADR-0077). Cash a pair's line owes only
+  later could buy shares and pay a deal, and not be converted or pay for what an
+  option, a package or a forward delivers: both were refused. Both now may. A
+  purchase was held back by a deal still waiting to be owed on a line, and is
+  not. It did not count a sale of its own currency still waiting, so the two
+  could both be accepted and the second to fill stopped the run with
+  `InsufficientFundsError`; the purchase is now refused, naming what the book can
+  pay. A run is changed only by one of these.
 - **A package with a leg in another currency stopped the run** (V44-F19). Since
   packages were added in v4.3.0 their legs were sized and risk-checked with no
   exchange rates, so a leg priced in a currency other than the account's raised

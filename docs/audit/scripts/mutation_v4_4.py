@@ -34,9 +34,11 @@ Valuing a forward before it settles (W24) moved an NDF's formula to
 ``portfolio.forwards`` (**MA21**, **MA22**) and gave a rate shock a second window
 (**EP65**).
 Carrying a line's leg to its value date (V44-F20) rewrote the path of a currency's
-pending cash (**MA34**, **MA37**, **MA38**).
+pending cash (**MA34**, **MA37**, **MA38**). Dealing a forward on margin (W23) gave
+its leg the same standing as a line's, and one function what a currency can pay
+(**MA20**, **MA33**, **MA35**, **MA36**), and asks growth of an instant (**SP101**).
 
-v4.4's own series (``V44``, VF01-VF165) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF282) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -47,9 +49,10 @@ and Newey-West refusal (W14), and the upgrade chain reading what this build
 writes below the current version without a deep copy (V44-F12), what
 FUT-054's bounded work must leave as it was (W19, VF38-VF80), a series captured
 in another currency (W21, VF81-VF85), the contracts ADR-0083 completes (W22,
-VF86-VF109), a forward valued before it settles (W24, VF110-VF159), and what a
-line's leg leaves once it settles (V44-F20 and V44-F21, VF160-VF165). Run them
-with ``--only VF01,...``.
+VF86-VF109), a forward valued before it settles (W24, VF110-VF159), what a
+line's leg leaves once it settles (V44-F20 and V44-F21, VF160-VF165), and a
+forward dealt on margin, with what cash owed later may pay (W23 and V44-F22,
+VF166-VF282). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -311,9 +314,47 @@ RETARGETED: dict[str, Any] = {
         "a line's legs are paid from cash on the path",
         _RUN_CASH,
         "        if arrived > 0:\n"
-        "            # A line's leg takes what has arrived since, never what the payment spends.\n"
+        "            # An owed leg takes what has arrived since, never what the payment spends.\n"
         "            running = ctx.subtract(running, min(carried.get(instant, zero), arrived))\n",
         "        running = ctx.subtract(running, carried.get(instant, zero))\n",
+    ),
+    "MA20": Mutation(
+        "MA20",
+        "a leg on its pair's line is withdrawn from cash",
+        _PORTFOLIO,
+        "            elif amount < 0 and (agreement is not None or currency == financed):\n",
+        "            elif amount < 0 and agreement is not None:\n",
+    ),
+    "MA33": Mutation(
+        "MA33",
+        "buying power counts no owed leg back",
+        "alphalab/runtime/_pipeline/risk_sync.py",
+        "        elif entry.cash < 0 and _is_owed(instruments, entry):\n            owed += (\n",
+        "        elif False:\n            owed += (\n",
+    ),
+    "MA35": Mutation(
+        "MA35",
+        "a payment holds every funded debit back",
+        _RUN_CASH,
+        "        available = ctx.add(available, ctx.subtract(lowest, pending))\n",
+        "        available = ctx.subtract(available, ctx.add(_, pending))\n",
+    ),
+    "MA36": Mutation(
+        "MA36",
+        "an FX deal reads the path from now, not its value date",
+        _RUN_CASH,
+        "    available = _payable(state.portfolio, state.config.instruments, currency, at, "
+        "settles_at)\n",
+        "    available = _payable(state.portfolio, state.config.instruments, currency, at, at)\n",
+    ),
+    "SP101": Mutation(
+        "SP101",
+        "growth left unasked of a run that declares instruments",
+        "alphalab/runtime/_pipeline/routing.py",
+        "        if current.config.instruments is not None and _increases(current, request, "
+        "instant):\n",
+        "        if current.config.instruments is None and _increases(current, request, "
+        "instant):\n",
     ),
 }
 
@@ -341,6 +382,13 @@ _RUN_SETTLEMENT = "alphalab/runtime/_pipeline/settlement.py"
 _ASSUMPTIONS = "alphalab/runtime/assumptions.py"
 _SCHEDULE = "alphalab/backtesting/schedule.py"
 _STRESS = "alphalab/backtesting/stress.py"
+_AGREEMENTS = "alphalab/portfolio/agreements.py"
+_CASH = "alphalab/portfolio/cash.py"
+_FX_MARGIN = "alphalab/portfolio/fx_margin.py"
+_RUN_FX_MARGIN = "alphalab/runtime/_pipeline/fx_margin.py"
+_FX_CALLS = "alphalab/runtime/_pipeline/fx_margin_calls.py"
+_LIFECYCLE = "alphalab/runtime/_pipeline/lifecycle.py"
+_PIPELINE = "alphalab/runtime/execution_pipeline.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -1298,8 +1346,8 @@ V44: tuple[Any, ...] = (
         "VF128",
         "margin equity leaves out the forwards",
         _MARGIN,
-        "    nav = NAVCalculator.of(portfolio, base, rates, as_of)\n",
-        "    nav = NAVCalculator.calculate(portfolio.cash, portfolio.positions, base, "
+        "    equity = NAVCalculator.of(portfolio, base, rates, as_of)\n",
+        "    equity = NAVCalculator.calculate(portfolio.cash, portfolio.positions, base, "
         "rates, as_of)\n",
     ),
     Mutation(
@@ -1360,16 +1408,15 @@ V44: tuple[Any, ...] = (
         "VF136",
         "a fixed NDF is still valued at a forward",
         _SETTLEMENT,
-        "        replace(entry, fixes_on=None, forward=None) if entry.transaction_id == "
-        "deal else entry\n",
-        "        replace(entry, fixes_on=None) if entry.transaction_id == deal else entry\n",
+        "        replace(entry, fixes_on=None, forward=None, parts=())\n",
+        "        replace(entry, fixes_on=None, parts=())\n",
     ),
     Mutation(
         "VF137",
         "a spot deal is valued at a forward",
         _PORTFOLIO,
-        "        if forward and policy is not None and policy.deliverable:\n",
-        "        if policy is not None and policy.deliverable:\n",
+        "        valued = forward and policy is not None and policy.deliverable\n",
+        "        valued = policy is not None and policy.deliverable\n",
     ),
     Mutation(
         "VF138",
@@ -1396,8 +1443,8 @@ V44: tuple[Any, ...] = (
         "VF141",
         "a book stating no policy is written at version 6",
         _PORTFOLIO_SNAPSHOT,
-        "    return _WITHOUT_FORWARDS if account.forwards is None else PORTFOLIO_SNAPSHOT_SCHEMA\n",
-        "    return PORTFOLIO_SNAPSHOT_SCHEMA\n",
+        "    if account.forwards is None and not account.agreements:\n",
+        "    if account is None:\n",
     ),
     Mutation(
         "VF142",
@@ -1410,8 +1457,8 @@ V44: tuple[Any, ...] = (
         "VF143",
         "a run whose account values its forwards is written at an older version",
         _RUNTIME_SNAPSHOT,
-        "    if config.account.forwards is not None:\n        return PIPELINE_SNAPSHOT_SCHEMA\n",
-        "    if config.account is None:\n        return PIPELINE_SNAPSHOT_SCHEMA\n",
+        "    if config.account.forwards is not None or config.account.agreements:\n",
+        "    if config.account.agreements:\n",
     ),
     Mutation(
         "VF144",
@@ -1475,8 +1522,8 @@ V44: tuple[Any, ...] = (
         "VF152",
         "a run does not say how it valued its forwards",
         _ASSUMPTIONS,
-        "    return () if account.forwards is None else (account.forwards.statement,)\n",
-        "    return ()\n",
+        "    valued = () if account.forwards is None else (account.forwards.statement,)\n",
+        "    valued = ()\n",
     ),
     Mutation(
         "VF153",
@@ -1511,9 +1558,10 @@ V44: tuple[Any, ...] = (
         "VF157",
         "the pipeline's version-9 step no longer says it modifies nothing",
         _RUNTIME_SNAPSHOT,
-        '            "already meant",\n'
+        '            "version-9 payload states neither, which is what it already meant",\n'
         "            upgrade=lambda payload: payload,\n            in_place=False,\n",
-        '            "already meant",\n            upgrade=lambda payload: payload,\n',
+        '            "version-9 payload states neither, which is what it already meant",\n'
+        "            upgrade=lambda payload: payload,\n",
     ),
     Mutation(
         "VF158",
@@ -1572,6 +1620,851 @@ V44: tuple[Any, ...] = (
         _RUN_CASH,
         "        if entry.settles_at <= paid_at:\n",
         "        if entry.settles_at <= at:\n",
+    ),
+    Mutation(
+        "VF166",
+        "a claim is collateralized in full, its threshold ignored",
+        _AGREEMENTS,
+        "            return max(_ZERO, ctx.subtract(claim, self.threshold))\n",
+        "            return max(_ZERO, +claim)\n",
+    ),
+    Mutation(
+        "VF167",
+        "a dealer that posts nothing is asked for all it owes",
+        _AGREEMENTS,
+        "        if self.dealer_threshold is None:\n            return _ZERO\n",
+        "        if self.dealer_threshold is None:\n            return +claim\n",
+    ),
+    Mutation(
+        "VF168",
+        "a dealer posts its whole claim, its threshold ignored",
+        _AGREEMENTS,
+        "        return min(_ZERO, ctx.add(claim, self.dealer_threshold))\n",
+        "        return min(_ZERO, +claim)\n",
+    ),
+    Mutation(
+        "VF169",
+        "what is posted covers no more than itself, the threshold ignored",
+        _AGREEMENTS,
+        "            return ctx.add(self.threshold, posted)\n",
+        "            return +posted\n",
+    ),
+    Mutation(
+        "VF170",
+        "the dealer's cash held covers a claim as if its threshold were nothing",
+        _AGREEMENTS,
+        "        return ctx.subtract(posted, self.dealer_threshold or _ZERO)\n",
+        "        return +posted\n",
+    ),
+    Mutation(
+        "VF171",
+        "a maintenance rate above the initial one is accepted",
+        _AGREEMENTS,
+        "        if self.maintenance > self.initial:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF172",
+        "an agreement covers one pair twice",
+        _AGREEMENTS,
+        "            if frozenset(rate.pair) in seen:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF173",
+        "two agreements with one dealer are accepted",
+        _ACCOUNT,
+        "            if agreement.dealer in dealers:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF174",
+        "two dealers cover one pair",
+        _ACCOUNT,
+        "                if other != agreement.dealer:\n",
+        "                if False:\n",
+    ),
+    Mutation(
+        "VF175",
+        "a transfer is rounded finer than its currency's minor unit",
+        _ACCOUNT,
+        "            if self.currency_units.round(rounding, agreement.currency) != rounding:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF176",
+        "an account stating no agreement is written with an empty list of them",
+        _ACCOUNT,
+        '        if self.agreements:\n            written["agreements"] = self.agreements\n',
+        '        written["agreements"] = self.agreements\n',
+    ),
+    Mutation(
+        "VF177",
+        "what is posted may still be spent",
+        _CASH,
+        "            new_posted[dealer] = held\n"
+        "        new_reserved = dict(self.reserved)\n"
+        "        new_reserved[currency] = new_reserved.get(currency, ZERO_MONEY) + amount\n",
+        "            new_posted[dealer] = held\n        new_reserved = dict(self.reserved)\n",
+    ),
+    Mutation(
+        "VF178",
+        "a payment owed drops what is posted",
+        _CASH,
+        "        new_balances[currency] = new_balances.get(currency, ZERO_MONEY) + amount\n"
+        "        return CashLedger(new_balances, self.reserved, self.posted)\n"
+        "\n"
+        "    def post(",
+        "        new_balances[currency] = new_balances.get(currency, ZERO_MONEY) + amount\n"
+        "        return CashLedger(new_balances, self.reserved)\n"
+        "\n"
+        "    def post(",
+    ),
+    Mutation(
+        "VF179",
+        "settled cash counts what a dealer holds",
+        _SETTLEMENT,
+        "        return self.trade_date - self.unsettled_credits + self.unsettled_debits - "
+        "self.posted\n",
+        "        return self.trade_date - self.unsettled_credits + self.unsettled_debits\n",
+    ),
+    Mutation(
+        "VF180",
+        "available cash counts what a dealer holds",
+        _SETTLEMENT,
+        "        return self.trade_date - self.unsettled_credits - self.posted\n",
+        "        return self.trade_date - self.unsettled_credits\n",
+    ),
+    Mutation(
+        "VF181",
+        "a pending entry forgets the agreement its deal is under",
+        _SETTLEMENT,
+        "        agreement=transaction.metadata.get(FX_AGREEMENT),\n",
+        "        agreement=None,\n",
+    ),
+    Mutation(
+        "VF182",
+        "a restored deal's parts are in another order than the run's",
+        _SETTLEMENT,
+        "            sorted((sid, Decimal(u)) for sid, u in transaction.metadata.get(FX_PARTS, "
+        "{}).items())\n",
+        "            (sid, Decimal(u)) for sid, u in transaction.metadata.get(FX_PARTS, "
+        "{}).items()\n",
+    ),
+    Mutation(
+        "VF183",
+        "a spot deal is booked on margin",
+        _PORTFOLIO,
+        "        if agreement is not None and not forward:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF184",
+        "a margined NDF's commission is withdrawn from cash at its deal",
+        _PORTFOLIO,
+        "        if commission > 0 and agreement is None:\n",
+        "        if commission > 0:\n",
+    ),
+    Mutation(
+        "VF185",
+        "a margined forward is withdrawn from cash",
+        _PORTFOLIO,
+        "            elif amount < 0 and (agreement is not None or currency == financed):\n",
+        "            elif amount < 0 and currency == financed:\n",
+    ),
+    Mutation(
+        "VF186",
+        "a margined forward's legs do not name its agreement",
+        _PORTFOLIO,
+        "        if agreement is not None:\n            metadata[FX_AGREEMENT] = agreement\n",
+        "        if False:\n            metadata[FX_AGREEMENT] = agreement\n",
+    ),
+    Mutation(
+        "VF187",
+        "what a fixed NDF owes is under no agreement",
+        _PORTFOLIO,
+        "        if FX_AGREEMENT in meta:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF188",
+        "collateral moves under terms the account did not state",
+        _PORTFOLIO,
+        "        if agreement not in state.account.agreements:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF189",
+        "a transfer finer than the minor unit is rounded in silence",
+        _PORTFOLIO,
+        "        if money == 0 or money != amount:\n",
+        "        if money == 0:\n",
+    ),
+    Mutation(
+        "VF190",
+        "a cash position says nothing is posted",
+        _PORTFOLIO,
+        "        posted = posted_in(state.account.agreements, state.cash.posted, currency)\n",
+        "        posted = ZERO_MONEY\n",
+    ),
+    Mutation(
+        "VF191",
+        "collateral moves between the maintenance and the initial requirement",
+        _FX_MARGIN,
+        "        if self.maintenance <= self.posted <= self.initial:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF192",
+        "a dealer keeps less than the minimum transfer once every deal has settled",
+        _FX_MARGIN,
+        "        if not self.unsettled:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF193",
+        "a call is rounded down",
+        _FX_MARGIN,
+        ".to_integral_value(ROUND_CEILING)\n",
+        '.to_integral_value("ROUND_FLOOR")\n',
+    ),
+    Mutation(
+        "VF194",
+        "less than the minimum transfer is moved",
+        _FX_MARGIN,
+        "    return moved if moved.copy_abs() >= agreement.minimum_transfer else _ZERO\n",
+        "    return moved\n",
+    ),
+    Mutation(
+        "VF195",
+        "deals offset each other across value dates the agreement keeps apart",
+        _FX_MARGIN,
+        "    apart = agreement.netting is FxNetting.VALUE_DATE\n",
+        "    apart = False\n",
+    ),
+    Mutation(
+        "VF196",
+        "another dealer's deals are netted with this one's",
+        _FX_MARGIN,
+        "        if deal is None or entry.agreement != agreement.dealer or not "
+        "entry.pending_at(as_of):\n",
+        "        if deal is None or not entry.pending_at(as_of):\n",
+    ),
+    Mutation(
+        "VF197",
+        "a settled forward is still margined",
+        _FX_MARGIN,
+        "        if deal is None or entry.agreement != agreement.dealer or not "
+        "entry.pending_at(as_of):\n",
+        "        if deal is None or entry.agreement != agreement.dealer:\n",
+    ),
+    Mutation(
+        "VF198",
+        "a deal's worth leaves out the cash it is still to move",
+        _FX_MARGIN,
+        "            amounts = amounts.add(entry.cash, entry.currency)\n",
+        "            amounts = amounts.add(_ZERO, entry.currency)\n",
+    ),
+    Mutation(
+        "VF199",
+        "a claim adds what the deals are worth",
+        _FX_MARGIN,
+        "    initial = maintenance = -value\n",
+        "    initial = maintenance = +value\n",
+    ),
+    Mutation(
+        "VF200",
+        "a notional is margined in its own currency's units",
+        _FX_MARGIN,
+        "        size = converted(notional.copy_abs(), base, agreement.currency, rates, as_of)\n",
+        "        size = notional.copy_abs()\n",
+    ),
+    Mutation(
+        "VF201",
+        "the maintenance requirement is read at the initial rate",
+        _FX_MARGIN,
+        "        maintenance += size * rate.maintenance\n",
+        "        maintenance += size * rate.initial\n",
+    ),
+    Mutation(
+        "VF202",
+        "a requirement is not rounded to its currency's minor unit",
+        _FX_MARGIN,
+        "    return to_money(agreement.requirement(claim), agreement.currency, units)\n",
+        "    return agreement.requirement(claim)\n",
+    ),
+    Mutation(
+        "VF203",
+        "a deal recorded for its margin alone is valued at a forward",
+        _VALUATION,
+        "        if deal.settles_in is None and not policy.deliverable:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF204",
+        "one dealer's deals are worth every dealer's",
+        _VALUATION,
+        "        if agreement is not None and entry.agreement != agreement:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF205",
+        "interest on collateral is paid on trade-date cash",
+        _SCHEDULE,
+        "    if interest.basis is BalanceBasis.COLLATERAL:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF206",
+        "interest on trade-date cash is paid on what is posted too",
+        _SCHEDULE,
+        "    return ACCOUNTING_CONTEXT.subtract(portfolio.cash.balance(currency), posted)\n",
+        "    return portfolio.cash.balance(currency)\n",
+    ),
+    Mutation(
+        "VF207",
+        "a book with nothing posted is written with a posted field",
+        _PORTFOLIO_SNAPSHOT,
+        "        if not self.posted:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF208",
+        "a payload posts to a dealer the account has no agreement with",
+        _PORTFOLIO_SNAPSHOT,
+        "    if not dealers.keys() >= posted.keys():\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF209",
+        "a payload whose reserve leaves out what is posted is read",
+        _PORTFOLIO_SNAPSHOT,
+        '        if reserved.get(currency, Decimal("0")) < held:\n',
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF210",
+        "a damaged agreement's refusal leaves the decoder as another error",
+        _PORTFOLIO_SNAPSHOT,
+        '            raise StateDecodeError(f"{at} is not a margin agreement: {exc}") from exc\n',
+        "            raise\n",
+    ),
+    Mutation(
+        "VF211",
+        "a damaged account's refusal leaves the decoder as another error",
+        _PORTFOLIO_SNAPSHOT,
+        '        raise StateDecodeError(f"{where} is not an account: {exc}") from exc\n',
+        "        raise\n",
+    ),
+    Mutation(
+        "VF212",
+        "a restored margin call holds its amounts as text",
+        _RUNTIME_SNAPSHOT,
+        '    "called": as_decimal,\n',
+        "",
+    ),
+    Mutation(
+        "VF213",
+        "a run whose account margins its forwards is written at an older version",
+        _RUNTIME_SNAPSHOT,
+        "    if config.account.forwards is not None or config.account.agreements:\n",
+        "    if config.account.forwards is not None:\n",
+    ),
+    Mutation(
+        "VF214",
+        "a payload is restored into a run its agreements cannot be kept in",
+        _RUNTIME_SNAPSHOT,
+        "    _require_marginable(config)\n",
+        "",
+    ),
+    Mutation(
+        "VF215",
+        "a run does not say how its forwards are margined",
+        _ASSUMPTIONS,
+        "    return (*valued, *(agreement.statement for agreement in account.agreements))\n",
+        "    return valued\n",
+    ),
+    Mutation(
+        "VF216",
+        "a spot deal is dealt on margin",
+        _RUN_FX_MARGIN,
+        "    if terms.kind is FxKind.SPOT:\n        return None\n",
+        "    if False:\n        return None\n",
+    ),
+    Mutation(
+        "VF217",
+        "orders working on both sides are read as offsetting each other",
+        _RUN_FX_MARGIN,
+        "        worst[pair] = max(long, short, key=Decimal.copy_abs)\n",
+        "        worst[pair] = ctx.add(long, ctx.subtract(short, net))\n",
+    ),
+    Mutation(
+        "VF218",
+        "what an order working under an agreement would call for is not held back",
+        _RUN_FX_MARGIN,
+        "        if initial > position.initial:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF219",
+        "a payment spends what an agreement may still call for",
+        _RUN_FX_MARGIN,
+        "            held = ACCOUNTING_CONTEXT.add(held, _may_call(state, agreement, rates, at))\n",
+        "            _may_call(state, agreement, rates, at)\n",
+    ),
+    Mutation(
+        "VF220",
+        "an agreement holds back cash in another currency",
+        _RUN_FX_MARGIN,
+        "        if agreement.currency != currency or agreement in left_out:\n",
+        "        if agreement in left_out:\n",
+    ),
+    Mutation(
+        "VF221",
+        "a deal that offsets others is read as growth",
+        _RUN_FX_MARGIN,
+        "    return ACCOUNTING_CONTEXT.add(net, signed).copy_abs() > net.copy_abs()\n",
+        "    return True\n",
+    ),
+    Mutation(
+        "VF222",
+        "a run margins forwards no registry declares",
+        _RUN_FX_MARGIN,
+        "    if registry is None:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF223",
+        "collateral is in a currency the run does not settle",
+        _RUN_FX_MARGIN,
+        "        if agreement.currency not in config.settlement_currencies:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF224",
+        "a run that refuses to sell short states a close-out",
+        _RUN_FX_MARGIN,
+        "        if agreement.close_out is not FxCloseOut.NONE and not (\n",
+        "        if False and not (\n",
+    ),
+    Mutation(
+        "VF225",
+        "a pair quoted the other way round is left unmargined in silence",
+        _RUN_FX_MARGIN,
+        "        if reversed_by is not None:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF226",
+        "a pair is dealt on a line and on margin",
+        _RUN_FX_MARGIN,
+        "        if terms.line is not None:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF227",
+        "an NDF is margined though its loss could not be known",
+        _RUN_FX_MARGIN,
+        "        if terms.kind is FxKind.NDF and account.forwards is None:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF228",
+        "a run starts with an agreement it cannot keep",
+        _PIPELINE,
+        "        _require_marginable(config)\n",
+        "",
+    ),
+    Mutation(
+        "VF229",
+        "a package's legs are asked for margin one at a time",
+        _RUN_CASH,
+        "        return _fx_margin_refusal(state, (request, *siblings), rates, at)\n",
+        "        return _fx_margin_refusal(state, (request,), rates, at)\n",
+    ),
+    Mutation(
+        "VF230",
+        "a deal that lowers what is required is asked for cash",
+        _RUN_CASH,
+        "        if after <= before:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF231",
+        "a deal is asked for what it adds, not for what will be called",
+        _RUN_CASH,
+        "        call = collateral_transfer(agreement, ctx.subtract(after, position.posted))\n",
+        "        call = collateral_transfer(agreement, ctx.subtract(after, before))\n",
+    ),
+    Mutation(
+        "VF232",
+        "the orders working leave a deal's margin their cash",
+        _RUN_CASH,
+        "            _working_payments(state, currency, owed=False),\n            paid.get(",
+        '            Decimal("0"),\n            paid.get(',
+    ),
+    Mutation(
+        "VF233",
+        "a package's funded legs leave its margin their cash",
+        _RUN_CASH,
+        '            paid.get(currency, Decimal("0")),\n',
+        '            Decimal("0"),\n',
+    ),
+    Mutation(
+        "VF234",
+        "a deal takes the cash another agreement may call for",
+        _RUN_CASH,
+        "        held = _held_back(state, currency, rates, at, under.values())\n",
+        '        held = Decimal("0")\n',
+    ),
+    Mutation(
+        "VF235",
+        "a purchase takes the cash a call may need",
+        _RUN_CASH,
+        "    available = ctx.subtract(available, _working_payments(state, currency, owed=False))\n"
+        "    available = ctx.subtract(available, held)\n",
+        "    available = ctx.subtract(available, _working_payments(state, currency, owed=False))\n",
+    ),
+    Mutation(
+        "VF236",
+        "a funded FX deal takes the cash a call may need",
+        _RUN_CASH,
+        "    available = ctx.subtract(available, _working_payments(state, currency, owed=True))\n"
+        "    available = ctx.subtract(available, held)\n",
+        "    available = ctx.subtract(available, _working_payments(state, currency, owed=True))\n",
+    ),
+    Mutation(
+        "VF237",
+        "a one-currency book that margins forwards does not ask its purchases",
+        _RUN_CASH,
+        "    if not state.config.is_multi_currency and not state.portfolio.account.agreements:\n",
+        "    if not state.config.is_multi_currency:\n",
+    ),
+    Mutation(
+        "VF238",
+        "a margined order working is counted as a payment",
+        _RUN_CASH,
+        "        if _margined_forward(state, order.asset_id) is not None:\n            continue\n",
+        "        if False:\n            continue\n",
+    ),
+    Mutation(
+        "VF239",
+        "a margined leg is held back from a payment before its value date",
+        _RUN_CASH,
+        "    return entry.agreement is not None or _on_a_line(registry, entry.asset_id, "
+        "entry.currency)\n",
+        "    return _on_a_line(registry, entry.asset_id, entry.currency)\n",
+    ),
+    Mutation(
+        "VF240",
+        "a one-currency book's purchase from cash a margined leg owes is withdrawn",
+        _RUN_CASH,
+        "    if quantity <= 0 or not (state.config.is_multi_currency or "
+        "state.portfolio.account.agreements):\n",
+        "    if quantity <= 0 or not state.config.is_multi_currency:\n",
+    ),
+    Mutation(
+        "VF241",
+        "a purchase waits for what an order working on a line would owe later (V44-F22)",
+        _RUN_CASH,
+        "        if pair is not None and not owed and _fx_line(pair, currency) is not None:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF242",
+        "a purchase takes the base a working sale of its pair pays (V44-F22)",
+        _RUN_CASH,
+        "        elif pair is not None and isinstance(pair.terms, FxTerms) and pair.terms.base "
+        "== currency:\n",
+        "        elif False:\n",
+    ),
+    Mutation(
+        "VF243",
+        "a conversion from cash owed later is withdrawn (V44-F22)",
+        _PIPELINE,
+        "            financed=_spends_what_is_owed(state, from_currency, amount, timestamp, "
+        "timestamp),\n",
+        "            financed=False,\n",
+    ),
+    Mutation(
+        "VF244",
+        "a delivery may not spend cash owed later (V44-F22)",
+        _LIFECYCLE,
+        "        cash = _spendable(state, underlying.currency, at)\n",
+        "        cash = state.portfolio.cash.available_cash(underlying.currency)\n",
+    ),
+    Mutation(
+        "VF245",
+        "a delivery paid with cash owed later is withdrawn (V44-F22)",
+        _LIFECYCLE,
+        "        financed=owing,\n",
+        "        financed=_,\n",
+    ),
+    Mutation(
+        "VF246",
+        "a package's delivery may not spend cash owed later (V44-F22)",
+        _PACKAGES,
+        "        cash = _spendable(state, consideration_currency, timestamp)\n",
+        "        cash = state.portfolio.cash.available_cash(consideration_currency)\n",
+    ),
+    Mutation(
+        "VF247",
+        "a package's delivery paid with cash owed later is withdrawn (V44-F22)",
+        _PACKAGES,
+        "        owing = state.portfolio.cash.available_cash(consideration_currency) < owed\n",
+        "        owing = financed\n",
+    ),
+    Mutation(
+        "VF248",
+        "a package's legs are asked for their cash or margin apart",
+        _PACKAGES,
+        "    return _fx_deal_refusal(state, request, fx, siblings, rates, at)\n",
+        "    return _fx_deal_refusal(state, request, fx, (), rates, at)\n",
+    ),
+    Mutation(
+        "VF249",
+        "a margined deal posts nothing with it",
+        _RUN_SETTLEMENT,
+        "    if after.initial <= before.initial:\n",
+        "    if True:\n",
+    ),
+    Mutation(
+        "VF250",
+        "a margined deal posts more than the cash free",
+        _RUN_SETTLEMENT,
+        "    paid = min(due, _payable(booked, state.config.instruments, agreement.currency, at, "
+        "at))\n",
+        "    paid = due\n",
+    ),
+    Mutation(
+        "VF251",
+        "a margined deal posts what it adds, a shortfall before it left",
+        _RUN_SETTLEMENT,
+        "    due = collateral_transfer(agreement, ACCOUNTING_CONTEXT.subtract(after.initial, "
+        "after.posted))\n",
+        "    due = collateral_transfer(agreement, ACCOUNTING_CONTEXT.subtract(after.initial, "
+        "before.initial))\n",
+    ),
+    Mutation(
+        "VF252",
+        "a deal several strategies made is the first one's",
+        _RUN_SETTLEMENT,
+        "        else split_by_contribution(signed_quantity, contributions, "
+        "_ATTRIBUTION_QUANTUM)\n",
+        "        else ((contributions[0].strategy_id, signed_quantity),)\n",
+    ),
+    Mutation(
+        "VF253",
+        "the securities margin's equity counts the forwards its account margins elsewhere",
+        _MARGIN,
+        "        elsewhere = ACCOUNTING_CONTEXT.add(dealt, posted)\n",
+        '        elsewhere = Decimal("0")\n',
+    ),
+    Mutation(
+        "VF254",
+        "a forward offsetting others is refused below maintenance margin",
+        _MARGIN,
+        "    if covered is not None:\n        return _raises_exposure(",
+        "    if False:\n        return _raises_exposure(",
+    ),
+    Mutation(
+        "VF255",
+        "buying power counts what is posted",
+        _RISK_SYNC,
+        "        if held:\n            owed -= (\n",
+        "        if False:\n            owed -= (\n",
+    ),
+    Mutation(
+        "VF256",
+        "buying power counts what is posted once nothing is unsettled",
+        _RISK_SYNC,
+        "    if not portfolio.unsettled and not portfolio.cash.posted:\n",
+        "    if not portfolio.unsettled:\n",
+    ),
+    Mutation(
+        "VF257",
+        "what is posted beyond the requirement is not returned",
+        _FX_CALLS,
+        "            current = _transferred(current, agreement, due, rates, at)\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "VF258",
+        "a call the cash cannot pay in full is not paid in part",
+        _FX_CALLS,
+        "        paid = min(called, max(ZERO_MONEY, free))\n",
+        "        paid = called if called <= free else ZERO_MONEY\n",
+    ),
+    Mutation(
+        "VF259",
+        "a call overdraws the account",
+        _FX_CALLS,
+        "        paid = min(called, max(ZERO_MONEY, free))\n",
+        "        paid = called\n",
+    ),
+    Mutation(
+        "VF260",
+        "a call standing while its offset works is written again each step",
+        _FX_CALLS,
+        "                if not paid:\n                    continue\n",
+        "                if False:\n                    continue\n",
+    ),
+    Mutation(
+        "VF261",
+        "a second offset is dealt beside the one working",
+        _FX_CALLS,
+        "            if _offset_working(current, position, at):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF262",
+        "a resting limit stands in for a close-out",
+        _FX_CALLS,
+        "        if order.order_type is not OrderType.MARKET:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF263",
+        "an order on the exposure's own side stands in for a close-out",
+        _FX_CALLS,
+        "        if net and (order.side is OMSSide.SELL) == (net > 0):\n",
+        "        if net:\n",
+    ),
+    Mutation(
+        "VF264",
+        "an agreement that closes nothing out does",
+        _FX_CALLS,
+        "            elif agreement.close_out is not FxCloseOut.NONE:\n",
+        "            else:\n",
+    ),
+    Mutation(
+        "VF265",
+        "a call says what was held after it was paid",
+        _FX_CALLS,
+        "            posted=position.posted,\n",
+        "            posted=position.posted + paid,\n",
+    ),
+    Mutation(
+        "VF266",
+        "REDUCE offsets every deal",
+        _FX_CALLS,
+        "    whole = agreement.close_out is FxCloseOut.ALL\n",
+        "    whole = True\n",
+    ),
+    Mutation(
+        "VF267",
+        "ALL offsets no more than REDUCE",
+        _FX_CALLS,
+        "    whole = agreement.close_out is FxCloseOut.ALL\n",
+        "    whole = False\n",
+    ),
+    Mutation(
+        "VF268",
+        "REDUCE forgets what was paid of the call",
+        _FX_CALLS,
+        "agreement.covered_by(ctx.add(position.posted, paid)))\n",
+        "agreement.covered_by(position.posted))\n",
+    ),
+    Mutation(
+        "VF269",
+        "an offset is rounded down, short of the call",
+        _FX_CALLS,
+        "rounding=decimal.ROUND_CEILING),\n",
+        "rounding=decimal.ROUND_FLOOR),\n",
+    ),
+    Mutation(
+        "VF270",
+        "an offset is more than the exposure",
+        _FX_CALLS,
+        "            size = min(needed, size)\n",
+        "            size = needed\n",
+    ),
+    Mutation(
+        "VF271",
+        "each exposure is offset for the whole call",
+        _FX_CALLS,
+        "            excess = ctx.subtract(excess, ctx.multiply(size, freed))\n",
+        "            excess = +excess\n",
+    ),
+    Mutation(
+        "VF272",
+        "an offset adds to the exposure",
+        _FX_CALLS,
+        "-size if exposure.notional > 0 else size))\n",
+        "size if exposure.notional > 0 else -size))\n",
+    ),
+    Mutation(
+        "VF273",
+        "an offset is dealt in the instrument least of the side was",
+        _FX_CALLS,
+        "            able.append((-dealt.get(asset_id, _ZERO), asset_id))\n",
+        "            able.append((dealt.get(asset_id, _ZERO), asset_id))\n",
+    ),
+    Mutation(
+        "VF274",
+        "deals on the other side choose the instrument too",
+        _FX_CALLS,
+        "        if (deal.notional > 0) == (exposure.notional > 0):\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "VF275",
+        "an offset is dealt to a value date the agreement keeps apart",
+        _FX_CALLS,
+        "        if exposure.value_date in (None, value_date):\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "VF276",
+        "an offset is dealt in an instrument with no price",
+        _FX_CALLS,
+        "            or asset_id not in state.market_prices\n",
+        "",
+    ),
+    Mutation(
+        "VF277",
+        "a spot deal offsets a forward",
+        _FX_CALLS,
+        "            terms.kind is FxKind.SPOT\n            or (terms.base, terms.quote)",
+        "            False\n            or (terms.base, terms.quote)",
+    ),
+    Mutation(
+        "VF278",
+        "a strategy on the other side is made to offset",
+        _FX_CALLS,
+        "        if share and (share > 0) == (exposure.notional > 0)\n",
+        "        if share\n",
+    ),
+    Mutation(
+        "VF279",
+        "a strategy's part leaves out what it dealt the other way",
+        _FX_CALLS,
+        "    for entry, _ in _deals_in(state, agreement, exposure, at):\n"
+        "        for strategy_id, part in entry.parts:\n",
+        "    for entry, _ in _deals_in(state, agreement, exposure, at):\n"
+        "        for strategy_id, part in entry.parts if (_.notional > 0) == (exposure.notional "
+        "> 0) else ():\n",
+    ),
+    Mutation(
+        "VF280",
+        "an offset's target forgets what the strategy already holds",
+        _FX_CALLS,
+        "            share = booked.get(strategy_id, _ZERO)\n",
+        "            share = _ZERO\n",
+    ),
+    Mutation(
+        "VF281",
+        "an offset's orders are left out of the step's",
+        _PIPELINE,
+        "        routed = routed.then(bought_in).then(offset).then(liquidation)\n",
+        "        routed = routed.then(bought_in).then(liquidation)\n",
+    ),
+    Mutation(
+        "VF282",
+        "a call is paid as if no dealer had returned anything",
+        _FX_CALLS,
+        "        free = _payable(current.portfolio, ",
+        "        free = _payable(state.portfolio, ",
     ),
 )
 

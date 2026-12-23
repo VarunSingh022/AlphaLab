@@ -351,11 +351,12 @@
       "obligations": [
         "LIM-012"
       ],
-      "status": "Implemented locally",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0082-a-captured-series-in-another-currency.md",
         "alphalab/backtesting/capture.py (SeriesConversion, ReturnExtractor.conversion, CaptureRecord.conversion)",
-        "tests/integration/test_a_series_in_another_currency.py: 51 tests, every return held to exact rational arithmetic, every replay boundary; tests/regression/test_capture_identities_are_pinned.py: the converted identities, equal under CPython 3.12, 3.13 and 3.14"
+        "tests/integration/test_a_series_in_another_currency.py: 51 tests, every return held to exact rational arithmetic, every replay boundary; tests/regression/test_capture_identities_are_pinned.py: the converted identities, equal under CPython 3.12, 3.13 and 3.14",
+        "Hosted CI passed on 424dbd1: CI 51223237400, all nine cells"
       ]
     },
     {
@@ -364,14 +365,15 @@
       "obligations": [
         "LIM-014"
       ],
-      "status": "Implemented locally",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0083-an-index-a-reset-a-daily-mark-a-basket-and-a-watched-barrier.md",
         "alphalab/rates/terms.py, contracts.py and notes.py; alphalab/backtesting/contract_payments.py",
         "tests/integration/test_index_reset_and_barrier_booking.py, test_contracts_booking.py and test_index_and_barrier_note_end_to_end.py; tests/unit/rates/test_index_swaps_resets_and_marked_loans.py and test_note_baskets_and_barriers.py: booked against independent counts, valued against the reflection principle, Margrabe, Broadie-Glasserman-Kou and arbitrage",
         "docs/audit/scripts/stress_v4_4.py's watched_book: a note, a loan and an index read from a figure for every business day, a year's cost flat from two years to ten",
         "Mutations VF14-VF19 and VF86-VF109, each caught",
-        "examples/95_hold_an_index_through_a_default_and_a_note_through_its_barrier.py"
+        "examples/95_hold_an_index_through_a_default_and_a_note_through_its_barrier.py",
+        "Hosted CI passed on 424dbd1: CI 51223237400, all nine cells"
       ]
     },
     {
@@ -381,8 +383,14 @@
         "ADR-0067 L1",
         "LIM-017"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0085-fx-forwards-dealt-on-margin.md",
+        "alphalab/portfolio/agreements.py (FxMarginAgreement, FxMarginRate, FxNetting, FxCloseOut), fx_margin.py (fx_margin_positions), engine.py (move_collateral), cash.py and account.py; alphalab/runtime/_pipeline/fx_margin.py, fx_margin_calls.py, cash.py and settlement.py; alphalab/risk/events.py (FxMarginCall)",
+        "tests/integration/test_fx_margin_in_a_run.py: a hedge's margin posted, called and returned against hand-worked figures; what an unpaid call does under each close-out; every other payment leaving a dealer what it may call for; two dealers, two strategies, two pairs, two dates, packages, an NDF, a one-currency book; paused at every record and restored; tests/unit/portfolio/test_fx_margin.py; tests/integration/test_cash_owed_later.py (V44-F22)",
+        "Mutations VF166-VF282, each caught",
+        "examples/96_value_and_margin_forwards_before_they_settle.py: every call equal to one worked out from the prices alone"
+      ]
     },
     {
       "id": "W24",
@@ -391,12 +399,13 @@
         "ADR-0067 L2",
         "LIM-017"
       ],
-      "status": "Implemented locally",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0084-a-forward-valued-before-it-settles.md",
         "alphalab/portfolio/forwards.py (ForwardValuationPolicy, FxForwardCurve, SettlementDiscounts), fx.py, valuation.py, nav.py, multi_strategy.py and fx_feed.py; alphalab/backtesting/schedule.py; alphalab/runtime/_pipeline/settlement.py (_forward_refusal)",
         "tests/integration/test_forward_valuation_in_a_run.py: a month's NDF against hand-worked marks, and what the report, risk's drawdown limit, margin, a captured series, a paused run and a rate shock read of them; tests/unit/portfolio/test_forward_valuation.py; tests/regression/test_a_state_is_valued_whole.py: nothing in alphalab values a state's cash and positions alone",
-        "Mutations VF110-VF159, each caught"
+        "Mutations VF110-VF159, each caught",
+        "Hosted CI passed on 424dbd1: CI 51223237400, all nine cells"
       ]
     },
     {
@@ -1002,6 +1011,17 @@
       "fix": "One test decides both bookings: the cash alone falls short and what lines still owe after the payment's own date makes it up. ADR-0077 settled point 11. No run that completed is changed. Mutations VF163 to VF165.",
       "tests": "tests/integration/test_pending_cash_by_date.py::test_a_funded_deal_spends_what_a_line_has_not_yet_taken_and_is_booked and ::test_a_deal_buying_euros_may_spend_dollars_another_pairs_line_owes_later",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F22",
+      "date": "2026-12-23",
+      "workstream": "W23",
+      "kind": "defect (shipped in v4.3.0, found while building W23)",
+      "what": "Cash that a pair's line owes only later may be spent meanwhile (ADR-0077 point 6), and three payments did not follow it. A conversion of it stopped the run with InsufficientFundsError. An option, future, forward or package taking delivery was refused, or held to a margin requirement its deliverable did not declare. And a purchase was refused for want of cash that an order still working on a line would owe only later, while the base a working sale of a pair would pay was not counted at all, so two orders could each be accepted on the same euros and the second stop the run.",
+      "cause": "ADR-0077 taught purchases and funded deals what a line leaves to spend; conversions, deliveries and the count of what working orders will pay each read the cash balance or the order's notional of their own.",
+      "fix": "One function says what a currency's cash can spend now, and one what the working orders will pay in it: conversions, deliveries and packages read the first and are booked as the obligation they leave; the second counts a line's order at its value date and a funded sale's base. ADR-0077 settled point 12. Mutations VF241 to VF247.",
+      "tests": "tests/integration/test_cash_owed_later.py, six of its seven tests failing on 424dbd1 and the seventh, the control, passing",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1105,6 +1125,18 @@
       "change": "V44-F20 and V44-F21 (ADR-0077 settled points 10 and 11): what a payment may spend once a line's leg has settled, and how a funded deal spending a line's owed cash is booked",
       "kind": "correction",
       "moves": "Only runs that declare an FxLine. An order v4.3.0 accepted can be refused where a credit arriving by a line's leg's date was counted for a payment after it, or for a purchase that left a later funded deal short. Every other figure, identity and payload is what it was.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0067 L1 (ADR-0085): Account.agreements, CashLedger.posted, PendingSettlement.agreement and .parts, CashPosition.posted, PortfolioEngine.move_collateral, TransactionType.COLLATERAL, CollateralMoved, FxMarginCall, BalanceBasis.COLLATERAL, and the agreement's terms and positions",
+      "kind": "additive",
+      "moves": "Nothing for an account that states no FxMarginAgreement: every payload is written at the version it was (portfolio 5, pipeline 8 or 9) without a word of it, and every identity is what it was. One that states an agreement is written at portfolio 6 and pipeline 10, the versions W24 adds, and an older release refuses each by its version.",
+      "migration": "None. The schema steps modify nothing they are given."
+    },
+    {
+      "change": "V44-F22 (ADR-0077 settled point 12): what a conversion, a delivery and a purchase may spend beside what a pair's line owes later",
+      "kind": "correction",
+      "moves": "Only runs that declare an FxLine, or sell a pair with an order still working. A conversion or delivery v4.3.0 refused, or stopped on, is booked; a purchase beside a working sale that would have stopped the run at the second fill is refused as an order. Every other figure, identity and payload is what it was.",
       "migration": "None."
     }
   ],
@@ -1722,6 +1754,10 @@
     {
       "date": "2026-12-23",
       "entry": "Two v4.3.0 cash defects around FX lines found while designing W23 and fixed (V44-F20, V44-F21, ADR-0077 points 10 and 11). The full gate on 970b928 failed on one test of 17,719, test_spine_positional_values: W24's valuation snapshot passed two fields by position without naming them. Named; every source-scanning guard is now run before a commit."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W23 built (ADR-0067 L1, ADR-0085): an account may state the margin agreements its FX forwards are dealt under, and a run posts, calls for, returns and closes out by them. One defect shipped in v4.3.0 found and fixed (V44-F22): cash a line owes only later did not pay for a conversion or a delivery, and two working orders could be promised the same euros. LIM-017 is closed. CI 51223237400 passed all nine cells on 424dbd1, so W21, W22 and W24 are hosted-validated."
     }
   ]
 }

@@ -711,9 +711,13 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     # index is read first -- an emptiness test and a membership test -- so a
     # run declaring no FX pair and no fund reads no record for either. And once
     # per market step, an emptiness test of `fx_pairs` before any NDF is
-    # checked for a missing fixing.
-    assert source.count("record_for(") == 9
-    assert source.count(".fx_pairs") == 2
+    # checked for a missing fixing. (v4.4.0, ADR-0085) Two for margined
+    # forwards: `_require_marginable` reads `fx_pairs` and each pair's record
+    # once, when a run whose account states an agreement comes into being, and
+    # `_offsetting_instrument` reads `fx_pairs` for a call that is closed out,
+    # each record through `_fx_record`. An account stating none reads neither.
+    assert source.count("record_for(") == 10
+    assert source.count(".fx_pairs") == 4
     assert source.count(".funds") == 1
     assert source.count(".expiring") == 2
     assert source.count(".margined") == 10

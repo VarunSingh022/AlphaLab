@@ -82,6 +82,7 @@ from alphalab.instrument.membership import MembershipChange, MembershipKind
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
+from alphalab.portfolio.agreements import posted_in
 from alphalab.portfolio.corporate_actions import (
     Assignment,
     CashFlow,
@@ -94,7 +95,7 @@ from alphalab.portfolio.corporate_actions import (
     Split,
     _ExtinguishedHolding,
 )
-from alphalab.portfolio.engine import PortfolioEngine
+from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.financing import (
     ACCRUES,
     BalanceBasis,
@@ -321,7 +322,8 @@ class ScheduledInterest:
     by ``debit_tiers``; a credit earns ``credit_rate`` when one is stated and
     nothing otherwise. The period runs from ``start`` to ``end`` -- dates, so its
     length is the day count's, not the clock's -- and the balance is the one at
-    ``at``, by ``basis``: trade-date cash, or settled cash (FUT-015). Booked as an
+    ``at``, by ``basis``: trade-date cash, or settled cash (FUT-015), each without
+    what is posted as margin, or what is posted (v4.4, ADR-0085). Booked as an
     ``INTEREST`` cash flow in ``currency``; nothing for a zero.
     """
 
@@ -1906,14 +1908,23 @@ def _funding(state: RunState, item: ScheduledFundingRate) -> CashFlow | None:
     return CashFlow(CashFlowKind.FUNDING, amount, position.currency, item.asset_id, item.reference)
 
 
+def _balance_for(portfolio: PortfolioState, interest: ScheduledInterest, at: float) -> Decimal:
+    """The balance ``interest`` is charged or paid on at ``at``, by the basis it declares."""
+
+    currency = interest.currency
+    if interest.basis is BalanceBasis.SETTLED:
+        return PortfolioEngine.cash_position(portfolio, currency, at).settled
+    posted = posted_in(portfolio.account.agreements, portfolio.cash.posted, currency)
+    if interest.basis is BalanceBasis.COLLATERAL:
+        return posted
+    return ACCOUNTING_CONTEXT.subtract(portfolio.cash.balance(currency), posted)
+
+
 def _interest(state: RunState, item: ScheduledInterest) -> CashFlow | None:
     """What a period's declared terms charge or pay on the currency's balance at its instant."""
 
     portfolio = state.pipeline.portfolio
-    if item.basis is BalanceBasis.SETTLED:
-        balance = PortfolioEngine.cash_position(portfolio, item.currency, item.at).settled
-    else:
-        balance = portfolio.cash.balance(item.currency)
+    balance = _balance_for(portfolio, item, item.at)
     fraction = day_fraction(item.start, item.end, item.day_count)
     amount = accrued_interest(balance, item.debit_tiers, item.credit_rate, fraction)
     if amount == 0:
@@ -2064,10 +2075,7 @@ def _accrue_day(state: RunState, item: _AccrualDay, at: float) -> RunState:
     if isinstance(period, DailyInterest):
         interest = period.interest
         portfolio = state.pipeline.portfolio
-        if interest.basis is BalanceBasis.SETTLED:
-            balance = PortfolioEngine.cash_position(portfolio, interest.currency, at).settled
-        else:
-            balance = portfolio.cash.balance(interest.currency)
+        balance = _balance_for(portfolio, interest, at)
         tiers, credit = period.rates_on(item.day)
         amount = accrued_interest(balance, tiers, credit, _day_weight(item.day, interest.day_count))
         if amount == 0:

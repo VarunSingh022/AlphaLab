@@ -9,21 +9,27 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.order_terms import OrderTerms
+from alphalab.core.contribution import StrategyContribution, split_by_contribution
 from alphalab.core.order_request import OrderRequest
 from alphalab.execution.report import ExecutionReport
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import FxKind, FxTerms
 from alphalab.oms.status import OrderType
+from alphalab.portfolio.agreements import FxMarginAgreement
 from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.fx import FxRates
+from alphalab.portfolio.fx_margin import collateral_transfer, fx_margin_position
 from alphalab.runtime._pipeline.calendars import (
     _fx_value_date,
     _ndf_fixes_on,
     _settlement_calendar_refusal,
 )
-from alphalab.runtime._pipeline.cash import _fx_financed
+from alphalab.runtime._pipeline.cash import _fx_financed, _payable
+from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM
+from alphalab.runtime._pipeline.fx_margin import _margined_forward
 from alphalab.runtime._pipeline.instruments import _fx_record
 from alphalab.runtime._pipeline.lifecycle import _fund_refusal
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
@@ -66,12 +72,18 @@ def _book_fx_deal(
     record: InstrumentRecord,
     terms: FxTerms,
     signed_quantity: Decimal,
+    contributions: tuple[StrategyContribution, ...],
+    rates: FxRates,
 ) -> PortfolioState:
     """An FX fill, booked as the two currencies it exchanges (ADR-0067).
 
     Seam 2's counterpart for the base currency, beside
     :func:`_require_settlement_currency`'s for the quote: a venue's fill is
     refused rather than booked in a currency this pipeline does not settle.
+
+    A forward under one of the account's margin agreements (v4.4, ADR-0085) is
+    booked as owed, with each contributing strategy's part of it, and what it
+    raises the initial requirement by is posted with it.
     """
 
     refusal = _fx_refusal(state, record)
@@ -80,9 +92,17 @@ def _book_fx_deal(
             f"Execution report {report.execution_id} is not booked: {refusal}"
         )
     value_date, instant = _fx_value_date(state, record, terms, report.timestamp)
+    covered = _margined_forward(state, report.asset_id)
+    agreement = None if covered is None else covered[2]
+    dealer = None if agreement is None else agreement.dealer
+    parts = (
+        ()
+        if agreement is None
+        else split_by_contribution(signed_quantity, contributions, _ATTRIBUTION_QUANTUM)
+    )
     if terms.kind is FxKind.NDF:
         assert terms.fixing is not None  # FxTerms requires an NDF's
-        return PortfolioEngine.apply_ndf_deal(
+        booked = PortfolioEngine.apply_ndf_deal(
             state.portfolio,
             report.asset_id,
             signed_quantity,
@@ -95,21 +115,57 @@ def _book_fx_deal(
             value_date=value_date,
             settles_at=instant,
             fixes_on=_ndf_fixes_on(state, terms, value_date),
+            agreement=dealer,
+            parts=parts,
         )
-    return PortfolioEngine.apply_fx_deal(
-        state.portfolio,
-        report.asset_id,
-        signed_quantity,
-        report.fill_price,
-        report.commission,
-        report.timestamp,
-        terms.base,
-        terms.quote,
-        value_date=value_date,
-        settles_at=instant,
-        financed=_fx_financed(state, terms, report, signed_quantity, instant),
-        forward=terms.kind is FxKind.FORWARD,
-    )
+    else:
+        booked = PortfolioEngine.apply_fx_deal(
+            state.portfolio,
+            report.asset_id,
+            signed_quantity,
+            report.fill_price,
+            report.commission,
+            report.timestamp,
+            terms.base,
+            terms.quote,
+            value_date=value_date,
+            settles_at=instant,
+            financed=(
+                None
+                if agreement is not None
+                else _fx_financed(state, terms, report, signed_quantity, instant)
+            ),
+            forward=terms.kind is FxKind.FORWARD,
+            agreement=dealer,
+            parts=parts,
+        )
+    if agreement is None:
+        return booked
+    return _margined(state, booked, agreement, rates, report.timestamp)
+
+
+def _margined(
+    state: ExecutionPipelineState,
+    booked: PortfolioState,
+    agreement: FxMarginAgreement,
+    rates: FxRates,
+    at: float,
+) -> PortfolioState:
+    """``booked``, a deal under ``agreement``, with what it raised the requirement by posted.
+
+    Up to the initial requirement, from the cash then free: a deal is margined
+    at the initial rate however far above the maintenance one the collateral
+    already is. What the cash falls short by is left to the step's end, which
+    calls for it (v4.4, ADR-0085).
+    """
+
+    before = fx_margin_position(state.portfolio, agreement, rates, at)
+    after = fx_margin_position(booked, agreement, rates, at)
+    if after.initial <= before.initial:
+        return booked
+    due = collateral_transfer(agreement, ACCOUNTING_CONTEXT.subtract(after.initial, after.posted))
+    paid = min(due, _payable(booked, state.config.instruments, agreement.currency, at, at))
+    return booked if paid <= 0 else PortfolioEngine.move_collateral(booked, agreement, paid, at)
 
 
 def _forward_refusal(

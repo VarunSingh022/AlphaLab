@@ -383,6 +383,10 @@ recorded below.
      beyond its cash, so a currency hedge sells forward what a book holds in
      securities. A line is a limit, not a margin, and margining a pending leg
      stays unbuilt.
+   - **Settled in v4.4** (2026-12-23, ADR-0085). An account may state a dealer's
+     margin agreement on its forwards: collateral is posted, called and
+     returned, and an unpaid call answered as the agreement says. An account
+     stating none is funded, or dealt on its line, as above.
 2. **An NDF before its fixing** (settled point 5). An NDF is in the book at
    nothing until it is fixed: no position holds it, and nothing of it is
    pending but its commission. Its gain or loss enters the book at the

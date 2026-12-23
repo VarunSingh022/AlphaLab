@@ -42,7 +42,7 @@ from alphalab.portfolio.fx import FxRate, FxRates, MissingRateError, StaleRateEr
 from alphalab.portfolio.money import to_money
 from alphalab.risk.decision import RiskDecision
 from alphalab.runtime._pipeline.calendars import _settlement_calendar_refusal
-from alphalab.runtime._pipeline.cash import _fx_cash_refusal, _fx_flows
+from alphalab.runtime._pipeline.cash import _fx_deal_refusal, _fx_flows, _spendable
 from alphalab.runtime._pipeline.common import (
     _NO_ROUTING,
     _NOT_ORDERS,
@@ -119,6 +119,9 @@ class _PackagePlan:
     #: Whether the consideration is more than the cash it is paid in, and is
     #: financed: every component taken in declares margin terms (FUT-017).
     financed: bool = False
+    #: Whether it is booked as the obligation it leaves: financed, or paid with
+    #: cash a pair's line, or margin, owes only later (v4.4, V44-F22).
+    owing: bool = False
 
 
 def _package_plan(
@@ -300,9 +303,9 @@ def _package_plan(
     paying = sign > 0
     payer_currency = consideration_currency if paying else currency
     owed = net if paying else Decimal("0")
-    financed = False
+    financed = owing = False
     if paying:
-        cash = state.portfolio.cash.balance(consideration_currency)
+        cash = _spendable(state, consideration_currency, timestamp)
         unmargined = [c.record.symbol for c in components if c.record.margin is None]
         if cash < owed and unmargined:
             raise RuntimeValidationError(
@@ -311,6 +314,7 @@ def _package_plan(
                 f"terms (InstrumentRecord.margin), and {', '.join(unmargined)} declares none."
             )
         financed = cash < owed
+        owing = state.portfolio.cash.available_cash(consideration_currency) < owed
         if consideration_currency != currency:
             convert_before = (net, consideration_currency, currency)
     elif consideration_currency != currency:
@@ -323,6 +327,7 @@ def _package_plan(
         convert_after,
         conversion_rates,
         financed,
+        owing,
     )
 
 
@@ -342,7 +347,7 @@ def _book_package(
     if plan.convert_before is not None:
         amount, source, target = plan.convert_before
         portfolio, _ = PortfolioEngine.convert_cash(
-            current.portfolio, amount, source, target, plan.rates, timestamp, financed=plan.financed
+            current.portfolio, amount, source, target, plan.rates, timestamp, financed=plan.owing
         )
         current = evolve(current, portfolio=portfolio)
     total = sum(parts.values(), Decimal("0"))
@@ -363,7 +368,7 @@ def _book_package(
             component.economics,
             component_parts,
             f"DELIVERY-{trade_id}-{asset_id}",
-            financed=plan.financed and component.units > 0,
+            financed=plan.owing and component.units > 0,
         )
         budget_value = _in_budget_currency(
             current,
@@ -620,8 +625,9 @@ def _fx_leg_refusal(
     What a single FX order is refused for before it exists: a pair this run
     cannot trade, a value date it cannot find, a forward its account must value
     and could not (ADR-0084), and a currency that cannot pay the deal by its
-    value date -- here with the package's other legs counted, so a swap's near
-    leg pays its far leg. Any other leg is ``None``.
+    value date, or post what margining it needs (ADR-0085) -- here with the
+    package's other legs counted, so a swap's near leg pays its far leg, and a
+    roll's two legs offset each other. Any other leg is ``None``.
     """
 
     fx = _fx_record(state, request.asset_id)
@@ -637,7 +643,7 @@ def _fx_leg_refusal(
     if unmarkable is not None:
         return unmarkable
     siblings = tuple(leg for leg in legs if leg is not request)
-    return _fx_cash_refusal(state, request, fx, at, siblings)
+    return _fx_deal_refusal(state, request, fx, siblings, rates, at)
 
 
 def _in_settlement_order(

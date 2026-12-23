@@ -23,6 +23,9 @@ class TransactionType(Enum):
     #: v4.3.0 (ADR-0067): one currency's leg of an FX deal, which moves two
     #: currencies and no position. Its quantity is the cash, signed.
     FX_LEG = auto()
+    #: v4.4.0 (ADR-0085): cash posted as margin with an FX dealer, or returned
+    #: when its quantity is negative. It moves no balance.
+    COLLATERAL = auto()
 
 
 class PositionSide(Enum):

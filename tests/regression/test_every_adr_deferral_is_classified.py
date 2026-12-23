@@ -239,6 +239,11 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0080", "A compounded rate is unrounded"): "LIM-015",
     ("0080", "The days compounded are the leg's business days"): "LIM-015",
     ("0080", "A quoted swap's floating leg compounds over its own accrual period"): "LIM-015",
+    # ADR-0085, v4.4: FX forwards dealt on margin.
+    ("0085", "Collateral is cash in one currency"): "LIM-017",
+    ("0085", "One rate a pair"): "LIM-017",
+    ("0085", "An offset under `PAIR` netting leaves both deals open"): "LIM-017",
+    ("0085", "A call may take the cash a working order was accepted on"): "LIM-017",
 }
 
 

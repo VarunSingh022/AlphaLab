@@ -198,7 +198,7 @@ def _route_requests(
         # Margin, an initial margin and a borrow are an instrument's declarations:
         # a run that declares no instruments refuses no growth, and is not asked
         # whether this order grows a position (v4.3, WS-15, TD-142).
-        if current.config.instruments is not None and _increases(current, request):
+        if current.config.instruments is not None and _increases(current, request, instant):
             if breached is False:
                 margin = margin_position(current, rates, instant)
                 breached = margin if margin is not None and margin.in_breach else None
@@ -274,7 +274,7 @@ def _route_requests(
         # A book settling several currencies pays each fill from the cash of its
         # own: a purchase that cash cannot pay is refused here, not at the fill
         # (ACC-017; buying power is the base currency's sum of them all).
-        unpayable = _currency_cash_refusal(current, request, instant)
+        unpayable = _currency_cash_refusal(current, request, rates, instant)
         if unpayable is not None:
             dropped.append((request, unpayable))
             current = _retire_dropped_request(current, request.order_id, instant)

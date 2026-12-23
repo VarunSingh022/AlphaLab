@@ -381,7 +381,9 @@ def _apply_report_to_portfolio(
     if fx is not None:
         # ADR-0067: an FX deal books the two currencies it exchanges, and no position.
         assert isinstance(fx.terms, FxTerms)  # the registry's fx_pairs says so
-        portfolio = _book_fx_deal(state, report, fx, fx.terms, signed_quantity)
+        portfolio = _book_fx_deal(
+            state, report, fx, fx.terms, signed_quantity, contributions, rates
+        )
     else:
         portfolio = PortfolioEngine.apply_fill(
             state.portfolio,

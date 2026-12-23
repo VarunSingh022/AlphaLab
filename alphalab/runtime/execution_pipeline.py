@@ -104,6 +104,7 @@ from alphalab.runtime._pipeline.auctions import (
 )
 from alphalab.runtime._pipeline.auctions import _queue_observation as _queue_observation
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
+from alphalab.runtime._pipeline.cash import _spends_what_is_owed
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING
 from alphalab.runtime._pipeline.common import _NO_LOTS as _NO_LOTS
 from alphalab.runtime._pipeline.common import _NO_MINIMUMS as _NO_MINIMUMS
@@ -130,6 +131,8 @@ from alphalab.runtime._pipeline.feedback import (
     wants_observation,
 )
 from alphalab.runtime._pipeline.feedback import _instant_assets as _instant_assets
+from alphalab.runtime._pipeline.fx_margin import _require_marginable
+from alphalab.runtime._pipeline.fx_margin_calls import _fx_margin_calls
 from alphalab.runtime._pipeline.instruments import _currency_of as _currency_of
 from alphalab.runtime._pipeline.instruments import (
     _declared,
@@ -385,13 +388,16 @@ class ExecutionPipeline:
             RuntimeValidationError: If ``config.currency`` and
                 ``config.account.base_currency`` disagree, or the risk limits
                 bound classification buckets with no instrument registry to
-                read them from. The checks run before the portfolio exists, so
-                nothing is funded against a refused configuration.
+                read them from; or if the account states a margin agreement on
+                its FX forwards that this run could not keep (v4.4, ADR-0085).
+                The checks run before the portfolio exists, so nothing is funded
+                against a refused configuration.
         """
 
         _require_one_account_currency(config)
         _require_settleable_budget(config)
         _require_classifiable(config)
+        _require_marginable(config)
 
         portfolio = _grouped_book(PortfolioState(account=config.account), config)
         portfolio = PortfolioEngine.apply_deposit(
@@ -522,7 +528,14 @@ class ExecutionPipeline:
             )
 
         portfolio, conversion = PortfolioEngine.convert_cash(
-            state.portfolio, amount, from_currency, to_currency, rates, timestamp
+            state.portfolio,
+            amount,
+            from_currency,
+            to_currency,
+            rates,
+            timestamp,
+            # Cash a pair's line, or margin, owes only later is there to convert.
+            financed=_spends_what_is_owed(state, from_currency, amount, timestamp, timestamp),
         )
         risk = _sync_risk_from_portfolio(
             state.risk, portfolio, state.config.instruments, rates, as_of=timestamp
@@ -816,13 +829,15 @@ class ExecutionPipeline:
             current = _elections_requested(current, asked, event.timestamp)
         # Nothing asked, nothing is exercised or elected: both leave the state as
         # it was for an empty batch (v4.3, WS-15).
-        # A recalled short past its buy-in deadline is covered (FUT-022), and
-        # then the account's margin, after everything the step did (FUT-017).
+        # A recalled short past its buy-in deadline is covered (FUT-022), what
+        # FX dealers call for is posted (ADR-0085), and then the account's margin
+        # is read, after everything the step did (FUT-017).
         current, bought_in = _buy_ins(current, event, rates)
+        current, offset = _fx_margin_calls(current, event, rates)
         current, liquidation = _margin_call(current, event, rates)
         # An NDF no fixing was booked for by its value date stops the run (ADR-0067).
         _require_ndfs_fixed(current, event.timestamp)
-        routed = routed.then(bought_in).then(liquidation)
+        routed = routed.then(bought_in).then(offset).then(liquidation)
         if queue is not None:
             queue = _queue_after_step(queue, current, event, update, resting_before)
         return _step_result(
@@ -2139,6 +2154,7 @@ class ExecutionPipeline:
                 delivery.units * position.quantity,
                 delivered_at,
                 economics.multiplier,
+                timestamp,
             )
         allocation, shares = AllocationEngine.settle_asset(current.allocation, asset_id)
         current = evolve(

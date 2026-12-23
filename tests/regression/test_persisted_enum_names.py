@@ -168,6 +168,8 @@ NAMED: dict[str, tuple[str, ...]] = {
         "ACCRUAL",
         # v4.3.0 (ADR-0067): one currency's leg of an FX deal.
         "FX_LEG",
+        # v4.4 (ADR-0085): cash posted as margin with an FX dealer, or returned.
+        "COLLATERAL",
     ),
     "alphalab.runtime.execution_pipeline.ExecutionRouting": (
         "SIMULATED",
@@ -241,6 +243,10 @@ VALUES: dict[str, tuple[str, ...]] = {
     # v4.4 (ADR-0084): how an account values its forwards between quoted dates,
     # written only by an account that states it.
     "alphalab.portfolio.forwards.ForwardInterpolation": ("exact", "linear"),
+    # v4.4 (ADR-0085): what offsets what under a margin agreement, and what follows
+    # a call that is not paid, written only by an account that states one.
+    "alphalab.portfolio.agreements.FxNetting": ("pair", "value_date"),
+    "alphalab.portfolio.agreements.FxCloseOut": ("none", "reduce", "all"),
     "alphalab.analytics.report.Periodicity": ("DECLARED", "OBSERVED", "UNDEFINED", "ASSUMED"),
     "alphalab.common.order_terms.OrderType": ("market", "limit", "stop", "stop_limit"),
     "alphalab.common.order_terms.TimeInForce": (
@@ -350,6 +356,8 @@ EVENT_TAGS: dict[str, tuple[str, ...]] = {
         "BuyingPowerUpdated",
         "DrawdownTriggered",
         "ExposureUpdated",
+        # v4.4 (ADR-0085): an FX dealer's call, what was paid and what was offset.
+        "FxMarginCall",
         # v4.2.0 (ledger FUT-017): a margin call and the liquidation it placed.
         "MarginCall",
         "MarginUpdated",
@@ -380,6 +388,8 @@ EVENT_TAGS: dict[str, tuple[str, ...]] = {
         "CashDeposited",
         "CashFlowBooked",
         "CashWithdrawn",
+        # v4.4 (ADR-0085): written only by an account that margins its forwards.
+        "CollateralMoved",
         # Phase 5 (FUT-037): written only when a delivery is amended.
         "DeliveryAmended",
         # v4.3.0 (ADR-0067): written only by a run that books an FX deal, or an NDF.
