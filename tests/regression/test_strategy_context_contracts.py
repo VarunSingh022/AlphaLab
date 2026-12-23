@@ -318,8 +318,13 @@ def test_the_table_names_the_views_the_pipeline_actually_overlays() -> None:
             # Built once, above the closure, and referenced by name.
             built = locals_to_class.get(value.id)
         elif isinstance(value, ast.Call) and isinstance(value.func, ast.Name):
-            # Built per strategy, inline -- ``orders`` is the one such field.
+            # Built per strategy, inline -- ``holdings`` is the one such field.
             built = value.func.id
+        elif isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute):
+            # Built per strategy by the view's own ``_over`` -- ``orders``, which is
+            # read when the strategy asks (v4.4).
+            assert value.func.attr == "_over" and isinstance(value.func.value, ast.Name)
+            built = value.func.value.id
         else:  # pragma: no cover - a shape this assertion does not understand
             raise AssertionError(f"{field} is overlaid from an unrecognised expression")
 

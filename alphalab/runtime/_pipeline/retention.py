@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from alphalab.common.evolve import evolve
 from alphalab.portfolio.engine import PortfolioState
-from alphalab.portfolio.financing import ACCRUAL_CLOSED, ACCRUES
+from alphalab.portfolio.financing import ACCRUES
+from alphalab.portfolio.settlement import _indexed
 from alphalab.portfolio.types import TransactionType
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
-from alphalab.runtime.retention import trimmed
+from alphalab.runtime.retention import slack, trimmed
 
 
 def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
@@ -78,20 +79,41 @@ def _ledger_bound(portfolio: PortfolioState, bound: int | None) -> int | None:
 
     if bound is None:
         return bound
+    kept = len(portfolio.ledger.transactions)
+    if kept <= bound + slack(bound):
+        # Nothing is trimmed until a log stands that far past its bound, and a
+        # wider bound is further off: asked on every record, this is not (v4.4).
+        return bound
+    return max(bound, _needed(portfolio))
+
+
+def _needed(portfolio: PortfolioState) -> int:
+    """How many of the ledger's newest entries reach back to the oldest still needed.
+
+    Read from the oldest: what is not needed there is trimmed once it is an
+    eighth of the rest, so the ledger a busy market holds open for days is read
+    an entry or two at a time (v4.4), where it was read whole on every record.
+    """
+
     transactions = portfolio.ledger.transactions
-    pending = {entry.transaction_id for entry in portfolio.unsettled}
-    closed: set[object] = set()
-    needed = 0
-    for depth, transaction in enumerate(reversed(transactions.to_tuple()), start=1):
-        if transaction.transaction_id in pending:
-            needed = depth
-        elif transaction.type is TransactionType.ACCRUAL:
-            key = transaction.metadata.get(ACCRUES)
-            if transaction.metadata.get(ACCRUAL_CLOSED):
-                closed.add(key)
-            elif key not in closed:
-                needed = depth
-    return max(bound, needed)
+    accrued = portfolio.ledger._accrued()
+    unsettled = _indexed(portfolio.unsettled)
+    oldest = unsettled.oldest
+    pending: frozenset[str] | None = None
+    for depth, transaction in zip(range(len(transactions), 0, -1), transactions, strict=True):
+        if oldest is not None and transaction.timestamp >= oldest.traded_at:
+            if transaction.transaction_id == oldest.transaction_id:
+                return depth
+            # At its instant or since, and another: one of the others, if any.
+            if pending is None:
+                pending = frozenset(entry.transaction_id for entry in unsettled)
+            if transaction.transaction_id in pending:
+                return depth
+        if accrued and transaction.type is TransactionType.ACCRUAL:
+            place = transactions.dropped + len(transactions) - depth
+            if accrued[transaction.metadata.get(ACCRUES)].closed < place:
+                return depth
+    return 0
 
 
 # Public names keep the module they are read from (GAP-34): the manifest, every

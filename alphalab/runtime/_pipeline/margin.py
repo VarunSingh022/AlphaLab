@@ -42,6 +42,7 @@ from alphalab.portfolio.fx import FxRates
 from alphalab.portfolio.fx_margin import converted, value_under
 from alphalab.portfolio.money import to_money
 from alphalab.portfolio.nav import NAVCalculator
+from alphalab.portfolio.settlement import _indexed
 from alphalab.risk.surfaces import select
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, BUY_IN
 from alphalab.runtime._pipeline.economics import _economics_of, _unit_value, _working_shares
@@ -144,7 +145,7 @@ def margin_position(
         )
     if not holdings:
         return None
-    if portfolio.unsettled:
+    if portfolio.unsettled and _indexed(portfolio.unsettled).delivers:
         # Units an exchange owes and has not delivered are the holder's, and
         # valued, but not collateral unless their convention says (FUT-037).
         for entry in portfolio.unsettled:

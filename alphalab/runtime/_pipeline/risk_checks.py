@@ -466,8 +466,9 @@ def _working_exposure(
     oms = state.oms
     if not oms.active_orders:
         return NO_WORKING_ORDERS
+    prices = state.market_prices
     quantities: dict[str, Decimal] = {}
-    reference: dict[str, Decimal] = {}
+    reference: dict[str, Decimal] = {}  # of the assets the market has not priced
     for order_id in oms.active_orders:
         order = oms.orders.find(order_id)
         remaining = order.remaining_quantity
@@ -475,12 +476,13 @@ def _working_exposure(
         quantities[order.asset_id] = ACCOUNTING_CONTEXT.add(
             quantities.get(order.asset_id, Decimal("0")), signed
         )
-        quoted = order.metadata.get("reference_price")
-        if quoted is not None:
-            reference.setdefault(order.asset_id, Decimal(str(quoted)))
+        if order.asset_id not in prices and order.asset_id not in reference:
+            quoted = order.metadata.get("reference_price")
+            if quoted is not None:
+                reference[order.asset_id] = Decimal(str(quoted))
     working: dict[str, WorkingExposure] = {}
     for asset_id, quantity in quantities.items():
-        mark = state.market_prices.get(asset_id, reference.get(asset_id))
+        mark = prices.get(asset_id, reference.get(asset_id))
         if mark is None:
             continue
         held = state.portfolio.positions.get(asset_id)

@@ -232,9 +232,6 @@ from alphalab.runtime._pipeline.working import (
     _shown_to,
     _taker_price,
 )
-from alphalab.runtime.context_views import (
-    order_shares_by_strategy,
-)
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.engine import StrategyEngine
 from alphalab.strategy.events import (
@@ -835,8 +832,8 @@ class ExecutionPipeline:
             risk=current.risk,
             market=state.market,
             market_prices=market_prices,
-            shares=order_shares_by_strategy(current.oms, current.allocation),
-            holdings=current.allocation.strategy_positions,
+            oms=current.oms,
+            allocation=current.allocation,
             instruments=state.config.instruments,
             reopened=current.execution.reopened,
             window=state.config.retention.market_history,
@@ -1338,8 +1335,8 @@ class ExecutionPipeline:
             risk=state.risk,
             market=state.market,
             market_prices=state.market_prices,
-            shares=order_shares_by_strategy(state.oms, state.allocation),
-            holdings=state.allocation.strategy_positions,
+            oms=state.oms,
+            allocation=state.allocation,
             instruments=state.config.instruments,
             reopened=state.execution.reopened,
             window=state.config.retention.market_history,
@@ -1572,8 +1569,8 @@ class ExecutionPipeline:
             risk=state.risk,
             market=state.market,
             market_prices=state.market_prices,
-            shares=order_shares_by_strategy(state.oms, state.allocation),
-            holdings=state.allocation.strategy_positions,
+            oms=state.oms,
+            allocation=state.allocation,
             instruments=state.config.instruments,
             reopened=state.execution.reopened,
             window=state.config.retention.market_history,

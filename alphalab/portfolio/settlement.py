@@ -71,12 +71,13 @@ is the margin posted against it, which :attr:`CashPosition.posted` counts.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from enum import Enum, auto
-from typing import Final
+from typing import Any, Final
 
 from alphalab.portfolio.forwards import UnsettledForward
 from alphalab.portfolio.transaction import Transaction
@@ -373,6 +374,78 @@ class CashPosition:
         return self.trade_date - self.unsettled_credits - self.posted
 
 
+class _Unsettled(tuple[PendingSettlement, ...]):
+    """The pending entries, and what was last read from all of them (v4.4).
+
+    A tuple of them, equal to any other and used as one. A run asks the same few
+    questions of every entry on every record -- whether one has settled, what they
+    move and when -- and a book with thousands of trades to settle answered each by
+    reading them all again. The answers stay with the entries instead, and an index
+    one entry longer is answered from the shorter one's answer and that entry.
+
+    Attributes:
+        settles: The first instant one of them settles at; infinity for none.
+        oldest: The first one traded, or ``None`` for none.
+        delivers: Whether one is an exchange's units, delivered later (FUT-037).
+        unfixed: Whether one is an NDF not yet fixed (ADR-0067).
+        answers: What a reader elsewhere worked out from them, by its name.
+        before: What was worked out from every entry but the last, and the last.
+    """
+
+    settles: float
+    oldest: PendingSettlement | None
+    delivers: bool
+    unfixed: bool
+    answers: dict[str, Any]
+    before: tuple[dict[str, Any], PendingSettlement] | None
+
+    @classmethod
+    def of(cls, entries: Iterable[PendingSettlement]) -> _Unsettled:
+        """The index of ``entries``, each of them read once."""
+
+        index = cls(entries)
+        index.settles = min(map(_settles, index), default=math.inf)
+        index.oldest = min(index, key=_traded, default=None)
+        index.delivers = any(entry.delivery is not None for entry in index)
+        index.unfixed = any(entry.fixes_on is not None for entry in index)
+        index.answers = {}
+        index.before = None
+        return index
+
+    def grown(self, new: PendingSettlement) -> _Unsettled:
+        """The index with ``new`` after its entries."""
+
+        index = _Unsettled((*self, new))
+        index.settles = min(self.settles, _settles(new))
+        index.oldest = new if self.oldest is None else min(self.oldest, new, key=_traded)
+        index.delivers = self.delivers or new.delivery is not None
+        index.unfixed = self.unfixed or new.fixes_on is not None
+        index.answers = {}
+        index.before = (self.answers, new)
+        return index
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Copied and pickled as its entries, which are all it says."""
+
+        return _Unsettled.of, (tuple(self),)
+
+
+def _settles(entry: PendingSettlement) -> float:
+    """When the clock settles ``entry``: never, for an NDF until its fixing is booked."""
+
+    return math.inf if entry.fixes_on is not None else entry.settles_at
+
+
+def _traded(entry: PendingSettlement) -> float:
+    return entry.traded_at
+
+
+def _indexed(pending: tuple[PendingSettlement, ...]) -> _Unsettled:
+    """``pending`` as the index a run keeps: itself, when it is one."""
+
+    return pending if isinstance(pending, _Unsettled) else _Unsettled.of(pending)
+
+
 def settle_pending(
     pending: tuple[PendingSettlement, ...], at: float, new: PendingSettlement | None = None
 ) -> tuple[PendingSettlement, ...]:
@@ -382,10 +455,10 @@ def settle_pending(
     restored index equals the one a run kept.
     """
 
-    kept = tuple(entry for entry in pending if entry.pending_at(at))
-    if new is not None and new.pending_at(at):
-        kept = (*kept, new)
-    return kept
+    kept = _indexed(pending)
+    if kept.settles <= at:
+        kept = _Unsettled.of(entry for entry in kept if entry.pending_at(at))
+    return kept.grown(new) if new is not None and new.pending_at(at) else kept
 
 
 def fixed_pending(
@@ -399,7 +472,7 @@ def fixed_pending(
     rebuild, so a restored index equals the one a run kept (ADR-0067).
     """
 
-    return tuple(
+    return _Unsettled.of(
         replace(entry, fixes_on=None, forward=None, parts=())
         if entry.transaction_id == deal
         else entry
@@ -514,9 +587,9 @@ def amend_pending(
         settles = float(amendment.metadata[SETTLES_AT])
         kept = tuple(entry for entry in pending if entry.transaction_id not in affected)
         moved = (settlement_entry(booked[i], settles) for i in affected if i in booked)
-        return (*kept, *moved)
+        return _Unsettled.of((*kept, *moved))
     if change in _CLOSING:
-        return tuple(entry for entry in pending if entry.transaction_id not in affected)
+        return _Unsettled.of(e for e in pending if e.transaction_id not in affected)
     return pending
 
 

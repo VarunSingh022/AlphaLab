@@ -21,6 +21,7 @@ from alphalab.conventions.exceptions import ConventionViolationError
 from alphalab.data.calendar import MarketCalendar
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import FxKind, FxTerms
+from alphalab.portfolio.settlement import _indexed
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime.calendars import settles_at
@@ -223,7 +224,10 @@ def _require_ndfs_fixed(state: ExecutionPipelineState, at: float) -> None:
     registry = state.config.instruments
     if registry is None or not registry.fx_pairs:
         return
-    for entry in state.portfolio.unsettled:
+    unsettled = state.portfolio.unsettled
+    if not unsettled or not _indexed(unsettled).unfixed:
+        return
+    for entry in unsettled:
         if entry.fixes_on is None or entry.settles_at > at:
             continue
         record = _fx_record(state, entry.asset_id)

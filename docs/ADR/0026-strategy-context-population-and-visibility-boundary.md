@@ -235,6 +235,16 @@ the slice for strategy A contains no reference reachable to strategy B's orders,
 so there is no accessor to misuse. This is `STRATEGY_CONTEXT.md` §4's strict
 exclusion, made true.
 
+**Amended in v4.4.0 (V44-F35, V44-F36).** The index follows
+`OMSState.active_orders`, looking up each order's contributions, rather than
+iterating the contribution ledger. A capture writes the ledger as a JSON object,
+whose keys come back sorted, so a restored run showed a strategy its orders by
+identifier, not in the order they were placed. The working orders are saved in
+that order. And the index is built when a strategy first reads its orders, once
+for all the strategies of the event, not on every event: `for_asset` and
+`net_quantity` read the asset's own working orders. A view holds the immutable
+state its event left, so when it is read changes nothing it says.
+
 `OrderBook.orders_for_strategy` is **not** used and must not be: it answers
 `()` for every pipeline-produced order, and a context built on it would be
 silently, permanently empty — the exact failure mode this ADR is meant to remove.

@@ -376,10 +376,14 @@ class RunState:
         """Orders still open in the OMS.
 
         In a live run these are the orders awaiting routing, or already routed
-        and awaiting fills -- see :mod:`alphalab.runtime.broker_routing`.
+        and awaiting fills -- see :mod:`alphalab.runtime.broker_routing`. In the
+        order they were placed, read from the OMS's own set of working orders: a
+        live session asks on every step, and until v4.4 the whole book was walked
+        for them, every order the run had ever placed (V44-F34).
         """
 
-        return tuple(self.pipeline.oms.orders.open_orders())
+        oms = self.pipeline.oms
+        return tuple(oms.orders.find(order_id) for order_id in oms.active_orders)
 
     @property
     def strategy_failures(self) -> tuple[StrategyFailure, ...]:

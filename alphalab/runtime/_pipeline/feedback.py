@@ -29,7 +29,6 @@ from alphalab.runtime._pipeline.context import _populate_context
 from alphalab.runtime._pipeline.exercises import _exercises_requested
 from alphalab.runtime._pipeline.model import ContextFactory, ExecutionPipelineState
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
-from alphalab.runtime.context_views import order_shares_by_strategy
 from alphalab.strategy.engine import StrategyEngine
 from alphalab.strategy.events import (
     FillEvent,
@@ -69,8 +68,8 @@ def _deliver_instant(
         risk=state.risk,
         market=state.market,
         market_prices=state.market_prices,
-        shares=order_shares_by_strategy(state.oms, state.allocation),
-        holdings=state.allocation.strategy_positions,
+        oms=state.oms,
+        allocation=state.allocation,
         instruments=state.config.instruments,
         reopened=state.execution.reopened,
         window=state.config.retention.market_history,
@@ -342,8 +341,8 @@ def _deliver_feedback(
         risk=state.risk,
         market=state.market,
         market_prices=market_prices,
-        shares=order_shares_by_strategy(state.oms, state.allocation),
-        holdings=state.allocation.strategy_positions,
+        oms=state.oms,
+        allocation=state.allocation,
         instruments=state.config.instruments,
         reopened=state.execution.reopened,
         window=state.config.retention.market_history,

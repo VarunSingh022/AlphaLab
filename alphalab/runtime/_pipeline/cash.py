@@ -7,8 +7,11 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import decimal
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
+from typing import Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.core.enums import Side as CoreSide
@@ -23,7 +26,7 @@ from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.fx import FxRates
 from alphalab.portfolio.fx_margin import NettedPair, collateral_transfer, fx_margin_position
-from alphalab.portfolio.settlement import PendingSettlement
+from alphalab.portfolio.settlement import PendingSettlement, _Unsettled
 from alphalab.runtime._pipeline.calendars import _fx_value_date
 from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
 from alphalab.runtime._pipeline.fx_margin import (
@@ -35,8 +38,10 @@ from alphalab.runtime._pipeline.fx_margin import (
 )
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record, _fx_record_in
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
-from alphalab.runtime._pipeline.values import _settlement_currency_for
+from alphalab.runtime._pipeline.values import _EXACT_SUM, _settlement_currency_for
 from alphalab.runtime.exceptions import RuntimeValidationError
+
+_ZERO: Final = Decimal("0")
 
 
 def _currency_cash_refusal(
@@ -429,8 +434,115 @@ def _on_a_line(registry: InstrumentRegistry | None, asset_id: str, currency: str
     return record is not None and _fx_line(record, currency) is not None
 
 
+@dataclass(frozen=True, slots=True)
+class _Moves:
+    """What the pending entries settling at one instant move of one currency, unsigned.
+
+    Attributes:
+        received: What the credits bring.
+        paid: What the debits paid from cash take.
+        owed: What the debits owed until their value date take (:func:`_is_owed`).
+        nothing: The sum of the entries that move no cash, which is no amount but
+            is written as finely as they are.
+    """
+
+    received: Decimal = _ZERO
+    paid: Decimal = _ZERO
+    owed: Decimal = _ZERO
+    nothing: Decimal = _ZERO
+
+    def and_entry(self, cash: Decimal, owed: bool) -> _Moves:
+        """These, and one entry's ``cash``."""
+
+        add, subtract = ACCOUNTING_CONTEXT.add, ACCOUNTING_CONTEXT.subtract
+        if cash > 0:
+            return _Moves(add(self.received, cash), self.paid, self.owed, self.nothing)
+        if cash == 0:
+            return _Moves(self.received, self.paid, self.owed, add(self.nothing, cash))
+        if owed:
+            return _Moves(self.received, self.paid, subtract(self.owed, cash), self.nothing)
+        return _Moves(self.received, subtract(self.paid, cash), self.owed, self.nothing)
+
+
+@dataclass(frozen=True, slots=True)
+class _Dated:
+    """What the pending entries move of one currency, by when.
+
+    Attributes:
+        moves: By the instant they settle at, and whether they are pending
+            whatever the clock says, as an unfixed NDF is.
+        gross: Every entry's amount, unsigned, summed. While this holds every
+            digit, so does the sum of any of them, signed and in any order.
+    """
+
+    moves: Mapping[tuple[float, bool], _Moves]
+    gross: Decimal = _ZERO
+
+
+def _pending_moves(
+    unsettled: tuple[PendingSettlement, ...], registry: InstrumentRegistry | None
+) -> Mapping[str, _Dated] | None:
+    """What ``unsettled`` moves, summed by currency and by when (v4.4).
+
+    A market's trades settle on a few dates at a time, so a reader of thousands of
+    pending trades reads a handful of sums. They are kept with the entries for the
+    registry they were read by, which says what is owed rather than paid
+    (:func:`_is_owed`), and the next trade's are these and that trade.
+
+    ``None`` when a sum could drop a digit, and so depend on the order it is
+    taken in: the entries are then read one by one, as they always were.
+    """
+
+    if not isinstance(unsettled, _Unsettled):
+        return _summed({}, unsettled, registry)
+    kept = unsettled.answers.get(_MOVES)
+    if kept is not None and kept[0] is registry:
+        dated: Mapping[str, _Dated] | None = kept[1]
+        return dated
+    shorter = None if unsettled.before is None else unsettled.before[0].get(_MOVES)
+    if unsettled.before is None or shorter is None or shorter[0] is not registry:
+        dated = _summed({}, unsettled, registry)
+    elif shorter[1] is None:
+        dated = None
+    else:
+        dated = _summed(shorter[1], (unsettled.before[1],), registry)
+    unsettled.answers[_MOVES] = (registry, dated)
+    return dated
+
+
+#: What :func:`_pending_moves` keeps its answer under.
+_MOVES: Final = "moves"
+
+
+def _summed(
+    dated: Mapping[str, _Dated],
+    entries: Iterable[PendingSettlement],
+    registry: InstrumentRegistry | None,
+) -> Mapping[str, _Dated] | None:
+    """``dated`` and what ``entries`` move, or ``None`` when a sum could be rounded."""
+
+    moves = {currency: dict(each.moves) for currency, each in dated.items()}
+    gross = {currency: each.gross for currency, each in dated.items()}
+    try:
+        for entry in entries:
+            currency, cash = entry.currency, entry.cash
+            gross[currency] = _EXACT_SUM.add(gross.get(currency, _ZERO), cash.copy_abs())
+            by_date = moves.setdefault(currency, {})
+            when = (entry.settles_at, entry.fixes_on is not None)
+            by_date[when] = by_date.get(when, _NO_MOVES).and_entry(
+                cash, cash < 0 and _is_owed(registry, entry)
+            )
+    except decimal.Inexact:
+        return None
+    return {currency: _Dated(by_date, gross[currency]) for currency, by_date in moves.items()}
+
+
+_NO_MOVES: Final = _Moves()
+_NOTHING_PENDING: Final = _Dated({})
+
+
 def _pending_path(
-    unsettled: Iterable[PendingSettlement],
+    unsettled: tuple[PendingSettlement, ...],
     registry: InstrumentRegistry | None,
     currency: str,
     at: float,
@@ -468,17 +580,28 @@ def _pending_path(
     pending = funded = zero
     moves: dict[float, Decimal] = {}
     carried: dict[float, Decimal] = {}  # what is owed at each instant, unsigned
-    for entry in unsettled:
-        if entry.currency != currency or not entry.pending_at(at):
-            continue
-        pending = ctx.add(pending, entry.cash)
-        settles = entry.settles_at
-        if entry.cash < 0:
-            if _is_owed(registry, entry):
-                carried[settles] = ctx.subtract(carried.get(settles, zero), entry.cash)
+    dated = _pending_moves(unsettled, registry)
+    if dated is not None:
+        for (settles, unfixed), each in dated.get(currency, _NOTHING_PENDING).moves.items():
+            if not unfixed and settles <= at:
                 continue
-            funded = ctx.subtract(funded, entry.cash)
-        moves[settles] = ctx.add(moves.get(settles, zero), entry.cash)
+            net = ctx.subtract(ctx.add(each.received, each.nothing), each.paid)
+            pending = ctx.subtract(ctx.add(pending, net), each.owed)
+            funded = ctx.add(funded, each.paid)
+            moves[settles] = ctx.add(moves.get(settles, zero), net)
+            carried[settles] = ctx.add(carried.get(settles, zero), each.owed)
+    else:
+        for entry in unsettled:
+            if entry.currency != currency or not entry.pending_at(at):
+                continue
+            pending = ctx.add(pending, entry.cash)
+            settles = entry.settles_at
+            if entry.cash < 0:
+                if _is_owed(registry, entry):
+                    carried[settles] = ctx.subtract(carried.get(settles, zero), entry.cash)
+                    continue
+                funded = ctx.subtract(funded, entry.cash)
+            moves[settles] = ctx.add(moves.get(settles, zero), entry.cash)
     running = zero
     later: list[float] = []
     for instant in sorted({*moves, *carried}):

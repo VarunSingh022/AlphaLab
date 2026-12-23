@@ -47,7 +47,7 @@ that waits for a displayed book (W25) rests in no queue until it meets one
 queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**), and what
 an event shows a model is settled before the orders' turns since W26 (**XR16**).
 
-v4.4's own series (``V44``, VF01-VF595) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF633) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -69,9 +69,11 @@ was there (V44-F26 to V44-F28, VF311-VF344), what an order takes of a displayed
 book, with a stop's remainder (W25 and V44-F29, VF345-VF437), that every
 resting order is held by its queue (V44-F30 and V44-F31, VF438-VF440), what a
 place in a queue kept order by order is and who fills it (W26, VF441-VF521),
-that an order-by-order feed's book reaches every price (V44-F32, VF522-VF524), and
+that an order-by-order feed's book reaches every price (V44-F32, VF522-VF524),
 what holds a constructed portfolio to limits that depend on its size (W27,
-VF525-VF595). Run them with ``--only VF01,...``.
+VF525-VF595), and what a record reads of a book it does not touch, and a restored
+strategy of its orders (V44-F34 to V44-F36, VF596-VF633). Run them with
+``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -482,6 +484,11 @@ _SIMULATOR = "alphalab/execution/simulator.py"
 _DISPLAYED = "alphalab/runtime/_pipeline/displayed.py"
 _QUEUE_MODELS = "alphalab/execution/queue.py"
 _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
+_LEDGER = "alphalab/portfolio/ledger.py"
+_RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
+_CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_RUN = "alphalab/runtime/run.py"
+_RUN_CALENDARS = "alphalab/runtime/_pipeline/calendars.py"
 _VOLATILITY_LIMITS = "alphalab/portfolio_optimizer/volatility_limits.py"
 _DIVERSIFICATION = "alphalab/portfolio_optimizer/diversification.py"
 _NEAREST_PARITY = "alphalab/portfolio_optimizer/nearest_risk_parity.py"
@@ -4898,6 +4905,284 @@ V44: tuple[Any, ...] = (
         "    long_only = all(value >= -problem.settings.feasibility_tolerance for "
         "value in outcome.weights)\n",
         "    long_only = all(value >= 0.0 for value in outcome.weights)\n",
+    ),
+    # --- W28: what a record reads of the book beside what it touches (V44-F34 to F36) ---
+    Mutation(
+        "VF596",
+        "a trade settling this instant is still pending",
+        _SETTLEMENT,
+        "    if kept.settles <= at:\n",
+        "    if kept.settles < at:\n",
+    ),
+    Mutation(
+        "VF597",
+        "a longer index forgets when its first entry settles",
+        _SETTLEMENT,
+        "        index.settles = min(self.settles, _settles(new))\n",
+        "        index.settles = _settles(new)\n",
+    ),
+    Mutation(
+        "VF598",
+        "an NDF not fixed is said to settle by the clock",
+        _SETTLEMENT,
+        "    return math.inf if entry.fixes_on is not None else entry.settles_at\n",
+        "    return entry.settles_at\n",
+    ),
+    Mutation(
+        "VF599",
+        "a longer index forgets that units are still to be delivered",
+        _SETTLEMENT,
+        "        index.delivers = self.delivers or new.delivery is not None\n",
+        "        index.delivers = new.delivery is not None\n",
+    ),
+    Mutation(
+        "VF600",
+        "a longer index forgets that an NDF is not fixed",
+        _SETTLEMENT,
+        "        index.unfixed = self.unfixed or new.fixes_on is not None\n",
+        "        index.unfixed = new.fixes_on is not None\n",
+    ),
+    Mutation(
+        "VF601",
+        "a longer index takes its newest entry for its oldest",
+        _SETTLEMENT,
+        "        index.oldest = new if self.oldest is None else min(self.oldest, "
+        "new, key=_traded)\n",
+        "        index.oldest = new\n",
+    ),
+    Mutation(
+        "VF602",
+        "every entry is read again at each trade",
+        _SETTLEMENT,
+        "        index.before = (self.answers, new)\n",
+        "        index.before = None\n",
+    ),
+    Mutation(
+        "VF603",
+        "what one registry says is owed is read for another",
+        _RUN_CASH,
+        "    if kept is not None and kept[0] is registry:\n",
+        "    if kept is not None:\n",
+    ),
+    Mutation(
+        "VF604",
+        "a longer index is read from another registry's answer",
+        _RUN_CASH,
+        "    if unsettled.before is None or shorter is None or shorter[0] is not registry:\n",
+        "    if unsettled.before is None or shorter is None:\n",
+    ),
+    Mutation(
+        "VF605",
+        "pending cash is summed with a digit dropped",
+        _RUN_CASH,
+        "            gross[currency] = _EXACT_SUM.add(gross.get(currency, _ZERO), "
+        "cash.copy_abs())\n",
+        "            gross[currency] = ACCOUNTING_CONTEXT.add(gross.get(currency, _ZERO), "
+        "cash.copy_abs())\n",
+    ),
+    Mutation(
+        "VF606",
+        "an entry of no cash is not written as finely as it was",
+        _RUN_CASH,
+        "            net = ctx.subtract(ctx.add(each.received, each.nothing), each.paid)\n",
+        "            net = ctx.subtract(each.received, each.paid)\n",
+    ),
+    Mutation(
+        "VF607",
+        "an unfixed NDF's cash settles by the clock",
+        _RUN_CASH,
+        "            if not unfixed and settles <= at:\n",
+        "            if settles <= at:\n",
+    ),
+    Mutation(
+        "VF608",
+        "a leg owed on a line is counted as paid for",
+        _RUN_CASH,
+        "            funded = ctx.add(funded, each.paid)\n",
+        "            funded = ctx.add(ctx.add(funded, each.paid), each.owed)\n",
+    ),
+    Mutation(
+        "VF609",
+        "what is owed at a value date is not taken then",
+        _RUN_CASH,
+        "            carried[settles] = ctx.add(carried.get(settles, zero), each.owed)\n",
+        "",
+    ),
+    Mutation(
+        "VF610",
+        "cash settled already is still a credit to buying power",
+        _RISK_SYNC,
+        "            if unfixed or settles > as_of:\n",
+        "            if True:\n",
+    ),
+    Mutation(
+        "VF611",
+        "a foreign pending entry is left out of buying power",
+        _RISK_SYNC,
+        "    summed = moves is not None and moves.keys() <= {base}\n",
+        "    summed = moves is not None\n",
+    ),
+    Mutation(
+        "VF612",
+        "what is owed is not given back to buying power",
+        _RISK_SYNC,
+        "                owed += each.owed\n",
+        "",
+    ),
+    Mutation(
+        "VF613",
+        "a pending payment in the base currency is not read along its dates",
+        _RISK_SYNC,
+        "        if funded:\n            debiting.add(base)\n",
+        "",
+    ),
+    Mutation(
+        "VF614",
+        "units an exchange owes may be sold",
+        _RECORDS,
+        "    if request.side is not CoreSide.SELL or not unsettled or not "
+        "_indexed(unsettled).delivers:\n",
+        "    if request.side is not CoreSide.SELL or not unsettled or "
+        "_indexed(unsettled).delivers:\n",
+    ),
+    Mutation(
+        "VF615",
+        "units an exchange owes are collateral",
+        _MARGIN,
+        "    if portfolio.unsettled and _indexed(portfolio.unsettled).delivers:\n",
+        "    if portfolio.unsettled and not _indexed(portfolio.unsettled).delivers:\n",
+    ),
+    Mutation(
+        "VF616",
+        "an NDF reaches its value date unfixed",
+        _RUN_CALENDARS,
+        "    if not unsettled or not _indexed(unsettled).unfixed:\n",
+        "    if not unsettled or _indexed(unsettled).unfixed:\n",
+    ),
+    Mutation(
+        "VF617",
+        "a closed accrual is still open",
+        _LEDGER,
+        "        closed = place\n",
+        "        closed = -1\n",
+    ),
+    Mutation(
+        "VF618",
+        "an accrual's place forgets what the ledger dropped",
+        _LEDGER,
+        "                known = _placed(known, transaction, log.dropped + len(log) - 1)\n",
+        "                known = _placed(known, transaction, len(log) - 1)\n",
+    ),
+    Mutation(
+        "VF619",
+        "a trimmed ledger's accruals are counted from its first entry",
+        _LEDGER,
+        "enumerate(self.transactions, self.transactions.dropped)",
+        "enumerate(self.transactions)",
+    ),
+    Mutation(
+        "VF620",
+        "a ledger is read before anything could be trimmed",
+        _RUN_RETENTION,
+        "    if kept <= bound + slack(bound):\n",
+        "    if kept <= bound:\n",
+    ),
+    Mutation(
+        "VF621",
+        "a ledger is trimmed later than it was",
+        _RUN_RETENTION,
+        "    if kept <= bound + slack(bound):\n",
+        "    if kept <= bound + 2 * slack(bound):\n",
+    ),
+    Mutation(
+        "VF622",
+        "a trade of the oldest instant is trimmed before it settles",
+        _RUN_RETENTION,
+        "            if transaction.transaction_id in pending:\n                return depth\n",
+        "",
+    ),
+    Mutation(
+        "VF623",
+        "the oldest trade to settle is passed over",
+        _RUN_RETENTION,
+        "        if oldest is not None and transaction.timestamp >= oldest.traded_at:\n",
+        "        if oldest is not None and transaction.timestamp > oldest.traded_at:\n",
+    ),
+    Mutation(
+        "VF624",
+        "an accrual not posted is trimmed",
+        _RUN_RETENTION,
+        "            if accrued[transaction.metadata.get(ACCRUES)].closed < place:\n"
+        "                return depth\n",
+        "",
+    ),
+    Mutation(
+        "VF625",
+        "a posted accrual holds the ledger",
+        _RUN_RETENTION,
+        "            if accrued[transaction.metadata.get(ACCRUES)].closed < place:\n",
+        "            if accrued[transaction.metadata.get(ACCRUES)].closed <= place:\n",
+    ),
+    Mutation(
+        "VF626",
+        "a run walks its whole order book for the working ones",
+        _RUN,
+        "        return tuple(oms.orders.find(order_id) for order_id in oms.active_orders)\n",
+        "        return oms.orders.open_orders()\n",
+    ),
+    Mutation(
+        "VF627",
+        "a strategy sees its orders in the ledger's order",
+        _CONTEXT_VIEWS,
+        "    for strategy_id, share in _shares_of(oms, allocation, oms.active_orders):\n",
+        "    asked = sorted(oms.active_orders, key=str)\n"
+        "    for strategy_id, share in _shares_of(oms, allocation, asked):\n",
+    ),
+    Mutation(
+        "VF628",
+        "a strategy sees another's orders in an asset",
+        _CONTEXT_VIEWS,
+        "            if owner == strategy_id\n",
+        "",
+    ),
+    Mutation(
+        "VF629",
+        "a strategy's shares are indexed again for each who asks",
+        _CONTEXT_VIEWS,
+        "        if self._shares is None:\n"
+        "            self._shares = order_shares_by_strategy(self._oms, self._allocation)\n"
+        "        return self._shares.get(strategy_id, ())\n",
+        "        return order_shares_by_strategy(self._oms, "
+        "self._allocation).get(strategy_id, ())\n",
+    ),
+    Mutation(
+        "VF630",
+        "every order is read to answer for one asset",
+        _CONTEXT_VIEWS,
+        "        if working is not None:\n"
+        "            return working.shares_in(self._strategy_id, asset_id)\n",
+        "",
+    ),
+    Mutation(
+        "VF631",
+        "an unpriced asset's working orders are valued at the last one's price",
+        _RUN_RISK,
+        "        if order.asset_id not in prices and order.asset_id not in reference:\n",
+        "        if order.asset_id not in prices:\n",
+    ),
+    Mutation(
+        "VF632",
+        "a view is asked for an order the book no longer holds",
+        _CONTEXT_VIEWS,
+        "        if not asked or not book.contains(order_id):\n",
+        "        if not asked:\n",
+    ),
+    Mutation(
+        "VF633",
+        "a strategy is shown an order that has closed",
+        _CONTEXT_VIEWS,
+        "        if order.is_open:\n            for contribution in asked:\n",
+        "        if order:\n            for contribution in asked:\n",
     ),
 )
 

@@ -49,6 +49,7 @@ from alphalab.portfolio.events import (
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.portfolio.money import to_money
 from alphalab.portfolio.position import Position
+from alphalab.portfolio.settlement import _indexed
 from alphalab.portfolio.valuation import PortfolioValuation, PortfolioValuationSnapshot
 from alphalab.runtime._pipeline.economics import _economics_of
 from alphalab.runtime._pipeline.instruments import _expired_at
@@ -534,7 +535,8 @@ def _undelivered_refusal(
     owed and not yet delivered, unless their convention lets them be sold.
     """
 
-    if request.side is not CoreSide.SELL or not state.portfolio.unsettled:
+    unsettled = state.portfolio.unsettled
+    if request.side is not CoreSide.SELL or not unsettled or not _indexed(unsettled).delivers:
         return None
     owed = _undelivered(state, request.asset_id, at, "sellable")
     if owed <= 0:

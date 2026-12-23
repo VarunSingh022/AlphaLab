@@ -23,7 +23,7 @@ from alphalab.risk.engine import RiskEngine
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
-from alphalab.runtime._pipeline.cash import _is_owed, _pending_path
+from alphalab.runtime._pipeline.cash import _is_owed, _pending_moves, _pending_path
 from alphalab.runtime._pipeline.instruments import _sector_of
 
 #: No money, at the cent: one value, not a literal parsed on every resync (v4.3, WS-15).
@@ -97,7 +97,22 @@ def _sync_risk_from_portfolio(
     owed = Decimal("0")
     paying: set[str] = set()
     debiting: set[str] = set()
-    for entry in portfolio.unsettled:
+    moves = _pending_moves(portfolio.unsettled, instruments)
+    summed = moves is not None and moves.keys() <= {base}
+    if moves is not None and summed:
+        # Every entry in the base currency: read by the dates they settle on (v4.4).
+        funded = Decimal("0")
+        for (settles, unfixed), each in moves[base].moves.items() if moves else ():
+            if unfixed or settles > as_of:
+                credits += each.received
+                owed += each.owed
+                funded += each.paid
+        if credits:
+            paying.add(base)
+        if funded:
+            debiting.add(base)
+    # Otherwise one by one, since each is converted, and rounded, on its own.
+    for entry in () if summed else portfolio.unsettled:
         if not entry.pending_at(as_of):
             continue
         if entry.cash > 0:

@@ -373,6 +373,21 @@ v4.3 identity is reproduced without it.
   a trace covers are unchanged. On the reference machine series and trace went
   from 10.2 to 11.9 percent of the run to 7.2 to 9.1; hosted Linux has since read
   6.82 to 12.82.
+- **A record costs the same however much of the book waits beside it** (ledger
+  LIM-006, V44-F36, W28). Four things made a record cost more as a book grew,
+  though the record touched none of them, and none does now. A trade still to
+  settle was read again by every record, up to six times: what settles is now
+  summed by currency and date as it is booked. A strategy's view of its orders
+  was built from every working order whether or not it looked: it is read when
+  asked, and an asset's from that asset's orders. A ledger held past its
+  `results` bound, by a trade to settle or an accrual to post, was read back
+  whole on every record: it is read from its oldest entry. And posting one key's
+  accruals read the whole ledger: their places are now known. With 2,000 trades
+  to settle, a record that trades makes 1,795 calls where it made 36,161, and one
+  that does not 466 where it made 14,454. Every figure, identity, saved byte and
+  trimmed entry is what it was, a sum that would drop a digit being read entry by
+  entry as before. The risk gate still values every working order each time it
+  judges one.
 
 ## Fixed
 
@@ -551,6 +566,20 @@ v4.3 identity is reproduced without it.
   a maximum-diversification answer's `objective_value` and, through it, the `gap`
   a cardinality result states. A portfolio is now long to within the tolerance
   its bounds were held to. The weights and every identity are what they were.
+- **A restored run could show a strategy its orders in another order** (V44-F35,
+  ADR-0026). `context.orders` followed the allocation ledger, which a saved state
+  writes as a JSON object: read back, its keys are sorted. So after a restore a
+  strategy saw its working orders by identifier rather than as they were placed,
+  and one that cancels its oldest order, say, could cancel another and leave the
+  run that was never interrupted. The view now follows the OMS's own working
+  orders, which are saved in the order they were placed. An uninterrupted run's
+  strategies see what they saw, but for an FX swap named far leg first, whose
+  near leg is placed, and so now shown, first.
+- **A run's working orders were found by walking every order it had placed**
+  (V44-F34). `RunState.working_orders` filtered the whole order book, and a live
+  session asks for them on every step, so each step cost more the longer the
+  session had traded. They are read from the OMS's working set: the same orders,
+  in the same order.
 
 ---
 

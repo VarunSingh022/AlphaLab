@@ -1260,9 +1260,8 @@ class PortfolioEngine:
         """What is accrued and open under ``key``: its accruals, less any closing (FUT-023)."""
 
         total = Decimal("0")
-        for tx in state.ledger.transactions:
-            if tx.type is TransactionType.ACCRUAL and tx.metadata.get(ACCRUES) == key:
-                total += tx.quantity
+        for tx in state.ledger._accruals_of(key):
+            total += tx.quantity
         return total
 
     @staticmethod

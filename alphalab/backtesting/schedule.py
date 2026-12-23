@@ -97,7 +97,6 @@ from alphalab.portfolio.corporate_actions import (
 )
 from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.financing import (
-    ACCRUES,
     BalanceBasis,
     FinancingTier,
     accrued_interest,
@@ -107,7 +106,6 @@ from alphalab.portfolio.financing import (
 from alphalab.portfolio.forwards import FxForwardCurve, SettlementDiscounts
 from alphalab.portfolio.fx import FxRate, FxRates
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
-from alphalab.portfolio.types import TransactionType
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime.execution_pipeline import ContextFactory
 from alphalab.runtime.run import RunEngine, RunState
@@ -2121,11 +2119,12 @@ def _post_borrow_fees(state: RunState, item: DailyBorrowFee, rates: FxRates) -> 
 
     # Every key of this period ends in what ``key("")`` does after its asset.
     head, suffix = "borrow:", item.key("")[len("borrow:") :]
-    accrued: dict[str, str] = {}
-    for tx in state.pipeline.portfolio.ledger.transactions:
-        key = tx.metadata.get(ACCRUES) if tx.type is TransactionType.ACCRUAL else None
-        if isinstance(key, str) and key.startswith(head) and key.endswith(suffix):
-            accrued.setdefault(key, tx.currency)
+    ledger = state.pipeline.portfolio.ledger
+    accrued = {
+        key: ledger._accruals_of(key)[0].currency
+        for key in ledger._accrued()
+        if isinstance(key, str) and key.startswith(head) and key.endswith(suffix)
+    }
     for key, currency in accrued.items():
         asset_id = key[len(head) : len(key) - len(suffix)]
         state = RunEngine.post_accrual(
