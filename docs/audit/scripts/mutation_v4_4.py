@@ -40,7 +40,7 @@ its leg the same standing as a line's, and one function what a currency can pay
 Asking what a purchase pays beside what it adds (V44-F23) rewrote the buying-power
 check (**V06**).
 
-v4.4's own series (``V44``, VF01-VF297) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF306) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -54,7 +54,9 @@ in another currency (W21, VF81-VF85), the contracts ADR-0083 completes (W22,
 VF86-VF109), a forward valued before it settles (W24, VF110-VF159), what a
 line's leg leaves once it settles (V44-F20 and V44-F21, VF160-VF165), a forward
 dealt on margin, with what cash owed later may pay (W23 and V44-F22,
-VF166-VF282), and what a purchase pays for all it buys (V44-F23, VF283-VF297).
+VF166-VF282), what a purchase pays for all it buys (V44-F23, VF283-VF297), and
+the market an order placed on another instrument's event meets (V44-F24,
+VF298-VF306).
 Run them with ``--only VF01,...``.
 """
 
@@ -403,6 +405,8 @@ _LIFECYCLE = "alphalab/runtime/_pipeline/lifecycle.py"
 _PIPELINE = "alphalab/runtime/execution_pipeline.py"
 _RISK_CHECKS = "alphalab/risk/checks.py"
 _RUN_RISK = "alphalab/runtime/_pipeline/risk_checks.py"
+_RECORDS = "alphalab/runtime/_pipeline/records.py"
+_REPORTS = "alphalab/runtime/_pipeline/reports.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -2584,6 +2588,70 @@ V44: tuple[Any, ...] = (
         _RUN_CASH,
         "    if position is not None and position.quantity < 0 and limit is not None:\n",
         "    if limit is not None:\n",
+    ),
+    # --- V44-F24: an order meets its own instrument's market ------------------
+    Mutation(
+        "VF298",
+        "an order placed on another instrument's event is filled by that event",
+        _ROUTING,
+        "            _own_market(current, event, order.asset_id),\n",
+        "            event,\n",
+    ),
+    Mutation(
+        "VF299",
+        "a venue router is shown the event, whatever instrument it is about",
+        _REPORTS,
+        "        met = None if event is None else _own_market(state, event, request.asset_id)\n",
+        "        met = event\n",
+    ),
+    Mutation(
+        "VF300",
+        "a split since leaves what an instrument last showed in the old units",
+        _RECORDS,
+        "    if price != mark and price != 0:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF301",
+        "of two things shown at one instant the mark's is not preferred",
+        _RECORDS,
+        "        key=lambda each: (each.timestamp, _shown_price(each) == mark),\n",
+        "        key=lambda each: each.timestamp,\n",
+    ),
+    Mutation(
+        "VF302",
+        "an older thing shown at the mark's price is taken over the last",
+        _RECORDS,
+        "        key=lambda each: (each.timestamp, _shown_price(each) == mark),\n",
+        "        key=lambda each: _shown_price(each) == mark,\n",
+    ),
+    Mutation(
+        "VF303",
+        "another instrument's bar is taken for the order's own",
+        _RECORDS,
+        "(bar for bar in market.latest_bars.values() if bar.asset_id == asset_id)\n",
+        "(market.latest_bars.values())\n",
+    ),
+    Mutation(
+        "VF304",
+        "the event's own interval is not looked for first",
+        _RECORDS,
+        '        shown.append(market.latest_bars.get(f"{asset_id}_{event.bar.timeframe.code}"))\n',
+        "        pass\n",
+    ),
+    Mutation(
+        "VF305",
+        "a split divides the size it should multiply",
+        _RECORDS,
+        "            ask_size=ctx.multiply(shown.ask_size, ratio),\n",
+        "            ask_size=ctx.divide(shown.ask_size, ratio),\n",
+    ),
+    Mutation(
+        "VF306",
+        "the order is filled at the instant its instrument last showed something",
+        _RECORDS,
+        "        return QuoteReceived(event.event_id, event.timestamp, last)\n",
+        "        return QuoteReceived(event.event_id, last.timestamp, last)\n",
     ),
 )
 

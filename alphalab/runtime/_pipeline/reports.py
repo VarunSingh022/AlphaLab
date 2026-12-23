@@ -41,7 +41,7 @@ from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
 from alphalab.runtime._pipeline.instruments import _fx_record, _opened_at, _sector_for
 from alphalab.runtime._pipeline.margin import _buy_in_charges
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
-from alphalab.runtime._pipeline.records import _market_price, _trade_record
+from alphalab.runtime._pipeline.records import _own_market, _trade_record
 from alphalab.runtime._pipeline.risk_checks import _release_if_terminal, _released_allocation
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime._pipeline.settlement import _book_fx_deal
@@ -552,10 +552,10 @@ def _venue_for(
     router = state.config.router
     if router is not None:
         price = state.market_prices[request.asset_id]
-        priced = None if event is None else _market_price(event)
-        own = priced is not None and priced[0] == request.asset_id and event is not None
-        bid, ask = _available_quote(event) if own and event is not None else (None, None)
-        available = _available_quantity(event, request.side) if own and event is not None else None
+        # What it will be filled against: its own instrument's market (V44-F24).
+        met = None if event is None else _own_market(state, event, request.asset_id)
+        bid, ask = (None, None) if met is None else _available_quote(met)
+        available = None if met is None else _available_quantity(met, request.side)
 
         def cost_at(code: str) -> Decimal:
             simulator = venues[code].simulator

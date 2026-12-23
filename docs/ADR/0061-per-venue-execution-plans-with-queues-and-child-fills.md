@@ -206,7 +206,10 @@ A composed result's two books are captured by the payloads each already has.
    - **What the router sees.** A function pricing the order at a venue: that
      venue's cost model, for the order's whole quantity, at the deciding
      event's price and its quote and size when the event is the order's
-     asset's. `CheapestVenue` takes the lowest, ties to the first code.
+     asset's -- and otherwise at what the order's own asset last showed, which
+     is what it will meet (amended in v4.4, V44-F24: it was shown no quote, so a
+     venue priced by one could not be). `CheapestVenue` takes the lowest, ties to
+     the first code.
    - **The routing record is metadata.** Each routed order carries `venue`,
      `venue_by` (`terms`, `router` or `listing`) and `venue_at`, as
      ADR-0060's and ADR-0062's state does. Every snapshot carries it, and a

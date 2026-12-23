@@ -27,7 +27,15 @@ from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.terms import FxTerms
 from alphalab.market.bar import Bar
 from alphalab.market.depth import DEPTH_INPUTS, DepthInput, DepthOrderEvent, DepthSnapshot
-from alphalab.market.events import BarClosed, MarketEvent, QuoteReceived, TickReceived
+from alphalab.market.events import (
+    BarClosed,
+    BookUpdated,
+    MarketEvent,
+    QuoteReceived,
+    SnapshotCreated,
+    TickReceived,
+    TradeReceived,
+)
 from alphalab.market.quote import Quote
 from alphalab.market.tick import Tick
 from alphalab.oms.status import Side as OMSSide
@@ -353,6 +361,112 @@ def _market_price(event: MarketEvent) -> tuple[str, Decimal] | None:
     if isinstance(event, TickReceived):
         return event.tick.asset_id, event.tick.price
     return None
+
+
+def _own_market(state: ExecutionPipelineState, event: MarketEvent, asset_id: str) -> MarketEvent:
+    """The market an order in ``asset_id`` meets at ``event``: its own instrument's (V44-F24).
+
+    ``event``, when it is about that instrument. Otherwise what the instrument last
+    showed, at ``event``'s instant: the quote, print or bar its mark came from,
+    so the spread around the mark, the size there and the price a stop is reached
+    by are read where the mark is. That is the latest of its quote, its print and
+    its bar of ``event``'s own interval, when that shows the mark -- of two at one
+    instant, the one that does -- and otherwise the latest with every other bar
+    of its own counted. A split restates the mark until the instrument's next
+    event, and what it last showed is restated with it.
+
+    An event showing nothing, when the instrument has shown nothing: its mark
+    was stated for it.
+    """
+
+    if _about(event) == asset_id:
+        return event
+    market, mark = state.market, state.market_prices[asset_id]
+    shown: list[Quote | Tick | Bar | None] = [
+        market.latest_quotes.get(asset_id),
+        market.latest_ticks.get(asset_id),
+    ]
+    if isinstance(event, BarClosed):
+        # Its bar of the same interval, found by name: a run over many
+        # instruments' bars does not look through them all for each order.
+        shown.append(market.latest_bars.get(f"{asset_id}_{event.bar.timeframe.code}"))
+    last = _latest_shown(shown, mark)
+    if last is None or _shown_price(last) != mark:
+        shown.extend(bar for bar in market.latest_bars.values() if bar.asset_id == asset_id)
+        last = _latest_shown(shown, mark)
+    if last is None:
+        return MarketEvent(event.event_id, event.timestamp)
+    price = _shown_price(last)
+    if price != mark and price != 0:
+        last = _split_as(last, ACCOUNTING_CONTEXT.divide(price, mark))
+    if isinstance(last, Quote):
+        return QuoteReceived(event.event_id, event.timestamp, last)
+    if isinstance(last, Tick):
+        return TickReceived(event.event_id, event.timestamp, last)
+    return BarClosed(event.event_id, event.timestamp, last)
+
+
+def _about(event: MarketEvent) -> str | None:
+    """The instrument ``event`` is about, or ``None`` when it names none."""
+
+    if isinstance(event, QuoteReceived):
+        return event.quote.asset_id
+    if isinstance(event, BarClosed):
+        return event.bar.asset_id
+    if isinstance(event, TickReceived | TradeReceived):
+        return event.tick.asset_id
+    if isinstance(event, BookUpdated | SnapshotCreated):
+        return event.snapshot.asset_id
+    return None
+
+
+def _latest_shown(
+    shown: Sequence[Quote | Tick | Bar | None], mark: Decimal
+) -> Quote | Tick | Bar | None:
+    """The latest of ``shown``; at one instant, one whose price is ``mark``; then the first."""
+
+    return max(
+        (each for each in shown if each is not None),
+        key=lambda each: (each.timestamp, _shown_price(each) == mark),
+        default=None,
+    )
+
+
+def _shown_price(shown: Quote | Tick | Bar) -> Decimal:
+    """The price ``shown`` marks its instrument at, as :func:`_market_price` reads its event."""
+
+    if isinstance(shown, Quote):
+        return ACCOUNTING_CONTEXT.divide(ACCOUNTING_CONTEXT.add(shown.bid, shown.ask), _TWO)
+    return shown.price if isinstance(shown, Tick) else shown.close
+
+
+def _split_as(shown: Quote | Tick | Bar, ratio: Decimal) -> Quote | Tick | Bar:
+    """``shown`` in the units of a split of ``ratio`` new for one old: price over, size times."""
+
+    ctx = ACCOUNTING_CONTEXT
+    if isinstance(shown, Quote):
+        return evolve(
+            shown,
+            bid=ctx.divide(shown.bid, ratio),
+            ask=ctx.divide(shown.ask, ratio),
+            bid_size=ctx.multiply(shown.bid_size, ratio),
+            ask_size=ctx.multiply(shown.ask_size, ratio),
+        )
+    if isinstance(shown, Tick):
+        return evolve(
+            shown,
+            price=ctx.divide(shown.price, ratio),
+            quantity=ctx.multiply(shown.quantity, ratio),
+        )
+    return evolve(
+        shown,
+        open=ctx.divide(shown.open, ratio),
+        high=ctx.divide(shown.high, ratio),
+        low=ctx.divide(shown.low, ratio),
+        close=ctx.divide(shown.close, ratio),
+        volume=ctx.multiply(shown.volume, ratio),
+        vwap=None if shown.vwap is None else ctx.divide(shown.vwap, ratio),
+    )
 
 
 def _exchanged_part(

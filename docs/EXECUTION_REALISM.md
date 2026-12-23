@@ -91,6 +91,13 @@ as it always has; a quote, trade or tick has no open, so its turn is
 post-market bar -- though what is due still expires -- so an order decided after a
 session's last bar fills at the next session's first open.
 
+An order placed on another instrument's event -- a pair's second leg, a hedge --
+meets its own instrument's market whatever the timing. Under `SAME_EVENT` that is
+what the instrument last showed: the quote, print or bar its mark came from, with
+the spread, the size and the price a stop is reached by all read there. (Before
+v4.4 those three were read from the deciding event, the other instrument's:
+V44-F24.)
+
 ## How much fills, and what is left
 
 `RunConfig.fill_policy` decides each fill from what the event showed:

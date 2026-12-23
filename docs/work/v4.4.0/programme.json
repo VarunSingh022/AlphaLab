@@ -1033,6 +1033,17 @@
       "fix": "A purchase that needs the cash to be there is also asked what it pays, beside what the purchases already working pay, each at its limit where that is below the market. One that fills at once is ahead of a working cover or a purchase on margin, and one within the short is not asked. ADR-0045 decision 1, amended. Mutations VF283 to VF297, and V06 re-targeted.",
       "tests": "tests/regression/test_a_purchase_pays_for_all_it_buys.py (the reproduction, each kind of working order, the unchanged cases, and eighty random long and short books at unchanged prices) and tests/integration/test_random_margin_books.py",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F24",
+      "date": "2026-12-23",
+      "workstream": "W25",
+      "kind": "defect (shipped since the fill policies and cost models read the event: v2.2.0 for a size, v3.3.0 for a spread; found while building the walk of a displayed book)",
+      "what": "Under FillTiming.SAME_EVENT, the default, an order placed on another instrument's event was filled from its own instrument's mark and by the event's quote and size: the other instrument's spread around it, the other's size capping it and measuring its participation, the other's price deciding whether its stop was reached and its limit could be taken. Bought on another's quote of 100 / 104 x 30, an instrument quoted 10.00 / 10.10 x 500 filled at 12.05, and 30 of the 100 asked for under a liquidity cap.",
+      "cause": "An order's first turn read the event it was placed on for everything but its price, and only the venue router asked whether the event was about the order's instrument -- answering with no quote at all.",
+      "fix": "The order meets what its own instrument last showed: the quote, print or bar its mark came from, restated by a split since, at the event's instant. The router prices it there too. An event about the order's instrument is met as it was. ADR-0045 section 5 and ADR-0061 amended. Mutations VF298 to VF306.",
+      "tests": "tests/regression/test_an_order_meets_its_own_market.py (the spread, size, participation, stop and limit by hand; a split; the router; which of several things shown is the last; a restored and a bounded run)",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1155,6 +1166,12 @@
       "kind": "correction",
       "moves": "Only orders the cash could not pay for beside what was already working: v4.3.0 accepted one and stopped the run at its fill, unless cash had come in or what it waited beside had not filled first. It is now refused, and reaches its strategy as a refusal. Every other order is judged on the figures it was, a gate given no payment decides as it did, and no payload or identity changes.",
       "migration": "None."
+    },
+    {
+      "change": "V44-F24: an order placed on another instrument's event meets its own instrument's market",
+      "kind": "correction",
+      "moves": "The fills of a SAME_EVENT order placed on another instrument's event, under a cost model or fill policy that reads a quote or a size, or on stop or limit terms; and the venue a router chooses for it. No published fixture and no order in the event's own instrument moved.",
+      "migration": "None: re-running gives the corrected fills. A recorded result keeps its own."
     }
   ],
   "benchmarks": [

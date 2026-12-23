@@ -335,6 +335,19 @@ v4.3 identity is reproduced without it.
   currency's cash. `RiskEngine.evaluate` and `project` take what an order pays and
   the cash there is for it (`payment`), and `RiskProjection` carries both; a
   caller stating neither is judged as before.
+- **An order placed on another instrument's event was filled by that
+  instrument's spread and size** (V44-F24, ADR-0045). Under
+  `FillTiming.SAME_EVENT`, the default, a strategy trading one instrument on
+  another's event -- a pair's second leg, a hedge -- had its order filled from its
+  own instrument's mark, plus the *other's* quoted spread, capped by the other's
+  size, with a participation of the other's volume; and the other's quote decided
+  whether its stop was reached and its limit could be taken. The order now meets
+  what its own instrument last showed: the quote, print or bar its mark came from,
+  restated by a split since. A venue router prices it there too, where it was shown
+  no quote and a venue priced by one was refused. This changes the fills of such an
+  order under a cost model or fill policy that reads a quote or a size, or on stop
+  or limit terms. Every other order is filled as it was, and the frictionless
+  default reads neither.
 - **A package with a leg in another currency stopped the run** (V44-F19). Since
   packages were added in v4.3.0 their legs were sized and risk-checked with no
   exchange rates, so a leg priced in a currency other than the account's raised

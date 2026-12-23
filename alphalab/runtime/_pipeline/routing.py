@@ -58,6 +58,7 @@ from alphalab.runtime._pipeline.model import (
 )
 from alphalab.runtime._pipeline.records import (
     _analytics_snapshot,
+    _own_market,
     _settlement_refusal,
     _undelivered_refusal,
 )
@@ -352,7 +353,12 @@ def _route_requests(
             orders.append(order)
             continue
         current, new_reports, new_fills, new_trades = _work_order(
-            current, order, event, policy, rates, arriving=True
+            current,
+            order,
+            _own_market(current, event, order.asset_id),
+            policy,
+            rates,
+            arriving=True,
         )
         orders.append(order)
         reports.extend(new_reports)

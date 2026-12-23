@@ -141,6 +141,13 @@ latency of every run and result, and lists in sentences what is optimistic
 about them. A frictionless simulator is named as such
 (`ExecutionSimulator.is_frictionless`).
 
+**Amended in v4.4.0 (V44-F24).** A `SAME_EVENT` order in an instrument other than
+the event's has always filled from its own instrument's mark, and read the spread
+around it, the size there and the price its stop is reached by from the event:
+from another instrument. It now reads all of them where the mark came from, the
+quote, print or bar its instrument last showed. An event about the order's own
+instrument is met as it was.
+
 A strategy that fails is reported, not absorbed: `strategy_failures` on the run
 and the result, derived from the lifecycle events the run already persists, and
 `RunConfig.halt_on_strategy_failure` to stop at the failing record with

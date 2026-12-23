@@ -40,7 +40,8 @@ class FillTiming(StrEnum):
     #: order -- the bar close or quote midpoint the strategy has just seen. No
     #: real order trades at the price that triggered it, so this is optimistic by
     #: construction. It is what every simulated run did before v3.10, and stays
-    #: the default so that a v3.9 run means what it meant.
+    #: the default so that a v3.9 run means what it meant. An order in an
+    #: instrument other than the event's meets what its own last showed.
     SAME_EVENT = "same_event"
     #: The order works until its asset's next market event and fills at that
     #: event's price and instant -- for bars, the next bar's close. The strategy
