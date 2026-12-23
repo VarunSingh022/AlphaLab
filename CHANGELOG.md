@@ -348,6 +348,15 @@ v4.3 identity is reproduced without it.
   order under a cost model or fill policy that reads a quote or a size, or on stop
   or limit terms. Every other order is filled as it was, and the frictionless
   default reads neither.
+- **A plan's child was allocated nothing pro rata, and every child drew one
+  chance of a fill** (V44-F25, ADR-0061, ADR-0070). Under an execution plan the
+  queue model was asked about a child without its key or its size, which v4.3.0's
+  order-aware models read: `ProRataQueue` never gave a child its share of a print,
+  so it filled only when the market traded through its limit or its level emptied,
+  and `FillProbability` drew once for all the children asked at an instant. Each is
+  now asked with the child's own key and what of it still works, as an order is. A
+  run with an execution plan changes only under one of those two models, or a
+  caller's own that reads the order.
 - **A package with a leg in another currency stopped the run** (V44-F19). Since
   packages were added in v4.3.0 their legs were sized and risk-checked with no
   exchange rates, so a leg priced in a currency other than the account's raised

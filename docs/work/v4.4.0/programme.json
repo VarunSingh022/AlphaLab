@@ -1044,6 +1044,17 @@
       "fix": "The order meets what its own instrument last showed: the quote, print or bar its mark came from, restated by a split since, at the event's instant. The router prices it there too. An event about the order's instrument is met as it was. ADR-0045 section 5 and ADR-0061 amended. Mutations VF298 to VF306.",
       "tests": "tests/regression/test_an_order_meets_its_own_market.py (the spread, size, participation, stop and limit by hand; a split; the router; which of several things shown is the last; a restored and a bounded run)",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F25",
+      "date": "2026-12-23",
+      "workstream": "W26",
+      "kind": "defect (shipped in v4.3.0, where the plan's children and the models that read an order were built apart; found while designing exact queue tracking)",
+      "what": "Under an execution plan a queue model was asked about a limit child without the child's key or size. ProRataQueue allocates by size, so it gave a child no share of any print at its level, and the child filled only when the market traded through or its level emptied; FillProbability drew one chance for every child asked at an instant.",
+      "cause": "The plan's driver called the plain protocol's join and advance; the pipeline's own orders go through join_order and advance_order, which ADR-0070 added beside it.",
+      "fix": "The driver asks as the pipeline does, with the child's own key and what of it still works. ADR-0061 decision 2's record amended. Mutations VF307 to VF310, and XR16 re-targeted.",
+      "tests": "tests/integration/test_plans_with_queues.py (a child's pro-rata share by hand and beside the same order alone; its own draws for six seeds; what a model that reads the order is told)",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1171,6 +1182,12 @@
       "change": "V44-F24: an order placed on another instrument's event meets its own instrument's market",
       "kind": "correction",
       "moves": "The fills of a SAME_EVENT order placed on another instrument's event, under a cost model or fill policy that reads a quote or a size, or on stop or limit terms; and the venue a router chooses for it. No published fixture and no order in the event's own instrument moved.",
+      "migration": "None: re-running gives the corrected fills. A recorded result keeps its own."
+    },
+    {
+      "change": "V44-F25: a queue model that reads the order is told a plan's child: its key and what of it works",
+      "kind": "correction",
+      "moves": "The fills of an execution plan's limit children under ProRataQueue or FillProbability, or a caller's own model defining join_order or advance_order. No published fixture moved; PriceTimeQueue and HiddenLiquidity around it are unchanged.",
       "migration": "None: re-running gives the corrected fills. A recorded result keeps its own."
     }
   ],

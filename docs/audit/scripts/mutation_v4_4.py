@@ -38,9 +38,10 @@ pending cash (**MA34**, **MA37**, **MA38**). Dealing a forward on margin (W23) g
 its leg the same standing as a line's, and one function what a currency can pay
 (**MA20**, **MA33**, **MA35**, **MA36**), and asks growth of an instant (**SP101**).
 Asking what a purchase pays beside what it adds (V44-F23) rewrote the buying-power
-check (**V06**).
+check (**V06**), and telling a queue model which child it is asked about (V44-F25)
+how a child joins its queue (**XR16**).
 
-v4.4's own series (``V44``, VF01-VF306) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF310) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -54,9 +55,10 @@ in another currency (W21, VF81-VF85), the contracts ADR-0083 completes (W22,
 VF86-VF109), a forward valued before it settles (W24, VF110-VF159), what a
 line's leg leaves once it settles (V44-F20 and V44-F21, VF160-VF165), a forward
 dealt on margin, with what cash owed later may pay (W23 and V44-F22,
-VF166-VF282), what a purchase pays for all it buys (V44-F23, VF283-VF297), and
+VF166-VF282), what a purchase pays for all it buys (V44-F23, VF283-VF297),
 the market an order placed on another instrument's event meets (V44-F24,
-VF298-VF306).
+VF298-VF306), and what a queue model is told of a plan's child (V44-F25,
+VF307-VF310).
 Run them with ``--only VF01,...``.
 """
 
@@ -113,6 +115,18 @@ RETARGETED: dict[str, Any] = {
         "projection.available_buying_power\n",
         "    required, available = abs(projection.order_quantity) * projection.price, "
         "projection.available_buying_power\n",
+    ),
+    "XR16": Mutation(
+        "XR16",
+        "a released limit child joins no queue",
+        "alphalab/backtesting/algorithmic.py",
+        "                queue = queue.placed(\n                    child.child_id,\n"
+        "                    join_order(\n                        queue.model,\n"
+        "                        child.child_id,\n                        child.side,\n"
+        "                        child.limit_price,\n"
+        "                        algorithm.children[child.child_id].working,\n"
+        "                        observation,\n                    ),\n                )\n",
+        "                pass\n",
     ),
     "M09": Mutation(
         "M09",
@@ -407,6 +421,7 @@ _RISK_CHECKS = "alphalab/risk/checks.py"
 _RUN_RISK = "alphalab/runtime/_pipeline/risk_checks.py"
 _RECORDS = "alphalab/runtime/_pipeline/records.py"
 _REPORTS = "alphalab/runtime/_pipeline/reports.py"
+_ALGORITHMIC = "alphalab/backtesting/algorithmic.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -2652,6 +2667,38 @@ V44: tuple[Any, ...] = (
         _RECORDS,
         "        return QuoteReceived(event.event_id, event.timestamp, last)\n",
         "        return QuoteReceived(event.event_id, last.timestamp, last)\n",
+    ),
+    # --- V44-F25: a queue model is told the child, and what of it works -------
+    Mutation(
+        "VF307",
+        "a plan's child is advanced without its key or size",
+        _ALGORITHMIC,
+        "    turn = advance_order(queue.model, child.child_id, position, child.side, working, "
+        "observation)\n",
+        "    turn = queue.model.advance(position, child.side, observation)\n",
+    ),
+    Mutation(
+        "VF308",
+        "a model is told a child's whole size, not what of it still works",
+        _ALGORITHMIC,
+        "                working = algorithm.children[child.child_id].working\n",
+        "                working = child.quantity\n",
+    ),
+    Mutation(
+        "VF309",
+        "every child of a plan is drawn one chance of a fill",
+        _ALGORITHMIC,
+        "    turn = advance_order(queue.model, child.child_id, position, child.side, working, "
+        "observation)\n",
+        "    turn = advance_order(queue.model, child.parent_order_id, position, child.side, "
+        "working, observation)\n",
+    ),
+    Mutation(
+        "VF310",
+        "a child joins its level's queue as its parent",
+        _ALGORITHMIC,
+        "                        queue.model,\n                        child.child_id,\n",
+        "                        queue.model,\n                        child.parent_order_id,\n",
     ),
 )
 

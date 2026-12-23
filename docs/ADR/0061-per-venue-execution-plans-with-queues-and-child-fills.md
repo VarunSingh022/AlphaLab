@@ -127,6 +127,9 @@ A composed result's two books are captured by the payloads each already has.
      `ExecutionPipeline.work_child(queue_turn=)` then fills nothing until the
      model puts the child at the front, and no more than the model allows, the
      fill policy deciding within that. A child's taking turn is not governed.
+     A model that reads the order (ADR-0070) is asked with the child's own key
+     and what of it still works, as it is for an order (corrected in v4.4,
+     V44-F25: it was asked without either).
    - **The book keeps only working children.** After each event's work the
      queue book keeps a place for each limit child still working: an expired
      slice, or a filled or cancelled child, leaves it. A paused replay keeps

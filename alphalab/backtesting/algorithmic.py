@@ -146,7 +146,14 @@ from alphalab.execution.algorithms import (
 )
 from alphalab.execution.exceptions import ExecutionValidationError
 from alphalab.execution.policy import FillPolicy, FillTiming
-from alphalab.execution.queue import QueueBook, QueueObservation, QueuePosition, QueueTurn
+from alphalab.execution.queue import (
+    QueueBook,
+    QueueObservation,
+    QueuePosition,
+    QueueTurn,
+    advance_order,
+    join_order,
+)
 from alphalab.market.events import (
     BarClosed,
     MarketEvent,
@@ -680,7 +687,8 @@ def _work_parent(
         if child.released_at < at or (same_event and child.released_at == at):
             turn = None
             if queue is not None and observation is not None and _queued_child(child):
-                queue, turn = _advance_child(queue, child, observation)
+                working = algorithm.children[child.child_id].working
+                queue, turn = _advance_child(queue, child, working, observation)
             book, pipeline, algorithm = _turn(
                 book,
                 pipeline,
@@ -724,10 +732,19 @@ def _work_parent(
                 and algorithm.children[child.child_id].outcome is None
             ):
                 # Resting from the event it was placed at, it joins its level's
-                # queue there, as a resting limit order does (ADR-0061).
+                # queue there, as a resting limit order does (ADR-0061): by its
+                # own key, with what of it still works (ADR-0070).
                 assert child.limit_price is not None  # a queued child is a limit child
                 queue = queue.placed(
-                    child.child_id, queue.model.join(child.side, child.limit_price, observation)
+                    child.child_id,
+                    join_order(
+                        queue.model,
+                        child.child_id,
+                        child.side,
+                        child.limit_price,
+                        algorithm.children[child.child_id].working,
+                        observation,
+                    ),
                 )
 
     if algorithm.is_terminal:
@@ -751,12 +768,14 @@ def _queued_child(child: ChildOrder) -> bool:
 
 
 def _advance_child(
-    queue: QueueBook, child: ChildOrder, observation: QueueObservation
+    queue: QueueBook, child: ChildOrder, working: Decimal, observation: QueueObservation
 ) -> tuple[QueueBook, QueueTurn]:
     """``child``'s place after an event, and the model's answer for its turn there.
 
     From where it stood -- or, for a child that has not joined, from an unknown
-    queue, as for an order that has not (FUT-011).
+    queue, as for an order that has not (FUT-011). A model that reads the order is
+    told the child's key and what of it is ``working``, as it is an order's
+    (ADR-0070, V44-F25).
     """
 
     limit = child.limit_price
@@ -765,7 +784,7 @@ def _advance_child(
     position = (
         held if held is not None and held.limit_price == limit else QueuePosition(limit, None)
     )
-    turn = queue.model.advance(position, child.side, observation)
+    turn = advance_order(queue.model, child.child_id, position, child.side, working, observation)
     if turn.position != held:
         queue = queue.placed(child.child_id, turn.position)
     return queue, turn
