@@ -30,6 +30,7 @@ only the form its encoder actually produces. Neither guesses.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from types import MappingProxyType
@@ -42,6 +43,7 @@ from alphalab.persistence.exceptions import StateDecodeError
 __all__ = [
     "MARKET_TERMS_PAYLOAD",
     "as_bool",
+    "as_date",
     "as_decimal",
     "as_decimal_mapping",
     "as_float",
@@ -173,6 +175,20 @@ def as_str(value: Any, field: str) -> str:
     if not isinstance(value, str):
         raise StateDecodeError(f"{field} is not a string: {value!r}")
     return value
+
+
+def as_date(value: Any, field: str) -> date:
+    """Decode a calendar date from the ISO text the encoder writes, ``YYYY-MM-DD`` (v4.4)."""
+
+    text = as_str(value, field)
+    try:
+        parsed = date.fromisoformat(text)
+    except ValueError:
+        parsed = None
+    # Python also reads "20250807" and "2025-W32-4", which the encoder never writes.
+    if parsed is None or parsed.isoformat() != text:
+        raise StateDecodeError(f"{field} is not a calendar date written as YYYY-MM-DD: {value!r}")
+    return parsed
 
 
 def as_optional_str(value: Any, field: str) -> str | None:

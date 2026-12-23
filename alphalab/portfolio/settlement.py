@@ -56,6 +56,12 @@ whatever the clock says, until its fixing is booked: a second ``FX_LEG``, the
 difference in the settlement currency, pending to the value date
 (:func:`fixed_pending`). So a deal that reaches its value date unfixed is still
 on the index, for the run to refuse.
+
+An account that values its forwards before they settle (v4.4, ADR-0084) records
+at each such deal what valuing it needs (:data:`FORWARD_BASE`,
+:data:`FORWARD_QUOTE`, :data:`FORWARD_QUOTE_CASH`), and its pending entry carries
+it (:func:`valued_forward`), so a restored run values what the run it was taken
+from did. An account that states no policy records none of them.
 """
 
 from __future__ import annotations
@@ -67,6 +73,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Final
 
+from alphalab.portfolio.forwards import UnsettledForward
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
 
@@ -78,6 +85,9 @@ __all__ = [
     "DELIVERY_PARTS",
     "DELIVERY_TERMS",
     "ENTITLEMENT",
+    "FORWARD_BASE",
+    "FORWARD_QUOTE",
+    "FORWARD_QUOTE_CASH",
     "FX_DEAL",
     "NDF_FIXED_AS_OF",
     "NDF_FIXES_ON",
@@ -103,6 +113,7 @@ __all__ = [
     "payment_chain",
     "pending_from",
     "settle_pending",
+    "valued_forward",
 ]
 
 #: The transaction metadata key a fill's settlement instant is booked under.
@@ -148,6 +159,14 @@ NDF_FIXING: Final = "ndf_fixing"
 NDF_SOURCE: Final = "ndf_source"
 #: An NDF's fixing: when the rate was true, in Unix seconds.
 NDF_FIXED_AS_OF: Final = "ndf_fixed_as_of"
+#: A forward its account values before it settles (v4.4, ADR-0084): the currency
+#: bought or sold forward. On an NDF's deal, or a deliverable's base leg.
+FORWARD_BASE: Final = "forward_base"
+#: A forward its account values before it settles: the currency its rate is in.
+FORWARD_QUOTE: Final = "forward_quote"
+#: A deliverable forward its account values before it settles: the quote
+#: currency its other leg moves, signed as cash is and without its commission.
+FORWARD_QUOTE_CASH: Final = "forward_quote_cash"
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,6 +295,10 @@ class PendingSettlement:
         fixes_on: For a non-deliverable forward not yet fixed, its fixing date
             (v4.3.0, ADR-0067). It stays pending until its fixing is booked,
             whatever the clock says. ``None`` for anything else.
+        forward: The deal, for a forward its account values before it settles
+            (v4.4, ADR-0084): an unfixed NDF, or a deliverable's base leg.
+            ``None`` for anything else, and for every forward of an account
+            that states no policy.
     """
 
     transaction_id: str
@@ -287,6 +310,7 @@ class PendingSettlement:
     settles_at: float
     delivery: str | None = None
     fixes_on: date | None = None
+    forward: UnsettledForward | None = None
 
     def pending_at(self, at: float) -> bool:
         """Whether it is still unsettled at ``at``: an unfixed NDF always is."""
@@ -343,13 +367,47 @@ def fixed_pending(
 ) -> tuple[PendingSettlement, ...]:
     """``pending`` with the NDF ``deal`` fixed: from now on it settles at its value date.
 
-    The one rule an NDF's fixing keeps the index by, live and on a rebuild, so a
-    restored index equals the one a run kept (ADR-0067).
+    What it is worth is what its fixing booked, so nothing values it at a
+    forward any more (ADR-0084). The one rule an NDF's fixing keeps the index
+    by, live and on a rebuild, so a restored index equals the one a run kept
+    (ADR-0067).
     """
 
     return tuple(
-        replace(entry, fixes_on=None) if entry.transaction_id == deal else entry
+        replace(entry, fixes_on=None, forward=None) if entry.transaction_id == deal else entry
         for entry in pending
+    )
+
+
+def valued_forward(transaction: Transaction) -> UnsettledForward | None:
+    """The forward ``transaction`` deals, when its account values it, or ``None`` (ADR-0084).
+
+    Read from what the deal recorded, live and on a rebuild alike.
+    """
+
+    recorded = transaction.metadata
+    base = recorded.get(FORWARD_BASE)
+    if base is None:
+        return None
+    quote, value_date = str(recorded[FORWARD_QUOTE]), date.fromisoformat(str(recorded[VALUE_DATE]))
+    if NDF_NOTIONAL in recorded:
+        return UnsettledForward(
+            str(base),
+            quote,
+            Decimal(str(recorded[NDF_NOTIONAL])),
+            Decimal(str(recorded[NDF_RATE])),
+            value_date,
+            str(recorded[NDF_SETTLES_IN]),
+            Decimal("0"),
+        )
+    return UnsettledForward(
+        str(base),
+        quote,
+        transaction.quantity,  # the base leg's cash is the notional
+        transaction.price,
+        value_date,
+        None,
+        Decimal(str(recorded[FORWARD_QUOTE_CASH])),
     )
 
 
@@ -397,6 +455,7 @@ def _entry_of(transaction: Transaction, settles_at: float) -> PendingSettlement:
         transaction.timestamp,
         settles_at,
         fixes_on=None if fixes_on is None else date.fromisoformat(str(fixes_on)),
+        forward=valued_forward(transaction),
     )
 
 

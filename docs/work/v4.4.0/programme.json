@@ -391,8 +391,13 @@
         "ADR-0067 L2",
         "LIM-017"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0084-a-forward-valued-before-it-settles.md",
+        "alphalab/portfolio/forwards.py (ForwardValuationPolicy, FxForwardCurve, SettlementDiscounts), fx.py, valuation.py, nav.py, multi_strategy.py and fx_feed.py; alphalab/backtesting/schedule.py; alphalab/runtime/_pipeline/settlement.py (_forward_refusal)",
+        "tests/integration/test_forward_valuation_in_a_run.py: a month's NDF against hand-worked marks, and what the report, risk's drawdown limit, margin, a captured series, a paused run and a rate shock read of them; tests/unit/portfolio/test_forward_valuation.py; tests/regression/test_a_state_is_valued_whole.py: nothing in alphalab values a state's cash and positions alone",
+        "Mutations VF110-VF159, each caught"
+      ]
     },
     {
       "id": "W25",
@@ -964,6 +969,17 @@
       "fix": "The terms' own arithmetic -- a redemption, a basket's performance, a swap's exposure -- runs in the accounting context whoever calls it. Mutation VF103.",
       "tests": "tests/unit/rates/test_note_baskets_and_barriers.py::test_a_performance_and_a_redemption_are_exact_whatever_context_the_caller_is_in",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F19",
+      "date": "2026-12-23",
+      "workstream": "W24",
+      "kind": "defect (shipped in v4.3.0, found while building W24)",
+      "what": "A package with a leg priced in a currency other than the account's stopped the run with MissingRateError, although the run supplied the rate.",
+      "cause": "Packages, added in v4.3.0, allocated and risk-checked their legs with NO_RATES: _place_package took no rates from the step that called it.",
+      "fix": "The step's rates reach the package's allocation, its risk check and its legs' FX checks, as they reach a single order's. No run that completed is changed: one that met this never did.",
+      "tests": "tests/regression/test_a_package_is_judged_at_the_runs_rates.py; mutations VF131 and VF132",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1056,6 +1072,12 @@
       "kind": "additive",
       "moves": "Nothing v4.3 wrote or published. The fields are written only when stated, so ADR-0079's payloads are what they were, and a registry holding none of these records is written at the version it was.",
       "migration": "None."
+    },
+    {
+      "change": "ADR-0067 L2 (ADR-0084): Account.forwards, FxRates.forwards and .discounts, PortfolioValuationSnapshot.pending_value and .forward_marks, StrategySleeve.pending and the two valuations' pending, PendingSettlement.forward, two ScheduleKind members (FORWARDS, DISCOUNTS) and FxFeed.apply_curve",
+      "kind": "additive",
+      "moves": "Nothing for an account that states no ForwardValuationPolicy: every payload is written at the version it was (portfolio 5, pipeline 8 or 9, FX feed 1), every identity is what it was, and the book_id of a sleeve with nothing pending too. One that states a policy is written at portfolio 6 and pipeline 10, a feed offered a curve at 2; an older release refuses each by its version.",
+      "migration": "None. The three schema steps modify nothing they are given."
     }
   ],
   "benchmarks": [
@@ -1664,6 +1686,10 @@
     {
       "date": "2026-12-23",
       "entry": "W22 built (LIM-014, ADR-0083): a credit index as one record, a total return swap that resets, a loan marked each day, a note on several underlyings and a barrier watched on closes or continuously, each with its terms, booking, valuation, persistence and risk measures. Four defects of W10's found on the way and fixed (V44-F15 to V44-F18)."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W24 built (ADR-0067 L2, ADR-0084): an account may value its forwards before they settle, at forward curves and discount factors the caller supplies, and every figure read from equity follows. One defect shipped in v4.3.0 found and fixed (V44-F19): a package with a leg in another currency was sized and judged with no rates."
     }
   ]
 }

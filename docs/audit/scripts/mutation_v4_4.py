@@ -30,8 +30,11 @@ fill owes), **W37** (a rebase), **X07** (a repeated intent), **SP40**, **SP57** 
 **SP97** (a copied state, a constructor's defaults), **SP83** (a refreshed margin)
 and **SP84** (a simulated fill's submission). Its cheaper capture (PC-07) rewrote four
 more: **SP116** to **SP119** (how a traced record's fields are read and written).
+Valuing a forward before it settles (W24) moved an NDF's formula to
+``portfolio.forwards`` (**MA21**, **MA22**) and gave a rate shock a second window
+(**EP65**).
 
-v4.4's own series (``V44``, VF01-VF109) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF159) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -41,8 +44,9 @@ overnight compounding and payment dates (W11), the hardening's decoders
 and Newey-West refusal (W14), and the upgrade chain reading what this build
 writes below the current version without a deep copy (V44-F12), what
 FUT-054's bounded work must leave as it was (W19, VF38-VF80), a series captured
-in another currency (W21, VF81-VF85), and the contracts ADR-0083 completes (W22,
-VF86-VF109). Run them with ``--only VF01,...``.
+in another currency (W21, VF81-VF85), the contracts ADR-0083 completes (W22,
+VF86-VF109), and a forward valued before it settles (W24, VF110-VF159). Run them
+with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -259,6 +263,29 @@ RETARGETED: dict[str, Any] = {
         "    float: (\"f'{value!r}'\", ",
         '    float: ("f\'\\"{value!r}\\"\'", ',
     ),
+    "MA21": Mutation(
+        "MA21",
+        "an NDF's difference is the rate less the fixing",
+        "alphalab/portfolio/forwards.py",
+        "    difference = ctx.multiply(notional, ctx.subtract(fixing, rate))\n",
+        "    difference = ctx.multiply(notional, ctx.subtract(rate, fixing))\n",
+    ),
+    "MA22": Mutation(
+        "MA22",
+        "an NDF paid in its base is not divided by the fixing",
+        _PORTFOLIO,
+        "            in_base=currency != deal.currency,\n",
+        "            in_base=False,\n",
+    ),
+    "EP65": Mutation(
+        "EP65",
+        "a rate shock running past its window",
+        "alphalab/backtesting/stress.py",
+        "            and (item.base, item.quote) == (stress.base, stress.quote)\n"
+        "            and stress.start <= item.as_of <= stress.end\n",
+        "            and (item.base, item.quote) == (stress.base, stress.quote)\n"
+        "            and stress.start <= item.as_of\n",
+    ),
 }
 
 _CONTRACTS = "alphalab/backtesting/contract_payments.py"
@@ -268,6 +295,23 @@ _TERMS = "alphalab/rates/terms.py"
 _CAPTURE = "alphalab/backtesting/capture.py"
 _OVERNIGHT = "alphalab/rates/overnight.py"
 _RUNTIME_SNAPSHOT = "alphalab/runtime/snapshot.py"
+_FORWARDS = "alphalab/portfolio/forwards.py"
+_FX = "alphalab/portfolio/fx.py"
+_FX_FEED = "alphalab/portfolio/fx_feed.py"
+_VALUATION = "alphalab/portfolio/valuation.py"
+_NAV = "alphalab/portfolio/nav.py"
+_ACCOUNT = "alphalab/portfolio/account.py"
+_SETTLEMENT = "alphalab/portfolio/settlement.py"
+_PORTFOLIO_SNAPSHOT = "alphalab/portfolio/snapshot.py"
+_SLEEVES = "alphalab/portfolio/multi_strategy.py"
+_RISK_SYNC = "alphalab/runtime/_pipeline/risk_sync.py"
+_MARGIN = "alphalab/runtime/_pipeline/margin.py"
+_ROUTING = "alphalab/runtime/_pipeline/routing.py"
+_PACKAGES = "alphalab/runtime/_pipeline/packages.py"
+_RUN_SETTLEMENT = "alphalab/runtime/_pipeline/settlement.py"
+_ASSUMPTIONS = "alphalab/runtime/assumptions.py"
+_SCHEDULE = "alphalab/backtesting/schedule.py"
+_STRESS = "alphalab/backtesting/stress.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -547,7 +591,9 @@ V44: tuple[Any, ...] = (
         "VF37",
         "the pipeline's version-8 step no longer says it modifies nothing",
         "alphalab/runtime/snapshot.py",
+        '            "a version-8 payload declares none, which is what it already meant",\n'
         "            upgrade=lambda payload: payload,\n            in_place=False,\n",
+        '            "a version-8 payload declares none, which is what it already meant",\n'
         "            upgrade=lambda payload: payload,\n",
     ),
     # W19 (FUT-054, D-16): each bounded change to the spine, held to what it replaced.
@@ -1087,6 +1133,374 @@ V44: tuple[Any, ...] = (
         _NOTES,
         "        deltas.append((model.asset_id, (up - down) / (2.0 * float(step))))\n",
         "        deltas.append((model.asset_id, (up - down) / (2.0 * spot_move)))\n",
+    ),
+    Mutation(
+        "VF110",
+        "an interpolated forward is the later quoted date's",
+        _FORWARDS,
+        "            gone = Decimal((value_date - before[0]).days)\n",
+        "            gone = Decimal((day - before[0]).days)\n",
+    ),
+    Mutation(
+        "VF111",
+        "a policy that interpolates nothing interpolates",
+        _FORWARDS,
+        "            if interpolation is ForwardInterpolation.EXACT:\n",
+        "            if interpolation is None:\n",
+    ),
+    Mutation(
+        "VF112",
+        "a date nearer than a curve's first takes the first's rate",
+        _FORWARDS,
+        "            if before is None:\n                break\n",
+        "            if before is None:\n                return figure, True\n",
+    ),
+    Mutation(
+        "VF113",
+        "a date beyond a curve's last takes the last's rate",
+        _FORWARDS,
+        "        before = (day, figure)\n    raise MissingForwardError(\n",
+        "        before = (day, figure)\n"
+        "    if value_date > points[-1][0]:\n"
+        "        return points[-1][1], True\n"
+        "    raise MissingForwardError(\n",
+    ),
+    Mutation(
+        "VF114",
+        "a forward paid in its base is worth its quote amount",
+        _FORWARDS,
+        "            self.notional, self.rate, forward, in_base=self.settles_in == self.base\n",
+        "            self.notional, self.rate, forward, in_base=False\n",
+    ),
+    Mutation(
+        "VF115",
+        "a difference paid in the base is divided by the deal's rate, not the fixing",
+        _FORWARDS,
+        "    return ctx.divide(difference, fixing) if in_base else difference\n",
+        "    return ctx.divide(difference, rate) if in_base else difference\n",
+    ),
+    Mutation(
+        "VF116",
+        "a curve not yet true values a deal",
+        _FX,
+        "    if true_at > as_of:\n",
+        "    if true_at > as_of + 1e12:\n",
+    ),
+    Mutation(
+        "VF117",
+        "a curve older than the policy allows values a deal",
+        _FX,
+        "    if max_age_seconds is not None and as_of - true_at > max_age_seconds:\n",
+        "    if max_age_seconds is not None and as_of - true_at > max_age_seconds + 1e12:\n",
+    ),
+    Mutation(
+        "VF118",
+        "a discounted value is not discounted",
+        _VALUATION,
+        "            worth = ACCOUNTING_CONTEXT.multiply(worth, discount)\n",
+        "            worth = +worth\n",
+    ),
+    Mutation(
+        "VF119",
+        "a forward is valued after its value date, beside the cash it paid",
+        _VALUATION,
+        "        if deal is None or not entry.pending_at(as_of):\n",
+        "        if deal is None:\n",
+    ),
+    Mutation(
+        "VF120",
+        "a forward's value is not rounded to its currency's minor unit",
+        _VALUATION,
+        "        yield entry, deal, forward, discount, to_money(worth, deal.currency, units)\n",
+        "        yield entry, deal, forward, discount, worth\n",
+    ),
+    Mutation(
+        "VF121",
+        "a deliverable forward's quote amount is counted twice",
+        _VALUATION,
+        "            adds -= in_base(deal.notional, deal.base) + "
+        "in_base(deal.quote_cash, deal.quote)\n",
+        "            adds -= in_base(deal.notional, deal.base)\n",
+    ),
+    Mutation(
+        "VF122",
+        "a deliverable forward's revaluation is unrealized P&L",
+        _VALUATION,
+        "        else:\n            unrealized += adds\n        added += adds\n",
+        "        unrealized += adds\n        added += adds\n",
+    ),
+    Mutation(
+        "VF123",
+        "a sleeve counts a deliverable forward's cash twice",
+        _VALUATION,
+        "            amounts = amounts.add(-deal.notional, "
+        "deal.base).add(-deal.quote_cash, deal.quote)\n",
+        "            amounts = amounts.add(-deal.notional, deal.base)\n",
+    ),
+    Mutation(
+        "VF124",
+        "equity leaves out what the account's forwards are worth",
+        _VALUATION,
+        "                cash + positions_value + pending_value,\n",
+        "                cash + positions_value,\n",
+    ),
+    Mutation(
+        "VF125",
+        "unrealized P&L leaves out a non-deliverable forward's",
+        _VALUATION,
+        "                unrealized + open_forwards,\n",
+        "                unrealized,\n",
+    ),
+    Mutation(
+        "VF126",
+        "a state's NAV leaves out what its forwards are worth",
+        _NAV,
+        "        return nav + forward_marks_in(state, base_currency, rates, as_of)[0]\n",
+        "        return nav\n",
+    ),
+    Mutation(
+        "VF127",
+        "risk is judged on an NAV without the forwards",
+        _RISK_SYNC,
+        "        nav = _nav_of(portfolio, base, rates, as_of)\n",
+        "        nav = _nav(portfolio.cash, portfolio.positions, base, rates, as_of)\n",
+    ),
+    Mutation(
+        "VF128",
+        "margin equity leaves out the forwards",
+        _MARGIN,
+        "    nav = NAVCalculator.of(portfolio, base, rates, as_of)\n",
+        "    nav = NAVCalculator.calculate(portfolio.cash, portfolio.positions, base, "
+        "rates, as_of)\n",
+    ),
+    Mutation(
+        "VF129",
+        "an order whose forward could not be valued is placed",
+        _ROUTING,
+        "        if unworkable is None and current.config.account.forwards is not None:\n",
+        "        if unworkable is None and current.config.account.forwards == 1:\n",
+    ),
+    Mutation(
+        "VF130",
+        "a package's forward that could not be valued is placed",
+        _PACKAGES,
+        "    unmarkable = _forward_refusal(state, request.asset_id, at, rates)\n",
+        "    unmarkable = None\n",
+    ),
+    Mutation(
+        "VF131",
+        "a package's legs are sized at no rates (V44-F19)",
+        _PACKAGES,
+        "        state, leg_intents, state.market_prices, rates, timestamp, "
+        "FixedQuantitySizing()\n",
+        "        state, leg_intents, state.market_prices, FxRates(), timestamp, "
+        "FixedQuantitySizing()\n",
+    ),
+    Mutation(
+        "VF132",
+        "a package's legs are risk-checked at no rates (V44-F19)",
+        _PACKAGES,
+        "        current, decision = _evaluate_risk(current, request, timestamp, rates)\n",
+        "        current, decision = _evaluate_risk(current, request, timestamp, FxRates())\n",
+    ),
+    Mutation(
+        "VF133",
+        "a missing discount factor is found at the fill, not at the order",
+        _RUN_SETTLEMENT,
+        "        if policy.discounted:\n"
+        "            rates.discount_at(paid_in, value_date, at, policy)\n",
+        "        if policy is None:\n"
+        "            rates.discount_at(paid_in, value_date, at, policy)\n",
+    ),
+    Mutation(
+        "VF134",
+        "a missing rate for what an NDF pays is found at the fill",
+        _RUN_SETTLEMENT,
+        "        if terms.fixing is not None and paid_in != base:\n",
+        "        if terms.fixing is not None and paid_in == base:\n",
+    ),
+    Mutation(
+        "VF135",
+        "a deliverable forward the policy leaves at spot needs a curve",
+        _RUN_SETTLEMENT,
+        "    if terms.kind is FxKind.SPOT or (terms.kind is FxKind.FORWARD and not "
+        "policy.deliverable):\n",
+        "    if terms.kind is FxKind.SPOT:\n",
+    ),
+    Mutation(
+        "VF136",
+        "a fixed NDF is still valued at a forward",
+        _SETTLEMENT,
+        "        replace(entry, fixes_on=None, forward=None) if entry.transaction_id == "
+        "deal else entry\n",
+        "        replace(entry, fixes_on=None) if entry.transaction_id == deal else entry\n",
+    ),
+    Mutation(
+        "VF137",
+        "a spot deal is valued at a forward",
+        _PORTFOLIO,
+        "        if forward and policy is not None and policy.deliverable:\n",
+        "        if policy is not None and policy.deliverable:\n",
+    ),
+    Mutation(
+        "VF138",
+        "a deliverable forward's commission is part of what it is worth",
+        _PORTFOLIO,
+        "                FORWARD_QUOTE_CASH: str(quote_cash),\n",
+        "                FORWARD_QUOTE_CASH: str(quote_settled),\n",
+    ),
+    Mutation(
+        "VF139",
+        "an NDF of an account that states no policy records a pair it did not",
+        _PORTFOLIO,
+        "        if state.account.forwards is not None:\n            recorded |=",
+        "        if state.account is not None:\n            recorded |=",
+    ),
+    Mutation(
+        "VF140",
+        "an account that states no policy writes one",
+        _ACCOUNT,
+        '        if self.forwards is not None:\n            written["forwards"] = self.forwards\n',
+        '        written["forwards"] = self.forwards\n',
+    ),
+    Mutation(
+        "VF141",
+        "a book stating no policy is written at version 6",
+        _PORTFOLIO_SNAPSHOT,
+        "    return _WITHOUT_FORWARDS if account.forwards is None else PORTFOLIO_SNAPSHOT_SCHEMA\n",
+        "    return PORTFOLIO_SNAPSHOT_SCHEMA\n",
+    ),
+    Mutation(
+        "VF142",
+        "a version that contradicts what its account states is read",
+        _PORTFOLIO_SNAPSHOT,
+        "    if version >= _WITHOUT_FORWARDS and version != written:\n",
+        "    if version > PORTFOLIO_SNAPSHOT_SCHEMA and version != written:\n",
+    ),
+    Mutation(
+        "VF143",
+        "a run whose account values its forwards is written at an older version",
+        _RUNTIME_SNAPSHOT,
+        "    if config.account.forwards is not None:\n        return PIPELINE_SNAPSHOT_SCHEMA\n",
+        "    if config.account is None:\n        return PIPELINE_SNAPSHOT_SCHEMA\n",
+    ),
+    Mutation(
+        "VF144",
+        "a feed takes a curve older than the one it holds",
+        _FX_FEED,
+        "        elif held is not None and curve.as_of < held.as_of:\n",
+        "        elif held is not None and curve.as_of < held.as_of - 1e12:\n",
+    ),
+    Mutation(
+        "VF145",
+        "a feed picks between two curves of one instant",
+        _FX_FEED,
+        "            if curve != held:\n",
+        "            if curve is None:\n",
+    ),
+    Mutation(
+        "VF146",
+        "a feed holding rates alone is written at version 2",
+        _FX_FEED,
+        "    return FX_FEED_SNAPSHOT_SCHEMA if any(True for _ in (*curves, *decisions)) "
+        "else _RATES_ALONE\n",
+        "    return FX_FEED_SNAPSHOT_SCHEMA\n",
+    ),
+    Mutation(
+        "VF147",
+        "a curve of an instant is known only after its records",
+        _SCHEDULE,
+        "    ScheduleKind.FORWARDS: SchedulePlace.BEFORE_RECORDS,\n",
+        "    ScheduleKind.FORWARDS: SchedulePlace.AFTER_RECORDS,\n",
+    ),
+    Mutation(
+        "VF148",
+        "a resumed run has lost the curves it was given",
+        _SCHEDULE,
+        "                table = table.with_forwards(entry.item)\n",
+        "                table = table.with_rate(table.rates[next(iter(table.rates))])\n",
+    ),
+    Mutation(
+        "VF149",
+        "a resumed run has lost the discount factors it was given",
+        _SCHEDULE,
+        "                table = table.with_discounts(entry.item)\n",
+        "                table = table.with_rate(table.rates[next(iter(table.rates))])\n",
+    ),
+    Mutation(
+        "VF150",
+        "a rate shock leaves the pair's forwards where they were",
+        _STRESS,
+        "                replace(point, rate=point.rate * (Decimal(1) + stress.move))\n",
+        "                replace(point, rate=point.rate * Decimal(1))\n",
+    ),
+    Mutation(
+        "VF151",
+        "a rate shock moves another pair's forwards",
+        _STRESS,
+        "            and entry.kind is ScheduleKind.FORWARDS\n"
+        "            and item.pair == (stress.base, stress.quote)\n",
+        "            and entry.kind is ScheduleKind.FORWARDS\n",
+    ),
+    Mutation(
+        "VF152",
+        "a run does not say how it valued its forwards",
+        _ASSUMPTIONS,
+        "    return () if account.forwards is None else (account.forwards.statement,)\n",
+        "    return ()\n",
+    ),
+    Mutation(
+        "VF153",
+        "a sleeve of an account that values its forwards leaves them out",
+        _SLEEVES,
+        "        pending = CurrencyAmounts() if as_of is None else "
+        "forward_amounts(state, rates, as_of)\n",
+        "        pending = CurrencyAmounts()\n",
+    ),
+    Mutation(
+        "VF154",
+        "a sleeve's pending amounts are not part of what identifies it",
+        _SLEEVES,
+        '            *([f"pending={pending}"] if pending else []),\n',
+        "",
+    ),
+    Mutation(
+        "VF155",
+        "a strategy's NAV leaves out what its forwards add",
+        _SLEEVES,
+        "                nav=cash + long_exposure - short_exposure + pending,\n",
+        "                nav=cash + long_exposure - short_exposure,\n",
+    ),
+    Mutation(
+        "VF156",
+        "a book's NAV leaves out what its sleeves' forwards add",
+        _SLEEVES,
+        "        nav=cash_total + long_total - short_total + pending_total,\n",
+        "        nav=cash_total + long_total - short_total,\n",
+    ),
+    Mutation(
+        "VF157",
+        "the pipeline's version-9 step no longer says it modifies nothing",
+        _RUNTIME_SNAPSHOT,
+        '            "already meant",\n'
+        "            upgrade=lambda payload: payload,\n            in_place=False,\n",
+        '            "already meant",\n            upgrade=lambda payload: payload,\n',
+    ),
+    Mutation(
+        "VF158",
+        "the portfolio's version-5 step no longer says it modifies nothing",
+        _PORTFOLIO_SNAPSHOT,
+        "            upgrade=lambda payload: payload,\n            in_place=False,\n",
+        "            upgrade=lambda payload: payload,\n",
+    ),
+    Mutation(
+        "VF159",
+        "a rate shock moves a pair's forwards past its window",
+        _STRESS,
+        "            and item.pair == (stress.base, stress.quote)\n"
+        "            and stress.start <= item.as_of <= stress.end\n",
+        "            and item.pair == (stress.base, stress.quote)\n"
+        "            and stress.start <= item.as_of\n",
     ),
 )
 

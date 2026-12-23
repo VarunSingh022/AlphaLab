@@ -7484,7 +7484,7 @@ findings:
     architecture_impact: "none"
     performance_impact: "neutral"
     verified: "v4.4.0 W11 (TST-027's classification)"
-    v440_outcome: "Kept and stated."
+    v440_outcome: "The second is built (W24, ADR-0084): an account that states how it values its forwards marks each NDF, and a deliverable forward when it says so, at the forward curves the run was given; one that states nothing is as it was. The first is W23's. The third is kept and stated: what is owed at a value date is recorded as every obligation is."
   - id: "LIM-018"
     category: "limitation"
     subsystem: "execution; market"

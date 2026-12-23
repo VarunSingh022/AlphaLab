@@ -187,15 +187,15 @@ and a typed decoder that refuses what it does not understand. Eleven do (v4.1):
 | State | Snapshot module | Schema constant | Value |
 | --- | --- | --- | --- |
 | `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA` | 2 |
-| `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 5 |
+| `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 6 |
 | `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 2 |
 | `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 3 |
-| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 9 |
+| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 10 |
 | `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 6 |
 | `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 5 |
 | `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 2 |
 | `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 3 |
-| `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 1 |
+| `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 2 |
 | `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 4 |
 
 The pipeline's version 9 (v4.3) is written only when a run declares one of the
@@ -203,6 +203,14 @@ execution options M8 adds: a next-open fill timing, a resting remainder, or
 latency that keeps an order from the market. A run declaring none writes
 version 8, byte for byte, as the checkpoint writes its version 2 when it is
 given no schedule binding (ADR-0060).
+
+The portfolio's version 6 and the pipeline's version 10 (v4.4, ADR-0084) are
+written only by an account that states how its forwards are valued before they
+settle. The portfolio's then records the policy on the account, and each such
+deal's ledger entry the pair it is valued by. An account stating none is written
+at version 5, and its pipeline at version 8 or 9, byte for byte. The rate feed's
+version 2 holds the forward curves and discount factors it was offered; a feed
+offered none is written at version 1, byte for byte.
 
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or

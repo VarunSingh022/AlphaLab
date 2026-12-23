@@ -22,10 +22,11 @@ When each input is applied
 --------------------------
 Every entry has an instant, and one of two places at it:
 
-* **before the records of its instant** -- a rate (at its ``as_of``), a
-  funding, a cash flow, a split. These say what the world is *at* the instant,
-  so the records of the instant are marked and traded against them: a split's
-  ratio applies to the instant's prices, a rate quoted at ``t`` converts at ``t``;
+* **before the records of its instant** -- a rate (at its ``as_of``), a forward
+  curve or a set of discount factors (at theirs, ADR-0084), a funding, a cash
+  flow, a split. These say what the world is *at* the instant, so the records of
+  the instant are marked and traded against them: a split's ratio applies to the
+  instant's prices, a rate quoted at ``t`` converts at ``t``;
 * **after the records of its instant, before its slice closes** -- an
   observation (at its knowledge instant, the rule of ledger OFE-009), a timer, an
   option's exercise, assignment or expiry (FUT-013), a contract settlement. These
@@ -102,6 +103,7 @@ from alphalab.portfolio.financing import (
     day_fraction,
     require_tiers,
 )
+from alphalab.portfolio.forwards import FxForwardCurve, SettlementDiscounts
 from alphalab.portfolio.fx import FxRate, FxRates
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
 from alphalab.portfolio.types import TransactionType
@@ -177,6 +179,11 @@ class ScheduleKind(StrEnum):
     """What an entry is. Its order breaks ties within one place at one instant."""
 
     RATE = "rate"
+    #: v4.4.0 (ADR-0084): a pair's forward curve, and a currency's discount
+    #: factors, each at the instant it was true. Directly after the instant's
+    #: rates and before anything the instant books, so all of it is valued at them.
+    FORWARDS = "forwards"
+    DISCOUNTS = "discounts"
     FUNDING = "funding"
     CASH_FLOW = "cash_flow"
     DISTRIBUTION = "distribution"
@@ -224,6 +231,8 @@ class ScheduleKind(StrEnum):
 
 _PLACE: Final = {
     ScheduleKind.RATE: SchedulePlace.BEFORE_RECORDS,
+    ScheduleKind.FORWARDS: SchedulePlace.BEFORE_RECORDS,
+    ScheduleKind.DISCOUNTS: SchedulePlace.BEFORE_RECORDS,
     ScheduleKind.FUNDING: SchedulePlace.BEFORE_RECORDS,
     ScheduleKind.CASH_FLOW: SchedulePlace.BEFORE_RECORDS,
     ScheduleKind.DISTRIBUTION: SchedulePlace.BEFORE_RECORDS,
@@ -1241,13 +1250,20 @@ class RunSchedule:
         fixings: Iterable[ScheduledFixing] = (),
         controls: Iterable[DeliveredControl] = (),
         deliveries: Iterable[ScheduledDelivery] = (),
+        forwards: Iterable[FxForwardCurve] = (),
+        discounts: Iterable[SettlementDiscounts] = (),
     ) -> RunSchedule:
         """A schedule of the inputs given, placed and ordered.
+
+        ``forwards`` and ``discounts`` are what an account that states a
+        :class:`~alphalab.portfolio.forwards.ForwardValuationPolicy` values its
+        unsettled forwards at (v4.4, ADR-0084); each replaces the one before it
+        for its pair or currency.
 
         Raises:
             ScheduleValidationError: If two entries of one kind name the same
                 thing at the same instant -- one observation delivered twice, two
-                rates for one pair as of one instant, one timer fired twice, a
+                rates or two curves for one pair as of one instant, one timer fired twice, a
                 contract settled twice. Each is two answers to one question,
                 and picking one would be arbitrary. Or a payment amendment
                 names an exchange the schedule does not declare, or follows a
@@ -1260,6 +1276,10 @@ class RunSchedule:
         entries = [
             *(_entry(ScheduleKind.OBSERVATION, d.known_at, d.delivery_id, d) for d in observations),
             *(_entry(ScheduleKind.RATE, r.as_of, f"{r.base}/{r.quote}", r) for r in rates),
+            # What a stated ForwardValuationPolicy values forwards at (ADR-0084), each
+            # known from the instant it was true, as a rate is.
+            *(_entry(ScheduleKind.FORWARDS, c.as_of, f"{c.base}/{c.quote}", c) for c in forwards),
+            *(_entry(ScheduleKind.DISCOUNTS, d.as_of, d.currency, d) for d in discounts),
             *(_entry(ScheduleKind.FUNDING, f.at, f"{f.currency}:{f.amount}", f) for f in fundings),
             *(
                 _entry(
@@ -1515,12 +1535,16 @@ class RunSchedule:
         return low
 
     def rates_through(self, position: int) -> FxRates:
-        """The rate table the first ``position`` entries make."""
+        """The rate table the first ``position`` entries make: rates, curves and factors."""
 
         table = FxRates(max_age_seconds=self.rate_max_age_seconds)
         for entry in self.entries[:position]:
             if entry.kind is ScheduleKind.RATE:
                 table = table.with_rate(entry.item)
+            elif entry.kind is ScheduleKind.FORWARDS:
+                table = table.with_forwards(entry.item)
+            elif entry.kind is ScheduleKind.DISCOUNTS:
+                table = table.with_discounts(entry.item)
         return table
 
 
@@ -1726,6 +1750,10 @@ def _apply(
     kind = entry.kind
     if kind is ScheduleKind.RATE:
         return rates.with_rate(item), state
+    if kind is ScheduleKind.FORWARDS:
+        return rates.with_forwards(item), state
+    if kind is ScheduleKind.DISCOUNTS:
+        return rates.with_discounts(item), state
     if kind is ScheduleKind.FUNDING:
         return rates, RunEngine.fund(state, item.amount, item.currency, item.at, rates)
     if kind is ScheduleKind.CASH_FLOW:

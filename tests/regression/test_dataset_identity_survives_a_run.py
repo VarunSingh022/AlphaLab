@@ -288,7 +288,8 @@ def test_neither_identity_enters_any_persisted_snapshot() -> None:
     # actors (ADR-0018) -- a later release's deliberate bump, unrelated to
     # dataset identity, and not something this file should pin.
     assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
-    assert PORTFOLIO_SNAPSHOT_SCHEMA == 5, "moved in v3.11 for each position's economics"
+    # Moved in v3.11 for each position's economics, and in v4.4 for an account's forwards.
+    assert PORTFOLIO_SNAPSHOT_SCHEMA == 6
 
 
 def test_the_evidence_layer_gains_no_field_from_run_provenance() -> None:

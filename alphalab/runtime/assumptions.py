@@ -36,6 +36,7 @@ from alphalab.runtime.exceptions import RuntimeValidationError
 
 if TYPE_CHECKING:
     from alphalab.instrument.registry import InstrumentRegistry
+    from alphalab.portfolio.account import Account
     from alphalab.runtime.execution_pipeline import ExecutionPipelineConfig, ExecutionRouting
 
 __all__ = ["ExecutionAssumptions", "conservative_execution", "describe", "execution_assumptions"]
@@ -130,7 +131,9 @@ class ExecutionAssumptions:
             and settlement terms -- one sentence each, empty when it declared
             none (phase 5 execution-realism audit). Each is the caller's
             declaration, not verified against a venue; a manifest identifies
-            them only with ``manifest_for_run(instruments=True)``.
+            them only with ``manifest_for_run(instruments=True)``. The last is
+            how the account values its unsettled forwards, when it states it
+            (v4.4, ADR-0084), since every figure of the run rests on it.
     """
 
     routing: ExecutionRouting
@@ -256,7 +259,10 @@ def execution_assumptions(
         frictionless=frictionless,
         unlimited_liquidity=isinstance(fill_policy, ImmediateFill),
         queue_model=None if queue_model is None else describe(queue_model),
-        venue_conditions=_venue_conditions(pipeline.instruments),
+        venue_conditions=(
+            *_venue_conditions(pipeline.instruments),
+            *_valuation_conditions(pipeline.account),
+        ),
     )
 
 
@@ -316,6 +322,17 @@ def conservative_execution(
 
 def _count(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
+
+
+def _valuation_conditions(account: Account) -> tuple[str, ...]:
+    """How ``account`` values its unsettled forwards, in a sentence, when it states it (ADR-0084).
+
+    Beside the venue's conditions rather than in a field of its own: an
+    experiment's identity holds the assumptions whole, so a new field would move
+    every one, and a sentence only a run that states a policy has moves its own.
+    """
+
+    return () if account.forwards is None else (account.forwards.statement,)
 
 
 def _venue_conditions(registry: InstrumentRegistry | None) -> tuple[str, ...]:

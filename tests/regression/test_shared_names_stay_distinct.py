@@ -1839,7 +1839,7 @@ def test_the_three_new_states_are_not_the_runtime_state() -> None:
     assert "status" in runtime and "status" not in learned
     assert "lineage" in learned and "lineage" not in detector
     assert "candidate" in detector
-    assert PIPELINE_SNAPSHOT_SCHEMA == 9  # moved by v3.10 to v4.3, not by adaptive state
+    assert PIPELINE_SNAPSHOT_SCHEMA == 10  # moved by v3.10 to v4.4, not by adaptive state
 
 
 # --------------------------------------------------------------------------- #

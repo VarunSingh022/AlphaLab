@@ -202,6 +202,30 @@ v4.3 identity is reproduced without it.
   run's base is still refused without them, and every capture that states no
   conversion keeps its identities and its checkpoint, byte for byte.
 
+- **A forward valued before it settles** (ledger LIM-017, W24, ADR-0084). A
+  non-deliverable forward was in the book at nothing until its fixing, so a
+  carry strategy's equity, returns, volatility and drawdown were flat for a
+  month and then moved at once. An `Account` gains a trailing `forwards`, a
+  `alphalab.portfolio.ForwardValuationPolicy`: which value dates a curve may be
+  interpolated between, whether a payment is discounted, whether deliverable
+  forwards are valued so too, and how old a curve may be, none with a default.
+  The forward rates are the caller's own `FxForwardCurve`s and the factors
+  `SettlementDiscounts`, given to a run through `RunSchedule.of(forwards=,
+  discounts=)`, to a live run through `FxFeed.apply_curve`, and held by `FxRates`.
+  Equity, risk's net asset value, margin, the report and a captured series then
+  read the marks, `PortfolioValuationSnapshot` names each input
+  (`forward_marks`), an order whose deal could not be valued is refused before it
+  exists, a `StrategySleeve` carries what its forwards add (`pending`), a
+  `RateShock` moves the pair's curves with its spot, and the run records the
+  policy. `FxRates`, `PendingSettlement`, `PortfolioValuationSnapshot`,
+  `StrategySleeve`, `StrategyValuation`, `BookValuation`, `FxFeedState` and
+  `FxFeedSnapshot` each gain trailing fields, empty by default;
+  `apply_broker_execution`'s signature changes only in how its default, empty
+  `FxRates` prints. An account that states no policy -- the default -- books,
+  values and is written byte for byte as before: `PORTFOLIO_SNAPSHOT_SCHEMA` is
+  6, `PIPELINE_SNAPSHOT_SCHEMA` 10 and `FX_FEED_SNAPSHOT_SCHEMA` 2, each written
+  only by a state that needs it.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the
@@ -255,6 +279,11 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **A package with a leg in another currency stopped the run** (V44-F19). Since
+  packages were added in v4.3.0 their legs were sized and risk-checked with no
+  exchange rates, so a leg priced in a currency other than the account's raised
+  `MissingRateError` even in a run that supplied the rate. They now read the
+  run's own rates, as a single order does. No run that completed changes.
 - **Integer powers went through the host's `pow`** (ledger NUM-019, W02).
   CPython computes `x ** 2` with the host's `pow`, which IEEE 754 does not
   require to be correctly rounded; on macOS arm64 it is not, for about 0.13%

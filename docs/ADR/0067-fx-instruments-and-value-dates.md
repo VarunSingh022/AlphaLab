@@ -389,6 +389,9 @@ recorded below.
    fixing, so the equity curve does not show it from day to day before then.
    A deliverable forward is valued throughout, by its two pending amounts
    (section 3).
+   - **Settled in v4.4** (2026-12-23, ADR-0084). An account may state how its
+     forwards are valued before they settle, at forward rates the caller
+     supplies. An account stating nothing is valued as above.
 
 # Consequences
 

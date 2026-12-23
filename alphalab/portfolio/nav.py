@@ -1,15 +1,28 @@
-"""Net asset value: cash plus the marked value of every open position."""
+"""Net asset value: cash, the marked value of every open position, and what is pending.
+
+:meth:`NAVCalculator.of` is a portfolio state's: its cash, its positions and,
+for an account that values them, its unsettled forwards (v4.4, ADR-0084).
+:meth:`NAVCalculator.calculate` is a cash ledger's and a set of positions', for a
+caller that holds those and no state. A caller that holds a state and asks for
+the second leaves out what the first counts, so nothing in AlphaLab does.
+"""
 
 from collections.abc import Mapping
 from decimal import Decimal
 
-from alphalab.common.arithmetic import in_accounting_context
+from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.portfolio.book import PositionBook
 from alphalab.portfolio.cash import CashLedger
+from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.portfolio.money import ZERO_MONEY
 from alphalab.portfolio.position import Position
-from alphalab.portfolio.valuation import assert_single_currency_book, book_totals_in, cash_in
+from alphalab.portfolio.valuation import (
+    assert_single_currency_book,
+    book_totals_in,
+    cash_in,
+    forward_marks_in,
+)
 
 
 class NAVCalculator:
@@ -22,7 +35,10 @@ class NAVCalculator:
         rates: FxRates = NO_RATES,
         as_of: float | None = None,
     ) -> Decimal:
-        """NAV of the book, expressed in ``base_currency``.
+        """NAV of cash and positions, expressed in ``base_currency``.
+
+        For a portfolio state use :meth:`of`: an account may be worth more than
+        these two say (ADR-0084).
 
         Names a currency and aggregates across positions, so it is a valuation
         and it refuses a book it cannot express -- through
@@ -87,3 +103,28 @@ class NAVCalculator:
             + short_value
             - uncarried
         )
+
+    @staticmethod
+    @in_accounting_context
+    def of(state: PortfolioState, base_currency: str, rates: FxRates, as_of: float) -> Decimal:
+        """NAV of ``state``, expressed in ``base_currency`` at ``as_of`` (v4.4).
+
+        :meth:`calculate` of its cash and positions, and what its unsettled
+        forwards add when its account values them before they settle
+        (:func:`~alphalab.portfolio.valuation.forward_marks_in`): the equity
+        :meth:`~alphalab.portfolio.valuation.PortfolioValuation.snapshot` reports.
+
+        Raises:
+            MixedCurrencyValuationError: As :meth:`calculate`.
+            MissingForwardError: If a forward the account values has no usable
+                forward rate or discount factor.
+        """
+
+        nav = _calculate(state.cash, state.positions, base_currency, rates, as_of)
+        if state.account.forwards is None or not state.unsettled:
+            return nav
+        return nav + forward_marks_in(state, base_currency, rates, as_of)[0]
+
+
+#: :meth:`NAVCalculator.calculate` in a context that is already the accounting one.
+_calculate = unpinned(NAVCalculator.calculate)

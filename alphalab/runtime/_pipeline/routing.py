@@ -68,7 +68,7 @@ from alphalab.runtime._pipeline.risk_checks import (
     _retire_dropped_request,
     _risk_decision,
 )
-from alphalab.runtime._pipeline.settlement import _terms_refusal
+from alphalab.runtime._pipeline.settlement import _forward_refusal, _terms_refusal
 from alphalab.runtime._pipeline.venues import _await_latency
 from alphalab.runtime._pipeline.working import _work_order
 from alphalab.strategy.events import Intent
@@ -286,6 +286,9 @@ def _route_requests(
             current = _retire_dropped_request(current, request.order_id, instant)
             continue
         unworkable = _terms_refusal(current, request, instant)
+        if unworkable is None and current.config.account.forwards is not None:
+            # A forward this account must value before it settles, and could not (ADR-0084).
+            unworkable = _forward_refusal(current, request.asset_id, instant, rates)
         if unworkable is not None:
             dropped.append((request, unworkable))
             current = _retire_dropped_request(current, request.order_id, instant)

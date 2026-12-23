@@ -754,7 +754,9 @@ Real, and not AlphaLab's engineering to complete.
 - **Named vendor request shapes.** Pointing a transport at a named venue needs
   that venue's request shapes, which differ per venue and belong to an adapter.
 - **FX data.** v2.17 adds the rate-feed *boundary* — ordering, deduplication,
-  conflict refusal, provenance and staleness — and **not a single rate**.
+  conflict refusal, provenance and staleness — and **not a single rate**. Since
+  v4.4 the same boundary takes forward curves and discount factors, which an
+  account may value its unsettled forwards at (ADR-0084), and holds none.
 - **Market calendars and corporate actions.** v3.1 adds the calendar
   abstraction and the split/dividend arithmetic, and **not one holiday and not
   one action**. Both are vendor- or exchange-supplied and change on their own

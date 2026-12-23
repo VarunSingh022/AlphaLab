@@ -197,10 +197,15 @@ class CorrelationBreak:
 class RateShock:
     """Within a window, every scheduled exchange rate of ``base``/``quote`` moves by ``move``.
 
+    Its forward rates too (v4.4, ADR-0084): each point of a curve true within the
+    window, by the same fraction, so the pair's interest differential is
+    unchanged and a forward valued at the curve is shocked with the spot.
+
     Attributes:
         base: The currency the rate converts from.
         quote: The currency it converts to.
-        start: The window's first instant, read against each rate's ``as_of``.
+        start: The window's first instant, read against each rate's and each
+            curve's ``as_of``.
         end: Its last.
         move: The fraction, greater than ``-1``.
     """

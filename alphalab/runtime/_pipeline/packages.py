@@ -38,7 +38,7 @@ from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.options.enums import OptionType
 from alphalab.portfolio.engine import PortfolioEngine
-from alphalab.portfolio.fx import NO_RATES, FxRate, FxRates, MissingRateError, StaleRateError
+from alphalab.portfolio.fx import FxRate, FxRates, MissingRateError, StaleRateError
 from alphalab.portfolio.money import to_money
 from alphalab.risk.decision import RiskDecision
 from alphalab.runtime._pipeline.calendars import _settlement_calendar_refusal
@@ -74,6 +74,7 @@ from alphalab.runtime._pipeline.reports import (
 )
 from alphalab.runtime._pipeline.risk_checks import _evaluate_risk
 from alphalab.runtime._pipeline.routing import _allocate
+from alphalab.runtime._pipeline.settlement import _forward_refusal
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.venues import (
     _await_latency,
@@ -410,6 +411,7 @@ def _packages_requested(
     *,
     event: MarketEvent | None,
     rest: bool,
+    rates: FxRates,
 ) -> tuple[ExecutionPipelineState, _Routed]:
     """Place each package the batch asks for, whole, or refuse it whole (ADR-0062).
 
@@ -439,7 +441,9 @@ def _packages_requested(
         groups.setdefault(key, []).append(intent)
     routed = _NO_ROUTING
     for group in groups.values():
-        current, placed = _place_package(current, tuple(group), timestamp, event=event, rest=rest)
+        current, placed = _place_package(
+            current, tuple(group), timestamp, event=event, rest=rest, rates=rates
+        )
         routed = routed.then(placed)
     return current, routed
 
@@ -494,8 +498,13 @@ def _place_package(
     *,
     event: MarketEvent | None,
     rest: bool,
+    rates: FxRates,
 ) -> tuple[ExecutionPipelineState, _Routed]:
-    """Allocate, approve and place one netted package as its legs, or refuse it whole."""
+    """Allocate, approve and place one netted package as its legs, or refuse it whole.
+
+    A leg priced in another currency than the budget's or the account's is sized
+    and judged at ``rates``, the run's own, as a single order is (v4.4).
+    """
 
     legs = group[0].legs
     net = sum((intent.target * intent.strength for intent in group), Decimal("0"))
@@ -532,7 +541,7 @@ def _place_package(
         for intent in group
     )
     allocation, requests = _allocate(
-        state, leg_intents, state.market_prices, NO_RATES, timestamp, FixedQuantitySizing()
+        state, leg_intents, state.market_prices, rates, timestamp, FixedQuantitySizing()
     )
     expected = {leg.instrument: net * leg.ratio for leg in legs}
     placed = {
@@ -555,7 +564,7 @@ def _place_package(
                 f"Leg {request.asset_id} is an open-ended fund, dealt once at its NAV, not with a "
                 "package's other legs at one instant (ADR-0076)."
             )
-        unbookable = _fx_leg_refusal(current, request, timestamp, requests)
+        unbookable = _fx_leg_refusal(current, request, timestamp, requests, rates)
         if unbookable is not None:
             return refuse(f"Leg {request.asset_id}: {unbookable}")
     requests = _in_settlement_order(current, requests, timestamp)
@@ -567,7 +576,7 @@ def _place_package(
         routes.append(venue)
     decisions: list[RiskDecision] = []
     for request in requests:
-        current, decision = _evaluate_risk(current, request, timestamp, NO_RATES)
+        current, decision = _evaluate_risk(current, request, timestamp, rates)
         decisions.append(decision)
         if not decision.approved:
             return refuse(f"Risk refused leg {request.asset_id}: {decision.reason}")
@@ -604,13 +613,15 @@ def _fx_leg_refusal(
     request: OrderRequest,
     at: float,
     legs: Sequence[OrderRequest],
+    rates: FxRates,
 ) -> str | None:
     """Why a package's FX leg cannot be booked, or ``None`` (ADR-0067, ADR-0062).
 
     What a single FX order is refused for before it exists: a pair this run
-    cannot trade, a value date it cannot find, and a currency that cannot pay
-    the deal by its value date -- here with the package's other legs counted,
-    so a swap's near leg pays its far leg. Any other leg is ``None``.
+    cannot trade, a value date it cannot find, a forward its account must value
+    and could not (ADR-0084), and a currency that cannot pay the deal by its
+    value date -- here with the package's other legs counted, so a swap's near
+    leg pays its far leg. Any other leg is ``None``.
     """
 
     fx = _fx_record(state, request.asset_id)
@@ -622,6 +633,9 @@ def _fx_leg_refusal(
     unvalued = _settlement_calendar_refusal(state, request.asset_id, at)
     if unvalued is not None:
         return unvalued
+    unmarkable = _forward_refusal(state, request.asset_id, at, rates)
+    if unmarkable is not None:
+        return unmarkable
     siblings = tuple(leg for leg in legs if leg is not request)
     return _fx_cash_refusal(state, request, fx, at, siblings)
 

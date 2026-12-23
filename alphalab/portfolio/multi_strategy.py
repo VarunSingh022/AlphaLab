@@ -17,8 +17,8 @@ instrument identity          the canonical ``asset_id`` each :class:`Position` c
 position                     each sleeve holds canonical
                              :class:`~alphalab.portfolio.position.Position` values, one per
                              instrument, exactly as a strategy's own run produced them
-capital                      each sleeve's cash per currency; its net asset value is
-                             :attr:`StrategyValuation.nav`
+capital                      each sleeve's cash per currency, and what its unsettled forwards
+                             add to it; its net asset value is :attr:`StrategyValuation.nav`
 risk contribution            the lines of a :class:`BookValuation` are what
                              :func:`alphalab.analytics.risk_budget.evaluate_risk_budget`
                              and :mod:`alphalab.analytics.cross_strategy` read
@@ -73,7 +73,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Final
@@ -83,9 +83,10 @@ from alphalab.core.contribution import StrategyContribution
 from alphalab.portfolio.amounts import CurrencyAmounts
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.exceptions import MixedCurrencyValuationError, PortfolioError
-from alphalab.portfolio.fx import FxConversion, FxRates
+from alphalab.portfolio.fx import NO_RATES, FxConversion, FxRates
 from alphalab.portfolio.money import ZERO_MONEY
 from alphalab.portfolio.position import Position
+from alphalab.portfolio.valuation import forward_amounts
 
 __all__ = [
     "BOOK_VALUATION_SCHEME",
@@ -155,6 +156,10 @@ class StrategySleeve:
         realized_pnl: Cumulative realized P&L per settlement currency,
             including positions since closed.
         commission_paid: Cumulative commission per settlement currency.
+        pending: What the strategy's unsettled forwards add to its cash, per
+            currency, where its account values them before they settle (v4.4,
+            ADR-0084); empty otherwise. A deal holds no position, so it is
+            capital here and no exposure line.
 
     Raises:
         PortfolioError: On a blank strategy id, a position keyed by another
@@ -166,6 +171,7 @@ class StrategySleeve:
     cash: CurrencyAmounts
     realized_pnl: CurrencyAmounts
     commission_paid: CurrencyAmounts
+    pending: CurrencyAmounts = field(default_factory=CurrencyAmounts)
 
     def __post_init__(self) -> None:
         _identifier(self.strategy_id, "StrategySleeve.strategy_id")
@@ -185,15 +191,48 @@ class StrategySleeve:
         object.__setattr__(self, "positions", MappingProxyType(ordered))
 
     @classmethod
-    def from_portfolio_state(cls, strategy_id: str, state: PortfolioState) -> StrategySleeve:
+    def from_portfolio_state(
+        cls,
+        strategy_id: str,
+        state: PortfolioState,
+        *,
+        rates: FxRates = NO_RATES,
+        as_of: float | None = None,
+    ) -> StrategySleeve:
         """The sleeve of a strategy whose own run produced ``state``.
 
         Positions, cash balances, realized P&L and commissions are read as the
         accounting engine recorded them. Reserved cash is still cash the sleeve
         holds, so balances are read whole; a currency whose balance is zero is
         left out, as :meth:`CurrencyAmounts.of` reads it as zero anyway.
+
+        Args:
+            strategy_id: The strategy.
+            state: Its run's portfolio.
+            rates: Read only for an account that values its forwards before
+                they settle (v4.4, ADR-0084): the table holding their curves.
+            as_of: The instant those are valued at. Positions are held at their
+                own marks, so the instant of the run's last is the one that
+                makes the sleeve worth what the run says.
+
+        Raises:
+            PortfolioError: If the account values a forward that is unsettled
+                and ``as_of`` is not given: the sleeve would leave out what the
+                run says it is worth.
+            MissingForwardError, FutureDatedRateError, StaleRateError: As
+                :func:`~alphalab.portfolio.valuation.forward_marks_in` raises
+                them, when ``rates`` cannot value one.
         """
 
+        valued = sorted({entry.asset_id for entry in state.unsettled if entry.forward is not None})
+        if valued and as_of is None:
+            raise PortfolioError(
+                f"Strategy {strategy_id!r}'s account values its unsettled forwards in {valued} "
+                "before they settle. Give the sleeve the rates holding their forward curves and "
+                "the instant to value them at (as_of); without them its value would leave the "
+                "forwards out."
+            )
+        pending = CurrencyAmounts() if as_of is None else forward_amounts(state, rates, as_of)
         cash = CurrencyAmounts()
         for currency, amount in sorted(state.cash.balances.items()):
             if amount != ZERO_MONEY:
@@ -204,12 +243,16 @@ class StrategySleeve:
             cash=cash,
             realized_pnl=state.realized_pnl,
             commission_paid=state.commission_paid,
+            pending=pending,
         )
 
     def rendering(self) -> list[str]:
+        # A sleeve with nothing pending renders as every sleeve did before v4.4.
+        pending = _render_amounts(self.pending)
         return [
             f"sleeve={self.strategy_id!r}",
             f"cash={_render_amounts(self.cash)}",
+            *([f"pending={pending}"] if pending else []),
             f"realized={_render_amounts(self.realized_pnl)}",
             f"commission={_render_amounts(self.commission_paid)}",
             *(f"position={_render_position(position)}" for position in self.positions.values()),
@@ -473,13 +516,17 @@ class StrategyValuation:
         net_exposure: ``long - short``.
         gross_exposure: ``long + short``.
         cash: Its cash, converted.
-        nav: ``cash + net_exposure``: the capital the strategy stands on now.
-        unrealized_pnl: Open P&L, converted.
+        nav: ``cash + net_exposure + pending``: the capital the strategy stands
+            on now.
+        unrealized_pnl: Its positions' open P&L, converted. What an unsettled
+            forward has gained is in ``pending``.
         realized_pnl: Realized P&L per settlement currency -- settlement truth,
             never converted in place.
         reporting_realized_pnl: The same, translated at the valuation instant.
         commission_paid: Per settlement currency.
         reporting_commission_paid: Translated at the valuation instant.
+        pending: What its unsettled forwards add to its cash, converted (v4.4,
+            ADR-0084); zero for an account that does not value them.
     """
 
     strategy_id: str
@@ -495,6 +542,7 @@ class StrategyValuation:
     reporting_realized_pnl: Decimal
     commission_paid: CurrencyAmounts
     reporting_commission_paid: Decimal
+    pending: Decimal = ZERO_MONEY
 
 
 @dataclass(frozen=True, slots=True)
@@ -545,8 +593,10 @@ class BookValuation:
         gross_exposure: ``long + short``.
         cash: All sleeves' cash plus the unassigned cash, converted.
         unassigned_cash: The unassigned cash alone, converted.
-        nav: ``cash + net_exposure``.
+        nav: ``cash + net_exposure + pending``.
         conversions: Every conversion performed, in the order performed.
+        pending: What every sleeve's unsettled forwards add to its cash,
+            converted (v4.4, ADR-0084).
     """
 
     portfolio_id: str
@@ -566,6 +616,7 @@ class BookValuation:
     unassigned_cash: Decimal
     nav: Decimal
     conversions: tuple[FxConversion, ...]
+    pending: Decimal = ZERO_MONEY
 
     @property
     def valuation_id(self) -> str:
@@ -690,6 +741,7 @@ def value_book(
             ZERO_MONEY,
         )
         cash = translate(sleeve.cash)
+        pending = translate(sleeve.pending)
         strategies.append(
             StrategyValuation(
                 strategy_id=sleeve.strategy_id,
@@ -699,7 +751,7 @@ def value_book(
                 net_exposure=long_exposure - short_exposure,
                 gross_exposure=long_exposure + short_exposure,
                 cash=cash,
-                nav=cash + long_exposure - short_exposure,
+                nav=cash + long_exposure - short_exposure + pending,
                 unrealized_pnl=sum(
                     (line.reporting_unrealized_pnl for line in sleeve_lines), ZERO_MONEY
                 ),
@@ -707,6 +759,7 @@ def value_book(
                 reporting_realized_pnl=translate(sleeve.realized_pnl),
                 commission_paid=sleeve.commission_paid,
                 reporting_commission_paid=translate(sleeve.commission_paid),
+                pending=pending,
             )
         )
 
@@ -736,6 +789,7 @@ def value_book(
     long_total = sum((entry.long_exposure for entry in strategies), ZERO_MONEY)
     short_total = sum((entry.short_exposure for entry in strategies), ZERO_MONEY)
     cash_total = sum((entry.cash for entry in strategies), ZERO_MONEY) + unassigned
+    pending_total = sum((entry.pending for entry in strategies), ZERO_MONEY)
     return BookValuation(
         portfolio_id=book.portfolio_id,
         book_id=book.book_id,
@@ -754,6 +808,7 @@ def value_book(
         gross_exposure=long_total + short_total,
         cash=cash_total,
         unassigned_cash=unassigned,
-        nav=cash_total + long_total - short_total,
+        nav=cash_total + long_total - short_total + pending_total,
         conversions=tuple(performed),
+        pending=pending_total,
     )

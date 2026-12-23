@@ -77,7 +77,8 @@ def test_a_v3_9_portfolio_is_upgraded_and_keeps_every_amount() -> None:
     assert state.positions["AAPL"].minor_units == 2
 
     recaptured = deserialize(serialize(capture(state)))
-    assert recaptured["schema_version"] == PORTFOLIO_SNAPSHOT_SCHEMA == 5
+    # Version 5: a v3.9 account stated nothing about its forwards (ADR-0084).
+    assert recaptured["schema_version"] == 5 == PORTFOLIO_SNAPSHOT_SCHEMA - 1
     assert restore(from_primitives(recaptured)) == state
 
 

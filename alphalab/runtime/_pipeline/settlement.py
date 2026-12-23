@@ -1,4 +1,4 @@
-"""FX deals booked, and the refusals of an order's terms.
+"""FX deals booked, and the refusals of an order's terms and of a forward no rate values.
 
 Part of :mod:`alphalab.runtime.execution_pipeline`'s decomposition (v4.3, GAP-34):
 it imports only from the pipeline's lower modules, and the pipeline module
@@ -16,11 +16,14 @@ from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import FxKind, FxTerms
 from alphalab.oms.status import OrderType
 from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
+from alphalab.portfolio.exceptions import PortfolioError
+from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.calendars import (
     _fx_value_date,
     _ndf_fixes_on,
     _settlement_calendar_refusal,
 )
+from alphalab.runtime._pipeline.instruments import _fx_record
 from alphalab.runtime._pipeline.lifecycle import _fund_refusal
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
 from alphalab.runtime._pipeline.venues import (
@@ -104,7 +107,49 @@ def _book_fx_deal(
         value_date=value_date,
         settles_at=instant,
         financed=None if terms.line is None else terms.line.currency,
+        forward=terms.kind is FxKind.FORWARD,
     )
+
+
+def _forward_refusal(
+    state: ExecutionPipelineState, asset_id: str, at: float, rates: FxRates
+) -> str | None:
+    """Why a deal in ``asset_id`` could not be valued before it settles, or ``None`` (ADR-0084).
+
+    Read for an account that states how it values its forwards, and a pair whose
+    deals it so values: a deal struck at ``at`` needs its value date's forward
+    rate, the discount factor when the policy discounts, and a rate into the
+    account's currency for a difference paid in another. Without one, the
+    account's equity could not be stated from the fill on, so the order is
+    refused before it exists.
+    """
+
+    portfolio = state.portfolio
+    policy = portfolio.account.forwards
+    if policy is None:
+        return None
+    record = _fx_record(state, asset_id)
+    if record is None:
+        return None
+    terms = record.terms
+    assert isinstance(terms, FxTerms)  # the registry's fx_pairs says so
+    if terms.kind is FxKind.SPOT or (terms.kind is FxKind.FORWARD and not policy.deliverable):
+        return None
+    value_date, _ = _fx_value_date(state, record, terms, at)
+    paid_in = terms.quote if terms.fixing is None else terms.fixing.settlement_currency
+    base = portfolio.account.base_currency
+    try:
+        rates.forward_at(terms.base, terms.quote, value_date, at, policy)
+        if policy.discounted:
+            rates.discount_at(paid_in, value_date, at, policy)
+        if terms.fixing is not None and paid_in != base:
+            rates.rate_at(paid_in, base, at)
+    except PortfolioError as missing:
+        return (
+            f"{record.symbol} on {record.exchange} is valued before it settles, and a deal struck "
+            f"now for {value_date.isoformat()} could not be: {missing}"
+        )
+    return None
 
 
 def _terms_refusal(

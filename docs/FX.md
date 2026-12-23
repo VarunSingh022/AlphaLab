@@ -189,8 +189,76 @@ the base currency.
 ## Forwards, valued
 
 Before it settles, a forward is valued as its two pending amounts converted at
-the supplied rates, undiscounted: euros at the euro's rate, less the dollars
-owed. Discounting at a curve is ADR-0065's, declared when a run wants it.
+the supplied spot rates, undiscounted: euros at the euro's rate, less the
+dollars owed. An NDF, which has no pending amounts, is in the book at nothing
+until its fixing.
+
+An account may state instead that its forwards are valued at **forward rates**
+(v4.4, ADR-0084). Then a loss an NDF carries is in the equity curve, the
+returns, the drawdown and the margin equity on the day it is a loss, not a month
+later at the fixing.
+
+```python
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+
+from alphalab.backtesting import RunSchedule
+from alphalab.portfolio import (
+    Account,
+    ForwardInterpolation,
+    ForwardValuationPolicy,
+    FxForwardCurve,
+    SettlementDiscounts,
+)
+
+account = Account(
+    "acct",
+    "USD",
+    "an NDF book",
+    created_at,
+    forwards=ForwardValuationPolicy(
+        interpolation=ForwardInterpolation.LINEAR,  # between quoted value dates, by days
+        discounted=True,  # a value paid later is multiplied by its currency's factor
+        deliverable=True,  # deliverable forwards too, not NDFs alone
+        max_age_seconds=86_400.0,  # refuse a curve more than a day old
+    ),
+)
+schedule = RunSchedule.of(
+    rates=spot_rates,
+    forwards=[
+        FxForwardCurve.of(
+            "USD",
+            "INR",
+            {date(2025, 8, 7): Decimal("83.81"), date(2025, 9, 8): Decimal("84.02")},
+            as_of,
+            "a dealer's outrights",
+        )
+    ],
+    discounts=[
+        SettlementDiscounts.of("USD", {date(2025, 9, 8): Decimal("0.9923")}, as_of, "a desk")
+    ],
+)
+```
+
+* **Every rate is supplied.** Nothing is read inverted, crossed, extrapolated or
+  derived from interest rates. A curve computed from interest rates
+  (`covered_forward_rate`) is the researcher's, stated as `derived=True`.
+* **An NDF** dealt at `K` is worth what its fixing at the forward `F` would pay,
+  computed by the function the fixing uses. So the last mark before a fixing at
+  the same rate is exactly what the fixing books. It is unrealized P&L until
+  then.
+* **A deliverable forward** is worth `notional x F` less the quote it pays, in
+  place of its two amounts at spot.
+* **Each mark is on the valuation**: `PortfolioValuationSnapshot.forward_marks`
+  names the rate, the factor, the instant and the source, and `pending_value` is
+  what the marks add to equity.
+* **An order whose deal could not be valued is refused** before it exists. A
+  curve that goes missing or stale while a deal is held stops the run, as a
+  missing spot rate does.
+
+An account that states nothing is valued as it always was, and its results,
+identities and stored payloads are unchanged.
 
 ## A rollover, as a swap
 
@@ -243,8 +311,9 @@ business days before the value date, and the name of its fixing source.
 * **A deal that reaches its value date unfixed stops the run**, with the
   reason. Nothing settles at an invented rate.
 
-Before its fixing an NDF is in the book at nothing: its gain or loss enters at
-the fixing (ADR-0067's known limitation 2).
+Before its fixing an NDF is in the book at nothing, its gain or loss entering at
+the fixing, unless the account values its forwards at supplied forward rates
+(*Forwards, valued*, above).
 
 ## S-05, end to end
 
@@ -268,7 +337,6 @@ rules, the synthetic prices and the interest rates that set the forwards.
 
 * **A financed FX deal.** A deal is paid from cash held: margin on FX exposure
   by its pending legs is not built (ADR-0067's known limitation 1).
-* **An NDF's value before its fixing** (known limitation 2).
 * **FX options** beyond the `options` engine, and vendor rate feeds.
 * **A strategy book in currencies.** The allocation records what each strategy
   dealt in each pair, so a sale in a pair a strategy has not bought is a short

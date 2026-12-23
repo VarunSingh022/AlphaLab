@@ -45,6 +45,17 @@ homogeneous. The converting path exists only for a book that is actually mixed,
 so the +1.78% ADR-0028 decision 7 measured for guarding the components is not
 paid by anyone.
 
+Forwards that have not settled
+------------------------------
+
+An account that states a :class:`~alphalab.portfolio.forwards.ForwardValuationPolicy`
+is worth its cash, its positions and what its unsettled forwards are worth at the
+supplied forward rates (v4.4, ADR-0084). :func:`forward_marks_in` is the one
+calculation of the last, read by :meth:`~PortfolioValuation.snapshot` and by
+:meth:`NAVCalculator.of <alphalab.portfolio.nav.NAVCalculator.of>`, so equity and
+net asset value agree about it. An account that states none reads neither a curve
+nor its pending deals here.
+
 Which helpers refuse, and which do not
 --------------------------------------
 
@@ -60,8 +71,9 @@ Kind                                       Helpers                     Refuses
 =========================================  ==========================  ========
 Aggregates across positions **and** names  ``snapshot``,               **Yes**
 a base currency -- so it is a valuation,   ``portfolio_value``,
-and a valuation in a currency the book     ``NAVCalculator.calculate``,
-is not in is the v2.7 defect.              ``_risk_exposure``
+and a valuation in a currency the book     ``NAVCalculator.of``,
+is not in is the v2.7 defect.              ``NAVCalculator.calculate``,
+                                           ``_risk_exposure``
 Aggregates and names no currency -- a      ``long_value``,             No
 component of a valuation, not one. It      ``short_value``,
 returns an unlabelled sum and cannot be    ``asset_values``,
@@ -84,20 +96,23 @@ decision 7, which pins this table in
 deliberate.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
-from alphalab.common.arithmetic import in_accounting_context
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
 from alphalab.common.currency_units import CurrencyUnits
 from alphalab.common.evolve import slot_init
+from alphalab.portfolio.amounts import CurrencyAmounts
 from alphalab.portfolio.book import PositionBook
 from alphalab.portfolio.cash import CashLedger
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.exceptions import MixedCurrencyValuationError
+from alphalab.portfolio.forwards import ForwardMark, ForwardRate, UnsettledForward
 from alphalab.portfolio.fx import NO_RATES, FxConversion, FxRates
-from alphalab.portfolio.money import ZERO_MONEY
+from alphalab.portfolio.money import ZERO_MONEY, to_money
 from alphalab.portfolio.position import Position
+from alphalab.portfolio.settlement import PendingSettlement
 
 __all__ = [
     "PortfolioValuation",
@@ -106,6 +121,7 @@ __all__ = [
     "assert_single_currency_book",
     "cash_in",
     "foreign_currencies",
+    "forward_marks_in",
 ]
 
 
@@ -372,6 +388,109 @@ def book_totals_in(
     return long_value, short_value, unrealized, tuple(performed), uncarried
 
 
+def _valued_forwards(
+    state: PortfolioState, rates: FxRates, as_of: float
+) -> Iterator[tuple[PendingSettlement, UnsettledForward, ForwardRate, Decimal | None, Decimal]]:
+    """Each unsettled deal ``state``'s account values: its entry, inputs and rounded value."""
+
+    policy = state.account.forwards
+    if policy is None:
+        return
+    units = state.account.currency_units
+    for entry in state.unsettled:
+        deal = entry.forward
+        if deal is None or not entry.pending_at(as_of):
+            continue
+        forward = rates.forward_at(deal.base, deal.quote, deal.value_date, as_of, policy)
+        discount = (
+            rates.discount_at(deal.currency, deal.value_date, as_of, policy)
+            if policy.discounted
+            else None
+        )
+        worth = deal.worth(forward.rate)
+        if discount is not None:
+            worth = ACCOUNTING_CONTEXT.multiply(worth, discount)
+        yield entry, deal, forward, discount, to_money(worth, deal.currency, units)
+
+
+def forward_amounts(state: PortfolioState, rates: FxRates, as_of: float) -> CurrencyAmounts:
+    """What ``state``'s unsettled forwards add to its cash, in each currency (ADR-0084).
+
+    :func:`forward_marks_in` before anything is converted: a non-deliverable
+    forward's value in the currency it settles in, and a deliverable one's value
+    in its quote currency less the two amounts the cash ledger already holds. So
+    the ledger's balances and these, converted once a currency, are what the
+    account is worth beside its positions. Empty for an account that states no
+    policy.
+
+    Raises:
+        MissingForwardError, FutureDatedRateError, StaleRateError: As
+            :func:`forward_marks_in` raises them.
+    """
+
+    amounts = CurrencyAmounts()
+    for _, deal, _, _, value in _valued_forwards(state, rates, as_of):
+        amounts = amounts.add(value, deal.currency)
+        if deal.settles_in is None:
+            amounts = amounts.add(-deal.notional, deal.base).add(-deal.quote_cash, deal.quote)
+    return amounts
+
+
+def forward_marks_in(
+    state: PortfolioState, base_currency: str, rates: FxRates, as_of: float
+) -> tuple[Decimal, Decimal, tuple[ForwardMark, ...], tuple[FxConversion, ...]]:
+    """What ``state``'s unsettled forwards add to its equity in ``base_currency`` (ADR-0084).
+
+    Returns the sum, the part of it that is unrealized P&L, each deal's
+    :class:`~alphalab.portfolio.forwards.ForwardMark` in the order dealt, and the
+    conversions performed. Nothing for an account that states no policy.
+
+    A non-deliverable forward has moved no cash, so all of its value is added,
+    and all of it is unrealized until its fixing realizes it. A deliverable one's
+    two amounts are in the cash ledger from its trade, so equity already holds
+    them at spot: its value is added less those. That difference is not
+    unrealized P&L, as no currency's revaluation is.
+
+    Raises:
+        MissingForwardError: If a deal's pair has no curve, its value date no
+            rate, or the currency it settles in no discount factor the policy
+            needs.
+        MissingRateError: If the currency it settles in has no rate to
+            ``base_currency``.
+        FutureDatedRateError: If a curve, a set of factors or a rate was not yet
+            true at ``as_of``.
+        StaleRateError: If one is older than the policy, or the rate table, allows.
+    """
+
+    added = unrealized = ZERO_MONEY
+    marks: list[ForwardMark] = []
+    performed: list[FxConversion] = []
+    if state.account.forwards is None:
+        return added, unrealized, (), ()
+    units = state.account.currency_units
+
+    def in_base(amount: Decimal, currency: str) -> Decimal:
+        if currency == base_currency or not amount:
+            return amount
+        conversion = rates.convert(amount, currency, base_currency, as_of, units=units)
+        performed.append(conversion)
+        return conversion.converted
+
+    for entry, deal, forward, discount, value in _valued_forwards(state, rates, as_of):
+        adds = in_base(value, deal.currency)
+        if deal.settles_in is None:
+            adds -= in_base(deal.notional, deal.base) + in_base(deal.quote_cash, deal.quote)
+        else:
+            unrealized += adds
+        added += adds
+        marks.append(
+            ForwardMark(
+                entry.transaction_id, entry.asset_id, forward, discount, deal.currency, value, adds
+            )
+        )
+    return added, unrealized, tuple(marks), tuple(performed)
+
+
 @slot_init
 @dataclass(frozen=True, slots=True)
 class PortfolioValuationSnapshot:
@@ -384,7 +503,8 @@ class PortfolioValuationSnapshot:
         long_value: Summed market value of long positions (>= 0).
         short_value: Summed market value of short positions (<= 0).
         positions_value: ``long_value + short_value``.
-        unrealized_pnl: Open P&L across all positions at their current marks.
+        unrealized_pnl: Open P&L across all positions at their current marks,
+            and of every non-deliverable forward valued before its fixing.
         realized_pnl: Cumulative P&L crystallised by reductions and closes,
             **expressed in** ``currency``. The state holds it per settlement
             currency (:class:`~alphalab.portfolio.amounts.CurrencyAmounts`); a
@@ -395,7 +515,7 @@ class PortfolioValuationSnapshot:
             derivation is attributable.
         commission_paid: Cumulative commissions already expensed to cash,
             expressed in ``currency`` on the same terms.
-        equity: Total account equity, ``cash + positions_value``.
+        equity: Total account equity, ``cash + positions_value + pending_value``.
         conversions: Every FX conversion this valuation performed, in the order
             performed. **Empty for a single-currency book**, which is every book
             that existed before v2.16 and the overwhelming majority since.
@@ -405,6 +525,11 @@ class PortfolioValuationSnapshot:
             removed. Recording the rates keeps the number attributable without
             changing the shape of any existing field -- ADR-0020 rejected
             turning ``equity`` into a per-currency mapping, and this is not that.
+        pending_value: What the account's unsettled forwards add to its cash and
+            positions, valued at supplied forward rates (v4.4, ADR-0084). Zero
+            for an account that states no policy for them.
+        forward_marks: Each forward valued, with the rate, the factor and the
+            curve it was valued from, in the order dealt. Empty on the same terms.
     """
 
     timestamp: float
@@ -418,6 +543,8 @@ class PortfolioValuationSnapshot:
     commission_paid: Decimal
     equity: Decimal
     conversions: tuple[FxConversion, ...] = ()
+    pending_value: Decimal = ZERO_MONEY
+    forward_marks: tuple[ForwardMark, ...] = ()
 
     @property
     def converted(self) -> bool:
@@ -427,9 +554,10 @@ class PortfolioValuationSnapshot:
 
     @property
     def rate_sources(self) -> tuple[str, ...]:
-        """Every distinct source this valuation's rates came from, sorted."""
+        """Every distinct source this valuation's rates and forwards came from, sorted."""
 
-        return tuple(sorted({conversion.rate.source for conversion in self.conversions}))
+        used = {conversion.rate.source for conversion in self.conversions}
+        return tuple(sorted(used | {mark.forward.source for mark in self.forward_marks}))
 
 
 class PortfolioValuation:
@@ -521,9 +649,15 @@ class PortfolioValuation:
         expressible in it: see :func:`assert_single_currency`, which runs before
         anything is computed so a refused valuation returns no partial figure.
 
+        For an account that values its forwards before they settle (v4.4,
+        ADR-0084), ``rates`` holds their curves too: see :func:`forward_marks_in`
+        for what each adds and what is refused.
+
         Raises:
             MixedCurrencyValuationError: If the book holds positions or non-zero
                 cash in any other currency.
+            MissingForwardError: If a forward the account values has no usable
+                forward rate or discount factor.
         """
 
         base_currency = currency if currency is not None else state.account.base_currency
@@ -584,6 +718,25 @@ class PortfolioValuation:
             positions_value = long_value + short_value - uncarried
             conversions = (*settlement_conversions, *performed)
 
+        if state.account.forwards is not None and state.unsettled:
+            pending_value, open_forwards, marks, used = forward_marks_in(
+                state, base_currency, rates, timestamp
+            )
+            return PortfolioValuationSnapshot(
+                timestamp,
+                base_currency,
+                cash,
+                long_value,
+                short_value,
+                positions_value,
+                unrealized + open_forwards,
+                realized,
+                commission,
+                cash + positions_value + pending_value,
+                (*conversions, *used),
+                pending_value,
+                marks,
+            )
         return PortfolioValuationSnapshot(
             timestamp,
             base_currency,  # currency

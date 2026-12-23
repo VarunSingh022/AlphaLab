@@ -535,8 +535,9 @@ def test_a_payload_carrying_a_null_sector_still_restores() -> None:
     state = _run(_ROUND_TRIP, None, _APPLE.asset_id)
     payload = deserialize(serialize(capture_pipeline(state)))
 
-    # Version 8: the run declares none of M8's execution options (ADR-0060).
-    assert payload["schema_version"] == 8 == PIPELINE_SNAPSHOT_SCHEMA - 1
+    # Version 8: the run declares none of M8's execution options (ADR-0060), and
+    # its account states nothing about its forwards (ADR-0084).
+    assert payload["schema_version"] == 8 == PIPELINE_SNAPSHOT_SCHEMA - 2
     assert [record["sector_id"] for record in payload["trade_records"]] == [None, None]
 
     objects = RuntimeObjects(

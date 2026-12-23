@@ -143,7 +143,7 @@ def _instructions_requested(
         if intent.kind is IntentKind.PACKAGE:
             # Only a batch holding a package pays for the packages' intake.
             current, packaged = _packages_requested(
-                current, intents, timestamp, event=event, rest=rest
+                current, intents, timestamp, event=event, rest=rest, rates=rates
             )
             routed = routed.then(packaged)
             break

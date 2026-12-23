@@ -53,7 +53,6 @@ from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import (
-    ACCOUNTING_CONTEXT,
     in_accounting_context,
     require_finite,
     unpinned,
@@ -88,6 +87,7 @@ from alphalab.portfolio.events import (
 )
 from alphalab.portfolio.exceptions import InvalidTransactionError
 from alphalab.portfolio.financing import ACCRUAL_CLOSED, ACCRUES
+from alphalab.portfolio.forwards import fixing_amount
 from alphalab.portfolio.fx import FxConversion, FxRates
 from alphalab.portfolio.ledger import TransactionLedger
 from alphalab.portfolio.money import ZERO_MONEY, notional, to_money
@@ -100,6 +100,9 @@ from alphalab.portfolio.settlement import (
     DELIVERY_PARTS,
     DELIVERY_TERMS,
     ENTITLEMENT,
+    FORWARD_BASE,
+    FORWARD_QUOTE,
+    FORWARD_QUOTE_CASH,
     FX_DEAL,
     NDF_FIXED_AS_OF,
     NDF_FIXES_ON,
@@ -121,6 +124,7 @@ from alphalab.portfolio.settlement import (
     fixed_pending,
     payment_chain,
     settle_pending,
+    valued_forward,
 )
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
@@ -667,6 +671,7 @@ class PortfolioEngine:
         value_date: date,
         settles_at: float,
         financed: str | None = None,
+        forward: bool = False,
     ) -> PortfolioState:
         """Book an FX deal as the two currencies it exchanges (v4.3.0, ADR-0067).
 
@@ -690,6 +695,11 @@ class PortfolioEngine:
         (v4.3, ADR-0077): a leg paid in it is owed whether or not cash covers
         it, the deficit recorded, as a variation margin is. The execution path
         has bounded the deficit by the line before the order existed.
+
+        ``forward`` says the deal is a forward rather than spot. For an account
+        that values its deliverable forwards before they settle (v4.4,
+        ADR-0084) its base leg then records what valuing it needs; nothing else
+        about the booking changes.
 
         Exactly two ledger transactions and one event are produced per call.
 
@@ -744,6 +754,14 @@ class PortfolioEngine:
             VALUE_DATE: value_date.isoformat(),
             FX_DEAL: base_id,
         }
+        base_metadata = {**metadata, SETTLEMENT_CASH: str(base_cash)}
+        policy = state.account.forwards
+        if forward and policy is not None and policy.deliverable:
+            base_metadata |= {
+                FORWARD_BASE: base,
+                FORWARD_QUOTE: quote,
+                FORWARD_QUOTE_CASH: str(quote_cash),
+            }
         base_leg = Transaction(
             base_id,
             timestamp,
@@ -754,7 +772,7 @@ class PortfolioEngine:
             price,
             ZERO_MONEY,
             base,
-            {**metadata, SETTLEMENT_CASH: str(base_cash)},
+            base_metadata,
         )
         quote_leg = Transaction(
             str(new_id()),
@@ -781,6 +799,7 @@ class PortfolioEngine:
                     Decimal("0"),
                     timestamp,
                     settles_at,
+                    forward=valued_forward(leg),
                 ),
             )
         event = FxDealBooked(
@@ -837,7 +856,9 @@ class PortfolioEngine:
         recording what its fixing needs: the notional, the rate, the fixing
         date and the settlement currency. It stays on the pending index until
         its fixing is booked, so a restore finds it, and a deal that reaches its
-        value date unfixed is still there for the run to refuse.
+        value date unfixed is still there for the run to refuse. For an account
+        that values its forwards before they settle (v4.4, ADR-0084) it also
+        records the pair, which is what a forward curve is found by.
 
         Raises:
             InvalidTransactionError: If the two currencies are one, the
@@ -867,6 +888,18 @@ class PortfolioEngine:
             cash = cash.deposit(-commission, quote)
         account_id = state.account.account_id
         deal_id = str(new_id())
+        recorded = {
+            SETTLES_AT: settles_at,
+            VALUE_DATE: value_date.isoformat(),
+            FX_DEAL: deal_id,
+            SETTLEMENT_CASH: str(-commission),
+            NDF_NOTIONAL: str(quantity),
+            NDF_RATE: str(price),
+            NDF_FIXES_ON: fixes_on.isoformat(),
+            NDF_SETTLES_IN: settlement_currency,
+        }
+        if state.account.forwards is not None:
+            recorded |= {FORWARD_BASE: base, FORWARD_QUOTE: quote}
         deal = Transaction(
             deal_id,
             timestamp,
@@ -877,16 +910,7 @@ class PortfolioEngine:
             price,
             commission,
             quote,
-            {
-                SETTLES_AT: settles_at,
-                VALUE_DATE: value_date.isoformat(),
-                FX_DEAL: deal_id,
-                SETTLEMENT_CASH: str(-commission),
-                NDF_NOTIONAL: str(quantity),
-                NDF_RATE: str(price),
-                NDF_FIXES_ON: fixes_on.isoformat(),
-                NDF_SETTLES_IN: settlement_currency,
-            },
+            recorded,
         )
         unsettled = settle_pending(
             state.unsettled,
@@ -900,6 +924,7 @@ class PortfolioEngine:
                 timestamp,
                 settles_at,
                 fixes_on=fixes_on,
+                forward=valued_forward(deal),
             ),
         )
         event = NdfDealt(
@@ -952,6 +977,8 @@ class PortfolioEngine:
         or not cash covers it, as a variation margin is. The amount moves
         trade-date cash now and is pending until the deal's value date; from
         now on the deal settles then (:func:`~alphalab.portfolio.settlement.fixed_pending`).
+        An account that valued the deal at a forward until now (v4.4, ADR-0084)
+        holds this amount instead: at a forward equal to the fixing, the same one.
 
         Raises:
             InvalidTransactionError: If ``deal`` is not an NDF's deal still
@@ -970,14 +997,15 @@ class PortfolioEngine:
         require_finite(fixing, "An NDF's fixing", exception_type=InvalidTransactionError)
         if fixing <= 0:
             raise InvalidTransactionError(f"An NDF's fixing is a positive rate, got {fixing}.")
-        ctx = ACCOUNTING_CONTEXT
-        notional = Decimal(str(meta[NDF_NOTIONAL]))
-        rate = Decimal(str(meta[NDF_RATE]))
         currency = str(meta[NDF_SETTLES_IN])
-        difference = ctx.multiply(notional, ctx.subtract(fixing, rate))
         # The deal's own currency is its quote: paid there, the difference is
         # the amount; paid in the base, it is converted at the fixing itself.
-        owed = difference if currency == deal.currency else ctx.divide(difference, fixing)
+        owed = fixing_amount(
+            Decimal(str(meta[NDF_NOTIONAL])),
+            Decimal(str(meta[NDF_RATE])),
+            fixing,
+            in_base=currency != deal.currency,
+        )
         amount = to_money(owed, currency, state.account.currency_units)
         settles_at = float(meta[SETTLES_AT])
         account_id = state.account.account_id

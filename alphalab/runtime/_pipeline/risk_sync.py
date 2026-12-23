@@ -134,6 +134,7 @@ def _sync_risk_from_portfolio(
 
 
 _nav = unpinned(NAVCalculator.calculate)
+_nav_of = unpinned(NAVCalculator.of)
 _refresh = unpinned(RiskEngine.refresh)
 
 
@@ -156,7 +157,11 @@ def _valued_and_refreshed(
     TD-138).
     """
 
-    nav = _nav(portfolio.cash, portfolio.positions, base, rates, as_of)
+    if portfolio.account.forwards is None:
+        nav = _nav(portfolio.cash, portfolio.positions, base, rates, as_of)
+    else:
+        # What the account's unsettled forwards are worth counts too (ADR-0084).
+        nav = _nav_of(portfolio, base, rates, as_of)
     # Exposure and margin through the RiskEngine, so risk events are produced
     # consistently with other codepaths, and the engine marks NAV and cash,
     # which is where the high-water mark and the daily loss are maintained: one

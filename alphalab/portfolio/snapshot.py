@@ -34,6 +34,13 @@ ISO 4217, and each position its ``minor_units``. Version 3 is **upgraded**, not
 refused -- see :data:`PORTFOLIO_SCHEMA_HISTORY` for the step and the one case
 it refuses.
 
+Forwards, and what version 6 carries
+------------------------------------
+
+An account that states how its forwards are valued before they settle (v4.4,
+ADR-0084) is written at version 6, with ``account.forwards``. Any other is
+written at version 5, byte for byte as before, so one state has one payload.
+
 Round trip
 ----------
 :func:`capture` and :func:`restore` are inverses in memory. Across JSON, decode
@@ -54,7 +61,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
 from decimal import Decimal
-from typing import Any
+from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.currency_units import ISO_4217_MINOR_UNITS, CurrencyUnits
@@ -72,6 +79,7 @@ from alphalab.persistence.decode import (
     as_optional_decimal,
     as_sequence,
     as_str,
+    as_value_enum,
     require,
 )
 from alphalab.persistence.exceptions import StateDecodeError
@@ -102,6 +110,7 @@ from alphalab.portfolio.events import (
     VariationSettled,
 )
 from alphalab.portfolio.exceptions import PortfolioError
+from alphalab.portfolio.forwards import ForwardInterpolation, ForwardValuationPolicy
 from alphalab.portfolio.ledger import TransactionLedger
 from alphalab.portfolio.position import Position
 from alphalab.portfolio.settlement import pending_from
@@ -114,6 +123,7 @@ __all__ = [
     "PortfolioEventRecord",
     "PortfolioSnapshot",
     "capture",
+    "forward_valuation_from",
     "from_primitives",
     "restore",
 ]
@@ -158,7 +168,16 @@ __all__ = [
 #: variation settlement, a cash flow and a split write (ACC-005, ACC-006). A
 #: version-4 position was booked as a fully paid unit of one, which is what
 #: ``economics: null`` says, so version 4 is upgraded with exactly that.
-PORTFOLIO_SNAPSHOT_SCHEMA = 5
+#:
+#: Version 6 (v4.4, ADR-0084) records how the account values its forwards before
+#: they settle, and is written **only by an account that states it**: any other
+#: is written at version 5, byte for byte. A release that knows no version 6
+#: refuses one, rather than reading the account and valuing its forwards at
+#: nothing.
+PORTFOLIO_SNAPSHOT_SCHEMA = 6
+
+#: The version of an account that states no valuation of its forwards.
+_WITHOUT_FORWARDS: Final = 5
 
 _SUBSYSTEM = "portfolio"
 
@@ -254,12 +273,18 @@ class PortfolioSnapshot:
     commission_paid: Mapping[str, Decimal]
     #: Sorted; see :attr:`~alphalab.portfolio.engine.PortfolioState.pending_marks`.
     pending_marks: tuple[str, ...]
-    schema_version: int = PORTFOLIO_SNAPSHOT_SCHEMA
+    schema_version: int = _WITHOUT_FORWARDS
 
 
 # ---------------------------------------------------------------------------
 # Capture
 # ---------------------------------------------------------------------------
+
+
+def _written_version(account: Account) -> int:
+    """The version a book of ``account`` is written at: one state, one payload (ADR-0084)."""
+
+    return _WITHOUT_FORWARDS if account.forwards is None else PORTFOLIO_SNAPSHOT_SCHEMA
 
 
 def capture(state: PortfolioState) -> PortfolioSnapshot:
@@ -280,6 +305,7 @@ def capture(state: PortfolioState) -> PortfolioSnapshot:
         realized_pnl=dict(state.realized_pnl),
         commission_paid=dict(state.commission_paid),
         pending_marks=state.pending_marks,
+        schema_version=_written_version(state.account),
     )
 
 
@@ -315,6 +341,30 @@ def restore(snapshot: PortfolioSnapshot) -> PortfolioState:
 # ---------------------------------------------------------------------------
 
 
+def forward_valuation_from(value: Any, where: str) -> ForwardValuationPolicy | None:
+    """An account's ``forwards`` as a payload holds it; ``None`` where it holds none (ADR-0084).
+
+    Raises:
+        StateDecodeError: If it is not a valuation policy. The field is named.
+    """
+
+    if value is None:
+        return None
+    payload = as_mapping(value, where)
+    age = require(payload, "max_age_seconds")
+    try:
+        return ForwardValuationPolicy(
+            interpolation=as_value_enum(
+                ForwardInterpolation, require(payload, "interpolation"), f"{where}.interpolation"
+            ),
+            discounted=as_bool(require(payload, "discounted"), f"{where}.discounted"),
+            deliverable=as_bool(require(payload, "deliverable"), f"{where}.deliverable"),
+            max_age_seconds=None if age is None else as_float(age, f"{where}.max_age_seconds"),
+        )
+    except PortfolioError as exc:
+        raise StateDecodeError(f"{where} is not a valuation of forwards: {exc}") from exc
+
+
 def _account(value: Any) -> Account:
     payload = as_mapping(value, "account")
     return Account(
@@ -327,6 +377,8 @@ def _account(value: Any) -> Account:
         currency_units=_currency_units(
             require(payload, "currency_units"), "account.currency_units"
         ),
+        # Written only when stated (version 6): absent states none.
+        forwards=forward_valuation_from(payload.get("forwards"), "account.forwards"),
     )
 
 
@@ -583,6 +635,14 @@ PORTFOLIO_SCHEMA_HISTORY = SchemaHistory(
             "version 5 records the economics each position is booked by",
             upgrade=_v4_to_v5,
         ),
+        SchemaStep(
+            5,
+            "version 6 records how the account values its forwards before they settle, written "
+            "only when it states it; a version-5 account states none, which is what it already "
+            "meant",
+            upgrade=lambda payload: payload,
+            in_place=False,
+        ),
     ),
 )
 
@@ -615,13 +675,20 @@ def from_primitives(payload: Mapping[str, Any]) -> PortfolioSnapshot:
     """
 
     payload = as_mapping(payload, "portfolio snapshot")
-    payload = PORTFOLIO_SCHEMA_HISTORY.upgrade(payload)
+    payload, version = PORTFOLIO_SCHEMA_HISTORY.read(payload)
+    account = _account(require(payload, "account"))
+    written = _written_version(account)
+    if version >= _WITHOUT_FORWARDS and version != written:
+        raise StateDecodeError(
+            f"portfolio snapshot declares schema version {version}, and its account is written "
+            f"at version {written}."
+        )
     positions = tuple(
         _position(item, index) for index, item in enumerate(_indexed(payload, "positions"))
     )
 
     return PortfolioSnapshot(
-        account=_account(require(payload, "account")),
+        account=account,
         balances=as_decimal_mapping(require(payload, "balances"), "balances"),
         reserved=as_decimal_mapping(require(payload, "reserved"), "reserved"),
         positions=positions,
@@ -633,7 +700,7 @@ def from_primitives(payload: Mapping[str, Any]) -> PortfolioSnapshot:
         realized_pnl=as_decimal_mapping(require(payload, "realized_pnl"), "realized_pnl"),
         commission_paid=as_decimal_mapping(require(payload, "commission_paid"), "commission_paid"),
         pending_marks=_pending_marks(payload, positions),
-        schema_version=PORTFOLIO_SNAPSHOT_SCHEMA,
+        schema_version=written,
     )
 
 

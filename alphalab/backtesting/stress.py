@@ -22,6 +22,10 @@ A record's price is a bar's close, a quote's mid and a tick's price.
   from where the window left it rather than jumping back. A record whose price
   has no earlier record to return from keeps its price.
 
+A **rate shock** and a **distribution cut** read the schedule instead: the pair's
+exchange rates, with every rate of its forward curves (v4.4, ADR-0084), and the
+asset's distributions.
+
 Every stressed decimal is quantized to its field's own decimal places, half to
 even, so a price stays on its grid. Every random draw is ``random.Random``'s,
 which gives the same sequence on every host.
@@ -176,6 +180,19 @@ def _schedule(schedule: RunSchedule, stress: RateShock | DistributionCut) -> Run
             and stress.start <= item.as_of <= stress.end
         ):
             entry = replace(entry, item=replace(item, rate=item.rate * (Decimal(1) + stress.move)))
+        elif (
+            isinstance(stress, RateShock)
+            and entry.kind is ScheduleKind.FORWARDS
+            and item.pair == (stress.base, stress.quote)
+            and stress.start <= item.as_of <= stress.end
+        ):
+            # The pair's forwards move with its spot, by the same factor, so the
+            # interest differential between them stays as quoted (ADR-0084).
+            points = tuple(
+                replace(point, rate=point.rate * (Decimal(1) + stress.move))
+                for point in item.points
+            )
+            entry = replace(entry, item=replace(item, points=points))
         elif (
             isinstance(stress, DistributionCut)
             and entry.kind is ScheduleKind.DISTRIBUTION

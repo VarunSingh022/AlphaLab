@@ -1965,6 +1965,13 @@ def _conversion_from(state: Mapping[str, Any]) -> SeriesConversion:
 
 
 def _rates_state(rates: FxRates) -> dict[str, Any]:
+    """The spot rates a paused capture converts its costs and flows at.
+
+    Those alone: a series reads equity from the run's own points, which already
+    carry what the account's forwards were worth (ADR-0084), so the capture
+    values none and needs no forward curve or discount factor of the table's.
+    """
+
     return {
         "declared_units": dict(rates.currency_units.declared),
         "max_age_seconds": rates.max_age_seconds,

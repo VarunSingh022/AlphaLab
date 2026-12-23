@@ -499,8 +499,9 @@ def test_the_session_round_trips_and_the_session_schema_did_not_move() -> None:
     payload = dict(deserialize(serialize(capture_run(state))))
 
     assert payload["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6  # no binding: 5
-    # Version 8: the run declares none of M8's execution options (ADR-0060).
-    assert payload["pipeline"]["schema_version"] == 8 == PIPELINE_SNAPSHOT_SCHEMA - 1
+    # Version 8: the run declares none of M8's execution options (ADR-0060), and
+    # its account states nothing about its forwards (ADR-0084).
+    assert payload["pipeline"]["schema_version"] == 8 == PIPELINE_SNAPSHOT_SCHEMA - 2
     assert restore_run(run_from_primitives(payload), _objects(config, strategy)) == state
 
 
@@ -781,15 +782,15 @@ def test_a_missing_pipeline_version_is_still_refused_with_no_legacy_path() -> No
 
 
 def test_the_readable_versions_are_every_one_ever_written() -> None:
-    """Version 8 is the current one (v4.0); 1 to 7 are upgraded by
+    """Version 10 is the current one (v4.4, ADR-0084); 1 to 9 are upgraded by
     ``PIPELINE_SCHEMA_HISTORY`` because none is missing anything it cannot state
     -- see that history for why a default is allowed here and refused by the
     portfolio decoder. Version 7's live objects are recorded by type alone, and
     "not recorded" is what its upgrade says of their configuration (PER-008).
     """
 
-    assert READABLE_PIPELINE_SCHEMAS == (1, 2, 3, 4, 5, 6, 7, 8, 9)
-    assert PIPELINE_SNAPSHOT_SCHEMA == 9
+    assert READABLE_PIPELINE_SCHEMAS == (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+    assert PIPELINE_SNAPSHOT_SCHEMA == 10
 
 
 def test_a_schema_one_payload_restores_a_non_declaring_strategy() -> None:

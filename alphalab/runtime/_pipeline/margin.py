@@ -156,7 +156,7 @@ def margin_position(
                 ctx.multiply(ctx.multiply(entry.quantity, owed.market_price), owed.multiplier),
                 owed.currency,
             )
-    nav = NAVCalculator.calculate(portfolio.cash, portfolio.positions, base, rates, as_of)
+    nav = NAVCalculator.of(portfolio, base, rates, as_of)
     holdings.sort(key=lambda h: (h.terms.priority, -h.initial, h.asset_id))
     if model is None:
         initial_total = sum((h.initial for h in holdings), Decimal("0"))
@@ -459,9 +459,7 @@ def _initial_margin_refusal(
     margin = margin_position(state, rates, at)
     if margin is None:
         portfolio = state.portfolio
-        equity = NAVCalculator.calculate(
-            portfolio.cash, portfolio.positions, portfolio.account.base_currency, rates, at
-        )
+        equity = NAVCalculator.of(portfolio, portfolio.account.base_currency, rates, at)
         initial = Decimal("0")
     else:
         equity, initial = margin.equity, margin.initial
@@ -766,9 +764,7 @@ def _projected_margin(
     margin = margin_position(state, rates, at)
     if margin is None:
         portfolio = state.portfolio
-        nav = NAVCalculator.calculate(
-            portfolio.cash, portfolio.positions, portfolio.account.base_currency, rates, at
-        )
+        nav = NAVCalculator.of(portfolio, portfolio.account.base_currency, rates, at)
         margin = MarginPosition(nav, Decimal("0"), Decimal("0"), (), registry.margin_model)
     ctx = ACCOUNTING_CONTEXT
     held = {holding.asset_id: holding for holding in margin.holdings}

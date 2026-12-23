@@ -55,6 +55,7 @@ from alphalab.oms.status import OrderStatus
 from alphalab.persistence import deserialize, serialize
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.portfolio.account import Account
+from alphalab.portfolio.forwards import ForwardInterpolation, ForwardValuationPolicy
 from alphalab.portfolio.snapshot import PORTFOLIO_SNAPSHOT_SCHEMA
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.execution_pipeline import (
@@ -157,6 +158,21 @@ def _payload(state: ExecutionPipelineState) -> dict[str, Any]:
     return dict(deserialize(serialize(capture(state))))
 
 
+#: How an account values its forwards before they settle (v4.4, ADR-0084).
+VALUED = ForwardValuationPolicy(ForwardInterpolation.LINEAR, False, True, None)
+
+
+def _valuing_its_forwards(state: ExecutionPipelineState) -> ExecutionPipelineState:
+    """``state`` as a run whose account states the policy, in both places it is held."""
+
+    account = replace(state.config.account, forwards=VALUED)
+    return replace(
+        state,
+        config=replace(state.config, account=account),
+        portfolio=replace(state.portfolio, account=account),
+    )
+
+
 def _round_trip(state: ExecutionPipelineState, objects: RuntimeObjects) -> ExecutionPipelineState:
     return restore(from_primitives(_payload(state)), objects)
 
@@ -198,20 +214,22 @@ def test_the_state_under_test_exercises_every_durable_field() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_the_schema_constant_is_nine() -> None:
-    """Moved eight times: v2.10 for the strategy-state field (ADR-0025 decision
+def test_the_schema_constant_is_ten() -> None:
+    """Moved nine times: v2.10 for the strategy-state field (ADR-0025 decision
     8), v2.17 for the two configuration fields settlement-level multi-currency
     added (ADR-0035), v3.10 for the account's minor units and each report's
     analytics basis, v3.11 for a bar's interval code (DAT-005), v3.12 for the
     calendar declared for each listing venue (EXE-010), v3.13 for the strategy
     status enum's name (API-001), v4.0 for how the sizing model and the
-    simulator were configured (PER-008), and v4.3 for M8's execution options
+    simulator were configured (PER-008), v4.3 for M8's execution options
     (ADR-0060) -- version 9 written only when a run declares one, so a run
-    declaring none still writes version 8. Every earlier version is upgraded by
-    ``PIPELINE_SCHEMA_HISTORY`` rather than refused.
+    declaring none still writes version 8 -- and v4.4 for how an account values
+    its forwards before they settle (ADR-0084), version 10 written only when it
+    states it. Every earlier version is upgraded by ``PIPELINE_SCHEMA_HISTORY``
+    rather than refused.
     """
 
-    assert PIPELINE_SNAPSHOT_SCHEMA == 9
+    assert PIPELINE_SNAPSHOT_SCHEMA == 10
 
 
 def test_the_constant_is_not_an_alias_of_the_shared_default() -> None:
@@ -222,23 +240,39 @@ def test_the_constant_is_not_an_alias_of_the_shared_default() -> None:
     source = inspect.getsource(pipeline_snapshot)
 
     assert not hasattr(pipeline_snapshot, "DEFAULT_SCHEMA_VERSION")
-    assert "PIPELINE_SNAPSHOT_SCHEMA: Final = 9" in source
+    assert "PIPELINE_SNAPSHOT_SCHEMA: Final = 10" in source
     assert "= DEFAULT_SCHEMA_VERSION" not in source
 
 
 def test_capture_declares_the_version_its_configuration_implies() -> None:
-    """Version 9 only when the run declares one of M8's execution options (ADR-0060)."""
+    """Version 9 only when the run declares one of M8's execution options (ADR-0060), and
+    version 10 only when its account states how its forwards are valued (ADR-0084)."""
 
     state, _, _ = _state()
-    assert capture(state).schema_version == 8 == PIPELINE_SNAPSHOT_SCHEMA - 1
+    assert capture(state).schema_version == 8 == PIPELINE_SNAPSHOT_SCHEMA - 2
     assert _payload(state)["schema_version"] == 8
 
     next_open = replace(state, config=replace(state.config, fill_timing=FillTiming.NEXT_OPEN))
-    assert capture(next_open).schema_version == PIPELINE_SNAPSHOT_SCHEMA == 9
+    assert capture(next_open).schema_version == 9 == PIPELINE_SNAPSHOT_SCHEMA - 1
     payload = _payload(next_open)
     assert payload["schema_version"] == 9
     assert payload["config"]["fill_timing"] == "next_open"
     assert from_primitives(payload).schema_version == 9
+
+    # The highest version its configuration implies, whichever setting implies it.
+    for config in (state.config, next_open.config):
+        valued = _valuing_its_forwards(replace(state, config=config))
+        assert capture(valued).schema_version == PIPELINE_SNAPSHOT_SCHEMA == 10
+        payload = _payload(valued)
+        assert payload["schema_version"] == 10
+        assert payload["config"]["account"]["forwards"] == {
+            "interpolation": "linear",
+            "discounted": False,
+            "deliverable": True,
+            "max_age_seconds": None,
+        }
+        assert from_primitives(payload).schema_version == 10
+        assert from_primitives(payload).config.account.forwards == VALUED
 
 
 def test_a_payload_declaring_another_version_than_its_configuration_is_refused() -> None:
@@ -256,6 +290,18 @@ def test_a_payload_declaring_another_version_than_its_configuration_is_refused()
     with pytest.raises(StateDecodeError, match=r"declares schema version 8.*written at version 9"):
         from_primitives(claims_eight)
 
+    for claimed in (8, 9):
+        understated = _payload(_valuing_its_forwards(state))
+        understated["schema_version"] = claimed
+        with pytest.raises(
+            StateDecodeError, match=rf"declares schema version {claimed}.*written at version 10"
+        ):
+            from_primitives(understated)
+    claims_ten = _payload(state)
+    claims_ten["schema_version"] = 10
+    with pytest.raises(StateDecodeError, match=r"declares schema version 10.*written at version 8"):
+        from_primitives(claims_ten)
+
 
 def test_a_missing_version_is_refused_with_no_legacy_path() -> None:
     """Pipeline snapshots are new in v2.9; there is nothing to be compatible with."""
@@ -268,7 +314,7 @@ def test_a_missing_version_is_refused_with_no_legacy_path() -> None:
         from_primitives(payload)
 
 
-@pytest.mark.parametrize("version", [9, 99, 0, -1])
+@pytest.mark.parametrize("version", [9, 10, 11, 99, 0, -1])
 def test_an_unreadable_version_is_refused_naming_it(version: int) -> None:
     state, _, _ = _state()
     payload = _payload(state)
@@ -423,7 +469,8 @@ def test_the_nested_snapshots_declare_their_own_versions() -> None:
 
     assert payload["allocation"]["schema_version"] == ALLOCATION_SNAPSHOT_SCHEMA
     assert payload["oms"]["schema_version"] == OMS_SNAPSHOT_SCHEMA
-    assert payload["portfolio"]["schema_version"] == PORTFOLIO_SNAPSHOT_SCHEMA
+    # Version 5: the account states nothing about its forwards (ADR-0084).
+    assert payload["portfolio"]["schema_version"] == 5 == PORTFOLIO_SNAPSHOT_SCHEMA - 1
 
 
 @pytest.mark.parametrize(
@@ -434,6 +481,8 @@ def test_the_nested_snapshots_declare_their_own_versions() -> None:
         # catches; v2.9 deliberately kept that rather than flattening a nested
         # failure into an opaque pipeline one.
         ("oms", OMSSnapshotDecodeError, "oms snapshot declares schema version 3"),
+        # Version 6 is one this build reads, and one an account stating nothing about
+        # its forwards is not written at (ADR-0084).
         ("portfolio", StateDecodeError, "portfolio snapshot declares schema version 6"),
     ],
 )

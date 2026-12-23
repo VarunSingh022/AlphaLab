@@ -182,7 +182,11 @@ from alphalab.persistence.exceptions import SerializationError, StateDecodeError
 from alphalab.persistence.serializer import deserialize, serialize
 from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, SchemaUpgradeWarning
 from alphalab.portfolio.account import Account
-from alphalab.portfolio.snapshot import PortfolioSnapshot, declared_units_of_v3_book
+from alphalab.portfolio.snapshot import (
+    PortfolioSnapshot,
+    declared_units_of_v3_book,
+    forward_valuation_from,
+)
 from alphalab.portfolio.snapshot import capture as capture_portfolio
 from alphalab.portfolio.snapshot import from_primitives as portfolio_from_primitives
 from alphalab.portfolio.snapshot import restore as restore_portfolio
@@ -347,9 +351,18 @@ __all__ = [
 #: version 2 when it is given no schedule binding. A payload declares the version
 #: its own configuration implies, and is refused otherwise, so one state has one
 #: payload.
-PIPELINE_SNAPSHOT_SCHEMA: Final = 9
+#:
+#: Version 10 (v4.4, ADR-0084) records how the account values its forwards before
+#: they settle, on the same terms: written only by a run whose account states it,
+#: so a release that knows no version 10 refuses the payload rather than valuing
+#: them as if nothing were stated.
+PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
-#: The version a run declaring none of M8's execution options writes (ADR-0060).
+#: The version a run declaring one of M8's execution options writes, whose
+#: account states nothing about its forwards (ADR-0060).
+_EXECUTION_DECLARED: Final = 9
+
+#: The version a run declaring neither writes.
 _UNDECLARED: Final = 8
 
 _SUBSYSTEM: Final = "pipeline"
@@ -813,6 +826,14 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             8,
             "version 9 records M8's execution options, written only when a run declares one; "
             "a version-8 payload declares none, which is what it already meant",
+            upgrade=lambda payload: payload,
+            in_place=False,
+        ),
+        SchemaStep(
+            9,
+            "version 10 records how the account values its forwards before they settle, written "
+            "only when it states it; a version-9 payload states nothing, which is what it "
+            "already meant",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -1505,12 +1526,16 @@ def _capture_strategies(state: StrategyRuntimeState) -> tuple[StrategyRecord, ..
 def _written_version(config: ConfigRecord) -> int:
     """The schema version a pipeline configured as ``config`` is written at (ADR-0060).
 
-    :data:`PIPELINE_SNAPSHOT_SCHEMA` when the run declares one of M8's execution
+    :data:`PIPELINE_SNAPSHOT_SCHEMA` when its account states how its forwards are
+    valued (ADR-0084); version 9 when the run declares one of M8's execution
     options -- a ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
-    latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise, so
-    a run declaring none is written as it was before they existed.
+    latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
+    each is written at the earliest version that can say what it says, and a run
+    declaring none of it as it was before any of it existed.
     """
 
+    if config.account.forwards is not None:
+        return PIPELINE_SNAPSHOT_SCHEMA
     if (
         config.fill_timing is FillTiming.NEXT_OPEN
         or config.remainder is not None
@@ -1518,7 +1543,7 @@ def _written_version(config: ConfigRecord) -> int:
         or config.venues
         or config.router_type is not None
     ):
-        return PIPELINE_SNAPSHOT_SCHEMA
+        return _EXECUTION_DECLARED
     return _UNDECLARED
 
 
@@ -1744,8 +1769,8 @@ def _restore_state(record: StrategyRecord, instance: object) -> None:
                 "strategy state could be captured. It cannot say whether the strategy "
                 "had state, and starting it empty would invent the one fact that "
                 "decides whether the continuation is correct. Continue this run with a "
-                "strategy that declares no state, or resume from a schema "
-                f"{PIPELINE_SNAPSHOT_SCHEMA} payload."
+                "strategy that declares no state, or resume from a payload of schema version "
+                f"{_STATE_INTRODUCED_AT} or later."
             )
         return
 
@@ -1995,6 +2020,8 @@ def _account(value: Any, where: str = "config.account") -> Account:
         currency_units=_currency_units(
             require(payload, "currency_units"), f"{where}.currency_units"
         ),
+        # Written only when stated (version 10, ADR-0084): absent states none.
+        forwards=forward_valuation_from(payload.get("forwards"), f"{where}.forwards"),
     )
 
 
@@ -3059,7 +3086,8 @@ def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
     written = _written_version(config)
     if version >= _UNDECLARED and version != written:
         # One state has one payload: version 9 is written when, and only when, the
-        # run declares one of M8's execution options (ADR-0060).
+        # run declares one of M8's execution options (ADR-0060), and version 10
+        # when its account states how its forwards are valued (ADR-0084).
         raise StateDecodeError(
             f"pipeline snapshot declares schema version {version}, and its configuration "
             f"is written at version {written}."

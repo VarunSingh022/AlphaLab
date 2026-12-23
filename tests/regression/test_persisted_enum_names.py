@@ -238,6 +238,9 @@ VALUES: dict[str, tuple[str, ...]] = {
     # v4.4 (FUT-048): a TWAP's or a VWAP's apportionment, written into its book
     # only when exact.
     "alphalab.execution.algorithms.Apportionment": ("rounded", "exact"),
+    # v4.4 (ADR-0084): how an account values its forwards between quoted dates,
+    # written only by an account that states it.
+    "alphalab.portfolio.forwards.ForwardInterpolation": ("exact", "linear"),
     "alphalab.analytics.report.Periodicity": ("DECLARED", "OBSERVED", "UNDEFINED", "ASSUMED"),
     "alphalab.common.order_terms.OrderType": ("market", "limit", "stop", "stop_limit"),
     "alphalab.common.order_terms.TimeInForce": (

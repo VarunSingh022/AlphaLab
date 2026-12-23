@@ -219,9 +219,10 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0067 L2",
         "0067",
         "An NDF is in the book at nothing until it is fixed.",
-        EXCLUDED,
-        "Kept (LIM-017): its value before fixing is its forward's, which spot rates do not "
-        "state; marking at spot would misstate it by its carry.",
+        COMPLETED,
+        "Built in v4.4.0 (W24, ADR-0084): an account that states a ForwardValuationPolicy values "
+        "it at the forward curves the caller supplies; "
+        "tests/integration/test_forward_valuation_in_a_run.py. One that states none is as it was.",
     ),
     Settled(
         "ADR-0070 L1",

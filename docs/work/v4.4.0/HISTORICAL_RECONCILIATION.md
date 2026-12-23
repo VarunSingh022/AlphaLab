@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**801 items.**
+**802 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 599 |
+| 1. Completed and verified | 601 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 150 |
+| 6. Deliberately excluded | 149 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -35,7 +35,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.3 ADRs' settled limitations
 
-18 items: completed and verified 5, deliberately excluded 13.
+18 items: completed and verified 6, deliberately excluded 12.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0066 L1 | A Heston fit's line search can fail from a start, and returns NOT_CONVERGED with the reason. | v4.3.0 | stated in the ADR, classified by no ledger entry | A refusal, not a defect: the start and the difference step are the researcher's to state (AC-12); nothing returns a best effort. | 6. Deliberately excluded | W11 |
 | ADR-0066 L2 | No open-interest roll trigger: the roll triggers are calendar days, trading days and a volume crossover. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11): RollTrigger.OPEN_INTEREST_CROSSOVER on published OpenInterest figures; tests/unit/futures/test_open_interest_roll.py. | 1. Completed and verified | W11 |
 | ADR-0067 L1 | A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines). | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-017): a deal holds no position for a margin model to read; ADR-0077's lines bound what a deal may leave owing. | 6. Deliberately excluded | W23 |
-| ADR-0067 L2 | An NDF is in the book at nothing until it is fixed. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-017): its value before fixing is its forward's, which spot rates do not state; marking at spot would misstate it by its carry. | 6. Deliberately excluded | W24 |
+| ADR-0067 L2 | An NDF is in the book at nothing until it is fixed. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W24, ADR-0084): an account that states a ForwardValuationPolicy values it at the forward curves the caller supplies; tests/integration/test_... | 1. Completed and verified | W24 |
 | ADR-0070 L1 | No book is walked: a marketable order takes the best level's displayed size per event. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): one quantity at one price per order per event (ADR-0060); sweeping levels is a venue's matching, left to per-venue models. | 6. Deliberately excluded | W25 |
 | ADR-0070 L2 | Queue models read the L2 aggregate: an L3 feed's per-order priority is not used. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): an L3 queue position is a venue's matching behaviour, as ADR-0070 limitation 5 holds. | 6. Deliberately excluded | W26 |
 | ADR-0070 L3 | Float-second time. | v4.3.0 | stated in the ADR, classified by no ledger entry | DAT-008: integer-nanosecond time changes every instant's representation and every identity over it, a 5.0 change by the stability policy. | 6. Deliberately excluded | W31 |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-83 items: completed and verified 79, superseded or reclassified 3, deliberately excluded 1.
+84 items: completed and verified 80, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -602,6 +602,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0081 | the transient step and fut 054s remaining gap |  | **Rejected for adoption -- the owner's decision D-15** (2026-12-21; proposed 2026-12-20 under D-14, recorded in `docs... | 0081-the-transient-step-and-fut-054s-remaining-gap.md | 6. Deliberately excluded | W18 |
 | ADR-0082 | a captured series in another currency |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0082-a-captured-series-in-another-currency.md | 1. Completed and verified |  |
 | ADR-0083 | an index a reset a daily mark a basket and a watched barrier |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0083-an-index-a-reset-a-daily-mark-a-basket-and-a-watched-barrier.md | 1. Completed and verified |  |
+| ADR-0084 | a forward valued before it settles |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0084-a-forward-valued-before-it-settles.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
