@@ -826,7 +826,10 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   order, and a live session's routed and settled orders hold an entry for every
   order a run places -- exactly-once handling of a venue's late or repeated
   report needs the order it names. Retention bounds the logs, not these;
-  checkpoints carry only what changed.
+  checkpoints carry only what changed. Since v4.4 a run that bounds its histories
+  keeps the closed ones as bytes (ADR-0089): about 430 bytes an order where it
+  took 2,573, and about 1,050 in a live session where it took 5,668. It still
+  grows with every order.
 - **One-asset path cost** (PRF-006, PRF-012): against v3.9 on one machine (five
   interleaved rounds, measured for v3.13.0) the portfolio-engine micro-benchmark
   runs at 1.61x v3.9's time (exact per-currency totals and instrument economics

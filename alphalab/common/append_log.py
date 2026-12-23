@@ -276,7 +276,14 @@ def _since[E](log: AppendOnlyLog[E], read: int) -> tuple[tuple[E, ...], int, int
     (ADR-0055).
     """
 
-    kept = log._length
+    try:
+        kept = log._length
+    except AttributeError:
+        # Some of its entries are kept as bytes (ADR-0089), and it has no buffer
+        # they could be read from here.
+        kept = len(log)
+        total = kept + log.dropped
+        return (log[-min(total - read, kept) :] if total > read and kept else ()), total, kept
     total = kept + log._dropped
     added = total - read
     if added <= 0:

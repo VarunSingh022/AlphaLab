@@ -40,7 +40,9 @@ is true, so a policy without it is stored exactly as before.
 The OMS order book, the execution reports by order and, in a live session, the
 routed and settled orders are kept for every order the run has placed: they are
 state a later step looks orders up in, not history, and they grow with orders
-rather than with events.
+rather than with events. Since v4.4 a run whose policy bounds anything keeps those
+that are over as bytes, in about a sixth of the room (ADR-0089): each reads back as
+it was, and a late or repeated report for it is answered as before.
 
 When, and how much
 ------------------

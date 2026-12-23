@@ -388,6 +388,18 @@ v4.3 identity is reproduced without it.
   trimmed entry is what it was, a sum that would drop a digit being read entry by
   entry as before. The risk gate still values every working order each time it
   judges one.
+- **A run that bounds its histories keeps its closed orders as bytes** (ledger
+  PRF-011, ADR-0089, W28). A run keeps every order it placed, since a report may
+  come for any of them, late or twice, and until now kept each as objects: 2,573
+  bytes an order in a simulated run and 5,668 in a live session, however short its
+  `RetentionPolicy`. Once enough have closed they are written into one buffer,
+  430 bytes an order and about 1,050, and read back when they are asked for. No
+  order is dropped, and every value, identity, snapshot, checkpoint segment and
+  refusal is what it was. An order of a run of 200,000 takes as long at its end as
+  at its start, and a run of 40,000 is 6 percent faster and peaks at half the
+  memory; one of 6,000 is 6 percent slower. A run that keeps every history is
+  left as it is. `CheckpointMark` holds the maps it compares, not a list of their
+  entries, and lists `entries` when it is asked for them.
 
 ## Fixed
 

@@ -13,7 +13,7 @@ and still-open sections from v2.0.0 to v3.13.0, and the open questions of
 `nowandfuture.md` and the strategy-runtime design. Each section is one `HIS-xxx`
 ledger entry; each item its own row below.
 
-**257 items in 39 sections:** DELIVERED 118, FIXED-v4 1, BOUNDARY 79, LIMITATION 8, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
+**257 items in 39 sections:** DELIVERED 119, FIXED-v4 1, BOUNDARY 79, LIMITATION 7, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
 had not read; what v4.0 itself wrote about them is prose beside the lists, not
 an item in them.
 
@@ -529,7 +529,7 @@ Source: `CHANGELOG.md#3.13.0`.
 
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
-| Per-order memory [PRF-011]: the order book, execution reports by order and a live session's routed and sett... | LIMITATION | PRF-011 | Re-measured in v4.0 (docs/audit/V4_RELEASE_AUDIT.md); kept. |
+| Per-order memory [PRF-011]: the order book, execution reports by order and a live session's routed and sett... | DELIVERED | PRF-011; ADR-0089 | v4.4.0: a run that bounds its histories keeps its closed orders as bytes, 430 an order for 2,573. It still grows with every order, none of which may be forgotten. |
 | Other hosts: certified identities are SHA-256 digests of what the engine writes; a host whose libm rounds e... | DELIVERED | LIM-005 | v4.1.0: a run's record is the same on every host. The standalone engines' libm functions stay a stated limitation. |
 | The one-asset paths against 3.11 [PRF-012, an explicit limitation]: a backtest 1.06x, a replay 1.11x, the p... | DELIVERED | PRF-012 | No longer so: v4.4.0 runs them in 0.52 to 0.61 of 3.11's time. Every run still pays for the per-record checks. |
 | The limitations the release ADRs state [LIM-001, LIM-002, LIM-003]: each re-read against the code and kept ... | LIMITATION | LIM-001; LIM-002; LIM-003 | Kept, but for LIM-002's three limits on construction, which v4.4.0 lifted (ADR-0088). |

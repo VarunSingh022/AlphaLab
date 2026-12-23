@@ -1989,9 +1989,13 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
     "HIS-037": (
         (
             "Per-order memory [PRF-011]",
-            "LIMITATION",
-            "PRF-011",
-            "Re-measured in v4.0 (docs/audit/V4_RELEASE_AUDIT.md); kept.",
+            "DELIVERED",
+            "PRF-011; ADR-0089",
+            (
+                "v4.4.0: a run that bounds its histories keeps its closed orders as bytes, "
+                "430 an order for 2,573. It still grows with every order, none of which "
+                "may be forgotten."
+            ),
         ),
         (
             "Other hosts: certified identities",

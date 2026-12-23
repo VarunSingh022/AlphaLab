@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**806 items.**
+**807 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 611 |
+| 1. Completed and verified | 613 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 143 |
+| 6. Deliberately excluded | 142 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -262,7 +262,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | DOC-004 | Current-state documents still described what v3.11 had removed: docs/EXAMPLES.md had sections for the Strategy Studio and the Workbench, and nowandfuture.md counted 48 packages (45 at v3.11.0). The v3.12 documentation... | v3.12.0 | implemented (v3.12.0) | documentation | 1. Completed and verified |  |
 | PER-007 | The broker codec read a qualified enum name by its member alone: the qualifier of "ConnectionStatus.CONNECTED" was discarded unread, so "OrderStatus.CONNECTED" decoded as a connection status. | v3.13.0 | implemented (v3.13.0) | tests/regression/test_persisted_enum_names.py | 1. Completed and verified |  |
 | NUM-014 | compute_liquidation_price returned E(1 - 1/L + m) for a long for every venue as "the standard simplified formula": exact only when maintenance margin is charged on entry notional, and wrong when it is charged on mark ... | v3.13.0 | implemented (v3.13.0) | tests/unit/crypto/test_crypto.py; tests/unit/crypto/test_crypto.py; tests/unit/crypto/test_crypto.py | 1. Completed and verified |  |
-| PRF-011 | A v3.12 checkpoint segment wrote the OMS order book, the completed orders and the execution reports by order whole, so every segment carried every order the run had placed -- about a kilobyte per order (505 bytes in t... | v3.13.0 | implemented (v3.13.0); per-order memory kept as a stated limitation | tests/regression/test_checkpoints.py; tests/regression/test_checkpoints.py; tests/regression/test_checkpoints.py; tests/regression/test_checkpoints.py | 1. Completed and verified |  |
+| PRF-011 | A v3.12 checkpoint segment wrote the OMS order book, the completed orders and the execution reports by order whole, so every segment carried every order the run had placed -- about a kilobyte per order (505 bytes in t... | v3.13.0 | implemented (v3.13.0; per-order memory v4.4.0) | tests/regression/test_checkpoints.py; tests/regression/test_checkpoints.py; tests/regression/test_checkpoints.py; tests/regression/test_checkpoints.py; tests... | 1. Completed and verified |  |
 | DOC-005 | The durability tables in three current-state documents gave schema versions from as long ago as 2.x -- eight of ten stale in each. | v3.13.0 | implemented (v3.13.0) | tests/regression/test_documented_schemas_are_current.py; tests/regression/test_documented_schemas_are_current.py | 1. Completed and verified |  |
 | DOC-006 | Nothing checked that a release's migration table named every changed public name: the v3.12 table had a row for a function new in that release and none for three restated signatures until a hand-run API diff caught it. | v3.13.0 | implemented (v3.13.0) | tests/regression/test_api_changes_are_in_the_changelog.py; tests/regression/test_api_changes_are_in_the_changelog.py | 1. Completed and verified |  |
 | DOC-007 | The valuation module's docstring said the rate-source release "has not arrived"; 2.16 delivered it (FxRates), as nav.py says. | v3.13.0 | implemented (v3.13.0) | documentation | 1. Completed and verified |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-88 items: completed and verified 84, superseded or reclassified 3, deliberately excluded 1.
+89 items: completed and verified 85, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -607,10 +607,11 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0086 | orders filled through the displayed book |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0086-orders-filled-through-the-displayed-book.md | 1. Completed and verified |  |
 | ADR-0087 | a place in the queue kept order by order |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0087-a-place-in-the-queue-kept-order-by-order.md | 1. Completed and verified |  |
 | ADR-0088 | construction within limits that depend on size |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0088-construction-within-limits-that-depend-on-size.md | 1. Completed and verified |  |
+| ADR-0089 | closed orders kept as bytes |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0089-closed-orders-kept-as-bytes.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
-257 items: completed and verified 121, superseded or reclassified 40, deliberately excluded 96.
+257 items: completed and verified 122, superseded or reclassified 40, deliberately excluded 95.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -856,7 +857,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-034.240 | v3.11: the boundary (enterprise, application-shaped packages), position-aware target intents, asset-class m... |  | DELIVERED | docs/audit/PRE_V4_COMPLETION_LEDGER.yaml (v311_outcome, v312_outcome, v313_outcome) | 1. Completed and verified |  |
 | HIS-035.241 | v3.12.0: exchange calendars inside simulation, and the ledger's correctness, numerics, persistence and adve... |  | DELIVERED | EXE-010; docs/audit/PRE_V4_COMPLETION_LEDGER.yaml | 1. Completed and verified |  |
 | HIS-036.242 | v3.13.0: the final pre-v4 audit and every finding it produces. Nothing in this release is v4 work. |  | DELIVERED | TST-015; ADR-0048 | 1. Completed and verified |  |
-| HIS-037.243 | Per-order memory [PRF-011]: the order book, execution reports by order and a live session's routed and sett... |  | LIMITATION | PRF-011 | 6. Deliberately excluded |  |
+| HIS-037.243 | Per-order memory [PRF-011]: the order book, execution reports by order and a live session's routed and sett... |  | DELIVERED | PRF-011; ADR-0089 | 1. Completed and verified |  |
 | HIS-037.244 | Other hosts: certified identities are SHA-256 digests of what the engine writes; a host whose libm rounds e... |  | DELIVERED | LIM-005 | 1. Completed and verified |  |
 | HIS-037.245 | The one-asset paths against 3.11 [PRF-012, an explicit limitation]: a backtest 1.06x, a replay 1.11x, the p... |  | DELIVERED | PRF-012 | 1. Completed and verified |  |
 | HIS-037.246 | The limitations the release ADRs state [LIM-001, LIM-002, LIM-003]: each re-read against the code and kept ... |  | LIMITATION | LIM-001; LIM-002; LIM-003 | 6. Deliberately excluded |  |

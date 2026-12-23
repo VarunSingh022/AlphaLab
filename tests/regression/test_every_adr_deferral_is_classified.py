@@ -264,6 +264,9 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0088", "Sides are stated"): "LIM-002",
     ("0088", "Group limits and the nearest risk parity use the dense method"): "LIM-002",
     ("0088", "Limits that only just conflict may end `NUMERICAL_FAILURE`"): "LIM-002",
+    ("0089", "Memory still grows with the orders a run places"): "PRF-011",
+    ("0089", "A run that keeps every history is not packed"): "PRF-011",
+    ("0089", "A closed order costs a few microseconds each time it is read"): "PRF-011",
 }
 
 

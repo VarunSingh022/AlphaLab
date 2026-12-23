@@ -57,6 +57,14 @@ as the earlier programmes measured.
             an answer. Each answer's first-order condition is handed to the linear
             program, a method of its own, which must find nothing allowed that is
             better.
+``long_order_book`` (W28, ADR-0089)
+            A run that bounds its histories places 200,000 orders, five of them
+            resting from its first records to its last. Every fortieth is asked
+            for again at the end: it and its report must read as they did when it
+            closed, the report must book nothing when it is delivered again, and a
+            new fill must be refused. An order must cost about the same late in the
+            run as early, and what is kept of a closed one, its places in every
+            index included, no more than 360 bytes.
 ``corrupt_payloads`` (W14, PER-011)
             Corrupt every frozen v4.2.1 and v4.3.0 payload one change at a time
             -- each field removed, retyped and given a value no state holds, two
@@ -1120,6 +1128,127 @@ def scenario_limited_books() -> None:
         assert binding >= 3 * count, "the volatility limits decide the books"
 
 
+def _long_order_book(orders: int) -> tuple[float, float, float, int]:
+    """A bounded run of ``orders`` orders, five resting throughout.
+
+    Returns the CPU seconds an order took in the run's second tenth and in its last, the bytes
+    kept of each closed order, and how many were asked for again.
+    """
+
+    from alphalab.common.ids import id_scope
+    from alphalab.common.order_terms import MARKET, OrderTerms, TimeInForce
+    from alphalab.common.packed import PackedMap
+    from alphalab.core.enums import OrderType
+    from alphalab.execution.report import ExecutionReport
+    from alphalab.market.record import MarketRecord
+    from alphalab.oms.exceptions import InvalidTransitionError
+    from alphalab.oms.order import Order
+    from alphalab.runtime.execution_pipeline import ExecutionPipeline
+    from alphalab.runtime.retention import RetentionPolicy
+    from alphalab.runtime.run import RunEngine
+    from alphalab.strategy.context import StrategyContext
+    from alphalab.strategy.events import Intent
+    from alphalab.strategy.protocol import BaseStrategy
+    from tests.integration.harness import (
+        backtest_config,
+        context_factory,
+        equity,
+        registry_of,
+        running_strategy_state,
+        sized_quote,
+    )
+
+    resting = 5
+    assets = [equity(f"L{n}") for n in range(20)]
+    low = OrderTerms(OrderType.LIMIT, limit_price=D(50), time_in_force=TimeInForce.GTC)
+    missed = OrderTerms(OrderType.LIMIT, limit_price=D(90), time_in_force=TimeInForce.IOC)
+
+    class Trades(BaseStrategy):
+        """An order at every quote: one unit bought or sold, and every tenth at a price not met."""
+
+        def on_quote(self, context: StrategyContext, event: object) -> tuple[Intent, ...]:
+            quote = event.quote  # type: ignore[attr-defined]
+            n = int(quote.timestamp)
+            size, terms = D(1 if n // len(assets) % 2 else -1), MARKET
+            if n <= resting or n % 10 == 0:
+                size, terms = D(1), low if n <= resting else missed
+            return (Intent("S", quote.asset_id, size, terms=terms, timestamp=quote.timestamp),)
+
+    config = backtest_config("S", starting_cash=D(10**12), compile_analytics=False)
+    bounded = RetentionPolicy(market_history=500, steps=500, audit_events=500, results=500)
+    config = replace(
+        config,
+        pipeline=replace(config.pipeline, instruments=registry_of(*assets), retention=bounded),
+    )
+    said: list[tuple[Order, str, ExecutionReport | None]] = []
+    marks: dict[int, float] = {}
+    with id_scope(20261224):
+        state = RunEngine.initialize(config, running_strategy_state("S", Trades()))
+        for n in range(1, orders + 1):
+            if n % (orders // 10) == 1:
+                marks[n // (orders // 10)] = time.process_time()
+            quote = sized_quote(assets[n % len(assets)].asset_id, float(n), D(100), D(1000))
+            state, _ = RunEngine.advance(
+                state, MarketRecord(f"R{n}", float(n), quote), context_factory
+            )
+            if n % 40 == 0 or n % 40 == 1:  # one missed, one filled
+                step = state.steps[-1]
+                (placed,) = (order for order in step.orders if order.created_at == n)
+                order = state.pipeline.oms.orders.find(placed.order_id)
+                said.append((order, repr(order), step.reports[0] if step.reports else None))
+    marks[10] = time.process_time()
+
+    pipeline = state.pipeline
+    assert len(pipeline.oms.orders.orders()) == orders
+    assert len(state.working_orders) == resting
+    assert len(pipeline.oms.completed_orders) == orders - resting
+    late = 0
+    for order, was, report in said:
+        held = pipeline.oms.orders.find(order.order_id)
+        assert repr(held) == was and held == order
+        if order.is_open:
+            continue
+        if report is not None:
+            assert pipeline.execution.reports[report.execution_id] == report
+            again, fills, trades = ExecutionPipeline.apply_execution_report(pipeline, held, report)
+            assert again is pipeline and not fills and not trades, "booked twice"
+        else:
+            report = next(iter(pipeline.execution.reports.values()))
+            report = replace(report, order_id=str(order.order_id.value), asset_id=order.asset_id)
+        new = replace(report, execution_id=f"LATE-{late}")
+        try:
+            ExecutionPipeline.apply_execution_report(pipeline, held, new)
+        except InvalidTransitionError:
+            late += 1
+    assert late == sum(not order.is_open for order, _, _ in said), "a closed order was filled"
+
+    book = pipeline.oms.orders
+    maps = [book._orders, pipeline.oms.completed_orders._members, pipeline.execution.reports]
+    for index in (book._by_asset, book._by_strategy):
+        maps += [members._members for members in index.values()]
+    kept = 0
+    for held_map in maps:
+        assert isinstance(held_map, PackedMap)
+        records = held_map._share.records
+        kept += len(records.data) + 8 * len(records.starts) + 4 * len(records.hashes)
+        kept += 4 * len(records.slots)
+    tenth = orders // 10
+    early, last = (marks[2] - marks[1]) / tenth, (marks[10] - marks[9]) / tenth
+    return early, last, kept / orders, len(said)
+
+
+def scenario_long_order_book() -> None:
+    print("long_order_book (W28, ADR-0089)")
+    orders = 200_000
+    early, last, kept, asked = _long_order_book(orders)
+    print(
+        f"  {orders:,} orders: {early * 1e6:.0f} us an order early, {last * 1e6:.0f} us at the "
+        f"end, {last / early:.2f}x; {kept:.0f} bytes kept of each; {asked:,} asked for again"
+    )
+    assert last / early < 1.5, "an order costs the same however many came before it"
+    assert kept < 360, "a closed order is kept as bytes"
+
+
 def scenario_corrupt_payloads() -> None:
     print("corrupt_payloads (W14, PER-011)")
     guard = _load(
@@ -1164,6 +1293,7 @@ SCENARIOS: dict[str, Callable[[], None]] = {
     "walked_book": scenario_walked_book,
     "recorded_queue": scenario_recorded_queue,
     "limited_books": scenario_limited_books,
+    "long_order_book": scenario_long_order_book,
     "corrupt_payloads": scenario_corrupt_payloads,
 }
 

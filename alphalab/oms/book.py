@@ -20,6 +20,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from alphalab.common.evolve import slot_init
+from alphalab.common.packed import unpacked_values
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.oms.exceptions import UnknownOrderError
 from alphalab.oms.ids import OrderId
@@ -116,7 +117,8 @@ class OrderBook:
 
     def open_orders(self) -> Sequence[Order]:
         """Returns only orders in an active state, in submission order."""
-        return tuple(o for o in self._orders.values() if o.is_open)
+        # One kept as bytes is closed (ADR-0089), and is not read back to say so.
+        return tuple(o for o in unpacked_values(self._orders) if o.is_open)
 
     def orders_for_asset(self, asset_id: str) -> Sequence[Order]:
         """Looks up all orders mapped to a specific asset identifier."""

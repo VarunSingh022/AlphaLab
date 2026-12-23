@@ -25,8 +25,10 @@ them whole: about a kilobyte per order, per segment, so a long session's
 segments grew with its order count. Each of them is keyed, only ever grows, and
 keeps every entry where it was first placed, so a segment now writes only the
 entries added or replaced since the checkpoint before it, and a reader puts each
-at its key. The :class:`CheckpointMark` holds, by reference, the entries the
-next segment compares against; a mark rebuilt from its digest and ends alone has
+at its key. The :class:`CheckpointMark` holds, by reference, the maps the next
+segment compares against (v4.4: the maps and not a list of their entries, so
+that what a map keeps as bytes is not read back to be held, or compared --
+:mod:`alphalab.common.packed`); a mark rebuilt from its digest and ends alone has
 none, and the segment after it writes those maps whole -- as it does whenever an
 entry is found removed or moved, which the run never does. A segment therefore
 costs the size of the run's current state plus what it appended and changed,
@@ -67,11 +69,12 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.constants import DEFAULT_ENCODING
 from alphalab.common.evolve import evolve
+from alphalab.common.packed import changed_since
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.common.serialization import to_serializable
 from alphalab.oms.book import OrderBook
@@ -149,12 +152,20 @@ _MAPS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
     ("execution.reports", ("pipeline", "execution", "reports")),
 )
 
-#: A map's entries as ``(key, value)`` pairs, in the map's own order.
-_Entries = tuple[tuple[Any, Any], ...]
+#: Each per-order map, by its name in :data:`_MAPS`.
+type _Maps = dict[str, PersistentMap[Any, Any]]
+
+
+class _OfMaps:
+    """The slot of a mark :func:`checkpoint` made: the per-order maps it was taken of."""
+
+    __slots__ = ("_maps",)
+
+    _maps: _Maps
 
 
 @dataclass(frozen=True, slots=True)
-class CheckpointMark:
+class CheckpointMark(_OfMaps):
     """Where a checkpoint left off: what the next checkpoint of the chain builds on.
 
     Attributes:
@@ -166,7 +177,9 @@ class CheckpointMark:
             held by reference and written nowhere: what the next segment
             compares against to write only what changed (v3.13). A mark built
             from ``sequence``, ``digest`` and ``ends`` alone -- after a restart,
-            say -- has none, and the next segment writes those maps whole.
+            say -- has none, and the next segment writes those maps whole. The
+            mark :func:`checkpoint` returns holds the maps themselves, and lists
+            their entries when it is asked to (v4.4).
     """
 
     sequence: int
@@ -175,6 +188,47 @@ class CheckpointMark:
     entries: Mapping[str, tuple[tuple[Any, Any], ...]] = field(
         default_factory=dict, compare=False, repr=False
     )
+
+    if not TYPE_CHECKING:  # hidden from a type checker, which a misspelt name should fail
+
+        def __getattr__(self, name: str) -> Any:
+            # Asked only for a slot not yet written: the entries of a mark that
+            # holds the maps, listed once and then kept.
+            if name != "entries":
+                raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+            entries = {
+                name: tuple((key, key) for key in held)
+                if name == "oms.completed_orders"
+                else tuple(held.items())
+                for name, held in self._maps.items()
+            }
+            object.__setattr__(self, "entries", entries)
+            return entries
+
+
+def _mark(sequence: int, digest: str, ends: Mapping[str, int], maps: _Maps) -> CheckpointMark:
+    """The mark of a checkpoint taken of a run holding ``maps``."""
+
+    mark: CheckpointMark = object.__new__(CheckpointMark)
+    for name, value in (("sequence", sequence), ("digest", digest), ("ends", ends)):
+        object.__setattr__(mark, name, value)
+    object.__setattr__(mark, "_maps", maps)
+    return mark
+
+
+def _marked(mark: CheckpointMark) -> _Maps:
+    """The per-order maps ``mark`` was taken of: none for one that records no entries."""
+
+    held: _Maps | None = getattr(mark, "_maps", None)
+    if held is not None:
+        return held
+    # One built from a list of entries, as a mark was until v4.4.
+    return {
+        name: PersistentMap((key, None) for key, _ in entries)
+        if name == "oms.completed_orders"
+        else PersistentMap(entries)
+        for name, entries in mark.entries.items()
+    }
 
 
 def _digest(text: str) -> str:
@@ -206,35 +260,15 @@ def _cut(state: RunState, starts: Mapping[str, int]) -> RunState:
     )
 
 
-def _entries_of(state: RunState) -> dict[str, _Entries]:
-    """Each per-order map's entries, in its own order, by reference."""
+def _maps_of(state: RunState) -> _Maps:
+    """Each per-order map, by reference; a completed order's is its identifier's place alone."""
 
     oms = state.pipeline.oms
     return {
-        "oms.orders": tuple((order.order_id, order) for order in oms.orders.orders()),
-        "oms.completed_orders": tuple((order_id, order_id) for order_id in oms.completed_orders),
-        "execution.reports": tuple(state.pipeline.execution.reports.items()),
+        "oms.orders": oms.orders._orders,
+        "oms.completed_orders": oms.completed_orders._members,
+        "execution.reports": state.pipeline.execution.reports,
     }
-
-
-def _changed(previous: _Entries | None, current: _Entries) -> list[tuple[Any, Any]] | None:
-    """The entries added or replaced since ``previous``, or ``None`` to write the map whole.
-
-    Whole when nothing was recorded to compare against, or when an entry the
-    previous checkpoint held is gone or has moved: a reader merging by key would
-    then put it in the wrong place, and the map is written as it is instead.
-    """
-
-    if previous is None or len(current) < len(previous):
-        return None
-    changed: list[tuple[Any, Any]] = []
-    for (key, value), (held_key, held_value) in zip(current, previous, strict=False):
-        if key is not held_key and key != held_key:
-            return None
-        if value is not held_value:
-            changed.append((key, value))
-    changed.extend(current[len(previous) :])
-    return changed
 
 
 def _with_entries(state: RunState, chosen: Mapping[str, list[tuple[Any, Any]]]) -> RunState:
@@ -297,8 +331,8 @@ def checkpoint(
 
     logs = _logs_of(state)
     ends = {name: log.dropped + len(log) for name, log in logs.items()}
-    entries = _entries_of(state)
-    maps = {name: {"size": len(entries[name]), "whole": True} for name, _ in _MAPS}
+    held = _maps_of(state)
+    maps = {name: {"size": len(held[name]), "whole": True} for name, _ in _MAPS}
     if previous is None:
         starts = {name: log.dropped for name, log in logs.items()}
         run = to_serializable(capture_run(state))
@@ -314,9 +348,12 @@ def checkpoint(
                     "from a mark no later than the state it is taken of."
                 )
             starts[name] = max(covered, log.dropped)
+        # Whole when nothing was recorded to compare against, or when an entry the
+        # previous checkpoint held is gone or has moved.
         chosen: dict[str, list[tuple[Any, Any]]] = {}
+        marked = _marked(previous)
         for name, _ in _MAPS:
-            changed = _changed(previous.entries.get(name), entries[name])
+            changed = changed_since(marked[name], held[name]) if name in marked else None
             if changed is not None:
                 chosen[name] = changed
                 maps[name]["whole"] = False
@@ -344,7 +381,7 @@ def checkpoint(
     if schedule is not None:
         envelope["schedule"] = {"scheme": schedule.scheme, "digest": schedule.digest}
     payload = serialize(envelope)
-    return payload, CheckpointMark(sequence, _digest(payload), ends, entries)
+    return payload, _mark(sequence, _digest(payload), ends, held)
 
 
 def _binding(payload: Mapping[str, Any], version: int, where: str) -> ScheduleBinding | None:

@@ -13,6 +13,7 @@ from alphalab.portfolio.financing import ACCRUES
 from alphalab.portfolio.settlement import _indexed
 from alphalab.portfolio.types import TransactionType
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.packing import packed
 from alphalab.runtime.retention import slack, trimmed
 
 
@@ -22,7 +23,9 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
     Trims only the logs :mod:`alphalab.runtime.retention` names, only once one
     has grown past its bound by the slack, and never anything a step computes
     from; with nothing bounded, or nothing grown that far, ``state`` itself is
-    returned. Called between records, never during one.
+    returned. What a bounded run keeps of every order it placed is kept as bytes
+    once the order is closed (:func:`~alphalab.runtime._pipeline.packing.packed`,
+    v4.4). Called between records, never during one.
     """
 
     policy = state.config.retention
@@ -63,7 +66,7 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
         kept = trimmed(log, bound)
         if kept is not log:
             changes[name] = kept
-    return evolve(state, **changes) if changes else state
+    return packed(evolve(state, **changes) if changes else state)
 
 
 def _ledger_bound(portfolio: PortfolioState, bound: int | None) -> int | None:

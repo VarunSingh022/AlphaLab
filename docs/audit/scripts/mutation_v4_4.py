@@ -45,9 +45,11 @@ made one rule of when a latency-kept order arrives (**XR08**, **XR09**). An orde
 that waits for a displayed book (W25) rests in no queue until it meets one
 (**XR10**), and a plan's child joins its queue by one function (**XR16**). The
 queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**), and what
-an event shows a model is settled before the orders' turns since W26 (**XR16**).
+an event shows a model is settled before the orders' turns since W26 (**XR16**). A
+checkpoint compares its per-order maps where they are kept, in ``common.packed``, since
+W28 (**Y40**, **Y41**, **Y43**).
 
-v4.4's own series (``V44``, VF01-VF636) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF672) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -72,8 +74,9 @@ place in a queue kept order by order is and who fills it (W26, VF441-VF521),
 that an order-by-order feed's book reaches every price (V44-F32, VF522-VF524),
 what holds a constructed portfolio to limits that depend on its size (W27,
 VF525-VF595), what a record reads of a book it does not touch, and a restored
-strategy of its orders (V44-F34 to V44-F36, VF596-VF633), and whose a child's
-fill is in a live session (V44-F37, VF634-VF636). Run them with ``--only
+strategy of its orders (V44-F34 to V44-F36, VF596-VF633), whose a child's fill
+is in a live session (V44-F37, VF634-VF636), and that an order kept as bytes is
+the order it was (W28, ADR-0089, VF637-VF672). Run them with ``--only
 VF01,...``.
 """
 
@@ -436,6 +439,27 @@ RETARGETED: dict[str, Any] = {
         "        if current.config.instruments is None and _increases(current, request, "
         "instant):\n",
     ),
+    "Y40": Mutation(
+        "Y40",
+        "a replaced order entry not written to the segment (PRF-011)",
+        "alphalab/common/packed.py",
+        "            if value is not held:\n                changed.append((key, value))\n",
+        "            if False:\n                changed.append((key, value))\n",
+    ),
+    "Y41": Mutation(
+        "Y41",
+        "a moved entry merged by key rather than written whole (PRF-011)",
+        "alphalab/common/packed.py",
+        "            if key is not held_key and key != held_key:\n                return None\n",
+        "            if False:\n                return None\n",
+    ),
+    "Y43": Mutation(
+        "Y43",
+        "a map that shrank merged rather than written whole (PRF-011)",
+        "alphalab/common/packed.py",
+        "    if len(now) < len(before):\n        return None\n",
+        "",
+    ),
 }
 
 _CONTRACTS = "alphalab/backtesting/contract_payments.py"
@@ -488,6 +512,10 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_PACKED = "alphalab/common/packed.py"
+_OMS_PACKING = "alphalab/oms/packing.py"
+_RUN_PACKING = "alphalab/runtime/_pipeline/packing.py"
+_CHECKPOINT = "alphalab/runtime/checkpoint.py"
 _LIVE = "alphalab/runtime/live.py"
 _RUN = "alphalab/runtime/run.py"
 _RUN_CALENDARS = "alphalab/runtime/_pipeline/calendars.py"
@@ -5207,6 +5235,285 @@ V44: tuple[Any, ...] = (
         _LIVE,
         "        if not book.contains(parent.order_id):\n            reason = (\n",
         "        if False:\n            reason = (\n",
+    ),
+    # --- W28, ADR-0089: closed orders kept as bytes -----
+    Mutation(
+        "VF637",
+        "a number of another class reads back as a plain decimal",
+        _PACKED,
+        "        if kind is Decimal:\n"
+        '            text = str(value).encode("ascii")\n'
+        "            out.append(",
+        "        if isinstance(value, Decimal):\n"
+        '            text = str(value).encode("ascii")\n'
+        "            out.append(",
+    ),
+    Mutation(
+        "VF638",
+        "an identifier in capitals reads back in small letters",
+        _PACKED,
+        "            if len(raw) == 16 and _id_text(raw) == tail:\n",
+        "            if len(raw) == 16:\n",
+    ),
+    Mutation(
+        "VF639",
+        "a read-only view of a mapping reads back as a mapping that can be written",
+        _PACKED,
+        "        return (held if tag == _DICT else MappingProxyType(held)), at\n",
+        "        return held, at\n",
+    ),
+    Mutation(
+        "VF640",
+        "every name a mapping ever used is kept for good",
+        _PACKED,
+        "            if self._unnamed >= _UNNAMED_SHARED:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF641",
+        "one kept object is taken for another equal to it",
+        _PACKED,
+        "        written = self._numbers.get(id(value))\n",
+        "        written = next(\n"
+        "            (self._numbers[id(kept)] for kept in self._objects if kept == "
+        "value), None\n"
+        "        )\n",
+    ),
+    Mutation(
+        "VF642",
+        "an entry is read with its key for a value that is not the key",
+        _PACKED,
+        "            if type(held) is type(key) and held == key:\n",
+        "            if held is not _MISSING:\n",
+    ),
+    Mutation(
+        "VF643",
+        "a value equal to its key but of another type is read as the key",
+        _PACKED,
+        "            if type(held) is type(key) and held == key:\n",
+        "            if held == key:\n",
+    ),
+    Mutation(
+        "VF644",
+        "a class its fields do not build is taken",
+        _PACKED,
+        "        or not all(item.init and not item.kw_only for item in declared)\n",
+        "",
+    ),
+    Mutation(
+        "VF645",
+        "a view reads what another added after it",
+        _PACKED,
+        "        return position if position < share.count else -1\n",
+        "        return position\n",
+    ),
+    Mutation(
+        "VF646",
+        "an entry removed is still among the records",
+        _PACKED,
+        "        if self._find(key) < 0:\n            return self._with(self._kept.delete(key)",
+        "        if key in self._kept:\n            return self._with(self._kept.delete(key)",
+    ),
+    Mutation(
+        "VF647",
+        "an entry written over its bytes is counted twice",
+        _PACKED,
+        "        new = kept._size > before._size and self._find(key) < 0\n",
+        "        new = kept._size > before._size\n",
+    ),
+    Mutation(
+        "VF648",
+        "two views of the same records both add to them",
+        _PACKED,
+        "        if entries._share.turn != records.turn:\n"
+        "            # Another view of these records has added to them since.\n",
+        "        if False:\n            # Another view of these records has added to them since.\n",
+    ),
+    Mutation(
+        "VF649",
+        "two views of a log's records both add to them",
+        _PACKED,
+        "        if entries._share.turn != records.turn:\n"
+        "            records = records.copied(entries._share.count)\n"
+        "    else:\n",
+        "        if False:\n"
+        "            records = records.copied(entries._share.count)\n"
+        "    else:\n",
+    ),
+    Mutation(
+        "VF650",
+        "packing says nothing to the other views of its records",
+        _PACKED,
+        "    records.turn += 1\n    for index, (key, _, position, record) in enumerate(held):\n",
+        "    for index, (key, _, position, record) in enumerate(held):\n",
+    ),
+    Mutation(
+        "VF651",
+        "an entry written over is packed where an older view reads it",
+        _PACKED,
+        "        over = position >= 0 and records.written(position)\n",
+        "        over = False\n",
+    ),
+    Mutation(
+        "VF652",
+        "records copied for a view keep what it has written over",
+        _PACKED,
+        "                if position >= 0 and records.written(position):\n"
+        "                    records.rewrite(position, records.mark(key))\n",
+        "                if False:\n"
+        "                    records.rewrite(position, records.mark(key))\n",
+    ),
+    Mutation(
+        "VF653",
+        "an entry that waits loses its place",
+        _PACKED,
+        "        elif index <= last:\n"
+        "            records.add_keyed(key, records.mark(key) if record is None else "
+        "record)\n",
+        "        elif record is not None:\n            records.add_keyed(key, record)\n",
+    ),
+    Mutation(
+        "VF654",
+        "a log packed forgets how many entries it has dropped",
+        _PACKED,
+        "    log._tail = AppendOnlyLog.restored((), tail.dropped)\n",
+        "    log._tail = AppendOnlyLog()\n",
+    ),
+    Mutation(
+        "VF655",
+        "a packed log cut short forgets how many it had dropped",
+        _PACKED,
+        "            tail if count <= len(tail) else self[excess:], self.dropped + excess\n",
+        "            tail if count <= len(tail) else self[excess:], excess\n",
+    ),
+    Mutation(
+        "VF656",
+        "what waits is packed again at every entry",
+        _PACKED,
+        "        return kept > 2 * left + after\n",
+        "        return kept > after\n",
+    ),
+    Mutation(
+        "VF657",
+        "what is kept as it is is read in the order it was written",
+        _PACKED,
+        "    for position in sorted(placed):\n        yield placed[position]\n",
+        "    for position in placed:\n        yield placed[position]\n",
+    ),
+    Mutation(
+        "VF658",
+        "an entry replaced where both views have records is not said to be",
+        _PACKED,
+        "            if _replaced(before, now, placed):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF659",
+        "an entry that has moved is merged by its key",
+        _PACKED,
+        "        if key != held_key:\n"
+        "            return None\n"
+        "        if _replaced(before, now, key):\n",
+        "        if _replaced(before, now, key):\n",
+    ),
+    Mutation(
+        "VF660",
+        "an entry that was only packed is written as if it had changed",
+        _PACKED,
+        "    return not records.holds(packed._find(key), records.entry(key, kept))\n",
+        "    return True\n",
+    ),
+    Mutation(
+        "VF661",
+        "an order still open is packed",
+        _OMS_PACKING,
+        "        if order.is_open:\n            return False\n",
+        "",
+    ),
+    Mutation(
+        "VF662",
+        "an order's places in the indexes are never packed",
+        _OMS_PACKING,
+        "            index = index.set(name, packed_set(held, _IDS))\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "VF663",
+        "the reports booked are never packed",
+        _RUN_PACKING,
+        "    if packing_due(execution.reports, _PACK_AFTER):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF664",
+        "a run that keeps every history keeps its closed orders twice",
+        _RUN,
+        "    if policy.keeps_everything:\n        return state\n"
+        "    pipeline = retained(state.pipeline)\n",
+        "    if policy.keeps_everything:\n"
+        "        from alphalab.runtime._pipeline.packing import packed\n\n"
+        "        return evolve(state, pipeline=packed(state.pipeline))\n"
+        "    pipeline = retained(state.pipeline)\n",
+    ),
+    Mutation(
+        "VF665",
+        "a venue order still working is packed",
+        _LIVE,
+        "        return order.is_terminal\n\n    def done_with",
+        "        return True\n\n    def done_with",
+    ),
+    Mutation(
+        "VF666",
+        "a session's own part is never packed",
+        _LIVE,
+        "        if packed_so_far(run_state.pipeline) != packed_before:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF667",
+        "a mirror kept in an adapter's own containers is packed",
+        _LIVE,
+        "        if isinstance(entries, PersistentMap) and packing_due(entries, _PACK_PART):\n",
+        "        if packing_due(entries, _PACK_PART):\n",
+    ),
+    Mutation(
+        "VF668",
+        "a log kept in an adapter's own container is packed",
+        _LIVE,
+        "        if isinstance(entries, AppendOnlyLog) and packing_due(entries, _PACK_PART):\n",
+        "        if packing_due(entries, _PACK_PART):\n",
+    ),
+    Mutation(
+        "VF669",
+        "a mark built from its entries is taken for one that has none",
+        _CHECKPOINT,
+        "            changed = changed_since(marked[name], held[name]) if name in "
+        "marked else None\n",
+        "            changed = changed_since(marked[name], held[name]) if name in "
+        'marked and hasattr(previous, "_maps") else None\n',
+    ),
+    Mutation(
+        "VF670",
+        "a mark that records no entries is compared with an empty map",
+        _CHECKPOINT,
+        "            changed = changed_since(marked[name], held[name]) if name in "
+        "marked else None\n",
+        "            changed = changed_since(marked.get(name, PersistentMap()), held[name])\n",
+    ),
+    Mutation(
+        "VF671",
+        "a completed order is listed by its mark as nothing",
+        _CHECKPOINT,
+        "                name: tuple((key, key) for key in held)\n",
+        "                name: tuple((key, None) for key in held)\n",
+    ),
+    Mutation(
+        "VF672",
+        "a reader that follows a packed log is given it from its start",
+        _APPEND_LOG,
+        "        return (log[-min(total - read, kept) :] if total > read and kept "
+        "else ()), total, kept\n",
+        "        return (log[:] if total > read and kept else ()), total, kept\n",
     ),
 )
 

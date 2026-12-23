@@ -1570,7 +1570,8 @@ dense matrix is O(n²), 29 s and 1.3 GB at 4,000 assets. The optimal split
 searches every set of fixed-charge venues, so its ceiling of ten such venues
 costs seconds (14–20 s of CPU for an order across ten fixed-charge and ten free
 venues); an American price on 5,000 steps, the lattice's ceiling, under three
-seconds; a run's per-order state about 2.7 kB an order (PRF-011, kept).
+seconds; a run's per-order state about 2.7 kB an order (PRF-011), of which a run
+that bounds its histories has kept about 430 bytes since v4.4 (ADR-0089).
 
 The one term v3.10 left super-linear — the optimizer's pending trials — left
 with the optimizer in v3.12 (OFE-013).

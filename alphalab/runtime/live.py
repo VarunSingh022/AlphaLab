@@ -100,12 +100,23 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from alphalab.alt_data.streaming import ObservationDelivery
-from alphalab.broker.events import BrokerEvent
+from alphalab.broker.events import (
+    BrokerConnected,
+    BrokerDisconnected,
+    BrokerEvent,
+    ExecutionReceived,
+    Heartbeat,
+    OrderAccepted,
+    OrderCancelled,
+    OrderRejected,
+    OrderSubmitted,
+)
 from alphalab.broker.execution import BrokerExecution
+from alphalab.broker.order import BrokerOrder
 from alphalab.broker.protocol import BrokerProtocol
 from alphalab.broker.reconciliation import (
     ExecutionDecision,
@@ -125,6 +136,8 @@ from alphalab.broker.state import BrokerState, ConnectionStatus
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.evolve import evolve
+from alphalab.common.packed import Form, packed_log, packed_map, packing_due
+from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.capabilities import CompatibilityReport
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.algorithms import ChildOrder
@@ -136,11 +149,12 @@ from alphalab.instrument.controls import (
     TradingHalt,
 )
 from alphalab.market.record import MarketRecord
-from alphalab.oms.ids import OrderId
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.portfolio.corporate_actions import CashFlow, Split
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.risk.surfaces import ObservedSurface
+from alphalab.runtime._pipeline.packing import packed_so_far
 from alphalab.runtime.broker_routing import (
     ChildOrderBindings,
     ChildRoutingResult,
@@ -373,6 +387,108 @@ def _oms_order_for(state: LiveRunState, execution: BrokerExecution) -> OMSOrder 
     return book.find(order_id) if book.contains(order_id) else None
 
 
+# --------------------------------------------------------------------------- #
+# What a session keeps of its closed orders, as bytes (v4.4, ADR-0089)
+# --------------------------------------------------------------------------- #
+
+_TEXTS: Final = Form()
+_REPEATED: Final = frozenset({"symbol", "account_id", "asset_id", "broker_name"})
+_BROKER_ORDERS: Final = Form((BrokerOrder,), _REPEATED, "broker_order_id")
+_BROKER_EXECUTIONS: Final = Form((BrokerExecution,), _REPEATED, "execution_id")
+_BROKER_EVENTS: Final = Form(
+    (
+        BrokerConnected,
+        BrokerDisconnected,
+        ExecutionReceived,
+        Heartbeat,
+        OrderAccepted,
+        OrderCancelled,
+        OrderRejected,
+        OrderSubmitted,
+    ),
+    _REPEATED,
+)
+_REQUESTS: Final = Form((CancelRequest, ModifyRequest))
+_ROUTED: Final = Form((RoutedOrder, RoutingDecision))
+_SETTLED: Final = Form(
+    (SettledExecution, BrokerExecution, ExecutionDecision, CoreFill),
+    _REPEATED,
+)
+
+#: How many entries each part of a session holds before it is packed with the
+#: rest: a packed container has a table and a buffer of its own.
+_PACK_PART: Final = 64
+
+
+def _packed(state: LiveRunState) -> LiveRunState:
+    """``state`` with what it keeps of the orders that are over held as bytes: an equal one.
+
+    Nothing a late or a repeated fill is judged against goes: the venue's mirror,
+    the bindings, the requests and the logs hold what they held, in their order.
+    """
+
+    # The mirror is the adapter's: a container of its own kind is left as it is.
+    def parts[K, V](entries: PersistentMap[K, V], form: Form, over: Any) -> PersistentMap[K, V]:
+        if isinstance(entries, PersistentMap) and packing_due(entries, _PACK_PART):
+            return packed_map(entries, form, over)
+        return entries
+
+    def log[E](entries: AppendOnlyLog[E], form: Form) -> AppendOnlyLog[E]:
+        if isinstance(entries, AppendOnlyLog) and packing_due(entries, _PACK_PART):
+            return packed_log(entries, form)
+        return entries
+
+    broker, mapping, children = state.broker, state.mapping, state.children
+    requests, reconciliation = state.requests, state.reconciliation
+    working = {order_text(order_id) for order_id in state.run.pipeline.oms.active_orders}
+
+    def always(*_: object) -> bool:
+        return True
+
+    def ended(_: str, order: BrokerOrder) -> bool:
+        return order.is_terminal
+
+    def done_with(handle: str, _: object) -> bool:
+        order = broker.orders.get(handle)
+        return order is None or order.is_terminal
+
+    def not_working(oms_order_id: str, _: object) -> bool:
+        return oms_order_id not in working
+
+    return evolve(
+        state,
+        broker=evolve(
+            broker,
+            orders=parts(broker.orders, _BROKER_ORDERS, ended),
+            executions=parts(broker.executions, _BROKER_EXECUTIONS, always),
+            events=log(broker.events, _BROKER_EVENTS),
+        ),
+        mapping=evolve(
+            mapping,
+            to_broker=parts(mapping.to_broker, _TEXTS, always),
+            to_oms=parts(mapping.to_oms, _TEXTS, always),
+        ),
+        reconciliation=evolve(
+            reconciliation,
+            breaks=log(reconciliation.breaks, _SETTLED),
+            duplicates=log(reconciliation.duplicates, _SETTLED),
+        ),
+        routed=log(state.routed, _ROUTED),
+        settled=log(state.settled, _SETTLED),
+        children=evolve(
+            children,
+            to_parent=parts(children.to_parent, _TEXTS, always),
+            by_parent=parts(children.by_parent, _TEXTS, not_working),
+        ),
+        requests=evolve(
+            requests,
+            issued=parts(requests.issued, _REQUESTS, always),
+            latest_cancel=parts(requests.latest_cancel, _TEXTS, done_with),
+            latest_revision=parts(requests.latest_revision, _TEXTS, done_with),
+        ),
+    )
+
+
 class LiveSession:
     """Drives a live run: settle, advance, route.
 
@@ -595,7 +711,12 @@ class LiveSession:
 
         current, settled = LiveSession.settle(state, executions, rates)
         run_state, result = RunEngine.advance(current.run, record, context_factory, now, rates)
+        packed_before = packed_so_far(current.run.pipeline)
         current = evolve(current, run=run_state)
+        if packed_so_far(run_state.pipeline) != packed_before:
+            # The run's closed orders were packed after its step; the session's
+            # part of them goes with them (ADR-0089).
+            current = _packed(current)
         if not route:
             return current, LiveStep(settled=settled, routed=(), result=result, events=())
         current, routed, events = LiveSession.route_working_orders(current, broker, clock)
