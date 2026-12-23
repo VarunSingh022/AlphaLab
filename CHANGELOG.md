@@ -386,8 +386,22 @@ v4.3 identity is reproduced without it.
   to settle, a record that trades makes 1,795 calls where it made 36,161, and one
   that does not 466 where it made 14,454. Every figure, identity, saved byte and
   trimmed entry is what it was, a sum that would drop a digit being read entry by
-  entry as before. The risk gate still values every working order each time it
-  judges one.
+  entry as before.
+- **An order costs the same however large the book beside it** (ledger LIM-006,
+  V44-F38, W28). Judging one went through every order already working, every
+  instrument on margin, every member of a limited sector in a book of two
+  currencies and every price the run had seen, so a daily rebalance whose orders
+  wait for the next open cost the square of the names in it: 919 microseconds an
+  order at 250 names and 3,219 at 1,000, now 230 and 292. What each asset adds to
+  those sums is now kept with them, and only the assets something was written for
+  since are read again. Beside 2,000 waiting purchases, in a run that may settle two
+  currencies, an order makes 1,431 calls where it made 65,703; in a book of 500
+  names on margin, 2,091 where it made 62,896, and a record nobody trades on 532
+  where it made 16,110. A lender's recall is looked for among the shorts held, not in
+  every instrument that may be recalled: with 5,000 of those and ten held short, a
+  record makes 321 calls where it made 40,352. Every decision, figure, identity and
+  saved byte is what it was: a sum that might round is added up one by one as before,
+  and a declared margin model is still given every position on margin.
 - **A run that bounds its histories keeps its closed orders as bytes** (ledger
   PRF-011, ADR-0089, W28). A run keeps every order it placed, since a report may
   come for any of them, late or twice, and until now kept each as objects: 2,573
@@ -403,6 +417,20 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **A budget in several currencies was held to prices rounded to cents** (V44-F39,
+  ADR-0035). A target weight is sized, and every order held to the capital budget, by
+  the instrument's price in the budget's currency, and a run settling several
+  currencies converted that price as if it were money. At 0.0067 dollars a yen a
+  target of $100,000 bought $100,500 of a share at ¥150, $134,000 at ¥2 and $67,000
+  at ¥1; a share at ¥0.5 stopped the run with `decimal.DivisionByZero`; and an order
+  worth $1.34 million passed a budget of $1 million. The price is now what the rate
+  gives, unrounded, as the risk gate's was. A run settling one currency is unchanged.
+- **An order that pays nothing held back cash** (V44-F40, ADR-0067). In a book settling
+  several currencies a purchase leaves what the orders already working will pay in its
+  currency, and the purchase of a future was counted at its whole value, though it pays
+  none of it, as was a non-deliverable forward's: beside one contract worth €90,000
+  waiting on a limit, a €1,000 purchase of shares was refused with €45,454.55 in hand.
+  Each order now counts for what it pays when it fills.
 - **A line's cash could be counted twice** (V44-F20, ADR-0077). A leg dealt on
   an `FxLine` is owed until its value date. The cash a payment may spend left
   it out after that date too, while counting the credit that pays it. So a

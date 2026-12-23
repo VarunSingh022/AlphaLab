@@ -72,6 +72,43 @@ class WorkingExposure:
 NO_WORKING_ORDERS: Final[Mapping[str, WorkingExposure]] = MappingProxyType({})
 
 
+class SummedExposures(Mapping[str, WorkingExposure]):
+    """What working orders commit, by asset, from a caller that has kept what they sum to.
+
+    :func:`project` adds up every asset's for each order it judges. Among a thousand
+    orders that wait for the next open that is most of the work, and the caller knows
+    which few changed (v4.4, V44-F38).
+    """
+
+    __slots__ = ()
+
+    def committed(self, gross: Decimal, net: Decimal) -> tuple[Decimal, Decimal, Decimal] | None:
+        """``gross`` and ``net`` with every asset's orders counted, and what their growth spends.
+
+        What adding :func:`committed_by` of each asset in turn gives, digit for digit,
+        or ``None`` when only that can say.
+        """
+
+        raise NotImplementedError
+
+
+def committed_by(filled: Decimal, pending: WorkingExposure) -> tuple[Decimal, Decimal, Decimal]:
+    """What an asset's working orders add to gross and to net, and what their growth spends.
+
+    ``filled`` is the signed value of what the asset has filled, in the base currency.
+    """
+
+    ctx = ACCOUNTING_CONTEXT
+    value = ctx.multiply(pending.quantity, pending.price)
+    growth = _growth(pending.position, ctx.add(pending.position, pending.quantity))
+    spent = pending.price if pending.charge is None else pending.charge
+    return (
+        ctx.subtract(ctx.abs(ctx.add(filled, value)), ctx.abs(filled)),
+        value,
+        ctx.multiply(growth, spent),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class BucketExposure:
     """The bucket an order's instrument is in along one dimension, before and after it.
@@ -199,17 +236,19 @@ def project(
     committed_gross = exposure.gross_exposure
     committed_net = exposure.net_exposure
     working_growth = _ZERO
-    for asset_id, pending in working.items():
-        filled_value = exposure.asset_exposure.get(asset_id, _ZERO)
-        pending_value = ctx.multiply(pending.quantity, pending.price)
-        committed_value = ctx.add(filled_value, pending_value)
-        committed_gross = ctx.add(
-            committed_gross, ctx.subtract(abs(committed_value), abs(filled_value))
-        )
-        committed_net = ctx.add(committed_net, pending_value)
-        growth = _growth(pending.position, ctx.add(pending.position, pending.quantity))
-        spent = pending.price if pending.charge is None else pending.charge
-        working_growth = ctx.add(working_growth, ctx.multiply(growth, spent))
+    summed = (
+        working.committed(committed_gross, committed_net)
+        if isinstance(working, SummedExposures)
+        else None
+    )
+    if summed is not None:
+        committed_gross, committed_net, working_growth = summed
+    else:
+        for asset_id, pending in working.items():
+            gross, net, growth = committed_by(exposure.asset_exposure.get(asset_id, _ZERO), pending)
+            committed_gross = ctx.add(committed_gross, gross)
+            committed_net = ctx.add(committed_net, net)
+            working_growth = ctx.add(working_growth, growth)
 
     pending_here = working.get(request.asset_id)
     committed_position = (

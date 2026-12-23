@@ -47,9 +47,10 @@ that waits for a displayed book (W25) rests in no queue until it meets one
 queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**), and what
 an event shows a model is settled before the orders' turns since W26 (**XR16**). A
 checkpoint compares its per-order maps where they are kept, in ``common.packed``, since
-W28 (**Y40**, **Y41**, **Y43**).
+W28 (**Y40**, **Y41**, **Y43**). The budget's prices are the batch's own since V44-F38
+(**SP74**), and what the working orders pay is read in ``payments`` (**MA30**).
 
-v4.4's own series (``V44``, VF01-VF672) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF779) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -75,8 +76,12 @@ that an order-by-order feed's book reaches every price (V44-F32, VF522-VF524),
 what holds a constructed portfolio to limits that depend on its size (W27,
 VF525-VF595), what a record reads of a book it does not touch, and a restored
 strategy of its orders (V44-F34 to V44-F36, VF596-VF633), whose a child's fill
-is in a live session (V44-F37, VF634-VF636), and that an order kept as bytes is
-the order it was (W28, ADR-0089, VF637-VF672). Run them with ``--only
+is in a live session (V44-F37, VF634-VF636), that an order kept as bytes is the
+order it was (W28, ADR-0089, VF637-VF672), and that what the risk gate and the
+budget keep of a book, or read of a price, is what a pass over all of it gives
+(V44-F38 and V44-F39, VF673-VF737), of what waiting orders pay and positions
+require (V44-F38 and V44-F40, VF738-VF767), of the shorts a lender recalls and
+of the NDFs not yet fixed (V44-F38, VF768-VF779). Run them with ``--only
 VF01,...``.
 """
 
@@ -135,6 +140,13 @@ RETARGETED: dict[str, Any] = {
         "projection.available_buying_power\n",
         "    required, available = abs(projection.order_quantity) * projection.price, "
         "projection.available_buying_power\n",
+    ),
+    "MA30": Mutation(
+        "MA30",
+        "a line in one currency pays another",
+        "alphalab/runtime/_pipeline/payments.py",
+        "    return line.amount if line is not None and line.currency == currency else None\n",
+        "    return line.amount if line is not None else None\n",
     ),
     "XR02": Mutation(
         "XR02",
@@ -318,6 +330,14 @@ RETARGETED: dict[str, Any] = {
         "alphalab/runtime/_pipeline/risk_sync.py",
         "        nav,  # available_margin\n        exposure.gross_exposure,  # margin_used\n",
         "        exposure.gross_exposure,  # available_margin\n        nav,  # margin_used\n",
+    ),
+    "SP74": Mutation(
+        "SP74",
+        "an empty batch's budget prices left unread",
+        "alphalab/runtime/_pipeline/routing.py",
+        "            constraints,\n            timestamp,\n"
+        "            _budget_prices(state, intents, market_prices, rates, timestamp),\n",
+        "            constraints,\n            timestamp,\n",
     ),
     "SP84": Mutation(
         "SP84",
@@ -512,6 +532,11 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_RUN_CALLS = "alphalab/runtime/_pipeline/margin_calls.py"
+_PROJECTION = "alphalab/risk/projection.py"
+_COMMITMENTS = "alphalab/runtime/_pipeline/commitments.py"
+_RUN_KEPT = "alphalab/runtime/_pipeline/kept.py"
+_RUN_PAYMENTS = "alphalab/runtime/_pipeline/payments.py"
 _PACKED = "alphalab/common/packed.py"
 _OMS_PACKING = "alphalab/oms/packing.py"
 _RUN_PACKING = "alphalab/runtime/_pipeline/packing.py"
@@ -2277,9 +2302,9 @@ V44: tuple[Any, ...] = (
     Mutation(
         "VF238",
         "a margined order working is counted as a payment",
-        _RUN_CASH,
-        "        if _margined_forward(state, order.asset_id) is not None:\n            continue\n",
-        "        if False:\n            continue\n",
+        _RUN_PAYMENTS,
+        "        if terms.kind is FxKind.NDF or _margined_forward(state, asset_id) is not None:\n",
+        "        if terms.kind is FxKind.NDF:\n",
     ),
     Mutation(
         "VF239",
@@ -2300,17 +2325,17 @@ V44: tuple[Any, ...] = (
     Mutation(
         "VF241",
         "a purchase waits for what an order working on a line would owe later (V44-F22)",
-        _RUN_CASH,
-        "        if pair is not None and not owed and _fx_line(pair, currency) is not None:\n",
-        "        if False:\n",
+        _RUN_PAYMENTS,
+        "        if pays is not None and pays.currency == currency and (owed or not "
+        "pays.on_line):\n",
+        "        if pays is not None and pays.currency == currency:\n",
     ),
     Mutation(
         "VF242",
         "a purchase takes the base a working sale of its pair pays (V44-F22)",
-        _RUN_CASH,
-        "        elif pair is not None and isinstance(pair.terms, FxTerms) and pair.terms.base "
-        "== currency:\n",
-        "        elif False:\n",
+        _RUN_PAYMENTS,
+        "            return _Payment(base, delivered, _fx_line(pair, base) is not None)\n",
+        "            return None\n",
     ),
     Mutation(
         "VF243",
@@ -2618,7 +2643,7 @@ V44: tuple[Any, ...] = (
         "VF285",
         "what the purchases working pay is left to be spent twice",
         _RUN_RISK,
-        "        payable = ctx.subtract(payable, ctx.multiply(left, paid))\n",
+        "        payable = ctx.subtract(payable, _paid_by(state, order, pending, rates, at))\n",
         "        payable = +payable\n",
     ),
     Mutation(
@@ -2652,21 +2677,21 @@ V44: tuple[Any, ...] = (
     Mutation(
         "VF290",
         "a purchase on margin is held to its whole cost",
-        _RUN_RISK,
+        _COMMITMENTS,
         "    return quantity <= -held or _purchased_on_margin(state, asset_id, quantity)\n",
         "    return quantity <= -held\n",
     ),
     Mutation(
         "VF291",
         "a purchase bid for below the market is held to the market",
-        _RUN_RISK,
+        _COMMITMENTS,
         "    return min(unit, _unit_value(state, asset_id, limit).copy_abs())\n",
         "    return unit\n",
     ),
     Mutation(
         "VF292",
         "a limit above the market holds back more than the market asks",
-        _RUN_RISK,
+        _COMMITMENTS,
         "    return min(unit, _unit_value(state, asset_id, limit).copy_abs())\n",
         "    return _unit_value(state, asset_id, limit).copy_abs()\n",
     ),
@@ -4969,8 +4994,8 @@ V44: tuple[Any, ...] = (
         "VF600",
         "a longer index forgets that an NDF is not fixed",
         _SETTLEMENT,
-        "        index.unfixed = self.unfixed or new.fixes_on is not None\n",
-        "        index.unfixed = new.fixes_on is not None\n",
+        "        index.fixes_by = min(self.fixes_by, _fixes_by(new))\n",
+        "        index.fixes_by = _fixes_by(new)\n",
     ),
     Mutation(
         "VF601",
@@ -5079,15 +5104,15 @@ V44: tuple[Any, ...] = (
         "VF615",
         "units an exchange owes are collateral",
         _MARGIN,
-        "    if portfolio.unsettled and _indexed(portfolio.unsettled).delivers:\n",
-        "    if portfolio.unsettled and not _indexed(portfolio.unsettled).delivers:\n",
+        "    if not portfolio.unsettled or not _indexed(portfolio.unsettled).delivers:\n",
+        "    if not portfolio.unsettled or _indexed(portfolio.unsettled).delivers:\n",
     ),
     Mutation(
         "VF616",
         "an NDF reaches its value date unfixed",
         _RUN_CALENDARS,
-        "    if not unsettled or not _indexed(unsettled).unfixed:\n",
-        "    if not unsettled or _indexed(unsettled).unfixed:\n",
+        "    if not unsettled or _indexed(unsettled).fixes_by > at:\n",
+        "    if not unsettled or _indexed(unsettled).fixes_by >= at:\n",
     ),
     Mutation(
         "VF617",
@@ -5196,9 +5221,9 @@ V44: tuple[Any, ...] = (
     Mutation(
         "VF631",
         "an unpriced asset's working orders are valued at the last one's price",
-        _RUN_RISK,
-        "        if order.asset_id not in prices and order.asset_id not in reference:\n",
-        "        if order.asset_id not in prices:\n",
+        _COMMITMENTS,
+        "        if not priced and mark is None:\n",
+        "        if not priced:\n",
     ),
     Mutation(
         "VF632",
@@ -5514,6 +5539,805 @@ V44: tuple[Any, ...] = (
         "        return (log[-min(total - read, kept) :] if total > read and kept "
         "else ()), total, kept\n",
         "        return (log[:] if total > read and kept else ()), total, kept\n",
+    ),
+    # --- V44-F38 and V44-F39: what the gate keeps, and a price in the budget's currency -----
+    Mutation(
+        "VF673",
+        "a write to a map its reader follows is not noted",
+        _PERSISTENT_MAP,
+        "        if store.journal is not None:\n"
+        "            store.journal.keys.append(key)\n"
+        "        # The new view, built inline rather than through _view.\n",
+        "        # The new view, built inline rather than through _view.\n",
+    ),
+    Mutation(
+        "VF674",
+        "a deletion is not noted",
+        _PERSISTENT_MAP,
+        "        chain.append(_MISSING)\n"
+        "        store.entries += 1\n"
+        "        store.live_version = version\n"
+        "        if store.journal is not None:\n"
+        "            store.journal.keys.append(key)\n",
+        "        chain.append(_MISSING)\n"
+        "        store.entries += 1\n"
+        "        store.live_version = version\n",
+    ),
+    Mutation(
+        "VF675",
+        "a rebase leaves the notes with the store it left",
+        _PERSISTENT_MAP,
+        "            store.journal = None\n            journal.offset += store.live_version\n",
+        "            journal.offset += store.live_version\n",
+    ),
+    Mutation(
+        "VF676",
+        "a rebase starts the line's places again",
+        _PERSISTENT_MAP,
+        "            journal.offset += store.live_version\n",
+        "            journal.offset = 0\n",
+    ),
+    Mutation(
+        "VF677",
+        "notes are kept for ever",
+        _PERSISTENT_MAP,
+        "            if surplus > 0:\n                del journal.keys[:surplus]\n",
+        "            if surplus > 10**9:\n                del journal.keys[:surplus]\n",
+    ),
+    Mutation(
+        "VF678",
+        "notes given up are not counted",
+        _PERSISTENT_MAP,
+        "                journal.start += surplus\n",
+        "                journal.start += 0\n",
+    ),
+    Mutation(
+        "VF679",
+        "an older view is marked as if it were the newest",
+        _PERSISTENT_MAP,
+        "    if entries._version != store.live_version:\n"
+        "        return None\n"
+        "    journal = store.journal\n",
+        "    journal = store.journal\n",
+    ),
+    Mutation(
+        "VF680",
+        "a place no longer noted is read from the first one that is",
+        _PERSISTENT_MAP,
+        "    if not start <= place <= reached:\n",
+        "    if not place <= reached:\n",
+    ),
+    Mutation(
+        "VF681",
+        "an earlier view is told nothing was written",
+        _PERSISTENT_MAP,
+        "    if not start <= place <= reached:\n",
+        "    if not start <= place:\n",
+    ),
+    Mutation(
+        "VF682",
+        "another line's notes are read as this one's",
+        _PERSISTENT_MAP,
+        "    if now._store.journal is not journal:\n        return None\n",
+        "",
+    ),
+    Mutation(
+        "VF683",
+        "a copied map goes on with the original's notes",
+        _PERSISTENT_MAP,
+        '        """``None`` once copied or pickled: the copy is of a line of its own."""\n'
+        "\n"
+        "        return type(None), ()\n",
+        '        """``None`` once copied or pickled: the copy is of a line of its own."""\n'
+        "\n"
+        "        return _Journal, (self.start,)\n",
+    ),
+    Mutation(
+        "VF684",
+        "what a reader keeps is given back with every note",
+        _PERSISTENT_MAP,
+        "    written = written_since((journal, place), entries)\n",
+        "    written = written_since((journal, journal.start), entries)\n",
+    ),
+    Mutation(
+        "VF685",
+        "what a reader keeps from an older view replaces what it kept",
+        _PERSISTENT_MAP,
+        "    mark = marked(entries)\n    if mark is not None:\n        journal, place = mark\n",
+        "    mark = marked(entries) or (entries._store.journal, entries._version)\n"
+        "    if mark[0] is not None:\n"
+        "        journal, place = mark\n",
+    ),
+    Mutation(
+        "VF686",
+        "a packed map's writes are looked for in the bytes",
+        _PACKED,
+        "    return entries._kept if isinstance(entries, PackedMap) else entries\n",
+        "    return entries\n",
+    ),
+    Mutation(
+        "VF687",
+        "kept sums are never asked for",
+        _PROJECTION,
+        "        if isinstance(working, SummedExposures)\n",
+        "        if False\n",
+    ),
+    Mutation(
+        "VF688",
+        "what working orders add to gross forgets what is filled",
+        _PROJECTION,
+        "        ctx.subtract(ctx.abs(ctx.add(filled, value)), ctx.abs(filled)),\n",
+        "        ctx.abs(value),\n",
+    ),
+    Mutation(
+        "VF689",
+        "a term taken out goes on counting for size",
+        _RUN_KEPT,
+        "            size = _WIDE.subtract(size, term.copy_abs())\n",
+        "",
+    ),
+    Mutation(
+        "VF690",
+        "a term taken out goes on setting the digits",
+        _RUN_KEPT,
+        "            if not exponents[exponent]:\n                del exponents[exponent]\n",
+        "",
+    ),
+    Mutation(
+        "VF691",
+        "the finest digits are only what the total has",
+        _RUN_KEPT,
+        "        written = self.total.quantize(Decimal((0, (1,), finest)), context=_WIDE)\n",
+        "        written = self.total\n",
+    ),
+    Mutation(
+        "VF692",
+        "a sum that might round is taken as exact",
+        _RUN_KEPT,
+        "        if most.adjusted() - lowest >= ACCOUNTING_PRECISION:\n            return None\n",
+        "",
+    ),
+    Mutation(
+        "VF693",
+        "the start's own digits are not looked at",
+        _RUN_KEPT,
+        "        lowest = min(finest, _exponent(start))\n",
+        "        lowest = finest\n",
+    ),
+    Mutation(
+        "VF694",
+        "minus nothing loses its sign",
+        _RUN_KEPT,
+        "        if not start.is_finite() or (start.is_signed() and not start):\n",
+        "        if not start.is_finite():\n",
+    ),
+    Mutation(
+        "VF695",
+        "a sum of nothing is written to the cent",
+        _RUN_KEPT,
+        "        if not self.exponents:\n            return start\n",
+        "",
+    ),
+    Mutation(
+        "VF696",
+        "an asset priced since is not read again",
+        _RUN_KEPT,
+        "    again = set(written)\n",
+        "    again = set[str]()\n",
+    ),
+    Mutation(
+        "VF697",
+        "an asset whose position changed is not read again",
+        _RUN_KEPT,
+        "        again.update(since)\n",
+        "        continue\n",
+    ),
+    Mutation(
+        "VF698",
+        "an asset an order was placed in is not read again",
+        _RUN_KEPT,
+        "                again.add(order.asset_id)\n",
+        "                continue\n",
+    ),
+    Mutation(
+        "VF699",
+        "an order taken out of the book ends the run",
+        _RUN_KEPT,
+        "            order = orders.get(order_id)\n",
+        "            order = orders[order_id]\n",
+    ),
+    Mutation(
+        "VF700",
+        "another configuration's commitments are read",
+        _COMMITMENTS,
+        "        (state.config, state.portfolio.account, limits),\n",
+        "        (state.portfolio.account, limits),\n",
+    ),
+    Mutation(
+        "VF701",
+        "another account's commitments are read",
+        _COMMITMENTS,
+        "        (state.config, state.portfolio.account, limits),\n",
+        "        (state.config, limits),\n",
+    ),
+    Mutation(
+        "VF702",
+        "another limit's buckets are read",
+        _COMMITMENTS,
+        "        (state.config, state.portfolio.account, limits),\n",
+        "        (state.config, state.portfolio.account),\n",
+    ),
+    Mutation(
+        "VF703",
+        "a rate that moved leaves its currency's orders as they were",
+        _RUN_KEPT,
+        "        if now != read_at:\n            again.update(\n",
+        "        if False:\n            again.update(\n",
+    ),
+    Mutation(
+        "VF704",
+        "a rate that moved reads every asset again",
+        _RUN_KEPT,
+        "                asset_id for asset_id, each in held.assets.items() if "
+        "currency in each.currencies\n",
+        "                asset_id for asset_id, each in held.assets.items()\n",
+    ),
+    Mutation(
+        "VF705",
+        "a currency nothing is in any more is asked for its rate for ever",
+        _RUN_KEPT,
+        "        except PortfolioError:  # and perhaps nothing is in that currency any more\n"
+        "            return None\n",
+        "        except PortfolioError:\n            raise\n",
+    ),
+    Mutation(
+        "VF706",
+        "the rate a book was valued at is not looked at",
+        _COMMITMENTS,
+        "    return priced, _valued_at(values, currency)\n",
+        '    return priced, ""\n',
+    ),
+    Mutation(
+        "VF707",
+        "the places a value is rounded to are not looked at",
+        _COMMITMENTS,
+        '        f"{table.rate_at(currency, base, values._as_of).rate} to '
+        '{table.currency_units.get(base)}"\n',
+        '        f"{table.rate_at(currency, base, values._as_of).rate}"\n',
+    ),
+    Mutation(
+        "VF708",
+        "values of another book are read",
+        _COMMITMENTS,
+        "    if values._book is not state.portfolio.book:\n        return None\n",
+        "",
+    ),
+    Mutation(
+        "VF709",
+        "orders no index holds are left out",
+        _RUN_KEPT,
+        "        if kept.orders != working:\n            return None\n",
+        "",
+    ),
+    Mutation(
+        "VF710",
+        "what an asset added before stays in the sums",
+        _RUN_KEPT,
+        "    for side, each in enumerate((left, come)):\n",
+        "    for side, each in enumerate(((), come)):\n",
+    ),
+    Mutation(
+        "VF711",
+        "an asset no order works in any more stays counted",
+        _RUN_KEPT,
+        "            elif before is not None:\n"
+        "                kept.assets = kept.assets.delete(asset_id)\n",
+        "",
+    ),
+    Mutation(
+        "VF712",
+        "a sum is begun again when a term of it changes",
+        _RUN_KEPT,
+        "        kept.sums = kept.sums.set(name, kept.sums.get(name, _NOTHING).moved(out, into))\n",
+        "        kept.sums = kept.sums.set(name, _NOTHING.moved(out, into))\n",
+    ),
+    Mutation(
+        "VF713",
+        "a cover is counted against an order that fills before it",
+        _COMMITMENTS,
+        "            if not _financed(state, asset_id, order.remaining_quantity, "
+        "pending.position):\n"
+        "                drawn.append(pays)\n",
+        "            drawn.append(pays)\n",
+    ),
+    Mutation(
+        "VF714",
+        "what fills at once is held to every purchase",
+        _COMMITMENTS,
+        "        return self._kept.total(_DRAWN if first else _PAID, power)\n",
+        "        return self._kept.total(_PAID, power)\n",
+    ),
+    Mutation(
+        "VF715",
+        "a bucket is counted without what is filled being taken out",
+        _COMMITMENTS,
+        "                terms = filled.copy_abs().copy_negate(), committed.copy_abs()\n",
+        "                terms = _ZERO, committed.copy_abs()\n",
+    ),
+    Mutation(
+        "VF716",
+        "the assets are walked in the order they were kept",
+        _COMMITMENTS,
+        "        for asset_id in _active_by_asset(self._oms):\n",
+        "        for asset_id in assets:\n",
+    ),
+    Mutation(
+        "VF717",
+        "an asset nothing prices commits something",
+        _COMMITMENTS,
+        "        if exposure is None:  # nothing prices the asset, and nothing is "
+        "counted for it\n"
+        "            raise KeyError(asset_id)\n"
+        "        return exposure\n",
+        "        return exposure  # type: ignore[return-value]\n",
+    ),
+    Mutation(
+        "VF718",
+        "a state the kept figures cannot be shown for is refused",
+        _RUN_KEPT,
+        "_NOT_KEPT: Final = (PortfolioError, decimal.Inexact, decimal.InvalidOperation)\n",
+        "_NOT_KEPT: Final = (decimal.Inexact,)\n",
+    ),
+    Mutation(
+        "VF719",
+        "a bucket is read at rates that have moved",
+        _COMMITMENTS,
+        "    if before is None or before[0].groups is not groups or before[0].rates != rates:\n",
+        "    if before is None or before[0].groups is not groups:\n",
+    ),
+    Mutation(
+        "VF720",
+        "a bucket is read by another registry's classification",
+        _COMMITMENTS,
+        "    if before is None or before[0].groups is not groups or before[0].rates != rates:\n",
+        "    if before is None or before[0].rates != rates:\n",
+    ),
+    Mutation(
+        "VF721",
+        "a bucket is never kept",
+        _COMMITMENTS,
+        "    keep(positions, _BUCKETS, kept)\n",
+        "",
+    ),
+    Mutation(
+        "VF722",
+        "a position written since is left as it was in its bucket",
+        _COMMITMENTS,
+        "            kept.sums.update([(each, kept.sums[each].moved(was, now)) for "
+        "each in counted])\n",
+        "",
+    ),
+    Mutation(
+        "VF723",
+        "a position is added to its bucket each time it is written",
+        _COMMITMENTS,
+        "            kept.sums.update([(each, kept.sums[each].moved(was, now)) for "
+        "each in counted])\n",
+        "            kept.sums.update([(each, kept.sums[each].moved((), now)) for "
+        "each in counted])\n",
+    ),
+    Mutation(
+        "VF724",
+        "a position's own term is not remembered",
+        _COMMITMENTS,
+        "            kept.terms[asset_id] = now\n",
+        "",
+    ),
+    Mutation(
+        "VF725",
+        "a short is taken off its bucket",
+        _COMMITMENTS,
+        "        return (values[asset_id].copy_abs(),) if asset_id in book else ()\n",
+        "        return (values[asset_id],) if asset_id in book else ()\n",
+    ),
+    Mutation(
+        "VF726",
+        "a bucket of one currency is converted all the same",
+        _RUN_RISK,
+        "        if any(currency != base for currency in kept):\n",
+        "        if kept:\n",
+    ),
+    Mutation(
+        "VF727",
+        "a bucket held in another currency is read in the base one alone",
+        _RUN_RISK,
+        "        if any(currency != base for currency in kept):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF728",
+        "another registry's bucket totals are read",
+        _RUN_RISK,
+        "    if groups is None or groups.source is not instruments:\n"
+        "        return None\n"
+        "    kept = values._book.group_gross(dimension, label)\n",
+        "    kept = values._book.group_gross(dimension, label)\n",
+    ),
+    Mutation(
+        "VF729",
+        "what a purchase may pay is read one order at a time",
+        _RUN_RISK,
+        "    if summed is not None:\n        return payment, summed\n",
+        "",
+    ),
+    Mutation(
+        "VF730",
+        "a price is rounded to the budget's cents",
+        _ROUTING,
+        "            converted[intent.instrument] = ACCOUNTING_CONTEXT.multiply(price, rate)\n",
+        "            converted[intent.instrument] = "
+        "round(ACCOUNTING_CONTEXT.multiply(price, rate), 2)\n",
+    ),
+    Mutation(
+        "VF731",
+        "a price in another currency is held to the budget as it stands",
+        _ROUTING,
+        "            converted[intent.instrument] = ACCOUNTING_CONTEXT.multiply(price, rate)\n",
+        "            converted[intent.instrument] = price\n",
+    ),
+    Mutation(
+        "VF732",
+        "only the batch's own currencies need a rate",
+        _ROUTING,
+        "        for currency in _currencies_priced(state.config, registry, market_prices)\n",
+        "        for currency in dict.fromkeys(_currency_of(registry, i.instrument) "
+        'or "" for i in intents)\n'
+        "        if currency in state.config.settlement_currencies - {budget_currency}\n",
+    ),
+    Mutation(
+        "VF733",
+        "every price's currency is looked up for every batch",
+        _ROUTING,
+        "        keep(kept, _PRICED, _Priced(config, found))\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF734",
+        "the currencies another configuration settles are read",
+        _ROUTING,
+        "    if before is not None and before[0].config is config:\n",
+        "    if before is not None:\n",
+    ),
+    Mutation(
+        "VF735",
+        "a currency this run does not settle needs a rate",
+        _ROUTING,
+        "        if currency in settled and currency not in found:\n",
+        "        if currency not in (None, config.budget.currency) and currency not in found:\n",
+    ),
+    Mutation(
+        "VF736",
+        "a multiplied asset's neighbours have no price",
+        _ALLOCATION,
+        "            scaled[intent.instrument] = price if multiplier is None else "
+        "price * multiplier\n",
+        "            if multiplier is not None:\n"
+        "                scaled[intent.instrument] = price * multiplier\n",
+    ),
+    Mutation(
+        "VF737",
+        "a multiplier is not applied",
+        _ALLOCATION,
+        "            scaled[intent.instrument] = price if multiplier is None else "
+        "price * multiplier\n",
+        "            scaled[intent.instrument] = price\n",
+    ),
+    # --- what the gate keeps: payments, margin, and how (W28, V44-F38, V44-F40) -----
+    Mutation(
+        "VF738",
+        "what a deal on a line owes later is kept as paid now",
+        _RUN_PAYMENTS,
+        "            for owed in (True,) if pays.on_line else (True, False):\n",
+        "            for owed in (True, False):\n",
+    ),
+    Mutation(
+        "VF739",
+        "a contract settled by variation pays its notional (V44-F40)",
+        _RUN_PAYMENTS,
+        "        economics is None or economics.settlement.pays_notional\n",
+        "        True\n",
+    ),
+    Mutation(
+        "VF740",
+        "a deal that exchanges nothing pays its value (V44-F40)",
+        _RUN_PAYMENTS,
+        "        if terms.kind is FxKind.NDF or _margined_forward(state, asset_id) is not None:\n",
+        "        if _margined_forward(state, asset_id) is not None:\n",
+    ),
+    Mutation(
+        "VF741",
+        "a sale of shares pays for them",
+        _RUN_PAYMENTS,
+        "    if order.side is not OMSSide.BUY or not (\n",
+        "    if not (\n",
+    ),
+    Mutation(
+        "VF742",
+        "what an order pays leaves out its multiplier",
+        _RUN_PAYMENTS,
+        "    amount = multiply(multiply(order.remaining_quantity, price), "
+        "_multiplier(economics))\n",
+        "    amount = multiply(order.remaining_quantity, price)\n",
+    ),
+    Mutation(
+        "VF743",
+        "what an order pays is read at the market, not at its limit",
+        _RUN_PAYMENTS,
+        "    price = order.limit_price or state.market_prices.get(asset_id, _ZERO)\n",
+        "    price = state.market_prices.get(asset_id, _ZERO)\n",
+    ),
+    Mutation(
+        "VF744",
+        "euros owed on their line in October are paid now",
+        _RUN_PAYMENTS,
+        "            return _Payment(base, delivered, _fx_line(pair, base) is not None)\n",
+        "            return _Payment(base, delivered, False)\n",
+    ),
+    Mutation(
+        "VF745",
+        "dollars owed on their line in October are paid now",
+        _RUN_PAYMENTS,
+        "    return _Payment(currency, amount, pair is not None and _fx_line(pair, "
+        "currency) is not None)\n",
+        "    return _Payment(currency, amount, False)\n",
+    ),
+    Mutation(
+        "VF746",
+        "what the orders pay is read order by order",
+        _RUN_PAYMENTS,
+        "    if len(state.oms.active_orders) >= _KEPT_FROM:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF747",
+        "what was read with other objects is read on",
+        _RUN_KEPT,
+        "    if any(one is not other for one, other in zip(held.read_with, "
+        "read_with, strict=True)):\n"
+        "        return None\n",
+        "",
+    ),
+    Mutation(
+        "VF748",
+        "sums of a book written since are kept",
+        _RUN_KEPT,
+        "    if len(known) == len(marks):\n",
+        "    if True:\n",
+    ),
+    Mutation(
+        "VF749",
+        "a map of another line is taken as unwritten",
+        _RUN_KEPT,
+        "        if since is None:\n            return None\n",
+        "        if since is None:\n            continue\n",
+    ),
+    Mutation(
+        "VF750",
+        "orders of another line are taken as unwritten",
+        _RUN_KEPT,
+        "        if ordered is None:\n            return None\n",
+        "        if ordered is None:\n            ordered = frozenset()\n",
+    ),
+    Mutation(
+        "VF751",
+        "the rates the sums were read at are not remembered",
+        _RUN_KEPT,
+        "    kept.rates = rates\n",
+        "    kept.rates = {}\n",
+    ),
+    Mutation(
+        "VF752",
+        "a count that is not the book's is taken for it",
+        _RUN_KEPT,
+        "    if kept is None or kept.orders != working:\n",
+        "    if kept is None:\n",
+    ),
+    Mutation(
+        "VF753",
+        "an asset nobody has an order in is read when it is priced",
+        _RUN_KEPT,
+        "            again = {each for each in again if each in index or each in held.assets}\n",
+        "",
+    ),
+    Mutation(
+        "VF754",
+        "an asset whose last order closed is left as it was",
+        _RUN_KEPT,
+        "            again = {each for each in again if each in index or each in held.assets}\n",
+        "            again = {each for each in again if each in index}\n",
+    ),
+    Mutation(
+        "VF755",
+        "orders kept as bytes are looked through too",
+        _RUN_KEPT,
+        "    return kept_apart(state.oms.orders._orders)\n",
+        "    return state.oms.orders._orders  # type: ignore[return-value]\n",
+    ),
+    Mutation(
+        "VF756",
+        "what the positions require is never kept",
+        _MARGIN,
+        "    if registry.margin_model is None and len(registry.margined) >= _KEPT_FROM:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF757",
+        "a declared model's requirement is its positions' own",
+        _MARGIN,
+        "    if registry.margin_model is None and len(registry.margined) >= _KEPT_FROM:\n",
+        "    if len(registry.margined) >= _KEPT_FROM:\n",
+    ),
+    Mutation(
+        "VF758",
+        "what another account requires is read",
+        _MARGIN,
+        "                (state.config, state.portfolio.account),\n"
+        "                registry.margined,\n",
+        "                (state.config,),\n                registry.margined,\n",
+    ),
+    Mutation(
+        "VF759",
+        "a long position's haircut is left out of what is kept",
+        _MARGIN,
+        "        added.append((_HAIRCUT, (haircut,)))\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF760",
+        "a requirement in another currency stays at the rate it was read at",
+        _MARGIN,
+        "    return _Terms(0, tuple(added), _foreign(state, currency))\n",
+        "    return _Terms(0, tuple(added))\n",
+    ),
+    Mutation(
+        "VF761",
+        "units an exchange owes are collateral in what is kept",
+        _MARGIN,
+        "                for owed in _undelivered_value(state, rates, as_of):\n"
+        "                    haircuts += owed\n",
+        "",
+    ),
+    Mutation(
+        "VF762",
+        "a book holding nothing on margin has a requirement of nothing",
+        _MARGIN,
+        "            if not kept.assets:\n                return None\n",
+        "",
+    ),
+    Mutation(
+        "VF763",
+        "growth in another currency stays at the rate it was read at",
+        _MARGIN,
+        "        len(orders), ((_INITIAL, tuple(grown)),), _foreign(state, "
+        "record.currency, priced_in)\n",
+        "        len(orders), ((_INITIAL, tuple(grown)),)\n",
+    ),
+    Mutation(
+        "VF764",
+        "the working orders' growth is read asset by asset",
+        _MARGIN,
+        "        if len(state.oms.active_orders) >= _KEPT_FROM:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF765",
+        "a sale that waits grows a holding",
+        _MARGIN,
+        "        growth = _growth_of(state, asset_id, remaining if order.side is "
+        "OMSSide.BUY else -remaining)\n",
+        "        growth = _growth_of(state, asset_id, remaining)\n",
+    ),
+    Mutation(
+        "VF766",
+        "the pairs no order waits in are read for a deal",
+        _RUN_FX_MARGIN,
+        "        if asset_id not in by_asset:\n            continue\n",
+        "",
+    ),
+    Mutation(
+        "VF767",
+        "an older book's buckets are changed by a newer one's",
+        _COMMITMENTS,
+        "    if groups is None or marked(positions) is None:\n",
+        "    if groups is None:\n",
+    ),
+    # --- a recall is looked for among the shorts (W28, V44-F38) -----
+    Mutation(
+        "VF768",
+        "a position is looked for in every instrument lent",
+        _RUN_CALLS,
+        "    if len(recallable) < _KEPT_FROM:\n        return recallable\n",
+        "    if recallable:\n        return recallable\n",
+    ),
+    Mutation(
+        "VF769",
+        "another registry's recalls are read",
+        _RUN_CALLS,
+        "    if before is None or before[0].registry is not registry:\n        kept = _Recalls(",
+        "    if before is None:\n        kept = _Recalls(",
+    ),
+    Mutation(
+        "VF770",
+        "a short sold since is not heard of",
+        _RUN_CALLS,
+        "        kept, written = before\n",
+        "        kept, written = before[0], ()\n",
+    ),
+    Mutation(
+        "VF771",
+        "a position is read each time a fill writes it",
+        _RUN_CALLS,
+        "    for asset_id in dict.fromkeys(written):  # a fill writes its position "
+        "more than once\n",
+        "    for asset_id in written:\n",
+    ),
+    Mutation(
+        "VF772",
+        "a short covered goes on being looked at",
+        _RUN_CALLS,
+        "        kept.deadlines.pop(asset_id, None)\n",
+        "",
+    ),
+    Mutation(
+        "VF773",
+        "a holding is looked at as a short is",
+        _RUN_CALLS,
+        "        if position is not None and position.quantity < 0:\n"
+        "            record = _declared(state, asset_id)\n",
+        "        if position is not None:\n            record = _declared(state, asset_id)\n",
+    ),
+    Mutation(
+        "VF774",
+        "a recall is heard of at the last deadline declared",
+        _RUN_CALLS,
+        "            first = min(\n                entry.buy_in_at for entry in",
+        "            first = max(\n                entry.buy_in_at for entry in",
+    ),
+    Mutation(
+        "VF775",
+        "the last short written says when the next is due",
+        _RUN_CALLS,
+        "            kept.soonest = min(kept.soonest, first)\n",
+        "            kept.soonest = first\n",
+    ),
+    Mutation(
+        "VF776",
+        "a deadline is looked at once",
+        _RUN_CALLS,
+        "    kept.soonest = min(kept.deadlines.values(), default=math.inf)\n",
+        "    kept.soonest = math.inf\n",
+    ),
+    Mutation(
+        "VF777",
+        "a short is recalled the record after its deadline",
+        _RUN_CALLS,
+        "    due = (asset_id for asset_id, first in kept.deadlines.items() if first <= at)\n",
+        "    due = (asset_id for asset_id, first in kept.deadlines.items() if first < at)\n",
+    ),
+    Mutation(
+        "VF778",
+        "shorts are bought in in the order they were sold",
+        _RUN_CALLS,
+        "    return sorted(due, key=kept.places.__getitem__)\n",
+        "    return list(due)\n",
+    ),
+    # --- an open NDF is not read until its value date (W28, V44-F38) -----
+    Mutation(
+        "VF779",
+        "every deal still to settle is read at each record",
+        _RUN_CALENDARS,
+        "    if not unsettled or _indexed(unsettled).fixes_by > at:\n",
+        "    if not unsettled:\n",
     ),
 )
 

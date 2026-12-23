@@ -75,6 +75,7 @@ __all__ = [
     "PackedMap",
     "PackedSet",
     "changed_since",
+    "kept_apart",
     "packed_count",
     "packed_log",
     "packed_map",
@@ -919,6 +920,12 @@ def packed_log[T](entries: AppendOnlyLog[T], form: Form) -> PackedLog[T]:
     log._share = _Share(records)
     log._tail = AppendOnlyLog.restored((), tail.dropped)
     return log
+
+
+def kept_apart[K: Hashable, V](entries: PersistentMap[K, V]) -> PersistentMap[K, V]:
+    """The entries of ``entries`` not kept as bytes: every one written since they were packed."""
+
+    return entries._kept if isinstance(entries, PackedMap) else entries
 
 
 def unpacked_values[V](entries: PersistentMap[Any, V]) -> Iterator[V]:

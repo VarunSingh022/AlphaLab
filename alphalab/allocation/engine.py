@@ -95,7 +95,9 @@ class AllocationEngine:
         ``budget_prices`` is the same assets priced in the **budget's** currency, and
                 it is empty for the single-currency run that is every run before v2.17. An
                 asset absent from it is priced by ``market_prices``, which is what this
-                always did.
+                always did. Only the assets ``intents`` name are read from it, and each
+                price is exact: it is multiplied by a quantity here, so rounding it as
+                money is rounded would mis-size what is bought (V44-F39).
 
                 The two maps exist because two different questions are being asked, and
                 the asymmetry is deliberate:
@@ -248,8 +250,8 @@ class AllocationEngine:
         # 2. Sizing, one intent at a time: a refusal names its intent and the
         # rest of the batch is sized. A model that sizes by value reads what one
         # unit is worth, which the multiplier scales.
-        unit_prices = _per_unit(market_prices, multipliers)
-        unit_budget_prices = _per_unit(budget_prices, multipliers)
+        unit_prices = _per_unit(market_prices, multipliers, valid_intents)
+        unit_budget_prices = _per_unit(budget_prices, multipliers, valid_intents)
         sized_deltas: list[tuple[str, str, OrderTerms, Decimal]] = []
         for intent in valid_intents:
             try:
@@ -788,21 +790,24 @@ class AllocationEngine:
 
 
 def _per_unit(
-    prices: Mapping[str, Decimal], multipliers: Mapping[str, Decimal]
+    prices: Mapping[str, Decimal], multipliers: Mapping[str, Decimal], intents: Sequence[Intent]
 ) -> Mapping[str, Decimal]:
-    """``prices`` with each multiplied asset's price scaled to one unit's value.
+    """What one unit of each asset ``intents`` name is worth: its price, times any multiplier.
 
-    The same mapping, untouched, when nothing has a multiplier -- which is every
-    run that declares none, so its arithmetic is exactly what it was.
+    ``prices`` itself, untouched, when nothing has a multiplier -- which is every
+    run that declares none, so its arithmetic is exactly what it was. Otherwise the
+    batch's own assets alone: until v4.4 every price of the run was copied to scale
+    one of them.
     """
 
     if not multipliers or not prices:
         return prices
-    scaled = dict(prices)
-    for asset_id, multiplier in multipliers.items():
-        price = scaled.get(asset_id)
+    scaled: dict[str, Decimal] = {}
+    for intent in intents:
+        price = prices.get(intent.instrument)
         if price is not None:
-            scaled[asset_id] = price * multiplier
+            multiplier = multipliers.get(intent.instrument)
+            scaled[intent.instrument] = price if multiplier is None else price * multiplier
     return scaled
 
 

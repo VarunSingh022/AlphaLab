@@ -112,7 +112,7 @@ def test_an_empty_batch_is_allocated_as_with_every_fact_allocation_reads() -> No
             state.config.sizing_model,
             state.config.allocation_constraints,
             6.0,
-            _budget_prices(state, prices, NO_RATES, 6.0),
+            _budget_prices(state, (), prices, NO_RATES, 6.0),
             positions=_committed_positions(state, ()),
             working=_working_shares(state, ()),
             lots=lots,

@@ -225,7 +225,7 @@ def _require_ndfs_fixed(state: ExecutionPipelineState, at: float) -> None:
     if registry is None or not registry.fx_pairs:
         return
     unsettled = state.portfolio.unsettled
-    if not unsettled or not _indexed(unsettled).unfixed:
+    if not unsettled or _indexed(unsettled).fixes_by > at:
         return
     for entry in unsettled:
         if entry.fixes_on is None or entry.settles_at > at:

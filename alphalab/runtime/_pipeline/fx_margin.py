@@ -85,22 +85,32 @@ def _exposure_of(
 def _working_under(
     state: ExecutionPipelineState, agreement: FxMarginAgreement, at: float
 ) -> dict[NettedPair, tuple[Decimal, Decimal]]:
-    """What the orders working under ``agreement`` would buy and sell, dealt now, by exposure."""
+    """What the orders working under ``agreement`` would buy and sell, dealt now, by exposure.
+
+    Found by the pairs the registry declares, not by every order the book has working:
+    a deal cost the more the more shares waited beside it (v4.4, V44-F38).
+    """
 
     working: dict[NettedPair, tuple[Decimal, Decimal]] = {}
-    for order_id in state.oms.active_orders:
-        order = state.oms.orders.find(order_id)
-        covered = _margined_forward(state, order.asset_id)
+    registry, by_asset = state.config.instruments, state.oms.working_by_asset
+    if registry is None or not by_asset:
+        return working
+    for asset_id in registry.fx_pairs or ():
+        if asset_id not in by_asset:
+            continue
+        covered = _margined_forward(state, asset_id)
         if covered is None or covered[2] is not agreement:
             continue
         pair = _exposure_of(state, covered, at)
         if pair is None:
             continue
         bought, sold = working.get(pair, (_ZERO, _ZERO))
-        if order.side is OMSSide.BUY:
-            bought = ACCOUNTING_CONTEXT.add(bought, order.remaining_quantity)
-        else:
-            sold = ACCOUNTING_CONTEXT.add(sold, order.remaining_quantity)
+        for order_id in state.oms.working_orders_for(asset_id):
+            order = state.oms.orders.find(order_id)
+            if order.side is OMSSide.BUY:
+                bought = ACCOUNTING_CONTEXT.add(bought, order.remaining_quantity)
+            else:
+                sold = ACCOUNTING_CONTEXT.add(sold, order.remaining_quantity)
         working[pair] = (bought, sold)
     return working
 

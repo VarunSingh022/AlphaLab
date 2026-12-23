@@ -20,7 +20,6 @@ from alphalab.execution.report import ExecutionReport
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.instrument.terms import FxKind, FxTerms
-from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.agreements import FxMarginAgreement
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.exceptions import PortfolioError
@@ -38,6 +37,7 @@ from alphalab.runtime._pipeline.fx_margin import (
 )
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record, _fx_record_in
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.payments import _fx_line, _working_payments
 from alphalab.runtime._pipeline.values import _EXACT_SUM, _settlement_currency_for
 from alphalab.runtime.exceptions import RuntimeValidationError
 
@@ -127,40 +127,6 @@ def _payable(
         lowest, pending, _ = _pending_path(portfolio.unsettled, registry, currency, at, paid_at)
         available = ctx.add(available, ctx.subtract(lowest, pending))
     return available
-
-
-def _working_payments(state: ExecutionPipelineState, currency: str, *, owed: bool) -> Decimal:
-    """What the orders working would pay in ``currency``, each at its limit or the market.
-
-    A buy of what is priced in it, and a sale of a pair whose base it is
-    (ADR-0067). A forward dealt on margin pays nothing: what its agreement may
-    call for is :func:`~alphalab.runtime._pipeline.fx_margin._held_back`'s.
-    ``owed`` counts what a deal on its pair's line would owe at its value date:
-    a payment made at another deal's value date may follow it, and one made now
-    does not (ADR-0077).
-    """
-
-    ctx = ACCOUNTING_CONTEXT
-    total = Decimal("0")
-    for order_id in state.oms.active_orders:
-        order = state.oms.orders.find(order_id)
-        if _margined_forward(state, order.asset_id) is not None:
-            continue
-        pair = _fx_record(state, order.asset_id)
-        if pair is not None and not owed and _fx_line(pair, currency) is not None:
-            continue
-        if order.side is OMSSide.BUY:
-            if _settlement_currency_for(state, order.asset_id) != currency:
-                continue
-            unit = _multiplier(_economics_of(state, order.asset_id))
-            price = order.limit_price or state.market_prices.get(order.asset_id, Decimal("0"))
-            paid = ctx.multiply(ctx.multiply(order.remaining_quantity, price), unit)
-        elif pair is not None and isinstance(pair.terms, FxTerms) and pair.terms.base == currency:
-            paid = order.remaining_quantity
-        else:
-            continue
-        total = ctx.add(total, paid)
-    return total
 
 
 def _fx_deal_refusal(
@@ -359,14 +325,6 @@ def _fx_cash_refusal(
         "from the currency's own cash, and cash in another is not converted to pay it. Fund "
         "the currency first (Funding, RunEngine.fund), or declare the pair's line (FxLine)."
     )
-
-
-def _fx_line(record: InstrumentRecord, currency: str) -> Decimal | None:
-    """The line ``record``'s pair declares in ``currency``, or ``None`` (ADR-0077)."""
-
-    terms = record.terms
-    line = terms.line if isinstance(terms, FxTerms) else None
-    return line.amount if line is not None and line.currency == currency else None
 
 
 def _owed_on_line(

@@ -65,6 +65,20 @@ more object the cyclic garbage collector walks for as long as the store lives,
 and a rebase of a large map promotes its copy into the oldest generation at
 once -- which is what had the OMS benchmark's accept-and-fill stage spend
 nearly half its time in the collector.
+
+What was written since (v4.4)
+-----------------------------
+A reader that keeps something it worked out from a map -- the risk gate, which
+keeps what each asset's working orders commit -- needs to know which keys to
+read again. :func:`marked` says where a map stands, and from then on the store
+notes each key it writes; :func:`written_since` gives the keys written between
+that place and a later view of the same line. A rebase takes the notes along. A
+map nobody has marked notes nothing, and a branch from an older view starts a
+line of its own, of which nothing is known.
+
+What the reader worked out can stay with the notes (:func:`keep`), and is given
+back with the keys written since (:func:`kept_since`). It is no part of the map: no
+state carries it, and no copy, snapshot or comparison of one sees it.
 """
 
 from __future__ import annotations
@@ -106,11 +120,51 @@ _MISSING: Final = _new(_Missing)
 _REBASE_FACTOR: Final = 2
 _REBASE_SLACK: Final = 64
 
+#: The fewest keys a rebase leaves noted: a reader further behind reads the map again.
+_NOTED: Final = 4096
+
+
+class _Journal:
+    """The keys written to one line of newest views since it was first marked, in order."""
+
+    __slots__ = ("kept", "keys", "offset", "start")
+
+    keys: list[Any]
+    #: By reader, what it worked out from the line and the place it worked it out at.
+    kept: dict[str, tuple[int, Any]]
+    #: The place in the line of the first of :attr:`keys`.
+    start: int
+    #: The place in the line of version 0 of the store that has this.
+    offset: int
+
+    def __init__(self, start: int) -> None:
+        self.keys = []
+        self.kept = {}
+        self.start = start
+        self.offset = 0
+
+    def __reduce__(self) -> tuple[type[None], tuple[()]]:
+        """``None`` once copied or pickled: the copy is of a line of its own."""
+
+        return type(None), ()
+
+
+#: Where a map stood: the line it is of, and its place there.
+type Mark = tuple[_Journal, int]
+
 
 class _Store[K: Hashable, V]:
     """Append-only backing storage shared by every view of one lineage."""
 
-    __slots__ = ("chains", "entries", "inserted_at", "keys", "live_version", "reinsertions")
+    __slots__ = (
+        "chains",
+        "entries",
+        "inserted_at",
+        "journal",
+        "keys",
+        "live_version",
+        "reinsertions",
+    )
 
     #: Per key, the writes to it in ascending version order, flat: the version of
     #: write ``i`` at index ``2 * i`` and its value at ``2 * i + 1``.
@@ -130,6 +184,8 @@ class _Store[K: Hashable, V]:
     live_version: int
     #: Total chain entries, which is what a rebase is triggered by.
     entries: int
+    #: The keys written since the newest view was first marked; ``None`` until it is.
+    journal: _Journal | None
 
     def __init__(
         self,
@@ -145,6 +201,7 @@ class _Store[K: Hashable, V]:
         self.reinsertions = {}
         self.live_version = live_version
         self.entries = entries
+        self.journal = None
 
 
 class PersistentMap(Mapping[K, V]):
@@ -207,6 +264,17 @@ class PersistentMap(Mapping[K, V]):
             fresh[key] = [0, value]
             keys.append(key)
         rebased: _Store[K, V] = _Store(fresh, keys, [0] * len(keys), 0, len(keys))
+        journal = store.journal
+        if journal is not None:
+            # The line goes on in the store built here. This one's newest view may
+            # be written again, and that is a branch.
+            store.journal = None
+            journal.offset += store.live_version
+            surplus = len(journal.keys) - max(len(keys), _NOTED)
+            if surplus > 0:
+                del journal.keys[:surplus]
+                journal.start += surplus
+            rebased.journal = journal
         return PersistentMap._view(rebased, 0, len(keys))
 
     # -- reads --------------------------------------------------------------
@@ -394,6 +462,8 @@ class PersistentMap(Mapping[K, V]):
             chain.append(value)
         store.entries += 1
         store.live_version = version
+        if store.journal is not None:
+            store.journal.keys.append(key)
         # The new view, built inline rather than through _view.
         view: PersistentMap[K, V] = _new(PersistentMap)
         view._store = store
@@ -427,6 +497,8 @@ class PersistentMap(Mapping[K, V]):
         chain.append(_MISSING)
         store.entries += 1
         store.live_version = version
+        if store.journal is not None:
+            store.journal.keys.append(key)
         view: PersistentMap[K, V] = _new(PersistentMap)
         view._store = store
         view._version = version
@@ -452,6 +524,68 @@ class PersistentMap(Mapping[K, V]):
 
     def __repr__(self) -> str:
         return f"PersistentMap({self.to_dict()!r})"
+
+
+def marked(entries: PersistentMap[Any, Any]) -> Mark | None:
+    """Where ``entries`` stands, for :func:`written_since` to be asked about later.
+
+    ``None`` for a view that is not the newest of its store: what is written after
+    it is written to another line.
+    """
+
+    store = entries._store
+    if entries._version != store.live_version:
+        return None
+    journal = store.journal
+    if journal is None:
+        journal = store.journal = _Journal(entries._version)
+    return journal, journal.offset + entries._version
+
+
+def written_since[Key: Hashable](mark: Mark, now: PersistentMap[Key, Any]) -> list[Key] | None:
+    """The keys written after ``mark`` was taken, up to ``now``: each as often as it was.
+
+    ``None`` when that cannot be told: ``now`` is no later view of the line marked,
+    or more has been written since than is noted.
+    """
+
+    journal, place = mark
+    if now._store.journal is not journal:
+        return None
+    start = journal.start
+    reached = journal.offset + now._version
+    if not start <= place <= reached:
+        return None
+    return journal.keys[place - start : reached - start]
+
+
+def keep(entries: PersistentMap[Any, Any], reader: str, value: object) -> None:
+    """Keep ``value``, worked out from ``entries``, for ``reader`` to be given back.
+
+    In the place of what it kept before. Not kept when :func:`marked` has no answer:
+    nothing could be told of it later.
+    """
+
+    mark = marked(entries)
+    if mark is not None:
+        journal, place = mark
+        journal.kept[reader] = place, value
+
+
+def kept_since[Key: Hashable](
+    entries: PersistentMap[Key, Any], reader: str
+) -> tuple[Any, list[Key]] | None:
+    """What ``reader`` last kept of the line ``entries`` is of, and the keys written since.
+
+    ``None`` when it kept nothing, or :func:`written_since` cannot tell.
+    """
+
+    journal = entries._store.journal
+    if journal is None or reader not in journal.kept:
+        return None
+    place, value = journal.kept[reader]
+    written = written_since((journal, place), entries)
+    return None if written is None else (value, written)
 
 
 class _PersistentItemsView(ItemsView[K, V]):

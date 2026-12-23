@@ -716,11 +716,20 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     # once, when a run whose account states an agreement comes into being, and
     # `_offsetting_instrument` reads `fx_pairs` for a call that is closed out,
     # each record through `_fx_record`. An account stating none reads neither.
+    # (v4.4.0, V44-F38) A third `label_of`: one per limited dimension of an asset
+    # whose working orders are read for what they commit, which is kept from one
+    # judgement to the next once enough orders are working. And a second
+    # `bucket_members`: a book in several currencies reads a bucket's members once
+    # to keep what they come to, and again only after a rate has moved. And a fourth
+    # `fx_pairs`: the forwards working under an agreement are looked for among the
+    # pairs, where every working order's record was read to find them.
+    # And three of `margined`, in `_margin_standing`: that there are any, how many, and
+    # the index what the positions require is kept over.
     assert source.count("record_for(") == 10
-    assert source.count(".fx_pairs") == 4
+    assert source.count(".fx_pairs") == 5
     assert source.count(".funds") == 1
     assert source.count(".expiring") == 2
-    assert source.count(".margined") == 10
+    assert source.count(".margined") == 13
     # Until v4.3 the count was taken over the whole module and was 6: it included
     # the one import of alphalab.instrument.controls. Then five reads of the
     # registry's controls; (v4.3.0, FUT-044) two: `_known_controls` reads them
@@ -732,8 +741,8 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     # delivery of one notice's version.
     assert source.count("registry.controls") == 2
     assert source.count("market.controls") == 3
-    assert source.count(".label_of(") == 2
-    assert source.count(".bucket_members(") == 1
+    assert source.count(".label_of(") == 3
+    assert source.count(".bucket_members(") == 2
     assert source.count(".members") == 1
 
 

@@ -387,7 +387,7 @@ class _Unsettled(tuple[PendingSettlement, ...]):
         settles: The first instant one of them settles at; infinity for none.
         oldest: The first one traded, or ``None`` for none.
         delivers: Whether one is an exchange's units, delivered later (FUT-037).
-        unfixed: Whether one is an NDF not yet fixed (ADR-0067).
+        fixes_by: The first value date of an NDF not yet fixed (ADR-0067); infinity for none.
         answers: What a reader elsewhere worked out from them, by its name.
         before: What was worked out from every entry but the last, and the last.
     """
@@ -395,7 +395,7 @@ class _Unsettled(tuple[PendingSettlement, ...]):
     settles: float
     oldest: PendingSettlement | None
     delivers: bool
-    unfixed: bool
+    fixes_by: float
     answers: dict[str, Any]
     before: tuple[dict[str, Any], PendingSettlement] | None
 
@@ -407,7 +407,7 @@ class _Unsettled(tuple[PendingSettlement, ...]):
         index.settles = min(map(_settles, index), default=math.inf)
         index.oldest = min(index, key=_traded, default=None)
         index.delivers = any(entry.delivery is not None for entry in index)
-        index.unfixed = any(entry.fixes_on is not None for entry in index)
+        index.fixes_by = min(map(_fixes_by, index), default=math.inf)
         index.answers = {}
         index.before = None
         return index
@@ -419,7 +419,7 @@ class _Unsettled(tuple[PendingSettlement, ...]):
         index.settles = min(self.settles, _settles(new))
         index.oldest = new if self.oldest is None else min(self.oldest, new, key=_traded)
         index.delivers = self.delivers or new.delivery is not None
-        index.unfixed = self.unfixed or new.fixes_on is not None
+        index.fixes_by = min(self.fixes_by, _fixes_by(new))
         index.answers = {}
         index.before = (self.answers, new)
         return index
@@ -434,6 +434,12 @@ def _settles(entry: PendingSettlement) -> float:
     """When the clock settles ``entry``: never, for an NDF until its fixing is booked."""
 
     return math.inf if entry.fixes_on is not None else entry.settles_at
+
+
+def _fixes_by(entry: PendingSettlement) -> float:
+    """The value date an NDF has to be fixed by: never, for an entry that is not one unfixed."""
+
+    return math.inf if entry.fixes_on is None else entry.settles_at
 
 
 def _traded(entry: PendingSettlement) -> float:

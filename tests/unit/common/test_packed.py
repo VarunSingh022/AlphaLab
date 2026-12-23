@@ -32,6 +32,7 @@ from alphalab.common.packed import (
     _KeyedRecords,
     _Packer,
     changed_since,
+    kept_apart,
     packed_count,
     packed_log,
     packed_map,
@@ -690,3 +691,16 @@ def test_a_packing_cut_short_harms_no_view(monkeypatch: pytest.MonkeyPatch, cut_
         again = packed_map(grown, FORM)
         assert list(again.items()) == list(larger.items())
         assert packed_count(again) == 140
+
+
+def test_the_entries_kept_apart_are_every_one_written_since() -> None:
+    """What a reader watching a packed map for its writes watches (v4.4, V44-F38)."""
+
+    ordinary: PersistentMap[str, int] = PersistentMap({"a": 1, "b": 2, "c": 3})
+    assert kept_apart(ordinary) is ordinary
+
+    held = packed_map(ordinary, Form(), lambda key, _: key != "c")
+    assert dict(kept_apart(held)) == {"c": 3}
+    written = held.set("d", 4).set("a", 5)
+    assert dict(kept_apart(written)) == {"c": 3, "d": 4, "a": 5}
+    assert dict(kept_apart(written.delete("d"))) == {"c": 3, "a": 5}

@@ -13,6 +13,7 @@ there, for sums that would not hold every digit -- and count what a record reads
 from __future__ import annotations
 
 import copy
+import math
 import pickle
 import random
 from collections.abc import Iterable, Iterator
@@ -45,7 +46,9 @@ from alphalab.portfolio.settlement import (
 )
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
-from alphalab.runtime._pipeline import cash, retention, risk_checks, risk_sync
+from alphalab.runtime._pipeline import cash, commitments, retention, risk_sync
+from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed
+from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.execution_pipeline import ExecutionPipeline
 from alphalab.runtime.retention import slack, trimmed
 from alphalab.strategy.context import StrategyContext
@@ -112,11 +115,13 @@ def test_the_index_is_the_walk_entry_for_entry_and_digit_for_digit(
         assert isinstance(index, _Unsettled)
         assert index == plain and plain == index and hash(index) == hash(plain)
         fresh = _Unsettled.of(plain)
-        assert (index.settles, index.delivers, index.unfixed) == (
+        assert (index.settles, index.delivers, index.fixes_by) == (
             fresh.settles,
             fresh.delivers,
-            fresh.unfixed,
+            fresh.fixes_by,
         )
+        unfixed = [each.settles_at for each in plain if each.fixes_on is not None]
+        assert index.fixes_by == min(unfixed, default=math.inf)
 
         if rng.random() < 0.3:
             continue  # not read at this one, so the next is read from the entries
@@ -209,17 +214,43 @@ def test_an_ndfs_fixing_and_an_amended_payment_leave_an_index_too() -> None:
     paid = PendingSettlement("T-1", "A", "USD", D(9), D(0), 1.0, 4.0)
     index = settle_pending(settle_pending((), 1.0, ndf), 1.0, paid)
     assert isinstance(index, _Unsettled)
-    assert (index.settles, index.unfixed) == (4.0, True)
+    assert (index.settles, index.fixes_by) == (4.0, 3.0)
     assert settle_pending(index, 9.0) == (ndf,), "an unfixed NDF is pending whatever the clock says"
 
     fixed = fixed_pending(index, "T-0")
     assert isinstance(fixed, _Unsettled)
-    assert (fixed.settles, fixed.unfixed, len(fixed)) == (3.0, False, 2)
+    assert (fixed.settles, fixed.fixes_by, len(fixed)) == (3.0, math.inf, 2)
 
     failed: Any = SimpleNamespace(metadata={"payment_change": "FAILED", "affects": "T-1"})
     closed = amend_pending(index, failed, {})
     assert isinstance(closed, _Unsettled)
     assert closed == (ndf,)
+
+
+def test_open_ndfs_are_not_read_until_one_is_due() -> None:
+    class Watched(_Unsettled):
+        read = 0
+
+        def __iter__(self) -> Iterator[PendingSettlement]:
+            type(self).read += 1
+            return super().__iter__()
+
+    fixes = date(2026, 1, 5)
+    deals = [
+        PendingSettlement(f"T-{i}", "NDF", "USD", D(0), D(0), 1.0, 9.0 - i, fixes_on=fixes)
+        for i in range(5)
+    ]
+    settled = PendingSettlement("T-9", "A", "USD", D(9), D(0), 1.0, 2.0)
+    index = Watched.of([*deals, settled])
+    pairs = SimpleNamespace(fx_pairs={"NDF": None}, record_for=lambda _: None)
+    state: Any = SimpleNamespace(
+        config=SimpleNamespace(instruments=pairs), portfolio=SimpleNamespace(unsettled=index)
+    )
+    Watched.read = 0
+    _require_ndfs_fixed(state, 4.9)
+    assert Watched.read == 0
+    with pytest.raises(RuntimeValidationError, match="T-4 fixes on 2026-01-05 and reached its"):
+        _require_ndfs_fixed(state, 5.0)
 
 
 def test_an_index_is_copied_and_pickled_as_its_entries() -> None:
@@ -492,11 +523,11 @@ def test_an_asset_the_market_has_not_priced_is_valued_at_its_first_orders_price(
     book: Any = SimpleNamespace(find=lambda name: orders[name])
     oms: Any = SimpleNamespace(active_orders=active, orders=book)
     unpriced = evolve(state, oms=oms)
-    working = risk_checks._working_exposure(unpriced, FxRates.of(()), 1.0)
+    working = commitments._working_exposure(unpriced, FxRates.of(()), 1.0)
     assert (working["UNPRICED"].quantity, working["UNPRICED"].price) == (D(6), D(7))
 
     priced = evolve(unpriced, market_prices={"UNPRICED": D(11)})
-    working = risk_checks._working_exposure(priced, FxRates.of(()), 1.0)
+    working = commitments._working_exposure(priced, FxRates.of(()), 1.0)
     assert working["UNPRICED"].price == D(11)
 
 
