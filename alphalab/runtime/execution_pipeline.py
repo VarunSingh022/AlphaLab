@@ -99,11 +99,7 @@ from alphalab.runtime._pipeline.amendments import _instructions_requested, _inst
 from alphalab.runtime._pipeline.auctions import (
     _auctions_declared,
     _fill_working_orders,
-    _queue_after_step,
-    _working_count,
 )
-from alphalab.runtime._pipeline.auctions import _close_alone as _close_alone
-from alphalab.runtime._pipeline.auctions import _queue_observation as _queue_observation
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
 from alphalab.runtime._pipeline.cash import _spends_what_is_owed
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING
@@ -183,6 +179,9 @@ from alphalab.runtime._pipeline.model import UnpricedAsset as UnpricedAsset
 from alphalab.runtime._pipeline.model import UnpricedReason as UnpricedReason
 from alphalab.runtime._pipeline.packages import _packages_working as _packages_working
 from alphalab.runtime._pipeline.packages import _work_packages
+from alphalab.runtime._pipeline.queues import _close_alone as _close_alone
+from alphalab.runtime._pipeline.queues import _queue_after_step
+from alphalab.runtime._pipeline.queues import _queue_observation as _queue_observation
 from alphalab.runtime._pipeline.records import (
     _after_book_change,
     _event_payload,
@@ -783,10 +782,10 @@ class ExecutionPipeline:
                 queue,
                 state.market if before is None else before,
             )
-        # Every order still working in the asset now has had its turn; what the
-        # step places from here on is appended after them (FUT-011).
-        resting_before = (
-            _working_count(current, update[0]) if queue is not None and update is not None else 0
+        # Every order still working in the asset now has had its turn. What the step
+        # places from here on is told from them by being none of them (FUT-011).
+        resting = (
+            None if queue is None or update is None else current.oms.working_by_asset.get(update[0])
         )
 
         # Assembled from the marked state above, after marking, after the risk
@@ -880,7 +879,7 @@ class ExecutionPipeline:
         _require_ndfs_fixed(current, event.timestamp)
         routed = routed.then(bought_in).then(offset).then(liquidation)
         if queue is not None:
-            queue = _queue_after_step(queue, current, event, update, resting_before)
+            queue = _queue_after_step(queue, current, event, update, resting)
         return _step_result(
             current,
             event,

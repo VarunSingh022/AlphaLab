@@ -43,9 +43,10 @@ how a child joins its queue (**XR16**). Holding every order to the part of a bar
 it was there for (V44-F27) moved the session rule to ``venues`` (**XR02**) and
 made one rule of when a latency-kept order arrives (**XR08**, **XR09**). An order
 that waits for a displayed book (W25) rests in no queue until it meets one
-(**XR10**), and a plan's child joins its queue by one function (**XR16**).
+(**XR10**), and a plan's child joins its queue by one function (**XR16**). The
+queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**).
 
-v4.4's own series (``V44``, VF01-VF437) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF440) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -63,8 +64,9 @@ VF166-VF282), what a purchase pays for all it buys (V44-F23, VF283-VF297),
 the market an order placed on another instrument's event meets (V44-F24,
 VF298-VF306), what a queue model is told of a plan's child (V44-F25,
 VF307-VF310), that no order, child or package meets the part of a bar before it
-was there (V44-F26 to V44-F28, VF311-VF344), and what an order takes of a displayed
-book, with a stop's remainder (W25 and V44-F29, VF345-VF437).
+was there (V44-F26 to V44-F28, VF311-VF344), what an order takes of a displayed
+book, with a stop's remainder (W25 and V44-F29, VF345-VF437), and that every
+resting order is held by its queue (V44-F30 and V44-F31, VF438-VF440).
 Run them with ``--only VF01,...``.
 """
 
@@ -109,8 +111,10 @@ _AMOUNTS = "alphalab/portfolio/amounts.py"
 _CAPTURE = "alphalab/backtesting/capture.py"
 _APPEND_LOG = "alphalab/common/append_log.py"
 
-#: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 _RUN_CASH = "alphalab/runtime/_pipeline/cash.py"
+_QUEUES = "alphalab/runtime/_pipeline/queues.py"
+
+#: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
     "V06": Mutation(
@@ -147,7 +151,7 @@ RETARGETED: dict[str, Any] = {
     "XR10": Mutation(
         "XR10",
         "an order on its way joins a queue at the event it was placed on",
-        "alphalab/runtime/_pipeline/auctions.py",
+        _QUEUES,
         "        if not _queued(order) or not _ready(order, event.timestamp) "
         "or _to_arrive(order):\n",
         "        if not _queued(order) or _to_arrive(order):\n",
@@ -159,6 +163,13 @@ RETARGETED: dict[str, Any] = {
         "                # queue there, as a resting limit order does (ADR-0061).\n"
         "                queue = _join_child(queue, book, algorithm, child, observation)\n",
         "                pass\n",
+    ),
+    "DP17": Mutation(
+        "DP17",
+        "a depth event's levels not given to the queue models",
+        _QUEUES,
+        "            bid_levels=tuple([(level.price, level.size) for level in book.bids]),\n",
+        "",
     ),
     "M09": Mutation(
         "M09",
@@ -2912,8 +2923,9 @@ V44: tuple[Any, ...] = (
         "VF334",
         "a queue is cleared by a range from before the order",
         _RUN_AUCTIONS,
-        "                    _close_alone(event) if late else observation,\n",
-        "                    observation,\n",
+        "        queue, turn = _queue_turn(queue, order, _close_alone(event) if late else "
+        "observation)\n",
+        "        queue, turn = _queue_turn(queue, order, observation)\n",
     ),
     Mutation(
         "VF335",
@@ -3449,13 +3461,11 @@ V44: tuple[Any, ...] = (
     ),
     Mutation(
         "VF405",
-        "an order placed after a halt rests where it was priced to take",
+        "an order still to meet a displayed book rests where it was priced to take",
         _RUN_AUCTIONS,
-        "            if book is not None and _to_arrive(order):\n"
-        "                current, order, arriving = _reaching(current, order, event, "
-        "late, arriving)\n"
-        "            current, new_reports",
-        "            current, new_reports",
+        "    if book is not None and _to_arrive(order):\n"
+        "        state, order, arriving = _reaching(state, order, event, late, arriving)\n",
+        "",
     ),
     Mutation(
         "VF406",
@@ -3485,7 +3495,7 @@ V44: tuple[Any, ...] = (
     Mutation(
         "VF409",
         "an order waiting for a book joins a queue where it was placed",
-        _RUN_AUCTIONS,
+        _QUEUES,
         "        if not _queued(order) or not _ready(order, event.timestamp) or "
         "_to_arrive(order):\n",
         "        if not _queued(order) or not _ready(order, event.timestamp):\n",
@@ -3494,8 +3504,8 @@ V44: tuple[Any, ...] = (
         "VF410",
         "an order waiting for a book joins a queue at the next event",
         _RUN_AUCTIONS,
-        "            elif turn is None and _queued(after) and not _to_arrive(after):\n",
-        "            elif turn is None and _queued(after):\n",
+        "        elif turn is None and _queued(after) and not _to_arrive(after):\n",
+        "        elif turn is None and _queued(after):\n",
     ),
     Mutation(
         "VF411",
@@ -3694,6 +3704,31 @@ V44: tuple[Any, ...] = (
         _REPORTS,
         "                bid = ask = level_price = price\n",
         "                pass\n",
+    ),
+    # --- V44-F30, V44-F31: every resting order is held by its queue -----------
+    Mutation(
+        "VF438",
+        "an order placed after a halt is worked at the reopening with no queue",
+        _RUN_AUCTIONS,
+        "    observation = None if queue is None else _queue_observation(event)\n"
+        "    orders: list[OMSOrder] = []\n",
+        "    observation = None\n    orders: list[OMSOrder] = []\n",
+    ),
+    Mutation(
+        "VF439",
+        "a step tells what it placed by how many orders are working",
+        _QUEUES,
+        "    if working is None or working is resting:\n",
+        "    if working is None or len(working) == (0 if resting is None else len(resting)):\n",
+    ),
+    Mutation(
+        "VF440",
+        "a step joins to its queue an order the event gave no turn",
+        _QUEUES,
+        "        if (resting is not None and order_id in resting) or queue.position_of(\n"
+        "            str(order_id.value)\n"
+        "        ) is not None:\n",
+        "        if queue.position_of(str(order_id.value)) is not None:\n",
     ),
 )
 

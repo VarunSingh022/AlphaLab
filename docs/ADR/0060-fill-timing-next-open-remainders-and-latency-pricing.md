@@ -221,7 +221,9 @@ empty for its output.
      at the open until the next event, of any asset, re-marks it at the market
      price, as every fill priced away from its event's mark already is: a
      resting limit's, an `OPG` auction's. The book re-marks lazily (PRF-001),
-     and changing that would move existing runs' identities.
+     and changing that would move existing runs' identities. (A run that takes
+     the displayed book, v4.4's ADR-0086 section 6, re-marks at once: it is a
+     run no earlier release has recorded.)
    - **Schema 9.** The pipeline snapshot writes version 9 exactly when a run
      declares an M8 option, today a `NEXT_OPEN` fill timing, and version 8
      otherwise. It reads version 8 through an identity step. A payload whose

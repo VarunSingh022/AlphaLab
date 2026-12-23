@@ -413,6 +413,18 @@ v4.3 identity is reproduced without it.
   what is left of it is a market order's, with a turn at each of its asset's
   events until its rest ends. This changes the fills of a stop order partly
   filled in a run that declares a resting remainder, and of nothing else.
+- **An order placed as another ended was not held in its queue** (V44-F30,
+  ADR-0051). Under a queue model, an order placed at an event that also cancelled
+  or replaced one in the same instrument joined no queue there: it started from
+  an unknown one at the next event, and filled nothing where the same order
+  placed alone filled. This changes the fills of a run with a queue model whose
+  strategy re-quotes: every one of its orders now joins the queue at the event it
+  is placed at. Found in v4.1.1's queue models.
+- **An order placed after a halt was not held in its queue at the reopening**
+  (V44-F31, ADR-0051). Under a queue model, a limit order that reached the market
+  between a halt's end and the event its reopening auction was held at was filled
+  there at a touch of its limit, whatever was ahead of it. Its turn is now the one
+  any resting order has. An order that waited for the auction is unchanged.
 - **A package with a leg in another currency stopped the run** (V44-F19). Since
   packages were added in v4.3.0 their legs were sized and risk-checked with no
   exchange rates, so a leg priced in a currency other than the account's raised

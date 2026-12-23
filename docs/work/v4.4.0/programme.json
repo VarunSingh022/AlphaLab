@@ -416,14 +416,15 @@
         "ADR-0070 L1",
         "LIM-018"
       ],
-      "status": "Implemented locally",
+      "status": "Pushed",
       "evidence": [
         "docs/ADR/0086-orders-filled-through-the-displayed-book.md",
         "alphalab/execution/policy.py (BookFillPolicy, BookWalkFill, DisplayedLevel, LevelFill), costs.py (BookSpread, BookImpact), engine.py (simulate_levels), state.py (WalkedBook, ExecutionState.walked); alphalab/runtime/_pipeline/displayed.py, working.py, routing.py, packages.py, auctions.py and reports.py; alphalab/backtesting/algorithmic.py (AlgorithmBook.arriving)",
         "tests/integration/test_orders_walk_the_displayed_book.py and test_walked_books_on_every_path.py: orders, plans' children, packages, routed and queued orders against figures worked by hand, paused at every record and restored; tests/regression/test_every_walked_execution_was_displayed.py: random feeds past an independent account of what was displayed and taken; tests/unit/execution/test_book_walk.py",
         "Mutations VF345-VF437, each caught",
         "docs/audit/scripts/stress_v4_4.py walked_book: 18,000 books over one and 400 instruments, every execution as an account kept apart from the engine expects, and a book's cost flat in both",
-        "examples/97_buy_through_the_displayed_book.py: every figure of the walk worked out again from the feed"
+        "examples/97_buy_through_the_displayed_book.py: every figure of the walk worked out again from the feed",
+        "Pushed as 43a9b22; its local gate passed on that commit."
       ]
     },
     {
@@ -433,7 +434,7 @@
         "ADR-0070 L2",
         "LIM-018"
       ],
-      "status": "Not started",
+      "status": "In progress",
       "evidence": []
     },
     {
@@ -1107,6 +1108,28 @@
       "fix": "A stop reached stays reached (Order.triggered_at, as a stop-limit records it), and what is left of it is worked as a market order's remainder: a turn at every event of its asset until its rest ends. ADR-0060 amended. Mutations VF391 and VF392.",
       "tests": "tests/regression/test_remainders_and_strict_caps.py::test_what_a_reached_stop_leaves_is_worked_wherever_the_price_goes",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F30",
+      "date": "2026-12-23",
+      "workstream": "W26",
+      "kind": "defect (shipped in v4.1.1 with the queue models; found while deciding which orders have had their turn where they were placed)",
+      "what": "Under a queue model, an order placed at an event that also ended another working order of its instrument joined no queue there. A buy at 99.99 behind 300, placed alone, fills 20 of the 320 sold there and 10 more after; placed as the replacement of a quote at 99.90, by a cancel and a new order or by an amend, it filled nothing.",
+      "cause": "The orders a step placed were taken to be the instrument's working orders after the first n, n being how many were working when it began placing. One ended in between makes the count, and the slice, wrong.",
+      "fix": "They are the working orders that were not working then (the instrument's working set, kept by reference). ADR-0051 decision 15 amended. Mutations VF439 and VF440.",
+      "tests": "tests/regression/test_every_resting_order_is_held_by_its_queue.py::test_a_quote_moved_joins_its_queue_where_it_is_placed",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F31",
+      "date": "2026-12-23",
+      "workstream": "W26",
+      "kind": "defect (shipped in v4.2.0 with the reopening auctions; found by reading the two loops that work an order side by side)",
+      "what": "Under a queue model, a limit order that reached the market after a halt had ended, and before the event its reopening auction was held at, filled there at a touch of its limit with an unknown queue ahead of it. Without the halt the same order, at the same event, waited.",
+      "cause": "The auction's loop gave such an order its turn in continuous trading without asking the queue model, and neither moved nor kept its place.",
+      "fix": "An order's turn in continuous trading, its queue's place included, is one function, called by the event's loop and the auction's (_continuous_turn). ADR-0051 decision 15 amended. Mutation VF438.",
+      "tests": "tests/regression/test_every_resting_order_is_held_by_its_queue.py::test_an_order_placed_after_a_halt_waits_in_its_queue",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1264,6 +1287,12 @@
       "change": "V44-F29: what a partly filled stop leaves is worked as a market order's remainder",
       "kind": "correction",
       "moves": "The fills of a stop order partly filled in a run that declares a RestRemainder. No published fixture moved.",
+      "migration": "None: re-running gives the corrected fills. A recorded result keeps its own."
+    },
+    {
+      "change": "V44-F30, V44-F31: every resting limit order is held by its queue",
+      "kind": "correction",
+      "moves": "The fills of a run with a queue model whose strategy cancels or amends an order and places another at one event, or that places one between a halt's end and its reopening auction. No published fixture moved.",
       "migration": "None: re-running gives the corrected fills. A recorded result keeps its own."
     }
   ],
@@ -1897,6 +1926,10 @@
     {
       "date": "2026-12-23",
       "entry": "W25 built (ADR-0070 L1, ADR-0086): a run may state a fill policy that walks the displayed book, and its orders, plans' children, packages and routed orders take one displayed price after another, never the same share twice. One defect shipped in v4.3.0 found and fixed (V44-F29): what a partly filled stop left waited for its stop price again and could work without end. 1b5c4e2 passed its local gate and was pushed."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "Two defects in the queue models found while designing W26, and fixed first: an order placed as another ended was not held in its queue (V44-F30, since v4.1.1), nor one placed after a halt at its reopening (V44-F31, since v4.2.0). 43a9b22 passed its local gate and was pushed."
     }
   ]
 }

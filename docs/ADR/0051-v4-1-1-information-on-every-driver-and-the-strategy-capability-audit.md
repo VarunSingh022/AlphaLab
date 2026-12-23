@@ -229,6 +229,17 @@ allocates pro rata is another model of the protocol, not a parameter of this
 one; refused beside an execution plan, whose children it would not see, and on
 a run that routes to a venue.
 
+**Amended in v4.4.0 (V44-F30, V44-F31).** "Each resting limit order" was stated
+and not kept for two. A step told the orders it had placed by counting how many
+were working before and after it, so one placed at an event that also ended
+another in its instrument -- a cancel and a new order, an amend that replaces --
+joined no queue there, and began at its next event from an unknown one. They are
+told now by which orders were working when the step began placing. And an order
+that reached the market after a halt had ended, which waits for no auction, was
+worked at the reopening's event with no queue: a touch of its limit filled it.
+Every turn in continuous trading is one function now, at that event as at any
+other.
+
 **16. A strategy declares its configuration's type, and reads it back as that
 type (FUT-002).** ADR-0050 decision 6 left a typed configuration to 5.0 because
 a typed *payload* moves every `result_id`. The type need not be in the payload:
