@@ -580,6 +580,18 @@ v4.3 identity is reproduced without it.
   session asks for them on every step, so each step cost more the longer the
   session had traded. They are read from the OMS's working set: the same orders,
   in the same order.
+- **A live session booked no fill of an order an algorithm works in children**
+  (V44-F37, ADR-0044). `LiveSession.settle` and `advance` looked a fill's order
+  up among those sent whole, so a child's fill reached the venue's mirror and
+  the session's log and never the parent, the positions or the cash. The parent
+  went on showing its whole quantity as unfilled, so `LiveSession.route_child`
+  accepted children beyond it: with four of ten done, ten more. A child's fill is
+  now booked on its parent, as a directly routed one is on its order;
+  `route_child` reads what the parent has left from the run's own book, whichever
+  copy the caller passes; and a child of an order the run does not hold is
+  refused with `RoutingRefusal.INVALID_CHILD`. A session saved with such a fill
+  books it when the fill is delivered again. A session that sends its orders
+  whole is unchanged, as is every backtest, whose children always settled.
 
 ---
 

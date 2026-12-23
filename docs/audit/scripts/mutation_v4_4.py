@@ -47,7 +47,7 @@ that waits for a displayed book (W25) rests in no queue until it meets one
 queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**), and what
 an event shows a model is settled before the orders' turns since W26 (**XR16**).
 
-v4.4's own series (``V44``, VF01-VF633) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF636) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -71,9 +71,10 @@ resting order is held by its queue (V44-F30 and V44-F31, VF438-VF440), what a
 place in a queue kept order by order is and who fills it (W26, VF441-VF521),
 that an order-by-order feed's book reaches every price (V44-F32, VF522-VF524),
 what holds a constructed portfolio to limits that depend on its size (W27,
-VF525-VF595), and what a record reads of a book it does not touch, and a restored
-strategy of its orders (V44-F34 to V44-F36, VF596-VF633). Run them with
-``--only VF01,...``.
+VF525-VF595), what a record reads of a book it does not touch, and a restored
+strategy of its orders (V44-F34 to V44-F36, VF596-VF633), and whose a child's
+fill is in a live session (V44-F37, VF634-VF636). Run them with ``--only
+VF01,...``.
 """
 
 from __future__ import annotations
@@ -487,6 +488,7 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_LIVE = "alphalab/runtime/live.py"
 _RUN = "alphalab/runtime/run.py"
 _RUN_CALENDARS = "alphalab/runtime/_pipeline/calendars.py"
 _VOLATILITY_LIMITS = "alphalab/portfolio_optimizer/volatility_limits.py"
@@ -5183,6 +5185,28 @@ V44: tuple[Any, ...] = (
         _CONTEXT_VIEWS,
         "        if order.is_open:\n            for contribution in asked:\n",
         "        if order:\n            for contribution in asked:\n",
+    ),
+    # --- V44-F37: a child's fill is its parent's, in a live session too -----
+    Mutation(
+        "VF634",
+        "a child's fill is booked on nothing",
+        _LIVE,
+        "        oms_order_id = state.children.parent_of(handle)\n",
+        "        return None\n",
+    ),
+    Mutation(
+        "VF635",
+        "children are let past what their parent has left by an old copy of it",
+        _LIVE,
+        "            book.find(parent.order_id),\n            child,\n",
+        "            parent,\n            child,\n",
+    ),
+    Mutation(
+        "VF636",
+        "a child of an order the run does not hold is sent",
+        _LIVE,
+        "        if not book.contains(parent.order_id):\n            reason = (\n",
+        "        if False:\n            reason = (\n",
     ),
 )
 

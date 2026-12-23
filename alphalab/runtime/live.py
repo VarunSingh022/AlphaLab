@@ -338,9 +338,12 @@ class LiveRunState:
 def _oms_order_for(state: LiveRunState, execution: BrokerExecution) -> OMSOrder | None:
     """The OMS order a venue fill belongs to, or ``None`` when it names none.
 
-    The mapping is the only authority for which order a fill belongs to.
-    Matching on anything else -- asset, quantity, timestamp -- is guessing, and
-    a wrong guess books one order's fill against another.
+    The run's own bindings are the only authority for which order a fill belongs
+    to: the mapping, for an order sent whole, and :attr:`LiveRunState.children`,
+    for one an algorithm works, whose children's fills are its own. Until v4.4
+    the second was not read, and a child's fill was recorded and booked nowhere
+    (V44-F37). Matching on anything else -- asset, quantity, timestamp -- is
+    guessing, and a wrong guess books one order's fill against another.
 
     The book is then read by **key**, not scanned.
     :class:`~alphalab.oms.book.OrderBook` indexes by ``OrderId`` and v2.2 made
@@ -354,7 +357,10 @@ def _oms_order_for(state: LiveRunState, execution: BrokerExecution) -> OMSOrder 
     reconciliation break either way.
     """
 
-    oms_order_id = state.mapping.oms_id_for(execution.broker_order_id)
+    handle = execution.broker_order_id
+    oms_order_id = state.mapping.oms_id_for(handle)
+    if oms_order_id is None:
+        oms_order_id = state.children.parent_of(handle)
     if oms_order_id is None:
         return None
     try:
@@ -887,12 +893,27 @@ class LiveSession:
         :func:`~alphalab.runtime.broker_routing.route_child_order` with the run's
         mapping, bindings and routing, so a child bound here is one a restored
         run knows about. Every gate is that function's; a refusal changes nothing.
+
+        ``parent`` says which order it is for. What that order has left, and
+        whether it is still working, the run's own book says (v4.4, V44-F37):
+        a ``parent`` read before its last fill would let the children ask for
+        more than it has. One the run does not hold is refused
+        (:attr:`~alphalab.runtime.broker_routing.RoutingRefusal.INVALID_CHILD`):
+        its children's fills would have nothing to be booked on.
         """
 
+        book = state.run.pipeline.oms.orders
+        if not book.contains(parent.order_id):
+            reason = (
+                f"This run holds no order {parent.order_id.value}, so what child "
+                f"{child.child_id} trades could not be booked on it."
+            )
+            refused = RoutingDecision(False, RoutingRefusal.INVALID_CHILD, reason)
+            return state, ChildRoutingResult(state.broker, state.children, None, refused)
         result = route_child_order(
             state.broker,
             broker,
-            parent,
+            book.find(parent.order_id),
             child,
             timestamp,
             mapping=state.mapping,

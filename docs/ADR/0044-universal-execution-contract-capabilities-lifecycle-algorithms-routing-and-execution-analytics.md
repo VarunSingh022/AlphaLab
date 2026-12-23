@@ -279,6 +279,14 @@ unfilled; not already bound; and a supplied capability report `COMPATIBLE`.
 `route_order` gains the same capability gate as a keyword-only argument whose
 default checks nothing, so every v3.8 call is unchanged.
 
+**Amended in v4.4.0 (V44-F37).** Since v3.11 the bindings are a live session's
+own (ADR-0046, section 7), and `LiveSession.settle` did not read them: it looked a
+fill's order up in the `ExternalOrderMap` alone, so in a session a child's fill
+was recorded by the mirror and settled on nothing. It now settles on the parent,
+as this section says, and the session's `route_child` asks its own book what the
+parent has unfilled, not the caller's copy of the parent. A child of a parent the
+session does not hold is refused: nothing could be booked for it.
+
 Configuration, run and schedule identities: `alphalab.execution_algorithm.v1`,
 `alphalab.execution_algorithm_run.v1`, `alphalab.execution_schedule.v1`.
 
