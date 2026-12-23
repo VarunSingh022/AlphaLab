@@ -434,8 +434,15 @@
         "ADR-0070 L2",
         "LIM-018"
       ],
-      "status": "In progress",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0087-a-place-in-the-queue-kept-order-by-order.md",
+        "alphalab/execution/queue.py (MarketByOrderQueue, OrderReadingQueueModel, RecordedOrders, RecordedBook, BookLevel, RecordedOrder, OrderChange, QueueReach, QueuePosition.behind and .unmet, QueueTurn.reach, QueueObservation.orders); alphalab/runtime/_pipeline/queues.py, auctions.py, working.py; alphalab/backtesting/algorithmic.py and queueing.py (queue book version 2)",
+        "tests/integration/test_orders_queue_among_recorded_ones.py: orders and plans' children among recorded orders against figures worked by hand, through halts, bands, auctions, latency, expiry, splits and both timings, paused at every record and restored; tests/regression/test_every_place_in_a_recorded_queue_is_exact.py: random feeds past an account kept apart from the engine; tests/unit/execution/test_recorded_order_queue.py",
+        "Mutations VF441-VF521, each caught, and the nine earlier ones whose lines moved",
+        "docs/audit/scripts/stress_v4_4.py recorded_queue: every execution as lists kept apart from the engine expect, and an event's cost flat in the feed's length, the orders resting and the instruments",
+        "examples/98_keep_a_place_in_the_queue_order_by_order.py: a seeded matching engine worked without and with the buyer; the run gives the venue's own fills at every moment"
+      ]
     },
     {
       "id": "W27",
@@ -1294,6 +1301,12 @@
       "kind": "correction",
       "moves": "The fills of a run with a queue model whose strategy cancels or amends an order and places another at one event, or that places one between a halt's end and its reopening auction. No published fixture moved.",
       "migration": "None: re-running gives the corrected fills. A recorded result keeps its own."
+    },
+    {
+      "change": "ADR-0070 L2 (ADR-0087): MarketByOrderQueue and the order-reading queue models, QueueObservation.orders, QueuePosition.behind and .unmet, QueueTurn.reach, and process_market_event's before and change",
+      "kind": "additive",
+      "moves": "Nothing for a run without an order-reading queue model: every figure, identity and payload byte is what it was. A queue book that keeps a place order by order is written at version 2, and every other at version 1; an older release refuses version 2 by its number.",
+      "migration": "None. Version 1 is read as it was written."
     }
   ],
   "benchmarks": [
@@ -1930,6 +1943,10 @@
     {
       "date": "2026-12-23",
       "entry": "Two defects in the queue models found while designing W26, and fixed first: an order placed as another ended was not held in its queue (V44-F30, since v4.1.1), nor one placed after a halt at its reopening (V44-F31, since v4.2.0). 43a9b22 passed its local gate and was pushed."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W26 (ADR-0087): an order's place in a recorded queue, kept order by order. Two faults of its own were found on a second reading, before it was committed, and each has a test: an order past its expiry took a share of an event, and one held at a venue was filled by simulation. LIM-018 is closed."
     }
   ]
 }

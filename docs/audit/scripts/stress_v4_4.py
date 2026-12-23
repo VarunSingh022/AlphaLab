@@ -43,6 +43,12 @@ as the earlier programmes measured.
             held to an account of its own of what each book displayed and what had
             been taken of it, and a book must cost about the same however long the
             feed and however many the instruments.
+``recorded_queue`` (W26, ADR-0087)
+            Bids resting among the orders of an order-by-order feed: over 4,000 and
+            then 16,000 events of a book of 200 orders, over a book of 8,000, and
+            over 400 instruments. Every execution is held to lists of the orders at
+            each price, the run's in their places, and an event must cost about the
+            same however long the feed and however many the orders and instruments.
 ``corrupt_payloads`` (W14, PER-011)
             Corrupt every frozen v4.2.1 and v4.3.0 payload one change at a time
             -- each field removed, retyped and given a value no state holds, two
@@ -759,6 +765,193 @@ def scenario_walked_book() -> None:
         assert each / base < most, "what a book costs does not grow with the run"
 
 
+def _queued_by_order(events: int, resting: int, assets: int, every: int) -> tuple[float, int, int]:
+    """``events`` of an order-by-order feed after ``resting`` orders, over ``assets`` instruments.
+
+    Returns the CPU seconds of a run whose bids queue among them, its executions, and the feed's
+    length. Each execution is held to the feed's own orders, kept here in a list a price. A bid is
+    placed at one event in ``every``, small enough to be filled: each that rests has a turn at each
+    event of its instrument, so what an event costs is read with few of them resting throughout.
+    """
+
+    from alphalab.backtesting import BacktestEngine, MarketDataset
+    from alphalab.common.order_terms import OrderTerms
+    from alphalab.execution import ExecutionSimulator
+    from alphalab.execution.costs import FREE, QuotedHalfSpread
+    from alphalab.execution.queue import MarketByOrderQueue
+    from alphalab.market.depth import BookSide, DepthAction, DepthOrderEvent
+    from alphalab.market.events import DepthReceived
+    from alphalab.strategy.context import StrategyContext
+    from alphalab.strategy.events import Intent
+    from alphalab.strategy.protocol import BaseStrategy
+    from tests.integration.harness import (
+        backtest_config,
+        context_factory,
+        equity,
+        registry_of,
+        running_strategy_state,
+    )
+
+    rng, tick, prices = random.Random(20261224), D("0.1"), 10
+    records = [equity(f"Q{n}") for n in range(assets)]
+    #: Each price's orders, first come first; and each order's price and size while it rests.
+    lines: dict[tuple[str, BookSide, Decimal], list[str]] = {}
+    held: dict[str, tuple[str, BookSide, Decimal, int]] = {}
+    names: list[str] = []
+    feed: list[DepthOrderEvent] = []
+
+    def touch(asset_id: str, side: BookSide) -> tuple[str, BookSide, Decimal] | None:
+        for away in range(prices):
+            price = D(100) - tick * away if side is BookSide.BID else D(100) + tick * (away + 1)
+            if lines.get((asset_id, side, price)):
+                return asset_id, side, price
+        return None
+
+    for n in range(resting + events):
+        asset_id = records[n % assets].asset_id
+        side = rng.choice((BookSide.BID, BookSide.ASK))
+        front = touch(asset_id, side)
+        action = rng.choice((DepthAction.ADD, DepthAction.CANCEL, DepthAction.EXECUTE))
+        if n < resting or len(held) < resting or front is None:
+            action = DepthAction.ADD
+        if action is DepthAction.ADD:
+            away = rng.randrange(prices)
+            price = D(100) - tick * away if side is BookSide.BID else D(100) + tick * (away + 1)
+            name, size = f"o{n}", rng.randint(1, 50)
+            held[name] = asset_id, side, price, size
+            lines.setdefault((asset_id, side, price), []).append(name)
+            names.append(name)
+        else:
+            if action is DepthAction.EXECUTE:
+                assert front is not None
+                name = lines[front][0]
+            else:
+                index = rng.randrange(len(names))
+                while names[index] not in held:  # it left since it was listed
+                    names[index] = names[-1]
+                    names.pop()
+                    index = rng.randrange(len(names))
+                name = names[index]
+            asset_id, side, price, left = held[name]
+            size = left if rng.random() < 0.7 else rng.randint(1, left)
+            if size == left:
+                del held[name]
+                lines[asset_id, side, price].remove(name)
+            else:
+                held[name] = asset_id, side, price, left - size
+        feed.append(
+            DepthOrderEvent(
+                asset_id, float(n + 1), n, action, name, side, price, D(size), "XNAS", "USD"
+            )
+        )
+
+    bids: dict[float, tuple[Decimal, int]] = {
+        float(n + 1): (D(100) - tick * rng.randrange(3), rng.randint(1, 12))
+        for n in range(resting, resting + events, every)
+    }
+
+    class Joins(BaseStrategy):
+        """Bids what ``bids`` says at each instant it names, and lets it rest."""
+
+        def on_depth(self, context: StrategyContext, event: DepthReceived) -> tuple[Intent, ...]:
+            asked = bids.get(event.timestamp)
+            if asked is None:
+                return ()
+            price, size = asked
+            placed.append((event.timestamp, event.quote.asset_id, price, size))
+            terms = OrderTerms.limit(price)
+            at = event.timestamp
+            return (Intent("S", event.quote.asset_id, D(size), timestamp=at, terms=terms),)
+
+    placed: list[tuple[float, str, Decimal, int]] = []
+    # An order that crosses pays the displayed spread, so no bid of the run's does.
+    simulator = ExecutionSimulator(cost_model=replace(FREE, spread_model=QuotedHalfSpread()))
+    config = backtest_config("S", simulator=simulator, starting_cash=D(10**12))
+    config = replace(config, pipeline=replace(config.pipeline, instruments=registry_of(*records)))
+    begun = time.process_time()
+    result = BacktestEngine.run(
+        config,
+        MarketDataset.of("recorded", tuple(feed)),
+        running_strategy_state("S", Joins(), subscriptions=frozenset({"depth"})),
+        context_factory,
+        queue=MarketByOrderQueue(),
+    )
+    spent = time.process_time() - begun
+    order = {str(o.order_id.value): n for n, o in enumerate(result.state.oms.orders.orders())}
+    assert len(order) == len(placed), "every bid was accepted"
+    done = [
+        (report.timestamp, order[report.order_id], report.fill_price, int(report.fill_quantity))
+        for report in result.state.execution.history
+    ]
+
+    # The same feed again, the run's bids standing in the lists where they joined them.
+    book: dict[tuple[str, Decimal], list[str | int]] = {}
+    size_of: dict[str | int, int] = {}
+    joining = {
+        at: (n, asset_id, price, size) for n, (at, asset_id, price, size) in enumerate(placed)
+    }
+    expected: list[tuple[float, int, Decimal, int]] = []
+    for event in feed:
+        name, size = event.order_id, int(event.size)
+        if event.side is BookSide.BID:
+            line = book.setdefault((event.asset_id, event.price), [])
+            if event.action is DepthAction.ADD:
+                line.append(name)
+                size_of[name] = size
+            else:
+                if event.action is DepthAction.EXECUTE:
+                    given: list[tuple[float, int, Decimal, int]] = []
+                    left = size
+                    for away in range(prices):
+                        price = D(100) - tick * away
+                        ours = book.get((event.asset_id, price), [])
+                        for one in tuple(ours):
+                            if isinstance(one, str) or left == 0:
+                                break  # the first recorded order met it, or it is all taken
+                            part = min(left, size_of[one])
+                            given.append((event.timestamp, one, price, part))
+                            left -= part
+                            size_of[one] -= part
+                            if size_of[one] == 0:
+                                ours.remove(one)
+                        if price == event.price:
+                            break
+                    expected.extend(sorted(given))
+                size_of[name] -= size
+                if size_of[name] == 0:
+                    line.remove(name)
+        if event.timestamp in joining:
+            n, asset_id, price, size = joining[event.timestamp]
+            book.setdefault((asset_id, price), []).append(n)
+            size_of[n] = size
+    assert done == expected, "every execution is the one the lists give"
+    return spent, len(done), len(feed)
+
+
+def scenario_recorded_queue() -> None:
+    print("recorded_queue (W26, ADR-0087)")
+
+    def each(events: int, resting: int, assets: int, every: int) -> tuple[float, int]:
+        runs = [_queued_by_order(events, resting, assets, every) for _ in range(3)]
+        return min(spent / length for spent, _, length in runs), runs[0][1]
+
+    base, executions = each(4_000, 200, 1, 10)
+    print(
+        f"  4,000 events among 200 orders: {executions:,} executions, {base * 1e6:.0f} us an event"
+    )
+    for what, events, resting, assets, every, most in (
+        ("16,000 events among 200 orders", 16_000, 200, 1, 10, 1.5),
+        ("8,000 events among 8,000 orders", 8_000, 8_000, 1, 200, 2.0),
+        ("16,000 events over 400 instruments", 16_000, 4_000, 400, 10, 2.0),
+    ):
+        spent, executions = each(events, resting, assets, every)
+        print(
+            f"  {what}: {executions:,} executions, {spent * 1e6:.0f} us an event, "
+            f"{spent / base:.2f}x the short feed"
+        )
+        assert spent / base < most, "what an event costs does not grow with the run"
+
+
 def scenario_corrupt_payloads() -> None:
     print("corrupt_payloads (W14, PER-011)")
     guard = _load(
@@ -801,6 +994,7 @@ SCENARIOS: dict[str, Callable[[], None]] = {
     "note_book": scenario_note_book,
     "watched_book": scenario_watched_book,
     "walked_book": scenario_walked_book,
+    "recorded_queue": scenario_recorded_queue,
     "corrupt_payloads": scenario_corrupt_payloads,
 }
 

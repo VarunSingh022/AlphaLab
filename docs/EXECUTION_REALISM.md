@@ -199,6 +199,11 @@ only as far as the model says has reached the front; the result is a
 `QueuedResult`. An order placed where no queue is shown starts from an unknown
 one.
 
+On an order-by-order (L3) feed `queue=MarketByOrderQueue()` keeps the place
+exactly: the feed names who left and who came after (ADR-0087;
+`MICROSTRUCTURE.md`, section 7). It refuses an order that would rest where no
+orders are recorded, unless `otherwise=` names the model for those.
+
 Beside an execution plan the queue governs the plan's limit children instead:
 each joins its level from the event it was released at, and the result is an
 `AlgorithmicQueuedResult` holding both books. A paused replay keeps both and

@@ -149,11 +149,13 @@ from alphalab.execution.policy import FillPolicy, FillTiming
 from alphalab.execution.queue import (
     QueueBook,
     QueueObservation,
-    QueuePosition,
     QueueTurn,
     advance_order,
     join_order,
+    reads_orders,
+    unplaced,
 )
+from alphalab.market.depth import DepthOrderEvent
 from alphalab.market.events import (
     BarClosed,
     MarketEvent,
@@ -169,17 +171,23 @@ from alphalab.portfolio.fx import NO_RATES, FxRates
 # _queue_observation is what an event shows a queue model, read as the pipeline
 # reads it for an order resting there: one reading for a plan's children and a
 # run's own orders (ADR-0061). So is whether a bar opened before a child was
-# there, and what such a bar shows it (V44-F27); and whether a limit child is
-# priced to take from the book its instrument displays (ADR-0086).
+# there, and what such a bar shows it (V44-F27); whether a limit child is priced
+# to take from the book its instrument displays (ADR-0086); and a feed's recorded
+# orders, with how what they offer is shared among those they meet (ADR-0087).
 from alphalab.runtime.execution_pipeline import (
     ContextFactory,
     ExecutionPipeline,
     ExecutionPipelineState,
     ExecutionRouting,
+    _as_met,
     _child_to_take,
     _close_alone,
     _missed_open,
+    _orders_shown,
     _queue_observation,
+    _Reached,
+    _recorded_orders,
+    _share_out,
 )
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunState
 
@@ -682,13 +690,13 @@ def _work_parent(
     rates: FxRates,
     fill_policy: FillPolicy,
     queue: QueueBook | None,
+    seen: _Seen | None,
     before: MarketState,
 ) -> tuple[AlgorithmBook, ExecutionPipelineState, QueueBook | None]:
     at = event.timestamp
     algorithm = book.working[order_id]
     parent = pipeline.oms.orders.find(_oms_id(order_id))
     same_event = pipeline.config.fill_timing is FillTiming.SAME_EVENT
-    observation = None if queue is None else _queue_observation(event)
 
     if not parent.is_open:
         # The run ended it -- a split, a settlement -- so the algorithm stops.
@@ -700,7 +708,7 @@ def _work_parent(
 
     # Children past their slice, or the window, expire before anything trades.
     for child in algorithm.working_children:
-        if at >= algorithm.terms.end or (child.expires_at is not None and at >= child.expires_at):
+        if _past_its_slice(algorithm, child, at):
             algorithm = record_child_outcome(algorithm, child.child_id, OrderStatus.EXPIRED, at)
 
     # Children released before this event -- or at it, under SAME_EVENT -- trade:
@@ -716,12 +724,16 @@ def _work_parent(
             # One priced to take meets its first displayed book as one that takes
             # from it, and joins its level's queue with what it leaves (ADR-0086).
             arriving = child.child_id in book.arriving
-            queued = queue is not None and observation is not None and _queued_child(child)
+            queued = queue is not None and seen is not None and _queued_child(child)
             if queued and not arriving:
-                assert queue is not None and observation is not None  # as queued says
-                working = algorithm.children[child.child_id].working
-                seen = _close_alone(event) if late else observation
-                queue, turn = _advance_child(queue, child, working, seen)
+                assert queue is not None and seen is not None  # as queued says
+                if seen.turns is None:
+                    working = algorithm.children[child.child_id].working
+                    shown = seen.observation
+                    shown = _close_alone(event, shown.orders) if late else shown
+                    queue, turn = _advance_child(queue, child, working, shown)
+                else:
+                    turn = seen.turns[child.child_id]
             book, pipeline, algorithm = _turn(
                 book,
                 pipeline,
@@ -735,8 +747,8 @@ def _work_parent(
                 queue_turn=turn,
             )
             if queued and arriving:
-                assert queue is not None and observation is not None  # as queued says
-                queue = _join_child(queue, book, algorithm, child, observation)
+                assert queue is not None and seen is not None  # as queued says
+                queue = _join_child(queue, book, pipeline, algorithm, child, seen.observation)
 
     if not algorithm.is_terminal:
         volumes: tuple[IntervalVolume, ...] = ()
@@ -764,23 +776,37 @@ def _work_parent(
                 )
             elif _child_to_take(pipeline, child, event):
                 book = replace(book, arriving=book.arriving | {child.child_id})
-            if queue is not None and observation is not None and _queued_child(child):
+            if queue is not None and seen is not None and _queued_child(child):
+                if not same_event and seen.observation.orders is not None:
+                    continue  # it has met no recorded order yet, and joins where it does
                 # Resting from the event it was placed at, it joins its level's
                 # queue there, as a resting limit order does (ADR-0061).
-                queue = _join_child(queue, book, algorithm, child, observation)
+                queue = _join_child(queue, book, pipeline, algorithm, child, seen.observation)
 
-    if algorithm.is_terminal:
-        parent = pipeline.oms.orders.find(parent.order_id)
-        if algorithm.working_children:
-            algorithm = _cancel_working(algorithm, at, algorithm.reason)
-        status = {
-            AlgorithmStatus.COMPLETED: OrderStatus.FILLED,
-            AlgorithmStatus.EXPIRED: OrderStatus.EXPIRED,
-            AlgorithmStatus.CANCELLED: OrderStatus.CANCELLED,
-            AlgorithmStatus.FAILED: OrderStatus.REJECTED,
-        }[algorithm.status]
-        return (*_end(book, pipeline, parent, status, at, algorithm.reason, algorithm), queue)
-    return replace(book, working=book.working.set(order_id, algorithm)), pipeline, queue
+    return (*_worked(book, pipeline, order_id, algorithm, at), queue)
+
+
+def _worked(
+    book: AlgorithmBook,
+    pipeline: ExecutionPipelineState,
+    order_id: str,
+    algorithm: AlgorithmState,
+    at: float,
+) -> tuple[AlgorithmBook, ExecutionPipelineState]:
+    """The book after an event's work on a parent, which is ended with its algorithm."""
+
+    if not algorithm.is_terminal:
+        return replace(book, working=book.working.set(order_id, algorithm)), pipeline
+    if algorithm.working_children:
+        algorithm = _cancel_working(algorithm, at, algorithm.reason)
+    parent = pipeline.oms.orders.find(_oms_id(order_id))
+    status = {
+        AlgorithmStatus.COMPLETED: OrderStatus.FILLED,
+        AlgorithmStatus.EXPIRED: OrderStatus.EXPIRED,
+        AlgorithmStatus.CANCELLED: OrderStatus.CANCELLED,
+        AlgorithmStatus.FAILED: OrderStatus.REJECTED,
+    }[algorithm.status]
+    return _end(book, pipeline, parent, status, at, algorithm.reason, algorithm)
 
 
 def _queued_child(child: ChildOrder) -> bool:
@@ -789,9 +815,98 @@ def _queued_child(child: ChildOrder) -> bool:
     return child.order_type is OrderType.LIMIT and child.limit_price is not None
 
 
+def _past_its_slice(algorithm: AlgorithmState, child: ChildOrder, at: float) -> bool:
+    """Whether ``child`` expires before anything trades at ``at``, its slice or window over."""
+
+    return at >= algorithm.terms.end or (child.expires_at is not None and at >= child.expires_at)
+
+
+def _children_seen(
+    book: AlgorithmBook,
+    pipeline: ExecutionPipelineState,
+    queue: QueueBook,
+    event: MarketEvent,
+    asset_id: str,
+    before: MarketState,
+    change: DepthOrderEvent | None,
+) -> tuple[QueueBook, _Seen]:
+    """What ``event`` shows ``queue``'s model of ``asset_id``, and the places it leaves.
+
+    What :func:`~alphalab.runtime._pipeline.queues._queue_sight` is for a run's own
+    orders: at an event of a feed whose orders the model reads, each limit child
+    resting there, of whichever parent, has its turn decided in one pass.
+    """
+
+    if not reads_orders(queue.model):
+        return queue, _Seen(_queue_observation(event))
+    orders = _recorded_orders(pipeline.market, asset_id, before, change)
+    if orders is None:
+        return queue, _Seen(_queue_observation(event))
+    observation = _orders_shown(queue, event, orders, _resting_children(book))
+    if orders.change is None:
+        return queue, _Seen(observation)
+    at = event.timestamp
+    same_event = pipeline.config.fill_timing is FillTiming.SAME_EVENT
+    turns: dict[str, QueueTurn] = {}
+    resting: list[_Reached[str]] = []
+    for order_id, algorithm in book.working.items():
+        if algorithm.parent.asset_id != asset_id:
+            continue
+        if not pipeline.oms.orders.find(_oms_id(order_id)).is_open:
+            continue
+        for child in algorithm.working_children:
+            limit, key = child.limit_price, child.child_id
+            there = child.released_at < at or (same_event and child.released_at == at)
+            if limit is None or not there or key in book.arriving or not _queued_child(child):
+                continue
+            if _past_its_slice(algorithm, child, at):
+                continue
+            working = algorithm.children[key].working
+            shown = _as_met(pipeline, asset_id, limit, observation)
+            queue, turns[key] = _advance_child(queue, child, working, shown)
+            resting.append(_Reached(key, child.side, limit, child.released_at, working))
+    _share_out(turns, resting)
+    return queue, _Seen(observation, turns)
+
+
+def _fill_met_children(
+    book: AlgorithmBook,
+    pipeline: ExecutionPipelineState,
+    order_id: str,
+    event: MarketEvent,
+    rates: FxRates,
+    fill_policy: FillPolicy,
+    seen: _Seen,
+) -> tuple[AlgorithmBook, ExecutionPipelineState]:
+    """Fill what an event with no price has recorded orders meet of a parent's children.
+
+    Its schedule and its expiry wait for an event that prices the instrument; what
+    met a resting child would have gone by then (ADR-0087).
+    """
+
+    algorithm = book.working[order_id]
+    for child in algorithm.working_children:
+        turn = None if seen.turns is None else seen.turns.get(child.child_id)
+        if turn is None or turn.reach is None:
+            continue
+        book, pipeline, algorithm = _turn(
+            book,
+            pipeline,
+            algorithm,
+            child,
+            event,
+            rates,
+            fill_policy,
+            arriving=False,
+            queue_turn=turn,
+        )
+    return _worked(book, pipeline, order_id, algorithm, event.timestamp)
+
+
 def _join_child(
     queue: QueueBook,
     book: AlgorithmBook,
+    pipeline: ExecutionPipelineState,
     algorithm: AlgorithmState,
     child: ChildOrder,
     observation: QueueObservation,
@@ -812,7 +927,7 @@ def _join_child(
         child.side,
         child.limit_price,
         progress.working,
-        observation,
+        _as_met(pipeline, child.asset_id, child.limit_price, observation),
     )
     return queue.placed(child.child_id, joined)
 
@@ -831,11 +946,11 @@ def _advance_child(
     limit = child.limit_price
     assert limit is not None  # a queued child is a limit child
     held = queue.position_of(child.child_id)
-    position = (
-        held if held is not None and held.limit_price == limit else QueuePosition(limit, None)
-    )
+    position = held
+    if position is None or position.limit_price != limit:
+        position = unplaced(queue.model, limit)
     turn = advance_order(queue.model, child.child_id, position, child.side, working, observation)
-    if turn.position != held:
+    if turn.position is not held and turn.position != held:
         queue = queue.placed(child.child_id, turn.position)
     return queue, turn
 
@@ -927,6 +1042,19 @@ def work(
     return book, state
 
 
+@dataclass(frozen=True, slots=True)
+class _Seen:
+    """What an event shows a run's queue model of a plan's children.
+
+    ``turns`` holds every resting child's turn at an event of a feed whose orders
+    the model reads one by one, as the run's own orders' are held (ADR-0087);
+    ``None`` at any other, where each child's is asked for as its turn comes.
+    """
+
+    observation: QueueObservation
+    turns: Mapping[str, QueueTurn] | None = None
+
+
 def _work(
     book: AlgorithmBook,
     state: RunState,
@@ -935,11 +1063,17 @@ def _work(
     queue: QueueBook | None,
     context_factory: ContextFactory | None = None,
     before: MarketState | None = None,
+    payload: object = None,
 ) -> tuple[AlgorithmBook, RunState, QueueBook | None]:
     """:func:`work`, under the queue book ``queue`` when one is given (ADR-0061).
 
     The book that comes back keeps a place for each limit child still working,
     and for nothing else, as a run's own book keeps only orders still working.
+
+    ``payload`` is the record's the event was made from. One of an order-by-order
+    feed moves the children's places under a model that reads those orders, and
+    may fill them, at an event that prices nothing too: a book with an empty side
+    (ADR-0087).
     """
 
     pipeline = state.pipeline
@@ -948,18 +1082,33 @@ def _work(
             f"An execution plan works a run that routes ALGORITHMIC; this one routes "
             f"{pipeline.config.routing.name}."
         )
+    change = payload if isinstance(payload, DepthOrderEvent) else None
     asset_id = _event_asset(event)
+    unpriced = asset_id is None
     if asset_id is None:
-        return book, state, queue
-    book, pipeline = _adopt(book, pipeline, asset_id, event.timestamp)
+        if queue is None or change is None or not reads_orders(queue.model):
+            return book, state, queue
+        asset_id = change.asset_id
+    else:
+        book, pipeline = _adopt(book, pipeline, asset_id, event.timestamp)
     fills_before = len(book.fills)
     history_before = len(pipeline.execution.history)
     earlier = pipeline.market if before is None else before
+    seen = None
+    if queue is not None:
+        queue, seen = _children_seen(book, pipeline, queue, event, asset_id, earlier, change)
+    policy = state.config.fill_policy
     for order_id, algorithm in tuple(book.working.items()):
         if algorithm.parent.asset_id != asset_id:
             continue
+        if unpriced:
+            assert seen is not None  # there is a queue
+            book, pipeline = _fill_met_children(
+                book, pipeline, order_id, event, rates, policy, seen
+            )
+            continue
         book, pipeline, queue = _work_parent(
-            book, pipeline, order_id, event, rates, state.config.fill_policy, queue, earlier
+            book, pipeline, order_id, event, rates, policy, queue, seen, earlier
         )
     if context_factory is not None and len(book.fills) > fills_before:
         # The children's fills here, each with the report it settled through.

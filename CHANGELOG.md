@@ -270,6 +270,34 @@ v4.3 identity is reproduced without it.
     book at version 2 while a child has still to meet a displayed book. A run
     whose policy does not walk is what it was, byte for byte.
 
+- **A place in the queue kept order by order** (ledger LIM-018, W26, ADR-0087).
+  Every queue model read displayed sizes: when a level of 500 became one of 300,
+  nothing said whether the 200 had been ahead of a resting order or behind it.
+  On an order-by-order (L3) feed a run may now state `MarketByOrderQueue`, which
+  keeps the place by the ids of the feed's orders: what is ahead leaves by
+  cancellation, execution or reduction, and what comes later is behind. Once
+  nothing is ahead an order fills at its limit, as a maker, by what met it: a
+  trade with an order behind it or at a worse price, or an order coming to the
+  other side within its limit. Resting orders and plans' children share what one
+  event offers, best limit first, and an event that empties a side of the book
+  moves and fills them too.
+  - No exact place is claimed where the data gives none. An order that would rest
+    in an instrument without recorded orders, or that was there before the feed
+    began, is refused, or kept by the model named in `otherwise`.
+  - A caller's own model reads orders by saying `reads_orders`
+    (`OrderReadingQueueModel`): it is given `QueueObservation.orders`, the
+    `RecordedBook` before and after the event as `RecordedOrder`s and what
+    changed as an `OrderChange` (`RecordedOrders`), and may answer how an order
+    was met (`QueueReach`).
+  - Trailing defaulted fields and parameters: `QueueObservation.orders`,
+    `QueuePosition.behind` and `.unmet`, `QueueTurn.reach`, and `before` and
+    `change` on `ExecutionPipeline.process_market_event`, whose caller gives the
+    two for an order-by-order feed under such a model or is refused.
+    `FillProbability` may wrap a model that reads orders; `HiddenLiquidity`,
+    which scales displayed sizes, refuses one.
+  - A place kept so is written at queue book version 2. A run given another queue
+    model, or none, is what it was, byte for byte.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the

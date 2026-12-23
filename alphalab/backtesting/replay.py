@@ -693,6 +693,7 @@ def _drive(
                 queue,
                 context_factory,
                 earlier,
+                record.payload,
             )
             if observe is not None:
                 observe(state, inputs.rates)

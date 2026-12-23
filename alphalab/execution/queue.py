@@ -53,34 +53,156 @@ configurations of their own:
 The last two, and pro rata, need the order's identity or size, which
 :class:`QueueModel` does not pass: a model may implement the optional
 :class:`OrderAwareQueueModel` methods, which the pipeline calls when present.
+
+Order by order (v4.4, ADR-0087)
+-------------------------------
+Displayed sizes bound a queue; they do not say who left it. An order-by-order
+(L3) feed does, and :class:`MarketByOrderQueue` reads it: which recorded orders
+are ahead of the run's, one by one, and which trade or arrival would have met it.
+A model that reads orders says so (:class:`OrderReadingQueueModel`), and its
+observations then carry the instrument's book around the event and what the event
+did to one order of it (:attr:`QueueObservation.orders`).
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable
+from bisect import bisect_left
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_DOWN, Decimal
-from typing import Protocol
+from enum import StrEnum, unique
+from typing import ClassVar, Final, Protocol
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
-from alphalab.common.persistent_map import PersistentMap
+from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.core.enums import Side
+from alphalab.execution.exceptions import ExecutionValidationError
 
 __all__ = [
+    "BookLevel",
     "FillProbability",
     "HiddenLiquidity",
+    "MarketByOrderQueue",
     "OrderAwareQueueModel",
+    "OrderChange",
+    "OrderReadingQueueModel",
     "PriceTimeQueue",
     "ProRataQueue",
     "QueueBook",
     "QueueModel",
     "QueueObservation",
     "QueuePosition",
+    "QueueReach",
     "QueueTurn",
+    "RecordedBook",
+    "RecordedOrder",
+    "RecordedOrders",
 ]
 
-_ZERO = Decimal("0")
+_ZERO: Final = Decimal("0")
+
+
+class BookLevel(Protocol):
+    """One displayed price of a book, as a queue model reads it."""
+
+    @property
+    def price(self) -> Decimal:
+        """The price."""
+        ...
+
+    @property
+    def size(self) -> Decimal:
+        """What is displayed there."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedOrder:
+    """An order an order-by-order feed shows resting (ADR-0087).
+
+    Attributes:
+        side: The side it is on: ``BUY`` for a bid.
+        price: Its price.
+        size: What remains of it.
+    """
+
+    side: Side
+    price: Decimal
+    size: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class OrderChange:
+    """What one event of an order-by-order feed did to the order it names (ADR-0087).
+
+    Attributes:
+        order_id: The feed's id for the order.
+        before: The order before the event; ``None`` for one the event added.
+        after: The order after it; ``None`` for one it left nothing of.
+        executed: How much of the order traded; zero for any other change.
+    """
+
+    order_id: str
+    before: RecordedOrder | None
+    after: RecordedOrder | None
+    executed: Decimal = _ZERO
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedBook:
+    """The levels a feed's recorded orders make, best price first on each side."""
+
+    bids: Sequence[BookLevel]
+    asks: Sequence[BookLevel]
+
+    def size_at(self, side: Side, price: Decimal) -> Decimal:
+        """What the orders of ``side`` resting at ``price`` come to; zero when none does."""
+
+        levels = self.bids if side is Side.BUY else self.asks
+        if side is Side.BUY:  # highest first, so searched by the negated price
+            index = bisect_left(levels, price.copy_negate(), key=_negated)
+        else:
+            index = bisect_left(levels, price, key=_price)
+        if index < len(levels) and levels[index].price == price:
+            return levels[index].size
+        return _ZERO
+
+    def within(self, side: Side, limit: Decimal) -> Decimal:
+        """What the other side displays that an order of ``side`` at ``limit`` would trade with.
+
+        Everything priced better than the limit. At the limit itself only where
+        no order of ``side`` rests: where both do, the book is locked, and the
+        recorded orders there did not trade with each other.
+        """
+
+        found = _ZERO
+        for level in self.asks if side is Side.BUY else self.bids:
+            if not _meets(side, limit, level.price, self):
+                break
+            found = ACCOUNTING_CONTEXT.add(found, level.size)
+        return found
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedOrders:
+    """An instrument's order-by-order book around one event (ADR-0087).
+
+    Attributes:
+        before: The book the event found; ``None`` when the instrument had none,
+            its feed beginning at this event.
+        after: The book the event left.
+        change: What it did to one order; ``None`` for an event of another kind
+            -- a print, a bar, a quote -- which changes none.
+        trading: Whether the order asked about could trade at the event: not
+            while its venue halts the instrument or holds its price outside a
+            band, nor as the instrument reopens by auction.
+    """
+
+    before: RecordedBook | None
+    after: RecordedBook
+    change: OrderChange | None = None
+    trading: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +223,12 @@ class QueueObservation:
         low, high: The range a bar traded through.
         bid_levels, ask_levels: The displayed levels of each side as
             ``(price, size)`` pairs, best first, when the event published a
-            book (ADR-0070); ``None`` otherwise.
+            book (ADR-0070); ``None`` otherwise. A model that reads the book's
+            orders is given them where one of the run's has a place not kept
+            order by order, and otherwise has them in ``orders`` alone.
+        orders: The instrument's order-by-order book around the event, given to
+            a model that reads one (:class:`OrderReadingQueueModel`), whatever
+            the event was; ``None`` for an instrument that has none.
     """
 
     timestamp: float
@@ -116,6 +243,7 @@ class QueueObservation:
     high: Decimal | None = None
     bid_levels: tuple[tuple[Decimal, Decimal], ...] | None = None
     ask_levels: tuple[tuple[Decimal, Decimal], ...] | None = None
+    orders: RecordedOrders | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,10 +257,31 @@ class QueuePosition:
             size, a bar's or one behind the best price. An unknown queue is
             treated as long: the order fills only when the market trades
             through its limit.
+        behind: The recorded orders that came to that price after it, by the
+            feed's ids; every other order there is ahead. ``None`` for a place
+            not kept order by order (ADR-0087).
+        unmet: For a model that reads orders, whether it has still to meet what
+            the other side displays within its limit. An order with no place yet
+            is given so, and as nothing else but its limit.
     """
 
     limit_price: Decimal
     ahead: Decimal | None
+    behind: PersistentSet[str] | None = None
+    unmet: bool = False
+
+
+@unique
+class QueueReach(StrEnum):
+    """How recorded orders met one resting in their queue (ADR-0087).
+
+    * ``TRADED`` -- orders it stood before traded at the event: what traded
+      would have come to it first.
+    * ``DISPLAYED`` -- orders the other side displays are within its limit.
+    """
+
+    TRADED = "traded"
+    DISPLAYED = "displayed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,10 +294,16 @@ class QueueTurn:
             nothing is ahead of it and the event reached its limit, so the fill
             policy alone decides; a quantity when only that much traded beyond
             the queue ahead of it; zero when it may not fill.
+        reach: For a model that reads orders, how they met this one (ADR-0087).
+            It then fills at its limit whatever prices the event shows, and
+            ``eligible`` -- a quantity, never ``None`` -- is the liquidity the
+            fill policy is given, shared among the run's orders the event
+            reached. ``None`` leaves both to the event, as every other model does.
     """
 
     position: QueuePosition
     eligible: Decimal | None
+    reach: QueueReach | None = None
 
     @property
     def may_fill(self) -> bool:
@@ -203,6 +358,24 @@ class OrderAwareQueueModel(QueueModel, Protocol):
         observation: QueueObservation,
     ) -> QueueTurn:
         """The order's position after ``observation``, and what of it may fill there."""
+        ...
+
+
+class OrderReadingQueueModel(QueueModel, Protocol):
+    """A queue model that reads an order-by-order feed's own orders (v4.4, ADR-0087).
+
+    Optional, as :class:`OrderAwareQueueModel` is, and a model may be both. One
+    whose ``reads_orders`` is true is given the instrument's recorded orders with
+    every event of it (:attr:`QueueObservation.orders`), the ones that show no
+    price included. An order that had its turn at the event it was placed at joins
+    there; any other joins at its first turn, given as a :class:`QueuePosition`
+    that holds nothing but its limit and is ``unmet``, behind what rested before
+    the event.
+    """
+
+    @property
+    def reads_orders(self) -> bool:
+        """Whether the model reads recorded orders."""
         ...
 
 
@@ -409,6 +582,144 @@ class ProRataQueue:
 
 
 @dataclass(frozen=True, slots=True)
+class MarketByOrderQueue:
+    """Price-time priority among the orders an order-by-order (L3) feed records (ADR-0087).
+
+    The order's place is exact as far as the feed is: it is known which recorded
+    orders are ahead of it, and each one that leaves is seen to.
+
+    **Joining.** Behind every order recorded at its price when it gets there, and
+    before every one that comes after.
+
+    **Its place**, at each event of the feed:
+
+    * an order ahead that is cancelled, executed or made smaller leaves that much
+      less ahead; one behind changes nothing;
+    * an order made larger, or moved to the price from another, goes to the back,
+      behind the run's; one moved away leaves.
+
+    **What fills it**, at its own limit and once nothing is ahead of it:
+
+    * a recorded order trading behind it, or at a worse price: who traded with
+      that one would have met this one first, for as much as traded
+      (:attr:`QueueReach.TRADED`);
+    * an order coming to the other side within its limit, for its size, and met
+      once (:attr:`QueueReach.DISPLAYED`). At its first turn, and at the first
+      after a time when nothing could trade, everything displayed there within
+      it. An order at the limit itself that rests beside recorded ones of this
+      order's side did not trade with them, and would not with this one.
+
+    Prints, bars and quotes move nothing and meet nothing: a feed of every order
+    reports its trades as executions of them.
+
+    An execution behind an order that still has others ahead of it is not
+    price-time priority's, and fills nothing; a venue that allocates otherwise
+    needs a model of its own.
+
+    Attributes:
+        otherwise: What governs an instrument with no recorded orders, and an
+            order that was there before the instrument's feed began, for as long
+            as it rests. ``None`` refuses either: no exact place is claimed
+            without the data for one.
+
+    Raises:
+        ValueError: If ``otherwise`` reads recorded orders itself.
+    """
+
+    otherwise: QueueModel | None = None
+
+    #: It reads an instrument's recorded orders (:class:`OrderReadingQueueModel`).
+    reads_orders: ClassVar[bool] = True
+
+    def __post_init__(self) -> None:
+        if self.otherwise is not None and reads_orders(self.otherwise):
+            raise ValueError(
+                f"{type(self.otherwise).__name__} reads recorded orders, and 'otherwise' governs "
+                "the instruments that have none."
+            )
+
+    def join(
+        self, side: Side, limit_price: Decimal, observation: QueueObservation
+    ) -> QueuePosition:
+        return self.join_order("", side, limit_price, _ZERO, observation)
+
+    def advance(
+        self, position: QueuePosition, side: Side, observation: QueueObservation
+    ) -> QueueTurn:
+        return self.advance_order("", position, side, _ZERO, observation)
+
+    def join_order(
+        self,
+        key: str,
+        side: Side,
+        limit_price: Decimal,
+        quantity: Decimal,
+        observation: QueueObservation,
+    ) -> QueuePosition:
+        """Behind what the event left resting at its price, having had its turn there."""
+
+        orders = observation.orders
+        if orders is None:
+            other = self._other(key, observation)
+            return join_order(other, key, side, limit_price, quantity, observation)
+        unmet = not orders.trading and orders.after.within(side, limit_price) > _ZERO
+        rested = orders.after.size_at(side, limit_price)
+        return QueuePosition(limit_price, rested, PersistentSet(), unmet)
+
+    def advance_order(
+        self,
+        key: str,
+        position: QueuePosition,
+        side: Side,
+        quantity: Decimal,
+        observation: QueueObservation,
+    ) -> QueueTurn:
+        """The order's place after the event, and what of the event would have met it."""
+
+        orders, limit = observation.orders, position.limit_price
+        joined = position.behind is not None
+        if orders is None or (not joined and (orders.before is None or not position.unmet)):
+            # What was resting when the order got here is not the feed's to say.
+            other = self._other(key, observation)
+            known = replace(position, unmet=False) if position.unmet else position
+            return advance_order(other, key, known, side, quantity, observation)
+        change = orders.change
+        if change is None:
+            return QueueTurn(position, _ZERO)  # not the feed's: nothing moved, nothing met
+        if not joined:
+            assert orders.before is not None  # else answered above
+            rested = orders.before.size_at(side, limit)
+            position = QueuePosition(limit, rested, PersistentSet(), True)  # still unmet
+        position, traded = _moved(position, side, change)
+        came, unmet = _came(side, limit, orders, change), position.unmet
+        eligible: Decimal = _ZERO
+        reach: QueueReach | None = None
+        if not orders.trading:
+            unmet = unmet or came > _ZERO
+        elif traded > _ZERO and position.ahead == _ZERO:
+            eligible, reach = traded, QueueReach.TRADED
+        else:
+            if unmet:
+                came, unmet = orders.after.within(side, limit), False
+            if came > _ZERO:
+                # Nothing is ahead: a recorded order at the limit would have met it.
+                eligible, reach = came, QueueReach.DISPLAYED
+        if unmet is not position.unmet:
+            position = replace(position, unmet=unmet)
+        return QueueTurn(position, eligible, reach)
+
+    def _other(self, key: str, observation: QueueObservation) -> QueueModel:
+        if self.otherwise is None:
+            raise ExecutionValidationError(
+                f"Order {key or '(unnamed)'} would rest at {observation.timestamp} in an "
+                "instrument with no order-by-order book, so its place in the queue is not known. "
+                "Give the instrument's L3 records from before the order, or name the model that "
+                "governs one without them: MarketByOrderQueue(otherwise=...)."
+            )
+        return self.otherwise
+
+
+@dataclass(frozen=True, slots=True)
 class HiddenLiquidity:
     """Declared hidden liquidity assumed ahead of the order, around another model (ADR-0070).
 
@@ -424,7 +735,8 @@ class HiddenLiquidity:
             least zero.
 
     Raises:
-        ValueError: If ``ratio`` is not a finite decimal at least zero.
+        ValueError: If ``ratio`` is not a finite decimal at least zero, or
+            ``inner`` reads recorded orders (ADR-0087), which no ratio scales.
     """
 
     inner: QueueModel
@@ -434,6 +746,11 @@ class HiddenLiquidity:
         if not isinstance(self.ratio, Decimal) or not self.ratio.is_finite() or self.ratio < 0:
             raise ValueError(
                 f"A hidden-liquidity ratio is a finite decimal >= 0, not {self.ratio!r}."
+            )
+        if reads_orders(self.inner):
+            raise ValueError(
+                f"HiddenLiquidity scales the sizes a model reads, and {type(self.inner).__name__} "
+                "reads recorded orders one by one: it would change nothing."
             )
 
     def join(
@@ -536,6 +853,12 @@ class FillProbability:
         if isinstance(self.seed, bool) or not isinstance(self.seed, int):
             raise ValueError(f"A fill probability's seed is an integer, not {self.seed!r}.")
 
+    @property
+    def reads_orders(self) -> bool:
+        """Whether ``inner`` reads recorded orders, which it is then given (ADR-0087)."""
+
+        return reads_orders(self.inner)
+
     def join(
         self, side: Side, limit_price: Decimal, observation: QueueObservation
     ) -> QueuePosition:
@@ -630,6 +953,98 @@ def advance_order(
     return turn
 
 
+def unplaced(model: QueueModel, limit_price: Decimal) -> QueuePosition:
+    """What ``model`` is given of an order that has no place yet: its limit, and nothing else.
+
+    To one that reads orders, as an order that has met none of them (ADR-0087).
+    """
+
+    return QueuePosition(limit_price, None, unmet=reads_orders(model))
+
+
+def reads_orders(model: QueueModel) -> bool:
+    """Whether ``model`` reads an instrument's recorded orders (:class:`OrderReadingQueueModel`)."""
+
+    return bool(getattr(model, "reads_orders", False))
+
+
+def _moved(
+    position: QueuePosition, side: Side, change: OrderChange
+) -> tuple[QueuePosition, Decimal]:
+    """An order's place once one recorded order changed, and what of that one traded behind it.
+
+    The recorded order is ahead when it rests at the order's price and is not
+    among those that came after. One that trades behind the order, or at a price
+    worse than its limit, trades with who would have met the order first.
+    """
+
+    limit, ahead, behind = position.limit_price, position.ahead, position.behind
+    assert ahead is not None and behind is not None  # a place kept order by order
+    was, now, order_id = change.before, change.after, change.order_id
+    came_after = order_id in behind
+    here = was is not None and was.side is side and was.price == limit
+    stays = now is not None and now.side is side and now.price == limit
+    worse = was is not None and was.side is side and _better(side, limit, was.price)
+    traded = change.executed if worse or (here and came_after) else _ZERO
+    if here and came_after:
+        if not stays:
+            behind = behind.discard(order_id)
+    elif here:
+        assert was is not None  # it rested here
+        if stays and now is not None and now.size <= was.size:
+            left = ACCOUNTING_CONTEXT.subtract(was.size, now.size)
+        else:  # it left the price, or was made larger and went to the back
+            left = was.size
+            behind = behind.add(order_id) if stays else behind
+        ahead = ACCOUNTING_CONTEXT.subtract(ahead, left)
+    elif stays:
+        behind = behind.add(order_id)
+    if behind is position.behind and ahead == position.ahead:
+        return position, traded
+    return QueuePosition(limit, ahead, behind, position.unmet), traded
+
+
+def _came(side: Side, limit: Decimal, orders: RecordedOrders, change: OrderChange) -> Decimal:
+    """The size of an order the event brought within ``limit`` on the other side; zero if none.
+
+    One that was within it before the event is not brought there by it, whatever
+    became of its price or its size.
+    """
+
+    now = change.after
+    if now is None or now.side is side:
+        return _ZERO
+    if not _meets(side, limit, now.price, orders.after):
+        return _ZERO
+    was = change.before
+    if was is not None and was.side is not side:
+        assert orders.before is not None  # it held the order
+        if _meets(side, limit, was.price, orders.before):
+            return _ZERO
+    return now.size
+
+
+def _meets(side: Side, limit: Decimal, price: Decimal, book: RecordedBook) -> bool:
+    """Whether an order of the other side at ``price`` would trade with one at ``limit``.
+
+    Priced better than the limit, it would. At the limit itself, only where
+    ``book`` has no order of ``side`` resting: one that has is locked there, and
+    those orders did not trade with each other.
+    """
+
+    if price == limit:
+        return book.size_at(side, limit) == _ZERO
+    return _better(side, limit, price)
+
+
+def _price(level: BookLevel) -> Decimal:
+    return level.price
+
+
+def _negated(level: BookLevel) -> Decimal:
+    return level.price.copy_negate()
+
+
 def _displayed(side: Side, limit: Decimal, observation: QueueObservation) -> Decimal | None:
     """What depth displayed at ``limit`` on the order's side (ADR-0070).
 
@@ -669,6 +1084,8 @@ def _reach(side: Side, limit: Decimal, observation: QueueObservation) -> tuple[b
     if opposite is not None:
         through = _better(side, limit, opposite)
         touched = opposite == limit
+    if observation.orders is not None:
+        through = through or _traded_through(side, limit, observation.orders)
     price = observation.trade_price
     if price is not None and _better(side, limit, price):
         through = True
@@ -677,6 +1094,22 @@ def _reach(side: Side, limit: Decimal, observation: QueueObservation) -> tuple[b
         through = through or _better(side, limit, extreme)
         touched = touched or extreme == limit
     return through, touched
+
+
+def _traded_through(side: Side, limit: Decimal, orders: RecordedOrders) -> bool:
+    """Whether the event's recorded orders took the market through ``limit`` (ADR-0087).
+
+    One of the order's own side trading at a worse price, or the other side
+    displaying a better one -- which a book with an empty side shows no quote of.
+    """
+
+    change = orders.change
+    if change is not None and change.executed > _ZERO:
+        was = change.before
+        if was is not None and was.side is side and _better(side, limit, was.price):
+            return True
+    other = orders.after.asks if side is Side.BUY else orders.after.bids
+    return bool(other) and _better(side, limit, other[0].price)
 
 
 def _consumes(side: Side, aggressor: Side | None, count_unsigned: bool) -> bool:

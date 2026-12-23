@@ -250,6 +250,15 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0086", "A commission with a minimum is charged on each execution"): "LIM-018",
     ("0086", "An order may wait long"): "LIM-018",
     ("0086", "The order gate reads the mark"): "LIM-018",
+    # ADR-0087, v4.4: a place in the queue kept order by order.
+    ("0087", "Recorded orders do what they did"): "LIM-018",
+    ("0087", "Orders the feed does not show are not counted"): "LIM-018",
+    ("0087", "One book an instrument"): "LIM-018",
+    ("0087", "A feed that opens with the orders already resting gives them as additions"): (
+        "LIM-018"
+    ),
+    ("0087", "Price-time priority is assumed"): "LIM-018",
+    ("0087", "Sharing is conservative"): "LIM-018",
 }
 
 

@@ -294,7 +294,9 @@ pipeline per event, whose cost is the run's.
   size per event (section 3). (Settled in v4.4, ADR-0086: `BookWalkFill` takes
   each displayed price in turn. It is a fill policy a run states.)
 * **Queue models read the L2 aggregate.** An L3 feed's per-order priority is not
-  used for a simulated order's position.
+  used for a simulated order's position. (Settled in v4.4, ADR-0087:
+  `MarketByOrderQueue` keeps an order's place by the ids of the feed's orders. It
+  is a queue model a run states.)
 * **Float-second time** (DAT-008, 5.0).
 * **No native pegged orders** (section 9).
 * **No venue's matching rules.** Each venue's matching engine is the host's or a

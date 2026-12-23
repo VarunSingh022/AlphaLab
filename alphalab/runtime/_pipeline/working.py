@@ -17,7 +17,7 @@ from alphalab.core.trade import Trade as CoreTrade
 from alphalab.execution.engine import ExecutionEngine
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import FillDecision, FillPolicy, StaticFill
-from alphalab.execution.queue import QueueTurn
+from alphalab.execution.queue import QueueReach, QueueTurn
 from alphalab.execution.report import ExecutionReport
 from alphalab.market.events import BarClosed, MarketEvent
 from alphalab.oms.engine import OMSEngine
@@ -216,6 +216,7 @@ def _work_resting(
     passive: bool,
     one_shot: bool,
     cap: Decimal | None = None,
+    available: Decimal | None = None,
 ) -> tuple[
     ExecutionPipelineState,
     tuple[ExecutionReport, ...],
@@ -228,14 +229,15 @@ def _work_resting(
     immediate-or-cancel, fill-or-kill or auction order -- when it is cancelled.
     A decision to fill nothing is not a refusal of the order: a resting order
     that found no liquidity this event rests. ``cap`` is what a queue model
-    allows to fill, when less than the queue cleared (FUT-011).
+    allows to fill, when less than the queue cleared (FUT-011), and ``available``
+    what recorded orders met the order with, where a model read them (ADR-0087).
     """
 
     if _venue_blocks(state, order.asset_id, event.timestamp, price):
         # The price it would fill at is outside the band in force (FUT-020).
         current = _end_unfilled(state, order, event.timestamp) if one_shot else state
         return current, (), (), ()
-    decision = _decide_fill(policy, order, event, price, _whole_units(state))
+    decision = _decide_fill(policy, order, event, price, _whole_units(state), available)
     if cap is not None:
         decision = _within_queue(decision, order, cap, _whole_units(state))
     if _kills(order, decision):
@@ -251,6 +253,7 @@ def _work_resting(
         price=price,
         passive=passive,
         stamped_at_event=_latency_spent(state),
+        available=available,
     )
     if not reports and decision.status in _NON_TRADING_STATUSES:
         current = evolve(
@@ -487,7 +490,9 @@ def _work_order(
       not fill rests on; an immediate-or-cancel or fill-or-kill order is
       cancelled after its first turn instead. Under a queue model
       (``queue_turn``, FUT-011) a resting turn fills only what the model says
-      has reached the front of the order's price level.
+      has reached the front of the order's price level -- at the limit, whatever
+      prices the event shows, when the model says that recorded orders met it
+      (:attr:`~alphalab.execution.queue.QueueTurn.reach`, ADR-0087).
 
     ``book`` is the one the order's instrument displays, in a run whose fill
     policy walks it (ADR-0086). An order that takes liquidity at the event's own
@@ -569,14 +574,19 @@ def _work_order(
         current = _end_unfilled(current, order, timestamp) if one_shot else current
         return current, (), (), ()
 
-    resting_price = _resting_fill_price(order, event, late=late)
+    reach = None if queue_turn is None else queue_turn.reach
     if queue_turn is not None and not queue_turn.may_fill:
         resting_price = None
+    elif reach is not None:
+        resting_price = order.limit_price
+    else:
+        resting_price = _resting_fill_price(order, event, late=late)
     if resting_price is None:
         current = _end_unfilled(current, order, timestamp) if one_shot else current
         return current, (), (), ()
     cap = None if queue_turn is None else queue_turn.eligible
-    if book is not None and book.now:
+    if book is not None and book.now and reach is not QueueReach.TRADED:
+        # What traded with a recorded order is not displayed: it is not the book's.
         return _reached_by_book(
             current, order, event, policy, book, rates, one_shot=one_shot, cap=cap
         )
@@ -590,4 +600,5 @@ def _work_order(
         passive=True,
         one_shot=one_shot,
         cap=cap,
+        available=None if reach is None else cap,
     )

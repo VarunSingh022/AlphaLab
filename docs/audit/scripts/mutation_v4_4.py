@@ -44,9 +44,10 @@ it was there for (V44-F27) moved the session rule to ``venues`` (**XR02**) and
 made one rule of when a latency-kept order arrives (**XR08**, **XR09**). An order
 that waits for a displayed book (W25) rests in no queue until it meets one
 (**XR10**), and a plan's child joins its queue by one function (**XR16**). The
-queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**).
+queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**), and what
+an event shows a model is settled before the orders' turns since W26 (**XR16**).
 
-v4.4's own series (``V44``, VF01-VF440) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF521) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -65,8 +66,9 @@ the market an order placed on another instrument's event meets (V44-F24,
 VF298-VF306), what a queue model is told of a plan's child (V44-F25,
 VF307-VF310), that no order, child or package meets the part of a bar before it
 was there (V44-F26 to V44-F28, VF311-VF344), what an order takes of a displayed
-book, with a stop's remainder (W25 and V44-F29, VF345-VF437), and that every
-resting order is held by its queue (V44-F30 and V44-F31, VF438-VF440).
+book, with a stop's remainder (W25 and V44-F29, VF345-VF437), that every
+resting order is held by its queue (V44-F30 and V44-F31, VF438-VF440), and what
+a place in a queue kept order by order is and who fills it (W26, VF441-VF521).
 Run them with ``--only VF01,...``.
 """
 
@@ -152,16 +154,18 @@ RETARGETED: dict[str, Any] = {
         "XR10",
         "an order on its way joins a queue at the event it was placed on",
         _QUEUES,
-        "        if not _queued(order) or not _ready(order, event.timestamp) "
-        "or _to_arrive(order):\n",
-        "        if not _queued(order) or _to_arrive(order):\n",
+        "        if not _queued(order) or not _ready(order, event.timestamp) or "
+        "_to_arrive(order):\n            continue\n        if observation is None:\n",
+        "        if not _queued(order) or _to_arrive(order):\n"
+        "            continue\n        if observation is None:\n",
     ),
     "XR16": Mutation(
         "XR16",
         "a released limit child joins no queue",
         "alphalab/backtesting/algorithmic.py",
         "                # queue there, as a resting limit order does (ADR-0061).\n"
-        "                queue = _join_child(queue, book, algorithm, child, observation)\n",
+        "                queue = _join_child(queue, book, pipeline, algorithm, child, "
+        "seen.observation)\n",
         "                pass\n",
     ),
     "DP17": Mutation(
@@ -474,6 +478,8 @@ _FILL_POLICY = "alphalab/execution/policy.py"
 _COSTS = "alphalab/execution/costs.py"
 _SIMULATOR = "alphalab/execution/simulator.py"
 _DISPLAYED = "alphalab/runtime/_pipeline/displayed.py"
+_QUEUE_MODELS = "alphalab/execution/queue.py"
+_QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -2923,9 +2929,8 @@ V44: tuple[Any, ...] = (
         "VF334",
         "a queue is cleared by a range from before the order",
         _RUN_AUCTIONS,
-        "        queue, turn = _queue_turn(queue, order, _close_alone(event) if late else "
-        "observation)\n",
-        "        queue, turn = _queue_turn(queue, order, observation)\n",
+        "            seen = _close_alone(event, shown.orders) if late else shown\n",
+        "            seen = shown\n",
     ),
     Mutation(
         "VF335",
@@ -2969,8 +2974,8 @@ V44: tuple[Any, ...] = (
         "VF340",
         "a child's queue is cleared by a range from before its release",
         _ALGORITHMIC,
-        "                seen = _close_alone(event) if late else observation\n",
-        "                seen = observation\n",
+        "                    shown = _close_alone(event, shown.orders) if late else shown\n",
+        "",
     ),
     Mutation(
         "VF341",
@@ -3446,8 +3451,8 @@ V44: tuple[Any, ...] = (
         "VF403",
         "a resting limit reached by a print is filled by an older book",
         _WORKING,
-        "    if book is not None and book.now:\n        return _reached_by_book(\n",
-        "    if book is not None:\n        return _reached_by_book(\n",
+        "    if book is not None and book.now and reach is not QueueReach.TRADED:\n",
+        "    if book is not None and reach is not QueueReach.TRADED:\n",
     ),
     Mutation(
         "VF404",
@@ -3473,10 +3478,10 @@ V44: tuple[Any, ...] = (
         _RUN_AUCTIONS,
         "    if state.execution.walked is not None:\n"
         "        policy, book = _book_for(state, event, asset_id, policy)\n"
-        "    observation",
+        "    is_bar",
         "    if False:\n"
         "        policy, book = _book_for(state, event, asset_id, policy)\n"
-        "    observation",
+        "    is_bar",
     ),
     Mutation(
         "VF407",
@@ -3497,8 +3502,9 @@ V44: tuple[Any, ...] = (
         "an order waiting for a book joins a queue where it was placed",
         _QUEUES,
         "        if not _queued(order) or not _ready(order, event.timestamp) or "
-        "_to_arrive(order):\n",
-        "        if not _queued(order) or not _ready(order, event.timestamp):\n",
+        "_to_arrive(order):\n            continue\n        if observation is None:\n",
+        "        if not _queued(order) or not _ready(order, event.timestamp):\n"
+        "            continue\n        if observation is None:\n",
     ),
     Mutation(
         "VF410",
@@ -3586,7 +3592,8 @@ V44: tuple[Any, ...] = (
         "VF421",
         "a resting child is filled whatever the book displays",
         _PIPELINE,
-        "            if book is not None and book.now:\n                policy, taken",
+        "            if book is not None and book.now and met is not QueueReach.TRADED:\n"
+        "                policy, taken",
         "            if False:\n                policy, taken",
     ),
     Mutation(
@@ -3710,9 +3717,10 @@ V44: tuple[Any, ...] = (
         "VF438",
         "an order placed after a halt is worked at the reopening with no queue",
         _RUN_AUCTIONS,
-        "    observation = None if queue is None else _queue_observation(event)\n"
-        "    orders: list[OMSOrder] = []\n",
-        "    observation = None\n    orders: list[OMSOrder] = []\n",
+        "        return _reopen(state, event, asset_id, halt, policy, rates, queue, sight, "
+        "before)\n",
+        "        return _reopen(state, event, asset_id, halt, policy, rates, queue, "
+        "None, before)\n",
     ),
     Mutation(
         "VF439",
@@ -3729,6 +3737,621 @@ V44: tuple[Any, ...] = (
         "            str(order_id.value)\n"
         "        ) is not None:\n",
         "        if queue.position_of(str(order_id.value)) is not None:\n",
+    ),
+    # --- ADR-0087, W26: a place in the queue kept order by order --------------
+    Mutation(
+        "VF441",
+        "the size at a bid's price is looked for as if the bids rose",
+        _QUEUE_MODELS,
+        "        if side is Side.BUY:  # highest first, so searched by the negated price\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF442",
+        "a price where nothing rests has the next price's size ahead",
+        _QUEUE_MODELS,
+        "        if index < len(levels) and levels[index].price == price:\n",
+        "        if index < len(levels):\n",
+    ),
+    Mutation(
+        "VF443",
+        "an order meets one that is locked against recorded orders of its own side",
+        _QUEUE_MODELS,
+        "        return book.size_at(side, limit) == _ZERO\n",
+        "        return True\n",
+    ),
+    Mutation(
+        "VF444",
+        "an order meets the deepest price within its limit and no other",
+        _QUEUE_MODELS,
+        "            found = ACCOUNTING_CONTEXT.add(found, level.size)\n",
+        "            found = level.size\n",
+    ),
+    Mutation(
+        "VF445",
+        "a model that reads orders is taken to govern an instrument without them",
+        _QUEUE_MODELS,
+        "        if self.otherwise is not None and reads_orders(self.otherwise):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF446",
+        "an order joins ahead of those resting at its price",
+        _QUEUE_MODELS,
+        "        rested = orders.after.size_at(side, limit_price)\n",
+        "        rested = _ZERO\n",
+    ),
+    Mutation(
+        "VF447",
+        "an order placed while nothing trades never meets what was displayed",
+        _QUEUE_MODELS,
+        "        unmet = not orders.trading and orders.after.within(side, limit_price) > _ZERO\n",
+        "        unmet = False\n",
+    ),
+    Mutation(
+        "VF448",
+        "an order placed at an event meets again what it met there",
+        _QUEUE_MODELS,
+        "        unmet = not orders.trading and orders.after.within(side, limit_price) > _ZERO\n",
+        "        unmet = orders.after.within(side, limit_price) > _ZERO\n",
+    ),
+    Mutation(
+        "VF449",
+        "an order from before the feed is given an exact place in it",
+        _QUEUE_MODELS,
+        "        if orders is None or (not joined and (orders.before is None or not "
+        "position.unmet)):\n",
+        "        if orders is None or (not joined and orders.before is None):\n",
+    ),
+    Mutation(
+        "VF450",
+        "an order from before the feed is one that has met none of it",
+        _QUEUE_MODELS,
+        "            known = replace(position, unmet=False) if position.unmet else position\n",
+        "            known = position\n",
+    ),
+    Mutation(
+        "VF451",
+        "a print moves a place kept order by order",
+        _QUEUE_MODELS,
+        "            return QueueTurn(position, _ZERO)  # not the feed's: nothing moved, nothing "
+        "met\n",
+        "            return QueueTurn(position, None)\n",
+    ),
+    Mutation(
+        "VF452",
+        "an order at its first turn stands behind what the event itself added",
+        _QUEUE_MODELS,
+        "            rested = orders.before.size_at(side, limit)\n",
+        "            rested = orders.after.size_at(side, limit)\n",
+    ),
+    Mutation(
+        "VF453",
+        "an order at its first turn meets only what the event brought",
+        _QUEUE_MODELS,
+        "            position = QueuePosition(limit, rested, PersistentSet(), True)  # still "
+        "unmet\n",
+        "            position = QueuePosition(limit, rested, PersistentSet(), False)\n",
+    ),
+    Mutation(
+        "VF454",
+        "an order fills while nothing can trade",
+        _QUEUE_MODELS,
+        "        if not orders.trading:\n"
+        "            unmet = unmet or came > _ZERO\n"
+        "        elif traded",
+        "        if traded",
+    ),
+    Mutation(
+        "VF455",
+        "an order forgets it has still to meet the book when another event comes in a halt",
+        _QUEUE_MODELS,
+        "            unmet = unmet or came > _ZERO\n",
+        "            unmet = came > _ZERO\n",
+    ),
+    Mutation(
+        "VF456",
+        "an order fills while others are ahead of it",
+        _QUEUE_MODELS,
+        "        elif traded > _ZERO and position.ahead == _ZERO:\n",
+        "        elif traded > _ZERO:\n",
+    ),
+    Mutation(
+        "VF457",
+        "an order meets what is displayed at every event",
+        _QUEUE_MODELS,
+        "                came, unmet = orders.after.within(side, limit), False\n",
+        "                came = orders.after.within(side, limit)\n",
+    ),
+    Mutation(
+        "VF458",
+        "an order that came later counts as ahead",
+        _QUEUE_MODELS,
+        "    came_after = order_id in behind\n",
+        "    came_after = False\n",
+    ),
+    Mutation(
+        "VF459",
+        "an order of the other side at the price counts as resting there",
+        _QUEUE_MODELS,
+        "    here = was is not None and was.side is side and was.price == limit\n",
+        "    here = was is not None and was.price == limit\n",
+    ),
+    Mutation(
+        "VF460",
+        "an order made larger keeps its place ahead",
+        _QUEUE_MODELS,
+        "        if stays and now is not None and now.size <= was.size:\n",
+        "        if stays and now is not None:\n",
+    ),
+    Mutation(
+        "VF461",
+        "an order that went to the back is not remembered as behind",
+        _QUEUE_MODELS,
+        "            behind = behind.add(order_id) if stays else behind\n",
+        "",
+    ),
+    Mutation(
+        "VF462",
+        "an order that comes to the price is not remembered as behind",
+        _QUEUE_MODELS,
+        "    elif stays:\n        behind = behind.add(order_id)\n",
+        "",
+    ),
+    Mutation(
+        "VF463",
+        "an order that left from behind is still named there",
+        _QUEUE_MODELS,
+        "        if not stays:\n            behind = behind.discard(order_id)\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF464",
+        "a trade at a worse price passes the order by",
+        _QUEUE_MODELS,
+        "    traded = change.executed if worse or (here and came_after) else _ZERO\n",
+        "    traded = change.executed if here and came_after else _ZERO\n",
+    ),
+    Mutation(
+        "VF465",
+        "the trade that clears the way fills the order too",
+        _QUEUE_MODELS,
+        "    traded = change.executed if worse or (here and came_after) else _ZERO\n",
+        "    traded = change.executed if worse or here else _ZERO\n",
+    ),
+    Mutation(
+        "VF466",
+        "a recorded order moved ahead of the price still trades behind it",
+        _QUEUE_MODELS,
+        "    worse = was is not None and was.side is side and _better(side, limit, was.price)\n",
+        "    worse = was is not None and was.side is side and was.price != limit\n",
+    ),
+    Mutation(
+        "VF467",
+        "an order is met by the recorded ones of its own side",
+        _QUEUE_MODELS,
+        "    if now is None or now.side is side:\n        return _ZERO\n",
+        "    if now is None:\n        return _ZERO\n",
+    ),
+    Mutation(
+        "VF468",
+        "an order already within the limit is met again when it changes",
+        _QUEUE_MODELS,
+        "        if _meets(side, limit, was.price, orders.before):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF469",
+        "a chance of a fill hides that its model reads orders",
+        _QUEUE_MODELS,
+        "        return reads_orders(self.inner)\n",
+        "        return False\n",
+    ),
+    Mutation(
+        "VF470",
+        "hidden liquidity is taken to scale what no model reads",
+        _QUEUE_MODELS,
+        "        if reads_orders(self.inner):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF471",
+        "a trade through the limit is drawn for as a touch of it",
+        _QUEUE_MODELS,
+        "        through = through or _traded_through(side, limit, observation.orders)\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF472",
+        "an order with no place yet is given as one from before the feed",
+        _QUEUE_MODELS,
+        "    return QueuePosition(limit_price, None, unmet=reads_orders(model))\n",
+        "    return QueuePosition(limit_price, None)\n",
+    ),
+    Mutation(
+        "VF473",
+        "an order that waits for an auction trades beside it",
+        _QUEUES,
+        "        waits = auctioned is not None and arrived < auctioned\n",
+        "        waits = False\n",
+    ),
+    Mutation(
+        "VF474",
+        "an order is met while its venue stops the market's price",
+        _QUEUES,
+        "        or _venue_blocks(state, asset_id, at, state.market_prices[asset_id])\n",
+        "",
+    ),
+    Mutation(
+        "VF475",
+        "an order is met at a limit its venue would not trade at",
+        _QUEUES,
+        "        or _venue_blocks(state, asset_id, at, limit)\n",
+        "",
+    ),
+    Mutation(
+        "VF476",
+        "an order past its expiry is ended by an event that prices nothing",
+        _QUEUES,
+        "            turns[order_id] = QueueTurn(turn.position, _ZERO)  # it is over: nothing "
+        "meets it\n",
+        "            turns[order_id] = turn\n",
+    ),
+    Mutation(
+        "VF477",
+        "an order past its expiry takes a share of what the event offers",
+        _QUEUES,
+        "        if order.expire_at is not None and event.timestamp >= order.expire_at:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF478",
+        "the run's orders are each filled by the same trade",
+        _QUEUES,
+        "        reached.append(_Reached(order_id, order.side, limit, arrived, "
+        "order.remaining_quantity))\n"
+        "    _share_out(turns, reached)\n",
+        "        reached.append(_Reached(order_id, order.side, limit, arrived, "
+        "order.remaining_quantity))\n",
+    ),
+    Mutation(
+        "VF479",
+        "what an event offers goes to the worst bid first",
+        _QUEUES,
+        "        better = self.limit.copy_negate() if self.side is CoreSide.BUY else self.limit\n",
+        "        better = self.limit\n",
+    ),
+    Mutation(
+        "VF480",
+        "what an event offers goes to the first placed and not the first there",
+        _QUEUES,
+        "        return better, self.arrived\n",
+        "        return better, 0.0\n",
+    ),
+    Mutation(
+        "VF481",
+        "an order takes from the next what it has no use for",
+        _QUEUES,
+        "        spoken[each.side] = ctx.add(taken, min(left, each.wanted))\n",
+        "        spoken[each.side] = ctx.add(taken, left)\n",
+    ),
+    Mutation(
+        "VF482",
+        "the run's bids and offers share one event's offer",
+        _QUEUES,
+        "        turn, taken = turns[each.key], spoken[each.side]\n",
+        "        turn, taken = turns[each.key], max(spoken.values())\n",
+    ),
+    Mutation(
+        "VF483",
+        "an order left with nothing of an event is filled by it",
+        _QUEUES,
+        "        if left <= _ZERO:\n"
+        "            turns[each.key] = QueueTurn(turn.position, _ZERO)\n"
+        "            continue\n",
+        "",
+    ),
+    Mutation(
+        "VF484",
+        "the other model is not shown a feed's displayed sizes",
+        _QUEUES,
+        "        levels = any(place is not None and place.behind is None for place in places)\n",
+        "        levels = False\n",
+    ),
+    Mutation(
+        "VF485",
+        "an order that is cancelled counts as one that traded",
+        _QUEUES,
+        "    executed = change.size if change.action is DepthAction.EXECUTE else _ZERO\n",
+        "    executed = change.size\n",
+    ),
+    Mutation(
+        "VF486",
+        "an event without its record leaves every place where it was, unsaid",
+        _QUEUES,
+        "    if asset_id in state.market.depth_orders:\n        raise",
+        "    if False:\n        raise",
+    ),
+    Mutation(
+        "VF487",
+        "an order held to the next event joins where it was placed",
+        _QUEUES,
+        "    if state.config.fill_timing is not FillTiming.SAME_EVENT:\n"
+        "        return queue\n"
+        "    for each in placed:\n",
+        "    for each in placed:\n",
+    ),
+    Mutation(
+        "VF488",
+        "an order its latency keeps joins where it was placed",
+        _QUEUES,
+        "        if _READY_AT in order.metadata:\n"
+        "            continue  # its latency kept it from the event\n",
+        "",
+    ),
+    Mutation(
+        "VF489",
+        "an order still to meet a displayed book stands among the recorded ones",
+        _QUEUES,
+        "        if not order.is_open or not _queued(order) or _to_arrive(order):\n",
+        "        if not order.is_open or not _queued(order):\n",
+    ),
+    Mutation(
+        "VF490",
+        "an order a fill placed is refused as one with no recorded queue",
+        _QUEUES,
+        "    if update is None or (reads and update[0] in state.market.depth_orders):\n",
+        "    if update is None:\n",
+    ),
+    Mutation(
+        "VF491",
+        "an order still to meet a displayed book is met where the book has no price",
+        _QUEUES,
+        "        if not _queued(order) or not _ready(order, event.timestamp) or "
+        "_to_arrive(order):\n"
+        "            continue\n"
+        "        limit",
+        "        if not _queued(order) or not _ready(order, event.timestamp):\n"
+        "            continue\n"
+        "        limit",
+    ),
+    Mutation(
+        "VF492",
+        "an order placed while nothing trades is taken to have met what was displayed",
+        _QUEUES,
+        "    seen = _as_met(state, order.asset_id, limit, observation)\n"
+        "    return queue.placed(\n"
+        "        key, join_order(queue.model, key, order.side, limit, order.remaining_quantity, "
+        "seen)\n",
+        "    seen = observation\n"
+        "    return queue.placed(\n"
+        "        key, join_order(queue.model, key, order.side, limit, order.remaining_quantity, "
+        "seen)\n",
+    ),
+    Mutation(
+        "VF493",
+        "an order that waits for an auction trades at an event with no price",
+        _RUN_AUCTIONS,
+        "    halt = _auction_due(state, event, asset_id) if _auctions_declared(state) else None\n"
+        "    ended = None if halt is None else _waited_until(state, asset_id, halt)[0]\n"
+        "    queue, sight = _queue_sight(",
+        "    ended = None\n    queue, sight = _queue_sight(",
+    ),
+    Mutation(
+        "VF494",
+        "what an event with no price displays is not taken off the book",
+        _RUN_AUCTIONS,
+        "    current = state\n"
+        "    book = None\n"
+        "    if state.execution.walked is not None:\n"
+        "        policy, book = _book_for(state, event, asset_id, policy)\n"
+        "    held: QueueBook | None = queue\n",
+        "    current = state\n    book = None\n    held: QueueBook | None = queue\n",
+    ),
+    Mutation(
+        "VF495",
+        "an order's first turn at an event with no price is not its first",
+        _RUN_AUCTIONS,
+        "        current, order = _first_turn(current, current.oms.orders.find(order_id), "
+        "event.timestamp)\n"
+        "        if turn.reach is None:\n",
+        "        order = current.oms.orders.find(order_id)\n        if turn.reach is None:\n",
+    ),
+    Mutation(
+        "VF496",
+        "an order recorded ones met fills only where the quote reaches it",
+        _WORKING,
+        "    elif reach is not None:\n        resting_price = order.limit_price\n    else:\n",
+        "    else:\n",
+    ),
+    Mutation(
+        "VF497",
+        "what traded is taken off the displayed book",
+        _WORKING,
+        "    if book is not None and book.now and reach is not QueueReach.TRADED:\n",
+        "    if book is not None and book.now:\n",
+    ),
+    Mutation(
+        "VF498",
+        "the fill policy is told what the event showed and not what met the order",
+        _WORKING,
+        "        available=None if reach is None else cap,\n",
+        "        available=None,\n",
+    ),
+    Mutation(
+        "VF499",
+        "an order held at a venue is filled by a recorded one",
+        _PIPELINE,
+        "            and state.config.routing is ExecutionRouting.SIMULATED\n"
+        "            and reads_orders(queue.model)\n",
+        "            and reads_orders(queue.model)\n",
+    ),
+    Mutation(
+        "VF500",
+        "an event with no price fills none of the run's orders",
+        _PIPELINE,
+        "        elif (\n            update is None\n            and queue is not None\n",
+        "        elif (\n            False\n            and queue is not None\n",
+    ),
+    Mutation(
+        "VF501",
+        "a child recorded orders met fills only where the quote reaches it",
+        _PIPELINE,
+        "                elif met is not None:\n"
+        "                    price = child.limit_price\n"
+        "                else:\n",
+        "                else:\n",
+    ),
+    Mutation(
+        "VF502",
+        "what traded with a child is taken off the displayed book",
+        _PIPELINE,
+        "            if book is not None and book.now and met is not QueueReach.TRADED:\n",
+        "            if book is not None and book.now:\n",
+    ),
+    Mutation(
+        "VF503",
+        "the fill policy is told what the event showed and not what met the child",
+        _PIPELINE,
+        "            decision = _decide_fill(policy, view, event, price, _whole_units(state), "
+        "available)\n",
+        "            decision = _decide_fill(policy, view, event, price, _whole_units(state))\n",
+    ),
+    Mutation(
+        "VF504",
+        "a child held to the next instant trades in its own",
+        _ALGORITHMIC,
+        "            there = child.released_at < at or (same_event and child.released_at == at)\n"
+        "            if limit",
+        "            there = True\n            if limit",
+    ),
+    Mutation(
+        "VF505",
+        "a child that expires at an event takes a share of it",
+        _ALGORITHMIC,
+        "            if _past_its_slice(algorithm, child, at):\n"
+        "                continue\n"
+        "            working",
+        "            working",
+    ),
+    Mutation(
+        "VF506",
+        "the child of an ended parent takes a share of an event",
+        _ALGORITHMIC,
+        "        if not pipeline.oms.orders.find(_oms_id(order_id)).is_open:\n"
+        "            continue\n",
+        "",
+    ),
+    Mutation(
+        "VF507",
+        "a child still to meet a displayed book stands among the recorded orders",
+        _ALGORITHMIC,
+        "            if limit is None or not there or key in book.arriving or not "
+        "_queued_child(child):\n",
+        "            if limit is None or not there or not _queued_child(child):\n",
+    ),
+    Mutation(
+        "VF508",
+        "a plan's children are each filled by the same trade",
+        _ALGORITHMIC,
+        "    _share_out(turns, resting)\n",
+        "",
+    ),
+    Mutation(
+        "VF509",
+        "a child held to the next instant joins as if it had met its own",
+        _ALGORITHMIC,
+        "                if not same_event and seen.observation.orders is not None:\n"
+        "                    continue  # it has met no recorded order yet, and joins where it "
+        "does\n",
+        "",
+    ),
+    Mutation(
+        "VF510",
+        "a parent filled at an event with no price goes on working",
+        _ALGORITHMIC,
+        "    return _worked(book, pipeline, order_id, algorithm, event.timestamp)\n",
+        "    return replace(book, working=book.working.set(order_id, algorithm)), pipeline\n",
+    ),
+    Mutation(
+        "VF511",
+        "an event with no price fills none of a plan's children",
+        _ALGORITHMIC,
+        "        if queue is None or change is None or not reads_orders(queue.model):\n"
+        "            return book, state, queue\n"
+        "        asset_id = change.asset_id\n",
+        "        return book, state, queue\n",
+    ),
+    Mutation(
+        "VF512",
+        "a child released while nothing trades never meets what was displayed",
+        _ALGORITHMIC,
+        "        _as_met(pipeline, child.asset_id, child.limit_price, observation),\n",
+        "        observation,\n",
+    ),
+    Mutation(
+        "VF513",
+        "a backtest's plan is not told which recorded order changed",
+        _BACKTEST,
+        "                    earlier,\n                    record.payload,\n",
+        "                    earlier,\n",
+    ),
+    Mutation(
+        "VF514",
+        "a replay's plan is not told which recorded order changed",
+        _REPLAY,
+        "                earlier,\n                record.payload,\n",
+        "                earlier,\n",
+    ),
+    Mutation(
+        "VF515",
+        "a book kept by size is written as one kept order by order",
+        _QUEUE_BOOK,
+        "    return QUEUE_BOOK_SCHEMA if any(map(_by_order, book.positions.values())) else "
+        "_BY_SIZE\n",
+        "    return QUEUE_BOOK_SCHEMA\n",
+    ),
+    Mutation(
+        "VF516",
+        "an order still to meet what is displayed forgets it over a pause",
+        _QUEUE_BOOK,
+        "    return position.behind is not None or position.unmet\n",
+        "    return position.behind is not None\n",
+    ),
+    Mutation(
+        "VF517",
+        "a payload names the orders behind in the order they came",
+        _QUEUE_BOOK,
+        "        behind = None if position.behind is None else sorted(position.behind)\n",
+        "        behind = None if position.behind is None else list(position.behind)\n",
+    ),
+    Mutation(
+        "VF518",
+        "a payload whose version its places contradict is read",
+        _QUEUE_BOOK,
+        "    if version != _version_of(book):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF519",
+        "an order named twice behind another is read",
+        _QUEUE_BOOK,
+        "        if len(came) != len(names):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF520",
+        "a negative quantity ahead is read",
+        _QUEUE_BOOK,
+        "    if place.ahead is not None and place.ahead < 0:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF521",
+        "a place written long and kept by size is read",
+        _QUEUE_BOOK,
+        "    if kept and not _by_order(place):\n",
+        "    if False:\n",
     ),
 )
 

@@ -103,6 +103,7 @@ def _execute_order(
     price: Decimal | None = None,
     passive: bool = False,
     stamped_at_event: bool = False,
+    available: Decimal | None = None,
 ) -> tuple[ExecutionPipelineState, tuple[ExecutionReport, ...]]:
     """Simulate the decided fill, priced against what the event actually showed.
 
@@ -114,7 +115,8 @@ def _execute_order(
     resting order filled at it (see
     :meth:`~alphalab.execution.simulator.ExecutionSimulator.simulate_fill`).
     ``stamped_at_event`` stamps the fill at the event itself, the latency having
-    been spent waiting for it (``POST_LATENCY_EVENT``, ADR-0060).
+    been spent waiting for it (``POST_LATENCY_EVENT``, ADR-0060). ``available`` is
+    the liquidity it met when that is not what the event showed (ADR-0087).
     """
 
     before = len(state.execution.history)
@@ -124,6 +126,8 @@ def _execute_order(
     instruction = _instruction(order, state)
     quantity = decision.quantity if decision.quantity is not None else order.remaining_quantity
     bid, ask = _available_quote(event) if event is not None else (None, None)
+    if available is None and event is not None:
+        available = _available_quantity(event, order.side)
     execution = ExecutionEngine.simulate(
         state.execution,
         simulator,
@@ -137,7 +141,7 @@ def _execute_order(
         decision.status,
         bid=bid,
         ask=ask,
-        available_liquidity=None if event is None else _available_quantity(event, order.side),
+        available_liquidity=available,
         passive=passive,
     )
     return evolve(state, execution=execution), execution.history[before:]

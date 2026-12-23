@@ -68,7 +68,12 @@ def _whole_units(state: ExecutionPipelineState) -> bool:
 
 
 def _decide_fill(
-    policy: FillPolicy, order: OMSOrder, event: MarketEvent, price: Decimal, whole_units: bool
+    policy: FillPolicy,
+    order: OMSOrder,
+    event: MarketEvent,
+    price: Decimal,
+    whole_units: bool,
+    available: Decimal | None = None,
 ) -> FillDecision:
     """Ask the policy what the venue does with this order at this event.
 
@@ -80,15 +85,19 @@ def _decide_fill(
     whole-share order, a book holding half a share of an equity, and a target
     strategy that then could not reach its target in whole units. The order's
     remainder stays whole and works on as before.
+
+    ``available`` is the liquidity the policy is given where it is not what the
+    event showed: what recorded orders met this one with (ADR-0087).
     """
 
+    shown = _available_quantity(event, order.side) if available is None else available
     decision = policy.decide(
         LiquidityContext(
             order.asset_id,
             order.side,
             order.remaining_quantity,  # requested_quantity
             price,
-            _available_quantity(event, order.side),  # available_quantity
+            shown,  # available_quantity
             event.timestamp,
         )
     )

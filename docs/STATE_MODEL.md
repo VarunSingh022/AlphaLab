@@ -261,10 +261,14 @@ back by `restore` and held to the book by its `plan_id`, and each algorithm run
 is rebuilt and checked against its recorded identity. The book is driver state,
 not part of `RunState`, so no run's record or `result_id` moved. For a replay
 given a queue model (ledger FUT-011) it records the queue book on the same
-terms, written by `backtesting.queueing.capture_queue` (`QUEUE_BOOK_SCHEMA = 1`):
+terms, written by `backtesting.queueing.capture_queue` (`QUEUE_BOOK_SCHEMA = 2`):
 the model's type and configuration, and each resting limit order's limit and
-the quantity ahead of it. The model is taken back by `restore` and refused when
-its type or configuration differs. Since v4.4 (schema 4, ledger FUT-049) a
+the quantity ahead of it -- and, for a place kept order by order (v4.4,
+ADR-0087), the recorded orders behind it, in the order of their ids, and whether
+it has still to meet what the other side displays. Version 2 is written only for
+a book with such a place; every other is written at version 1, byte for byte as
+before. The model is taken back by `restore` and refused when its type or
+configuration differs. Since v4.4 (schema 4, ledger FUT-049) a
 captured replay's checkpoint also carries its capture's state, written under
 `backtesting.capture.CAPTURE_STATE_SCHEME`: the series read so far, the point
 still to be placed on the grid with the rates it was valued at, the flows

@@ -239,9 +239,11 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0070 L2",
         "0070",
         "Queue models read the L2 aggregate: an L3 feed's per-order priority is not used.",
-        EXCLUDED,
-        "Kept (LIM-018): an L3 queue position is a venue's matching behaviour, as ADR-0070 "
-        "limitation 5 holds.",
+        COMPLETED,
+        "Built in v4.4.0 (W26, ADR-0087): a run may state a queue model that keeps an order's "
+        "place by the ids of an L3 feed's orders (MarketByOrderQueue); "
+        "tests/regression/test_every_place_in_a_recorded_queue_is_exact.py. One that states none "
+        "is as it was.",
     ),
     Settled(
         "ADR-0070 L3",

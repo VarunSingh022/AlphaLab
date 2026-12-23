@@ -32,7 +32,7 @@ from alphalab.execution.policy import (
     ImmediateFill,
     StaticFill,
 )
-from alphalab.execution.queue import QueueBook, QueueTurn
+from alphalab.execution.queue import QueueBook, QueueReach, QueueTurn, reads_orders
 from alphalab.execution.report import ExecutionReport
 from alphalab.execution.state import ExecutionState
 from alphalab.instrument.controls import (
@@ -48,7 +48,7 @@ from alphalab.instrument.terms import (
     OptionTerms,
 )
 from alphalab.market.bar import Bar
-from alphalab.market.depth import DEPTH_INPUTS
+from alphalab.market.depth import DEPTH_INPUTS, DepthOrderEvent
 from alphalab.market.engine import MarketEngine
 from alphalab.market.events import (
     MarketEvent,
@@ -98,6 +98,7 @@ from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime._pipeline.amendments import _instructions_requested, _instructs
 from alphalab.runtime._pipeline.auctions import (
     _auctions_declared,
+    _fill_met_orders,
     _fill_working_orders,
 )
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
@@ -179,10 +180,16 @@ from alphalab.runtime._pipeline.model import UnpricedAsset as UnpricedAsset
 from alphalab.runtime._pipeline.model import UnpricedReason as UnpricedReason
 from alphalab.runtime._pipeline.packages import _packages_working as _packages_working
 from alphalab.runtime._pipeline.packages import _work_packages
+from alphalab.runtime._pipeline.queues import _as_met as _as_met
 from alphalab.runtime._pipeline.queues import _close_alone as _close_alone
-from alphalab.runtime._pipeline.queues import _queue_after_step
+from alphalab.runtime._pipeline.queues import _orders_shown as _orders_shown
+from alphalab.runtime._pipeline.queues import _queue_after_step, _require_change
 from alphalab.runtime._pipeline.queues import _queue_observation as _queue_observation
+from alphalab.runtime._pipeline.queues import _Reached as _Reached
+from alphalab.runtime._pipeline.queues import _recorded_orders as _recorded_orders
+from alphalab.runtime._pipeline.queues import _share_out as _share_out
 from alphalab.runtime._pipeline.records import (
+    _about,
     _after_book_change,
     _event_payload,
     _exchanged_part,
@@ -634,6 +641,7 @@ class ExecutionPipeline:
         """
 
         market = ExecutionPipeline.publish_record(state.market, record)
+        payload = record.payload
         # In this transition's context, which nothing has changed (TD-137).
         return _process_market_event(
             evolve(state, market=market),
@@ -643,6 +651,7 @@ class ExecutionPipeline:
             rates=rates,
             queue=queue,
             before=state.market,
+            change=payload if isinstance(payload, DepthOrderEvent) else None,
         )
 
     @staticmethod
@@ -658,6 +667,7 @@ class ExecutionPipeline:
         *,
         queue: QueueBook | None = None,
         before: MarketState | None = None,
+        change: DepthOrderEvent | None = None,
     ) -> ExecutionPipelineResult:
         """Route one market event through strategy, order, execution, and portfolio.
 
@@ -710,11 +720,22 @@ class ExecutionPipeline:
         than its asset's last bar of the same interval, which ``before`` holds.
         Without it, ``state.market`` is read; when that already holds the bar,
         the bar is taken to be as long as its interval.
+
+        ``change`` (v4.4, ADR-0087) is the order-by-order record the event was
+        made from, which :meth:`process_record` gives with ``before``. A queue
+        model that reads a feed's orders is told by the two what became of the
+        order it names, and an event of such a feed without them is refused under
+        one. No other run reads it.
+
+        Raises:
+            RuntimeValidationError: As said above.
         """
 
         refusal = price_refusal(state, _event_payload(event))
         if refusal is not None:
             raise MarketValidationError(refusal)
+        if queue is not None and (change is None or before is None):
+            _require_change(queue, state, event)
         update = _market_price(event)
         market_prices = _market_prices_with_event(state.market_prices, update)
         # One event moves at most one price, so the book re-marks that asset and
@@ -781,6 +802,21 @@ class ExecutionPipeline:
                 rates,
                 queue,
                 state.market if before is None else before,
+                change,
+            )
+        elif (
+            update is None
+            and queue is not None
+            and change is not None
+            and before is not None
+            and state.config.routing is ExecutionRouting.SIMULATED
+            and reads_orders(queue.model)
+            and current.oms.working_orders_for(change.asset_id)
+        ):
+            # A book with an empty side prices nothing, so it gives no order a turn;
+            # what its orders met of the run's, an order-by-order feed still says.
+            current, earlier, queue = _fill_met_orders(
+                current, event, change.asset_id, policy, rates, queue, before, change
             )
         # Every order still working in the asset now has had its turn. What the step
         # places from here on is told from them by being none of them (FUT-011).
@@ -844,6 +880,7 @@ class ExecutionPipeline:
             # nothing (v4.3, WS-15). A batch whose every intent was refused is
             # routed as ever: an unpriced one is recorded there.
             routed = _NO_ROUTING
+        placed = () if queue is None else (*amended.orders, *routed.orders)
         routed = earlier.then(amended).then(routed)
 
         # The step's feedback: every fill, and what became of every order and
@@ -879,7 +916,7 @@ class ExecutionPipeline:
         _require_ndfs_fixed(current, event.timestamp)
         routed = routed.then(bought_in).then(offset).then(liquidation)
         if queue is not None:
-            queue = _queue_after_step(queue, current, event, update, resting)
+            queue = _queue_after_step(queue, current, event, update, resting, placed)
         return _step_result(
             current,
             event,
@@ -1086,6 +1123,9 @@ class ExecutionPipeline:
         model says traded beyond the queue ahead of it, the fill policy deciding
         within that -- what a resting limit order's turn is under a queue model
         (FUT-011). A child taking the market on its first turn is not governed.
+        One that recorded orders met (:attr:`~alphalab.execution.queue.QueueTurn.reach`,
+        v4.4, ADR-0087) fills at its limit, sized by what they met it with, at an
+        event that prices nothing too.
 
         In a run whose fill policy walks the book (v4.4, ADR-0086) a child that
         takes does so at the prices its instrument displays, an execution at
@@ -1104,7 +1144,13 @@ class ExecutionPipeline:
                 f"Children are worked by the pipeline only under ALGORITHMIC routing; this run "
                 f"routes {state.config.routing.name}."
             )
+        met = None if queue_turn is None else queue_turn.reach
+        # What recorded orders met it with, where the queue model says they did.
+        available = None if queue_turn is None or met is None else queue_turn.eligible
         priced = _market_price(event)
+        if priced is None and met is not None and _about(event) == child.asset_id:
+            # A book with an empty side: its recorded orders met the child all the same.
+            priced = child.asset_id, state.market_prices[child.asset_id]
         if priced is None or priced[0] != child.asset_id:
             raise RuntimeValidationError(
                 f"Child {child.child_id} trades {child.asset_id}; the event prices "
@@ -1153,11 +1199,14 @@ class ExecutionPipeline:
                     # price happened before the child was there (V44-F26).
                     price = None
             else:
-                price = _resting_fill_price(view, event, late=late)
                 passive = True
                 if queue_turn is not None and not queue_turn.may_fill:
                     # Not yet at the front of its level: it rests on (ADR-0061).
                     price = None
+                elif met is not None:
+                    price = child.limit_price
+                else:
+                    price = _resting_fill_price(view, event, late=late)
         if price is None:
             return ChildTurn(state, (), (), (), Decimal("0"), None)
 
@@ -1171,9 +1220,9 @@ class ExecutionPipeline:
         if book is not None and not passive:
             decision, taken = _offered(state, view, event.timestamp, policy, book)
         else:
-            if book is not None and book.now:
+            if book is not None and book.now and met is not QueueReach.TRADED:
                 policy, taken = _shown_to(state, view, event.timestamp, policy, book, price)
-            decision = _decide_fill(policy, view, event, price, _whole_units(state))
+            decision = _decide_fill(policy, view, event, price, _whole_units(state), available)
         if passive and queue_turn is not None and queue_turn.eligible is not None:
             decision = _within_queue(decision, view, queue_turn.eligible, _whole_units(state))
         if decision.status is FillStatus.REJECTED:
@@ -1198,7 +1247,13 @@ class ExecutionPipeline:
             )
         else:
             current, reports = _execute_order(
-                state, parent, FillDecision(status, quantity), event, price=price, passive=passive
+                state,
+                parent,
+                FillDecision(status, quantity),
+                event,
+                price=price,
+                passive=passive,
+                available=available,
             )
             current = _taken_off(current, parent.asset_id, parent.side, _first(taken, quantity))
             current, fills, trades = _apply_reports(current, parent, reports, rates)
