@@ -428,16 +428,12 @@ def test_maximum_diversification_respects_homogenized_caps_and_scales_to_the_bud
     "constraints",
     [
         ConstraintSet(FULL, WeightBounds.unbounded()),
-        ConstraintSet(FULL, WeightBounds.long_only(None), max_volatility=0.2),
-        ConstraintSet(
-            FULL,
-            WeightBounds.long_only(None),
-            turnover=TurnoverLimit({"A": 0.0, "B": 0.0, "C": 1.0}, 0.5),
-        ),
         ConstraintSet(ExposureRange.between(0.5, 1.0), WeightBounds.long_only(None)),
     ],
 )
 def test_maximum_diversification_refuses_what_it_cannot_express(constraints: ConstraintSet) -> None:
+    """A turnover limit and a volatility cap were refused too until v4.4 (ADR-0088)."""
+
     with pytest.raises(ConstructionInputError):
         run(MaximumDiversification(), constraints)
 

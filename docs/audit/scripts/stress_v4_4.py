@@ -49,6 +49,14 @@ as the earlier programmes measured.
             over 400 instruments. Every execution is held to lists of the orders at
             each price, the run's in their places, and an event must cost about the
             same however long the feed and however many the orders and instruments.
+``limited_books`` (W27, ADR-0088)
+            Books of 20 and then 60 assets built within limits on their volatility,
+            on one half's and on turnover -- the most diversified, the nearest to its
+            risk budgets with half of them short, and mean-variance -- each limit
+            what a book halfway to the least variance has, so that every problem has
+            an answer. Each answer's first-order condition is handed to the linear
+            program, a method of its own, which must find nothing allowed that is
+            better.
 ``corrupt_payloads`` (W14, PER-011)
             Corrupt every frozen v4.2.1 and v4.3.0 payload one change at a time
             -- each field removed, retyped and given a value no state holds, two
@@ -64,7 +72,7 @@ import math
 import random
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from datetime import time as clock
@@ -952,6 +960,166 @@ def scenario_recorded_queue() -> None:
         assert spent / base < most, "what an event costs does not grow with the run"
 
 
+def _limited(size: int, count: int) -> tuple[dict[str, float], dict[str, float], int]:
+    """``count`` books of ``size`` assets under each objective: seconds a book, and doubt.
+
+    Each volatility limit is what the book halfway from the unlimited answer to the least
+    variance has, so every problem has an answer and the limits decide most of them. The
+    doubt is what the linear program finds left in the answer's first-order condition: over
+    the constraints, with each volatility limit that binds replaced by its tangent there,
+    which allows no less, no portfolio's value along the objective's slope is better by
+    more. For mean-variance that bounds how much better any portfolio is; for the other two
+    no gain to first order means none at all.
+    """
+
+    from alphalab.analytics.risk_model import Classification, CovarianceMatrix, FactorLoadings
+    from alphalab.portfolio_optimizer import (
+        ConstraintSet,
+        ConstructionProblem,
+        ExpectedReturns,
+        ExposureRange,
+        FactorBound,
+        GroupVolatilityLimit,
+        MaximumDiversification,
+        MaximumReturn,
+        MeanVariance,
+        MinimumVariance,
+        NearestRiskParity,
+        Objective,
+        RiskParity,
+        SolverSettings,
+        TurnoverLimit,
+        WeightBounds,
+        construct,
+    )
+
+    rng = random.Random(size)
+    names = [f"A{index:03d}" for index in range(size)]
+    everyone, low = range(size), range(size // 2)
+    halves = Classification(
+        "half", {n: "low" if i in low else "high" for i, n in enumerate(names)}, "stress", None
+    )
+    settings = SolverSettings(1e-10, 1e-10, 40_000)
+    spent = dict.fromkeys(("diversified", "nearest parity", "mean-variance"), 0.0)
+    doubt = dict.fromkeys(spent, 0.0)
+    binding = 0
+
+    def exposed(w: Sequence[float], held: Sequence[int]) -> list[float]:
+        return [math.fsum(rows[i][j] * w[j] for j in held) for i in held]
+
+    def volatility(w: Sequence[float], held: Sequence[int]) -> float:
+        products = zip(held, exposed(w, held), strict=True)
+        return math.sqrt(math.fsum(w[i] * value for i, value in products))
+
+    def built(objective: Objective, limits: ConstraintSet) -> tuple[list[float], float]:
+        start = time.process_time()
+        answer = construct(ConstructionProblem(covariance, objective, limits, settings))
+        cost = time.process_time() - start
+        assert answer.weights is not None, (what, answer.status, answer.diagnostics.detail)
+        return [answer.weights[n] for n in names], cost
+
+    def rows_of(rises: dict[str, dict[int, float]]) -> FactorLoadings:
+        """A linear row over the book for each entry: its coefficients, zero where not given."""
+
+        return FactorLoadings.of(
+            {n: {row: of.get(i, 0.0) for row, of in rises.items()} for i, n in enumerate(names)},
+            source="stress",
+            lineage=dict.fromkeys(rises, "stress"),
+            as_of=None,
+        )
+
+    for _ in range(count):
+        loads = [[rng.gauss(0.0, 0.12) for _ in range(4)] for _ in everyone]
+        own = [rng.uniform(0.05, 0.25) ** 2 for _ in everyone]
+        rows = [
+            [
+                math.fsum(a * b for a, b in zip(loads[i], loads[j], strict=True))
+                + (own[i] if i == j else 0.0)
+                for j in everyone
+            ]
+            for i in everyone
+        ]
+        covariance = CovarianceMatrix.from_rows(
+            names, rows, currency="USD", period="1M", source="stress", observations=None
+        )
+        returns = ExpectedReturns({n: rng.gauss(0.01, 0.02) for n in names}, "USD", "1M", "stress")
+        parts = {n: Decimal(rng.randint(1, 9)) for n in names}
+        budgets = {n: part / sum(parts.values(), Decimal(0)) for n, part in parts.items()}
+        budgets[names[-1]] = 1 - sum((budgets[n] for n in names[:-1]), Decimal(0))
+        shorts = frozenset(names[1::2])
+        sides = {i: -1.0 if n in shorts else 1.0 for i, n in enumerate(names)}
+
+        for what in spent:
+            most = 4.0 / size
+            fixed: tuple[FactorBound, ...] = ()
+            turnover = None
+            objective: Objective = MeanVariance(returns, 3.0)
+            bounds = WeightBounds.long_only(most)
+            if what == "diversified":
+                objective = MaximumDiversification()
+                turnover = TurnoverLimit(dict.fromkeys(names, 1.0 / size), 0.6)
+            elif what == "nearest parity":
+                objective = NearestRiskParity(RiskParity(budgets, shorts, 2.0))
+                for i, n in enumerate(names):
+                    ends = (-2.0 * most, 0.0) if sides[i] < 0.0 else (0.0, 2.0 * most)
+                    bounds = bounds.with_asset(n, *ends)
+                # The objective holds the gross exposure; the others have to be told of it.
+                fixed = (FactorBound(rows_of({"gross": sides}), "gross", 2.0, 2.0),)
+            net = ExposureRange.exactly(0.0 if fixed else 1.0)
+            free = ConstraintSet(net, bounds, turnover=turnover)
+            plain = replace(free, factors=fixed)
+            ends_at = zip(
+                built(objective, free)[0], built(MinimumVariance(), plain)[0], strict=True
+            )
+            between = [0.5 * (a + b) for a, b in ends_at]
+            banded = GroupVolatilityLimit(halves, "low", volatility(between, low))
+            cap = None if what == "mean-variance" else volatility(between, everyone)
+            limits = replace(free, max_volatility=cap, group_volatility=(banded,))
+
+            w, cost = built(objective, limits)
+            spent[what] += cost
+            product = exposed(w, everyone)
+            variance = math.fsum(v * p for v, p in zip(w, product, strict=True))
+            # How the objective, as a thing to maximize, rises with each weight there.
+            if what == "diversified":
+                sigma = [math.sqrt(rows[i][i]) for i in everyone]
+                along = math.fsum(s * v for s, v in zip(sigma, w, strict=True))
+                slope = [s / along - p / variance for s, p in zip(sigma, product, strict=True)]
+            elif what == "nearest parity":
+                shares = [float(budgets[n]) for n in names]
+                slope = [b / v - p / variance for b, v, p in zip(shares, w, product, strict=True)]
+            else:
+                slope = [returns.values[n] - 3.0 * p for n, p in zip(names, product, strict=True)]
+
+            tangents = list(fixed)
+            for row, held, maximum in (("all", everyone, cap), ("half", low, banded.maximum)):
+                reached = volatility(w, held)
+                if maximum is None or reached < maximum - 1e-9:
+                    continue
+                steep = {i: e / reached for i, e in zip(held, exposed(w, held), strict=True)}
+                tangents.append(FactorBound(rows_of({row: steep}), row, None, maximum))
+                binding += 1
+            gain = ExpectedReturns(dict(zip(names, slope, strict=True)), "USD", "1M", "slope")
+            best, _ = built(MaximumReturn(gain), replace(free, factors=tuple(tangents)))
+            better = math.fsum(s * (b - v) for s, b, v in zip(slope, best, w, strict=True))
+            doubt[what] = max(doubt[what], better)
+    return {what: value / count for what, value in spent.items()}, doubt, binding
+
+
+def scenario_limited_books() -> None:
+    print("limited_books (W27, ADR-0088)")
+    for size, count in ((20, 25), (60, 6)):
+        spent, doubt, binding = _limited(size, count)
+        print(f"  {count} books of {size} assets, {binding} volatility limits in force:")
+        for what, cost in spent.items():
+            print(
+                f"    {what}: {cost * 1e3:,.0f} ms a book, and nothing allowed is better by "
+                f"more than {doubt[what]:.1e} along its slope"
+            )
+        assert max(doubt.values()) <= 1e-7, "each answer meets its first-order condition"
+        assert binding >= 3 * count, "the volatility limits decide the books"
+
+
 def scenario_corrupt_payloads() -> None:
     print("corrupt_payloads (W14, PER-011)")
     guard = _load(
@@ -995,6 +1163,7 @@ SCENARIOS: dict[str, Callable[[], None]] = {
     "watched_book": scenario_watched_book,
     "walked_book": scenario_walked_book,
     "recorded_queue": scenario_recorded_queue,
+    "limited_books": scenario_limited_books,
     "corrupt_payloads": scenario_corrupt_payloads,
 }
 

@@ -298,6 +298,31 @@ v4.3 identity is reproduced without it.
   - A place kept so is written at queue book version 2. A run given another queue
     model, or none, is what it was, byte for byte.
 
+- **Portfolio construction within limits that depend on a book's size** (ledger
+  LIM-002, W27, ADR-0088). Construction refused four problems its methods could
+  not certify. Each now has a method that can, no objective or constraint is
+  bent to fit one, and what cannot hold is `INFEASIBLE` and names the conflict.
+  - `MaximumDiversification` takes a turnover limit and a volatility cap: the
+    most diversified book the trading allowed can reach, or that keeps to a
+    volatility.
+  - `GroupVolatilityLimit(classification, label, maximum)`, in the trailing
+    `ConstraintSet.group_volatility`, is a risk budget for one group inside any
+    objective solved by quadratic programs: a cap on what the group would have
+    moved by itself, which its contribution to the portfolio's volatility never
+    exceeds. `ConstructionDiagnostics.limit_values` reports each.
+  - `RiskParity` takes two trailing fields: `shorts`, the assets held short, each
+    contributing its share like a long, and `gross_exposure`, which sizes a book
+    whose net exposure cannot.
+  - `NearestRiskParity(target)`, a `ConstructionObjective`, is the portfolio
+    nearest stated risk budgets that keeps every constraint. It is `RiskParity`'s
+    own wherever that keeps them. How far it is comes back as
+    `budget_deviation` and `objective_value`. `RiskParity` itself never relaxes a
+    budget.
+  - A quadratic objective of the protocol takes a volatility cap, as
+    `MeanVariance` does.
+  - A problem that states none of this keeps its identity and its weights, to the
+    last bit.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the
@@ -519,6 +544,13 @@ v4.3 identity is reproduced without it.
   adapter now imports them from `xgboost.sklearn`, the module that defines
   them in every supported XGBoost. They are the same classes: nothing changes
   at run time, in an artifact or in the supported range (`>=3.0,<4`).
+- **A long-only portfolio could come back without its diversification ratio**
+  (V44-F33, ADR-0088). The solvers leave a weight held at zero within rounding of
+  it, and below it as often as above. One weight of `-3e-17` had the diagnostics
+  read the portfolio as long-short, so `diversification_ratio` was `None`, as were
+  a maximum-diversification answer's `objective_value` and, through it, the `gap`
+  a cardinality result states. A portfolio is now long to within the tolerance
+  its bounds were held to. The weights and every identity are what they were.
 
 ---
 

@@ -2015,7 +2015,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "The limitations the release ADRs state",
             "LIMITATION",
             "LIM-001; LIM-002; LIM-003",
-            "Kept.",
+            (
+                "Kept, but for LIM-002's three limits on construction, which v4.4.0 lifted "
+                "(ADR-0088)."
+            ),
         ),
     ),
     "HIS-038": (

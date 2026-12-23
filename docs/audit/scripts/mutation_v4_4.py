@@ -47,7 +47,7 @@ that waits for a displayed book (W25) rests in no queue until it meets one
 queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**), and what
 an event shows a model is settled before the orders' turns since W26 (**XR16**).
 
-v4.4's own series (``V44``, VF01-VF524) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF595) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -68,9 +68,10 @@ VF307-VF310), that no order, child or package meets the part of a bar before it
 was there (V44-F26 to V44-F28, VF311-VF344), what an order takes of a displayed
 book, with a stop's remainder (W25 and V44-F29, VF345-VF437), that every
 resting order is held by its queue (V44-F30 and V44-F31, VF438-VF440), what a
-place in a queue kept order by order is and who fills it (W26, VF441-VF521), and
-that an order-by-order feed's book reaches every price (V44-F32, VF522-VF524).
-Run them with ``--only VF01,...``.
+place in a queue kept order by order is and who fills it (W26, VF441-VF521),
+that an order-by-order feed's book reaches every price (V44-F32, VF522-VF524), and
+what holds a constructed portfolio to limits that depend on its size (W27,
+VF525-VF595). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -481,6 +482,10 @@ _SIMULATOR = "alphalab/execution/simulator.py"
 _DISPLAYED = "alphalab/runtime/_pipeline/displayed.py"
 _QUEUE_MODELS = "alphalab/execution/queue.py"
 _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
+_VOLATILITY_LIMITS = "alphalab/portfolio_optimizer/volatility_limits.py"
+_DIVERSIFICATION = "alphalab/portfolio_optimizer/diversification.py"
+_NEAREST_PARITY = "alphalab/portfolio_optimizer/nearest_risk_parity.py"
+_CONSTRUCTION = "alphalab/portfolio_optimizer/construction.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -4375,6 +4380,524 @@ V44: tuple[Any, ...] = (
         "        whole = asset_id in state.market.depth_orders and "
         "_own_book(event, asset_id) is not None\n",
         "        whole = _own_book(event, asset_id) is not None\n",
+    ),
+    # --- W27, ADR-0088: construction within limits that depend on a book's size -----
+    Mutation(
+        "VF525",
+        "a limit's slope is not divided by its volatility",
+        _VOLATILITY_LIMITS,
+        "        return tuple(value / volatility for value in self.exposures(x))\n",
+        "        return tuple(value * volatility for value in self.exposures(x))\n",
+    ),
+    Mutation(
+        "VF526",
+        "an answer over a volatility limit is taken",
+        _VOLATILITY_LIMITS,
+        "        if settled and within:\n",
+        "        if settled:\n",
+    ),
+    Mutation(
+        "VF527",
+        "an answer the program itself is not balanced at is taken",
+        _VOLATILITY_LIMITS,
+        "        if settled and within:\n",
+        "        if within:\n",
+    ),
+    Mutation(
+        "VF528",
+        "a tangent is kept beside the one that repeats it",
+        _VOLATILITY_LIMITS,
+        "                tangents = [*(old for old in tangents if not "
+        "tangent.repeats(old)), tangent]\n",
+        "                tangents = [*tangents, tangent]\n",
+    ),
+    Mutation(
+        "VF529",
+        "one limit's tangent replaces another's",
+        _VOLATILITY_LIMITS,
+        "        if self.limit != other.limit:\n",
+        "        if len(self.gradient) != len(other.gradient):\n",
+    ),
+    Mutation(
+        "VF530",
+        "each program under a volatility limit has the whole step budget",
+        _VOLATILITY_LIMITS,
+        "            max_iterations=max(1, max_iterations - used),\n",
+        "            max_iterations=max_iterations,\n",
+    ),
+    Mutation(
+        "VF531",
+        "only the last program's steps are counted",
+        _VOLATILITY_LIMITS,
+        "        iterations=used,\n",
+        "        iterations=solution.iterations,\n",
+    ),
+    Mutation(
+        "VF532",
+        "a conflict names a tangent and not its limit",
+        _VOLATILITY_LIMITS,
+        "        conflict=tuple(dict.fromkeys(names.get(label, label) for label in "
+        "solution.conflict)),\n",
+        "        conflict=solution.conflict,\n",
+    ),
+    Mutation(
+        "VF533",
+        "a limit's multiplier is one of its tangents' alone",
+        _VOLATILITY_LIMITS,
+        "        multipliers[name] = multipliers.get(name, 0.0) + scales.get(label, 1.0) * value\n",
+        "        multipliers[name] = scales.get(label, 1.0) * value\n",
+    ),
+    Mutation(
+        "VF534",
+        "two volatility limits of one label are read",
+        _VOLATILITY_LIMITS,
+        "    if len({limit.label for limit in limits}) != len(limits):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF535",
+        "a volatility limit past the program's variables is read",
+        _VOLATILITY_LIMITS,
+        "    if any(limit.indices[-1] >= size for limit in limits):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF536",
+        "a limit's own curvature is left out of the program",
+        _VOLATILITY_LIMITS,
+        "        curved = _curved(program.hessian, limits, prices, x)\n",
+        "        curved = program.hessian\n",
+    ),
+    Mutation(
+        "VF537",
+        "a tangent missed by less than the tolerance is left alone",
+        _VOLATILITY_LIMITS,
+        "    scale = max(1.0, feasibility_tolerance / _HELD)\n",
+        "    scale = 1.0\n",
+    ),
+    Mutation(
+        "VF538",
+        "a limit's price is read a scale too small in the search",
+        _VOLATILITY_LIMITS,
+        "        return self.scale * solution.multipliers.get(self.constraint.label, 0.0)\n",
+        "        return solution.multipliers.get(self.constraint.label, 0.0)\n",
+    ),
+    Mutation(
+        "VF539",
+        "a limit's multiplier is stated a scale too small",
+        _VOLATILITY_LIMITS,
+        "        multipliers[name] = multipliers.get(name, 0.0) + scales.get(label, 1.0) * value\n",
+        "        multipliers[name] = multipliers.get(name, 0.0) + value\n",
+    ),
+    Mutation(
+        "VF540",
+        "a limit at the least volatility is searched for only at itself",
+        _VOLATILITY_LIMITS,
+        "    if kept and solution.iterations < max_iterations:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF541",
+        "the second search begins with no step left",
+        _VOLATILITY_LIMITS,
+        "    if kept and solution.iterations < max_iterations:\n",
+        "    if kept:\n",
+    ),
+    Mutation(
+        "VF542",
+        "the second search counts its steps from nothing",
+        _VOLATILITY_LIMITS,
+        "        solution, _ = search(0.5 * feasibility_tolerance, solution.iterations)\n",
+        "        solution, _ = search(0.5 * feasibility_tolerance, 0)\n",
+    ),
+    Mutation(
+        "VF543",
+        "the first search spends every step before the second",
+        _VOLATILITY_LIMITS,
+        "        if used >= max_iterations or (kept >= _PATIENCE and room == 0.0):\n",
+        "        if used >= max_iterations:\n",
+    ),
+    Mutation(
+        "VF544",
+        "an answer does not say that its limits took some of the tolerance",
+        _VOLATILITY_LIMITS,
+        '            solution = replace(solution, detail=f"{solution.detail} '
+        '{SETTLED_WITH_ROOM}")\n',
+        "            solution = replace(solution)\n",
+    ),
+    Mutation(
+        "VF545",
+        "what an unmet limit is missed by is stated a scale too large",
+        _VOLATILITY_LIMITS,
+        "            if broken is not None:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF546",
+        "how far an answer is over its limits is not stated",
+        _VOLATILITY_LIMITS,
+        "        broken = max([*constraint_residuals(program, x).values(), *excess, 0.0])\n",
+        "        broken = max([*constraint_residuals(program, x).values(), 0.0])\n",
+    ),
+    Mutation(
+        "VF547",
+        "limits that ran out of steps are said to be one program's",
+        _VOLATILITY_LIMITS,
+        "            if solution.status is SolveStatus.ITERATION_LIMIT:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF548",
+        "the best ratio is looked for at the wrong power of the volatility",
+        _DIVERSIFICATION,
+        "        return self.variance - self.trade * self.held\n",
+        "        return self.volatility - self.trade * self.held\n",
+    ),
+    Mutation(
+        "VF549",
+        "a most diversified portfolio over the volatility cap is taken",
+        _DIVERSIFICATION,
+        "        if point.volatility > cap + feasibility_tolerance:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF550",
+        "a cap that decided the most diversified portfolio is not said to",
+        _DIVERSIFICATION,
+        "            return ended(point, True, short(point))\n",
+        "            return ended(point, False, short(point))\n",
+    ),
+    Mutation(
+        "VF551",
+        "a cap below the least volatility is searched under",
+        _DIVERSIFICATION,
+        "    if cap <= 0.0 or least.volatility > cap + feasibility_tolerance:\n",
+        "    if cap <= 0.0:\n",
+    ),
+    Mutation(
+        "VF552",
+        "a portfolio over the cap is kept as one under it",
+        _DIVERSIFICATION,
+        "        if found.rise > 0.0 and found.volatility <= cap:\n",
+        "        if found.rise > 0.0:\n",
+    ),
+    Mutation(
+        "VF553",
+        "the search for the most diversified portfolio has no end",
+        _DIVERSIFICATION,
+        "    while used < max_iterations:\n",
+        "    while True:\n",
+    ),
+    Mutation(
+        "VF554",
+        "a cap at the least volatility itself is searched under",
+        _DIVERSIFICATION,
+        "    if only is not None:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF555",
+        "a first portfolio is asked for half its own positions or almost nothing",
+        _NEAREST_PARITY,
+        "    most, *smaller = _FIRST_HOLDINGS\n",
+        "    most, smaller = _FIRST_HOLDINGS[0], ()\n",
+    ),
+    Mutation(
+        "VF556",
+        "the shares a first portfolio is asked for stop at a 256th",
+        _NEAREST_PARITY,
+        "_FIRST_HOLDINGS = (0.5, *(0.0625**power for power in range(1, 8)))\n",
+        "_FIRST_HOLDINGS = (0.5, *(0.0625**power for power in range(1, 3)))\n",
+    ),
+    Mutation(
+        "VF557",
+        "a step toward the nearest portfolio is taken whole however far",
+        _NEAREST_PARITY,
+        "            model = _shortened(rows, budgets, model, following) if within "
+        "else following\n",
+        "            model = following\n",
+    ),
+    Mutation(
+        "VF558",
+        "what holds each weight from zero is left out of the curvature",
+        _NEAREST_PARITY,
+        "                        h[i] / self.weights[i] if i == j else 0.0,\n",
+        "                        0.0,\n",
+    ),
+    Mutation(
+        "VF559",
+        "a quadratic program's answer is taken for the nearest portfolio",
+        _NEAREST_PARITY,
+        "            if stationarity <= convergence_tolerance:\n",
+        "            if solution.stationarity <= convergence_tolerance:\n",
+    ),
+    Mutation(
+        "VF560",
+        "a weight held on its side may be zero within the tolerance",
+        _NEAREST_PARITY,
+        "    least = tuple(2.0 * feasibility_tolerance for _ in own)\n",
+        "    least = tuple(feasibility_tolerance for _ in own)\n",
+    ),
+    Mutation(
+        "VF561",
+        "the search for the nearest portfolio has no end",
+        _NEAREST_PARITY,
+        "        if used >= max_iterations:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF562",
+        "a step is shortened toward a portfolio a little outside the constraints",
+        _NEAREST_PARITY,
+        "    if start.slope(step) > -0.5 * start.bend(rows, step):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF563",
+        "every step toward the nearest portfolio is taken whole for its slope",
+        _NEAREST_PARITY,
+        "    if start.slope(step) > -0.5 * start.bend(rows, step):\n",
+        "    if start.slope(step) > -2.0 * start.bend(rows, step):\n",
+    ),
+    Mutation(
+        "VF564",
+        "a short's covariance is not turned over",
+        _CONSTRUCTION,
+        "    if any(side < 0.0 for side in sides):\n        rows = [\n",
+        "    if False:\n        rows = [\n",
+    ),
+    Mutation(
+        "VF565",
+        "budgets net the other way are levered to the net exposure asked",
+        _CONSTRUCTION,
+        "    if abs(net) <= problem.settings.convergence_tolerance or (net > 0.0) != "
+        "(budgeted.total > 0.0):\n",
+        "    if abs(net) <= problem.settings.convergence_tolerance:\n",
+    ),
+    Mutation(
+        "VF566",
+        "a gross exposure is read as a net one",
+        _CONSTRUCTION,
+        "        return _Budgeted(budgets, sides, True, target.gross_exposure)\n",
+        "        return _Budgeted(budgets, sides, False, target.gross_exposure)\n",
+    ),
+    Mutation(
+        "VF567",
+        "a short outside the universe is ignored",
+        _CONSTRUCTION,
+        "    outside = sorted(target.shorts - set(universe))\n",
+        "    outside: list[str] = []\n",
+    ),
+    Mutation(
+        "VF568",
+        "a long-only risk parity takes a negative net exposure",
+        _CONSTRUCTION,
+        "    if net.lower < 0.0 and not target.shorts:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF569",
+        "a group's volatility is not checked at the budgets' own portfolio",
+        _CONSTRUCTION,
+        "        if limit.volatility(weights) > limit.maximum + tolerance\n",
+        "        if False\n",
+    ),
+    Mutation(
+        "VF570",
+        "a book nothing bounds is levered without end",
+        _CONSTRUCTION,
+        "    if not budgeted.gross and not budgeted.one_sided:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF571",
+        "a bound on some longs is read as one on every long",
+        _CONSTRUCTION,
+        "    longs = all(high is not None for side, (_, high) in zip(sides, bounds, "
+        "strict=True) if side > 0)\n",
+        "    longs = any(high is not None for side, (_, high) in zip(sides, bounds, "
+        "strict=True) if side > 0)\n",
+    ),
+    Mutation(
+        "VF572",
+        "a bound on some shorts is read as one on every short",
+        _CONSTRUCTION,
+        "    shorts = all(low is not None for side, (low, _) in zip(sides, bounds, "
+        "strict=True) if side < 0)\n",
+        "    shorts = any(low is not None for side, (low, _) in zip(sides, bounds, "
+        "strict=True) if side < 0)\n",
+    ),
+    Mutation(
+        "VF573",
+        "the budgets' own portfolio is the nearest whatever it breaks",
+        _CONSTRUCTION,
+        "    if own is not None and not _unmet(problem, compiled, own):\n",
+        "    if own is not None:\n",
+    ),
+    Mutation(
+        "VF574",
+        "the nearest portfolio is not held to the gross exposure stated",
+        _CONSTRUCTION,
+        "    if budgeted.gross:\n        stated = tuple(enumerate(budgeted.sides))\n",
+        "    if False:\n        stated = tuple(enumerate(budgeted.sides))\n",
+    ),
+    Mutation(
+        "VF575",
+        "the nearest portfolio is not held to the volatility cap",
+        _CONSTRUCTION,
+        "            (*whole, *compiled.volatilities),\n",
+        "            compiled.volatilities,\n",
+    ),
+    Mutation(
+        "VF576",
+        "the nearest portfolio is not held to a group's limit",
+        _CONSTRUCTION,
+        "            (*whole, *compiled.volatilities),\n",
+        "            whole,\n",
+    ),
+    Mutation(
+        "VF577",
+        "the nearest portfolio is searched for after the budgets' own took every step",
+        _CONSTRUCTION,
+        "    if iterate.sweeps >= settings.max_iterations:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF578",
+        "the steps the budgets' own portfolio took are not the search's",
+        _CONSTRUCTION,
+        "        max_iterations=settings.max_iterations - iterate.sweeps,\n",
+        "        max_iterations=settings.max_iterations,\n",
+    ),
+    Mutation(
+        "VF579",
+        "a search that ran out of steps answers with the best ratio so far",
+        _CONSTRUCTION,
+        "    if iterate.status is SolveStatus.ITERATION_LIMIT:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF580",
+        "an answer of another objective does not say its limits took some of the tolerance",
+        _CONSTRUCTION,
+        '    return f" {SETTLED_WITH_ROOM}" if '
+        'solution.detail.endswith(SETTLED_WITH_ROOM) else ""\n',
+        '    return ""\n',
+    ),
+    Mutation(
+        "VF581",
+        "how much further a portfolio is counts its variance whole",
+        _CONSTRUCTION,
+        "        _CONTEXT.subtract(log(_variance(weights, rows)), log(_variance(own, "
+        "rows))), Decimal(2)\n",
+        "        _CONTEXT.subtract(log(_variance(weights, rows)), log(_variance(own, "
+        "rows))), Decimal(1)\n",
+    ),
+    Mutation(
+        "VF582",
+        "the most diversified portfolio ignores a turnover limit",
+        _CONSTRUCTION,
+        "    absolute = tuple(limit for limit in compiled.absolute if "
+        'limit.label.startswith("turnover"))\n',
+        "    absolute = ()\n",
+    ),
+    Mutation(
+        "VF583",
+        "the most diversified portfolio ignores a group's limit",
+        _CONSTRUCTION,
+        "            absolute,\n"
+        "            used,\n"
+        "            volatilities=compiled.volatilities,\n",
+        "            absolute,\n            used,\n",
+    ),
+    Mutation(
+        "VF584",
+        "a cap that conflicts with the rest is not named",
+        _CONSTRUCTION,
+        "            conflict=(limited, *outcome.binding),\n",
+        "            conflict=outcome.binding,\n",
+    ),
+    Mutation(
+        "VF585",
+        "a cap that decides the most diversified portfolio is not said to bind",
+        _CONSTRUCTION,
+        "        binding=(*outcome.binding, limited) if iterate.capped else outcome.binding,\n",
+        "        binding=outcome.binding,\n",
+    ),
+    Mutation(
+        "VF586",
+        "a mean-variance portfolio ignores a group's limit",
+        _CONSTRUCTION,
+        "        iterations,\n        hessian,\n        compiled.volatilities,\n",
+        "        iterations,\n        hessian,\n",
+    ),
+    Mutation(
+        "VF587",
+        "a costed portfolio ignores a group's limit",
+        _CONSTRUCTION,
+        "            volatilities=compiled.volatilities,\n"
+        "        )\n"
+        "        outcome = _from_solution(solution, used)\n",
+        "        )\n        outcome = _from_solution(solution, used)\n",
+    ),
+    Mutation(
+        "VF588",
+        "a group's limit is left out of the identity",
+        _CONSTRUCTION,
+        "        lines.extend(budget.rendering() for budget in self.group_volatility)\n",
+        "",
+    ),
+    Mutation(
+        "VF589",
+        "one group's volatility is limited twice",
+        _CONSTRUCTION,
+        "        if len(set(limited)) != len(limited):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF590",
+        "two groups' volatilities share one name",
+        _CONSTRUCTION,
+        "        if len({budget.name for budget in budgets}) != len(budgets):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF591",
+        "a problem with a group's limit is said to be solved by its factors",
+        _CONSTRUCTION,
+        "        and not problem.constraints.group_volatility\n",
+        "",
+    ),
+    Mutation(
+        "VF592",
+        "a group's volatility over its limit is no violation",
+        _CONSTRUCTION,
+        "            violation = max(violation, reached - budget.maximum)\n",
+        "",
+    ),
+    Mutation(
+        "VF593",
+        "the shorts are left out of the identity",
+        _CONSTRUCTION,
+        '    return [*budgets, *(f"short={_render(asset)}" for asset in '
+        "sorted(parity.shorts)), *size]\n",
+        "    return [*budgets, *size]\n",
+    ),
+    Mutation(
+        "VF594",
+        "the size is left out of the identity",
+        _CONSTRUCTION,
+        '    return [*budgets, *(f"short={_render(asset)}" for asset in '
+        "sorted(parity.shorts)), *size]\n",
+        '    return [*budgets, *(f"short={_render(asset)}" for asset in sorted(parity.shorts))]\n',
+    ),
+    Mutation(
+        "VF595",
+        "a weight rounded below zero makes a long portfolio long-short",
+        _CONSTRUCTION,
+        "    long_only = all(value >= -problem.settings.feasibility_tolerance for "
+        "value in outcome.weights)\n",
+        "    long_only = all(value >= 0.0 for value in outcome.weights)\n",
     ),
 )
 

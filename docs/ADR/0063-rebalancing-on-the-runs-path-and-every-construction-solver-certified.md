@@ -258,7 +258,9 @@ cardinality is an integer program and stays a boundary.
      method of its own, a `LINEAR` one, a quadratic one without its form, and
      a quadratic one under a volatility cap are each refused with the reason.
      The volatility cap is refused because only minimum variance's check and
-     mean-variance's bisection on its aversion take one. A `LINEAR` objective
+     mean-variance's bisection on its aversion take one. (Amended in v4.4,
+     ADR-0088: a quadratic objective of the protocol takes one too, by the same
+     bisection on its multiple of the covariance.) A `LINEAR` objective
      waits for the linear program.
    - **Identity.** A shipped objective's lines are its rendering alone, so its
      problem keeps the identity it had. Another objective's lines are its

@@ -383,14 +383,15 @@
         "ADR-0067 L1",
         "LIM-017"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0085-fx-forwards-dealt-on-margin.md",
         "alphalab/portfolio/agreements.py (FxMarginAgreement, FxMarginRate, FxNetting, FxCloseOut), fx_margin.py (fx_margin_positions), engine.py (move_collateral), cash.py and account.py; alphalab/runtime/_pipeline/fx_margin.py, fx_margin_calls.py, cash.py and settlement.py; alphalab/risk/events.py (FxMarginCall)",
         "tests/integration/test_fx_margin_in_a_run.py: a hedge's margin posted, called and returned against hand-worked figures; what an unpaid call does under each close-out; every other payment leaving a dealer what it may call for; two dealers, two strategies, two pairs, two dates, packages, an NDF, a one-currency book; paused at every record and restored; tests/unit/portfolio/test_fx_margin.py; tests/integration/test_cash_owed_later.py (V44-F22)",
         "Mutations VF166-VF282, each caught",
         "examples/96_value_and_margin_forwards_before_they_settle.py: every call equal to one worked out from the prices alone",
-        "Pushed at 1b5c4e2 with its local gate passed; every hosted cell has passed on a commit that contains it, though on no single one yet (macOS cells given no runner)"
+        "Pushed at 1b5c4e2 with its local gate passed; every hosted cell has passed on a commit that contains it, though on no single one yet (macOS cells given no runner)",
+        "CI run 51376896294 on d431464, which contains it: all nine cells (Linux, macOS and Windows, Python 3.12-3.14); CodeQL 51376896376 and Optional Distributions 51376896321 passed"
       ]
     },
     {
@@ -416,7 +417,7 @@
         "ADR-0070 L1",
         "LIM-018"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0086-orders-filled-through-the-displayed-book.md",
         "alphalab/execution/policy.py (BookFillPolicy, BookWalkFill, DisplayedLevel, LevelFill), costs.py (BookSpread, BookImpact), engine.py (simulate_levels), state.py (WalkedBook, ExecutionState.walked); alphalab/runtime/_pipeline/displayed.py, working.py, routing.py, packages.py, auctions.py and reports.py; alphalab/backtesting/algorithmic.py (AlgorithmBook.arriving)",
@@ -425,7 +426,8 @@
         "docs/audit/scripts/stress_v4_4.py walked_book: 18,000 books over one and 400 instruments, every execution as an account kept apart from the engine expects, and a book's cost flat in both",
         "examples/97_buy_through_the_displayed_book.py: every figure of the walk worked out again from the feed",
         "Pushed as 43a9b22; its local gate passed on that commit.",
-        "V44-F32, found while W26 was checked: a price an order-by-order feed shows no order at is forgotten, however deep"
+        "V44-F32, found while W26 was checked: a price an order-by-order feed shows no order at is forgotten, however deep",
+        "CI run 51376896294 on d431464, which contains it: all nine cells (Linux, macOS and Windows, Python 3.12-3.14); CodeQL 51376896376 and Optional Distributions 51376896321 passed"
       ]
     },
     {
@@ -435,14 +437,15 @@
         "ADR-0070 L2",
         "LIM-018"
       ],
-      "status": "Implemented locally",
+      "status": "Pushed",
       "evidence": [
         "docs/ADR/0087-a-place-in-the-queue-kept-order-by-order.md",
         "alphalab/execution/queue.py (MarketByOrderQueue, OrderReadingQueueModel, RecordedOrders, RecordedBook, BookLevel, RecordedOrder, OrderChange, QueueReach, QueuePosition.behind and .unmet, QueueTurn.reach, QueueObservation.orders); alphalab/runtime/_pipeline/queues.py, auctions.py, working.py; alphalab/backtesting/algorithmic.py and queueing.py (queue book version 2)",
         "tests/integration/test_orders_queue_among_recorded_ones.py: orders and plans' children among recorded orders against figures worked by hand, through halts, bands, auctions, latency, expiry, splits and both timings, paused at every record and restored; tests/regression/test_every_place_in_a_recorded_queue_is_exact.py: random feeds past an account kept apart from the engine; tests/unit/execution/test_recorded_order_queue.py",
         "Mutations VF441-VF521, each caught, and the nine earlier ones whose lines moved",
         "docs/audit/scripts/stress_v4_4.py recorded_queue: every execution as lists kept apart from the engine expect, and an event's cost flat in the feed's length, the orders resting and the instruments",
-        "examples/98_keep_a_place_in_the_queue_order_by_order.py: a seeded matching engine worked without and with the buyer; the run gives the venue's own fills at every moment"
+        "examples/98_keep_a_place_in_the_queue_order_by_order.py: a seeded matching engine worked without and with the buyer; the run gives the venue's own fills at every moment",
+        "Pushed as e66f382 with 4bbcd86 (V44-F32); the full local gate passed on 4bbcd86: 18,550 tests, 1,537 mutations each applying once, 98 examples"
       ]
     },
     {
@@ -451,8 +454,18 @@
       "obligations": [
         "LIM-002"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0088-construction-within-limits-that-depend-on-size.md",
+        "alphalab/portfolio_optimizer/construction.py (GroupVolatilityLimit, ConstraintSet.group_volatility, NearestRiskParity, RiskParity.shorts and .gross_exposure); diversification.py, volatility_limits.py and nearest_risk_parity.py beside it",
+        "tests/unit/portfolio_optimizer/test_volatility_limits.py: 240 random programs, each answer held to a lower bound worked out in fractions; test_construction_within_limits.py and test_nearest_risk_parity.py: grids, exact first-order conditions, closed forms, conflicts named and what is refused",
+        "docs/audit/scripts/mutation_v4_4.py VF525-VF595: 71 mutations, each caught by the tests named above",
+        "docs/audit/scripts/stress_v4_4.py limited_books: 93 books of 20 and 60 assets whose limits decide them, each answer's first-order condition handed to the linear program, which finds nothing allowed better by more than 1.1e-9 along its slope",
+        "Outside checks, not in the suite: 900 random limited-diversification problems against SciPy's SLSQP, which found nothing better by more than 8.5e-10, within its own slack, and no portfolio where none was reported; 360 nearest-budget problems against it, 8.9e-13 at most",
+        "24,000 random limited programs at 1e-10, every one solved or proved infeasible; three objectives at tolerances from 1e-12 to 1e-3 over 750 problems each; a limit at the least volatility there is met in every one of 2,861; every step budget short of an answer kept to",
+        "4,500 random problems of the kinds v4.3.0 takes, solved by v4.3.0's code and by this: every identity, status, weight, step count and message the same to the last bit",
+        "examples/99_construct_within_limits_on_size.py"
+      ]
     },
     {
       "id": "W28",
@@ -1149,6 +1162,17 @@
       "fix": "A book built from orders reaches every price: one it does not display is gone, however deep (_still_taken). A quote and an L2 book are read as before. ADR-0086 section 3 amended. Mutations VF522-VF524.",
       "tests": "tests/integration/test_orders_walk_the_displayed_book.py::test_a_price_an_order_by_order_feed_shows_no_order_at_is_gone_however_deep; tests/regression/test_every_place_in_a_recorded_queue_is_exact.py (feed 2005)",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F33",
+      "date": "2026-12-23",
+      "workstream": "W27",
+      "kind": "defect (since v3.8.0; found while W27 was checked)",
+      "what": "A long-only portfolio could be reported without its diversification ratio, and a maximum-diversification answer without its value: 437 of 3,206 random problems solved. Through the missing value a cardinality result stated no gap.",
+      "cause": "The diagnostics called a portfolio long only if every weight was at least zero exactly. The solvers leave a weight held at zero within rounding of it, below as often as above.",
+      "fix": "Long to within the feasibility tolerance the bounds themselves were held to. No identity covers the ratio, the value or the gap, and no weight changes.",
+      "tests": "tests/unit/portfolio_optimizer/test_construction_within_limits.py::test_a_weight_rounded_below_zero_leaves_the_portfolio_long",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1319,6 +1343,12 @@
       "kind": "additive",
       "moves": "Nothing for a run without an order-reading queue model: every figure, identity and payload byte is what it was. A queue book that keeps a place order by order is written at version 2, and every other at version 1; an older release refuses version 2 by its number.",
       "migration": "None. Version 1 is read as it was written."
+    },
+    {
+      "change": "ADR-0088: GroupVolatilityLimit and ConstraintSet.group_volatility, NearestRiskParity, RiskParity.shorts and .gross_exposure; maximum diversification under a turnover limit or a volatility cap, and a quadratic objective of the protocol under a cap, answered where they were refused",
+      "kind": "additive",
+      "moves": "Nothing for a problem that states none of them: identities, weights and step counts equal v4.3.0's to the last bit. Code that relied on one of the two refusals now gets an answer.",
+      "migration": "None."
     }
   ],
   "benchmarks": [
@@ -1959,6 +1989,14 @@
     {
       "date": "2026-12-23",
       "entry": "W26 (ADR-0087): an order's place in a recorded queue, kept order by order. Two faults of its own were found on a second reading, before it was committed, and each has a test: an order past its expiry took a share of an event, and one held at a venue was filled by simulation. LIM-018 is closed."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "Every hosted cell passed on d431464, so W23 and W25 are complete there. e66f382 and 4bbcd86 passed the local gate and were pushed: the six former v4.5 candidates are all built and on the development line."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W27 (LIM-002, ADR-0088): construction within limits that depend on a book's size. V44-F33 found on the way and fixed."
     }
   ]
 }

@@ -928,10 +928,13 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   runtime dependency, so a caller there installs `tzdata`; without it a time
   zone is refused with that advice (`data.time.resolve_zone`). Until v4.3
   Windows had never run a gate and was not claimed.
-- **The release ADRs' limitations** (LIM-001, LIM-002, LIM-003): each re-read
-  against the code and kept with its reason -- among them maximum diversification
-  without a turnover limit, risk parity's exact long-only budgets, and a VWAP's
-  profile resolution.
+- **The release ADRs' limitations** (LIM-001, LIM-003, and what is left of
+  LIM-002): each re-read against the code and kept with its reason -- among them
+  a cap on a group's exact contribution to risk, which is not convex, and a
+  VWAP's profile resolution. LIM-002's limits on construction were lifted in
+  v4.4: maximum diversification takes a turnover limit and a volatility cap, a
+  group takes a risk budget inside another objective, and risk parity may short
+  or be asked for the nearest book its constraints allow (ADR-0088).
 
 ---
 

@@ -80,6 +80,7 @@ The `examples/` directory contains:
 | `96_value_and_margin_forwards_before_they_settle.py` | **Value and margin forwards before they settle** (v4.4, ADR-0084, ADR-0085, LIM-017): a million euros bought forward and a million dollars sold against the rupee, both to 30 September, each marked every day at the forward rate supplied; the first refused on an account that would have to pay for it; both dealt under a stated agreement, its initial and maintenance requirements, threshold, minimum transfer and rounding, every call equal to the one worked out from the prices alone, and the dealer's interest on what it holds; and the same two deals on an account short of cash, whose unpaid call offsets the least that restores the requirement, at a loss the other account recovers |
 | `97_buy_through_the_displayed_book.py` | **Buy through the displayed book** (v4.4, ADR-0086, LIM-018): one order for 9,000 shares met by a seeded book of ten prices a side, under a fill at one price, a cap at the best size, an impact model and `BookWalkFill`, with each price the walk takes beside what was displayed there; the square-root impact coefficient the same book implies for orders of five sizes, no two alike; the order worked in six slices over thirty seconds, each held to what the ones before it left and the later books replaced; and a limit two cents above the best price, which takes 2,400 at once and rests with the remainder as a maker |
 | `98_keep_a_place_in_the_queue_order_by_order.py` | **Keep a place in the queue, order by order** (v4.4, ADR-0087, LIM-018): a small price-time matching engine works a seeded script of 2,400 orders, cancels and sales, and publishes its order-by-order feed; a backtest on that feed bids for 1,000 at the best price from each of twelve moments, with no queue model, under `PriceTimeQueue` and under `MarketByOrderQueue`; and the engine works the script again with the bid in its book, which is the answer. The order-by-order run gives the engine's every fill, instant and size; the others are 16.4 and 2.0 seconds away on average, one always early and the other either way |
+| `99_construct_within_limits_on_size.py` | **Construct within limits on size** (v4.4, ADR-0088, LIM-002): from a held book toward the most diversified one, within three turnover limits and under a volatility cap, each less diversified than the last; a risk budget for one sector inside the same objective, checked against what the sector contributes; risk parity with three names short, sized by its gross exposure; the same budgets under a dollar-neutral mandate, `INFEASIBLE` as risk parity and answered by `NearestRiskParity` with its distance; and a long-short book nothing bounds, refused |
 
 ---
 
@@ -126,6 +127,11 @@ variance, mean-variance, maximum diversification, risk parity with equal and
 stated budgets, robust mean-variance, a factor-neutral and sector-capped
 rebalance with gross, turnover and notional limits, an infeasible constraint set
 named, and Black–Litterman. See *Advanced portfolio and risk (v3.8)* below.
+
+`99_construct_within_limits_on_size.py` (v4.4) shows what depends on a book's
+size: the most diversified book within a turnover limit and under a volatility
+cap, a sector held to a risk budget, risk parity with shorts, and the dollar-neutral
+book nearest budgets it cannot keep.
 
 ---
 

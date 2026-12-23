@@ -259,6 +259,11 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ),
     ("0087", "Price-time priority is assumed"): "LIM-018",
     ("0087", "Sharing is conservative"): "LIM-018",
+    # ADR-0088, v4.4: construction within limits that depend on a book's size.
+    ("0088", "A group's contribution is bounded and not capped exactly"): "LIM-002",
+    ("0088", "Sides are stated"): "LIM-002",
+    ("0088", "Group limits and the nearest risk parity use the dense method"): "LIM-002",
+    ("0088", "Limits that only just conflict may end `NUMERICAL_FAILURE`"): "LIM-002",
 }
 
 

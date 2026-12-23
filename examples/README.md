@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-Ninety-eight runnable scripts, each demonstrating one part of AlphaLab against
+Ninety-nine runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all ninety-eight are executed as a
+paths far more thoroughly under `tests/` — but all ninety-nine are executed as a
 release gate, and a change that breaks one is a change that breaks a documented
 API.
 
@@ -116,6 +116,7 @@ API.
 | 96 | `96_value_and_margin_forwards_before_they_settle.py` | **Value and margin forwards before they settle** (v4.4, ADR-0084, ADR-0085): a euro forward and a rupee NDF to one date, marked every day at supplied forward rates and dealt under a dealer's margin agreement, each call worked out by hand; the same two deals on an account with the cash for its calls, and on one that is closed out |
 | 97 | `97_buy_through_the_displayed_book.py` | **Buy through the displayed book** (v4.4, ADR-0086): 9,000 shares bought from a book that shows 500 to 2,700 at each price -- filled at one price, capped at the best size, charged by an impact model, and taken price after price; the impact coefficient the book implies for five order sizes; the same shares in six slices, each finding what the ones before it left; and a limit order that takes what is within its limit and rests, every figure worked out again from the feed |
 | 98 | `98_keep_a_place_in_the_queue_order_by_order.py` | **Keep a place in the queue, order by order** (v4.4, ADR-0087): a bid for 1,000 shares joins the best price of a seeded venue at twelve moments and waits, filled with no queue model, by displayed sizes and order by order; the venue then works the same messages with the bid in its book, and the order-by-order run gives its every fill |
+| 99 | `99_construct_within_limits_on_size.py` | **Construct within limits on size** (v4.4, ADR-0088): the most diversified book within turnover limits of 60%, 30% and 15% and under a volatility cap; one sector held to a risk budget on its own volatility, which its contribution never passes; equal risk from eight names with three short; the dollar-neutral book nearest those budgets, with how far it is; and a book nothing bounds, refused |
 
 ## Reading order
 

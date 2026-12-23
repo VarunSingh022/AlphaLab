@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**805 items.**
+**806 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 609 |
+| 1. Completed and verified | 611 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 144 |
+| 6. Deliberately excluded | 143 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 347, partially implemented 1, superseded or reclassified 1, deliberately excluded 38, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 348, partially implemented 1, superseded or reclassified 1, deliberately excluded 37, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -270,7 +270,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | BND-005 | Importing the research path loaded the market-data transports -- socket, ssl, http.client and alphalab.common.tls -- because market/provider.py imported the wire bar through alphalab.marketdata, the transports' packag... | v3.13.0 | implemented (v3.13.0) | tests/regression/test_v313_invariants.py; tests/regression/test_v313_invariants.py | 1. Completed and verified |  |
 | PRF-012 | Against v3.11 the one-asset paths cost more from v3.12 on: the v3.12 release measured a backtest at 1.03x, a replay at 1.07x and the pipeline at 1.00x of v3.11 (medians of five interleaved rounds), and left the cause ... | v3.13.0 | implemented (v4.4.0) | benchmarks/benchmark_backtesting.py; benchmarks/benchmark_execution_pipeline.py | 1. Completed and verified |  |
 | LIM-001 | ADR-0042 (v3.7) stated seven known limitations, and the pre-v4 ledger recorded none of them. Three are classified by entries that exist (OFE-009, OFE-011, BDY-022); four stand: the single-instant fundamental helpers r... | v3.13.0 | kept as a stated limitation (v3.13.0) | tests/regression/test_every_adr_deferral_is_classified.py | 6. Deliberately excluded |  |
-| LIM-002 | ADR-0043 (v3.8) stated sixteen known limitations, and the pre-v4 ledger recorded none of them. Seven are classified by entries that exist or that v3.13 adds (FEA-007, FEA-009, RSK-007, OFE-002, OFE-003, OFE-015, PRF-0... | v3.13.0 | kept as a stated limitation (v3.13.0) | tests/regression/test_every_adr_deferral_is_classified.py | 6. Deliberately excluded |  |
+| LIM-002 | ADR-0043 (v3.8) stated sixteen known limitations, and the pre-v4 ledger recorded none of them. Seven are classified by entries that exist or that v3.13 adds (FEA-007, FEA-009, RSK-007, OFE-002, OFE-003, OFE-015, PRF-0... | v4.4.0 | implemented (v4.4.0) | tests/unit/portfolio_optimizer/test_construction_within_limits.py; tests/unit/portfolio_optimizer/test_nearest_risk_parity.py; tests/unit/portfolio_optimizer... | 1. Completed and verified |  |
 | LIM-003 | ADR-0044 (v3.9) stated eleven known limitations, and the pre-v4 ledger recorded six of them only as deferrals. Five stand: a capability projection refuses what is undeclared; VWAP assumes volume is uniform within a pr... | v3.13.0 | kept as a stated limitation (v3.13.0) | tests/regression/test_every_adr_deferral_is_classified.py | 6. Deliberately excluded |  |
 | FEA-007 | Exchange-rate return factors, deferred by ADR-0043 and missing from the pre-v4 ledger: the risk budget's CURRENCY dimension is the risk of holdings denominated in each currency, not the exchange rate's own, and nothin... | v3.13.0 | implemented (v3.13.0) | tests/unit/analytics/test_factor_risk.py; tests/unit/analytics/test_factor_risk.py; tests/unit/analytics/test_factor_risk.py | 1. Completed and verified |  |
 | FEA-008 | Implementation shortfall against an intraday market-impact model, deferred by ADR-0044 and missing from the pre-v4 ledger: a measured shortfall was split into delay, trading, explicit and opportunity costs, and nothin... | v3.13.0 | implemented (v3.13.0) | tests/unit/execution/test_schedule_cost.py; tests/unit/execution/test_schedule_cost.py; tests/unit/execution/test_schedule_cost.py; tests/unit/execution/test... | 1. Completed and verified |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-87 items: completed and verified 83, superseded or reclassified 3, deliberately excluded 1.
+88 items: completed and verified 84, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -606,6 +606,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0085 | fx forwards dealt on margin |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0085-fx-forwards-dealt-on-margin.md | 1. Completed and verified |  |
 | ADR-0086 | orders filled through the displayed book |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0086-orders-filled-through-the-displayed-book.md | 1. Completed and verified |  |
 | ADR-0087 | a place in the queue kept order by order |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0087-a-place-in-the-queue-kept-order-by-order.md | 1. Completed and verified |  |
+| ADR-0088 | construction within limits that depend on size |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0088-construction-within-limits-that-depend-on-size.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
