@@ -23,6 +23,7 @@ from alphalab.runtime._pipeline.calendars import (
     _ndf_fixes_on,
     _settlement_calendar_refusal,
 )
+from alphalab.runtime._pipeline.cash import _fx_financed
 from alphalab.runtime._pipeline.instruments import _fx_record
 from alphalab.runtime._pipeline.lifecycle import _fund_refusal
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
@@ -106,7 +107,7 @@ def _book_fx_deal(
         terms.quote,
         value_date=value_date,
         settles_at=instant,
-        financed=None if terms.line is None else terms.line.currency,
+        financed=_fx_financed(state, terms, report, signed_quantity, instant),
         forward=terms.kind is FxKind.FORWARD,
     )
 

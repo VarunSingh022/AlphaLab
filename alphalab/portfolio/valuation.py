@@ -724,18 +724,18 @@ class PortfolioValuation:
             )
             return PortfolioValuationSnapshot(
                 timestamp,
-                base_currency,
+                base_currency,  # currency
                 cash,
                 long_value,
                 short_value,
                 positions_value,
-                unrealized + open_forwards,
-                realized,
-                commission,
-                cash + positions_value + pending_value,
-                (*conversions, *used),
+                unrealized + open_forwards,  # unrealized_pnl
+                realized,  # realized_pnl
+                commission,  # commission_paid
+                cash + positions_value + pending_value,  # equity
+                (*conversions, *used),  # conversions
                 pending_value,
-                marks,
+                marks,  # forward_marks
             )
         return PortfolioValuationSnapshot(
             timestamp,

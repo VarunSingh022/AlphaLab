@@ -147,9 +147,10 @@ def _fx_cash_refusal(
     A pair declaring an :class:`~alphalab.instrument.terms.FxLine` in the
     currency (v4.3, ADR-0077) deals on credit: the leg is owed on the line,
     not paid from cash, and is refused only if what the pair already owes in
-    the currency, outstanding, and the leg together exceed the line. Any
-    currency's own cash counts every pending leg a line carries as not yet
-    spent: it is owed at its value date.
+    the currency, outstanding, and the leg together exceed the line. A
+    currency's own cash counts a leg a line carries as not yet spent until its
+    value date. A deal paying at or after that date is paid from what the leg
+    has left (v4.4, V44-F20).
     """
 
     flows = _fx_flows(state, request, at)
@@ -233,20 +234,24 @@ def _owed_on_line(
     return owed
 
 
-def _financed_debits(state: ExecutionPipelineState, currency: str, at: float) -> Decimal:
-    """Every pending leg a pair's line carries in ``currency``: owed at its value date, not spent.
+def _financed_debits(
+    state: ExecutionPipelineState, currency: str, at: float, paid_at: float
+) -> Decimal:
+    """The legs a pair's line carries in ``currency`` that a payment at ``paid_at`` may spend.
 
     A leg dealt on a line is booked out of trade-date cash at its deal, as
     every leg is, but nothing was paid: it is owed on the line until its value
     date. So the currency's cash counts it back for anything else the book
-    pays (ADR-0077). A funded deal's debit is not counted back: its cash is
-    what pays it.
+    pays before then (ADR-0077). A funded deal's debit is not counted back: its
+    cash is what pays it.
     """
 
     total = Decimal("0")
     for entry in state.portfolio.unsettled:
         if entry.currency != currency or entry.cash >= 0 or not entry.pending_at(at):
             continue
+        if entry.settles_at <= paid_at:
+            continue  # gone by the time the payment is made
         if _on_a_line(state.config.instruments, entry.asset_id, currency):
             total = ACCOUNTING_CONTEXT.subtract(total, entry.cash)
     return total
@@ -275,8 +280,14 @@ def _pending_path(
     after ``start``, the instant a payment is made: that lowest is what they
     leave the payment of the cash settled now. A credit arriving after
     ``start`` pays nothing at ``start``; a debit that credits arriving by its
-    own date pay takes nothing. A leg a pair's line carries is owed on the
-    line, not paid from cash (settled point 6), and is left out.
+    own date pay takes nothing.
+
+    A leg a pair's line carries is owed on the line until its value date
+    (settled point 6), so it holds nothing back from a payment made before
+    then. From that date on it is gone (v4.4, V44-F20). A payment made at or
+    after it is made from what the leg left. And what has arrived since a
+    payment pays the leg before it pays a later debit, so the payment leaves
+    that debit its own cash.
 
     Returns:
         ``(lowest, pending, funded)``: the running sum's lowest from ``start`` on,
@@ -290,27 +301,34 @@ def _pending_path(
     zero = Decimal("0")
     pending = funded = zero
     moves: dict[float, Decimal] = {}
+    carried: dict[float, Decimal] = {}  # what lines owe at each instant, unsigned
     for entry in unsettled:
         if entry.currency != currency or not entry.pending_at(at):
             continue
         pending = ctx.add(pending, entry.cash)
+        settles = entry.settles_at
         if entry.cash < 0:
             if _on_a_line(registry, entry.asset_id, currency):
-                continue  # owed on the line, not paid from cash
+                carried[settles] = ctx.subtract(carried.get(settles, zero), entry.cash)
+                continue
             funded = ctx.subtract(funded, entry.cash)
-        moves[entry.settles_at] = ctx.add(moves.get(entry.settles_at, zero), entry.cash)
+        moves[settles] = ctx.add(moves.get(settles, zero), entry.cash)
     running = zero
     later: list[float] = []
-    for instant in sorted(moves):
+    for instant in sorted({*moves, *carried}):
         if instant <= start:
-            running = ctx.add(running, moves[instant])
+            moved = ctx.subtract(moves.get(instant, zero), carried.get(instant, zero))
+            running = ctx.add(running, moved)
         else:
             later.append(instant)
-    lowest = running
+    lowest = paid_from = running
     for instant in later:
-        running = ctx.add(running, moves[instant])
-        if running < lowest:
-            lowest = running
+        running = ctx.add(running, moves.get(instant, zero))
+        arrived = ctx.subtract(running, paid_from)
+        if arrived > 0:
+            # A line's leg takes what has arrived since, never what the payment spends.
+            running = ctx.subtract(running, min(carried.get(instant, zero), arrived))
+        lowest = min(lowest, running)
     return lowest, pending, funded
 
 
@@ -343,16 +361,60 @@ def _spends_owed_cash(
     if economics is not None and not economics.settlement.pays_notional:
         return False
     ctx = ACCOUNTING_CONTEXT
-    currency = report.currency
     cost = ctx.add(
         ctx.multiply(ctx.multiply(quantity, report.fill_price), _multiplier(economics)),
         report.commission,
     )
+    return _short_until_a_line_settles(
+        state, report.currency, cost, report.timestamp, report.timestamp
+    )
+
+
+def _short_until_a_line_settles(
+    state: ExecutionPipelineState, currency: str, cost: Decimal, at: float, paid_at: float
+) -> bool:
+    """Whether ``currency``'s cash covers ``cost`` only with what lines have not yet taken.
+
+    The one test a purchase and a funded FX deal are booked by (ADR-0077): the
+    cash alone falls short, and the legs lines still owe after ``paid_at``, the
+    instant the payment is made, make it up.
+    """
+
     available = state.portfolio.cash.available_cash(currency)
     if cost <= available:
         return False
-    owed = _financed_debits(state, currency, report.timestamp)
-    return bool(owed) and cost <= ctx.add(available, owed)
+    owed = _financed_debits(state, currency, at, paid_at)
+    return bool(owed) and cost <= ACCOUNTING_CONTEXT.add(available, owed)
+
+
+def _fx_financed(
+    state: ExecutionPipelineState,
+    terms: FxTerms,
+    report: ExecutionReport,
+    quantity: Decimal,
+    settles_at: float,
+) -> str | None:
+    """The currency an FX fill may leave owing, or ``None``: every leg paid from cash (ADR-0077).
+
+    The currency the pair's own line is in, or the one the deal pays when that
+    currency's cash covers it only with what other lines have not taken by the
+    deal's value date. Such a deal is booked as the obligation it leaves, as a
+    purchase is (v4.4, V44-F21).
+    """
+
+    buying = quantity > 0
+    pays = terms.quote if buying else terms.base
+    line = None if terms.line is None else terms.line.currency
+    if line == pays:
+        return line
+    ctx = ACCOUNTING_CONTEXT
+    cost = (
+        ctx.add(ctx.multiply(quantity, report.fill_price), report.commission)
+        if buying
+        else quantity.copy_abs()
+    )
+    short = _short_until_a_line_settles(state, pays, cost, report.timestamp, settles_at)
+    return pays if short else line
 
 
 def _purchased_on_margin(state: ExecutionPipelineState, asset_id: str, quantity: Decimal) -> bool:

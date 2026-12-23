@@ -279,6 +279,18 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **A line's cash could be counted twice** (V44-F20, ADR-0077). A leg dealt on
+  an `FxLine` is owed until its value date. The cash a payment may spend left
+  it out after that date too, while counting the credit that pays it. So a
+  hedge sold on a line and bought back for the same day read as cash still to
+  come: a deal paying later was accepted on it and stopped the run with
+  `InsufficientFundsError`, and a purchase could spend what a later funded deal
+  had earmarked. Both are now refused, naming what the book can pay, and risk's
+  buying power reads the same rule. A run that declares no line is unchanged.
+- **A funded FX deal that spent what a line still owed stopped the run**
+  (V44-F21, ADR-0077). It was accepted, as ADR-0077 allows, then booked as paid
+  from cash that was not there. It is now booked as the obligation it leaves,
+  as a purchase is. No run that completed changes.
 - **A package with a leg in another currency stopped the run** (V44-F19). Since
   packages were added in v4.3.0 their legs were sized and risk-checked with no
   exchange rates, so a leg priced in a currency other than the account's raised

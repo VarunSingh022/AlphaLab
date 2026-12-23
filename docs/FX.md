@@ -168,8 +168,8 @@ sale together exceed the line, naming it. The sterling it owes leaves
 trade-date cash at the deal, pending to the value date, but every other payment
 in sterling counts it back until then. So the sterling a book holds still buys
 its shares while the forward sells it for later, and a purchase that spends it
-is booked as the obligation it leaves. At the value date the leg settles from
-the cash then, a shortfall owed. A deal paying the pair's other currency is
+is booked as the obligation it leaves, as a deal funded in sterling is. At the
+value date the leg settles from the cash then, a shortfall owed. A deal paying the pair's other currency is
 funded as before: its debit is held back from the cash it is paid with, less
 what credits arriving by its date pay. A line is a limit, not a margin: nothing
 is required against it, and no interest is charged unless the run declares it.
@@ -182,9 +182,11 @@ cash settled then, and every credit that has arrived by then is part of that
 cash. So the dollars a hedge pays on the day its earlier sales bring more hold
 nothing back: a hedge cut back leaves the book what it had to buy with. A
 debit due before the credit that would pay it holds back the whole of what it
-pays. A credit pays nothing before it arrives. A deal reads the path from its
-own value date, a purchase from its own instant, and buying power reads it in
-the base currency.
+pays. A credit pays nothing before it arrives. A leg a line owes takes its
+date's cash too: what has arrived by then pays it before any later debit, and a
+deal paying on or after that date is paid from what it leaves (v4.4). A deal
+reads the path from its own value date, a purchase from its own instant, and
+buying power reads it in the base currency.
 
 ## Forwards, valued
 

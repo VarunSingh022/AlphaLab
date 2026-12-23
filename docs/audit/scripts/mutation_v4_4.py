@@ -33,8 +33,10 @@ more: **SP116** to **SP119** (how a traced record's fields are read and written)
 Valuing a forward before it settles (W24) moved an NDF's formula to
 ``portfolio.forwards`` (**MA21**, **MA22**) and gave a rate shock a second window
 (**EP65**).
+Carrying a line's leg to its value date (V44-F20) rewrote the path of a currency's
+pending cash (**MA34**, **MA37**, **MA38**).
 
-v4.4's own series (``V44``, VF01-VF159) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF165) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -45,7 +47,8 @@ and Newey-West refusal (W14), and the upgrade chain reading what this build
 writes below the current version without a deep copy (V44-F12), what
 FUT-054's bounded work must leave as it was (W19, VF38-VF80), a series captured
 in another currency (W21, VF81-VF85), the contracts ADR-0083 completes (W22,
-VF86-VF109), and a forward valued before it settles (W24, VF110-VF159). Run them
+VF86-VF109), a forward valued before it settles (W24, VF110-VF159), and what a
+line's leg leaves once it settles (V44-F20 and V44-F21, VF160-VF165). Run them
 with ``--only VF01,...``.
 """
 
@@ -91,6 +94,8 @@ _CAPTURE = "alphalab/backtesting/capture.py"
 _APPEND_LOG = "alphalab/common/append_log.py"
 
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
+_RUN_CASH = "alphalab/runtime/_pipeline/cash.py"
+
 RETARGETED: dict[str, Any] = {
     "M09": Mutation(
         "M09",
@@ -285,6 +290,30 @@ RETARGETED: dict[str, Any] = {
         "            and stress.start <= item.as_of <= stress.end\n",
         "            and (item.base, item.quote) == (stress.base, stress.quote)\n"
         "            and stress.start <= item.as_of\n",
+    ),
+    "MA34": Mutation(
+        "MA34",
+        "a pending debit falls due at the payment, whatever its date",
+        _RUN_CASH,
+        "        moves[settles] = ctx.add(moves.get(settles, zero), entry.cash)\n",
+        "        due = settles if entry.cash > 0 else min(settles, start)\n"
+        "        moves[due] = ctx.add(moves.get(due, zero), entry.cash)\n",
+    ),
+    "MA37": Mutation(
+        "MA37",
+        "a pending entry's date is ignored",
+        _RUN_CASH,
+        "        if instant <= start:\n            moved =",
+        "        if True:\n            moved =",
+    ),
+    "MA38": Mutation(
+        "MA38",
+        "a line's legs are paid from cash on the path",
+        _RUN_CASH,
+        "        if arrived > 0:\n"
+        "            # A line's leg takes what has arrived since, never what the payment spends.\n"
+        "            running = ctx.subtract(running, min(carried.get(instant, zero), arrived))\n",
+        "        running = ctx.subtract(running, carried.get(instant, zero))\n",
     ),
 }
 
@@ -1241,15 +1270,15 @@ V44: tuple[Any, ...] = (
         "VF124",
         "equity leaves out what the account's forwards are worth",
         _VALUATION,
-        "                cash + positions_value + pending_value,\n",
-        "                cash + positions_value,\n",
+        "                cash + positions_value + pending_value,  # equity\n",
+        "                cash + positions_value,  # equity\n",
     ),
     Mutation(
         "VF125",
         "unrealized P&L leaves out a non-deliverable forward's",
         _VALUATION,
-        "                unrealized + open_forwards,\n",
-        "                unrealized,\n",
+        "                unrealized + open_forwards,  # unrealized_pnl\n",
+        "                unrealized,  # unrealized_pnl\n",
     ),
     Mutation(
         "VF126",
@@ -1501,6 +1530,48 @@ V44: tuple[Any, ...] = (
         "            and stress.start <= item.as_of <= stress.end\n",
         "            and item.pair == (stress.base, stress.quote)\n"
         "            and stress.start <= item.as_of\n",
+    ),
+    Mutation(
+        "VF160",
+        "a deal is paid with what a line's leg took before it (V44-F20)",
+        _RUN_CASH,
+        "            moved = ctx.subtract(moves.get(instant, zero), carried.get(instant, zero))\n",
+        "            moved = moves.get(instant, zero)\n",
+    ),
+    Mutation(
+        "VF161",
+        "a credit a line's leg takes pays a later debit too (V44-F20)",
+        _RUN_CASH,
+        "            running = ctx.subtract(running, min(carried.get(instant, zero), arrived))\n",
+        "            running = ctx.subtract(running, zero)\n",
+    ),
+    Mutation(
+        "VF162",
+        "a line's leg takes what the payment leaves, not what has arrived since",
+        _RUN_CASH,
+        "        arrived = ctx.subtract(running, paid_from)\n",
+        "        arrived = running\n",
+    ),
+    Mutation(
+        "VF163",
+        "a funded deal spending what a line owes later is booked as paid (V44-F21)",
+        _RUN_CASH,
+        "    return pays if short else line\n",
+        "    return line\n",
+    ),
+    Mutation(
+        "VF164",
+        "a funded deal's commission is left out of what it costs",
+        _RUN_CASH,
+        "        ctx.add(ctx.multiply(quantity, report.fill_price), report.commission)\n",
+        "        ctx.multiply(quantity, report.fill_price)\n",
+    ),
+    Mutation(
+        "VF165",
+        "a deal is booked as owing what a line's leg took before it",
+        _RUN_CASH,
+        "        if entry.settles_at <= paid_at:\n",
+        "        if entry.settles_at <= at:\n",
     ),
 )
 

@@ -224,8 +224,37 @@ reached it. This record settles one point, held by
    a debit does not bind in this book, and
    `tests/integration/test_pending_cash_by_date.py` catches it.
 
+# Corrected in v4.4.0 (2026-12-23): a line's leg once it settles
+
+Building the margin of ADR-0067's forwards on settled point 8 found two
+defects, both in v4.3.0. They are held by
+`tests/integration/test_pending_cash_by_date.py`.
+
+10. **From its value date on, a line's leg is gone** (V44-F20). Point 6 counts
+    the leg back "until then". Point 8's path left it out at every date, and
+    still counted the credit that pays it. A hedge sold on a line and bought
+    back for the same day therefore read as a million euros still to come. A
+    deal paying later was passed on them, and booking it stopped the run. A
+    purchase was passed on cash a later funded deal had earmarked. The path
+    now carries the leg to its date:
+    - a payment made at or after the leg's date is made from what the leg left;
+    - a payment made before it is not held back by the leg, as point 6 says;
+    - what has arrived since the payment pays the leg before it pays a later
+      debit, so that debit still finds the cash it earmarked.
+11. **A funded deal is booked by the rule it was passed by** (V44-F21). Point 6
+    lets a funded deal, like a purchase, spend what a line has not yet taken.
+    Only the purchase was booked as the obligation it leaves. The deal was
+    booked as paid from cash that was not there, and stopped the run. Both are
+    now booked by one test: the cash alone falls short, and what lines still
+    owe after the payment's own date makes it up.
+
 # Compatibility
 
+- Settled points 10 and 11 correct v4.3.0. A run that declares no line is what
+  it was. One that does can now have an order refused that v4.3.0 passed, only
+  where a credit arriving by a line's leg's date was counted for a payment
+  after it, or for a purchase a later funded deal was left short by. A run
+  that met point 11, or point 10's later deal, never completed.
 - Additive. A strategy declaring no conversion is what it was, bit for bit,
   and so is a pair declaring no line.
 - Settled point 8 changes what a payment may spend only where a pending
