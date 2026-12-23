@@ -73,7 +73,7 @@ from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.instrument.controls import BandAction, PriceBand, TradingControls, TradingHalt
 from alphalab.instrument.registry import declare_trading_controls
 from alphalab.lifecycle import digest_run
-from alphalab.market.depth import BookSide, DepthAction, DepthOrderEvent
+from alphalab.market.depth import DepthOrderEvent
 from alphalab.market.tick import Tick
 from alphalab.oms.status import OrderStatus
 from alphalab.persistence import deserialize, serialize
@@ -101,6 +101,7 @@ from tests.integration.test_orders_walk_the_displayed_book import (
     book,
     buy,
     configured,
+    feed,
     limit,
     quote,
     sell,
@@ -129,29 +130,6 @@ AFTER = (
     "10 add s2 ask 99.9 7",
 )
 FILLED = ["8 99.9 6 m", "9 99.9 34 m", "10 99.9 7 m"]
-
-
-def feed(*events: str, asset_id: str = A.asset_id) -> list[DepthOrderEvent]:
-    """Each event as ``instant action id side price size``, numbered as they come."""
-
-    found = []
-    for sequence, event in enumerate(events, 1):
-        at, action, name, side, price, size = event.split()
-        found.append(
-            DepthOrderEvent(
-                asset_id,
-                float(at),
-                sequence,
-                DepthAction(action),
-                name,
-                BookSide(side),
-                D(price),
-                D(size),
-                "XNAS",
-                "USD",
-            )
-        )
-    return found
 
 
 def run(

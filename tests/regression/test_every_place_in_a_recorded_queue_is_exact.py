@@ -392,7 +392,7 @@ def _compared(drawn: Drawn, timing: FillTiming, policy: FillPolicy | None = None
 
 
 def _all_compared(
-    seeds: range, timing: FillTiming, policy: FillPolicy | None, *, passive: bool
+    seeds: Iterable[int], timing: FillTiming, policy: FillPolicy | None, *, passive: bool
 ) -> Counter[str]:
     """Every feed of ``seeds`` compared, and how often each way of being filled came up."""
 
@@ -422,7 +422,8 @@ def test_a_resting_order_fills_when_who_traded_would_have_met_it(
 ) -> None:
     """Placed to rest: at the event it is placed at or held to the next, walked or not."""
 
-    seen = _all_compared(range(24), timing, policy, passive=True)
+    # In feed 2005 the last price displayed goes, and comes back, after the run took of it.
+    seen = _all_compared([*range(24), 2005], timing, policy, passive=True)
     assert seen["execute"] > 1000 and seen["add"] > 10 and seen["modify"] > 5
     assert seen["shared"] > 150 and seen["one-sided"] > 30
 

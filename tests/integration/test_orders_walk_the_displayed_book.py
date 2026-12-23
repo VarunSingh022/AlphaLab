@@ -62,7 +62,14 @@ from alphalab.execution.slippage import FixedSlippage
 from alphalab.instrument.controls import BandAction, PriceBand, TradingControls
 from alphalab.instrument.registry import declare_trading_controls
 from alphalab.market.bar import Bar, TimeFrame
-from alphalab.market.depth import DepthSnapshot
+from alphalab.market.depth import (
+    BookSide,
+    DepthAction,
+    DepthOrderEvent,
+    DepthSnapshot,
+    DepthUpdate,
+    LevelChange,
+)
 from alphalab.market.level import OrderBookLevel
 from alphalab.market.quote import Quote
 from alphalab.market.tick import Tick
@@ -117,6 +124,29 @@ def quote(
 
 def trade(at: float, price: str, quantity: int, asset_id: str = A.asset_id) -> Tick:
     return Tick(asset_id, at, D(price), D(quantity), f"T{at}", "XNAS", "USD", TradeAggressor.BUYER)
+
+
+def feed(*events: str, asset_id: str = A.asset_id) -> list[DepthOrderEvent]:
+    """Each event as ``instant action id side price size``, numbered as they come."""
+
+    found = []
+    for sequence, event in enumerate(events, 1):
+        at, action, name, side, price, size = event.split()
+        found.append(
+            DepthOrderEvent(
+                asset_id,
+                float(at),
+                sequence,
+                DepthAction(action),
+                name,
+                BookSide(side),
+                D(price),
+                D(size),
+                "XNAS",
+                "USD",
+            )
+        )
+    return found
 
 
 def bar(
@@ -556,6 +586,69 @@ def test_a_quote_says_nothing_of_the_prices_behind_it() -> None:
 
     # Not at 3; at 5 it was seen to go, when 100.6 was the best.
     assert ran.executions == ["1 100.4 60", "5 100.4 5"]
+
+
+def _then(side: Side, *events: str) -> list[DepthOrderEvent]:
+    """An order-by-order feed of 50 at 100.1 and 30 at 100.2, or 50 and 30 bid for a sell."""
+
+    if side is Side.BUY:
+        return feed(
+            "1 add b1 bid 99.9 10", "2 add s1 ask 100.1 50", "3 add s2 ask 100.2 30", *events
+        )
+    turned = [
+        event.replace("ask 100.1", "bid 99.9").replace("ask 100.2", "bid 99.8") for event in events
+    ]
+    return feed("1 add s1 ask 100.1 10", "2 add b1 bid 99.9 50", "3 add b2 bid 99.8 30", *turned)
+
+
+@pytest.mark.parametrize("side", [Side.BUY, Side.SELL])
+def test_a_price_an_order_by_order_feed_shows_no_order_at_is_gone_however_deep(side: Side) -> None:
+    """20 of the last price are taken, every order there leaves, and another comes."""
+
+    ask = {Side.BUY: buy, Side.SELL: sell}[side]
+    second = "s2" if side is Side.BUY else "b2"
+    recorded = _then(side, f"4 cancel {second} ask 100.2 30", "5 add x3 ask 100.2 40")
+    ran = run(recorded, {3.0: [ask(70)], 5.0: [ask(40)]})
+
+    last = "100.2" if side is Side.BUY else "99.8"
+    assert ran.executions[1:] == [f"3 {last} 20", f"5 {last} 40"]
+
+
+def test_a_level_an_l2_update_removes_may_be_deeper_than_the_feed_goes() -> None:
+    """Its book is so many levels: what left it is not seen to be gone, and is not sold again."""
+
+    first = DepthSnapshot(
+        A.asset_id,
+        1.0,
+        1,
+        (OrderBookLevel(D("99.9"), D(10), 0),),
+        (OrderBookLevel(D("100.1"), D(50), 0), OrderBookLevel(D("100.2"), D(30), 0)),
+        "XNAS",
+        "USD",
+    )
+    at = {"asset_id": A.asset_id, "venue": "XNAS", "currency": "USD"}
+    changes = [(2.0, D(0)), (3.0, D(30))]
+    updates = [
+        DepthUpdate(
+            timestamp=instant,
+            sequence=int(instant),
+            changes=(LevelChange(BookSide.ASK, D("100.2"), size),),
+            **at,
+        )
+        for instant, size in changes
+    ]
+    ran = run([first, *updates], {1.0: [buy(70)], 3.0: [buy(40)]})
+
+    assert ran.executions == ["1 100.1 50", "1 100.2 20", "3 100.2 10"]
+
+
+def test_a_quote_beside_an_order_by_order_feed_says_nothing_of_the_prices_behind_it() -> None:
+    recorded = _then(Side.BUY, "5 add b2 bid 99.8 5")
+    records = [*recorded[:3], quote(4.0, "99.9", 10, "100.1", 45), recorded[3]]
+    ran = run(records, {3.0: [buy(70)], 5.0: [buy(40)]})
+
+    # At 4 the quote's 45 are of the 50 taken; at 5 the feed's own book is displayed again.
+    assert ran.executions == ["3 100.1 50", "3 100.2 20", "5 100.1 5", "5 100.2 10"]
 
 
 def test_a_quote_of_another_top_is_what_is_displayed_now() -> None:

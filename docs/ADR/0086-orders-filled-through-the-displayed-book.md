@@ -80,6 +80,11 @@ find. When the book is displayed again:
 - a price better than the deepest displayed, and not displayed, is gone;
 - a price deeper than the book reaches is kept, since nothing says it is gone.
 
+A quote reaches its own price, and an L2 feed as many as it has: a level its
+update removes may only have left the feed's depth. An order-by-order feed names
+every order resting, so its book reaches every price, and one with no order left
+is gone however deep (V44-F32).
+
 ## 4. Which orders take
 
 A market order, and a stop once reached, take. A limit order takes or rests **as

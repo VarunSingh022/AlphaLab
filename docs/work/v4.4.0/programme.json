@@ -424,7 +424,8 @@
         "Mutations VF345-VF437, each caught",
         "docs/audit/scripts/stress_v4_4.py walked_book: 18,000 books over one and 400 instruments, every execution as an account kept apart from the engine expects, and a book's cost flat in both",
         "examples/97_buy_through_the_displayed_book.py: every figure of the walk worked out again from the feed",
-        "Pushed as 43a9b22; its local gate passed on that commit."
+        "Pushed as 43a9b22; its local gate passed on that commit.",
+        "V44-F32, found while W26 was checked: a price an order-by-order feed shows no order at is forgotten, however deep"
       ]
     },
     {
@@ -1136,6 +1137,17 @@
       "cause": "The auction's loop gave such an order its turn in continuous trading without asking the queue model, and neither moved nor kept its place.",
       "fix": "An order's turn in continuous trading, its queue's place included, is one function, called by the event's loop and the auction's (_continuous_turn). ADR-0051 decision 15 amended. Mutation VF438.",
       "tests": "tests/regression/test_every_resting_order_is_held_by_its_queue.py::test_an_order_placed_after_a_halt_waits_in_its_queue",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F32",
+      "date": "2026-12-23",
+      "workstream": "W25",
+      "kind": "defect (in W25, 43a9b22, on the development line and in no release; found by random feeds past an account kept apart from the engine)",
+      "what": "In a run that walks the displayed book of an order-by-order feed, what it had taken at the deepest price displayed was still counted as taken after every order there had left. Orders that came to that price later were offered to it only in part, or not at all.",
+      "cause": "What was taken deeper than the book reaches is kept, since a quote or an L2 feed of so many levels does not say it is gone. An order-by-order feed does: its book has every order resting.",
+      "fix": "A book built from orders reaches every price: one it does not display is gone, however deep (_still_taken). A quote and an L2 book are read as before. ADR-0086 section 3 amended. Mutations VF522-VF524.",
+      "tests": "tests/integration/test_orders_walk_the_displayed_book.py::test_a_price_an_order_by_order_feed_shows_no_order_at_is_gone_however_deep; tests/regression/test_every_place_in_a_recorded_queue_is_exact.py (feed 2005)",
       "status": "Fixed"
     }
   ],

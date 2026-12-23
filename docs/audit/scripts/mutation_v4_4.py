@@ -47,7 +47,7 @@ that waits for a displayed book (W25) rests in no queue until it meets one
 queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**), and what
 an event shows a model is settled before the orders' turns since W26 (**XR16**).
 
-v4.4's own series (``V44``, VF01-VF521) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF524) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -67,8 +67,9 @@ VF298-VF306), what a queue model is told of a plan's child (V44-F25,
 VF307-VF310), that no order, child or package meets the part of a bar before it
 was there (V44-F26 to V44-F28, VF311-VF344), what an order takes of a displayed
 book, with a stop's remainder (W25 and V44-F29, VF345-VF437), that every
-resting order is held by its queue (V44-F30 and V44-F31, VF438-VF440), and what
-a place in a queue kept order by order is and who fills it (W26, VF441-VF521).
+resting order is held by its queue (V44-F30 and V44-F31, VF438-VF440), what a
+place in a queue kept order by order is and who fills it (W26, VF441-VF521), and
+that an order-by-order feed's book reaches every price (V44-F32, VF522-VF524).
 Run them with ``--only VF01,...``.
 """
 
@@ -3131,11 +3132,8 @@ V44: tuple[Any, ...] = (
         "VF361",
         "a book displayed again does not stand",
         _DISPLAYED,
-        "            _still_taken(held.bids, bids, OMSSide.SELL), "
-        "_still_taken(held.asks, asks, OMSSide.BUY)\n"
-        "        )\n",
-        "            _still_taken(held.bids, bids, OMSSide.SELL),\n"
-        "            _still_taken(held.asks, asks, OMSSide.BUY),\n"
+        "            _still_taken(held.asks, asks, OMSSide.BUY, whole),\n        )\n",
+        "            _still_taken(held.asks, asks, OMSSide.BUY, whole),\n"
         "            held.stands,\n"
         "        )\n",
     ),
@@ -4352,6 +4350,31 @@ V44: tuple[Any, ...] = (
         _QUEUE_BOOK,
         "    if kept and not _by_order(place):\n",
         "    if False:\n",
+    ),
+    # --- V44-F32: an order-by-order feed's book reaches every price ---------------
+    Mutation(
+        "VF522",
+        "what was taken deeper than a feed of every order shows is kept",
+        _DISPLAYED,
+        "        if not whole and (fill.price > deepest if side is OMSSide.BUY else "
+        "fill.price < deepest):\n",
+        "        if (fill.price > deepest if side is OMSSide.BUY else fill.price < deepest):\n",
+    ),
+    Mutation(
+        "VF523",
+        "a quote beside an order-by-order feed is taken for its whole book",
+        _DISPLAYED,
+        "        whole = asset_id in state.market.depth_orders and "
+        "_own_book(event, asset_id) is not None\n",
+        "        whole = asset_id in state.market.depth_orders\n",
+    ),
+    Mutation(
+        "VF524",
+        "an L2 book is taken to reach every price",
+        _DISPLAYED,
+        "        whole = asset_id in state.market.depth_orders and "
+        "_own_book(event, asset_id) is not None\n",
+        "        whole = _own_book(event, asset_id) is not None\n",
     ),
 )
 

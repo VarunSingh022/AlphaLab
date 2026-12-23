@@ -20,7 +20,8 @@ class WalkedBook:
     took, so that is kept here and taken off what the next order finds: at each
     price, as much of it as the book still displays there. A price the book shows
     is gone is forgotten, and what it displays there later is new; one deeper than
-    the book reaches is kept, since nothing says it is gone.
+    the book reaches is kept, since nothing says it is gone. An order-by-order
+    feed's book reaches every price.
 
     Attributes:
         bids: What the run took at each displayed bid, best first.

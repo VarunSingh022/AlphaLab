@@ -230,7 +230,8 @@ def _book_met(state: ExecutionPipelineState, event: MarketEvent) -> ExecutionPip
     """What a run that walks knows of ``event``'s instrument's book, once it has the event.
 
     An event that displays the book says what is there now: what the run took of a
-    price is kept as far as the price still displays it, and the book stands. A
+    price is kept as far as the price still displays it, and the book stands. An
+    order-by-order feed's book has every order resting, so it reaches every price. A
     trade at the best prices displayed or beyond them took from the book, and a
     bar that closed beyond them left it behind: what is there now is not known
     until it is displayed again, so it no longer stands. A trade inside the spread
@@ -257,8 +258,10 @@ def _book_met(state: ExecutionPipelineState, event: MarketEvent) -> ExecutionPip
         shown = _displayed(state, event, asset_id)
         assert shown is not None  # the event displays it
         bids, asks, _ = shown
+        whole = asset_id in state.market.depth_orders and _own_book(event, asset_id) is not None
         kept = WalkedBook(
-            _still_taken(held.bids, bids, OMSSide.SELL), _still_taken(held.asks, asks, OMSSide.BUY)
+            _still_taken(held.bids, bids, OMSSide.SELL, whole),
+            _still_taken(held.asks, asks, OMSSide.BUY, whole),
         )
         if not kept.bids and not kept.asks:
             return evolve(state, execution=evolve(execution, walked=walked.delete(asset_id)))
@@ -289,14 +292,15 @@ def _left(
 
 
 def _still_taken(
-    taken: tuple[LevelFill, ...], shown: Sequence[OrderBookLevel], side: OMSSide
+    taken: tuple[LevelFill, ...], shown: Sequence[OrderBookLevel], side: OMSSide, whole: bool
 ) -> tuple[LevelFill, ...]:
     """What orders of ``side`` took, as far as ``shown`` still displays it, best first.
 
     At a price displayed, no more than is displayed there. A price better than the
     deepest one shown and not shown is gone, and so is every one of an empty side.
     One deeper than the book reaches is kept: a quote, or a feed of so many levels,
-    says nothing of it.
+    says nothing of it. ``shown`` reaches every price when it is ``whole``, and what
+    it does not display is then gone however deep (V44-F32).
     """
 
     if not taken or not shown:
@@ -304,7 +308,7 @@ def _still_taken(
     deepest = shown[-1].price
     kept: list[LevelFill] = []
     for index, fill in enumerate(taken):
-        if fill.price > deepest if side is OMSSide.BUY else fill.price < deepest:
+        if not whole and (fill.price > deepest if side is OMSSide.BUY else fill.price < deepest):
             kept.extend(taken[index:])  # best first, so every later one is deeper still
             break
         size = _size_at(shown, fill.price, side)
