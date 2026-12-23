@@ -54,6 +54,7 @@ from alphalab.runtime._pipeline.common import (
     _REST_UNTIL,
     _Routed,
 )
+from alphalab.runtime._pipeline.displayed import _Book, _book_for, _Taken
 from alphalab.runtime._pipeline.exchange import _observed, _whole_part
 from alphalab.runtime._pipeline.instruments import (
     _declared,
@@ -85,7 +86,7 @@ from alphalab.runtime._pipeline.venues import (
     _ready,
     _rest_over,
 )
-from alphalab.runtime._pipeline.working import _end_unfilled, _expire
+from alphalab.runtime._pipeline.working import _end_unfilled, _expire, _fill_taken, _offered
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.events import Intent, IntentKind, PackageRefused
 
@@ -743,23 +744,26 @@ def _package_turn(
         # section 2), and a leg without one keeps its package waiting (V44-F28).
         return current, _NO_ROUTING
     decided: list[tuple[OMSOrder, MarketEvent, Decimal, FillDecision]] = []
+    books: dict[str, tuple[_Book, _Taken]] = {}
     for leg in legs:
         leg_event = events[leg.asset_id]
         # A bar that opened before the package was decided prices it at its close.
         missed = leg.metadata.get(_MISSED_OPEN) == leg_event.event_id
-        price = None if missed else _opening(current, leg, leg_event)
-        if price is None:
-            price = current.market_prices[leg.asset_id]
+        opened = None if missed else _opening(current, leg, leg_event)
+        price = current.market_prices[leg.asset_id] if opened is None else opened
         if _venue_blocks(current, leg.asset_id, at, price):
             return current, _NO_ROUTING  # a block on any leg blocks the package: it rests
-        decided.append(
-            (
-                leg,
-                leg_event,
-                price,
-                _decide_fill(policy, leg, leg_event, price, _whole_units(current)),
-            )
-        )
+        asked, book = policy, None
+        if current.execution.walked is not None:
+            asked, book = _book_for(current, None, leg.asset_id, policy)
+        if book is None or opened is not None:
+            decision = _decide_fill(asked, leg, leg_event, price, _whole_units(current))
+        elif not book.stands:
+            return current, _NO_ROUTING  # no displayed book to take from: the package waits
+        else:
+            decision, taken = _offered(current, leg, at, asked, book)
+            books[leg.asset_id] = book, taken
+        decided.append((leg, leg_event, price, decision))
     if not all(
         decision.status is FillStatus.FULL_FILL
         and (decision.quantity is None or decision.quantity >= leg.remaining_quantity)
@@ -770,11 +774,18 @@ def _package_turn(
     fills: list[CoreFill] = []
     trades: list[CoreTrade] = []
     for leg, leg_event, price, _ in decided:
-        whole = FillDecision(FillStatus.FULL_FILL, leg.remaining_quantity)
-        current, new_reports = _execute_order(
-            current, leg, whole, leg_event, price=price, stamped_at_event=_latency_spent(current)
-        )
-        current, new_fills, new_trades = _apply_reports(current, leg, new_reports, rates)
+        walked = books.get(leg.asset_id)
+        if walked is None:
+            whole = FillDecision(FillStatus.FULL_FILL, leg.remaining_quantity)
+            stamped = _latency_spent(current)
+            current, new_reports = _execute_order(
+                current, leg, whole, leg_event, price=price, stamped_at_event=stamped
+            )
+            current, new_fills, new_trades = _apply_reports(current, leg, new_reports, rates)
+        else:
+            current, new_reports, new_fills, new_trades = _fill_taken(
+                current, leg, at, *walked, rates
+            )
         reports.extend(new_reports)
         fills.extend(new_fills)
         trades.extend(new_trades)

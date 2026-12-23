@@ -1,7 +1,9 @@
 """Pure functional execution engine."""
 
+from collections.abc import Sequence
 from decimal import Decimal
 
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import _new_id_text
 from alphalab.execution.events import (
@@ -12,6 +14,7 @@ from alphalab.execution.events import (
     ExecutionSubmitted,
 )
 from alphalab.execution.fill import FillStatus, OrderInstruction
+from alphalab.execution.policy import DisplayedLevel
 from alphalab.execution.report import ExecutionReport
 from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.execution.state import ExecutionState
@@ -165,6 +168,62 @@ class ExecutionEngine:
             return ExecutionEngine.expire(state_with_sub, instruction, timestamp)
 
         return state_with_sub
+
+    @staticmethod
+    def simulate_levels(
+        state: ExecutionState,
+        simulator: ExecutionSimulator,
+        instruction: OrderInstruction,
+        taken: Sequence[tuple[DisplayedLevel, Decimal]],
+        reference_price: Decimal,
+        timestamp: float,
+        bid: Decimal | None,
+        ask: Decimal | None,
+    ) -> ExecutionState:
+        """One order taking several of a book's displayed prices (v4.4, ADR-0086).
+
+        ``taken`` names each displayed price the order takes and how much of it,
+        best first. The order is submitted once and executes at each price in
+        turn, at one instant: a report, and its event, for each -- partial until
+        the one that fills the instruction, each saying what remained after it.
+        ``reference_price`` is the book's midpoint, and ``bid`` and ``ask`` its
+        best prices, ``None`` for an empty side.
+        """
+
+        current = evolve(
+            state,
+            events=state.events.append(
+                ExecutionSubmitted(
+                    ExecutionEngine._create_event_id(),  # event_id
+                    timestamp,
+                    instruction.order_id,
+                    instruction.asset_id,
+                    instruction.quantity,
+                    instruction.price,
+                )
+            ),
+        )
+        remaining = instruction.quantity
+        for level, quantity in taken:
+            remaining = ACCOUNTING_CONTEXT.subtract(remaining, quantity)
+            filled = remaining <= 0
+            report = simulator.simulate_fill(
+                instruction,
+                quantity,
+                reference_price,
+                timestamp,
+                FillStatus.FULL_FILL if filled else FillStatus.PARTIAL_FILL,
+                bid,
+                ask,
+                level.size,  # available_liquidity
+                level_price=level.price,
+            )
+            current = (
+                _executed(current, report)
+                if filled
+                else ExecutionEngine.partial_fill(current, report, remaining)
+            )
+        return current
 
 
 def _executed(

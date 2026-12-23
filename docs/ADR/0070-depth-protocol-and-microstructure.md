@@ -126,6 +126,8 @@ know that a book stood behind it.
 A marketable order still takes the size displayed at the best price of the
 event it executes at -- no book is walked -- and the remainder follows the
 run's remainder policy (ADR-0060). Walking the book is beyond this record.
+(ADR-0086, v4.4: a run whose fill policy walks takes one displayed price after
+another. Every other run fills as this section says.)
 
 ## 4. The depth hook and topic (AC-31 extended)
 
@@ -289,7 +291,8 @@ pipeline per event, whose cost is the run's.
 # Known limitations
 
 * **No book is walked.** A marketable order takes the best level's displayed
-  size per event (section 3).
+  size per event (section 3). (Settled in v4.4, ADR-0086: `BookWalkFill` takes
+  each displayed price in turn. It is a fill policy a run states.)
 * **Queue models read the L2 aggregate.** An L3 feed's per-order priority is not
   used for a simulated order's position.
 * **Float-second time** (DAT-008, 5.0).

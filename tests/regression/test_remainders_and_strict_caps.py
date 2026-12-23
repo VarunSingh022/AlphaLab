@@ -14,6 +14,9 @@ participation cap of one half, fills 30 a turn:
 * **A turn that fills nothing counts.** At an event showing no size the
   remainder fills nothing, spends a turn, and works on.
 * **An immediate order is withdrawn after its first turn,** whatever the policy.
+* **A stop once reached stays reached** (V44-F29). What a partial fill leaves of
+  it is a market order's: it fills and spends its turns wherever the price goes,
+  where it used to wait for the stop price again and never be withdrawn.
 * **A strict cap refuses an event with no size**, naming the asset and instant,
   and otherwise caps as ``LiquidityCappedFill`` does.
 * **What is recorded.** The policy in ``execution_assumptions`` and its
@@ -32,7 +35,7 @@ from uuid import UUID
 import pytest
 
 from alphalab.common.order_terms import MARKET, OrderTerms, TimeInForce
-from alphalab.core.enums import Side
+from alphalab.core.enums import OrderType, Side
 from alphalab.execution.exceptions import ExecutionValidationError
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import (
@@ -42,6 +45,7 @@ from alphalab.execution.policy import (
     RestRemainder,
     StrictLiquidityCappedFill,
 )
+from alphalab.oms.status import OrderStatus
 from alphalab.persistence import deserialize, serialize
 from alphalab.runtime.assumptions import execution_assumptions
 from alphalab.runtime.execution_pipeline import (
@@ -66,10 +70,11 @@ CAP = LiquidityCappedFill(participation_rate=Decimal("0.5"))
 
 
 class _Buy(BaseStrategy):
-    """Buys 100 at the quote stamped 2.0, on the terms given."""
+    """Buys 100 -- or trades ``quantity`` -- at the quote stamped 2.0, on the terms given."""
 
-    def __init__(self, terms: OrderTerms = MARKET) -> None:
+    def __init__(self, terms: OrderTerms = MARKET, quantity: Decimal = Decimal("100")) -> None:
         self._terms = terms
+        self._quantity = quantity
 
     def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
         if event.quote.timestamp != 2.0:
@@ -78,7 +83,7 @@ class _Buy(BaseStrategy):
             Intent(
                 strategy_id=STRATEGY_ID,
                 instrument=ASSET,
-                target=Decimal("100"),
+                target=self._quantity,
                 timestamp=2.0,
                 terms=self._terms,
             ),
@@ -86,10 +91,12 @@ class _Buy(BaseStrategy):
 
 
 def _pipeline(
-    remainder: RestRemainder | None, terms: OrderTerms = MARKET
+    remainder: RestRemainder | None,
+    terms: OrderTerms = MARKET,
+    quantity: Decimal = Decimal("100"),
 ) -> ExecutionPipelineState:
     config = replace(pipeline_config(STRATEGY_ID), remainder=remainder)
-    strategy = running_strategy_state(STRATEGY_ID, _Buy(terms))
+    strategy = running_strategy_state(STRATEGY_ID, _Buy(terms, quantity))
     return ExecutionPipeline.initialize(config, strategy, 1.0)
 
 
@@ -161,6 +168,39 @@ def test_an_immediate_order_is_withdrawn_after_its_first_turn() -> None:
     state, fills = _run(_pipeline(RestRemainder(events=2), terms), QUOTES)
     assert fills == [(Decimal("30"), Decimal("100"), 2.0)]
     _settled(state)
+
+
+@pytest.mark.parametrize("side", [1, -1])
+@pytest.mark.parametrize(
+    "remainder", [RestRemainder(events=2), RestRemainder(seconds=2.5)], ids=["events", "seconds"]
+)
+def test_what_a_reached_stop_leaves_is_worked_wherever_the_price_goes(
+    remainder: RestRemainder, side: int
+) -> None:
+    """A stop at 101 (or, selling, at 99) is reached at 3.0 for 30 of its 100; the price goes back.
+
+    What is left takes 5 at each of the two turns it rests for and is then
+    withdrawn. The stop is not asked for again: at 6.0 the price reaches it once
+    more, with nothing left to fill.
+    """
+
+    mids = ("100", f"{100 + side}", "100", "100", f"{100 + 2 * side}")
+    sizes = ("60", "60", "10", "10", "60")
+    quotes = zip((2.0, 3.0, 4.0, 5.0, 6.0), mids, sizes, strict=True)
+    terms = OrderTerms(
+        OrderType.STOP, stop_price=Decimal(100 + side), time_in_force=TimeInForce.GTC
+    )
+    state, fills = _run(_pipeline(remainder, terms, Decimal(100 * side)), quotes)
+
+    assert fills == [
+        (Decimal("30"), Decimal(100 + side), 3.0),
+        (Decimal("5"), Decimal("100"), 4.0),
+        (Decimal("5"), Decimal("100"), 5.0),
+    ]
+    _settled(state)
+    [order] = state.oms.orders.orders()
+    assert (order.status, order.filled_quantity) == (OrderStatus.CANCELLED, Decimal("40"))
+    assert order.triggered_at == 3.0
 
 
 @pytest.mark.parametrize(

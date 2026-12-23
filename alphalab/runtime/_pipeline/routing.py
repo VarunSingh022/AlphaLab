@@ -38,6 +38,7 @@ from alphalab.runtime._pipeline.common import (
     _NO_MULTIPLIERS,
     _Routed,
 )
+from alphalab.runtime._pipeline.displayed import _book_for, _held_from
 from alphalab.runtime._pipeline.economics import _economics_of, _working_shares
 from alphalab.runtime._pipeline.instruments import _currency_of, _fund_record
 from alphalab.runtime._pipeline.lifecycle import _await_dealing
@@ -336,6 +337,8 @@ def _route_requests(
             if held is not None:
                 # Kept from the market until its latency has passed: its first
                 # turn is its asset's first event at or after then (ADR-0060).
+                if current.execution.walked is not None:
+                    current, held = _held_from(current, held, event)
                 orders.append(held)
                 continue
         if current.config.routing is not ExecutionRouting.SIMULATED:
@@ -350,15 +353,22 @@ def _route_requests(
             # at the price the strategy decided on (EXE-001), and not in the step
             # whose feedback placed it (EXE-005). Its reservation stays held
             # until then.
+            if current.execution.walked is not None:
+                current, order = _held_from(current, order, event)
             orders.append(order)
             continue
+        asked, book = policy, None
+        if current.execution.walked is not None:
+            # Its own instrument's book, as the orders before it left it (ADR-0086).
+            asked, book = _book_for(current, event, order.asset_id, policy)
         current, new_reports, new_fills, new_trades = _work_order(
             current,
             order,
             _own_market(current, event, order.asset_id),
-            policy,
+            asked,
             rates,
             arriving=True,
+            book=book,
         )
         orders.append(order)
         reports.extend(new_reports)

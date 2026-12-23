@@ -516,8 +516,9 @@ have a regression test that a future "simplification" would have to break first 
   hook: delivering a book to `on_quote` would hand existing strategies a payload
   they were never written for. `SnapshotCreated` reaches none. Pinned by the
   routing test (ADR-0032, AC-31 extended). What stays outside: integer
-  nanoseconds (5.0), walking the book for a marketable order, a queue position
-  exact by L3 order id, native pegged orders, and any venue's matching rules.
+  nanoseconds (5.0), a queue position exact by L3 order id, native pegged orders,
+  and any venue's matching rules. (Since v4.4 a run may state a fill policy that
+  walks the book, ADR-0086.)
 - **No per-environment promotion policy.** A strategy version has one stage
   across all environments and `PRODUCTION` means "live somewhere". A policy that
   differs between `paper` and `live-eu` is not expressible, and making it so

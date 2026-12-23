@@ -408,12 +408,12 @@ class OMSEngine:
 
     @staticmethod
     def trigger(state: OMSState, order_id: OrderId, timestamp: float) -> OMSState:
-        """Record that a working stop-limit order's stop was reached at ``timestamp``.
+        """Record that a working stop or stop-limit order's stop was reached at ``timestamp``.
 
         Not a lifecycle transition -- the order's status does not move, and it
-        goes on working as a limit order -- so no event is logged; the fact lives
-        on the order, which a snapshot carries. A stop is reached once: an order
-        already triggered is returned unchanged.
+        goes on working as the market or limit order it became -- so no event is
+        logged; the fact lives on the order, which a snapshot carries. A stop is
+        reached once: an order already triggered is returned unchanged.
         """
 
         order = OMSEngine._get(state, order_id)

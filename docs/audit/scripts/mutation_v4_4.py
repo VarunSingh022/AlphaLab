@@ -41,9 +41,11 @@ Asking what a purchase pays beside what it adds (V44-F23) rewrote the buying-pow
 check (**V06**), and telling a queue model which child it is asked about (V44-F25)
 how a child joins its queue (**XR16**). Holding every order to the part of a bar
 it was there for (V44-F27) moved the session rule to ``venues`` (**XR02**) and
-made one rule of when a latency-kept order arrives (**XR08**, **XR09**).
+made one rule of when a latency-kept order arrives (**XR08**, **XR09**). An order
+that waits for a displayed book (W25) rests in no queue until it meets one
+(**XR10**), and a plan's child joins its queue by one function (**XR16**).
 
-v4.4's own series (``V44``, VF01-VF344) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF437) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -60,8 +62,9 @@ dealt on margin, with what cash owed later may pay (W23 and V44-F22,
 VF166-VF282), what a purchase pays for all it buys (V44-F23, VF283-VF297),
 the market an order placed on another instrument's event meets (V44-F24,
 VF298-VF306), what a queue model is told of a plan's child (V44-F25,
-VF307-VF310), and that no order, child or package meets the part of a bar before
-it was there (V44-F26 to V44-F28, VF311-VF344).
+VF307-VF310), that no order, child or package meets the part of a bar before it
+was there (V44-F26 to V44-F28, VF311-VF344), and what an order takes of a displayed
+book, with a stop's remainder (W25 and V44-F29, VF345-VF437).
 Run them with ``--only VF01,...``.
 """
 
@@ -141,16 +144,20 @@ RETARGETED: dict[str, Any] = {
         "    return _READY_AT in order.metadata and _FIRST_TURN not in order.metadata\n",
         "    return _READY_AT in order.metadata\n",
     ),
+    "XR10": Mutation(
+        "XR10",
+        "an order on its way joins a queue at the event it was placed on",
+        "alphalab/runtime/_pipeline/auctions.py",
+        "        if not _queued(order) or not _ready(order, event.timestamp) "
+        "or _to_arrive(order):\n",
+        "        if not _queued(order) or _to_arrive(order):\n",
+    ),
     "XR16": Mutation(
         "XR16",
         "a released limit child joins no queue",
         "alphalab/backtesting/algorithmic.py",
-        "                queue = queue.placed(\n                    child.child_id,\n"
-        "                    join_order(\n                        queue.model,\n"
-        "                        child.child_id,\n                        child.side,\n"
-        "                        child.limit_price,\n"
-        "                        algorithm.children[child.child_id].working,\n"
-        "                        observation,\n                    ),\n                )\n",
+        "                # queue there, as a resting limit order does (ADR-0061).\n"
+        "                queue = _join_child(queue, book, algorithm, child, observation)\n",
         "                pass\n",
     ),
     "M09": Mutation(
@@ -452,6 +459,10 @@ _VENUES = "alphalab/runtime/_pipeline/venues.py"
 _WORKING = "alphalab/runtime/_pipeline/working.py"
 _BACKTEST = "alphalab/backtesting/engine.py"
 _REPLAY = "alphalab/backtesting/replay.py"
+_FILL_POLICY = "alphalab/execution/policy.py"
+_COSTS = "alphalab/execution/costs.py"
+_SIMULATOR = "alphalab/execution/simulator.py"
+_DISPLAYED = "alphalab/runtime/_pipeline/displayed.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -1520,8 +1531,8 @@ V44: tuple[Any, ...] = (
         "VF143",
         "a run whose account values its forwards is written at an older version",
         _RUNTIME_SNAPSHOT,
-        "    if config.account.forwards is not None or config.account.agreements:\n",
-        "    if config.account.agreements:\n",
+        "        config.account.forwards is not None\n        or config.account.agreements\n",
+        "        config.account.agreements\n",
     ),
     Mutation(
         "VF144",
@@ -2030,8 +2041,8 @@ V44: tuple[Any, ...] = (
         "VF213",
         "a run whose account margins its forwards is written at an older version",
         _RUNTIME_SNAPSHOT,
-        "    if config.account.forwards is not None or config.account.agreements:\n",
-        "    if config.account.forwards is not None:\n",
+        "        or config.account.agreements\n        or execution.walked is not None\n",
+        "        or execution.walked is not None\n",
     ),
     Mutation(
         "VF214",
@@ -2727,8 +2738,10 @@ V44: tuple[Any, ...] = (
         "VF310",
         "a child joins its level's queue as its parent",
         _ALGORITHMIC,
-        "                        queue.model,\n                        child.child_id,\n",
-        "                        queue.model,\n                        child.parent_order_id,\n",
+        "        queue.model,\n        child.child_id,\n        child.side,\n"
+        "        child.limit_price,\n",
+        "        queue.model,\n        child.parent_order_id,\n        child.side,\n"
+        "        child.limit_price,\n",
     ),
     # --- V44-F26, V44-F27, V44-F28: no order meets a bar's past ---------------
     Mutation(
@@ -2857,8 +2870,8 @@ V44: tuple[Any, ...] = (
         "VF328",
         "a late market order fills at the open",
         _WORKING,
-        "            price=None if arriving or late else _opening(state, order, event),\n",
-        "            price=None if arriving else _opening(state, order, event),\n",
+        "        opened = None if arriving or late else _opening(state, order, event)\n",
+        "        opened = None if arriving else _opening(state, order, event)\n",
     ),
     Mutation(
         "VF329",
@@ -2974,6 +2987,713 @@ V44: tuple[Any, ...] = (
         _VENUES,
         "_LONGEST_MONTH: Final = 31 * 86_400.0\n",
         "_LONGEST_MONTH: Final = 28 * 86_400.0\n",
+    ),
+    # --- W25 and V44-F29: orders through the displayed book, a stop's remainder ---
+    Mutation(
+        "VF345",
+        "an order takes the best price displayed and no more",
+        _FILL_POLICY,
+        "            wanted = ctx.subtract(wanted, quantity)\n"
+        "            if wanted <= _ZERO:\n"
+        "                break\n",
+        "            wanted = ctx.subtract(wanted, quantity)\n            break\n",
+    ),
+    Mutation(
+        "VF346",
+        "what the run took of a price is offered to it again",
+        _FILL_POLICY,
+        "            allowed = ctx.subtract(ctx.multiply(level.size, "
+        "self.participation_rate), level.taken)\n",
+        "            allowed = ctx.multiply(level.size, self.participation_rate)\n",
+    ),
+    Mutation(
+        "VF347",
+        "the rate bounds each order apart, not the run",
+        _FILL_POLICY,
+        "            allowed = ctx.subtract(ctx.multiply(level.size, "
+        "self.participation_rate), level.taken)\n",
+        "            allowed = ctx.multiply(level.left, self.participation_rate)\n",
+    ),
+    Mutation(
+        "VF348",
+        "a run of whole units is offered a part of one",
+        _FILL_POLICY,
+        "            if whole_units:\n                allowed = allowed",
+        "            if False:\n                allowed = allowed",
+    ),
+    Mutation(
+        "VF349",
+        "the policy named for want of a book is not asked",
+        _FILL_POLICY,
+        "            if self.otherwise is not None:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF350",
+        "what trades at one price is filled whole by a walk",
+        _FILL_POLICY,
+        "        return StrictLiquidityCappedFill(self.participation_rate).decide(context)\n",
+        "        return ImmediateFill().decide(context)\n",
+    ),
+    Mutation(
+        "VF351",
+        "what is left at a price is all it displays",
+        _FILL_POLICY,
+        "        return ACCOUNTING_CONTEXT.subtract(self.size, self.taken)\n",
+        "        return self.size\n",
+    ),
+    Mutation(
+        "VF352",
+        "a walked fill pays its spread twice",
+        _COSTS,
+        "        return ACCOUNTING_CONTEXT.subtract(price, best).copy_abs()\n",
+        "        return ACCOUNTING_CONTEXT.subtract(price, context.reference_price).copy_abs()\n",
+    ),
+    Mutation(
+        "VF353",
+        "a displayed bid below zero is refused for the middle above it",
+        _COSTS,
+        "        shown = context.reference_price if context.level_price is None else "
+        "context.level_price\n",
+        "        shown = context.reference_price\n",
+    ),
+    Mutation(
+        "VF354",
+        "a walked fill is charged the configured spread",
+        _SIMULATOR,
+        "            spread_model=BookSpread(),\n",
+        "            spread_model=costs.spread_model,\n",
+    ),
+    Mutation(
+        "VF355",
+        "a walked fill is charged the configured impact",
+        _SIMULATOR,
+        "            impact_model=BookImpact(),\n",
+        "            impact_model=costs.impact_model,\n",
+    ),
+    Mutation(
+        "VF356",
+        "a walked fill is priced as any other",
+        _SIMULATOR,
+        "        return self.costs if level_price is None else self.book_costs\n",
+        "        return self.costs\n",
+    ),
+    Mutation(
+        "VF357",
+        "each execution of a walk says it filled the order",
+        _EXECUTION,
+        "            filled = remaining <= 0\n",
+        "            filled = True\n",
+    ),
+    Mutation(
+        "VF358",
+        "an execution says what its own price left, not what the order is left",
+        _EXECUTION,
+        "            remaining = ACCOUNTING_CONTEXT.subtract(remaining, quantity)\n",
+        "            remaining = ACCOUNTING_CONTEXT.subtract(instruction.quantity, quantity)\n",
+    ),
+    Mutation(
+        "VF359",
+        "a trade at the best price leaves the book standing",
+        _DISPLAYED,
+        "        return bool(bids and price <= bids[0].price) or bool(asks and price >= "
+        "asks[0].price)\n",
+        "        return bool(bids and price < bids[0].price) or bool(asks and price > "
+        "asks[0].price)\n",
+    ),
+    Mutation(
+        "VF360",
+        "a bar closed at the best bid ends the book",
+        _DISPLAYED,
+        "        return bool(bids and close < bids[0].price) or bool(asks and close > "
+        "asks[0].price)\n",
+        "        return bool(bids and close <= bids[0].price) or bool(asks and close >= "
+        "asks[0].price)\n",
+    ),
+    Mutation(
+        "VF361",
+        "a book displayed again does not stand",
+        _DISPLAYED,
+        "            _still_taken(held.bids, bids, OMSSide.SELL), "
+        "_still_taken(held.asks, asks, OMSSide.BUY)\n"
+        "        )\n",
+        "            _still_taken(held.bids, bids, OMSSide.SELL),\n"
+        "            _still_taken(held.asks, asks, OMSSide.BUY),\n"
+        "            held.stands,\n"
+        "        )\n",
+    ),
+    Mutation(
+        "VF362",
+        "what the run took stays taken though the price displays less",
+        _DISPLAYED,
+        "            kept.append(LevelFill(fill.price, size))\n",
+        "            kept.append(fill)\n",
+    ),
+    Mutation(
+        "VF363",
+        "what was taken of a price gone from the book is kept",
+        _DISPLAYED,
+        "        elif size > _ZERO:\n            kept.append(LevelFill(fill.price, size))\n",
+        "        else:\n            kept.append(LevelFill(fill.price, size) if size else fill)\n",
+    ),
+    Mutation(
+        "VF364",
+        "what was taken deeper than the book reaches is forgotten",
+        _DISPLAYED,
+        "            kept.extend(taken[index:])  # best first, so every later one is "
+        "deeper still\n",
+        "",
+    ),
+    Mutation(
+        "VF365",
+        "what was taken of a side displaying nothing is kept",
+        _DISPLAYED,
+        "    if not taken or not shown:\n        return ()\n",
+        "    if not taken or not shown:\n        return taken\n",
+    ),
+    Mutation(
+        "VF366",
+        "a book taken from stands through a split",
+        _DISPLAYED,
+        "        else WalkedBook(restated(held.bids), restated(held.asks), False)  # stands\n",
+        "        else WalkedBook(restated(held.bids), restated(held.asks), True)  # stands\n",
+    ),
+    Mutation(
+        "VF367",
+        "a book nothing was taken from stands through a split",
+        _DISPLAYED,
+        "    after = (\n        WalkedBook(stands=False)\n",
+        "    after = (\n        WalkedBook()\n",
+    ),
+    Mutation(
+        "VF368",
+        "what was taken before a split is kept in the old units",
+        _DISPLAYED,
+        "            LevelFill(ctx.divide(fill.price, ratio), "
+        "ctx.multiply(fill.quantity, ratio))\n",
+        "            LevelFill(fill.price, fill.quantity)\n",
+    ),
+    Mutation(
+        "VF369",
+        "an order takes prices beyond its limit",
+        _DISPLAYED,
+        "        if limited and not _within_limit(order, price):\n            break\n",
+        "",
+    ),
+    Mutation(
+        "VF370",
+        "an order takes prices beyond the venue's band",
+        _DISPLAYED,
+        "        if _venue_blocks(state, order.asset_id, at, price):\n            break\n",
+        "",
+    ),
+    Mutation(
+        "VF371",
+        "a buyer finds what the sellers took",
+        _DISPLAYED,
+        "    used = () if held is None else held.asks if buy else held.bids\n",
+        "    used = () if held is None else held.bids if buy else held.asks\n",
+    ),
+    Mutation(
+        "VF372",
+        "a policy is told the mark, not the book's middle",
+        _DISPLAYED,
+        "        price = state.market_prices[order.asset_id] if reference is None else reference\n",
+        "        price = state.market_prices[order.asset_id]\n",
+    ),
+    Mutation(
+        "VF373",
+        "a policy may take more than is left at a price",
+        _DISPLAYED,
+        "        if not fill.quantity > _ZERO or fill.quantity > level.left:\n",
+        "        if not fill.quantity > _ZERO:\n",
+    ),
+    Mutation(
+        "VF374",
+        "a policy may take a part of a unit in a run of whole ones",
+        _DISPLAYED,
+        "        if whole_units and total != wanted and fill.quantity",
+        "        if False and total != wanted and fill.quantity",
+    ),
+    Mutation(
+        "VF375",
+        "a policy may take more than was asked for",
+        _DISPLAYED,
+        "    if total > wanted or (decision.quantity",
+        "    if (decision.quantity",
+    ),
+    Mutation(
+        "VF376",
+        "a policy may state another total than its fills'",
+        _DISPLAYED,
+        "    if total > wanted or (decision.quantity is not None and decision.quantity "
+        "!= total):\n",
+        "    if total > wanted:\n",
+    ),
+    Mutation(
+        "VF377",
+        "a walk that trades without naming a price is taken for no fill",
+        _DISPLAYED,
+        "        if trades or fills:\n            raise _refused(\n",
+        "        if fills:\n            raise _refused(\n",
+    ),
+    Mutation(
+        "VF378",
+        "a policy may name fills where none is displayed",
+        _DISPLAYED,
+        "        if decision.fills:\n            raise ExecutionValidationError(\n",
+        "        if False:\n            raise ExecutionValidationError(\n",
+    ),
+    Mutation(
+        "VF379",
+        "a resting order's fill takes all the prices it was shown",
+        _DISPLAYED,
+        "        part = min(size, left)\n",
+        "        part = size\n",
+    ),
+    Mutation(
+        "VF380",
+        "the second order at a price is remembered for the first",
+        _DISPLAYED,
+        "        at[level.price] = ctx.add(at.get(level.price, _ZERO), quantity)\n",
+        "        at[level.price] = quantity\n",
+    ),
+    Mutation(
+        "VF381",
+        "what was sold to the bids is kept worst price first",
+        _DISPLAYED,
+        "    fills = tuple(LevelFill(price, at[price]) for price in sorted(at, reverse=not buy))\n",
+        "    fills = tuple(LevelFill(price, at[price]) for price in sorted(at))\n",
+    ),
+    Mutation(
+        "VF382",
+        "an auction order is taken for one that meets the book",
+        _DISPLAYED,
+        "    if order.order_type is not OrderType.LIMIT or order.terms.is_auction:\n",
+        "    if order.order_type is not OrderType.LIMIT:\n",
+    ),
+    Mutation(
+        "VF383",
+        "an order already resting is priced again by a later book",
+        _DISPLAYED,
+        "        if not _ready(order, event.timestamp):\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "VF384",
+        "an immediate order priced to rest is held to rest",
+        _DISPLAYED,
+        "    return order.time_in_force in _IMMEDIATE or _priced_to_take(\n",
+        "    return _priced_to_take(\n",
+    ),
+    Mutation(
+        "VF385",
+        "an order is priced by a book that no longer stands",
+        _DISPLAYED,
+        "    if book.stands:\n        against = book.against(side)\n",
+        "    if True:\n        against = book.against(side)\n",
+    ),
+    Mutation(
+        "VF386",
+        "slippage carries a limit order past its limit",
+        _DISPLAYED,
+        "        if not _within_limit(order, model.fill_price(context, "
+        "model.quote(context))):\n"
+        "            return taken[:index]\n",
+        "",
+    ),
+    Mutation(
+        "VF387",
+        "a router compares venues on a book that no longer stands",
+        _REPORTS,
+        "            against = book.against(request.side) if book.stands else ()\n",
+        "            against = book.against(request.side)\n",
+    ),
+    Mutation(
+        "VF388",
+        "a one-sided book is passed over for the quote before it",
+        _DISPLAYED,
+        "        return book.timestamp >= quote.timestamp\n",
+        "        return False\n",
+    ),
+    Mutation(
+        "VF389",
+        "a quote that shows another top does not replace the book",
+        _DISPLAYED,
+        "        top == (quote.bid, quote.ask, quote.bid_size, quote.ask_size)\n"
+        "        or book.timestamp > quote.timestamp\n",
+        "        top == (quote.bid, quote.ask, quote.bid_size, quote.ask_size)\n"
+        "        or book.timestamp <= quote.timestamp\n",
+    ),
+    Mutation(
+        "VF390",
+        "a run a venue fills keeps a book",
+        _DISPLAYED,
+        "        if state.config.routing is ExecutionRouting.EXTERNAL:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF391",
+        "a stop's remainder waits for its stop price again",
+        _WORKING,
+        "    if order.order_type is OrderType.STOP:\n"
+        "        oms = OMSEngine.trigger(oms, order.order_id, timestamp)\n",
+        "",
+    ),
+    Mutation(
+        "VF392",
+        "a stop once reached is asked for its price again",
+        _WORKING,
+        "    if kind is OrderType.MARKET or (kind is OrderType.STOP and "
+        "order.triggered_at is not None):\n",
+        "    if kind is OrderType.MARKET:\n",
+    ),
+    Mutation(
+        "VF393",
+        "what a walk leaves of a market order works on",
+        _WORKING,
+        "    if not limited:\n        current = _after_turn(current, order, timestamp)\n    elif",
+        "    if not limited:\n        pass\n    elif",
+    ),
+    Mutation(
+        "VF394",
+        "what a walk leaves of an immediate limit order rests",
+        _WORKING,
+        "    elif order.time_in_force in _IMMEDIATE:\n"
+        "        current = _withdraw_partial_remainder(current, order, timestamp)\n"
+        "    return current, reports, fills, trades\n"
+        "\n"
+        "\n"
+        "def _reach_book(",
+        "    return current, reports, fills, trades\n\n\ndef _reach_book(",
+    ),
+    Mutation(
+        "VF395",
+        "an order to fill whole or not at all takes a part of the book",
+        _WORKING,
+        "    decision, taken = _offered(state, order, timestamp, policy, book)\n"
+        "    if _kills(order, decision):\n",
+        "    decision, taken = _offered(state, order, timestamp, policy, book)\n    if False:\n",
+    ),
+    Mutation(
+        "VF396",
+        "a walk that finds nothing spends no turn of a remainder's rest",
+        _WORKING,
+        "            if _resting(order):\n"
+        "                return _spend_turn(state, order, timestamp), (), (), ()\n"
+        "        closed",
+        "            if _resting(order):\n                return state, (), (), ()\n        closed",
+    ),
+    Mutation(
+        "VF397",
+        "an order that waits for a book is not recorded as waiting",
+        _WORKING,
+        "    if _takes(state, order, book):\n        state, _ = _arrival(state, order, True)\n",
+        "",
+    ),
+    Mutation(
+        "VF398",
+        "an order that met its book goes on meeting others",
+        _WORKING,
+        "        current, arrived = _arrival(state, order, False)\n",
+        "        current, arrived = state, order\n",
+    ),
+    Mutation(
+        "VF399",
+        "what a resting order was filled by is offered again",
+        _WORKING,
+        "        current = _taken_off(current, order.asset_id, order.side, _first(taken, "
+        "filled))\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF400",
+        "a market order takes from a book that no longer stands",
+        _WORKING,
+        "        if not book.stands:\n            return state, (), (), ()\n",
+        "",
+    ),
+    Mutation(
+        "VF401",
+        "a stop reached inside a bar takes the book displayed before it",
+        _WORKING,
+        "        if not (arriving or late) and isinstance(event, BarClosed):\n"
+        "            book = None",
+        "        if False:\n            book = None",
+    ),
+    Mutation(
+        "VF402",
+        "a stop reached takes from a book that no longer stands",
+        _WORKING,
+        "            if book.stands:\n"
+        "                return _take(current, order, event, policy, book, rates)\n",
+        "            if True:\n"
+        "                return _take(current, order, event, policy, book, rates)\n",
+    ),
+    Mutation(
+        "VF403",
+        "a resting limit reached by a print is filled by an older book",
+        _WORKING,
+        "    if book is not None and book.now:\n        return _reached_by_book(\n",
+        "    if book is not None:\n        return _reached_by_book(\n",
+    ),
+    Mutation(
+        "VF404",
+        "a walked fill whose latency was spent is stamped late again",
+        _WORKING,
+        "    simulator = _simulator_for(state, order)\n"
+        "    if _latency_spent(state):\n"
+        "        simulator = replace(simulator, latency_model=_NO_LATENCY)\n"
+        "    reference = book.reference\n",
+        "    simulator = _simulator_for(state, order)\n    reference = book.reference\n",
+    ),
+    Mutation(
+        "VF405",
+        "an order placed after a halt rests where it was priced to take",
+        _RUN_AUCTIONS,
+        "            if book is not None and _to_arrive(order):\n"
+        "                current, order, arriving = _reaching(current, order, event, "
+        "late, arriving)\n"
+        "            current, new_reports",
+        "            current, new_reports",
+    ),
+    Mutation(
+        "VF406",
+        "a working order meets the event's price and not the book",
+        _RUN_AUCTIONS,
+        "    if state.execution.walked is not None:\n"
+        "        policy, book = _book_for(state, event, asset_id, policy)\n"
+        "    observation",
+        "    if False:\n"
+        "        policy, book = _book_for(state, event, asset_id, policy)\n"
+        "    observation",
+    ),
+    Mutation(
+        "VF407",
+        "an order that got there within a bar is priced by the book before it",
+        _RUN_AUCTIONS,
+        "    if arriving or (not late and _opening(state, order, event) is not None):\n",
+        "    if not arriving and not late and _opening(state, order, event) is not None:\n",
+    ),
+    Mutation(
+        "VF408",
+        "an order held to a bar's open takes the book instead",
+        _RUN_AUCTIONS,
+        "    if arriving or (not late and _opening(state, order, event) is not None):\n",
+        "    if arriving:\n",
+    ),
+    Mutation(
+        "VF409",
+        "an order waiting for a book joins a queue where it was placed",
+        _RUN_AUCTIONS,
+        "        if not _queued(order) or not _ready(order, event.timestamp) or "
+        "_to_arrive(order):\n",
+        "        if not _queued(order) or not _ready(order, event.timestamp):\n",
+    ),
+    Mutation(
+        "VF410",
+        "an order waiting for a book joins a queue at the next event",
+        _RUN_AUCTIONS,
+        "            elif turn is None and _queued(after) and not _to_arrive(after):\n",
+        "            elif turn is None and _queued(after):\n",
+    ),
+    Mutation(
+        "VF411",
+        "a package trades though a leg's book no longer stands",
+        _PACKAGES,
+        "        elif not book.stands:\n"
+        "            return current, _NO_ROUTING  # no displayed book to take from: the "
+        "package waits\n",
+        "",
+    ),
+    Mutation(
+        "VF412",
+        "a package under the next open takes the book",
+        _PACKAGES,
+        "        if book is None or opened is not None:\n",
+        "        if book is None:\n",
+    ),
+    Mutation(
+        "VF413",
+        "an order its latency keeps is not priced as it was placed",
+        _ROUTING,
+        "                if current.execution.walked is not None:\n"
+        "                    current, held = _held_from(current, held, event)\n",
+        "",
+    ),
+    Mutation(
+        "VF414",
+        "an order held to its next event is taken for one that rests",
+        _ROUTING,
+        "            if current.execution.walked is not None:\n"
+        "                current, order = _held_from(current, order, event)\n",
+        "",
+    ),
+    Mutation(
+        "VF415",
+        "what a walk cost is a profit until the next mark",
+        _REPORTS,
+        "    if fx is None and state.execution.walked is not None:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF416",
+        "a router compares venues by a spread a walk does not pay",
+        _REPORTS,
+        "                level_price, available = against[0].price, against[0].size\n",
+        "                available = against[0].size\n",
+    ),
+    Mutation(
+        "VF417",
+        "an order on its way is priced as it was placed",
+        _PIPELINE,
+        "        if current.execution.walked is not None:\n"
+        "            current = _on_their_way(current, event)\n",
+        "",
+    ),
+    Mutation(
+        "VF418",
+        "a split leaves the book displayed before it standing",
+        _PIPELINE,
+        "            _split_books(current, split.asset_id, split.ratio),\n",
+        "            current,\n",
+    ),
+    Mutation(
+        "VF419",
+        "a child takes from a book that no longer stands",
+        _PIPELINE,
+        "            if book is not None and (arriving or not limited) and not book.stands:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF420",
+        "a limit child priced to rest waits to take",
+        _PIPELINE,
+        "                waits = not limited or _takes(state, view, book)\n",
+        "                waits = True\n",
+    ),
+    Mutation(
+        "VF421",
+        "a resting child is filled whatever the book displays",
+        _PIPELINE,
+        "            if book is not None and book.now:\n                policy, taken",
+        "            if False:\n                policy, taken",
+    ),
+    Mutation(
+        "VF422",
+        "what a resting child was filled by is offered again",
+        _PIPELINE,
+        "            current = _taken_off(current, parent.asset_id, parent.side, "
+        "_first(taken, quantity))\n",
+        "",
+    ),
+    Mutation(
+        "VF423",
+        "a limit child that waits for a book is not recorded as waiting",
+        _ALGORITHMIC,
+        "    if turn.waits and _queued_child(child):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF424",
+        "a child that met its book goes on meeting others",
+        _ALGORITHMIC,
+        "        waiting -= {child.child_id}\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF425",
+        "a limit child released to a later event rests where it was priced to take",
+        _ALGORITHMIC,
+        "            elif _child_to_take(pipeline, child, event):\n",
+        "            elif False:\n",
+    ),
+    Mutation(
+        "VF426",
+        "a child waiting for a book joins its level's queue",
+        _ALGORITHMIC,
+        "    if progress.outcome is not None or child.child_id in book.arriving:\n",
+        "    if progress.outcome is not None:\n",
+    ),
+    Mutation(
+        "VF427",
+        "every plan's book is written at the new version",
+        _ALGORITHMIC,
+        '        "schema_version": ALGORITHM_BOOK_SCHEMA if book.arriving else '
+        "_WITHOUT_ARRIVALS,\n",
+        '        "schema_version": ALGORITHM_BOOK_SCHEMA,\n',
+    ),
+    Mutation(
+        "VF428",
+        "a payload may name a child the plan is not working",
+        _ALGORITHMIC,
+        "    if not arriving or unknown:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF429",
+        "a child that ended waiting is still said to wait",
+        _ALGORITHMIC,
+        "    if book.arriving:\n"
+        "        book = replace(book, "
+        "arriving=book.arriving.intersection(_resting_children(book)))\n",
+        "",
+    ),
+    Mutation(
+        "VF430",
+        "a run that walks is written at an older version",
+        _RUNTIME_SNAPSHOT,
+        "        or config.account.agreements\n        or execution.walked is not None\n",
+        "        or config.account.agreements\n",
+    ),
+    Mutation(
+        "VF431",
+        "a run that walks and took nothing is written as one that does not walk",
+        _RUNTIME_SNAPSHOT,
+        '            **({} if self.walked is None else {"walked": self.walked}),\n',
+        '            **({"walked": self.walked} if self.walked else {}),\n',
+    ),
+    Mutation(
+        "VF432",
+        "a payload may say a run took nothing of a price",
+        _RUNTIME_SNAPSHOT,
+        "        if not fill.quantity > 0:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF433",
+        "a payload may hold a side's prices in any order",
+        _RUNTIME_SNAPSHOT,
+        "            if not (fill.price < before if highest_first else fill.price > before):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF434",
+        "a payload may say anything of whether an order met a book",
+        _RUNTIME_SNAPSHOT,
+        '            if text not in (None, "0", "1"):\n',
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF435",
+        "a run that crosses a displayed spread says it was frictionless",
+        _ASSUMPTIONS,
+        "    if walks:\n        frictionless = False\n",
+        "",
+    ),
+    Mutation(
+        "VF436",
+        "a run does not say that it walked the book",
+        _ASSUMPTIONS,
+        "            *((_WALKS_THE_BOOK,) if walks else ()),\n",
+        "",
+    ),
+    Mutation(
+        "VF437",
+        "a router supposes the configured spread while no book stands",
+        _REPORTS,
+        "                bid = ask = level_price = price\n",
+        "                pass\n",
     ),
 )
 

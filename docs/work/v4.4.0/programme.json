@@ -383,13 +383,14 @@
         "ADR-0067 L1",
         "LIM-017"
       ],
-      "status": "Implemented locally",
+      "status": "Pushed",
       "evidence": [
         "docs/ADR/0085-fx-forwards-dealt-on-margin.md",
         "alphalab/portfolio/agreements.py (FxMarginAgreement, FxMarginRate, FxNetting, FxCloseOut), fx_margin.py (fx_margin_positions), engine.py (move_collateral), cash.py and account.py; alphalab/runtime/_pipeline/fx_margin.py, fx_margin_calls.py, cash.py and settlement.py; alphalab/risk/events.py (FxMarginCall)",
         "tests/integration/test_fx_margin_in_a_run.py: a hedge's margin posted, called and returned against hand-worked figures; what an unpaid call does under each close-out; every other payment leaving a dealer what it may call for; two dealers, two strategies, two pairs, two dates, packages, an NDF, a one-currency book; paused at every record and restored; tests/unit/portfolio/test_fx_margin.py; tests/integration/test_cash_owed_later.py (V44-F22)",
         "Mutations VF166-VF282, each caught",
-        "examples/96_value_and_margin_forwards_before_they_settle.py: every call equal to one worked out from the prices alone"
+        "examples/96_value_and_margin_forwards_before_they_settle.py: every call equal to one worked out from the prices alone",
+        "Pushed at 1b5c4e2 with its local gate passed; every hosted cell has passed on a commit that contains it, though on no single one yet (macOS cells given no runner)"
       ]
     },
     {
@@ -415,8 +416,15 @@
         "ADR-0070 L1",
         "LIM-018"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0086-orders-filled-through-the-displayed-book.md",
+        "alphalab/execution/policy.py (BookFillPolicy, BookWalkFill, DisplayedLevel, LevelFill), costs.py (BookSpread, BookImpact), engine.py (simulate_levels), state.py (WalkedBook, ExecutionState.walked); alphalab/runtime/_pipeline/displayed.py, working.py, routing.py, packages.py, auctions.py and reports.py; alphalab/backtesting/algorithmic.py (AlgorithmBook.arriving)",
+        "tests/integration/test_orders_walk_the_displayed_book.py and test_walked_books_on_every_path.py: orders, plans' children, packages, routed and queued orders against figures worked by hand, paused at every record and restored; tests/regression/test_every_walked_execution_was_displayed.py: random feeds past an independent account of what was displayed and taken; tests/unit/execution/test_book_walk.py",
+        "Mutations VF345-VF437, each caught",
+        "docs/audit/scripts/stress_v4_4.py walked_book: 18,000 books over one and 400 instruments, every execution as an account kept apart from the engine expects, and a book's cost flat in both",
+        "examples/97_buy_through_the_displayed_book.py: every figure of the walk worked out again from the feed"
+      ]
     },
     {
       "id": "W26",
@@ -1088,6 +1096,17 @@
       "fix": "A leg whose bar is outside its venue's sessions keeps the package waiting, whole. ADR-0062 amended. Mutation VF338.",
       "tests": "tests/regression/test_no_order_meets_a_bar_it_was_not_there_for.py::test_a_package_waits_out_a_pre_market_bar_as_an_order_does",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F29",
+      "date": "2026-12-23",
+      "workstream": "W25",
+      "kind": "defect (shipped in v4.3.0 with RestRemainder; found while deciding what a walked stop leaves)",
+      "what": "What a partly filled stop left waited for the stop price to be reached again. A stop for 50 filled 30 at the event that reached it; the market moved away for four events, and 25 more filled when it came back, although the run's remainder rests for two.",
+      "cause": "A remainder of a stop was worked by the stop's rule: it had a turn only at an event whose price reached the stop, and only a turn was counted against its rest.",
+      "fix": "A stop reached stays reached (Order.triggered_at, as a stop-limit records it), and what is left of it is worked as a market order's remainder: a turn at every event of its asset until its rest ends. ADR-0060 amended. Mutations VF391 and VF392.",
+      "tests": "tests/regression/test_remainders_and_strict_caps.py::test_what_a_reached_stop_leaves_is_worked_wherever_the_price_goes",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1233,6 +1252,18 @@
       "change": "V44-F28: a package waits out a pre- or post-market bar under NEXT_OPEN",
       "kind": "correction",
       "moves": "The fills of a package under NEXT_OPEN with a calendar declared whose legs had an intraday bar outside their venue's sessions. No published fixture moved.",
+      "migration": "None: re-running gives the corrected fills. A recorded result keeps its own."
+    },
+    {
+      "change": "ADR-0070 L1 (ADR-0086): BookFillPolicy.walk and BookWalkFill, FillDecision.fills, CostContext.level_price, ExecutionSimulator's level_price and book_costs, ExecutionEngine.simulate_levels, ExecutionState.walked, ChildTurn.waits and AlgorithmBook.arriving",
+      "kind": "additive",
+      "moves": "Nothing for a run whose fill policy does not walk: every figure, identity and payload byte is what it was. One that walks is written at pipeline version 10, and an execution plan's book at version 2 while a child has still to meet a displayed book; an older release refuses each by its version.",
+      "migration": "None. The schema steps modify nothing they are given."
+    },
+    {
+      "change": "V44-F29: what a partly filled stop leaves is worked as a market order's remainder",
+      "kind": "correction",
+      "moves": "The fills of a stop order partly filled in a run that declares a RestRemainder. No published fixture moved.",
       "migration": "None: re-running gives the corrected fills. A recorded result keeps its own."
     }
   ],
@@ -1862,6 +1893,10 @@
     {
       "date": "2026-12-23",
       "entry": "Three look-ahead defects found while building W25 and fixed (V44-F26, V44-F27, V44-F28): an order could be filled from the part of a bar before it was placed, most seriously at another instrument's open of the same morning under NEXT_OPEN, shipped in v4.3.0. An independent check over drawn trades now holds every fill to a price traded after its order was in the market. V44-F24 and V44-F25 were gated and pushed as 2c1ce39."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W25 built (ADR-0070 L1, ADR-0086): a run may state a fill policy that walks the displayed book, and its orders, plans' children, packages and routed orders take one displayed price after another, never the same share twice. One defect shipped in v4.3.0 found and fixed (V44-F29): what a partly filled stop left waited for its stop price again and could work without end. 1b5c4e2 passed its local gate and was pushed."
     }
   ]
 }

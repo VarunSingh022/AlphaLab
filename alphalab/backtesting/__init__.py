@@ -188,6 +188,7 @@ from alphalab.backtesting.views import (
     unrealized_pnl,
 )
 from alphalab.execution.policy import (
+    BookWalkFill,
     FillDecision,
     FillPolicy,
     ImmediateFill,
@@ -244,6 +245,7 @@ __all__ = [
     "BacktestEngine",
     "BacktestError",
     "BacktestResult",
+    "BookWalkFill",
     "CaptureError",
     "CaptureRecord",
     "CaptureSpec",

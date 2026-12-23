@@ -111,6 +111,18 @@ from alphalab.runtime._pipeline.common import _NO_LOTS as _NO_LOTS
 from alphalab.runtime._pipeline.common import _NO_MINIMUMS as _NO_MINIMUMS
 from alphalab.runtime._pipeline.common import _NO_MULTIPLIERS as _NO_MULTIPLIERS
 from alphalab.runtime._pipeline.context import _populate_context as _populate_context
+from alphalab.runtime._pipeline.displayed import (
+    _Book,
+    _book_for,
+    _book_met,
+    _first,
+    _on_their_way,
+    _split_books,
+    _Taken,
+    _taken_off,
+    _takes,
+)
+from alphalab.runtime._pipeline.displayed import _child_to_take as _child_to_take
 from alphalab.runtime._pipeline.economics import _EXPIRING, _REDEEMED, _multiplier
 from alphalab.runtime._pipeline.economics import _NO_WORKING as _NO_WORKING
 from alphalab.runtime._pipeline.economics import _working_shares as _working_shares
@@ -207,7 +219,13 @@ from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency,
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
 from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
 from alphalab.runtime._pipeline.venues import _resting_fill_price, _within_limit, _within_queue
-from alphalab.runtime._pipeline.working import _end_unfilled, _taker_price
+from alphalab.runtime._pipeline.working import (
+    _end_unfilled,
+    _fill_taken,
+    _offered,
+    _shown_to,
+    _taker_price,
+)
 from alphalab.runtime.context_views import (
     order_shares_by_strategy,
 )
@@ -726,7 +744,13 @@ class ExecutionPipeline:
             policy = _FULL_FILL
         else:
             policy = StaticFill(fill_status, fill_quantity)
+        if state.execution.walked is not None or getattr(policy, "walk", None) is not None:
+            # What the event says of its instrument's displayed book, before any
+            # order meets it (ADR-0086).
+            state = _book_met(state, event)
         current = evolve(state, market_prices=market_prices, portfolio=portfolio, risk=risk)
+        if current.execution.walked is not None:
+            current = _on_their_way(current, event)
 
         # What the step starts from, kept for the feedback it delivers at its end:
         # who asked for each order (the ledger retires an order's entry when it
@@ -1064,6 +1088,10 @@ class ExecutionPipeline:
         within that -- what a resting limit order's turn is under a queue model
         (FUT-011). A child taking the market on its first turn is not governed.
 
+        In a run whose fill policy walks the book (v4.4, ADR-0086) a child that
+        takes does so at the prices its instrument displays, an execution at
+        each, and waits while no displayed book stands (:attr:`ChildTurn.waits`).
+
         Raises:
             RuntimeValidationError: If the run does not route algorithmically;
                 ``event`` is not of the child's asset or carries no price; the
@@ -1110,9 +1138,18 @@ class ExecutionPipeline:
         market = priced[1]
         price: Decimal | None = market
         passive = False
-        if child.order_type is OrderType.LIMIT:
+        limited = child.order_type is OrderType.LIMIT
+        book: _Book | None = None
+        if state.execution.walked is not None:
+            policy, book = _book_for(state, event, child.asset_id, policy)
+            if book is not None and (arriving or not limited) and not book.stands:
+                waits = not limited or _takes(state, view, book)
+                return ChildTurn(state, (), (), (), Decimal("0"), None, waits)
+        if limited:
             if arriving:
-                if not _within_limit(view, _taker_price(state, view, event, market)):
+                if book is None and not _within_limit(
+                    view, _taker_price(state, view, event, market)
+                ):
                     # It rests from here: what this event showed besides its
                     # price happened before the child was there (V44-F26).
                     price = None
@@ -1131,7 +1168,13 @@ class ExecutionPipeline:
             # resting on; the parent's schedule continues.
             unworked = OrderStatus.CANCELLED if child.order_type is OrderType.MARKET else None
             return ChildTurn(state, (), (), (), Decimal("0"), unworked)
-        decision = _decide_fill(policy, view, event, price, _whole_units(state))
+        taken: _Taken = ()
+        if book is not None and not passive:
+            decision, taken = _offered(state, view, event.timestamp, policy, book)
+        else:
+            if book is not None and book.now:
+                policy, taken = _shown_to(state, view, event.timestamp, policy, book, price)
+            decision = _decide_fill(policy, view, event, price, _whole_units(state))
         if passive and queue_turn is not None and queue_turn.eligible is not None:
             decision = _within_queue(decision, view, queue_turn.eligible, _whole_units(state))
         if decision.status is FillStatus.REJECTED:
@@ -1150,10 +1193,16 @@ class ExecutionPipeline:
             if quantity >= parent.remaining_quantity
             else FillStatus.PARTIAL_FILL
         )
-        current, reports = _execute_order(
-            state, parent, FillDecision(status, quantity), event, price=price, passive=passive
-        )
-        current, fills, trades = _apply_reports(current, parent, reports, rates)
+        if book is not None and not passive:
+            current, reports, fills, trades = _fill_taken(
+                state, parent, event.timestamp, book, taken, rates
+            )
+        else:
+            current, reports = _execute_order(
+                state, parent, FillDecision(status, quantity), event, price=price, passive=passive
+            )
+            current = _taken_off(current, parent.asset_id, parent.side, _first(taken, quantity))
+            current, fills, trades = _apply_reports(current, parent, reports, rates)
         outcome = OrderStatus.FILLED if quantity == working else unfilled
         return ChildTurn(
             evolve(current, id_position=current_id_position()),
@@ -1898,7 +1947,7 @@ class ExecutionPipeline:
             portfolio = PortfolioEngine.apply_split(portfolio, split, timestamp)
         price = current.market_prices.get(split.asset_id)
         current = evolve(
-            current,
+            _split_books(current, split.asset_id, split.ratio),
             allocation=AllocationEngine.apply_split(
                 current.allocation, split.asset_id, split.ratio
             ),

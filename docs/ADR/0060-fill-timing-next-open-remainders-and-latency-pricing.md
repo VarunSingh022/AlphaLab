@@ -141,6 +141,14 @@ fill-or-kill order is withdrawn after its first turn, whatever the policy.
 Under a resting remainder, AC-29 reads: a fresh order per event, and a partial
 remainder cancelled when its declared rest ends.
 
+**Amended in v4.4.0 (V44-F29).** What a partly filled stop leaves is a market
+order's remainder: the stop was reached, and is not asked for again. It had been.
+A remainder of a stop had a turn only at an event whose price reached the stop
+once more, and no other event was counted, so it could wait past its rest and
+never be withdrawn. It has its turn at every event of its asset now, and its
+rest ends when it was stated to. The order records when it was reached
+(`Order.triggered_at`), as a stop-limit's does.
+
 ## 4. Strict caps
 
 A new policy, `StrictLiquidityCappedFill(participation_rate)`. Given an event

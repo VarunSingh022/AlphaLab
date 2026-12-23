@@ -124,9 +124,9 @@ from alphalab.execution.events import (
 )
 from alphalab.execution.exceptions import ExecutionValidationError
 from alphalab.execution.fill import FillStatus
-from alphalab.execution.policy import FillTiming, LatencyPricing, RestRemainder
+from alphalab.execution.policy import FillTiming, LatencyPricing, LevelFill, RestRemainder
 from alphalab.execution.report import ExecutionReport
-from alphalab.execution.state import ExecutionState
+from alphalab.execution.state import ExecutionState, WalkedBook
 from alphalab.execution.venue_models import VenueExecution
 from alphalab.instrument.controls import (
     DeliveredAuction,
@@ -224,7 +224,11 @@ from alphalab.risk.surfaces import (
     observed_from_primitives,
     observed_to_primitives,
 )
-from alphalab.runtime._pipeline.common import COUNT_ANNOTATIONS, INSTANT_ANNOTATIONS
+from alphalab.runtime._pipeline.common import (
+    COUNT_ANNOTATIONS,
+    FLAG_ANNOTATIONS,
+    INSTANT_ANNOTATIONS,
+)
 from alphalab.runtime._pipeline.fx_margin import _require_marginable
 from alphalab.runtime.assumptions import describe
 from alphalab.runtime.calendars import VenueCalendars, venue_calendars_from_primitives
@@ -357,11 +361,14 @@ __all__ = [
 #: settle (ADR-0084) and the margin agreements it deals them under (ADR-0085), on
 #: the same terms: written only by a run whose account states either, so a release
 #: that knows no version 10 refuses the payload rather than valuing them, or
-#: dealing them, as if nothing were stated.
+#: dealing them, as if nothing were stated. It also records what a run whose fill
+#: policy walks the book knows of each displayed one (ADR-0086), and only such a
+#: run writes it for that.
 PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
 #: The version a run declaring one of M8's execution options writes, whose
-#: account states nothing about its forwards (ADR-0060).
+#: account states nothing about its forwards and whose fill policy walks no book
+#: (ADR-0060).
 _EXECUTION_DECLARED: Final = 9
 
 #: The version a run declaring neither writes.
@@ -1257,15 +1264,19 @@ class ExecutionRecord:
     #: when a run held one, so every other payload keeps its form -- and its
     #: identity -- and one written before reads as none.
     reopened: Mapping[str, AuctionReopening] = field(default_factory=dict)
+    #: What the run knows of each displayed book beyond its feed, when its fill
+    #: policy walks one (ADR-0086); ``None``, and not written, for any other run.
+    walked: Mapping[str, WalkedBook] | None = None
 
     def __serializable__(self) -> dict[str, Any]:
-        """The record's fields, ``reopened`` among them only when it holds one."""
+        """The record's fields, ``reopened`` and ``walked`` only when the run has them."""
 
         return {
             "reports": self.reports,
             "history": self.history,
             "events": self.events,
             **({"reopened": self.reopened} if self.reopened else {}),
+            **({} if self.walked is None else {"walked": self.walked}),
         }
 
 
@@ -1302,8 +1313,8 @@ class PipelineSnapshot:
     #: before the ones recorded here, by the path :data:`RETAINED_LOGS` names
     #: it by. Only non-zero counts are written (v3.12, ledger PRF-004).
     dropped: Mapping[str, int] = field(default_factory=dict)
-    #: The version written: 9 only when the run declares one of M8's execution
-    #: options, 8 otherwise (ADR-0060). :func:`capture` sets it from the state.
+    #: The version written: the earliest that can say what the run declares
+    #: (:func:`_written_version`). :func:`capture` sets it from the state.
     schema_version: int = _UNDECLARED
 
 
@@ -1527,18 +1538,23 @@ def _capture_strategies(state: StrategyRuntimeState) -> tuple[StrategyRecord, ..
     )
 
 
-def _written_version(config: ConfigRecord) -> int:
-    """The schema version a pipeline configured as ``config`` is written at (ADR-0060).
+def _written_version(config: ConfigRecord, execution: ExecutionRecord) -> int:
+    """The schema version a pipeline of ``config`` and ``execution`` is written at (ADR-0060).
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when its account states how its forwards are
-    valued (ADR-0084) or margined (ADR-0085); version 9 when the run declares one of M8's execution
-    options -- a ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
+    valued (ADR-0084) or margined (ADR-0085), or its fill policy walks the book
+    (ADR-0086); version 9 when the run declares one of M8's execution options -- a
+    ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
     latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
     each is written at the earliest version that can say what it says, and a run
     declaring none of it as it was before any of it existed.
     """
 
-    if config.account.forwards is not None or config.account.agreements:
+    if (
+        config.account.forwards is not None
+        or config.account.agreements
+        or execution.walked is not None
+    ):
         return PIPELINE_SNAPSHOT_SCHEMA
     if (
         config.fill_timing is FillTiming.NEXT_OPEN
@@ -1561,6 +1577,14 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
     """
 
     config = _capture_config(state.config)
+    walked = state.execution.walked
+    execution = ExecutionRecord(
+        reports=dict(state.execution.reports),
+        history=state.execution.history.to_tuple(),
+        events=_tagged(state.execution.events, ExecutionEventRecord),
+        reopened=dict(state.execution.reopened),
+        walked=None if walked is None else dict(walked),
+    )
     return PipelineSnapshot(
         config=config,
         market=MarketRecord(
@@ -1595,12 +1619,7 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
             surfaces=dict(state.risk.surfaces),
         ),
         oms=capture_oms(state.oms),
-        execution=ExecutionRecord(
-            reports=dict(state.execution.reports),
-            history=state.execution.history.to_tuple(),
-            events=_tagged(state.execution.events, ExecutionEventRecord),
-            reopened=dict(state.execution.reopened),
-        ),
+        execution=execution,
         portfolio=capture_portfolio(state.portfolio),
         analytics=AnalyticsRecord(
             reports=tuple(state.analytics.reports),
@@ -1614,7 +1633,7 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
         unpriced_assets=dict(state.unpriced_assets),
         id_position=state.id_position,
         dropped=_dropped_counts(state),
-        schema_version=_written_version(config),
+        schema_version=_written_version(config, execution),
     )
 
 
@@ -1939,6 +1958,11 @@ def restore(
             history=AppendOnlyLog(snapshot.execution.history),
             events=AppendOnlyLog(record.event for record in snapshot.execution.events),
             reopened=PersistentMap(snapshot.execution.reopened),
+            walked=(
+                None
+                if snapshot.execution.walked is None
+                else PersistentMap(snapshot.execution.walked)
+            ),
         ),
         portfolio=_grouped_book(restore_portfolio(snapshot.portfolio), config),
         analytics=AnalyticsState(
@@ -2957,6 +2981,12 @@ def _annotated(oms: OMSSnapshot) -> OMSSnapshot:
                 raise StateDecodeError(
                     f"oms order {order.order_id}'s {key} is not a count: {text!r}"
                 )
+        for key in FLAG_ANNOTATIONS:
+            text = metadata.get(key)
+            if text not in (None, "0", "1"):
+                raise StateDecodeError(
+                    f"oms order {order.order_id}'s {key} is neither yes nor no: {text!r}"
+                )
     return oms
 
 
@@ -3023,7 +3053,44 @@ def _execution(value: Any) -> ExecutionRecord:
             for index, item in enumerate(as_sequence(require(payload, "events"), f"{where}.events"))
         ),
         reopened=_mapping_of(payload.get("reopened", {}), f"{where}.reopened", _reopening),
+        walked=(
+            _mapping_of(payload["walked"], f"{where}.walked", _walked_book)
+            if "walked" in payload
+            else None
+        ),
     )
+
+
+def _walked_book(value: Any, where: str) -> WalkedBook:
+    payload = as_mapping(value, where)
+    return WalkedBook(
+        _taken_of(require(payload, "bids"), f"{where}.bids", highest_first=True),
+        _taken_of(require(payload, "asks"), f"{where}.asks", highest_first=False),
+        as_bool(require(payload, "stands"), f"{where}.stands"),
+    )
+
+
+def _taken_of(value: Any, where: str, *, highest_first: bool) -> tuple[LevelFill, ...]:
+    """What a run took of one side of a book: a positive size at each price, best price first."""
+
+    fills: list[LevelFill] = []
+    for index, item in enumerate(as_sequence(value, where)):
+        at = f"{where}[{index}]"
+        payload = as_mapping(item, at)
+        fill = LevelFill(
+            as_decimal(require(payload, "price"), f"{at}.price"),
+            as_decimal(require(payload, "quantity"), f"{at}.quantity"),
+        )
+        if not fill.quantity > 0:
+            raise StateDecodeError(f"{at}.quantity is not above zero: {fill.quantity}")
+        if fills:
+            before = fills[-1].price
+            if not (fill.price < before if highest_first else fill.price > before):
+                raise StateDecodeError(
+                    f"{at}.price is {fill.price} after {before}: a side's prices are best first."
+                )
+        fills.append(fill)
+    return tuple(fills)
 
 
 def _analytics(value: Any) -> AnalyticsRecord:
@@ -3063,12 +3130,13 @@ def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
     payload = as_mapping(payload, "pipeline snapshot")
     payload, version = PIPELINE_SCHEMA_HISTORY.read(payload)
     config = _config(require(payload, "config"))
-    written = _written_version(config)
+    execution = _execution(require(payload, "execution"))
+    written = _written_version(config, execution)
     if version >= _UNDECLARED and version != written:
         # One state has one payload: version 9 is written when, and only when, the
         # run declares one of M8's execution options (ADR-0060), and version 10
         # when its account states how its forwards are valued or margined (ADR-0084,
-        # ADR-0085).
+        # ADR-0085) or its fill policy walks the book (ADR-0086).
         raise StateDecodeError(
             f"pipeline snapshot declares schema version {version}, and its configuration "
             f"is written at version {written}."
@@ -3100,7 +3168,7 @@ def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
         ),
         risk=_risk(require(payload, "risk")),
         oms=_annotated(oms_from_primitives(as_mapping(require(payload, "oms"), "oms"))),
-        execution=_execution(require(payload, "execution")),
+        execution=execution,
         portfolio=portfolio_from_primitives(as_mapping(require(payload, "portfolio"), "portfolio")),
         analytics=_analytics(require(payload, "analytics")),
         market_prices=as_decimal_mapping(require(payload, "market_prices"), "market_prices"),

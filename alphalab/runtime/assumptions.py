@@ -20,7 +20,7 @@ from dataclasses import dataclass, fields, is_dataclass, replace
 from decimal import Decimal
 from enum import Enum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from alphalab.execution.costs import ExecutionCostModel
 from alphalab.execution.latency import LatencyModel
@@ -119,6 +119,8 @@ class ExecutionAssumptions:
             rather than only stamping its fill (v4.3, ADR-0060).
         frictionless: Whether every cost role charged nothing by construction
             (:attr:`~alphalab.execution.simulator.ExecutionSimulator.is_frictionless`).
+            Never in a run whose fill policy walks the book, whose orders cross
+            the spread it displays (v4.4, ADR-0086).
         unlimited_liquidity: Whether every order filled in full
             (:class:`~alphalab.execution.policy.ImmediateFill`).
         queue_model: The queue model that decided which resting limit orders
@@ -134,7 +136,9 @@ class ExecutionAssumptions:
             them only with ``manifest_for_run(instruments=True)``. The last are
             how the account values its unsettled forwards (v4.4, ADR-0084) and
             each margin agreement it deals them under (ADR-0085), when it states
-            them, since the run's figures rest on both.
+            them, since the run's figures rest on both; and what a fill policy
+            that walks the book took its prices from (ADR-0086), when the run's
+            does.
     """
 
     routing: ExecutionRouting
@@ -215,6 +219,17 @@ class ExecutionAssumptions:
         return MappingProxyType(settings)
 
 
+#: What a run whose fill policy walks the book took its prices from, in a
+#: sentence (ADR-0086). Among the venue's conditions for the reason the account's
+#: forwards are: a field of its own would move every experiment's identity.
+_WALKS_THE_BOOK: Final = (
+    "orders that took liquidity traded at the prices their instrument's quotes and depth "
+    "displayed, an execution at each and none twice, waiting while no displayed book stood; "
+    "the spread and impact they paid are the book's, and the configured models of them were "
+    "not charged"
+)
+
+
 def execution_assumptions(
     pipeline: ExecutionPipelineConfig,
     fill_policy: FillPolicy,
@@ -238,6 +253,9 @@ def execution_assumptions(
         if pipeline.router is not None:
             costs = f"{costs}; router={describe(pipeline.router)}"
         frictionless = all(venue.simulator.is_frictionless for venue in pipeline.venues.values())
+    walks = getattr(fill_policy, "walk", None) is not None
+    if walks:
+        frictionless = False
     policy = describe(fill_policy)
     if pipeline.remainder is not None:
         # What a partial fill leaves is part of the fill model the evidence was
@@ -263,6 +281,7 @@ def execution_assumptions(
         venue_conditions=(
             *_venue_conditions(pipeline.instruments),
             *_valuation_conditions(pipeline.account),
+            *((_WALKS_THE_BOOK,) if walks else ()),
         ),
     )
 

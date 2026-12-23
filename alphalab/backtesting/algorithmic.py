@@ -169,12 +169,14 @@ from alphalab.portfolio.fx import NO_RATES, FxRates
 # _queue_observation is what an event shows a queue model, read as the pipeline
 # reads it for an order resting there: one reading for a plan's children and a
 # run's own orders (ADR-0061). So is whether a bar opened before a child was
-# there, and what such a bar shows it (V44-F27).
+# there, and what such a bar shows it (V44-F27); and whether a limit child is
+# priced to take from the book its instrument displays (ADR-0086).
 from alphalab.runtime.execution_pipeline import (
     ContextFactory,
     ExecutionPipeline,
     ExecutionPipelineState,
     ExecutionRouting,
+    _child_to_take,
     _close_alone,
     _missed_open,
     _queue_observation,
@@ -202,7 +204,11 @@ __all__ = [
 EXECUTION_PLAN_SCHEME: Final = "alphalab.execution_plan.v1"
 
 #: The version of the primitives :func:`capture_book` writes.
-ALGORITHM_BOOK_SCHEMA: Final = 1
+ALGORITHM_BOOK_SCHEMA: Final = 2
+
+#: What a book none of whose children is still to meet a displayed book is
+#: written as, and every book was before v4.4.0's ADR-0086.
+_WITHOUT_ARRIVALS: Final = 1
 
 _ZERO = Decimal("0")
 
@@ -414,12 +420,17 @@ class AlgorithmBook:
             the order the parents were adopted.
         finished: Every parent ended, by parent order id, in the order they ended.
         fills: Every child fill, in the order the books received them.
+        arriving: The working limit children, by child id, priced to take from a
+            displayed book they have still to meet: released to trade from a later
+            event, or while no such book stood. Empty unless the run's fill policy
+            walks the book (v4.4, ADR-0086).
     """
 
     plan: ExecutionPlan
     working: PersistentMap[str, AlgorithmState] = field(default_factory=PersistentMap)
     finished: PersistentMap[str, FinishedParent] = field(default_factory=PersistentMap)
     fills: AppendOnlyLog[ChildFill] = field(default_factory=AppendOnlyLog)
+    arriving: frozenset[str] = frozenset()
 
     @property
     def incomplete(self) -> tuple[AlgorithmState, ...]:
@@ -655,7 +666,12 @@ def _turn(
         )
     if turn.outcome is not None and turn.outcome is not OrderStatus.FILLED:
         algorithm = record_child_outcome(algorithm, child.child_id, turn.outcome, event.timestamp)
-    return replace(book, fills=fills), turn.state, algorithm
+    waiting = book.arriving
+    if turn.waits and _queued_child(child):
+        waiting |= {child.child_id}
+    elif arriving and waiting:
+        waiting -= {child.child_id}
+    return replace(book, fills=fills, arriving=waiting), turn.state, algorithm
 
 
 def _work_parent(
@@ -697,7 +713,12 @@ def _work_parent(
             late = isinstance(event, BarClosed) and _missed_open(
                 pipeline, event.bar, before, child.released_at, child.released_at
             )
-            if queue is not None and observation is not None and _queued_child(child):
+            # One priced to take meets its first displayed book as one that takes
+            # from it, and joins its level's queue with what it leaves (ADR-0086).
+            arriving = child.child_id in book.arriving
+            queued = queue is not None and observation is not None and _queued_child(child)
+            if queued and not arriving:
+                assert queue is not None and observation is not None  # as queued says
                 working = algorithm.children[child.child_id].working
                 seen = _close_alone(event) if late else observation
                 queue, turn = _advance_child(queue, child, working, seen)
@@ -709,10 +730,13 @@ def _work_parent(
                 event,
                 rates,
                 fill_policy,
-                arriving=False,
+                arriving=arriving,
                 late=late,
                 queue_turn=turn,
             )
+            if queued and arriving:
+                assert queue is not None and observation is not None  # as queued says
+                queue = _join_child(queue, book, algorithm, child, observation)
 
     if not algorithm.is_terminal:
         volumes: tuple[IntervalVolume, ...] = ()
@@ -738,27 +762,12 @@ def _work_parent(
                 book, pipeline, algorithm = _turn(
                     book, pipeline, algorithm, child, event, rates, fill_policy, arriving=True
                 )
-            if (
-                queue is not None
-                and observation is not None
-                and _queued_child(child)
-                and algorithm.children[child.child_id].outcome is None
-            ):
+            elif _child_to_take(pipeline, child, event):
+                book = replace(book, arriving=book.arriving | {child.child_id})
+            if queue is not None and observation is not None and _queued_child(child):
                 # Resting from the event it was placed at, it joins its level's
-                # queue there, as a resting limit order does (ADR-0061): by its
-                # own key, with what of it still works (ADR-0070).
-                assert child.limit_price is not None  # a queued child is a limit child
-                queue = queue.placed(
-                    child.child_id,
-                    join_order(
-                        queue.model,
-                        child.child_id,
-                        child.side,
-                        child.limit_price,
-                        algorithm.children[child.child_id].working,
-                        observation,
-                    ),
-                )
+                # queue there, as a resting limit order does (ADR-0061).
+                queue = _join_child(queue, book, algorithm, child, observation)
 
     if algorithm.is_terminal:
         parent = pipeline.oms.orders.find(parent.order_id)
@@ -778,6 +787,34 @@ def _queued_child(child: ChildOrder) -> bool:
     """Whether a queue model governs ``child``: a limit child, which can rest (ADR-0061)."""
 
     return child.order_type is OrderType.LIMIT and child.limit_price is not None
+
+
+def _join_child(
+    queue: QueueBook,
+    book: AlgorithmBook,
+    algorithm: AlgorithmState,
+    child: ChildOrder,
+    observation: QueueObservation,
+) -> QueueBook:
+    """``queue`` with ``child`` joined at this event, when it now rests in its level.
+
+    By its own key, with what of it still works (ADR-0070). One ended has no
+    place, and one still to meet a displayed book does not rest yet (ADR-0086).
+    """
+
+    progress = algorithm.children[child.child_id]
+    if progress.outcome is not None or child.child_id in book.arriving:
+        return queue
+    assert child.limit_price is not None  # a queued child is a limit child
+    joined = join_order(
+        queue.model,
+        child.child_id,
+        child.side,
+        child.limit_price,
+        progress.working,
+        observation,
+    )
+    return queue.placed(child.child_id, joined)
 
 
 def _advance_child(
@@ -804,7 +841,7 @@ def _advance_child(
 
 
 def _resting_children(book: AlgorithmBook) -> Iterable[str]:
-    """The children a queue book keeps places for: each working limit child."""
+    """Each working limit child: those a queue book keeps places for."""
 
     for algorithm in book.working.values():
         for child in algorithm.working_children:
@@ -933,6 +970,8 @@ def _work(
         )
     if queue is not None:
         queue = queue.keeping(_resting_children(book))
+    if book.arriving:
+        book = replace(book, arriving=book.arriving.intersection(_resting_children(book)))
     return book, replace(state, pipeline=pipeline), queue
 
 
@@ -1227,10 +1266,15 @@ def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
 
 
 def capture_book(book: AlgorithmBook) -> dict[str, Any]:
-    """The book as plain primitives, for a payload. Read back by :func:`book_from_primitives`."""
+    """The book as plain primitives, for a payload. Read back by :func:`book_from_primitives`.
+
+    Written as every book was before v4.4.0, unless a child has still to meet a
+    displayed book.
+    """
 
     return {
-        "schema_version": ALGORITHM_BOOK_SCHEMA,
+        "schema_version": ALGORITHM_BOOK_SCHEMA if book.arriving else _WITHOUT_ARRIVALS,
+        **({"arriving": sorted(book.arriving)} if book.arriving else {}),
         "plan_id": book.plan.plan_id,
         "working": [_state_out(state) for state in book.working.values()],
         "finished": [
@@ -1268,9 +1312,10 @@ def book_from_primitives(payload: Mapping[str, Any], plan: ExecutionPlan) -> Alg
     """
 
     version = payload.get("schema_version")
-    if version != ALGORITHM_BOOK_SCHEMA:
+    if version not in (_WITHOUT_ARRIVALS, ALGORITHM_BOOK_SCHEMA):
         raise ExecutionPlanError(
-            f"An algorithm book of schema {version!r}; this build reads {ALGORITHM_BOOK_SCHEMA}."
+            f"An algorithm book of schema {version!r}; this build reads {_WITHOUT_ARRIVALS} and "
+            f"{ALGORITHM_BOOK_SCHEMA}."
         )
     if payload["plan_id"] != plan.plan_id:
         raise ExecutionPlanError(
@@ -1307,4 +1352,15 @@ def book_from_primitives(payload: Mapping[str, Any], plan: ExecutionPlan) -> Alg
                 float(at),
             )
         )
-    return AlgorithmBook(plan, working, finished, fills)
+    book = AlgorithmBook(plan, working, finished, fills)
+    if version == _WITHOUT_ARRIVALS:
+        return book
+    arriving = frozenset(payload["arriving"])
+    unknown = arriving.difference(_resting_children(book))
+    if not arriving or unknown:
+        raise ExecutionPlanError(
+            "An algorithm book of schema 2 names the limit children still to meet a displayed "
+            f"book, and this one names {', '.join(sorted(map(str, unknown))) or 'none'}"
+            f"{', which it is not working' if unknown else ''}."
+        )
+    return replace(book, arriving=arriving)

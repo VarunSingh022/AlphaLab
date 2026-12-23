@@ -37,6 +37,7 @@ from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.runtime._pipeline.calendars import _settles_at
 from alphalab.runtime._pipeline.cash import _purchased_on_margin, _spends_owed_cash
 from alphalab.runtime._pipeline.common import _NO_LATENCY, BUY_IN
+from alphalab.runtime._pipeline.displayed import _shown_book
 from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
 from alphalab.runtime._pipeline.instruments import _fx_record, _opened_at, _sector_for
 from alphalab.runtime._pipeline.margin import _buy_in_charges
@@ -398,10 +399,18 @@ def _apply_report_to_portfolio(
             financed=_purchased_on_margin(state, report.asset_id, signed_quantity)
             or _spends_owed_cash(state, report, signed_quantity),
         )
+    record = _trade_record(report, portfolio.events[before:], opened_at, contributions, sector)
+    if fx is None and state.execution.walked is not None:
+        # An order that walks a book pays the worst price last, and a position a fill
+        # priced is worth that price until its next mark: what the walk cost would
+        # read as profit, in the equity recorded here and in the peak a drawdown is
+        # measured from. A run that walks values it at its mark at once (ADR-0086).
+        portfolio = PortfolioEngine.mark_changed(
+            portfolio, state.market_prices, report.timestamp, report.asset_id
+        )
     risk = _sync_risk_from_portfolio(
         state.risk, portfolio, state.config.instruments, rates, as_of=report.timestamp
     )
-    record = _trade_record(report, portfolio.events[before:], opened_at, contributions, sector)
     trade_records = state.trade_records.append(record)
     if oms is None:
         return evolve(state, portfolio=portfolio, risk=risk, trade_records=trade_records)
@@ -556,6 +565,20 @@ def _venue_for(
         met = None if event is None else _own_market(state, event, request.asset_id)
         bid, ask = (None, None) if met is None else _available_quote(met)
         available = None if met is None else _available_quantity(met, request.side)
+        level_price: Decimal | None = None
+        book = _shown_book(state, event, request.asset_id)
+        if book is not None:
+            # What is walked is the same at each venue: they are told apart by what
+            # each charges on the best price displayed. While no book stands there is
+            # none, and the mark is asked of: the order waits for a book, and pays no
+            # configured spread (ADR-0086).
+            against = book.against(request.side) if book.stands else ()
+            reference = book.reference
+            if against and reference is not None:
+                price, (bid, ask) = reference, book.best
+                level_price, available = against[0].price, against[0].size
+            else:
+                bid = ask = level_price = price
 
         def cost_at(code: str) -> Decimal:
             simulator = venues[code].simulator
@@ -567,8 +590,10 @@ def _venue_for(
                 bid,
                 ask,
                 available,
+                level_price,
             )
-            return simulator.costs.quote(context).total(request.quantity)
+            model = simulator.costs if level_price is None else simulator.book_costs
+            return model.quote(context).total(request.quantity)
 
         return router.choose(tuple(venues), cost_at), "router"
     listing = _listing_exchange(state, request.asset_id)

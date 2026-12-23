@@ -244,6 +244,12 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0085", "One rate a pair"): "LIM-017",
     ("0085", "An offset under `PAIR` netting leaves both deals open"): "LIM-017",
     ("0085", "A call may take the cash a working order was accepted on"): "LIM-017",
+    # ADR-0086, v4.4: orders filled through the displayed book.
+    ("0086", "The book is what the feed displayed"): "LIM-018",
+    ("0086", "One book an instrument"): "LIM-018",
+    ("0086", "A commission with a minimum is charged on each execution"): "LIM-018",
+    ("0086", "An order may wait long"): "LIM-018",
+    ("0086", "The order gate reads the mark"): "LIM-018",
 }
 
 

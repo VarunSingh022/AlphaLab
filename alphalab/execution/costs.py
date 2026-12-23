@@ -97,6 +97,8 @@ _MINOR_UNIT: dict[int, Decimal] = {}
 __all__ = [
     "CONCESSION_DIGITS",
     "FREE",
+    "BookImpact",
+    "BookSpread",
     "CostContext",
     "CostSettlement",
     "ExecutionCostModel",
@@ -199,6 +201,9 @@ class CostContext:
         minor_units: Decimals of ``currency``'s minor unit, which a cash cost is
             rounded to. ``None`` means ISO 4217's figure; the pipeline passes
             the account's, so a currency the account declared is honoured.
+        level_price: The displayed price this fill took, when it took one of a
+            book's (v4.4, ADR-0086); ``bid`` and ``ask`` are then that book's
+            best. ``None`` for a fill at the event's one price.
     """
 
     asset_id: str
@@ -212,6 +217,7 @@ class CostContext:
     ask: Decimal | None = None
     available_liquidity: Decimal | None = None
     minor_units: int | None = None
+    level_price: Decimal | None = None
 
     def money(self, amount: Decimal) -> Decimal:
         """``amount`` rounded half-even to ``currency``'s minor unit.
@@ -543,6 +549,47 @@ class SquareRootImpact:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class BookSpread:
+    """The spread a fill that took a displayed price crossed: measured, not modelled (ADR-0086).
+
+    From the reference price to the best price displayed on the side the fill
+    took -- half the book's spread when the reference is its midpoint. What the
+    fill paid beyond that best price is :class:`BookImpact`'s.
+    """
+
+    def half_spread(self, context: CostContext) -> Decimal:
+        _, best = _taken_price(context, "BookSpread")
+        return ACCOUNTING_CONTEXT.subtract(best, context.reference_price).copy_abs()
+
+
+@dataclass(frozen=True, slots=True)
+class BookImpact:
+    """What a fill paid beyond the best displayed price, for taking the next (ADR-0086).
+
+    From the best price the book displayed on the side the fill took to the price
+    it took: nothing for the part of an order the best price filled, and the
+    distance walked for each price after it.
+    """
+
+    def impact(self, context: CostContext) -> Decimal:
+        price, best = _taken_price(context, "BookImpact")
+        return ACCOUNTING_CONTEXT.subtract(price, best).copy_abs()
+
+
+def _taken_price(context: CostContext, model: str) -> tuple[Decimal, Decimal]:
+    """The displayed price a fill took and the best displayed beside it, or a refusal."""
+
+    best = context.ask if context.side is Side.BUY else context.bid
+    if context.level_price is None or best is None:
+        raise ExecutionValidationError(
+            f"{model} reads what a book displayed, and this fill of {context.asset_id} took no "
+            "displayed price. It prices the executions of a run whose fill policy walks the book "
+            "(BookWalkFill); price any other fill by a spread and an impact model."
+        )
+    return context.level_price, best
+
+
 def _require_participation(context: CostContext, model: str) -> Decimal:
     participation = context.participation
     if participation is None:
@@ -712,7 +759,8 @@ class ExecutionCostModel:
 
         Raises:
             ExecutionValidationError: If a sale's concession is at least the
-                reference price.
+                reference price, of a fill at the event's price or at a displayed
+                one above zero.
         """
 
         if context.side is Side.BUY:
@@ -721,8 +769,11 @@ class ExecutionCostModel:
         # A concession that carries a positive price through zero is a model
         # that does not fit the instrument. One already at or below zero -- an
         # instrument whose economics allow it, admitted by the pipeline's price
-        # gate (ACC-007) -- simply trades lower.
-        if context.reference_price > _ZERO and price <= _ZERO:
+        # gate (ACC-007) -- simply trades lower. So does a sale to a displayed bid
+        # at or below zero, which the gate admitted, whatever the midpoint above
+        # it (ADR-0086).
+        shown = context.reference_price if context.level_price is None else context.level_price
+        if shown > _ZERO and price <= _ZERO:
             raise ExecutionValidationError(
                 f"A per-unit concession of {concession} on a sale of {context.asset_id} at "
                 f"{context.reference_price} leaves a price of {price}. A sale cannot happen "

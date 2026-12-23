@@ -247,6 +247,29 @@ v4.3 identity is reproduced without it.
   states no agreement -- the default -- books and is written byte for byte as
   before.
 
+- **An order filled through the displayed book** (ledger LIM-018, W25,
+  ADR-0086). A marketable order traded at one price, for all of its size or for
+  what the best price showed; the rest of a replayed book was not read. A run may
+  now state `BookWalkFill(participation_rate, otherwise)`, a fill policy that takes
+  one displayed price after another, best first, with an execution at each: its
+  own report, commission and place in the order. The spread and the distance
+  walked are read from the book (`BookSpread`, `BookImpact`), and the configured
+  spread and impact models are not charged on them. The run keeps what it took of
+  each price (`WalkedBook`), so a feed that goes on displaying it does not sell it
+  twice, and an order waits while no displayed book stands. A limit order takes
+  what is within its limit and rests with the remainder. Plans' children,
+  packages, routed orders and queued orders all meet the same book.
+  - A caller's own policy walks by defining `walk` (`BookFillPolicy`), given each
+    `DisplayedLevel` and answering with a `LevelFill` for each it takes; the
+    pipeline refuses an answer the book cannot give.
+  - Trailing defaulted fields and parameters: `FillDecision.fills`,
+    `CostContext.level_price`, `ExecutionState.walked`, `AlgorithmBook.arriving`,
+    `ChildTurn.waits`, `ExecutionSimulator`'s `level_price` and `book_costs`, and
+    `ExecutionEngine.simulate_levels`.
+  - A run that walks is written at pipeline version 10, and an execution plan's
+    book at version 2 while a child has still to meet a displayed book. A run
+    whose policy does not walk is what it was, byte for byte.
+
 ## Changed
 
 - Nothing a caller depends on. The default of every function above is the
@@ -383,6 +406,13 @@ v4.3 identity is reproduced without it.
   `NEXT_OPEN` with a calendar declared, a bar outside its venue's sessions gives
   no order a turn, but it gave a package's legs one. The package now waits for an
   instant when every leg's venue is in session.
+- **What a partly filled stop left could work without end** (V44-F29, ADR-0060).
+  Under a `RestRemainder` a stop's remainder had a turn only at an event whose
+  price reached the stop again, and no other event was counted, so it could be
+  filled long after its rest or never withdrawn. A stop reached stays reached:
+  what is left of it is a market order's, with a turn at each of its asset's
+  events until its rest ends. This changes the fills of a stop order partly
+  filled in a run that declares a resting remainder, and of nothing else.
 - **A package with a leg in another currency stopped the run** (V44-F19). Since
   packages were added in v4.3.0 their legs were sized and risk-checked with no
   exchange rates, so a leg priced in a currency other than the account's raised

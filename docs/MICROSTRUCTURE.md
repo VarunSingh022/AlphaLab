@@ -5,12 +5,12 @@ snapshots and level updates, or L3 order events. They replay into the run's
 book, a strategy that asks for it reads it, and passive orders queue behind
 what it displays. This guide shows each part as code that runs -- every block
 below runs, in order, in `tests/regression/test_microstructure_guide_runs.py` --
-and ends with the recipes for pegged, trailing and contingent orders, which
-AlphaLab keeps as strategy logic (GAP-52).
+with the recipes for pegged, trailing and contingent orders, which AlphaLab
+keeps as strategy logic (GAP-52), and an order that takes one displayed price
+after another (section 6, v4.4).
 
 What is not here: integer-nanosecond time (instants stay float seconds,
-DAT-008, 5.0), walking the book for a marketable order (it takes the best
-level's size), a queue position exact by L3 order id (the queue models read the
+DAT-008, 5.0), a queue position exact by L3 order id (the queue models read the
 L2 aggregate), native pegged orders, and any venue's matching rules -- each
 named in ADR-0070's known limitations.
 
@@ -154,7 +154,7 @@ REGISTRY = register_instruments(InstrumentRegistry(), (ACME,))
 CASH = D("100000.00")
 
 
-def backtest(strategy, inputs, subscriptions, queue=None):
+def backtest(strategy, inputs, subscriptions, queue=None, policy=None):
     """One strategy over ``inputs``, every fill at the event that allows it."""
 
     config = run_config(
@@ -169,7 +169,7 @@ def backtest(strategy, inputs, subscriptions, queue=None):
         commission=PerShareCommission(D(0)),
         instruments=REGISTRY,
         fill_timing=FillTiming.SAME_EVENT,
-        fill_policy=ImmediateFill(),
+        fill_policy=ImmediateFill() if policy is None else policy,
         seed=1,
         start=0.0,
     )
@@ -433,3 +433,68 @@ bracketed = backtest(
 assert len(bracket.exits) == 1, "the take-profit filled and the stop never did"
 assert bracketed.run.pipeline.oms.working_orders_for(ACME.asset_id) == ()
 ```
+
+## 6. An order larger than the best price shows
+
+A fill policy sizes an order's fill at one price. `BookWalkFill` (v4.4, ADR-0086)
+has an order that takes liquidity take what the book displays instead: the best
+price, then the next, an execution at each. A quote is a book of one price a
+side.
+
+```python
+from alphalab.execution.policy import BookWalkFill
+
+
+class Buys(BaseStrategy):
+    """Buys the next of ``sizes`` at each book."""
+
+    def __init__(self, *sizes):
+        self.sizes = list(sizes)
+
+    def on_depth(self, context, event):
+        size = D(self.sizes.pop(0)) if self.sizes else D(0)
+        return (Intent("S", ACME.asset_id, size, timestamp=event.timestamp),) if size else ()
+
+
+def offered(at, sequence):
+    """ACME bid at 99.9, and offered at 100.1 x 40, 100.2 x 60 and 100.4 x 90."""
+
+    asks = (("100.1", 40), ("100.2", 60), ("100.4", 90))
+    return DepthSnapshot(
+        ACME.asset_id,
+        at,
+        sequence,
+        (OrderBookLevel(D("99.9"), D(500), 1),),
+        tuple(OrderBookLevel(D(price), D(size), 1) for price, size in asks),
+        "XSYN",
+        "USD",
+    )
+
+
+def fills(run):
+    return [(f.price, f.quantity) for f in run.run.pipeline.fills]
+
+
+walked = backtest(Buys(120), [offered(1.0, 1)], {"depth"}, policy=BookWalkFill())
+assert fills(walked) == [(D("100.1"), D(40)), (D("100.2"), D(60)), (D("100.4"), D(20))]
+
+# The feed displays the same book again. What the first order took is not there.
+twice = backtest(
+    Buys(100, 10), [offered(1.0, 1), offered(2.0, 2)], {"depth"}, policy=BookWalkFill()
+)
+assert fills(twice)[-1] == (D("100.4"), D(10))
+```
+
+The replayed book never met the run's orders, so the run keeps what it took of
+each price and gives the next order what is left. A price displayed with less
+than was taken there has been taken by others too, and what comes back is new.
+
+A book stands until the instrument trades at its best prices or beyond them, a
+bar closes beyond them, or it splits. An order that would take then waits for the
+next book or quote. A limit order takes the prices within its limit and rests
+with what is left, joining its level's queue there when the run has a queue model.
+An instrument that never displays a book or a quote is refused, unless
+`BookWalkFill(otherwise=...)` names what fills it.
+
+Example 97 buys through a book, whole and in slices, and works out the impact
+coefficient that book implies for orders of five sizes.

@@ -218,6 +218,13 @@ the account, what each dealer holds (`posted`), and on each covered deal's ledge
 entries its agreement and each strategy's part. A transfer is a `COLLATERAL`
 transaction, and a call an `FxMarginCall` in the risk event log.
 
+The pipeline's version 10 is also what a run writes whose fill policy walks the
+book (v4.4, ADR-0086). `execution.walked` then holds, for each instrument, what
+the run's orders took of each displayed price and whether that book still
+stands. Its presence is what says that the run walks. A limit order still to meet
+a displayed book says so in its metadata (`book_arrival`). A run whose policy
+does not walk is written at version 8 or 9, byte for byte.
+
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 `FutureTerms`, enum members by name and amounts as text -- read back through
@@ -245,8 +252,11 @@ dataset back -- the replay's input, recorded by id, length, the ids at the
 boundary and a digest of every record, and refused when it differs. Since
 v4.1.1 (schema 2) it also records its schedule's digest and, for a replay given
 an execution plan (ledger FUT-009), the plan's algorithm book, written by
-`backtesting.algorithmic.capture_book` (`ALGORITHM_BOOK_SCHEMA = 1`): every
-parent's algorithm with its children, and every child fill. The plan is taken
+`backtesting.algorithmic.capture_book` (`ALGORITHM_BOOK_SCHEMA = 2`): every
+parent's algorithm with its children, every child fill, and -- in a run whose
+fill policy walks the book (v4.4, ADR-0086) -- the limit children still to meet
+a displayed one. Version 2 is written only for a book holding such a child;
+every other is written at version 1, byte for byte as before. The plan is taken
 back by `restore` and held to the book by its `plan_id`, and each algorithm run
 is rebuilt and checked against its recorded identity. The book is driver state,
 not part of `RunState`, so no run's record or `result_id` moved. For a replay

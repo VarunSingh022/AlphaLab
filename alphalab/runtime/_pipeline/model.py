@@ -379,6 +379,9 @@ class ChildTurn:
             in full; ``CANCELLED`` for a market child's unfilled remainder, which
             is withdrawn after its one attempt, as a market order's is;
             ``REJECTED`` or ``EXPIRED`` when the fill policy decided so.
+        waits: Whether the child has still to take from a book: the run's fill
+            policy walks one and none stood at this event, so a child that takes
+            had no turn (v4.4, ADR-0086).
     """
 
     state: ExecutionPipelineState
@@ -387,6 +390,7 @@ class ChildTurn:
     trades: tuple[CoreTrade, ...]
     filled: Decimal
     outcome: OrderStatus | None
+    waits: bool = False
 
 
 @clonable

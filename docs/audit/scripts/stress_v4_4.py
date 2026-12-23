@@ -36,6 +36,13 @@ as the earlier programmes measured.
             index of 125 names, thirty in default. Each is held to an
             independent count of the same figures, and a year of each must cost
             about the same however long the contract.
+``walked_book`` (W25, ADR-0086)
+            Orders for half of what a side displays, every tenth book, walked
+            price after price: over 2,000 and then 8,000 books of ten prices, over
+            books of a hundred prices, and over 400 instruments. Every execution is
+            held to an account of its own of what each book displayed and what had
+            been taken of it, and a book must cost about the same however long the
+            feed and however many the instruments.
 ``corrupt_payloads`` (W14, PER-011)
             Corrupt every frozen v4.2.1 and v4.3.0 payload one change at a time
             -- each field removed, retyped and given a value no state holds, two
@@ -626,6 +633,132 @@ def scenario_watched_book() -> None:
         assert ratio < 1.5, "a year's cost stays flat as the contract lengthens"
 
 
+def _walked(books: int, levels: int, assets: int) -> tuple[float, int]:
+    """``books`` of ``levels`` prices a side over ``assets`` instruments, half a side at each tenth.
+
+    Returns the CPU seconds of the run and its executions, each held to an account kept here from
+    the feed alone.
+    """
+
+    from alphalab.backtesting import BacktestEngine, MarketDataset
+    from alphalab.execution.policy import BookWalkFill
+    from alphalab.market.depth import DepthSnapshot
+    from alphalab.market.events import DepthReceived
+    from alphalab.market.level import OrderBookLevel
+    from alphalab.strategy.context import StrategyContext
+    from alphalab.strategy.events import Intent
+    from alphalab.strategy.protocol import BaseStrategy
+    from tests.integration.harness import (
+        backtest_config,
+        context_factory,
+        equity,
+        registry_of,
+        running_strategy_state,
+    )
+
+    rng, tick = random.Random(20261223), D("0.01")
+    records = [equity(f"W{n}") for n in range(assets)]
+    shown: dict[str, tuple[dict[Decimal, Decimal], dict[Decimal, Decimal]]] = {}
+    feed: list[DepthSnapshot] = []
+    for n in range(books):
+        asset_id = records[n % assets].asset_id
+        if asset_id not in shown or rng.random() < 0.1:  # a new book, elsewhere
+            middle = D(100) + tick * rng.randint(-40, 40)
+            shown[asset_id] = (
+                {middle - tick * k: D(rng.randint(1, 90)) for k in range(1, levels + 1)},
+                {middle + tick * k: D(rng.randint(1, 90)) for k in range(1, levels + 1)},
+            )
+        else:  # the same one, a size or two changed
+            for side in shown[asset_id]:
+                side[rng.choice(list(side))] = D(rng.randint(1, 90))
+        bids, asks = (
+            tuple(OrderBookLevel(price, size, 1) for price, size in side.items())
+            for side in shown[asset_id]
+        )
+        feed.append(DepthSnapshot(asset_id, float(n + 1), n, bids, asks, "XNAS", "USD"))
+
+    class Halves(BaseStrategy):
+        """Buys half of what is offered at one book, and sells as much at its next turn."""
+
+        def __init__(self) -> None:
+            self.held: dict[str, Decimal] = {}
+
+        def on_depth(self, context: StrategyContext, event: DepthReceived) -> tuple[Intent, ...]:
+            asset_id = event.quote.asset_id
+            if int(event.timestamp) // assets % 10 != 9:
+                return ()
+            held = self.held.pop(asset_id, None)
+            offered = sum((level.size for level in event.book.asks), D(0)) // 2
+            size = offered if held is None else -held
+            if held is None:
+                self.held[asset_id] = size
+            return (Intent("S", asset_id, size, timestamp=event.timestamp),)
+
+    config = backtest_config("S", fill_policy=BookWalkFill(), starting_cash=D(10**12))
+    config = replace(config, pipeline=replace(config.pipeline, instruments=registry_of(*records)))
+    begun = time.process_time()
+    result = BacktestEngine.run(
+        config,
+        MarketDataset.of("walked", tuple(feed)),
+        running_strategy_state("S", Halves(), subscriptions=frozenset({"depth"})),
+        context_factory,
+    )
+    spent = time.process_time() - begun
+    done: dict[tuple[str, float], list[tuple[Decimal, Decimal]]] = {}
+    for report in result.state.execution.history:
+        done.setdefault((report.asset_id, report.timestamp), []).append(
+            (report.fill_price, report.fill_quantity)
+        )
+    taken: dict[tuple[str, bool], dict[Decimal, Decimal]] = {}
+    held: dict[str, Decimal] = {}
+    executions = 0
+    for book in feed:
+        for buys, levels_of in ((False, book.bids), (True, book.asks)):
+            left = {level.price: level.size for level in levels_of}
+            deepest = levels_of[-1].price
+            taken[book.asset_id, buys] = {
+                price: min(size, left.get(price, size))
+                for price, size in taken.get((book.asset_id, buys), {}).items()
+                if price in left or (price > deepest if buys else price < deepest)
+            }
+        if int(book.timestamp) // assets % 10 != 9:
+            assert (book.asset_id, book.timestamp) not in done, "nothing was asked for here"
+            continue
+        buys = book.asset_id not in held
+        if buys:
+            wanted = held[book.asset_id] = sum((level.size for level in book.asks), D(0)) // 2
+        else:
+            wanted = held.pop(book.asset_id)
+        used, expected = taken[book.asset_id, buys], []
+        for level in book.asks if buys else book.bids:
+            part = min(wanted, level.size - used.get(level.price, D(0)))
+            if part > 0:
+                expected.append((level.price, part))
+                used[level.price] = used.get(level.price, D(0)) + part
+                wanted -= part
+        assert done.get((book.asset_id, book.timestamp), []) == expected, book.timestamp
+        executions += len(expected)
+    assert executions == sum(len(fills) for fills in done.values())
+    return spent, executions
+
+
+def scenario_walked_book() -> None:
+    print("walked_book (W25, ADR-0086)")
+    base = min(_walked(2_000, 10, 1)[0] for _ in range(3)) / 2_000
+    for what, books, levels, assets, most in (
+        ("8,000 books of ten prices", 8_000, 10, 1, 1.5),
+        ("8,000 books over 400 instruments", 8_000, 10, 400, 2.0),
+        ("2,000 books of a hundred prices", 2_000, 100, 1, 10.0),
+    ):
+        spent, executions = min(_walked(books, levels, assets) for _ in range(3))
+        each = spent / books
+        print(
+            f"  {what}: {spent:.2f}s, {executions:,} executions, {each * 1e6:.0f} us a book, "
+            f"{each / base:.2f}x a short feed of ten prices"
+        )
+        assert each / base < most, "what a book costs does not grow with the run"
+
+
 def scenario_corrupt_payloads() -> None:
     print("corrupt_payloads (W14, PER-011)")
     guard = _load(
@@ -667,6 +800,7 @@ SCENARIOS: dict[str, Callable[[], None]] = {
     "captured_pauses": scenario_captured_pauses,
     "note_book": scenario_note_book,
     "watched_book": scenario_watched_book,
+    "walked_book": scenario_walked_book,
     "corrupt_payloads": scenario_corrupt_payloads,
 }
 

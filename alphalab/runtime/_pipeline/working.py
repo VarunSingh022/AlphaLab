@@ -7,22 +7,35 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 from alphalab.common.evolve import evolve
 from alphalab.common.order_terms import TimeInForce
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.trade import Trade as CoreTrade
+from alphalab.execution.engine import ExecutionEngine
 from alphalab.execution.fill import FillStatus
-from alphalab.execution.policy import FillPolicy
+from alphalab.execution.policy import FillDecision, FillPolicy, StaticFill
 from alphalab.execution.queue import QueueTurn
 from alphalab.execution.report import ExecutionReport
-from alphalab.market.events import MarketEvent
+from alphalab.market.events import BarClosed, MarketEvent
 from alphalab.oms.engine import OMSEngine
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderStatus, OrderType
 from alphalab.portfolio.fx import FxRates
-from alphalab.runtime._pipeline.common import _REST_TURNS, _REST_UNTIL
+from alphalab.runtime._pipeline.common import _NO_LATENCY, _REST_TURNS, _REST_UNTIL
+from alphalab.runtime._pipeline.displayed import (
+    _arrival,
+    _Book,
+    _decision_of,
+    _first,
+    _priced_within,
+    _Taken,
+    _taken_off,
+    _takes,
+    _walked,
+)
 from alphalab.runtime._pipeline.margin import _venue_blocks
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.reports import (
@@ -113,8 +126,10 @@ def _after_turn(
     """What a market turn leaves: withdrawn, unless the run rests remainders (ADR-0060).
 
     Under ``RestRemainder`` the first partial fill starts the remainder's rest,
-    recorded on the order, and every later turn spends it. An immediate order
-    is withdrawn after its first turn whatever the policy.
+    recorded on the order, and every later turn spends it. A stop's was reached,
+    so what is left of it is a market order's, with a turn at every event that
+    follows wherever its price goes (V44-F29). An immediate order is withdrawn
+    after its first turn whatever the policy.
     """
 
     rest = state.config.remainder
@@ -130,7 +145,10 @@ def _after_turn(
     else:
         assert rest.seconds is not None  # a RestRemainder states exactly one
         entry = {_REST_UNTIL: repr(timestamp + rest.seconds)}
-    return evolve(state, oms=OMSEngine.annotate(state.oms, order.order_id, entry))
+    oms = OMSEngine.annotate(state.oms, order.order_id, entry)
+    if order.order_type is OrderType.STOP:
+        oms = OMSEngine.trigger(oms, order.order_id, timestamp)
+    return evolve(state, oms=oms)
 
 
 def _spend_turn(
@@ -246,6 +264,184 @@ def _work_resting(
     return current, reports, fills, trades
 
 
+def _fill_taken(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    at: float,
+    book: _Book,
+    taken: _Taken,
+    rates: FxRates,
+) -> tuple[
+    ExecutionPipelineState,
+    tuple[ExecutionReport, ...],
+    tuple[CoreFill, ...],
+    tuple[CoreTrade, ...],
+]:
+    """``order`` executed at each price it takes of ``book``, and what it took kept (ADR-0086)."""
+
+    simulator = _simulator_for(state, order)
+    if _latency_spent(state):
+        simulator = replace(simulator, latency_model=_NO_LATENCY)
+    reference = book.reference
+    assert reference is not None  # the book displays the prices taken
+    bid, ask = book.best
+    before = len(state.execution.history)
+    execution = ExecutionEngine.simulate_levels(
+        state.execution, simulator, _instruction(order, state), taken, reference, at, bid, ask
+    )
+    reports = execution.history[before:]
+    current = _taken_off(evolve(state, execution=execution), order.asset_id, order.side, taken)
+    current, fills, trades = _apply_reports(current, order, reports, rates)
+    return current, reports, fills, trades
+
+
+def _offered(
+    state: ExecutionPipelineState, order: OMSOrder, at: float, policy: FillPolicy, book: _Book
+) -> tuple[FillDecision, _Taken]:
+    """What an order taking from ``book`` gets of it, each price within its limit costs included."""
+
+    decision, taken = _walked(state, order, at, policy, book)
+    if not taken:
+        return decision, taken
+    if order.limit_price is not None:
+        simulator, instruction = _simulator_for(state, order), _instruction(order, state)
+        taken = _priced_within(simulator, instruction, order, at, book, taken)
+    return _decision_of(taken, order), taken
+
+
+def _take(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    event: MarketEvent,
+    policy: FillPolicy,
+    book: _Book,
+    rates: FxRates,
+) -> tuple[
+    ExecutionPipelineState,
+    tuple[ExecutionReport, ...],
+    tuple[CoreFill, ...],
+    tuple[CoreTrade, ...],
+]:
+    """Have ``order`` take from the standing ``book``, an execution at each price (ADR-0086).
+
+    What a market order leaves is withdrawn or rests as the run's remainder
+    policy says, as at any attempt; what a limit order leaves goes on resting,
+    unless it was to trade now or never.
+    """
+
+    timestamp = event.timestamp
+    limited = order.limit_price is not None
+    decision, taken = _offered(state, order, timestamp, policy, book)
+    if _kills(order, decision):
+        return _end_unfilled(state, order, timestamp), (), (), ()
+    if not taken:
+        if decision.status is FillStatus.NO_FILL:
+            if limited:
+                one_shot = order.time_in_force in _IMMEDIATE
+                rested = _end_unfilled(state, order, timestamp) if one_shot else state
+                return rested, (), (), ()
+            if _resting(order):
+                return _spend_turn(state, order, timestamp), (), (), ()
+        closed = evolve(
+            state, oms=_close_unfilled_order(state.oms, order, decision.status, timestamp)
+        )
+        return _release_if_terminal(closed, order.order_id, timestamp), (), (), ()
+    current, reports, fills, trades = _fill_taken(state, order, timestamp, book, taken, rates)
+    if not limited:
+        current = _after_turn(current, order, timestamp)
+    elif order.time_in_force in _IMMEDIATE:
+        current = _withdraw_partial_remainder(current, order, timestamp)
+    return current, reports, fills, trades
+
+
+def _reach_book(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    event: MarketEvent,
+    policy: FillPolicy,
+    book: _Book,
+    rates: FxRates,
+) -> tuple[
+    ExecutionPipelineState,
+    tuple[ExecutionReport, ...],
+    tuple[CoreFill, ...],
+    tuple[CoreTrade, ...],
+]:
+    """A limit order's arrival at a book it may take from (ADR-0086).
+
+    It takes what the book offers within its limit, and rests with what is left.
+    While no displayed book stands, one priced to take waits for the next, and
+    is recorded as still to meet it.
+    """
+
+    if book.stands:
+        current, arrived = _arrival(state, order, False)
+        return _take(current, arrived, event, policy, book, rates)
+    if _takes(state, order, book):
+        state, _ = _arrival(state, order, True)
+    return state, (), (), ()
+
+
+def _shown_to(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    at: float,
+    policy: FillPolicy,
+    book: _Book,
+    limit: Decimal,
+) -> tuple[StaticFill, _Taken]:
+    """The policy's answer for a resting order the prices displayed reach, and those prices."""
+
+    decision, taken = _walked(state, order, at, policy, book, limit)
+    if taken:
+        decision = _decision_of(taken, order)
+    return StaticFill(decision.status, decision.quantity), taken
+
+
+def _reached_by_book(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    event: MarketEvent,
+    policy: FillPolicy,
+    book: _Book,
+    rates: FxRates,
+    *,
+    one_shot: bool,
+    cap: Decimal | None,
+) -> tuple[
+    ExecutionPipelineState,
+    tuple[ExecutionReport, ...],
+    tuple[CoreFill, ...],
+    tuple[CoreTrade, ...],
+]:
+    """A resting limit order's fill by the prices ``event`` displays at or through its limit.
+
+    One fill at its own limit, as a maker, for as much as those prices display
+    and the run has not taken of them (ADR-0086): who shows them would have met
+    this order first. ``cap`` is what a queue model allows, as in
+    :func:`_work_resting`.
+    """
+
+    limit = order.limit_price
+    assert limit is not None  # a limit order names its limit
+    given, taken = _shown_to(state, order, event.timestamp, policy, book, limit)
+    current, reports, fills, trades = _work_resting(
+        state,
+        order,
+        event,
+        given,
+        rates,
+        price=limit,
+        passive=True,
+        one_shot=one_shot,
+        cap=cap,
+    )
+    if reports:
+        filled = reports[0].fill_quantity  # one fill, at one price
+        current = _taken_off(current, order.asset_id, order.side, _first(taken, filled))
+    return current, reports, fills, trades
+
+
 def _work_order(
     state: ExecutionPipelineState,
     order: OMSOrder,
@@ -256,6 +452,7 @@ def _work_order(
     arriving: bool,
     late: bool = False,
     queue_turn: QueueTurn | None = None,
+    book: _Book | None = None,
 ) -> tuple[
     ExecutionPipelineState,
     tuple[ExecutionReport, ...],
@@ -291,6 +488,13 @@ def _work_order(
       cancelled after its first turn instead. Under a queue model
       (``queue_turn``, FUT-011) a resting turn fills only what the model says
       has reached the front of the order's price level.
+
+    ``book`` is the one the order's instrument displays, in a run whose fill
+    policy walks it (ADR-0086). An order that takes liquidity at the event's own
+    instant then takes the prices it displays rather than the event's one, and
+    waits while it does not stand; a resting order it reaches is filled for what
+    it displays there. What an order gets from inside a bar it was there for is
+    the bar's one price, book or none.
     """
 
     timestamp = event.timestamp
@@ -322,31 +526,41 @@ def _work_order(
             state, order, event, policy, rates, price=price, passive=True, one_shot=True
         )
 
-    if order.order_type is OrderType.MARKET:
-        return _simulate_fill(
-            state,
-            order,
-            event,
-            policy,
-            rates,
-            price=None if arriving or late else _opening(state, order, event),
-        )
+    kind = order.order_type
+    if kind is OrderType.MARKET or (kind is OrderType.STOP and order.triggered_at is not None):
+        # A stop once triggered is a market order: one whose remainder rests, or
+        # one that found no displayed book standing when it was reached.
+        opened = None if arriving or late else _opening(state, order, event)
+        if book is None or opened is not None:
+            return _simulate_fill(state, order, event, policy, rates, price=opened)
+        if not book.stands:
+            return state, (), (), ()
+        return _take(state, order, event, policy, book, rates)
 
     current = state
     execution_price: Decimal | None = None
-    if order.order_type in (OrderType.STOP, OrderType.STOP_LIMIT) and order.triggered_at is None:
+    if kind in (OrderType.STOP, OrderType.STOP_LIMIT) and order.triggered_at is None:
         reached = _stop_price_reached(order, event, market_price, price_alone=arriving or late)
         if reached is None:
             current = _end_unfilled(current, order, timestamp) if one_shot else current
             return current, (), (), ()
-        if order.order_type is OrderType.STOP:
-            return _simulate_fill(current, order, event, policy, rates, price=reached)
+        if not (arriving or late) and isinstance(event, BarClosed):
+            book = None  # reached inside a bar: at the price that reached it, not the book's
+        if kind is OrderType.STOP:
+            if book is None:
+                return _simulate_fill(current, order, event, policy, rates, price=reached)
+            if book.stands:
+                return _take(current, order, event, policy, book, rates)
         current = evolve(current, oms=OMSEngine.trigger(current.oms, order.order_id, timestamp))
+        if kind is OrderType.STOP:
+            return current, (), (), ()
         order = current.oms.orders.find(order.order_id)
         # Triggered in this event: it meets the market as a limit order now.
         arriving, execution_price = True, reached
 
     if arriving:
+        if book is not None:
+            return _reach_book(current, order, event, policy, book, rates)
         base = market_price if execution_price is None else execution_price
         if _within_limit(order, _taker_price(current, order, event, base)):
             return _work_resting(
@@ -361,6 +575,11 @@ def _work_order(
     if resting_price is None:
         current = _end_unfilled(current, order, timestamp) if one_shot else current
         return current, (), (), ()
+    cap = None if queue_turn is None else queue_turn.eligible
+    if book is not None and book.now:
+        return _reached_by_book(
+            current, order, event, policy, book, rates, one_shot=one_shot, cap=cap
+        )
     return _work_resting(
         current,
         order,
@@ -370,5 +589,5 @@ def _work_order(
         price=resting_price,
         passive=True,
         one_shot=one_shot,
-        cap=None if queue_turn is None else queue_turn.eligible,
+        cap=cap,
     )

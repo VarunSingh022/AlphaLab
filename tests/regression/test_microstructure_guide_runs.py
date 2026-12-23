@@ -19,12 +19,13 @@ BLOCK = re.compile(r"^```python\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 
 def test_every_code_block_of_the_guide_runs_in_order() -> None:
     blocks = BLOCK.findall(GUIDE.read_text(encoding="utf-8"))
-    assert len(blocks) == 7
+    assert len(blocks) == 8
     namespace: dict[str, object] = {"__name__": "microstructure_guide"}
     for index, block in enumerate(blocks, start=1):
         exec(compile(block, f"{GUIDE.name}, block {index}", "exec"), namespace)
     # The recipes ran and held what they claim (GAP-52).
     assert {"peg", "pegged", "trail", "trailed", "bracket", "bracketed"} <= set(namespace)
+    assert {"walked", "twice"} <= set(namespace)  # so did the walk (ADR-0086)
 
 
 def test_the_guide_is_indexed_and_names_what_it_leaves_out() -> None:

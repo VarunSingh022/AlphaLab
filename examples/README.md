@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-Ninety-six runnable scripts, each demonstrating one part of AlphaLab against
+Ninety-seven runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all ninety-six are executed as a
+paths far more thoroughly under `tests/` — but all ninety-seven are executed as a
 release gate, and a change that breaks one is a change that breaks a documented
 API.
 
@@ -114,6 +114,7 @@ API.
 | 94 | `94_a_passive_market_maker_on_replayed_depth.py` | **A passive market maker on replayed depth** (v4.3, WS-17, ADR-0070): an L2 feed read from a depth table through its declared columns and replayed into the run's book; a market maker quoting a lot at each best price from the book it reads, re-quoting only when the best prices move and holding its inventory inside a limit; the same quotes judged with no queue model, price-time, pro rata, declared hidden liquidity and a declared fill probability -- how much filled is the queue model's answer |
 | 95 | `95_hold_an_index_through_a_default_and_a_note_through_its_barrier.py` | **Hold an index through a default, and a note through its barrier** (v4.4, ADR-0083): protection on five names marked weekly on each name's curve, what a default would add read the week before one and compared with what it did, its auction paid and the index going on with four names; and a worst-of note whose barrier, watched on every price traded, is touched on a day that closed above it |
 | 96 | `96_value_and_margin_forwards_before_they_settle.py` | **Value and margin forwards before they settle** (v4.4, ADR-0084, ADR-0085): a euro forward and a rupee NDF to one date, marked every day at supplied forward rates and dealt under a dealer's margin agreement, each call worked out by hand; the same two deals on an account with the cash for its calls, and on one that is closed out |
+| 97 | `97_buy_through_the_displayed_book.py` | **Buy through the displayed book** (v4.4, ADR-0086): 9,000 shares bought from a book that shows 500 to 2,700 at each price -- filled at one price, capped at the best size, charged by an impact model, and taken price after price; the impact coefficient the book implies for five order sizes; the same shares in six slices, each finding what the ones before it left; and a limit order that takes what is within its limit and rests, every figure worked out again from the feed |
 
 ## Reading order
 

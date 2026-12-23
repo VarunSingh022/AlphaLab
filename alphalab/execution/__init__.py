@@ -63,6 +63,8 @@ from alphalab.execution.commission import (
 )
 from alphalab.execution.costs import (
     FREE,
+    BookImpact,
+    BookSpread,
     CostContext,
     CostSettlement,
     ExecutionCostModel,
@@ -99,11 +101,15 @@ from alphalab.execution.exceptions import ExecutionError, ExecutionValidationErr
 from alphalab.execution.fill import FillStatus, OrderInstruction
 from alphalab.execution.latency import ConstantLatency, DeterministicLatency, LatencyModel
 from alphalab.execution.policy import (
+    BookFillPolicy,
+    BookWalkFill,
+    DisplayedLevel,
     FillDecision,
     FillPolicy,
     FillTiming,
     ImmediateFill,
     LatencyPricing,
+    LevelFill,
     LiquidityCappedFill,
     LiquidityContext,
     RestRemainder,
@@ -174,7 +180,7 @@ from alphalab.execution.slippage import (
     PercentageSlippage,
     SlippageModel,
 )
-from alphalab.execution.state import ExecutionState
+from alphalab.execution.state import ExecutionState, WalkedBook
 from alphalab.execution.validation import validate_execution_parameters
 from alphalab.execution.venue_models import CheapestVenue, VenueExecution, VenueRouter
 from alphalab.execution.views import all_reports, report, reports_for_asset, reports_for_order
@@ -198,6 +204,10 @@ __all__ = [
     "AssetCapacity",
     "AssetLiquidity",
     "AuctionReopening",
+    "BookFillPolicy",
+    "BookImpact",
+    "BookSpread",
+    "BookWalkFill",
     "CandidateStatus",
     "CapacityConstraint",
     "CapacityModel",
@@ -211,6 +221,7 @@ __all__ = [
     "CostContext",
     "CostSettlement",
     "DeterministicLatency",
+    "DisplayedLevel",
     "ExecutionAlgorithm",
     "ExecutionBenchmarks",
     "ExecutionCompleted",
@@ -249,6 +260,7 @@ __all__ = [
     "LatencyMeasurement",
     "LatencyModel",
     "LatencyPricing",
+    "LevelFill",
     "LifecycleMark",
     "LinearImpact",
     "LiquidityCappedFill",
@@ -313,6 +325,7 @@ __all__ = [
     "VenueQuote",
     "VenueRouter",
     "VolumeProfile",
+    "WalkedBook",
     "algorithm_configuration_id",
     "all_reports",
     "cancel_algorithm",

@@ -7505,7 +7505,7 @@ findings:
     architecture_impact: "none"
     performance_impact: "neutral"
     verified: "v4.4.0 W11 (TST-027's classification)"
-    v440_outcome: "Kept and stated."
+    v440_outcome: "The first is built (W25, ADR-0086): a run may state BookWalkFill, or a policy of its own that defines walk, and an order that takes liquidity then takes one displayed price after another, an execution at each, the run keeping what it took of each price so that nothing displayed is sold twice; a run that states no such policy fills as it did. The second is W26's. The third and fourth are kept and stated: a peg the venue re-prices and a venue's matching rules are the venue's."
   - id: "LIM-019"
     category: "limitation"
     subsystem: "release"

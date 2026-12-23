@@ -229,9 +229,11 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0070 L1",
         "0070",
         "No book is walked: a marketable order takes the best level's displayed size per event.",
-        EXCLUDED,
-        "Kept (LIM-018): one quantity at one price per order per event (ADR-0060); sweeping "
-        "levels is a venue's matching, left to per-venue models.",
+        COMPLETED,
+        "Built in v4.4.0 (W25, ADR-0086): a run may state a fill policy that walks "
+        "(BookWalkFill), and an order then takes one displayed price after another; "
+        "tests/integration/test_orders_walk_the_displayed_book.py. One that states none is as "
+        "it was.",
     ),
     Settled(
         "ADR-0070 L2",

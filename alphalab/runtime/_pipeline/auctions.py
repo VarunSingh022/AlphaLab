@@ -58,6 +58,7 @@ from alphalab.runtime._pipeline.common import (
     _PACKAGE,
     _Routed,
 )
+from alphalab.runtime._pipeline.displayed import _arrival, _book_for, _to_arrive
 from alphalab.runtime._pipeline.instruments import _declared, _fund_record
 from alphalab.runtime._pipeline.margin import _trading_step, _venue_blocks
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
@@ -69,6 +70,7 @@ from alphalab.runtime._pipeline.venues import (
     _first_turn,
     _missed_open,
     _on_first_turn,
+    _opening,
     _outside_session,
     _ready,
     _within_limit,
@@ -391,6 +393,7 @@ def _uncross(
     if _venue_blocks(state, asset_id, event.timestamp, price):
         return state, _NO_ROUTING, queue
     current = state
+    policy, book = _book_for(state, event, asset_id, policy)
     orders: list[OMSOrder] = []
     reports: list[ExecutionReport] = []
     fills: list[CoreFill] = []
@@ -414,8 +417,10 @@ def _uncross(
             # Placed -- or, kept by its latency, arrived -- after the halt ended,
             # so it did not rest through it: its turn is continuous trading's, as
             # at any other event.
+            if book is not None and _to_arrive(order):
+                current, order, arriving = _reaching(current, order, event, late, arriving)
             current, new_reports, new_fills, new_trades = _work_order(
-                current, order, event, policy, rates, arriving=arriving, late=late
+                current, order, event, policy, rates, arriving=arriving, late=late, book=book
             )
             orders.append(current.oms.orders.find(order_id))
             reports.extend(new_reports)
@@ -475,6 +480,9 @@ def _fill_working_orders(
     ``before`` is the market as it stood before the event. At a bar that opened
     before an order was in the market, the order meets the bar's close alone
     (V44-F27, :func:`_missed_open`).
+
+    In a run that walks the book (ADR-0086) each order meets the one its
+    instrument displays, less what the orders before it took.
     """
 
     if state.config.fill_timing is FillTiming.NEXT_OPEN:
@@ -496,6 +504,9 @@ def _fill_working_orders(
         # expire expires, as it would at any event (ADR-0060 section 2).
         return _expire_due(state, asset_id, event.timestamp, queue)
     current = state
+    book = None
+    if state.execution.walked is not None:
+        policy, book = _book_for(state, event, asset_id, policy)
     observation = None if queue is None else _queue_observation(event)
     is_bar = isinstance(event, BarClosed)
     orders: list[OMSOrder] = []
@@ -523,6 +534,8 @@ def _fill_working_orders(
         late = is_bar and _arrives_late(state, order, event, before)
         arriving = late and _on_first_turn(order)
         current, order = _first_turn(current, order, event.timestamp)
+        if book is not None and _to_arrive(order):
+            current, order, arriving = _reaching(current, order, event, late, arriving)
         if _fund_record(current, asset_id) is not None:
             # A fund's order deals in full at its NAV, whatever size it shows, and
             # its NAV is the price it published: no open is one (ADR-0076).
@@ -556,16 +569,25 @@ def _fill_working_orders(
                 if turn.position != held:
                     queue = queue.placed(key, turn.position)
         current, new_reports, new_fills, new_trades = _work_order(
-            current, order, event, policy, rates, arriving=arriving, late=late, queue_turn=turn
+            current,
+            order,
+            event,
+            policy,
+            rates,
+            arriving=arriving,
+            late=late,
+            queue_turn=turn,
+            book=book,
         )
         after = current.oms.orders.find(order_id)
         if queue is not None and observation is not None:
             if not after.is_open:
                 # Filled, expired or withdrawn: it leaves the queue with the book.
                 queue = queue.without(key)
-            elif turn is None and _queued(after):
+            elif turn is None and _queued(after) and not _to_arrive(after):
                 # A stop-limit triggered at this event rests from here: it joins now.
-                # So does an order that reached the market within this bar (ADR-0060).
+                # So does an order that reached the market within this bar (ADR-0060),
+                # or a displayed book (ADR-0086); one still to reach it does not rest.
                 limit = after.limit_price
                 assert limit is not None
                 queue = queue.placed(
@@ -582,6 +604,28 @@ def _fill_working_orders(
         orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), trades=tuple(trades)
     )
     return current, routed, queue
+
+
+def _reaching(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    event: MarketEvent,
+    late: bool,
+    arriving: bool,
+) -> tuple[ExecutionPipelineState, OMSOrder, bool]:
+    """``order``, still to meet a displayed book, at ``event``; and whether it arrives there.
+
+    It does at every event but the bar whose open is its turn's price, under
+    ``NEXT_OPEN``: it was in the market for the whole of that one, and what it
+    does not fill there it rests with, having arrived (ADR-0086). One already
+    ``arriving``, its latency having ended within the event's bar, is priced by
+    that bar's close, whatever the book before it said.
+    """
+
+    if arriving or (not late and _opening(state, order, event) is not None):
+        state, order = _arrival(state, order, False)
+        return state, order, arriving
+    return state, order, True
 
 
 def _note_late_legs(
@@ -689,7 +733,9 @@ def _queue_after_step(
     asset -- by a timer, a slice or an observation -- has no event of its own
     to join at, and starts its first turn from an unknown queue instead. So does
     one still on its way to the market (``POST_LATENCY_EVENT``, ADR-0060), which
-    joins at the bar its latency ended within when that is where it arrives.
+    joins at the bar its latency ended within when that is where it arrives. One
+    still to meet a displayed book it is priced to take from rests nowhere yet: it
+    joins where it meets one, with what it leaves (ADR-0086).
 
     Orders that end at their turn leave the book there
     (:func:`_fill_working_orders`); one ended otherwise -- a settlement, a
@@ -708,7 +754,7 @@ def _queue_after_step(
         if queue.position_of(key) is not None:
             continue
         order = state.oms.orders.find(order_id)
-        if not _queued(order) or not _ready(order, event.timestamp):
+        if not _queued(order) or not _ready(order, event.timestamp) or _to_arrive(order):
             continue
         limit = order.limit_price
         assert limit is not None  # a queued order is a limit order
