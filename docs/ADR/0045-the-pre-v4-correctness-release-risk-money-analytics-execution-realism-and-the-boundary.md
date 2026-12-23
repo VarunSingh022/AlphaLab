@@ -63,6 +63,13 @@ trade that reduces gross exposure is never refused by the gross limit; in a
 drawdown or daily-loss breach only orders that grow absolute exposure are
 refused, and the breach is reported on every decision.
 
+**Amended in v4.4.0 (V44-F23).** What an order adds is not always what it pays.
+A purchase past a short is charged for the long it opens, and its fill pays for
+the cover with it. So a purchase that needs the cash to be there is also refused
+unless the cash pays for all of it, beside what the purchases already working
+pay. A purchase within the short still spends no buying power: a buy-in must go
+through (FUT-017).
+
 *Why projection rather than per-check arithmetic:* each v3.9 check did its own
 arithmetic on the order alone, and three of them added a notional to a quantity
 or ignored the side. One projection, built once, is one place to be right.

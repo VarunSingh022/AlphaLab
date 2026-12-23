@@ -1022,6 +1022,17 @@
       "fix": "One function says what a currency's cash can spend now, and one what the working orders will pay in it: conversions, deliveries and packages read the first and are booked as the obligation they leave; the second counts a line's order at its value date and a funded sale's base. ADR-0077 settled point 12. Mutations VF241 to VF247.",
       "tests": "tests/integration/test_cash_owed_later.py, six of its seven tests failing on 424dbd1 and the seventh, the control, passing",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F23",
+      "date": "2026-12-23",
+      "workstream": "W23",
+      "kind": "defect (shipped: the gate's charge in v3.10.0, the cover's in v4.2.0; found by random books while closing W23)",
+      "what": "A purchase that covers a short and goes on to a long was charged buying power for the long alone, and its fill pays for both, so a run accepted an order it could not pay and stopped at its fill with InsufficientFundsError. So could one that waited beside a cover still working, whose cost the gate did not count, and one a working short sale would have offset, which adds nothing to the position. A book of several currencies did not ask a purchase past a short what its own currency's cash could pay.",
+      "cause": "The gate asks what an order adds to the position (RSK-001); FUT-017 made a cover owed whatever the cash, and a purchase past the short was taken for one.",
+      "fix": "A purchase that needs the cash to be there is also asked what it pays, beside what the purchases already working pay, each at its limit where that is below the market. One that fills at once is ahead of a working cover or a purchase on margin, and one within the short is not asked. ADR-0045 decision 1, amended. Mutations VF283 to VF297, and V06 re-targeted.",
+      "tests": "tests/regression/test_a_purchase_pays_for_all_it_buys.py (the reproduction, each kind of working order, the unchanged cases, and eighty random long and short books at unchanged prices) and tests/integration/test_random_margin_books.py",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1137,6 +1148,12 @@
       "change": "V44-F22 (ADR-0077 settled point 12): what a conversion, a delivery and a purchase may spend beside what a pair's line owes later",
       "kind": "correction",
       "moves": "Only runs that declare an FxLine, or sell a pair with an order still working. A conversion or delivery v4.3.0 refused, or stopped on, is booked; a purchase beside a working sale that would have stopped the run at the second fill is refused as an order. Every other figure, identity and payload is what it was.",
+      "migration": "None."
+    },
+    {
+      "change": "V44-F23 (ADR-0045 decision 1, amended): RiskEngine.evaluate and project take payment, RiskProjection carries payment and payable, and a purchase that needs the cash to be there is refused unless the cash pays for all of it",
+      "kind": "correction",
+      "moves": "Only orders the cash could not pay for beside what was already working: v4.3.0 accepted one and stopped the run at its fill, unless cash had come in or what it waited beside had not filled first. It is now refused, and reaches its strategy as a refusal. Every other order is judged on the figures it was, a gate given no payment decides as it did, and no payload or identity changes.",
       "migration": "None."
     }
   ],
@@ -1758,6 +1775,10 @@
     {
       "date": "2026-12-23",
       "entry": "W23 built (ADR-0067 L1, ADR-0085): an account may state the margin agreements its FX forwards are dealt under, and a run posts, calls for, returns and closes out by them. One defect shipped in v4.3.0 found and fixed (V44-F22): cash a line owes only later did not pay for a conversion or a delivery, and two working orders could be promised the same euros. LIM-017 is closed. CI 51223237400 passed all nine cells on 424dbd1, so W21, W22 and W24 are hosted-validated."
+    },
+    {
+      "date": "2026-12-23",
+      "entry": "W23 committed (cc286fb) after random books found its calls paid before another dealer's returns, corrected. The same books found a defect shipped since v3.10 (V44-F23): a purchase past a short was accepted on cash that paid for the long and not for the cover. Fixed as its own commit; 3,000 random long and short books at unchanged prices then stop only where a cover accepted later took a waiting purchase's cash."
     }
   ]
 }

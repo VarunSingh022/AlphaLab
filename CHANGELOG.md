@@ -321,6 +321,20 @@ v4.3 identity is reproduced without it.
   could both be accepted and the second to fill stopped the run with
   `InsufficientFundsError`; the purchase is now refused, naming what the book can
   pay. A run is changed only by one of these.
+- **A purchase could be accepted on cash that would not pay for it, and stop the
+  run at its fill** (V44-F23, ADR-0045). Buying power is charged for what an order
+  adds to a position, so a purchase covering a short on its way to a long was
+  charged for the long alone, while its fill pays for both and raised
+  `InsufficientFundsError`. So could the fill of a purchase that waited beside a
+  cover, or that a working short sale would have offset. A purchase that needs
+  the cash to be there is now refused, as an order, unless the cash pays for all
+  of it beside what the purchases already working pay, each at its limit where
+  that is below the market. One that fills at once goes ahead of a working cover
+  or a purchase on margin, and one within the short is not asked, as before. In a
+  book of several currencies a purchase past a short is held to its own
+  currency's cash. `RiskEngine.evaluate` and `project` take what an order pays and
+  the cash there is for it (`payment`), and `RiskProjection` carries both; a
+  caller stating neither is judged as before.
 - **A package with a leg in another currency stopped the run** (V44-F19). Since
   packages were added in v4.3.0 their legs were sized and risk-checked with no
   exchange rates, so a leg priced in a currency other than the account's raised

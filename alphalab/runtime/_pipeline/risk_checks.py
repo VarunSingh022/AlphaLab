@@ -19,6 +19,7 @@ from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.order_request import OrderRequest
+from alphalab.execution.policy import LatencyPricing
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.state import OMSState
@@ -29,11 +30,15 @@ from alphalab.risk.decision import RiskDecision
 from alphalab.risk.engine import RiskEngine
 from alphalab.risk.projection import NO_WORKING_ORDERS, BucketExposure, WorkingExposure
 from alphalab.risk.state import RiskState
-from alphalab.runtime._pipeline.economics import _unit_value
+from alphalab.runtime._pipeline.cash import _purchased_on_margin
+from alphalab.runtime._pipeline.common import _HELD_TIMINGS
+from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
+from alphalab.runtime._pipeline.instruments import _fx_record
 from alphalab.runtime._pipeline.margin import _buying_power_charge, _projected_margin
 from alphalab.runtime._pipeline.model import (
     ExecutionPipelineConfig,
     ExecutionPipelineState,
+    ExecutionRouting,
     UnpricedAsset,
     UnpricedReason,
 )
@@ -170,6 +175,7 @@ def _risk_decision(
     """
 
     position = state.portfolio.positions.get(request.asset_id)
+    held = position.quantity if position is not None else _ZERO
     # One unit's value, not its price: a notional limit reads a contract on
     # fifty units of an index as fifty times its quote (ACC-005).
     price = _unit_value(
@@ -182,7 +188,7 @@ def _risk_decision(
         state.risk,
         request,
         timestamp,
-        position=position.quantity if position is not None else _ZERO,
+        position=held,
         price=price,
         working=working,
         buckets=_bucket_exposures(state, request, price, working),
@@ -190,7 +196,108 @@ def _risk_decision(
             state, request.asset_id, price, rates, timestamp, request.side is CoreSide.BUY
         ),
         margin=_gate_margin(state, request, rates, timestamp),
+        payment=_payment(state, request, price, held, working, rates, timestamp),
     )
+
+
+def _payment(
+    state: ExecutionPipelineState,
+    request: OrderRequest,
+    unit: Decimal,
+    held: Decimal,
+    working: Mapping[str, WorkingExposure],
+    rates: FxRates,
+    at: float,
+) -> tuple[Decimal, Decimal] | None:
+    """What ``request`` pays in cash when it fills and the cash there is for it (V44-F23).
+
+    Asked of a purchase that needs the cash to be there, and only where it can
+    pay more than it is charged: its asset is held short, or an order is working.
+    ``None`` otherwise, and of a purchase within the short: a buy-in goes through.
+
+    The cash is buying power less what the purchases already working pay. An
+    order that fills at once is ahead of them, so only those that need the cash
+    themselves are counted against it.
+    """
+
+    active = state.oms.active_orders
+    asset_id, quantity = request.asset_id, request.quantity
+    if request.side is not CoreSide.BUY or (held >= 0 and not active):
+        return None
+    if not _pays_cash(state, asset_id) or _financed(state, asset_id, quantity, held):
+        return None
+    ctx = ACCOUNTING_CONTEXT
+    first = _fills_at_once(state, request)
+    payable = state.risk.buying_power
+    for order_id in active:
+        order = state.oms.orders.find(order_id)
+        bought = order.asset_id
+        if order.side is not CoreSide.BUY or bought not in working or not _pays_cash(state, bought):
+            continue
+        left, pending = order.remaining_quantity, working[bought]
+        if first and _financed(state, bought, left, pending.position):
+            continue
+        paid = _paid_at(state, bought, pending.price, order.limit_price, rates, at)
+        payable = ctx.subtract(payable, ctx.multiply(left, paid))
+    paid = _paid_at(state, asset_id, unit, request.terms.limit_price, rates, at)
+    return ctx.multiply(quantity, paid), payable
+
+
+def _pays_cash(state: ExecutionPipelineState, asset_id: str) -> bool:
+    """Whether a purchase of ``asset_id`` pays its value in cash when it fills.
+
+    Not one whose gains settle as cash (ACC-005), nor an FX deal, whose own
+    currency's cash is read by its own rule (ADR-0067).
+    """
+
+    if _fx_record(state, asset_id) is not None:
+        return False
+    economics = _economics_of(state, asset_id)
+    return economics is None or economics.settlement.pays_notional
+
+
+def _financed(
+    state: ExecutionPipelineState, asset_id: str, quantity: Decimal, held: Decimal
+) -> bool:
+    """Whether buying ``quantity`` is booked whatever the cash: a cover, or on margin.
+
+    A purchase within the short is owed (FUT-017), and one on margin borrowed
+    (FUT-018). Any other needs the cash to be there when it fills.
+    """
+
+    return quantity <= -held or _purchased_on_margin(state, asset_id, quantity)
+
+
+def _fills_at_once(state: ExecutionPipelineState, request: OrderRequest) -> bool:
+    """Whether ``request`` trades in the step that places it, before any order working."""
+
+    config = state.config
+    return (
+        config.routing is ExecutionRouting.SIMULATED
+        and config.fill_timing not in _HELD_TIMINGS
+        and config.latency_pricing is not LatencyPricing.POST_LATENCY_EVENT
+        and not request.terms.rests
+    )
+
+
+def _paid_at(
+    state: ExecutionPipelineState,
+    asset_id: str,
+    unit: Decimal,
+    limit_price: Decimal | None,
+    rates: FxRates,
+    at: float,
+) -> Decimal:
+    """What one unit bought pays: ``unit``, the market's value, or a limit below it.
+
+    A limit above the market is judged at the market, as what an order adds always
+    was: the gate does not know whether the order will meet the market or rest.
+    """
+
+    if limit_price is None:
+        return unit
+    limit = _price_in_base(state, asset_id, limit_price, rates, at)
+    return min(unit, _unit_value(state, asset_id, limit).copy_abs())
 
 
 def _gate_margin(

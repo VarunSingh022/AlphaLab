@@ -199,11 +199,12 @@ Either way, leave room for prices to move between sizing and filling. A net
 exposure below one is the model's to state; the engine chooses no buffer.
 
 A purchase the run refuses before it is an order -- one its currency's cash
-cannot pay (ACC-017), or one the risk gate refuses -- reaches the strategy as an
-order event, and only if it subscribes to its orders. Its book does not hold
-what was refused, so the next rebalance targets it again. To see a refusal when
-it happens, subscribe to orders, or reconcile the account to the last targets
-at every rebalance, as S-14's test does
+cannot pay (ACC-017), or one the risk gate refuses, as it does one that covers a
+short and goes on to a long the cash cannot pay for as well (v4.4) -- reaches the
+strategy as an order event, and only if it subscribes to its orders. Its book
+does not hold what was refused, so the next rebalance targets it again. To see a
+refusal when it happens, subscribe to orders, or reconcile the account to the
+last targets at every rebalance, as S-14's test does
 (`tests/integration/test_hedged_book_end_to_end.py`).
 
 ---

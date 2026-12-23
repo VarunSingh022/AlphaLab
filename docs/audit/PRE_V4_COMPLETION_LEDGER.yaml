@@ -117,6 +117,7 @@ findings:
     v4_disposition: "FIX"
     verified: "empirical probe"
     v310_outcome: "Buying power charged only for the increasing part (RiskProjection.increasing_notional). Reversal semantics decided here: a reversal is charged for its new opposite leg only."
+    v440_outcome: "Amended (V44-F23, ADR-0045): a reversal is still charged for its new leg only, and a purchase that needs the cash to be there is refused unless the cash pays for the cover as well."
   - id: "RSK-002"
     category: "correctness"
     subsystem: "risk"

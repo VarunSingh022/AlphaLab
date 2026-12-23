@@ -121,6 +121,10 @@ class RiskProjection:
             requirement after the order, when one is declared, which the margin
             limit reads in place of gross exposure (FUT-019); ``None`` otherwise.
         margin_equity: The margin equity it is taken over.
+        payment: What the order pays in cash when it fills, where the caller
+            states it (v4.4, V44-F23): a purchase past a short is charged for the
+            long it opens, and pays for the cover with it. ``None`` otherwise.
+        payable: The cash there is to pay it.
     """
 
     asset_id: str
@@ -137,6 +141,8 @@ class RiskProjection:
     nav: Decimal
     margin_requirement: Decimal | None = None
     margin_equity: Decimal | None = None
+    payment: Decimal | None = None
+    payable: Decimal | None = None
 
     @property
     def increases_exposure(self) -> bool:
@@ -166,6 +172,7 @@ def project(
     working: Mapping[str, WorkingExposure] = NO_WORKING_ORDERS,
     charge: Decimal | None = None,
     margin: tuple[Decimal, Decimal] | None = None,
+    payment: tuple[Decimal, Decimal] | None = None,
 ) -> RiskProjection:
     """Project the book after ``request``, counting ``working`` orders.
 
@@ -180,6 +187,9 @@ def project(
             that is not ``price`` -- see :attr:`WorkingExposure.charge`.
         margin: The declared margin model's initial requirement and margin
             equity after the order, when the account declares one (FUT-019).
+        payment: What the order pays in cash when it fills, and the cash there is
+            to pay it, when that may be more than its growth is charged (v4.4,
+            V44-F23).
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -239,6 +249,8 @@ def project(
         state.current_nav,  # nav
         None if margin is None else margin[0],  # margin_requirement
         None if margin is None else margin[1],  # margin_equity
+        None if payment is None else payment[0],  # payment
+        None if payment is None else payment[1],  # payable
     )
 
 

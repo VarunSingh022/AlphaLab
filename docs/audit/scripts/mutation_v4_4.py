@@ -37,8 +37,10 @@ Carrying a line's leg to its value date (V44-F20) rewrote the path of a currency
 pending cash (**MA34**, **MA37**, **MA38**). Dealing a forward on margin (W23) gave
 its leg the same standing as a line's, and one function what a currency can pay
 (**MA20**, **MA33**, **MA35**, **MA36**), and asks growth of an instant (**SP101**).
+Asking what a purchase pays beside what it adds (V44-F23) rewrote the buying-power
+check (**V06**).
 
-v4.4's own series (``V44``, VF01-VF282) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF297) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -50,9 +52,10 @@ writes below the current version without a deep copy (V44-F12), what
 FUT-054's bounded work must leave as it was (W19, VF38-VF80), a series captured
 in another currency (W21, VF81-VF85), the contracts ADR-0083 completes (W22,
 VF86-VF109), a forward valued before it settles (W24, VF110-VF159), what a
-line's leg leaves once it settles (V44-F20 and V44-F21, VF160-VF165), and a
-forward dealt on margin, with what cash owed later may pay (W23 and V44-F22,
-VF166-VF282). Run them with ``--only VF01,...``.
+line's leg leaves once it settles (V44-F20 and V44-F21, VF160-VF165), a forward
+dealt on margin, with what cash owed later may pay (W23 and V44-F22,
+VF166-VF282), and what a purchase pays for all it buys (V44-F23, VF283-VF297).
+Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -100,6 +103,15 @@ _APPEND_LOG = "alphalab/common/append_log.py"
 _RUN_CASH = "alphalab/runtime/_pipeline/cash.py"
 
 RETARGETED: dict[str, Any] = {
+    "V06": Mutation(
+        "V06",
+        "buying power charged on reductions",
+        "alphalab/risk/checks.py",
+        "    required, available = projection.increasing_notional, "
+        "projection.available_buying_power\n",
+        "    required, available = abs(projection.order_quantity) * projection.price, "
+        "projection.available_buying_power\n",
+    ),
     "M09": Mutation(
         "M09",
         "sample variance divides by n",
@@ -389,6 +401,8 @@ _RUN_FX_MARGIN = "alphalab/runtime/_pipeline/fx_margin.py"
 _FX_CALLS = "alphalab/runtime/_pipeline/fx_margin_calls.py"
 _LIFECYCLE = "alphalab/runtime/_pipeline/lifecycle.py"
 _PIPELINE = "alphalab/runtime/execution_pipeline.py"
+_RISK_CHECKS = "alphalab/risk/checks.py"
+_RUN_RISK = "alphalab/runtime/_pipeline/risk_checks.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -2465,6 +2479,111 @@ V44: tuple[Any, ...] = (
         _FX_CALLS,
         "        free = _payable(current.portfolio, ",
         "        free = _payable(state.portfolio, ",
+    ),
+    Mutation(
+        "VF283",
+        "a purchase past a short is asked for the long it opens alone",
+        _RISK_CHECKS,
+        "    if projection.payment is not None and (required <= _ZERO or required <= available):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF284",
+        "what an order pays is not asked when it adds nothing",
+        _RISK_CHECKS,
+        "    if projection.payment is not None and (required <= _ZERO or required <= available):\n",
+        "    if projection.payment is not None and _ZERO < required <= available:\n",
+    ),
+    Mutation(
+        "VF285",
+        "what the purchases working pay is left to be spent twice",
+        _RUN_RISK,
+        "        payable = ctx.subtract(payable, ctx.multiply(left, paid))\n",
+        "        payable = +payable\n",
+    ),
+    Mutation(
+        "VF286",
+        "a purchase that fills at once is held back for a cover behind it",
+        _RUN_RISK,
+        "        if first and _financed(",
+        "        if False and _financed(",
+    ),
+    Mutation(
+        "VF287",
+        "a purchase that waits forgets that a cover may go first",
+        _RUN_RISK,
+        "        if first and _financed(",
+        "        if _financed(",
+    ),
+    Mutation(
+        "VF288",
+        "a buy-in is refused for want of cash",
+        _RUN_RISK,
+        " or _financed(state, asset_id, quantity, held):\n",
+        ":\n",
+    ),
+    Mutation(
+        "VF289",
+        "a contract's notional is asked for in cash",
+        _RUN_RISK,
+        "    if not _pays_cash(state, asset_id) or _financed(",
+        "    if _financed(",
+    ),
+    Mutation(
+        "VF290",
+        "a purchase on margin is held to its whole cost",
+        _RUN_RISK,
+        "    return quantity <= -held or _purchased_on_margin(state, asset_id, quantity)\n",
+        "    return quantity <= -held\n",
+    ),
+    Mutation(
+        "VF291",
+        "a purchase bid for below the market is held to the market",
+        _RUN_RISK,
+        "    return min(unit, _unit_value(state, asset_id, limit).copy_abs())\n",
+        "    return unit\n",
+    ),
+    Mutation(
+        "VF292",
+        "a limit above the market holds back more than the market asks",
+        _RUN_RISK,
+        "    return min(unit, _unit_value(state, asset_id, limit).copy_abs())\n",
+        "    return _unit_value(state, asset_id, limit).copy_abs()\n",
+    ),
+    Mutation(
+        "VF293",
+        "an order held for the next event counts as filled at once",
+        _RUN_RISK,
+        "        and config.fill_timing not in _HELD_TIMINGS\n",
+        "",
+    ),
+    Mutation(
+        "VF294",
+        "an order that rests counts as filled at once",
+        _RUN_RISK,
+        "        and not request.terms.rests\n",
+        "",
+    ),
+    Mutation(
+        "VF295",
+        "no order is asked what it pays beside the orders working",
+        _RUN_RISK,
+        "    if request.side is not CoreSide.BUY or (held >= 0 and not active):\n",
+        "    if request.side is not CoreSide.BUY or held >= 0:\n",
+    ),
+    Mutation(
+        "VF296",
+        "past a short, a currency's cash is not asked at all",
+        _RUN_CASH,
+        "    if position is not None and position.quantity <= -request.quantity:\n",
+        "    if position is not None and position.quantity < 0:\n",
+    ),
+    Mutation(
+        "VF297",
+        "every purchase is held to its currency's cash at its limit",
+        _RUN_CASH,
+        "    if position is not None and position.quantity < 0 and limit is not None:\n",
+        "    if limit is not None:\n",
     ),
 )
 

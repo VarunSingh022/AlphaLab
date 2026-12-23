@@ -47,9 +47,11 @@ def _currency_cash_refusal(
     Read only in a book settling more than one currency -- in one, buying power
     is that currency's cash and the risk gate holds it -- or margining its FX
     forwards, which take cash no order spends (v4.4, ADR-0085); and only for a
-    purchase paying its notional in full: not one covering a short, which is
-    financed past the cash (FUT-017), nor one bought on margin (FUT-018). Its cost
-    at the request's price must be within the currency's cash less what is
+    purchase paying its notional in full: not one that only covers a short, which
+    is owed whatever the cash (FUT-017), nor one bought on margin (FUT-018). One
+    that goes past the short pays for all it buys (v4.4, V44-F23), at its limit
+    where that is below the market. A purchase's cost at
+    the request's price must be within the currency's cash less what is
     reserved, less what pending entries take of it (:func:`_pending_path`:
     proceeds not yet received pay nothing now, and a pending debit holds back
     only what credits arriving by its date leave unpaid), less every order
@@ -72,14 +74,18 @@ def _currency_cash_refusal(
     if economics is not None and not economics.settlement.pays_notional:
         return None
     position = state.portfolio.positions.get(asset_id)
-    if position is not None and position.quantity < 0:
-        return None  # a cover, financed past the cash
+    if position is not None and position.quantity <= -request.quantity:
+        return None  # a cover, owed whatever the cash
     if _purchased_on_margin(state, asset_id, request.quantity):
         return None
     currency = _settlement_currency_for(state, asset_id)
     ctx = ACCOUNTING_CONTEXT
     multiplier = _multiplier(economics)
-    cost = ctx.multiply(ctx.multiply(request.quantity, request.price), multiplier)
+    price = request.price
+    limit = request.terms.limit_price
+    if position is not None and position.quantity < 0 and limit is not None:
+        price = min(price, limit)
+    cost = ctx.multiply(ctx.multiply(request.quantity, price), multiplier)
     held = _held_back(state, currency, rates, at)
     if isinstance(held, str):
         return held

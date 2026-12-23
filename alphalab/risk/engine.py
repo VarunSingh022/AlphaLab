@@ -78,6 +78,7 @@ class RiskEngine:
         buckets: tuple[BucketExposure, ...] = (),
         charge: Decimal | None = None,
         margin: tuple[Decimal, Decimal] | None = None,
+        payment: tuple[Decimal, Decimal] | None = None,
     ) -> tuple[RiskState, RiskDecision]:
         """Judge ``request`` against every limit, on the book it would leave.
 
@@ -100,6 +101,10 @@ class RiskEngine:
             margin: The declared margin model's initial requirement and margin
                 equity after the order, which the margin limit reads in place of
                 gross exposure over net asset value (FUT-019).
+            payment: What the order pays in cash when it fills, and the cash there
+                is to pay it. Buying power is charged for what an order adds to a
+                position, and a purchase past a short pays for the cover as well
+                (v4.4, V44-F23). ``None`` asks only the charge.
         """
 
         validate_order_request(request)
@@ -114,6 +119,7 @@ class RiskEngine:
             working=working,
             charge=charge,
             margin=margin,
+            payment=payment,
         )
 
         checks = (
