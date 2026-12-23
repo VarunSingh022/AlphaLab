@@ -44,6 +44,7 @@ from alphalab.risk.decision import RiskDecision
 from alphalab.runtime._pipeline.calendars import _settlement_calendar_refusal
 from alphalab.runtime._pipeline.cash import _fx_deal_refusal, _fx_flows, _spendable
 from alphalab.runtime._pipeline.common import (
+    _MISSED_OPEN,
     _NO_ROUTING,
     _NOT_ORDERS,
     _PACKAGE,
@@ -80,6 +81,7 @@ from alphalab.runtime._pipeline.venues import (
     _await_latency,
     _latency_spent,
     _opening,
+    _outside_session,
     _ready,
     _rest_over,
 )
@@ -736,10 +738,16 @@ def _package_turn(
     if _rest_over(first, at):
         return _end_package(current, legs, at)
     events = _instant_events(current.market.events, at)
+    if any(_outside_session(current, events[leg.asset_id], leg.asset_id) for leg in legs):
+        # A pre- or post-market bar gives no NEXT_OPEN order its turn (ADR-0060
+        # section 2), and a leg without one keeps its package waiting (V44-F28).
+        return current, _NO_ROUTING
     decided: list[tuple[OMSOrder, MarketEvent, Decimal, FillDecision]] = []
     for leg in legs:
         leg_event = events[leg.asset_id]
-        price = _opening(current, leg, leg_event)
+        # A bar that opened before the package was decided prices it at its close.
+        missed = leg.metadata.get(_MISSED_OPEN) == leg_event.event_id
+        price = None if missed else _opening(current, leg, leg_event)
         if price is None:
             price = current.market_prices[leg.asset_id]
         if _venue_blocks(current, leg.asset_id, at, price):

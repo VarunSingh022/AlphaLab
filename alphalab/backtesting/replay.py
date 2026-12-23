@@ -672,6 +672,7 @@ def _drive(
             if observe is not None:
                 observe(state, inputs.rates)
         # Under a plan the queue book is the children's (ADR-0061), as in the backtest.
+        earlier = state.pipeline.market
         state, result = RunEngine.advance(
             state,
             record,
@@ -685,7 +686,13 @@ def _drive(
             queue = result.queue
         if book is not None and result is not None:
             book, state, queue = work_children(
-                book, state, result.market_event, inputs.rates, queue, context_factory
+                book,
+                state,
+                result.market_event,
+                inputs.rates,
+                queue,
+                context_factory,
+                earlier,
             )
             if observe is not None:
                 observe(state, inputs.rates)

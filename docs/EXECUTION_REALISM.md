@@ -91,6 +91,31 @@ as it always has; a quote, trade or tick has no open, so its turn is
 post-market bar -- though what is due still expires -- so an order decided after a
 session's last bar fills at the next session's first open.
 
+**No order is filled from the part of a bar before it was placed**, under any
+timing. A bar arrives when it closes, and shows its open, high and low only to
+an order that was in the market as it opened. One placed later -- at a quote, by a
+timer, at a finer bar, at another instrument's event -- meets that bar's close
+alone: a market order fills there, a limit order when the close is at or through
+its limit, a stop when the close has reached it. Three things follow.
+
+- **Several instruments, one close.** A strategy that decides at one share's
+  close and trades another is given the other's *next* open under `NEXT_OPEN`,
+  though its bar of the same close arrives afterwards. Under `NEXT_EVENT` that
+  bar is the next event, so the order fills at a close of the very instant it was
+  decided at. Where that is too generous, choose `NEXT_OPEN`.
+- **A daily bar opens with its session.** Declare the venue's calendar
+  (`ExecutionPipelineConfig.calendars`) and an order decided before the bell -- by
+  a timer at 8:00, or in London for New York -- meets the day from its open.
+  Without one nothing says when the day opened, and an order decided inside a
+  daily bar's twenty-four hours meets its close.
+- **A halt inside a bar.** An auction reopening is read from the open of the
+  first bar after the halt. When that bar opened before the halt did, its open is
+  no reopening print, and its orders trade there as at any other bar.
+
+(Before v4.4 an order working when a bar arrived was given all of it: V44-F27. A
+run of one interval of bars that decides at an instrument's bar and trades that
+instrument is unchanged.)
+
 An order placed on another instrument's event -- a pair's second leg, a hedge --
 meets its own instrument's market whatever the timing. Under `SAME_EVENT` that is
 what the instrument last showed: the quote, print or bar its mark came from, with

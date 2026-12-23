@@ -161,18 +161,22 @@ from alphalab.market.events import (
     TickReceived,
     TradeReceived,
 )
+from alphalab.market.state import MarketState
 from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.portfolio.fx import NO_RATES, FxRates
 
 # _queue_observation is what an event shows a queue model, read as the pipeline
 # reads it for an order resting there: one reading for a plan's children and a
-# run's own orders (ADR-0061).
+# run's own orders (ADR-0061). So is whether a bar opened before a child was
+# there, and what such a bar shows it (V44-F27).
 from alphalab.runtime.execution_pipeline import (
     ContextFactory,
     ExecutionPipeline,
     ExecutionPipelineState,
     ExecutionRouting,
+    _close_alone,
+    _missed_open,
     _queue_observation,
 )
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunState
@@ -616,6 +620,7 @@ def _turn(
     fill_policy: FillPolicy,
     *,
     arriving: bool,
+    late: bool = False,
     queue_turn: QueueTurn | None = None,
 ) -> tuple[AlgorithmBook, ExecutionPipelineState, AlgorithmState]:
     """One child's turn at ``event``: its fill settled on the parent, its outcome booked."""
@@ -629,6 +634,7 @@ def _turn(
         fill_policy,
         rates,
         arriving=arriving,
+        late=late,
         queue_turn=queue_turn,
     )
     fills = book.fills
@@ -659,7 +665,8 @@ def _work_parent(
     event: MarketEvent,
     rates: FxRates,
     fill_policy: FillPolicy,
-    queue: QueueBook | None = None,
+    queue: QueueBook | None,
+    before: MarketState,
 ) -> tuple[AlgorithmBook, ExecutionPipelineState, QueueBook | None]:
     at = event.timestamp
     algorithm = book.working[order_id]
@@ -686,9 +693,14 @@ def _work_parent(
     for child in algorithm.working_children:
         if child.released_at < at or (same_event and child.released_at == at):
             turn = None
+            # A bar that opened before the child was released shows it its close alone.
+            late = isinstance(event, BarClosed) and _missed_open(
+                pipeline, event.bar, before, child.released_at, child.released_at
+            )
             if queue is not None and observation is not None and _queued_child(child):
                 working = algorithm.children[child.child_id].working
-                queue, turn = _advance_child(queue, child, working, observation)
+                seen = _close_alone(event) if late else observation
+                queue, turn = _advance_child(queue, child, working, seen)
             book, pipeline, algorithm = _turn(
                 book,
                 pipeline,
@@ -698,6 +710,7 @@ def _work_parent(
                 rates,
                 fill_policy,
                 arriving=False,
+                late=late,
                 queue_turn=turn,
             )
 
@@ -848,6 +861,7 @@ def work(
     rates: FxRates = NO_RATES,
     *,
     context_factory: ContextFactory | None = None,
+    before: MarketState | None = None,
 ) -> tuple[AlgorithmBook, RunState]:
     """Work every parent in ``event``'s asset at ``event``, after the run's own step at it.
 
@@ -860,11 +874,19 @@ def work(
     (:meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.deliver_child_fills`),
     as both historical drivers do.
 
+    ``before`` (v4.4) is the market as it stood before the run's step at the
+    event, ``state.pipeline.market`` of the state given to
+    :meth:`~alphalab.runtime.run.RunEngine.advance`, as both drivers pass it. A
+    bar that opened before a child was released gives the child its close alone,
+    and the asset's last bar of the same interval, held there, says when a bar
+    shorter than its interval opened; without it a bar is taken to be as long as
+    its interval.
+
     Raises:
         ExecutionPlanError: If the run does not route ``ALGORITHMIC``.
     """
 
-    book, state, _ = _work(book, state, event, rates, None, context_factory)
+    book, state, _ = _work(book, state, event, rates, None, context_factory, before)
     return book, state
 
 
@@ -875,6 +897,7 @@ def _work(
     rates: FxRates,
     queue: QueueBook | None,
     context_factory: ContextFactory | None = None,
+    before: MarketState | None = None,
 ) -> tuple[AlgorithmBook, RunState, QueueBook | None]:
     """:func:`work`, under the queue book ``queue`` when one is given (ADR-0061).
 
@@ -894,11 +917,12 @@ def _work(
     book, pipeline = _adopt(book, pipeline, asset_id, event.timestamp)
     fills_before = len(book.fills)
     history_before = len(pipeline.execution.history)
+    earlier = pipeline.market if before is None else before
     for order_id, algorithm in tuple(book.working.items()):
         if algorithm.parent.asset_id != asset_id:
             continue
         book, pipeline, queue = _work_parent(
-            book, pipeline, order_id, event, rates, state.config.fill_policy, queue
+            book, pipeline, order_id, event, rates, state.config.fill_policy, queue, earlier
         )
     if context_factory is not None and len(book.fills) > fills_before:
         # The children's fills here, each with the report it settled through.

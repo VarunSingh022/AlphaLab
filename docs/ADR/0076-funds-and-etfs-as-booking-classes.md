@@ -60,7 +60,9 @@ redemption by authorized participants is out of scope.
   cutoff cannot be assumed.
 - **How it is held.** The order is held from the market until the close
   (ADR-0060's hold), then worked at the fund's first price after it. That
-  price is its NAV, and the order fills there in full.
+  price is its NAV, and the order fills there in full. A bar's price is its
+  close: a fund publishes one price a day and has no open to deal at, under
+  `NEXT_OPEN` too (corrected in v4.4, V44-F27).
 - **What a fund's order may be.** A market order, good till cancelled. A day
   order would expire at the very close it is dealt after. A limit, a stop, an
   auction order, an execution algorithm's order and a package's leg are each

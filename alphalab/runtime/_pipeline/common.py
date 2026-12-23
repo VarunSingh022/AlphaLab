@@ -110,6 +110,10 @@ _PACKAGE_FROM: Final = "package_from"
 
 _PACKAGE_AFTER: Final = "package_after"
 
+#: The bar that opened before a package's leg was decided, by its event's id: at
+#: that bar the leg is priced at the close, not at the open (V44-F27).
+_MISSED_OPEN: Final = "package_missed_open"
+
 #: The annotations a run writes in an order's metadata and reads back as an
 #: instant, and the one it reads back as a count: a payload restoring an order
 #: is held to them, so a corrupt one is refused when it is read, not followed

@@ -399,6 +399,7 @@ def _drive(
                     observe(state, cursor.rates)
             # Under a plan the run's own orders are parents, which never rest: the
             # queue book is the children's, worked beside them (ADR-0061).
+            earlier = state.pipeline.market
             state, result = RunEngine.advance(
                 state,
                 record,
@@ -412,7 +413,13 @@ def _drive(
                 queued = result.queue
             if book is not None and result is not None:
                 book, state, queued = work_children(
-                    book, state, result.market_event, cursor.rates, queued, context_factory
+                    book,
+                    state,
+                    result.market_event,
+                    cursor.rates,
+                    queued,
+                    context_factory,
+                    earlier,
                 )
                 if observe is not None:
                     observe(state, cursor.rates)

@@ -47,7 +47,10 @@ class FillTiming(StrEnum):
     #: event's price and instant -- for bars, the next bar's close. The strategy
     #: decides on one observation and trades on the next: no look-ahead, at the
     #: cost of one event's delay. It gets one attempt there, as a same-event
-    #: order gets one at its event; what a partial fill leaves is withdrawn.
+    #: order gets one at its event; what a partial fill leaves is withdrawn. The
+    #: next event may be of the same instant: decided at one instrument's close,
+    #: an order in another meets that one's bar of the same close, if it comes
+    #: after.
     NEXT_EVENT = "next_event"
     #: As ``NEXT_EVENT``, but a market order's turn at a bar fills at the bar's
     #: **open**, where ``NEXT_EVENT`` fills it at the close (v4.3, ADR-0060):
@@ -59,6 +62,11 @@ class FillTiming(StrEnum):
     #: calendar declared for the order's listing venue, an intraday bar outside
     #: the venue's sessions gives no working order its turn, so an order decided
     #: after a session's last bar fills at the next session's first bar's open.
+    #: The open is one that came after the decision (v4.4): a bar that closed as
+    #: the order was decided gives it no turn, and one that opened before then --
+    #: decided inside it, at a quote, a timer or a finer bar -- fills it at the
+    #: close. Declare a calendar and a daily bar opens with its venue's session;
+    #: without one, a decision inside its day is taken to be after its open.
     #: Like ``NEXT_EVENT`` it governs simulated orders: an execution plan's
     #: children are worked at the events their algorithm schedules.
     NEXT_OPEN = "next_open"

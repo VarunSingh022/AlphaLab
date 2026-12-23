@@ -568,7 +568,9 @@ class TradingHalt:
         auction: Whether trading reopens by auction (FUT-027, phase 3): at the
             first event after ``end`` the orders that rested through the halt
             cross at one price, that event's opening print, rather than each at
-            its own turn. A halt with no ``end`` never reopens.
+            its own turn. A bar that opened before the halt did shows no
+            reopening print, so there each order has its own turn instead
+            (v4.4). A halt with no ``end`` never reopens.
         uncross: How the auction's price is computed from the venue's
             published book (FUT-033, phase 4), instead of read from the first
             event's print; ``None`` reads the print. Only with ``auction``.

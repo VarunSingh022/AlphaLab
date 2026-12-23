@@ -45,15 +45,17 @@ from alphalab.market.events import (
     TickReceived,
     TradeReceived,
 )
+from alphalab.market.state import MarketState
+from alphalab.oms.engine import OMSEngine
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.common import (
     _DEALT_IN_FULL,
+    _MISSED_OPEN,
     _NO_ROUTING,
     _PACKAGE,
-    _SESSION_UNITS,
     _Routed,
 )
 from alphalab.runtime._pipeline.instruments import _declared, _fund_record
@@ -62,43 +64,16 @@ from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRo
 from alphalab.runtime._pipeline.records import _market_price
 from alphalab.runtime._pipeline.venues import (
     _arrived_at,
-    _arrives_within,
+    _arrives_late,
+    _decided_at_close,
     _first_turn,
-    _listing_exchange,
+    _missed_open,
+    _on_first_turn,
+    _outside_session,
     _ready,
     _within_limit,
 )
 from alphalab.runtime._pipeline.working import _end_unfilled, _expire, _work_order, _work_resting
-
-
-def _outside_session(state: ExecutionPipelineState, event: MarketEvent, asset_id: str) -> bool:
-    """Whether ``event`` is an intraday bar outside its venue's sessions, under ``NEXT_OPEN``.
-
-    Only with a calendar declared for ``asset_id``'s listing venue, or a default
-    one: without it every bar is in session, as every run before ADR-0060
-    assumed. A daily, weekly or monthly bar is a session, and always in one. An
-    intraday bar is in session when one window of the trading day its interval
-    starts in holds the whole interval, from its start to its stamp
-    (ADR-0060 section 2).
-    """
-
-    if state.config.fill_timing is not FillTiming.NEXT_OPEN or not isinstance(event, BarClosed):
-        return False
-    bar = event.bar
-    seconds = bar.timeframe.seconds
-    if bar.timeframe.unit in _SESSION_UNITS or seconds is None:
-        return False
-    calendar = state.config.calendars.calendar_for(_listing_exchange(state, asset_id))
-    if calendar is None:
-        return False
-    start = bar.timestamp - seconds
-    day = calendar.trading_day_of(start)
-    if day is None:
-        return True
-    return not any(
-        opened <= start and bar.timestamp <= closed
-        for opened, closed in calendar.session_windows_on(day)
-    )
 
 
 def _expire_due(
@@ -160,6 +135,24 @@ def _auction_due(
     return None
 
 
+def _shows_no_reopening(
+    state: ExecutionPipelineState, event: MarketEvent, halt: TradingHalt, before: MarketState
+) -> bool:
+    """Whether ``event`` is a bar that opened before ``halt`` did, so its open is no auction's.
+
+    Nothing trades in a halt, so a bar that opened within one opens at the
+    reopening's print. One that opened earlier -- the halt lies inside it --
+    printed its open before the halt, and before any order placed in it
+    (V44-F27). A computed uncross reads the venue's book, never the bar.
+    """
+
+    return (
+        halt.uncross is None
+        and isinstance(event, BarClosed)
+        and _missed_open(state, event.bar, before, halt.start, halt.start)
+    )
+
+
 def _reopen(
     state: ExecutionPipelineState,
     event: MarketEvent,
@@ -168,6 +161,7 @@ def _reopen(
     policy: FillPolicy,
     rates: FxRates,
     queue: QueueBook | None,
+    before: MarketState,
 ) -> tuple[ExecutionPipelineState, _Routed, QueueBook | None]:
     """Hold ``halt``'s reopening auction at ``event``, and record it (FUT-027, FUT-033)."""
 
@@ -189,7 +183,7 @@ def _reopen(
         current = _held_auction(state, asset_id, held)
         if price is None:
             return current, _NO_ROUTING, queue
-        return _uncross(current, event, asset_id, price, ended, None, policy, rates, queue)
+        return _uncross(current, event, asset_id, price, ended, None, policy, rates, queue, before)
     outcome = _computed_uncross(state, event, asset_id, halt, ended)
     price, matched, imbalance, allotted, reason = outcome
     if price is not None and _venue_blocks(state, asset_id, event.timestamp, price):
@@ -218,7 +212,7 @@ def _reopen(
         # Nothing crossed: every order rests on into continuous trading, from
         # the next event, as it would after a halt with no auction.
         return current, _NO_ROUTING, queue
-    return _uncross(current, event, asset_id, price, ended, allotted, policy, rates, queue)
+    return _uncross(current, event, asset_id, price, ended, allotted, policy, rates, queue, before)
 
 
 def _held_auction(
@@ -378,6 +372,7 @@ def _uncross(
     policy: FillPolicy,
     rates: FxRates,
     queue: QueueBook | None,
+    before: MarketState,
 ) -> tuple[ExecutionPipelineState, _Routed, QueueBook | None]:
     """The reopening auction: every order that waited for it crosses at ``price``.
 
@@ -404,21 +399,23 @@ def _uncross(
         order = current.oms.orders.find(order_id)
         if _PACKAGE in order.metadata:
             continue  # a leg trades with its package, never in an auction alone (ADR-0062)
-        if not _ready(order, event.timestamp):
-            # Still on its way to the market (ADR-0060): it takes no part -- but
-            # one whose life ends meanwhile expires, as at any event.
+        if not _ready(order, event.timestamp) or _decided_at_close(state, order, event):
+            # Still on its way to the market (ADR-0060), or decided as this bar
+            # closed (V44-F27): it takes no part -- but one whose life ends
+            # meanwhile expires, as at any event.
             if order.expire_at is not None and event.timestamp >= order.expire_at:
                 current = _expire(current, order, event.timestamp)
                 orders.append(current.oms.orders.find(order_id))
             continue
-        arriving = _arrives_within(order, event)
+        late = _arrives_late(state, order, event, before)
+        arriving = late and _on_first_turn(order)
         current, order = _first_turn(current, order, event.timestamp)
         if _arrived_at(order) >= ended:
             # Placed -- or, kept by its latency, arrived -- after the halt ended,
             # so it did not rest through it: its turn is continuous trading's, as
             # at any other event.
             current, new_reports, new_fills, new_trades = _work_order(
-                current, order, event, policy, rates, arriving=arriving
+                current, order, event, policy, rates, arriving=arriving, late=late
             )
             orders.append(current.oms.orders.find(order_id))
             reports.extend(new_reports)
@@ -463,7 +460,8 @@ def _fill_working_orders(
     asset_id: str,
     policy: FillPolicy,
     rates: FxRates,
-    queue: QueueBook | None = None,
+    queue: QueueBook | None,
+    before: MarketState,
 ) -> tuple[ExecutionPipelineState, _Routed, QueueBook | None]:
     """Work the simulated orders left working in ``asset_id``, at ``event``.
 
@@ -473,11 +471,25 @@ def _fill_working_orders(
     resting limit order's position is advanced by the event first, from where
     it stood -- or, for an order that has not joined, from an unknown queue --
     and its turn fills only what that allows (FUT-011).
+
+    ``before`` is the market as it stood before the event. At a bar that opened
+    before an order was in the market, the order meets the bar's close alone
+    (V44-F27, :func:`_missed_open`).
     """
 
+    if state.config.fill_timing is FillTiming.NEXT_OPEN:
+        # A package's leg has its turn at the slice's close, when the market
+        # before this bar is no longer known (ADR-0062).
+        state = _note_late_legs(state, event, asset_id, before)
     halt = _auction_due(state, event, asset_id) if _auctions_declared(state) else None
+    if halt is not None and _shows_no_reopening(state, event, halt, before):
+        # Its orders have continuous trading's turn at this bar, as at any other.
+        assert halt.end is not None  # only an ended halt reopens
+        unseen = "The first bar after the halt opened before it, so it shows no reopening print."
+        reopening = AuctionReopening(halt.end, event.timestamp, reason=unseen)
+        state, halt = _held_auction(state, asset_id, reopening), None
     if halt is not None:
-        return _reopen(state, event, asset_id, halt, policy, rates, queue)
+        return _reopen(state, event, asset_id, halt, policy, rates, queue, before)
     if _outside_session(state, event, asset_id):
         # A pre- or post-market bar under NEXT_OPEN: the venue's orders are not in
         # its market, so none has a turn and no queue moves -- but what is due to
@@ -485,6 +497,7 @@ def _fill_working_orders(
         return _expire_due(state, asset_id, event.timestamp, queue)
     current = state
     observation = None if queue is None else _queue_observation(event)
+    is_bar = isinstance(event, BarClosed)
     orders: list[OMSOrder] = []
     reports: list[ExecutionReport] = []
     fills: list[CoreFill] = []
@@ -494,22 +507,27 @@ def _fill_working_orders(
         if _PACKAGE in order.metadata:
             # A leg is worked with its package, at a slice close (ADR-0062).
             continue
-        if not _ready(order, event.timestamp):
-            # Still on its way to the market (ADR-0060): no turn, no queue place --
-            # but an order whose life ends meanwhile expires, as at any event.
+        if not _ready(order, event.timestamp) or _decided_at_close(state, order, event):
+            # Still on its way to the market (ADR-0060), or decided as this bar
+            # closed (V44-F27): no turn, no queue place -- but an order whose
+            # life ends meanwhile expires, as at any event.
             if order.expire_at is not None and event.timestamp >= order.expire_at:
                 current = _expire(current, order, event.timestamp)
                 orders.append(current.oms.orders.find(order_id))
                 if queue is not None:
                     queue = queue.without(str(order_id.value))
             continue
-        # An order whose latency ended within this bar meets its close alone (ADR-0060).
-        arriving = _arrives_within(order, event)
+        # An order that got to the market within this bar meets its close alone:
+        # at the first turn after its latency as an arriving order (ADR-0060), and
+        # otherwise as the resting one it is (V44-F27).
+        late = is_bar and _arrives_late(state, order, event, before)
+        arriving = late and _on_first_turn(order)
         current, order = _first_turn(current, order, event.timestamp)
         if _fund_record(current, asset_id) is not None:
-            # A fund's order deals in full at its NAV, whatever size it shows (ADR-0076).
+            # A fund's order deals in full at its NAV, whatever size it shows, and
+            # its NAV is the price it published: no open is one (ADR-0076).
             current, new_reports, new_fills, new_trades = _work_order(
-                current, order, event, _DEALT_IN_FULL, rates, arriving=False
+                current, order, event, _DEALT_IN_FULL, rates, arriving=True
             )
             orders.append(current.oms.orders.find(order_id))
             reports.extend(new_reports)
@@ -528,12 +546,17 @@ def _fill_working_orders(
                 if position is None or position.limit_price != limit:
                     position = QueuePosition(limit, None)
                 turn = advance_order(
-                    queue.model, key, position, order.side, order.remaining_quantity, observation
+                    queue.model,
+                    key,
+                    position,
+                    order.side,
+                    order.remaining_quantity,
+                    _close_alone(event) if late else observation,
                 )
                 if turn.position != held:
                     queue = queue.placed(key, turn.position)
         current, new_reports, new_fills, new_trades = _work_order(
-            current, order, event, policy, rates, arriving=arriving, queue_turn=turn
+            current, order, event, policy, rates, arriving=arriving, late=late, queue_turn=turn
         )
         after = current.oms.orders.find(order_id)
         if queue is not None and observation is not None:
@@ -559,6 +582,33 @@ def _fill_working_orders(
         orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), trades=tuple(trades)
     )
     return current, routed, queue
+
+
+def _note_late_legs(
+    state: ExecutionPipelineState, event: MarketEvent, asset_id: str, before: MarketState
+) -> ExecutionPipelineState:
+    """Record on each package leg working in ``asset_id`` that ``event``'s bar opened before it.
+
+    Its package's turn at the slice's close then prices it at the bar's close,
+    not at an open from before the package was decided (V44-F27).
+    """
+
+    if not isinstance(event, BarClosed):
+        return state
+    current = state
+    for order_id in state.oms.working_orders_for(asset_id):
+        order = current.oms.orders.find(order_id)
+        if _PACKAGE in order.metadata and _arrives_late(state, order, event, before):
+            missed = {_MISSED_OPEN: event.event_id}
+            current = evolve(current, oms=OMSEngine.annotate(current.oms, order_id, missed))
+    return current
+
+
+def _close_alone(event: MarketEvent) -> QueueObservation:
+    """What a bar that opened before an order was there shows that order's queue: its close."""
+
+    assert isinstance(event, BarClosed)  # only a bar opens before an order is there
+    return QueueObservation(event.timestamp, low=event.bar.close, high=event.bar.close)
 
 
 def _queued(order: OMSOrder) -> bool:

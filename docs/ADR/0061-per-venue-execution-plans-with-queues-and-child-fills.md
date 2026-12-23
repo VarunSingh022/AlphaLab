@@ -130,6 +130,12 @@ A composed result's two books are captured by the payloads each already has.
      A model that reads the order (ADR-0070) is asked with the child's own key
      and what of it still works, as it is for an order (corrected in v4.4,
      V44-F25: it was asked without either).
+   - **What a bar shows a child (corrected in v4.4).** A child is in the market
+     from its release. A limit child that cannot take the bar it is released at
+     rests from there: it was filled from that bar's own open and range, over
+     before it was released (V44-F26). Later, a bar that opened before the
+     release, a coarser one, shows it its close alone, as it shows an order, and
+     shows the queue model the same (V44-F27, ADR-0060 section 1).
    - **The book keeps only working children.** After each event's work the
      queue book keeps a place for each limit child still working: an expired
      slice, or a filled or cancelled child, leaves it. A paused replay keeps

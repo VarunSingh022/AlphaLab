@@ -357,6 +357,32 @@ v4.3 identity is reproduced without it.
   now asked with the child's own key and what of it still works, as an order is. A
   run with an execution plan changes only under one of those two models, or a
   caller's own that reads the order.
+- **An order could be filled from the part of a bar before it was placed**
+  (V44-F26, V44-F27, ADR-0060, ADR-0061). A bar arrives when it closes, and
+  every order working then was given its open and range. So an order decided at
+  one instrument's daily close filled at another's open of that morning under
+  `FillTiming.NEXT_OPEN`, and a limit, stop or auction order did under every
+  timing. One placed at a quote, by a timer or at a finer bar filled from a range
+  already over, and an execution plan's limit child from the very bar it was
+  released at. No order could have traded at those prices. An order now meets a
+  bar from its open only if it was in the market as the bar opened, and
+  otherwise meets the bar's close alone. A reopening auction crosses at a bar's
+  open only when the bar opened within the halt, and a fund deals at the price
+  it published under `NEXT_OPEN` too, not at its bar's open. This changes the
+  fills of a run that trades several instruments by bars, that mixes bar
+  intervals, or that decides at quotes or timers between bars; and of a plan's
+  limit children. A run of one interval of bars that decides at an instrument's
+  bar and trades that instrument is unchanged. A daily bar opens with its
+  session where the venue's calendar is declared; without one, an order decided
+  inside a daily bar is taken to have missed its open.
+  `ExecutionPipeline.process_market_event` and
+  `alphalab.backtesting.algorithmic.work` take the market as it stood before the
+  event (`before`), and `ExecutionPipeline.work_child` whether the bar opened
+  before the child was released (`late`); each has a default.
+- **A package traded at a pre- or post-market bar** (V44-F28, ADR-0062). Under
+  `NEXT_OPEN` with a calendar declared, a bar outside its venue's sessions gives
+  no order a turn, but it gave a package's legs one. The package now waits for an
+  instant when every leg's venue is in session.
 - **A package with a leg in another currency stopped the run** (V44-F19). Since
   packages were added in v4.3.0 their legs were sized and risk-checked with no
   exchange rates, so a leg priced in a currency other than the account's raised

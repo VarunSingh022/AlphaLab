@@ -443,7 +443,11 @@ Whether a venue reopens by auction is its rule, declared on the halt; the price
 is the first event's opening print, the venue's own figure, not an uncross the
 engine would compute from orders it cannot see. Only the orders that waited
 through the halt take part, by time, and each keeps what continuous trading
-would give it afterwards.
+would give it afterwards. *Amended in v4.4.0 (V44-F27):* a bar's open is that
+print only when the bar opened within the halt. One that opened before it, the
+halt lying inside it, printed its open before the halt and before any order placed
+in it, so the auction is recorded with no print seen and the orders have their
+turns at that bar, each from what it was in the market for (ADR-0060 section 1).
 
 **34. An amend keeps priority only where a venue would (FUT-029, phase 3).**
 The price-time rule is the one most venues publish: a reduction keeps the

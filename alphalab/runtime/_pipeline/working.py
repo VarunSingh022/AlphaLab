@@ -42,6 +42,7 @@ from alphalab.runtime._pipeline.values import (
 from alphalab.runtime._pipeline.venues import (
     _IMMEDIATE,
     _NON_TRADING_STATUSES,
+    _arrived_at,
     _kills,
     _latency_spent,
     _opening,
@@ -253,6 +254,7 @@ def _work_order(
     rates: FxRates,
     *,
     arriving: bool,
+    late: bool = False,
     queue_turn: QueueTurn | None = None,
 ) -> tuple[
     ExecutionPipelineState,
@@ -266,7 +268,9 @@ def _work_order(
     kept from the market by its latency, at the intraday bar it reached the
     market within (ADR-0060); it sees only that event's price, since everything
     else the event shows -- a bar's open and range -- happened before the order
-    was there. The rules:
+    was there. ``late`` is a turn at a bar that opened before the order was
+    there: it too meets that bar's close alone, and rests as it did (V44-F27).
+    The rules:
 
     * **Expired** -- a good-til-date or day order at or past ``expire_at`` --
       expires before anything else is considered.
@@ -274,8 +278,8 @@ def _work_order(
       what does not fill is withdrawn, and fill-or-kill fills all or nothing.
     * **Auction** orders wait for their asset's next daily bar and fill at its
       open (``OPG``) or close (``CLS``) -- a limit-on-open or -close only within
-      its limit -- or expire unfilled. Not at the bar they were placed on: its
-      auctions are over.
+      its limit -- or expire unfilled. Not at the bar they were placed on, nor
+      at the open of one that opened before them: those auctions are over.
     * **Stop** orders wait until the market reaches the stop, then have one
       market attempt at the price that reached it. A **stop-limit** order is
       marked triggered and works from then as a limit order.
@@ -306,10 +310,12 @@ def _work_order(
         return (_end_unfilled(state, order, timestamp) if one_shot else state), (), (), ()
 
     if terms.is_auction:
-        bar = None if arriving else _session_bar(event, order.asset_id)
+        opening = order.time_in_force is TimeInForce.OPG
+        over = arriving or (late and (opening or _arrived_at(order) >= timestamp))
+        bar = None if over else _session_bar(event, order.asset_id)
         if bar is None:
             return state, (), (), ()
-        price = bar.open if order.time_in_force is TimeInForce.OPG else bar.close
+        price = bar.open if opening else bar.close
         if order.order_type is OrderType.LIMIT and not _within_limit(order, price):
             return _expire(state, order, timestamp), (), (), ()
         return _work_resting(
@@ -323,13 +329,13 @@ def _work_order(
             event,
             policy,
             rates,
-            price=None if arriving else _opening(state, order, event),
+            price=None if arriving or late else _opening(state, order, event),
         )
 
     current = state
     execution_price: Decimal | None = None
     if order.order_type in (OrderType.STOP, OrderType.STOP_LIMIT) and order.triggered_at is None:
-        reached = _stop_price_reached(order, event, market_price, arriving=arriving)
+        reached = _stop_price_reached(order, event, market_price, price_alone=arriving or late)
         if reached is None:
             current = _end_unfilled(current, order, timestamp) if one_shot else current
             return current, (), (), ()
@@ -349,7 +355,7 @@ def _work_order(
         current = _end_unfilled(current, order, timestamp) if one_shot else current
         return current, (), (), ()
 
-    resting_price = _resting_fill_price(order, event)
+    resting_price = _resting_fill_price(order, event, late=late)
     if queue_turn is not None and not queue_turn.may_fill:
         resting_price = None
     if resting_price is None:

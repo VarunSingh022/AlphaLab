@@ -102,6 +102,7 @@ from alphalab.runtime._pipeline.auctions import (
     _queue_after_step,
     _working_count,
 )
+from alphalab.runtime._pipeline.auctions import _close_alone as _close_alone
 from alphalab.runtime._pipeline.auctions import _queue_observation as _queue_observation
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
 from alphalab.runtime._pipeline.cash import _spends_what_is_owed
@@ -204,6 +205,7 @@ from alphalab.runtime._pipeline.routing import _allocate, _route_requests, _step
 from alphalab.runtime._pipeline.routing import _instrument_grid as _instrument_grid
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
+from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
 from alphalab.runtime._pipeline.venues import _resting_fill_price, _within_limit, _within_queue
 from alphalab.runtime._pipeline.working import _end_unfilled, _taker_price
 from alphalab.runtime.context_views import (
@@ -623,6 +625,7 @@ class ExecutionPipeline:
             fill_policy=fill_policy,
             rates=rates,
             queue=queue,
+            before=state.market,
         )
 
     @staticmethod
@@ -637,6 +640,7 @@ class ExecutionPipeline:
         rates: FxRates = NO_RATES,
         *,
         queue: QueueBook | None = None,
+        before: MarketState | None = None,
     ) -> ExecutionPipelineResult:
         """Route one market event through strategy, order, execution, and portfolio.
 
@@ -682,6 +686,13 @@ class ExecutionPipeline:
         the step leaves resting joins its queue at this event; and the book that
         comes back on the result holds only orders still working. Without one
         nothing changes.
+
+        ``before`` (v4.4) is the market as it stood before the event, which
+        :meth:`process_record` gives. A bar that opened before an order was in
+        the market gives the order its close alone, and a bar opened no earlier
+        than its asset's last bar of the same interval, which ``before`` holds.
+        Without it, ``state.market`` is read; when that already holds the bar,
+        the bar is taken to be as long as its interval.
         """
 
         refusal = price_refusal(state, _event_payload(event))
@@ -740,7 +751,13 @@ class ExecutionPipeline:
             # With auctions declared, every first event after one is recorded,
             # orders working or not (FUT-033).
             current, earlier, queue = _fill_working_orders(
-                current, event, update[0], policy, rates, queue
+                current,
+                event,
+                update[0],
+                policy,
+                rates,
+                queue,
+                state.market if before is None else before,
             )
         # Every order still working in the asset now has had its turn; what the
         # step places from here on is appended after them (FUT-011).
@@ -1010,6 +1027,7 @@ class ExecutionPipeline:
         rates: FxRates = NO_RATES,
         *,
         arriving: bool,
+        late: bool = False,
         queue_turn: QueueTurn | None = None,
     ) -> ChildTurn:
         """One execution-algorithm child's turn at ``event``, its fill settled on the parent.
@@ -1030,8 +1048,12 @@ class ExecutionPipeline:
         the event's price and what it does not fill is withdrawn (``CANCELLED``);
         a ``LIMIT`` child meets the market as a taker on its first turn
         (``arriving``) when the cost model prices taking it within its limit,
-        and otherwise rests and fills at its limit, as a maker, when the market
-        trades through it -- the rules :func:`_work_order` applies to an order.
+        and otherwise rests, and from its next turn fills at its limit, as a
+        maker, when the market trades through it -- the rules :func:`_work_order`
+        applies to an order. An arriving child sees only ``event``'s price: a
+        bar's open and range were over before it was released (V44-F26). So
+        does a resting child at a bar that opened before it was released
+        (``late``, v4.4): a coarser bar than the one it was released at, say.
         Nothing here reads a later event: ``event`` is the one the child is
         worked at, and the caller decides which events a child may see.
 
@@ -1089,10 +1111,13 @@ class ExecutionPipeline:
         price: Decimal | None = market
         passive = False
         if child.order_type is OrderType.LIMIT:
-            if arriving and _within_limit(view, _taker_price(state, view, event, market)):
-                price = market
+            if arriving:
+                if not _within_limit(view, _taker_price(state, view, event, market)):
+                    # It rests from here: what this event showed besides its
+                    # price happened before the child was there (V44-F26).
+                    price = None
             else:
-                price = _resting_fill_price(view, event)
+                price = _resting_fill_price(view, event, late=late)
                 passive = True
                 if queue_turn is not None and not queue_turn.may_fill:
                     # Not yet at the front of its level: it rests on (ADR-0061).

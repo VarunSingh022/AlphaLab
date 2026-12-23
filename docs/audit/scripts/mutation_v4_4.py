@@ -39,9 +39,11 @@ its leg the same standing as a line's, and one function what a currency can pay
 (**MA20**, **MA33**, **MA35**, **MA36**), and asks growth of an instant (**SP101**).
 Asking what a purchase pays beside what it adds (V44-F23) rewrote the buying-power
 check (**V06**), and telling a queue model which child it is asked about (V44-F25)
-how a child joins its queue (**XR16**).
+how a child joins its queue (**XR16**). Holding every order to the part of a bar
+it was there for (V44-F27) moved the session rule to ``venues`` (**XR02**) and
+made one rule of when a latency-kept order arrives (**XR08**, **XR09**).
 
-v4.4's own series (``V44``, VF01-VF310) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF344) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -57,8 +59,9 @@ line's leg leaves once it settles (V44-F20 and V44-F21, VF160-VF165), a forward
 dealt on margin, with what cash owed later may pay (W23 and V44-F22,
 VF166-VF282), what a purchase pays for all it buys (V44-F23, VF283-VF297),
 the market an order placed on another instrument's event meets (V44-F24,
-VF298-VF306), and what a queue model is told of a plan's child (V44-F25,
-VF307-VF310).
+VF298-VF306), what a queue model is told of a plan's child (V44-F25,
+VF307-VF310), and that no order, child or package meets the part of a bar before
+it was there (V44-F26 to V44-F28, VF311-VF344).
 Run them with ``--only VF01,...``.
 """
 
@@ -115,6 +118,28 @@ RETARGETED: dict[str, Any] = {
         "projection.available_buying_power\n",
         "    required, available = abs(projection.order_quantity) * projection.price, "
         "projection.available_buying_power\n",
+    ),
+    "XR02": Mutation(
+        "XR02",
+        "a pre- or post-market bar gives orders their turn",
+        "alphalab/runtime/_pipeline/venues.py",
+        "    if state.config.fill_timing is not FillTiming.NEXT_OPEN "
+        "or not isinstance(event, BarClosed):\n",
+        "    if True:\n",
+    ),
+    "XR08": Mutation(
+        "XR08",
+        "an order arriving within an intraday bar meets its open",
+        "alphalab/runtime/_pipeline/venues.py",
+        "        return since > start\n",
+        "        return False\n",
+    ),
+    "XR09": Mutation(
+        "XR09",
+        "every later turn of a latency-kept order arrives too",
+        "alphalab/runtime/_pipeline/venues.py",
+        "    return _READY_AT in order.metadata and _FIRST_TURN not in order.metadata\n",
+        "    return _READY_AT in order.metadata\n",
     ),
     "XR16": Mutation(
         "XR16",
@@ -422,6 +447,11 @@ _RUN_RISK = "alphalab/runtime/_pipeline/risk_checks.py"
 _RECORDS = "alphalab/runtime/_pipeline/records.py"
 _REPORTS = "alphalab/runtime/_pipeline/reports.py"
 _ALGORITHMIC = "alphalab/backtesting/algorithmic.py"
+_RUN_AUCTIONS = "alphalab/runtime/_pipeline/auctions.py"
+_VENUES = "alphalab/runtime/_pipeline/venues.py"
+_WORKING = "alphalab/runtime/_pipeline/working.py"
+_BACKTEST = "alphalab/backtesting/engine.py"
+_REPLAY = "alphalab/backtesting/replay.py"
 
 #: v4.4's own mutations, one per rule the programme added (W15), each named
 #: for the defect it would be.
@@ -2699,6 +2729,251 @@ V44: tuple[Any, ...] = (
         _ALGORITHMIC,
         "                        queue.model,\n                        child.child_id,\n",
         "                        queue.model,\n                        child.parent_order_id,\n",
+    ),
+    # --- V44-F26, V44-F27, V44-F28: no order meets a bar's past ---------------
+    Mutation(
+        "VF311",
+        "a limit child beyond its limit is filled from the bar it was released at",
+        _PIPELINE,
+        "                    price = None\n            else:\n",
+        "                    price = _resting_fill_price(view, event)\n            else:\n",
+    ),
+    Mutation(
+        "VF312",
+        "every working order is given a bar's open and range",
+        _RUN_AUCTIONS,
+        "        late = is_bar and _arrives_late(state, order, event, before)\n",
+        "        late = False\n",
+    ),
+    Mutation(
+        "VF313",
+        "an order in the market only as a day closed met it from its open",
+        _VENUES,
+        "    if since >= at:\n        return True\n",
+        "",
+    ),
+    Mutation(
+        "VF314",
+        "a bar shorter than its interval opened before the one it followed closed",
+        _VENUES,
+        "    if earlier is not None and start < earlier.timestamp < at:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF315",
+        "an order placed as a bar opened was not there for it",
+        _VENUES,
+        "        return since > start\n",
+        "        return since >= start\n",
+    ),
+    Mutation(
+        "VF316",
+        "a day is judged by when a latency ended, not by the decision",
+        _VENUES,
+        "    if decided <= start:\n",
+        "    if since <= start:\n",
+    ),
+    Mutation(
+        "VF317",
+        "with no calendar a day is taken to open after any order inside it",
+        _VENUES,
+        "    if calendar is None:\n        return True\n    try:\n",
+        "    if calendar is None:\n        return False\n    try:\n",
+    ),
+    Mutation(
+        "VF318",
+        "a day the calendar does not state is met from its open",
+        _VENUES,
+        "        return True  # a day the calendar does not state: as without one\n",
+        "        return False\n",
+    ),
+    Mutation(
+        "VF319",
+        "an order decided as a session opened missed it",
+        _VENUES,
+        "    return opened is None or opened >= at or decided > opened\n",
+        "    return opened is None or opened >= at or decided >= opened\n",
+    ),
+    Mutation(
+        "VF320",
+        "a bar no session opened in is met from its open",
+        _VENUES,
+        "    return opened is None or opened >= at or decided > opened\n",
+        "    return opened is None or decided > opened\n",
+    ),
+    Mutation(
+        "VF321",
+        "a stop-limit is a limit order from before its trigger",
+        _VENUES,
+        "    if order.triggered_at is not None:\n"
+        "        decided = max(decided, order.triggered_at)\n",
+        "",
+    ),
+    Mutation(
+        "VF322",
+        "an order kept by its latency is taken to be in the market from its decision",
+        _VENUES,
+        "    since = decided if ready is None else max(decided, float(ready))\n",
+        "    since = decided\n",
+    ),
+    Mutation(
+        "VF323",
+        "the bar that closed as an order was decided is the next to open",
+        _VENUES,
+        "        and order.created_at >= event.timestamp\n",
+        "        and False\n",
+    ),
+    Mutation(
+        "VF324",
+        "the next event is not one of the same instant",
+        _VENUES,
+        "        state.config.fill_timing is FillTiming.NEXT_OPEN\n"
+        "        and order.created_at >= event.timestamp\n",
+        "        state.config.fill_timing is not FillTiming.SAME_EVENT\n"
+        "        and order.created_at >= event.timestamp\n",
+    ),
+    Mutation(
+        "VF325",
+        "a late limit order is filled from the range",
+        _VENUES,
+        "        if late:\n            crossed = bar.close <= limit",
+        "        if False:\n            crossed = bar.close <= limit",
+    ),
+    Mutation(
+        "VF326",
+        "a late limit order the close is at is not reached",
+        _VENUES,
+        "            crossed = bar.close <= limit if buy else bar.close >= limit\n",
+        "            crossed = bar.close < limit if buy else bar.close > limit\n",
+    ),
+    Mutation(
+        "VF327",
+        "a late stop is reached by the range",
+        _WORKING,
+        "_stop_price_reached(order, event, market_price, price_alone=arriving or late)\n",
+        "_stop_price_reached(order, event, market_price, price_alone=arriving)\n",
+    ),
+    Mutation(
+        "VF328",
+        "a late market order fills at the open",
+        _WORKING,
+        "            price=None if arriving or late else _opening(state, order, event),\n",
+        "            price=None if arriving else _opening(state, order, event),\n",
+    ),
+    Mutation(
+        "VF329",
+        "an order placed in a session takes part in its opening auction",
+        _WORKING,
+        "        over = arriving or (late and (opening or _arrived_at(order) >= timestamp))\n",
+        "        over = arriving or (late and _arrived_at(order) >= timestamp)\n",
+    ),
+    Mutation(
+        "VF330",
+        "an order placed as a day closed takes part in its closing auction",
+        _WORKING,
+        "        over = arriving or (late and (opening or _arrived_at(order) >= timestamp))\n",
+        "        over = arriving or (late and opening)\n",
+    ),
+    Mutation(
+        "VF331",
+        "an order placed after a halt meets the bar's open beside its auction",
+        _RUN_AUCTIONS,
+        "        late = _arrives_late(state, order, event, before)\n",
+        "        late = False\n",
+    ),
+    Mutation(
+        "VF332",
+        "a bar that opened before a halt opens at the halt's reopening",
+        _RUN_AUCTIONS,
+        "        and _missed_open(state, event.bar, before, halt.start, halt.start)\n",
+        "        and False\n",
+    ),
+    Mutation(
+        "VF333",
+        "a computed uncross is not held at a bar that opened before the halt",
+        _RUN_AUCTIONS,
+        "        halt.uncross is None\n        and isinstance(event, BarClosed)\n",
+        "        isinstance(event, BarClosed)\n",
+    ),
+    Mutation(
+        "VF334",
+        "a queue is cleared by a range from before the order",
+        _RUN_AUCTIONS,
+        "                    _close_alone(event) if late else observation,\n",
+        "                    observation,\n",
+    ),
+    Mutation(
+        "VF335",
+        "a package's leg is priced at an open from before the package",
+        _RUN_AUCTIONS,
+        "        state = _note_late_legs(state, event, asset_id, before)\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF336",
+        "a leg that missed one bar's open is denied every later one",
+        _PACKAGES,
+        "        missed = leg.metadata.get(_MISSED_OPEN) == leg_event.event_id\n",
+        "        missed = _MISSED_OPEN in leg.metadata\n",
+    ),
+    Mutation(
+        "VF337",
+        "a fund is dealt at its bar's open",
+        _RUN_AUCTIONS,
+        "                current, order, event, _DEALT_IN_FULL, rates, arriving=True\n",
+        "                current, order, event, _DEALT_IN_FULL, rates, arriving=False\n",
+    ),
+    Mutation(
+        "VF338",
+        "a package trades at a bar outside its venue's sessions",
+        _PACKAGES,
+        "    if any(_outside_session(current, events[leg.asset_id], leg.asset_id) "
+        "for leg in legs):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF339",
+        "a plan's child is given the open and range of a bar from before its release",
+        _ALGORITHMIC,
+        "            late = isinstance(event, BarClosed) and _missed_open(\n"
+        "                pipeline, event.bar, before, child.released_at, child.released_at\n"
+        "            )\n",
+        "            late = False\n",
+    ),
+    Mutation(
+        "VF340",
+        "a child's queue is cleared by a range from before its release",
+        _ALGORITHMIC,
+        "                seen = _close_alone(event) if late else observation\n",
+        "                seen = observation\n",
+    ),
+    Mutation(
+        "VF341",
+        "a backtest's children do not know when their asset's last bar closed",
+        _BACKTEST,
+        "            earlier = state.pipeline.market\n",
+        "            earlier = None\n",
+    ),
+    Mutation(
+        "VF342",
+        "a replay's children do not know when their asset's last bar closed",
+        _REPLAY,
+        "        earlier = state.pipeline.market\n",
+        "        earlier = None\n",
+    ),
+    Mutation(
+        "VF343",
+        "a run's orders do not know when their asset's last bar closed",
+        _PIPELINE,
+        "            before=state.market,\n",
+        "            before=None,\n",
+    ),
+    Mutation(
+        "VF344",
+        "a month is taken for twenty-eight days",
+        _VENUES,
+        "_LONGEST_MONTH: Final = 31 * 86_400.0\n",
+        "_LONGEST_MONTH: Final = 28 * 86_400.0\n",
     ),
 )
 

@@ -77,6 +77,39 @@ A third member, `NEXT_OPEN = "next_open"`, appended to `FillTiming`.
   order was decided.
 - **Auction orders are unchanged.** An `OPG` or `CLS` order keeps its own path.
 
+**Amended in v4.4.0 (V44-F27).** "After the order was decided" was stated and not
+held to. A bar arrives when it closes, and any order working then was given all
+of it, the part before the order was placed included. An order decided at another
+instrument's close filled at an open from that morning. One decided at a quote, by
+a timer or at a finer bar filled from a range already over. The rule, for every
+working order under every timing:
+
+- **An order has a bar's open and range only when it was in the market as the bar
+  opened.** One that got there later meets the bar's close alone, as a resting
+  order: a market order fills at the close, a limit order at its limit if the
+  close is at or through it, and a stop is judged at the close. An `OPG` order
+  waits for the next opening it is there for; a `CLS` one takes part in the close
+  it was there before.
+- **Under `NEXT_OPEN`, a bar that closed as the order was decided is not the next
+  bar.** It gives the order no turn, whichever of the instant's records came
+  first. Under `NEXT_EVENT` the next event is the next event, and may be another
+  instrument's bar of the same close.
+- **When a bar opened.** At the start of its interval, or at its asset's previous
+  bar of the same interval when that closed later. A daily-or-longer bar opens
+  with its session, by the calendar declared for the listing venue. Without a
+  calendar, or on a day it does not state, an order decided inside the bar's
+  interval is taken to have missed the open, since nothing says it had not
+  passed.
+- **A latency is still taken to be shorter than the break between sessions**
+  (section 5): a daily-or-longer bar is judged by the decision, but for an order
+  that reached the market only as it closed, which was there for none of it.
+- **A halt inside a bar.** A bar that opened before a halt began shows no
+  reopening print, so its orders have continuous trading's turn there, under
+  this rule. One that opened within the halt opens at the reopening
+  (ADR-0051, decision 33).
+
+A quote, a print and a tick are of one instant, and are unchanged.
+
 ## 2. The intraday opening rule
 
 With a calendar declared for an order's listing venue
@@ -275,9 +308,10 @@ empty for its output.
      that break.
    - **Only the first turn arrives.** The order's first turn after its latency
      is recorded in its metadata too. A later bar whose interval also holds
-     the ready instant, a coarser bar or bars stamped closer together than
-     their interval, gives the order the resting turn any order in the market
-     takes.
+     the ready instant gives the order a resting turn, not another arriving one.
+     (Amended in v4.4, V44-F27: that resting turn is at the close alone when the
+     bar, a coarser one, opened before the order was there. Bars stamped closer
+     together than their interval each open at the one before, as they did.)
    - **The stamp.** The fill is simulated with no latency, so it is stamped at
      the event, the latency having been spent waiting for it. An execution
      plan's children are not governed by it, as with the fill timings.
