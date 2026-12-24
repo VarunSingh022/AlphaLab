@@ -483,7 +483,12 @@
         "d34e060: a record costs the same however much of the book waits beside it (V44-F34 to V44-F36)",
         "734c1ec: closed orders kept as bytes in a bounded run (PRF-011, HIS-037.243, ADR-0089)",
         "3f7b982: an order costs the same however large the book beside it (V44-F38 to V44-F40)",
-        "benchmarks/benchmark_scale_envelope.py and benchmarks/benchmark_event_rates.py, their figures in docs/SCALE.md (LIM-006, HIS-038.248, HIS-038.249)"
+        "benchmarks/benchmark_scale_envelope.py and benchmarks/benchmark_event_rates.py, their figures in docs/SCALE.md (LIM-006, HIS-038.248, HIS-038.249)",
+        "d34e060: a record costs the same however much of the book waits beside it (V44-F34 to V44-F36)",
+        "734c1ec: closed orders kept as bytes in a bounded run (PRF-011, HIS-037.243, ADR-0089)",
+        "3f7b982: an order costs the same however large the book beside it (V44-F38 to V44-F40)",
+        "fbe638c: benchmarks/benchmark_scale_envelope.py and benchmarks/benchmark_event_rates.py, their figures in docs/SCALE.md (LIM-006, HIS-038.248, HIS-038.249); V44-F41",
+        "the captured trace profiled, and what it adds to a step 5 to 6 percent less under each interpreter (LIM-013, ADR-0055)"
       ]
     },
     {
@@ -2101,6 +2106,10 @@
     {
       "date": "2026-12-24",
       "entry": "W28: the scale questions are answered by two repeatable benchmarks (LIM-006, HIS-038.248 and HIS-038.249; docs/SCALE.md). One run grown along twelve axes, to 40,000 assets, 8,000 strategies, 800 venues, two million records and a million orders, costs at its next record what it did at the smallest size; one process takes in 20,988 quotes a second for one strategy and 409 for a thousand that each hear every one. What they showed was fixed: a kept risk decision held the whole book it was judged on (V44-F41)."
+    },
+    {
+      "date": "2026-12-24",
+      "entry": "W28: the captured trace is profiled again (LIM-013). Most of what it adds is writing a step's entries; whether a record's plain fields hold what they declare is now asked once a record, and a capture adds 5 to 6 percent less under CPython 3.12, 3.13 and 3.14, every byte the same. PC-07's limits and what a trace covers are unchanged."
     }
   ]
 }

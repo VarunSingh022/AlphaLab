@@ -358,6 +358,16 @@ None moves an identity made before; each is held by a test
     unchanged. `tests/regression/test_capture_text_fut054.py` holds the text to
     `serialize` for every kind of entry, whatever a field declares and whatever
     it holds.
+  * **Profiled again in v4.4 (LIM-013, W28).** Writing each step's entries is
+    most of what a capture adds: 8.0 of 11.7 microseconds at a trade on every
+    record, 1.6 of 3.7 at one on every eighth; the links are 1.1 and 0.5, and
+    the series 1.2. Whether a record's plain fields hold what they declare is now
+    asked once a record, not once a field, and the capture adds 5 to 6 percent
+    less, every byte the same, under each interpreter. On the reference machine
+    series and trace read 6.81 to 7.29 percent under CPython 3.12. Nothing else
+    the profile showed was worth its code: the next largest would have saved less
+    than a thousandth of a run. The limits, and what the trace covers, are
+    unchanged.
 - **The grid's third member, a declared calendar's sessions, waits for the
   calendars.** Sessions come from ADR-0059's reference packs, which M3 begins.
   A grid from a pack is added when a pack can supply one. `EVERY_INSTANT` and
@@ -385,7 +395,7 @@ None moves an identity made before; each is held by a test
   ADR-0082.) Converting a captured series to another currency needs a rate
   source, and the capture chooses none.
 - **A trace costs more than the plan's budget.** Since v4.4 series and trace
-  together cost 7.18 to 9.11 percent of a run whose strategy does no work of
+  together cost 6.8 to 8.2 percent of a run whose strategy does no work of
   its own on the reference machine, and 6.82 to 12.82 on hosted Linux, under
   CPython 3.12, 3.13 and 3.14. The plan budgeted 10 percent, and the owner
   approved 15 (PC-07). The cost is a fixed amount of Python work per step, so

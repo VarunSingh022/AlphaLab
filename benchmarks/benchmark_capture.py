@@ -54,6 +54,13 @@ How it got there, every change output-identical (the pinned identities hold):
   density went to that from 10.19 to 11.88, under CPython 3.12.4, 3.13.18 and
   3.14.10. Hosted Linux then read 6.82 to 11.90 (runs 51075512082, 51075535671,
   51086587884 and 51086617254).
+* An eighth (v4.4, W28): whether a record's plain fields hold what they declare is
+  asked once a record, and its text put together in one write. What a capture adds
+  to a step fell 5 to 6 percent under each interpreter, old and new read in turn on
+  the reference machine on 2026-12-24 (11.6 to 11.0 microseconds at a trade on every
+  record, 3.77 to 3.57 at one on every eighth). This benchmark then read 6.81 to
+  7.29 percent under CPython 3.12.4, from 7.64 to 7.87 just before it, 6.93 to 8.09
+  under 3.14.10, and up to 8.16 under 3.13.18.
 
 The figures before the fourth change bear on what narrowing would buy: with a
 trade on every eighth record the trace cost 12.2 percent without the order

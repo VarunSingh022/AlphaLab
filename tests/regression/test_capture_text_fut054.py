@@ -7,7 +7,8 @@ output:
 
 * each kind of record is written by a function built for it, which writes a field
   that holds the text, the Decimal, the finite float or the None it declares where
-  it stands, and hands any other to its type's writer;
+  it stands, and hands any other to its type's writer; whether every plain field
+  holds what it declares is asked once a record (LIM-013);
 * an order's id is written from the text it keeps;
 * a step's four lists are put together in one write;
 * a reader that follows a log takes the one entry it gained without a slice.
@@ -267,6 +268,57 @@ def test_a_record_is_refused_at_its_first_field_that_cannot_be_written(bad: floa
             capture._payload([], [record], [], [])
         with pytest.raises(SerializationError) as serialized:
             _reference([], [record], [], [])
+        assert str(written.value) == str(serialized.value)
+
+
+#: A record whose every field holds what it declares, which is written in one piece.
+AS_DECLARED: dict[str, Any] = {
+    "text": 'a "quoted" text',
+    "amount": Decimal("1.50"),
+    "real": 2.5,
+    "nothing": None,
+    "maybe_text": "x",
+    "maybe_amount": None,
+    "maybe_real": 0.25,
+    "several": Decimal("7"),
+    "whole": 3,
+    "anything": Nested("x", Decimal("1.0")),
+    "items": [None, 1.5],
+}
+
+
+@pytest.mark.parametrize("name", list(AS_DECLARED))
+@pytest.mark.parametrize("value", HELD, ids=lambda value: f"{type(value).__name__}-{value!s:.12}")
+def test_one_field_that_holds_something_else_changes_only_its_own_text(
+    name: str, value: Any
+) -> None:
+    record = Declares(**AS_DECLARED)
+    assert capture._WRITERS[Declares](record) == serialize(record)
+    other = Declares(**{**AS_DECLARED, name: value})
+    assert capture._WRITERS[Declares](other) == serialize(other)
+    assert capture._payload([], [], [], [other]) == _reference([], [], [], [other])
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+def test_a_record_as_declared_is_refused_at_its_first_field_too(bad: float) -> None:
+    """Whichever way it is written: what a record nests is not written before a plain
+    field that cannot be."""
+
+    unknown: Any = object()
+    pairs: list[dict[str, Any]] = [
+        {"real": bad},
+        {"anything": unknown},
+        {"amount": bad, "anything": unknown},  # the plain field first
+        {"anything": unknown, "real": bad},  # the nested value first
+        {"maybe_real": bad, "real": unknown},
+        {"items": [bad], "whole": unknown},
+    ]
+    for pair in pairs:
+        record = Declares(**{**AS_DECLARED, **pair})
+        with pytest.raises(SerializationError) as written:
+            capture._payload([], [], [record], [])
+        with pytest.raises(SerializationError) as serialized:
+            _reference([], [], [record], [])
         assert str(written.value) == str(serialized.value)
 
 

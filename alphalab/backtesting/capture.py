@@ -1238,15 +1238,15 @@ def _writer(kind: type) -> Callable[[Any], str]:
     return _defaulted
 
 
-#: How a value of exactly each of these types is written where it stands, without a
-#: call of its own, and when it may be: as its writer in ``_WRITERS`` writes it,
-#: character for character. A float JSON cannot hold is left to its writer, which
-#: refuses it.
+#: How a value of exactly each of these types is written where it stands in a
+#: record's text, without a call of its own, and when it may be: as its writer in
+#: ``_WRITERS`` writes it, character for character. A float JSON cannot hold is left
+#: to its writer, which refuses it.
 _INLINE: Final[Mapping[type, tuple[str, str]]] = {
-    str: ("quote(value)", "type(value) is str"),
-    Decimal: ("f'\"{value!s}\"'", "type(value) is Decimal"),
-    float: ("f'{value!r}'", "type(value) is float and value - value == 0.0"),
-    type(None): ("'null'", "value is None"),
+    str: ("{quote(value)}", "type(value) is str"),
+    Decimal: ('"{value!s}"', "type(value) is Decimal"),
+    float: ("{value!r}", "type(value) is float and value - value == 0.0"),
+    type(None): ("null", "value is None"),
 }
 
 
@@ -1254,29 +1254,45 @@ def _record_writer(kind: type, opening: str = "", closing: str = "") -> Callable
     """A dataclass's fields in name order, by one function built for the kind.
 
     ``opening`` and ``closing`` are written around the record in the same piece of
-    text: an entry's name, for one. The function reads each field in turn, asks
-    whether it holds what it declares, and if so writes it where it stands
-    (``_INLINE``). A field holding anything else -- a nested record, a mapping, a
-    value of another type than it declares -- goes to its type's writer. What a
-    field declares decides how fast it is written, never what is written.
+    text: an entry's name, for one. The function reads every field, then asks once
+    whether each that declares one type of ``_INLINE`` holds it. Nearly every record
+    does, and its text is put together in one write. Of one that does not, each field
+    is asked by itself, and what does not hold what it declares goes to its type's
+    writer, as a field that declares anything else always does: a nested record, a
+    mapping. What a field declares decides how fast it is written, never what is
+    written, nor at which field a record that cannot be written is refused.
 
     Built as :mod:`alphalab.common.evolve` builds an ``__init__``. One template
     filled from a loop over the fields cost nearly twice as much for a trading
-    step's entries, and PC-07 bounds what a capture may cost (v4.4, FUT-054).
+    step's entries, and asking every field by itself, always, a tenth more; PC-07
+    bounds what a capture may cost (v4.4, FUT-054, LIM-013).
     """
 
-    names = sorted(item.name for item in fields(kind))
     declared = _declared(kind)
-    lines = ["def write(record):"]
-    pieces = [repr(opening + "{")]
-    for index, name in enumerate(names):
-        text = "writers[type(value)](value)"
-        for expected in declared.get(name, ()):
-            inline, when = _INLINE[expected]
-            text = f"{inline} if {when} else {text}"
-        lines += [f"    value = record.{name}", f"    text_{index} = {text}"]
-        pieces += [repr(("," if index else "") + _quote(name) + ":"), f"f'{{text_{index}}}'"]
-    lines.append(f"    return {' '.join([*pieces, repr('}' + closing)])}")
+    reads, asked, nested, apart = [], [], [], []
+    whole, pieces = [repr(opening + "{")], [repr(opening + "{")]
+    for index, name in enumerate(sorted(item.name for item in fields(kind))):
+        value, options = f"value_{index}", declared.get(name, ())
+        reads.append(f"    {value} = record.{name}")
+        text = f"writers[type({value})]({value})"
+        for expected in options:
+            inline, when = (part.replace("value", value) for part in _INLINE[expected])
+            text = f"f'{inline}' if {when} else {text}"
+        apart.append(f"    text_{index} = {text}")
+        label = repr(("," if index else "") + _quote(name) + ":")
+        pieces += [label, f"f'{{text_{index}}}'"]
+        if len(options) == 1:
+            asked.append(when)
+            whole += [label, f"f'{inline}'"]
+        else:
+            nested.append(f"    text_{index} = {text}")
+            whole += pieces[-2:]
+    ends = repr("}" + closing)
+    lines = ["def write(record):", *reads]
+    if asked:
+        lines += [f"    if {' and '.join(asked)}:", *("    " + line for line in nested)]
+        lines.append(f"        return {' '.join([*whole, ends])}")
+    lines += [*apart, f"    return {' '.join([*pieces, ends])}"]
     # Built from the kind's own field names, which are identifiers, and from text
     # that repr writes as a literal: nothing a caller supplies is run.
     namespace: dict[str, Any] = {"Decimal": Decimal, "quote": _quote, "writers": _WRITERS}

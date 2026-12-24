@@ -411,6 +411,10 @@ v4.3 identity is reproduced without it.
   record makes 321 calls where it made 40,352. Every decision, figure, identity and
   saved byte is what it was: a sum that might round is added up one by one as before,
   and a declared margin model is still given every position on margin.
+- **A captured trace costs less again** (ledger LIM-013, ADR-0055, W28). What a
+  capture adds to a step fell 5 to 6 percent under CPython 3.12, 3.13 and 3.14:
+  whether a record's plain fields hold what they declare is asked once a record.
+  Every `trace_id` and `series_id` is what it was, and PC-07's limits are unchanged.
 - **A kept risk decision holds the values it was judged on, and not the book**
   (ledger LIM-006, V44-F41, W28). `RiskDecision.exposure.asset_exposure` read them
   through the book itself, so a run held every position its book had been through

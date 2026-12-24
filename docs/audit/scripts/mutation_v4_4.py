@@ -50,7 +50,7 @@ checkpoint compares its per-order maps where they are kept, in ``common.packed``
 W28 (**Y40**, **Y41**, **Y43**). The budget's prices are the batch's own since V44-F38
 (**SP74**), and what the working orders pay is read in ``payments`` (**MA30**).
 
-v4.4's own series (``V44``, VF01-VF785) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF787) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -82,7 +82,8 @@ budget keep of a book, or read of a price, is what a pass over all of it gives
 (V44-F38 and V44-F39, VF673-VF737), of what waiting orders pay and positions
 require (V44-F38 and V44-F40, VF738-VF767), of the shorts a lender recalls and
 of the NDFs not yet fixed (V44-F38, VF768-VF779), and what a run keeps of the books
-it has been through (V44-F41, VF780-VF785). Run them with ``--only VF01,...``.
+it has been through (V44-F41, VF780-VF785), and what a
+traced record's fields are asked (LIM-013, VF786-VF787). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -350,8 +351,8 @@ RETARGETED: dict[str, Any] = {
         "SP116",
         "a one-field record's field read off the record itself",
         _CAPTURE,
-        '        lines += [f"    value = record.{name}", f"    text_{index} = {text}"]\n',
-        '        lines += ["    value = record", f"    text_{index} = {text}"]\n',
+        '        reads.append(f"    {value} = record.{name}")\n',
+        '        reads.append(f"    {value} = record")\n',
     ),
     "SP117": Mutation(
         "SP117",
@@ -371,8 +372,8 @@ RETARGETED: dict[str, Any] = {
         "SP119",
         "a numeric record's float quoted as a Decimal is",
         _CAPTURE,
-        "    float: (\"f'{value!r}'\", ",
-        '    float: ("f\'\\"{value!r}\\"\'", ',
+        '    float: ("{value!r}", ',
+        "    float: ('\"{value!r}\"', ",
     ),
     "MA21": Mutation(
         "MA21",
@@ -486,7 +487,6 @@ _CONTRACTS = "alphalab/backtesting/contract_payments.py"
 _CONTRACT_VALUES = "alphalab/rates/contracts.py"
 _NOTES = "alphalab/rates/notes.py"
 _TERMS = "alphalab/rates/terms.py"
-_CAPTURE = "alphalab/backtesting/capture.py"
 _OVERNIGHT = "alphalab/rates/overnight.py"
 _RUNTIME_SNAPSHOT = "alphalab/runtime/snapshot.py"
 _FORWARDS = "alphalab/portfolio/forwards.py"
@@ -1072,8 +1072,8 @@ V44: tuple[Any, ...] = (
         "VF69",
         "a traced text written between quotes, unescaped",
         _CAPTURE,
-        '    str: ("quote(value)", ',
-        '    str: ("f\'\\"{value}\\"\'", ',
+        '    str: ("{quote(value)}", ',
+        "    str: ('\"{value}\"', ",
     ),
     Mutation(
         "VF70",
@@ -1086,8 +1086,8 @@ V44: tuple[Any, ...] = (
         "VF71",
         "a traced record's fields written in the order declared, not by name",
         _CAPTURE,
-        "    names = sorted(item.name for item in fields(kind))\n    declared = _declared(kind)\n",
-        "    names = [item.name for item in fields(kind)]\n    declared = _declared(kind)\n",
+        "enumerate(sorted(item.name for item in fields(kind)))",
+        "enumerate([item.name for item in fields(kind)])",
     ),
     Mutation(
         "VF72",
@@ -6389,6 +6389,22 @@ V44: tuple[Any, ...] = (
         _RUN_RETENTION,
         "    if portfolio_events is not portfolio.events or ledger is not portfolio.ledger:\n",
         "    if portfolio_events is not portfolio.events:\n",
+    ),
+    # --- one question a record of what its fields hold (W28, LIM-013) -----
+    Mutation(
+        "VF786",
+        "a traced record whose field holds another type than it declares written as if it held it",
+        _CAPTURE,
+        "            asked.append(when)\n",
+        '            asked.append("True")\n',
+    ),
+    Mutation(
+        "VF787",
+        "what a traced record nests written before its plain fields are asked",
+        _CAPTURE,
+        '        lines += [f"    if {\' and \'.join(asked)}:", *("    " + line for '
+        "line in nested)]\n",
+        "        lines += [*nested, f\"    if {' and '.join(asked)}:\"]\n",
     ),
 )
 
