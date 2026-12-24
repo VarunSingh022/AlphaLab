@@ -53,7 +53,7 @@ nothing.
 from __future__ import annotations
 
 import decimal
-from collections.abc import ItemsView, Iterator, KeysView, Mapping, ValuesView
+from collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, ValuesView
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
@@ -322,6 +322,25 @@ def _apply(
     return CurrencyTotals(count, longs, shorts, long_value, short_value, unrealized, settled)
 
 
+def _group_gross(
+    groups: BookGroups | None,
+    group_totals: _GroupTotals,
+    currencies: Iterable[str],
+    dimension: str,
+    label: str,
+) -> dict[str, Decimal] | None:
+    """What :meth:`PositionBook.group_gross` answers, from what a book keeps of its groups."""
+
+    if groups is None or dimension not in groups.dimensions:
+        return None
+    found: dict[str, Decimal] = {}
+    for currency in currencies:
+        held = group_totals.get((dimension, label, currency))
+        if held is not None:
+            found[currency] = held[1]
+    return found
+
+
 def _dropped_if_empty(totals: dict[str, CurrencyTotals], currency: str) -> None:
     """Leave ``currency`` out of ``totals`` when no position declares it any more."""
 
@@ -424,14 +443,7 @@ class PositionBook(Mapping[str, Position]):
         not the same as a group holding nothing.
         """
 
-        if self._groups is None or dimension not in self._groups.dimensions:
-            return None
-        found: dict[str, Decimal] = {}
-        for currency in self._totals:
-            held = self._group_totals.get((dimension, label, currency))
-            if held is not None:
-                found[currency] = held[1]
-        return found
+        return _group_gross(self._groups, self._group_totals, self._totals, dimension, label)
 
     # -- the mapping --------------------------------------------------------
 
@@ -628,24 +640,35 @@ class BookMarketValues(Mapping[str, Decimal]):
     It answers :meth:`group_gross` from the same book, so a reader holding the
     values a risk check is computed from holds the group totals of exactly that
     book, never of a later or an earlier one.
+
+    It holds what it answers from, and not the book. Every risk decision keeps the
+    values it was judged on, so while they held their book a run held every position
+    its book had been through for as long as it held the decisions (v4.4, LIM-006).
     """
 
-    __slots__ = ("_book", "_entries")
+    __slots__ = ("_entries", "_group_totals", "_groups", "_totals")
 
     def __init__(self, book: PositionBook) -> None:
-        self._book = book
         self._entries = book._entries
+        self._totals = book._totals
+        self._groups = book._groups
+        self._group_totals = book._group_totals
+
+    def _are_of(self, book: PositionBook) -> bool:
+        """Whether these are ``book``'s own: a book that has changed has other totals."""
+
+        return self._totals is book._totals and self._groups is book._groups
 
     @property
     def groups(self) -> BookGroups | None:
         """:attr:`PositionBook.groups` of the book these values are of."""
 
-        return self._book.groups
+        return self._groups
 
     def group_gross(self, dimension: str, label: str) -> Mapping[str, Decimal] | None:
         """:meth:`PositionBook.group_gross` of the book these values are of."""
 
-        return self._book.group_gross(dimension, label)
+        return _group_gross(self._groups, self._group_totals, self._totals, dimension, label)
 
     def __getitem__(self, asset_id: str) -> Decimal:
         return self._entries[asset_id][0]

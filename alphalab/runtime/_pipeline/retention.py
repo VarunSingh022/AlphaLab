@@ -49,16 +49,14 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
 
     portfolio = state.portfolio
     portfolio_events = trimmed(portfolio.events, audit)
-    transactions = trimmed(portfolio.ledger.transactions, _ledger_bound(portfolio, policy.results))
-    if (
-        portfolio_events is not portfolio.events
-        or transactions is not portfolio.ledger.transactions
-    ):
-        changes["portfolio"] = evolve(
-            portfolio,
-            events=portfolio_events,
-            ledger=evolve(portfolio.ledger, transactions=transactions),
-        )
+    ledger = portfolio.ledger
+    transactions = trimmed(ledger.transactions, _ledger_bound(portfolio, policy.results))
+    if transactions is not ledger.transactions:
+        # Its own object while nothing of it is trimmed: a ledger keeps where its
+        # accruals stand, and a new one reads all of itself to find them (LIM-006).
+        ledger = evolve(ledger, transactions=transactions)
+    if portfolio_events is not portfolio.events or ledger is not portfolio.ledger:
+        changes["portfolio"] = evolve(portfolio, events=portfolio_events, ledger=ledger)
 
     for name in ("fills", "trades", "trade_records", "portfolio_snapshots"):
         log = getattr(state, name)

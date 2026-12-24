@@ -479,7 +479,12 @@
         "PRF-011"
       ],
       "status": "In progress",
-      "evidence": []
+      "evidence": [
+        "d34e060: a record costs the same however much of the book waits beside it (V44-F34 to V44-F36)",
+        "734c1ec: closed orders kept as bytes in a bounded run (PRF-011, HIS-037.243, ADR-0089)",
+        "3f7b982: an order costs the same however large the book beside it (V44-F38 to V44-F40)",
+        "benchmarks/benchmark_scale_envelope.py and benchmarks/benchmark_event_rates.py, their figures in docs/SCALE.md (LIM-006, HIS-038.248, HIS-038.249)"
+      ]
     },
     {
       "id": "W29",
@@ -1252,6 +1257,17 @@
       "cause": "_working_payments counted every working purchase at its price times its quantity, whatever it pays when it fills. A contract settled by variation pays nothing, and a non-deliverable forward only a difference, at its fixing.",
       "fix": "An order counts for what it pays when it fills (alphalab/runtime/_pipeline/payments.py). ADR-0067 section 3 amended. What such a deal may cost later is its margin's, or its line's, as before. No released fixture, identity or schema moves. Mutations VF739 and VF740.",
       "tests": "tests/regression/test_a_purchase_leaves_what_waiting_orders_pay.py",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F41",
+      "date": "2026-12-24",
+      "workstream": "W28",
+      "kind": "defect (performance; shipped since v3.12; found by the event-rate benchmark's longest events)",
+      "what": "A run held every position its book had been through for as long as it held the risk decisions made since. A run marking fifty names and trading one record in fifty held 36,275 replaced positions for its last 500 decisions, and one that bounds no history held all of them. Every full garbage collection went through them: 47 ms in a run of 200,000 quotes.",
+      "cause": "RiskDecision.exposure.asset_exposure reads the market values of the book an order was judged against without a copy, and read them through the book, which holds each position; a kept version of a persistent map holds what later versions replaced until it is dropped.",
+      "fix": "BookMarketValues holds the values, the totals and the group totals it answers from, and not the book. The same collection takes 22 ms, and a decision reads as it did. With it, a bounded run's ledger is no longer made anew, and read whole for its accruals, each time the audit log is trimmed, and a trade joins those waiting to settle with one copy of them fewer: a fill beside 16,000 of them took 375 microseconds and takes 303. Mutations VF780 to VF785.",
+      "tests": "tests/regression/test_a_decision_keeps_values_not_positions.py; tests/unit/portfolio/test_book_groups.py; tests/regression/test_pending_entries_are_read_by_date.py",
       "status": "Fixed"
     }
   ],
@@ -2081,6 +2097,10 @@
     {
       "date": "2026-12-24",
       "entry": "W28: what one more record or order costs no longer depends on how large the book beside it is (V44-F34, V44-F36, V44-F38), and a bounded run keeps its closed orders as bytes (ADR-0089). Four faults were found on the way and fixed: V44-F35, V44-F37, V44-F39 and V44-F40, each in v4.3.0 too."
+    },
+    {
+      "date": "2026-12-24",
+      "entry": "W28: the scale questions are answered by two repeatable benchmarks (LIM-006, HIS-038.248 and HIS-038.249; docs/SCALE.md). One run grown along twelve axes, to 40,000 assets, 8,000 strategies, 800 venues, two million records and a million orders, costs at its next record what it did at the smallest size; one process takes in 20,988 quotes a second for one strategy and 409 for a thousand that each hear every one. What they showed was fixed: a kept risk decision held the whole book it was judged on (V44-F41)."
     }
   ]
 }

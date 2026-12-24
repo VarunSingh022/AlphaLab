@@ -50,7 +50,7 @@ checkpoint compares its per-order maps where they are kept, in ``common.packed``
 W28 (**Y40**, **Y41**, **Y43**). The budget's prices are the batch's own since V44-F38
 (**SP74**), and what the working orders pay is read in ``payments`` (**MA30**).
 
-v4.4's own series (``V44``, VF01-VF779) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF785) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -81,8 +81,8 @@ order it was (W28, ADR-0089, VF637-VF672), and that what the risk gate and the
 budget keep of a book, or read of a price, is what a pass over all of it gives
 (V44-F38 and V44-F39, VF673-VF737), of what waiting orders pay and positions
 require (V44-F38 and V44-F40, VF738-VF767), of the shorts a lender recalls and
-of the NDFs not yet fixed (V44-F38, VF768-VF779). Run them with ``--only
-VF01,...``.
+of the NDFs not yet fixed (V44-F38, VF768-VF779), and what a run keeps of the books
+it has been through (V44-F41, VF780-VF785). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -5809,7 +5809,7 @@ V44: tuple[Any, ...] = (
         "VF708",
         "values of another book are read",
         _COMMITMENTS,
-        "    if values._book is not state.portfolio.book:\n        return None\n",
+        "    if not values._are_of(state.portfolio.book):\n        return None\n",
         "",
     ),
     Mutation(
@@ -5960,8 +5960,8 @@ V44: tuple[Any, ...] = (
         _RUN_RISK,
         "    if groups is None or groups.source is not instruments:\n"
         "        return None\n"
-        "    kept = values._book.group_gross(dimension, label)\n",
-        "    kept = values._book.group_gross(dimension, label)\n",
+        "    kept = values.group_gross(dimension, label)\n",
+        "    kept = values.group_gross(dimension, label)\n",
     ),
     Mutation(
         "VF729",
@@ -6338,6 +6338,57 @@ V44: tuple[Any, ...] = (
         _RUN_CALENDARS,
         "    if not unsettled or _indexed(unsettled).fixes_by > at:\n",
         "    if not unsettled:\n",
+    ),
+    # --- what a run keeps of the books it has been through (W28, V44-F41) -----
+    Mutation(
+        "VF780",
+        "a decision's values keep the book they were read from",
+        _BOOK,
+        '    __slots__ = ("_entries", "_group_totals", "_groups", "_totals")\n'
+        "\n"
+        "    def __init__(self, book: PositionBook) -> None:\n"
+        "        self._entries = book._entries\n",
+        '    __slots__ = ("_book", "_entries", "_group_totals", "_groups", "_totals")\n'
+        "\n"
+        "    def __init__(self, book: PositionBook) -> None:\n"
+        "        self._book = book\n"
+        "        self._entries = book._entries\n",
+    ),
+    Mutation(
+        "VF781",
+        "an older book's values pass for the newest's",
+        _BOOK,
+        "        return self._totals is book._totals and self._groups is book._groups\n",
+        "        return self._groups is book._groups\n",
+    ),
+    Mutation(
+        "VF782",
+        "the values of a book grouped another way pass for its own",
+        _BOOK,
+        "        return self._totals is book._totals and self._groups is book._groups\n",
+        "        return self._totals is book._totals\n",
+    ),
+    Mutation(
+        "VF783",
+        "another book's converted values pass for its own",
+        _RISK_SYNC,
+        "        return self._book is book\n",
+        "        return True\n",
+    ),
+    Mutation(
+        "VF784",
+        "a ledger is made anew whenever the audit log is trimmed",
+        _RUN_RETENTION,
+        "    if transactions is not ledger.transactions:\n",
+        "    if portfolio_events is not portfolio.events or transactions is not "
+        "ledger.transactions:\n",
+    ),
+    Mutation(
+        "VF785",
+        "a ledger trimmed alone is left as it was",
+        _RUN_RETENTION,
+        "    if portfolio_events is not portfolio.events or ledger is not portfolio.ledger:\n",
+        "    if portfolio_events is not portfolio.events:\n",
     ),
 )
 

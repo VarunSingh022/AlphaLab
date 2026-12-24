@@ -2033,18 +2033,22 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "Verification against a commercial venue needs its credentials and egress.",
         ),
         (
-            "UNKNOWN: whether the linear scaling holds",
-            "LIMITATION",
-            "LIM-006; docs/audit/V4_RELEASE_AUDIT.md",
-            "The measured operating envelope is stated; beyond it is extrapolation.",
+            "MEASURED in v4.4 (LIM-006): whether the linear scaling holds",
+            "DELIVERED",
+            "LIM-006; docs/SCALE.md",
+            (
+                "v4.4.0: benchmarks/benchmark_scale_envelope.py grows one run along twelve axes "
+                "past every size measured before, and its next record costs what it did."
+            ),
         ),
         (
-            "UNKNOWN: whether the single-threaded model is sufficient",
-            "LIMITATION",
-            "LIM-006",
+            "MEASURED in v4.4 (LIM-006): whether the single-threaded model is sufficient",
+            "DELIVERED",
+            "LIM-006; docs/SCALE.md",
             (
-                "Single-threaded by design; sharding is the host's (one run per process) and "
-                "nothing has needed more."
+                "v4.4.0: benchmarks/benchmark_event_rates.py measures how many events a second "
+                "one process takes in for up to a thousand strategies, and what they wait. A run "
+                "is one thread by design; more cores are more runs, which the host starts."
             ),
         ),
         (

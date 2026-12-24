@@ -2116,14 +2116,18 @@ Genuinely unresolved, recorded so they are not rediscovered:
 - **UNKNOWN: how the transports behave against a real venue.** They are correct
   against the protocols as written and against local servers that verify the hard
   parts. Whether a commercial venue's quirks break them cannot be known from here.
-- **UNKNOWN: whether the linear scaling holds at a workload far beyond what is
-  measured.** The stress programs (v3.12, re-run in v3.13) measure the canonical
-  path at 10,000 assets, 1,000 strategies and 100 venues, checkpoint chains of
-  20,000 records and construction at 10,000 assets; beyond that is
-  extrapolation.
-- **UNKNOWN: whether the single-threaded model is sufficient** for a deployment
-  running many strategies at high event rates. The design anticipated sharding;
-  nothing was built, and nothing has needed it.
+- **MEASURED in v4.4 (LIM-006): whether the linear scaling holds at a workload
+  far beyond what was measured.** It does, to 40,000 assets, 8,000 strategies,
+  800 venues, two million records and a million orders: a run's next record costs
+  what it did at the smallest size (`benchmarks/benchmark_scale_envelope.py`,
+  `docs/SCALE.md`). Four findings (V44-F34, V44-F36, V44-F38 and V44-F41) and
+  PRF-011 made it so; beyond those sizes is extrapolation.
+- **MEASURED in v4.4 (LIM-006): whether the single-threaded model is sufficient**
+  for many strategies at high event rates. One process takes in about 21,000
+  quotes a second for one strategy, 3,500 for a hundred that hear every one and
+  400 for a thousand (`benchmarks/benchmark_event_rates.py`). Whether that is
+  enough is a deployment's question, and a benchmark of the library does not
+  answer it; more is one run a process, which the host starts.
 - **FIXED in v3.10 (KD-001–003): the three pre-trade risk defects found in
   v3.6** — the position check comparing different units, the daily loss limit
   never maintained, the net exposure limit read by nothing. The known defects
@@ -2161,8 +2165,8 @@ Genuinely unresolved, recorded so they are not rediscovered:
   beside the declared source (`rows_content_hash`). This item still read as a
   current caveat until v4.0 found it (HIS-038).
 **v4.0: the open questions above are ledger entries** (HIS-038). The real-venue
-unknowns are external (ROADMAP); the scale questions are a stated limitation
-with a measured envelope (LIM-006, `docs/audit/V4_RELEASE_AUDIT.md`).
+unknowns are external (ROADMAP); the scale questions are answered by v4.4's
+benchmarks (LIM-006, `docs/SCALE.md`).
 
 ---
 

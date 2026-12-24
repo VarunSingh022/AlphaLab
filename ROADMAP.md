@@ -845,9 +845,15 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   a backtest, a replay and the pipeline take 0.52x to 0.61x of its time under
   Python 3.12, 3.13 and 3.14 on one machine, with identical totals
   (`docs/audit/scripts/one_asset_against_v3_11.py`; PRF-012, closed).
-- **The measured operating envelope** (LIM-006): 10,000 assets, 1,000
-  strategies, 100 venues, 20,000-record checkpoint chains and construction at
-  10,000 assets are measured (`docs/audit/V4_RELEASE_AUDIT.md`), and since v4.1
+- **The measured operating envelope** (LIM-006, delivered in v4.4): one run grown
+  along twelve axes, to 40,000 assets, 8,000 strategies, 800 venues, two million
+  records and a million orders, its next record costing what it did at the
+  smallest size, and how many events a second one process takes in for up to a
+  thousand strategies: `docs/SCALE.md`, with what still grows and why, and the
+  benchmarks that measure both again (`benchmarks/benchmark_scale_envelope.py`,
+  `benchmarks/benchmark_event_rates.py`). They are benchmarks of the library, not
+  of a deployment or a venue. Also measured: 20,000-record checkpoint chains and
+  construction at 10,000 assets (`docs/audit/V4_RELEASE_AUDIT.md`), and since v4.1
   a paused replay's checkpoint: a flat 3.2 KB and about 0.15 ms of capture a
   record replayed with every history kept, and falling to under 300 bytes a
   record at 32,000 records with a retention policy (`docs/audit/V4_1_RELEASE_AUDIT.md`).

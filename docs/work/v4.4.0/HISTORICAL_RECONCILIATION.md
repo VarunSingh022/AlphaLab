@@ -16,12 +16,12 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 613 |
+| 1. Completed and verified | 616 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 142 |
+| 6. Deliberately excluded | 139 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 348, partially implemented 1, superseded or reclassified 1, deliberately excluded 37, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 349, partially implemented 1, superseded or reclassified 1, deliberately excluded 36, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -288,7 +288,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | NUM-015 | The Black-Scholes-Merton closed form compared volatility <= 0 and nothing else: a NaN volatility is not less than zero, so a NaN or infinite volatility, or any non-finite rate (which nothing checked), came back as a D... | v4.0.0 | implemented (v4.0.0) | tests/unit/options/test_non_finite_inputs.py; tests/unit/options/test_non_finite_inputs.py; tests/unit/options/test_non_finite_inputs.py | 1. Completed and verified |  |
 | LIM-004 | A strategy's configuration (RuntimeSupervisor.configure's value) is persisted through the shared JSON encoder and read back as JSON decodes it: a Decimal returns as a string and a tuple as a list, so restore(capture(s... | v4.1.0 | kept as a stated limitation (v4.1.0): the conversion is a stated, tested contract; a lossless typed form is FUT-002 | tests/regression/test_strategy_configuration_contract.py; tests/regression/test_strategy_configuration_contract.py; tests/regression/test_strategy_configurat... | 6. Deliberately excluded |  |
 | LIM-005 | Certified identities are SHA-256 digests of what the engine writes, and an analytics figure is a float computed through the host's libm: a host whose exp or log rounds differently in the last bit can produce another f... | v4.1.0 | implemented (v4.1.0): a run's record is host-independent; the standalone engines' transcendental functions are kept a... | tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_independent.py; tests/regression/test_release_certification.py | 1. Completed and verified |  |
-| LIM-006 | nowandfuture.md's open questions record two scale unknowns no ledger entry held: whether linear scaling holds far beyond the measured workloads, and whether the single-threaded model suffices for many strategies at hi... | v4.1.0 | kept as a stated limitation (v4.1.0) | tests/regression/test_universe_scaling.py; tests/regression/test_replay_checkpoint_complexity.py; tests/regression/test_replay_checkpoint_complexity.py | 6. Deliberately excluded |  |
+| LIM-006 | nowandfuture.md's open questions record two scale unknowns no ledger entry held: whether linear scaling holds far beyond the measured workloads, and whether the single-threaded model suffices for many strategies at hi... | v4.4.0 | implemented (v4.4.0) | tests/regression/test_pending_entries_are_read_by_date.py; tests/regression/test_the_gate_keeps_what_orders_commit.py; tests/regression/test_a_purchase_leave... | 1. Completed and verified |  |
 | FUT-001 | A replay cannot be snapshotted and resumed: ReplayBacktest drives the replay cursor (ReplayState) and a second identifier stream at seed + REPLAY_CURSOR_SEED_OFFSET, and neither has a snapshot. ADR-0029 and ADR-0030 d... | v4.1.0 | implemented (v4.1.0) | tests/regression/test_replay_pause_and_resume.py; tests/regression/test_replay_pause_and_resume.py; tests/regression/test_replay_pause_and_resume.py; tests/r... | 1. Completed and verified |  |
 | TST-017 | The pre-v4 inventory read ROADMAP (v3.10) and the release ADRs' 'Known limitations' and 'DEFERRED' lists (v3.13); it never read the v2-era ADRs' 'Explicit non-goals', 'Not in scope' and 'Consequences of deferring' sec... | v4.0.0 | implemented (v4.0.0) | tests/regression/test_every_adr_deferral_is_classified.py; tests/regression/test_every_adr_deferral_is_classified.py; tests/regression/test_every_adr_deferra... | 1. Completed and verified |  |
 | EXE-011 | A run that sizes every order in whole units (AllocationConstraints.enforce_integer_quantities) could fill in fractions: LiquidityCappedFill takes a share of the size an event showed, and that share reached the book un... | v4.0.0 | implemented (v4.0.0) | tests/regression/test_accounting_matches_an_independent_ledger.py; tests/regression/test_accounting_matches_an_independent_ledger.py; tests/regression/test_a... | 1. Completed and verified |  |
@@ -611,7 +611,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
-257 items: completed and verified 122, superseded or reclassified 40, deliberately excluded 95.
+257 items: completed and verified 124, superseded or reclassified 40, deliberately excluded 93.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -862,8 +862,8 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-037.245 | The one-asset paths against 3.11 [PRF-012, an explicit limitation]: a backtest 1.06x, a replay 1.11x, the p... |  | DELIVERED | PRF-012 | 1. Completed and verified |  |
 | HIS-037.246 | The limitations the release ADRs state [LIM-001, LIM-002, LIM-003]: each re-read against the code and kept ... |  | LIMITATION | LIM-001; LIM-002; LIM-003 | 6. Deliberately excluded |  |
 | HIS-038.247 | UNKNOWN: how the transports behave against a real venue. They are correct against the protocols as written ... |  | EXTERNAL | ROADMAP External dependencies | 6. Deliberately excluded |  |
-| HIS-038.248 | UNKNOWN: whether the linear scaling holds at a workload far beyond what is measured. The stress programs (v... |  | LIMITATION | LIM-006; docs/audit/V4_RELEASE_AUDIT.md | 6. Deliberately excluded |  |
-| HIS-038.249 | UNKNOWN: whether the single-threaded model is sufficient for a deployment running many strategies at high e... |  | LIMITATION | LIM-006 | 6. Deliberately excluded |  |
+| HIS-038.248 | MEASURED in v4.4 (LIM-006): whether the linear scaling holds at a workload far beyond what was measured. It... |  | DELIVERED | LIM-006; docs/SCALE.md | 1. Completed and verified |  |
+| HIS-038.249 | MEASURED in v4.4 (LIM-006): whether the single-threaded model is sufficient for many strategies at high eve... |  | DELIVERED | LIM-006; docs/SCALE.md | 1. Completed and verified |  |
 | HIS-038.250 | FIXED in v3.10 (KD-001–003): the three pre-trade risk defects found in v3.6 — the position check comparing ... |  | DELIVERED | KD-001; KD-002; KD-003 | 1. Completed and verified |  |
 | HIS-038.251 | FIXED in v3.10 (TST-001): the timing backstops that timed the wall clock with the collector running. Every ... |  | DELIVERED | TST-001; tests/regression/_timing.py | 1. Completed and verified |  |
 | HIS-038.252 | MEASURED since v3.12: how far the pure-Python construction solver scales. The dense solver is cubic — 135 s... |  | LIMITATION | PRF-005; PRF-013 | 6. Deliberately excluded |  |

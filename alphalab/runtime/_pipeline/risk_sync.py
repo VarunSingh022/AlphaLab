@@ -14,7 +14,7 @@ from typing import Any, Final
 from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
 from alphalab.instrument.registry import InstrumentRegistry
-from alphalab.portfolio.book import PositionBook
+from alphalab.portfolio.book import BookGroups, PositionBook
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.portfolio.nav import NAVCalculator
@@ -225,6 +225,18 @@ class _ValuesInBase(Mapping[str, Decimal]):
         self._rates = rates
         self._as_of = as_of
         self._read: dict[str, Decimal] = {}
+
+    def _are_of(self, book: PositionBook) -> bool:
+        """Whether these are ``book``'s own."""
+
+        return self._book is book
+
+    @property
+    def groups(self) -> BookGroups | None:
+        return self._book.groups
+
+    def group_gross(self, dimension: str, label: str) -> Mapping[str, Decimal] | None:
+        return self._book.group_gross(dimension, label)
 
     def __getitem__(self, asset_id: str) -> Decimal:
         value = self._read.get(asset_id)

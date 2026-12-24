@@ -322,6 +322,15 @@ v4.3 identity is reproduced without it.
     `MeanVariance` does.
   - A problem that states none of this keeps its identity and its weights, to the
     last bit.
+- **How large a run can grow, and how fast one process takes events in, measured**
+  (ledger LIM-006, HIS-038, W28; `docs/SCALE.md`). `benchmark_scale_envelope.py`
+  grows one run along twelve axes and fails when its next record costs more at the
+  largest size than at the smallest; at 40,000 assets, 8,000 strategies, 800 venues,
+  two million records or a million orders it does not. `benchmark_event_rates.py`
+  takes quotes in on one thread for one strategy to a thousand, and reports the rate,
+  the slowest events, the collector's pauses and what arriving events wait. Both are
+  benchmarks of the library and say so: no feed, network, venue or deployment is in
+  either.
 
 ## Changed
 
@@ -402,6 +411,13 @@ v4.3 identity is reproduced without it.
   record makes 321 calls where it made 40,352. Every decision, figure, identity and
   saved byte is what it was: a sum that might round is added up one by one as before,
   and a declared margin model is still given every position on margin.
+- **A kept risk decision holds the values it was judged on, and not the book**
+  (ledger LIM-006, V44-F41, W28). `RiskDecision.exposure.asset_exposure` read them
+  through the book itself, so a run held every position its book had been through
+  for as long as it held a decision: 36,000 replaced positions for the last 500
+  decisions of a run marking fifty names, and every one of them for a run that
+  bounds nothing. The longest pause of the garbage collector in a run of 200,000
+  quotes is 22 milliseconds where it was 47. What a decision says is what it said.
 - **A run that bounds its histories keeps its closed orders as bytes** (ledger
   PRF-011, ADR-0089, W28). A run keeps every order it placed, since a report may
   come for any of them, late or twice, and until now kept each as objects: 2,573

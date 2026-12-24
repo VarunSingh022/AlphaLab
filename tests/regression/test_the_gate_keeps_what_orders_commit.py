@@ -495,7 +495,10 @@ def test_a_position_is_read_at_the_rate_the_book_was_valued_at(
     assert compared.counted["everything read"] == 1
 
 
-def test_a_position_that_changed_alone_is_read_again(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("currencies", [1, 2])
+def test_a_position_that_changed_alone_is_read_again(
+    monkeypatch: pytest.MonkeyPatch, currencies: int
+) -> None:
     """As an assignment leaves one: no order of the asset was written, and no price.
 
     Judged first while the risk state still holds the values of the book before it,
@@ -506,6 +509,15 @@ def test_a_position_that_changed_alone_is_read_again(monkeypatch: pytest.MonkeyP
     asset_id, rates = RECORDS[1].asset_id, _rates("1.1", 1.0)
     bought = _quoted(_started(_Buys()), [RECORDS[1]], 5.0).portfolio.positions[asset_id]
     state, _ = _judged(_resting(), rates)
+    if currencies == 2:
+        book = state.portfolio.book.set("E0", replace(bought, asset_id="E0", currency="EUR"))
+        portfolio = evolve(state.portfolio, positions=book)
+        risk = _sync_risk_from_portfolio(
+            state.risk, portfolio, state.config.instruments, rates, as_of=840.0
+        )
+        state, _ = _judged(evolve(state, portfolio=portfolio, risk=risk), rates)
+    converted = isinstance(state.risk.exposure.asset_exposure, _ValuesInBase)
+    assert converted == (currencies == 2)
     assert asset_id not in state.portfolio.positions
 
     book = state.portfolio.book.set(asset_id, replace(bought, quantity=D(-300)))

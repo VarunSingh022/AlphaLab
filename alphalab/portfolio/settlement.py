@@ -415,7 +415,9 @@ class _Unsettled(tuple[PendingSettlement, ...]):
     def grown(self, new: PendingSettlement) -> _Unsettled:
         """The index with ``new`` after its entries."""
 
-        index = _Unsettled((*self, new))
+        # One tuple added to another copies the entries once; ``(*self, new)`` copies them
+        # to a list and from there to a tuple. This class then copies them for itself.
+        index = _Unsettled(tuple.__add__(self, (new,)))
         index.settles = min(self.settles, _settles(new))
         index.oldest = new if self.oldest is None else min(self.oldest, new, key=_traded)
         index.delivers = self.delivers or new.delivery is not None

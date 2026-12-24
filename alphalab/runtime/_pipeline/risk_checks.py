@@ -399,10 +399,10 @@ def _kept_bucket_gross(
 
     if not isinstance(values, BookMarketValues | _ValuesInBase):
         return None
-    groups = values._book.groups
+    groups = values.groups
     if groups is None or groups.source is not instruments:
         return None
-    kept = values._book.group_gross(dimension, label)
+    kept = values.group_gross(dimension, label)
     if kept is None:
         return None
     try:

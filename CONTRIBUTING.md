@@ -110,7 +110,7 @@ examples/      99 runnable examples
 
 docs/          Project documentation and 89 ADRs
 
-benchmarks/    68 performance benchmarks
+benchmarks/    70 performance benchmarks
 
 configs/       Reference configuration files
 ```

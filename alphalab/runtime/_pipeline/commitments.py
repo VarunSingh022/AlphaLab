@@ -276,7 +276,7 @@ def _commitments(state: ExecutionPipelineState, rates: FxRates, as_of: float) ->
     values = state.risk.exposure.asset_exposure
     if not isinstance(values, BookMarketValues | _ValuesInBase):
         return None
-    if values._book is not state.portfolio.book:
+    if not values._are_of(state.portfolio.book):
         return None
     limits = state.risk.active_limits
     dimensions = sorted({limit.dimension for limit in limits.classification})

@@ -50,7 +50,7 @@ from alphalab.runtime._pipeline import cash, commitments, retention, risk_sync
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.execution_pipeline import ExecutionPipeline
-from alphalab.runtime.retention import slack, trimmed
+from alphalab.runtime.retention import RetentionPolicy, slack, trimmed
 from alphalab.strategy.context import StrategyContext
 from alphalab.strategy.events import Intent
 from alphalab.strategy.protocol import BaseStrategy
@@ -499,6 +499,36 @@ def test_a_held_ledger_is_read_from_its_oldest_entry(monkeypatch: pytest.MonkeyP
     portfolio = SimpleNamespace(ledger=counted, unsettled=unsettled)
     assert retention._ledger_bound(portfolio, 10) == 5000
     assert read <= 2
+
+
+def test_trimming_the_audit_log_leaves_the_ledger_it_was() -> None:
+    """A ledger's own object knows where its accruals stand; another reads itself to find them."""
+
+    base = backtest_config("S")
+    policy = RetentionPolicy(audit_events=8, results=8)
+    state = ExecutionPipeline.initialize(
+        replace(base.pipeline, retention=policy), running_strategy_state("S", Turns()), 0.0
+    )
+    ledger, unsettled = state.portfolio.ledger, state.portfolio.unsettled
+    for step in range(100):
+        tx = booked(step, float(step), {})
+        ledger = ledger.append(tx)
+        new = PendingSettlement(tx.transaction_id, "A", "USD", D(1), D(1), float(step), 1e6)
+        unsettled = settle_pending(unsettled, float(step), new)
+    event = state.portfolio.events[0]
+    held = evolve(state, portfolio=evolve(state.portfolio, ledger=ledger, unsettled=unsettled))
+    assert retention.retained(held).portfolio.ledger is ledger, "every trade is still to settle"
+
+    noted = evolve(held, portfolio=evolve(held.portfolio, events=AppendOnlyLog([event] * 40)))
+    after = retention.retained(noted)
+    assert len(after.portfolio.events) == 8, "the audit log is trimmed"
+    assert after.portfolio.ledger is ledger, "and the ledger is not another"
+
+    for some, events in ((noted, 8), (held, len(held.portfolio.events))):
+        settled = evolve(some, portfolio=evolve(some.portfolio, unsettled=unsettled[60:]))
+        both = retention.retained(settled).portfolio
+        assert len(both.events) == events
+        assert both.ledger.transactions == ledger.transactions.to_tuple()[-40:]
 
 
 def test_an_asset_the_market_has_not_priced_is_valued_at_its_first_orders_price() -> None:

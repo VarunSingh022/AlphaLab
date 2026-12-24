@@ -13,7 +13,7 @@ and still-open sections from v2.0.0 to v3.13.0, and the open questions of
 `nowandfuture.md` and the strategy-runtime design. Each section is one `HIS-xxx`
 ledger entry; each item its own row below.
 
-**257 items in 39 sections:** DELIVERED 119, FIXED-v4 1, BOUNDARY 79, LIMITATION 7, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
+**257 items in 39 sections:** DELIVERED 121, FIXED-v4 1, BOUNDARY 79, LIMITATION 5, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
 had not read; what v4.0 itself wrote about them is prose beside the lists, not
 an item in them.
 
@@ -541,8 +541,8 @@ Source: `nowandfuture.md`.
 | Item | Status | Evidence | Disposition |
 | --- | --- | --- | --- |
 | UNKNOWN: how the transports behave against a real venue. They are correct against the protocols as written ... | EXTERNAL | ROADMAP External dependencies | Verification against a commercial venue needs its credentials and egress. |
-| UNKNOWN: whether the linear scaling holds at a workload far beyond what is measured. The stress programs (v... | LIMITATION | LIM-006; docs/audit/V4_RELEASE_AUDIT.md | The measured operating envelope is stated; beyond it is extrapolation. |
-| UNKNOWN: whether the single-threaded model is sufficient for a deployment running many strategies at high e... | LIMITATION | LIM-006 | Single-threaded by design; sharding is the host's (one run per process) and nothing has needed more. |
+| MEASURED in v4.4 (LIM-006): whether the linear scaling holds at a workload far beyond what was measured. It... | DELIVERED | LIM-006; docs/SCALE.md | v4.4.0: benchmarks/benchmark_scale_envelope.py grows one run along twelve axes past every size measured before, and its next record costs what it did. |
+| MEASURED in v4.4 (LIM-006): whether the single-threaded model is sufficient for many strategies at high eve... | DELIVERED | LIM-006; docs/SCALE.md | v4.4.0: benchmarks/benchmark_event_rates.py measures how many events a second one process takes in for up to a thousand strategies, and what they wait. A run is one thread by design; more cores are more runs, which the host starts. |
 | FIXED in v3.10 (KD-001–003): the three pre-trade risk defects found in v3.6 — the position check comparing ... | DELIVERED | KD-001; KD-002; KD-003 | v3.10. |
 | FIXED in v3.10 (TST-001): the timing backstops that timed the wall clock with the collector running. Every ... | DELIVERED | TST-001; tests/regression/_timing.py | v3.10. |
 | MEASURED since v3.12: how far the pure-Python construction solver scales. The dense solver is cubic — 135 s... | LIMITATION | PRF-005; PRF-013 | Measured and stated. |
