@@ -166,7 +166,11 @@ from alphalab.runtime.broker_routing import (
     route_order,
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
-from alphalab.runtime.execution_pipeline import ContextFactory, ExecutionPipelineResult
+from alphalab.runtime.execution_pipeline import (
+    ContextFactory,
+    ExecutionPipelineConfig,
+    ExecutionPipelineResult,
+)
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
@@ -489,6 +493,49 @@ def _packed(state: LiveRunState) -> LiveRunState:
     )
 
 
+def _settled_by(config: ExecutionPipelineConfig) -> str:
+    return ", ".join(repr(each) for each in sorted(config.settlement_currencies))
+
+
+def _require_settled_routing(config: ExecutionPipelineConfig, routing: RoutingConfig) -> None:
+    """Refuse a session whose fills would come back in a currency its run does not settle.
+
+    The fill itself is refused where it meets the portfolio (ADR-0028's Seam 2),
+    which is after the venue has filled the order. This asks before the venue is
+    reached (HIS-018.106). Exact, as every currency comparison here is: a ledger
+    keeps ``"usd"`` and ``"USD"`` as two balances.
+    """
+
+    if routing.currency not in config.settlement_currencies:
+        raise RuntimeValidationError(
+            f"This session's fills at {routing.venue!r} are denominated in "
+            f"{routing.currency!r} (RoutingConfig.currency), and its run settles in "
+            f"{_settled_by(config)}. The first of them would be refused after the venue had "
+            "filled the order. Nothing has reached the venue. Name a currency the run settles, "
+            f"or add {routing.currency!r} to ExecutionPipelineConfig.also_settles."
+        )
+
+
+def _require_settled_account(config: ExecutionPipelineConfig, broker: BrokerState) -> None:
+    """Refuse a venue account held in a currency its run keeps no cash in (HIS-018.106).
+
+    What the session's orders cost is paid from it, and the run would hold no
+    balance to set beside it. The mirror keeps the account to this currency for
+    as long as it lives: a later report in another is refused.
+    """
+
+    account = broker.account
+    if account.currency not in config.settlement_currencies:
+        raise RuntimeValidationError(
+            f"The venue account {account.account_id!r} at {broker.broker_name!r} is denominated "
+            f"in {account.currency!r}, and this session's run settles in {_settled_by(config)}. "
+            "It pays for the orders the session sends, and the run holds no cash in its "
+            "currency to set beside it. Nothing has reached the venue. Open the session on the "
+            "account's balance in a currency the run settles, or add "
+            f"{account.currency!r} to ExecutionPipelineConfig.also_settles."
+        )
+
+
 class LiveSession:
     """Drives a live run: settle, advance, route.
 
@@ -513,6 +560,10 @@ class LiveSession:
                 mode routes to the simulator would have its orders filled twice
                 -- once by ``ExecutionSimulator`` and once by the venue -- and
                 that is the one mistake this driver exists to make impossible.
+                Since v4.4, also if the run does not settle the currency
+                ``routing`` denominates fills in, or the one the venue account
+                in ``broker_state`` is held in: a session that could not book
+                its first fill is refused before it can send an order.
         """
 
         if config.mode is not ExecutionMode.LIVE:
@@ -522,6 +573,8 @@ class LiveSession:
                 "ExecutionSimulator, so routing it to a venue as well would book the "
                 "same order twice. Use TradingSession for a paper run."
             )
+        _require_settled_routing(config.pipeline, routing)
+        _require_settled_account(config.pipeline, broker_state)
 
         return LiveRunState(
             run=RunEngine.initialize(config, strategy_state),
@@ -534,8 +587,20 @@ class LiveSession:
     def connect(
         state: LiveRunState, broker: BrokerProtocol, timestamp: float
     ) -> tuple[LiveRunState, tuple[BrokerEvent, ...]]:
-        """Open the venue connection. Nothing routes until this succeeds."""
+        """Open the venue connection. Nothing routes until this succeeds.
 
+        A session rebuilt from a snapshot comes this way without
+        :meth:`initialize`, so what it asks of ``routing`` is asked here too,
+        before the adapter is called. The account is not: a session already
+        under way may hold orders at the venue, and is not refused its
+        connection for what it was allowed to start with.
+
+        Raises:
+            RuntimeValidationError: If the run does not settle the currency
+                ``state.routing`` denominates fills in (v4.4).
+        """
+
+        _require_settled_routing(state.run.pipeline.config, state.routing)
         broker_state, events = broker.connect(state.broker, timestamp)
         return evolve(state, broker=broker_state), events
 

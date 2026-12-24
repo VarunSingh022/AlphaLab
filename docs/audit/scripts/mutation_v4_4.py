@@ -51,7 +51,7 @@ W28 (**Y40**, **Y41**, **Y43**). The budget's prices are the batch's own since V
 (**SP74**), and what the working orders pay is read in ``payments`` (**MA30**). A
 period's published rate is read once for every trial of a curve since W29 (**MA57**).
 
-v4.4's own series (``V44``, VF01-VF835) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF844) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -84,8 +84,9 @@ budget keep of a book, or read of a price, is what a pass over all of it gives
 require (V44-F38 and V44-F40, VF738-VF767), of the shorts a lender recalls and
 of the NDFs not yet fixed (V44-F38, VF768-VF779), and what a run keeps of the books
 it has been through (V44-F41, VF780-VF785), and what a
-traced record's fields are asked (LIM-013, VF786-VF787), and what a rates document
-states with a linker's floor (W29, VF788-VF835). Run them with ``--only VF01,...``.
+traced record's fields are asked (LIM-013, VF786-VF787), what a rates document
+states with a linker's floor (W29, VF788-VF835), and the currencies a live
+session is held to and its fills are in (W30, VF836-VF844). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -541,6 +542,7 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_BROKER_ROUTING = "alphalab/runtime/broker_routing.py"
 _ROUNDING = "alphalab/conventions/rounding.py"
 _BOOTSTRAP = "alphalab/rates/bootstrap.py"
 _INFLATION = "alphalab/rates/inflation.py"
@@ -6760,6 +6762,74 @@ V44: tuple[Any, ...] = (
         _CONTRACT_VALUES,
         '    return [*lines, *(line for p in periods for line in _placed("", p))]\n',
         "    return lines\n",
+    ),
+    # --- a live session's currencies (W30, V44-F44) -----
+    Mutation(
+        "VF836",
+        "a session starts in a currency its run does not settle",
+        _LIVE,
+        "        _require_settled_routing(config.pipeline, routing)\n",
+        "",
+    ),
+    Mutation(
+        "VF837",
+        "a session starts on an account its run keeps no cash beside",
+        _LIVE,
+        "        _require_settled_account(config.pipeline, broker_state)\n",
+        "",
+    ),
+    Mutation(
+        "VF838",
+        "a restored session connects in a currency its run does not settle",
+        _LIVE,
+        "        _require_settled_routing(state.run.pipeline.config, state.routing)\n",
+        "",
+    ),
+    Mutation(
+        "VF839",
+        "a session is addressed in the run's own currency alone",
+        _LIVE,
+        "    if routing.currency not in config.settlement_currencies:\n",
+        "    if routing.currency != config.currency:\n",
+    ),
+    Mutation(
+        "VF840",
+        "a venue account is held in the run's own currency alone",
+        _LIVE,
+        "    if account.currency not in config.settlement_currencies:\n",
+        "    if account.currency != config.currency:\n",
+    ),
+    Mutation(
+        "VF841",
+        "a live fill is in what its session names, whatever it bought",
+        _BROKER_ROUTING,
+        "            report = replace(report, currency=traded_in)\n",
+        "            report = replace(report, currency=report.currency)\n",
+    ),
+    Mutation(
+        "VF842",
+        "a registry relabels a fill its run does not settle",
+        _BROKER_ROUTING,
+        "    if pipeline.also_settles and report.currency in pipeline.settlement_currencies:\n",
+        "    if pipeline.also_settles:\n",
+    ),
+    Mutation(
+        "VF843",
+        "a report built in another settled currency than its instrument's is booked",
+        _PIPELINE,
+        "        _require_traded_currency(state, report)\n",
+        "",
+    ),
+    Mutation(
+        "VF844",
+        "a repeated report is judged by its currency before its id",
+        _PIPELINE,
+        "        if report.execution_id in state.execution.reports:\n"
+        "            return state, (), ()\n"
+        "        _require_traded_currency(state, report)\n",
+        "        _require_traded_currency(state, report)\n"
+        "        if report.execution_id in state.execution.reports:\n"
+        "            return state, (), ()\n",
     ),
 )
 

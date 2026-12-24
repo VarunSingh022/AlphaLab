@@ -257,6 +257,28 @@ The default `"USD"` is therefore a trap for a non-USD pipeline, and Seam 2 turns
 that trap from silent book corruption into an immediate refusal at the first
 venue fill.
 
+**Amended in v4.4.0 (HIS-018.106).** The refusal now comes before the venue as
+well. v2.16 gave the live path a driver that holds the run and its routing
+together, so the comparison `route_order` cannot make is
+`LiveSession.initialize`'s. It refuses a `RoutingConfig.currency` the run does
+not settle, and a venue account held in one, in whose currency the run would
+keep no cash; nothing is funded and no adapter has been called.
+`LiveSession.connect` asks the first of a restored session, which does not come
+through `initialize`. It does not refuse such a session for its account: orders
+may be resting at the venue, and v4.3 let it start. `route_order` is unchanged,
+and a caller driving it alone still meets Seam 2.
+
+**Amended in v4.4.0 (V44-F44).** The routing's currency is no longer the only
+answer to what a venue's fill is in. A run may settle several currencies since
+v2.17 (ADR-0035) and a routing names one of them, so a share priced at 100
+euros, bought in a session addressed in dollars, was booked as one that cost 100
+dollars: the relabelling decision 1 exists to prevent, on the one path it did not
+reach. `apply_broker_execution` now denominates a fill in what the run's registry
+says its instrument trades in, as the simulator does. The routing's currency
+speaks for an instrument no registry describes, and is refused as before where
+the run does not settle it. `apply_execution_report` refuses a report a caller
+builds in another settled currency than its instrument's.
+
 ## 9. `PortfolioEngine` is not narrowed
 
 `PortfolioEngine.apply_fill` still accepts any currency, and a second fill in a
@@ -382,6 +404,10 @@ that schema anyway.
     no settlement path mints an identifier.
 15. `asset_id` derivation, `canonical_key`, classification and
     `TradeRecord.sector_id` are unchanged.
+16. (v4.4.0) A live session whose run does not settle its routing's currency is
+    refused before a venue is reached, and the book of one that starts does not
+    depend on which of the run's currencies it is addressed in
+    (`tests/integration/test_live_currencies.py`).
 
 Suites: `tests/regression/test_currency_authority.py`,
 `tests/regression/test_currency_roles.py`,
@@ -433,7 +459,8 @@ later change deliberate."
   automatically from a `NormalizationPolicy`.
 - An earlier settlement check inside `route_order`, which would need a new
   parameter on a public broker-boundary function to reach the settlement
-  currency at all.
+  currency at all. (Since v4.4.0 the check is made earlier still, as a live
+  session starts, where the run is known: decision 8.)
 - Narrowing `PortfolioEngine`.
 - A durable settlement-refusal state field.
 - Any change to instrument identity, the namespace, the scheme tag, aliases,

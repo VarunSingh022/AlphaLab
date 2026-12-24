@@ -1079,9 +1079,13 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         ),
         (
             "An earlier settlement check inside route_order",
-            "BOUNDARY",
-            "ADR-0028",
-            "Unchanged.",
+            "DELIVERED",
+            "ADR-0028; tests/integration/test_live_currencies.py",
+            (
+                "v4.4.0: LiveSession.initialize refuses a currency the run does not settle, "
+                "the routing's or the venue account's, before the venue is reached; "
+                "route_order itself still knows nothing of the pipeline."
+            ),
         ),
         (
             "Narrowing PortfolioEngine.",

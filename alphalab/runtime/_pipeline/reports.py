@@ -51,6 +51,7 @@ from alphalab.runtime._pipeline.values import (
     _available_quote,
     _in_budget_currency,
     _settlement_currency_for,
+    _traded_currency,
 )
 from alphalab.runtime._pipeline.venues import (
     _VENUE,
@@ -311,7 +312,9 @@ def _require_settlement_currency(state: ExecutionPipelineState, report: Executio
     configuration. Neither subsumes the other -- with only this check a foreign
     instrument would still slip through, because its report carries the
     settlement currency; with only Seam 1 a venue fill would still slip through,
-    because it never passes through :func:`_route_requests`.
+    because it never passes through :func:`_route_requests`. Whether a report
+    from outside is in *its instrument's* currency, among several this run
+    settles, is :func:`_require_traded_currency`'s question.
 
     **This raises where Seam 1 drops**, and the asymmetry is the one
     :func:`_close_unfilled_order` and :func:`_terminate_order` already draw. The
@@ -352,10 +355,41 @@ def _require_settlement_currency(state: ExecutionPipelineState, report: Executio
         f"{report.currency!r}, leaving a book holding a currency no valuation of it "
         "could express -- the next portfolio snapshot would raise. Nothing has been "
         "applied and the state you passed in is unchanged. A venue fill reaches this "
-        "path through RoutingConfig.currency, which defaults to 'USD' and is not the "
-        "pipeline's settlement currency unless it is set to it. Add "
+        "path through RoutingConfig.currency, which is the pipeline's settlement "
+        "currency only if it is set to it. Add "
         f"{report.currency!r} to ExecutionPipelineConfig.also_settles if this "
         "pipeline is meant to settle it."
+    )
+
+
+def _require_traded_currency(state: ExecutionPipelineState, report: ExecutionReport) -> None:
+    """Refuse a report from outside in another currency than its instrument trades in (V44-F44).
+
+    Asked of a run that settles several currencies, where
+    :func:`_require_settlement_currency` lets any of them through: a price in
+    euros under a report in dollars would be held, and paid for, as dollars. The
+    simulator's reports are in the instrument's own by construction
+    (:func:`_settlement_currency_for`), and
+    :func:`~alphalab.runtime.broker_routing.apply_broker_execution` puts a
+    venue's fill in it; this is the refusal for a report a caller builds.
+
+    Raises:
+        RuntimeValidationError: If the run's registry says the asset trades in
+            another currency this run settles than the report is denominated in.
+    """
+
+    if not state.config.also_settles:
+        return
+    traded_in = _traded_currency(state, report.asset_id)
+    if traded_in is None or traded_in == report.currency:
+        return
+    raise RuntimeValidationError(
+        f"Execution report {report.execution_id} for asset {report.asset_id} is "
+        f"denominated in {report.currency!r}, and the run's registry says the instrument "
+        f"trades in {traded_in!r}. Applying it would hold the position, and pay for it, in "
+        f"{report.currency!r} at a price stated in {traded_in!r}. Nothing has been applied and "
+        f"the state you passed in is unchanged. Denominate the report in {traded_in!r}, as "
+        "apply_broker_execution does with a venue's fill."
     )
 
 

@@ -13,7 +13,7 @@ and still-open sections from v2.0.0 to v3.13.0, and the open questions of
 `nowandfuture.md` and the strategy-runtime design. Each section is one `HIS-xxx`
 ledger entry; each item its own row below.
 
-**257 items in 39 sections:** DELIVERED 121, FIXED-v4 1, BOUNDARY 79, LIMITATION 5, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
+**257 items in 39 sections:** DELIVERED 122, FIXED-v4 1, BOUNDARY 78, LIMITATION 5, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
 had not read; what v4.0 itself wrote about them is prose beside the lists, not
 an item in them.
 
@@ -259,7 +259,7 @@ Source: `docs/ADR/0028-currency-authority-and-the-settlement-boundary.md`.
 | NormalizationPolicy.currency reaching the execution path. | BOUNDARY | V09 mutation pin | A normalization currency is the record's, not the pipeline's. |
 | Collapsing Account.base_currency and ExecutionPipelineConfig.currency, which ADR-0019 rejected for reasons ... | BOUNDARY | ADR-0019 | Distinct roles. |
 | Making ExecutionPipelineConfig.instruments mandatory, or threading it automatically from a NormalizationPol... | BOUNDARY | ADR-0028 | Optional; UnpricedReason says which reading applies. |
-| An earlier settlement check inside route_order, which would need a new parameter on a public broker-boundar... | BOUNDARY | ADR-0028 | Unchanged. |
+| An earlier settlement check inside route_order, which would need a new parameter on a public broker-boundar... | DELIVERED | ADR-0028; tests/integration/test_live_currencies.py | v4.4.0: LiveSession.initialize refuses a currency the run does not settle, the routing's or the venue account's, before the venue is reached; route_order itself still knows nothing of the pipeline. |
 | Narrowing PortfolioEngine. | EXPIRED | ADR-0028 | A v2.12 scope fence. |
 | A durable settlement-refusal state field. | DELIVERED | alphalab/runtime/execution_pipeline.py:SettlementRefusal | Settlement refusals are recorded on the run's state. |
 | Any change to instrument identity, the namespace, the scheme tag, aliases, classification or sector provena... | BOUNDARY | tests/regression/test_instrument_identity_reaches_a_fill.py | Frozen. |

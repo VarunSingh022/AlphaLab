@@ -514,8 +514,13 @@
       "id": "W30",
       "title": "A live session's settlement currency checked before the venue is reached",
       "obligations": [],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0028-currency-authority-and-the-settlement-boundary.md: decision 8's amendments (HIS-018.106, V44-F44)",
+        "alphalab/runtime/live.py: LiveSession.initialize refuses a routing or a venue account in a currency the run does not settle, LiveSession.connect a restored session's routing",
+        "tests/integration/test_live_currencies.py: refused before anything is funded or an adapter is called, exact, restored sessions, and one book however a session is addressed",
+        "docs/audit/scripts/mutation_v4_4.py VF836-VF844: 9 of 9 caught"
+      ]
     },
     {
       "id": "W31",
@@ -1303,6 +1308,17 @@
       "fix": "index_ratio is the one reading of the ratio, in the accounting context; a value, a payment and what has accrued all read it. In the default context every value is the same to the last bit.",
       "tests": "tests/unit/rates/test_deflation_floor.py",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F44",
+      "date": "2026-12-24",
+      "workstream": "W30",
+      "kind": "defect (accounting; shipped in v2.17.0 to v4.3.0)",
+      "what": "In a live run settling several currencies, a venue's fill was booked in the one currency its session's RoutingConfig names, whatever the instrument trades in: ten shares at 100 euros, bought in a session addressed in dollars, were held and paid for as 1,000 dollars.",
+      "cause": "v2.17 let a run settle several currencies and taught the simulator to denominate a fill in its instrument's (_settlement_currency_for); a venue's fill still took RoutingConfig.currency, and Seam 2 passes any currency the run settles.",
+      "fix": "apply_broker_execution denominates a fill in what the run's registry says its instrument trades in, and the routing's currency only where no registry says; apply_execution_report refuses a report a caller builds in another settled currency. A run settling one currency asks nothing more.",
+      "tests": "tests/integration/test_live_currencies.py",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1485,6 +1501,12 @@
       "kind": "additive",
       "moves": "Nothing released: terms that state none of it are written and identified as v4.3.0 wrote them, and a valuation or a bootstrap that reads none of it has v4.3.0's key. A registry holding terms that do is written at version 5, which v4.4.0 introduces.",
       "migration": "None."
+    },
+    {
+      "change": "HIS-018.106: LiveSession.initialize and LiveSession.connect refuse a currency the run does not settle",
+      "kind": "refusal, earlier",
+      "moves": "Nothing a session could book. A session whose routing names a currency its run does not settle is refused as it starts, where its first fill was refused after the venue had filled the order; one whose venue account is held in a currency the run does not settle is refused as it starts, where it ran beside an account it kept no cash for.",
+      "migration": "Name a currency the run settles, open the session on the account's balance in one, or add the currency to also_settles. A saved session is refused its connection for its routing alone, which replace(state, routing=...) mends."
     }
   ],
   "benchmarks": [
@@ -2149,6 +2171,10 @@
     {
       "date": "2026-12-24",
       "entry": "W29: what a rates document states can be stated (LIM-015, LIM-016; ADR-0090, ADR-0091): roundings, an index's own calendars and dates, averages, a last period cut off or paid at maturity, payment calendars, a par swap quoted on its own terms, and a linker's deflation floor by a model the caller states. Two defects found on the way: V44-F42, in unreleased code, and V44-F43, in v4.3.0."
+    },
+    {
+      "date": "2026-12-24",
+      "entry": "W30: a live session is held to the currencies its run settles before it reaches a venue (HIS-018.106, ADR-0028), and a fill is booked in what its instrument trades in, not in the one currency its session names (V44-F44, shipped in v2.17.0 to v4.3.0)."
     }
   ]
 }

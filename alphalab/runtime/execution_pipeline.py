@@ -206,6 +206,7 @@ from alphalab.runtime._pipeline.reports import (
     _apply_reports,
     _execute_order,
     _record_venue_execution,
+    _require_traded_currency,
     _terminate_order,
 )
 from alphalab.runtime._pipeline.reports import _instruction as _instruction
@@ -973,10 +974,17 @@ class ExecutionPipeline:
             The next state and the fills and trades this report produced. A
             report whose ``execution_id`` has already been applied returns the
             state unchanged and no fills or trades.
+
+        Raises:
+            RuntimeValidationError: If the report is denominated in a currency
+                this pipeline does not settle, or -- since v4.4, in a run that
+                settles several -- in another than its registry says the
+                instrument trades in (V44-F44).
         """
 
         if report.execution_id in state.execution.reports:
             return state, (), ()
+        _require_traded_currency(state, report)
 
         applied, fills, trades = _apply_reports(
             _record_venue_execution(state, order, report), order, (report,), rates

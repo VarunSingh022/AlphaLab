@@ -19,7 +19,9 @@ credentials and the supervision are the host's (`docs/INTEGRATION.md`,
   session. `config` is a `RunConfig` in `ExecutionMode.LIVE` whose pipeline
   routes externally; a paper run in any other mode is a `TradingSession`'s, so
   an order is never both simulated and sent. `broker` is the venue's mirror,
-  and `routing` names the venue and currency.
+  and `routing` names the venue and currency. A currency the run does not settle
+  is refused here, `routing`'s or the venue account's, before anything is sent:
+  the first fill could not be booked (v4.4).
 - **`connect(state, adapter, now)`** connects the adapter. The adapter is passed
   to each call and never held in state, so a restarted process supplies
   whichever adapter it constructs.
@@ -28,7 +30,10 @@ credentials and the supervision are the host's (`docs/INTEGRATION.md`,
   is routed to the venue. `close_slice` and `deliver_observation` do the same
   for a completed instant and an arriving record of external data.
 - **Fills and corrections** come back through the adapter and are reconciled
-  against the request ledger, so a restart never sends an order twice.
+  against the request ledger, so a restart never sends an order twice. A venue's
+  fill does not say what currency it is in. It is booked in the one the run's
+  instrument registry says its instrument trades in, and in `routing`'s where no
+  registry describes the instrument.
 
 ## What the host delivers, and the rule they share
 

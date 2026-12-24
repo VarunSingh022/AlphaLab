@@ -461,8 +461,27 @@ v4.3 identity is reproduced without it.
   left as it is. `CheckpointMark` holds the maps it compares, not a list of their
   entries, and lists `entries` when it is asked for them.
 
+- **A live session names currencies its run settles, or does not start**
+  (HIS-018.106, ADR-0028, W30). `LiveSession.initialize` refuses a
+  `RoutingConfig.currency` its run does not settle, whose first fill would have been
+  refused after the venue had filled the order, and a venue account held in one, in
+  whose currency the run keeps no cash. `LiveSession.connect` asks the first of a
+  restored session. Both raise `RuntimeValidationError` before anything is funded or
+  an adapter is called. A host whose venue reports its account in a currency the run
+  does not trade opens the session on its balance in one the run settles, or names the
+  currency in `also_settles`.
+
 ## Fixed
 
+- **A live fill could be booked in another currency than its instrument's** (V44-F44,
+  ADR-0028). A venue's fill does not say what it is in, and a live session put every
+  one in its `RoutingConfig.currency`. In a run settling several currencies, ten shares
+  bought at 100 euros in a session addressed in dollars were held, and paid for, as
+  1,000 dollars. `apply_broker_execution` now denominates a fill in what the run's
+  registry says its instrument trades in, as a simulated one has been since v2.17, and
+  `ExecutionPipeline.apply_execution_report` refuses a report a caller builds in another
+  currency the run settles. A fill of an instrument no registry describes is in
+  `RoutingConfig.currency`, as before, and a run settling one currency is unchanged.
 - **A linker's value depended on the caller's decimal precision** (V44-F43,
   ADR-0091). `value_linker` divided its reference index by its base in whatever
   decimal context the caller had set, so one working in fewer digits got another value

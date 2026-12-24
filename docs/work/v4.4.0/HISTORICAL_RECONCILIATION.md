@@ -16,12 +16,12 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 623 |
+| 1. Completed and verified | 624 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 134 |
+| 6. Deliberately excluded | 133 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -613,7 +613,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
-257 items: completed and verified 124, superseded or reclassified 40, deliberately excluded 93.
+257 items: completed and verified 125, superseded or reclassified 40, deliberately excluded 92.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -722,7 +722,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-018.103 | NormalizationPolicy.currency reaching the execution path. |  | BOUNDARY | V09 mutation pin | 6. Deliberately excluded |  |
 | HIS-018.104 | Collapsing Account.base_currency and ExecutionPipelineConfig.currency, which ADR-0019 rejected for reasons ... |  | BOUNDARY | ADR-0019 | 6. Deliberately excluded |  |
 | HIS-018.105 | Making ExecutionPipelineConfig.instruments mandatory, or threading it automatically from a NormalizationPol... |  | BOUNDARY | ADR-0028 | 6. Deliberately excluded |  |
-| HIS-018.106 | An earlier settlement check inside route_order, which would need a new parameter on a public broker-boundar... |  | BOUNDARY | ADR-0028 | 6. Deliberately excluded |  |
+| HIS-018.106 | An earlier settlement check inside route_order, which would need a new parameter on a public broker-boundar... |  | DELIVERED | ADR-0028; tests/integration/test_live_currencies.py | 1. Completed and verified |  |
 | HIS-018.107 | Narrowing PortfolioEngine. |  | EXPIRED | ADR-0028 | 5. Superseded or reclassified |  |
 | HIS-018.108 | A durable settlement-refusal state field. |  | DELIVERED | alphalab/runtime/execution_pipeline.py:SettlementRefusal | 1. Completed and verified |  |
 | HIS-018.109 | Any change to instrument identity, the namespace, the scheme tag, aliases, classification or sector provena... |  | BOUNDARY | tests/regression/test_instrument_identity_reaches_a_fill.py | 6. Deliberately excluded |  |

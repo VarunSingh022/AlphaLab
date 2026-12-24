@@ -173,6 +173,19 @@ def _settlement_currency_for(state: ExecutionPipelineState, asset_id: str) -> st
     return currency
 
 
+def _traded_currency(state: ExecutionPipelineState, asset_id: str) -> str | None:
+    """What this run's registry says a fill in ``asset_id`` is in, or ``None`` if it says nothing.
+
+    :func:`_settlement_currency_for` without its fallback, for a fill that did
+    not come from the simulator and arrives naming a currency of its own
+    (V44-F44).
+    """
+
+    registry = state.config.instruments
+    currency = None if registry is None else _currency_of(registry, asset_id)
+    return currency if currency in state.config.settlement_currencies else None
+
+
 def _in_budget_currency(
     state: ExecutionPipelineState,
     amount: Decimal,
