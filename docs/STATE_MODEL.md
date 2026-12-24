@@ -231,12 +231,16 @@ instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 the record's own validation, so a payload stating terms a contract cannot have
 is refused. Neither enters the identity key: every `asset_id` is what it was.
 
-`InstrumentRegistry` schema 5 (v4.4, ADR-0080) carries terms whose legs pay
-late (`LegSchedule.payment_lag`) or compound an overnight rate
-(`FloatingLeg.compounding`). It is written only for a registry holding such
-terms; every other is written at version 4, byte for byte as v4.3 wrote it, so
-its digest is unchanged, and a payload whose version contradicts its terms is
-refused.
+`InstrumentRegistry` schema 5 (v4.4, ADR-0080, ADR-0090, ADR-0091) carries terms
+that state a convention v4.4 added: a leg that pays on another day than its
+periods' ends (`LegSchedule.payment_lag`, `last_payment_lag`,
+`payment_calendars`, `payment_convention`), one that compounds or averages an
+overnight rate (`FloatingLeg.compounding`), one that states its term index's own
+dates (`index_conventions`), and a linker's rounded index (`index_rounding`). Each
+field is written only when stated. The version is written only for a registry
+holding such terms; every other is written at version 4, byte for byte as v4.3
+wrote it, so its digest is unchanged, and a payload whose version contradicts its
+terms is refused.
 
 `PausedReplay` schema 3 and `LiveRunState` schema 3 (phase 6, ledger FUT-041)
 record `instruments_digest`, the digest of the instrument registry the run held

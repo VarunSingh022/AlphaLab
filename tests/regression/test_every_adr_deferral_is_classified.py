@@ -267,6 +267,12 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0089", "Memory still grows with the orders a run places"): "PRF-011",
     ("0089", "A run that keeps every history is not packed"): "PRF-011",
     ("0089", "A closed order costs a few microseconds each time it is read"): "PRF-011",
+    # ADR-0090 and ADR-0091, v4.4: what a rates document states, and a linker's floor.
+    ("0090", "A spread is added after compounding and never compounded with the rate"): "LIM-015",
+    ("0090", "A look-back and a lockout are stated one at a time"): "LIM-015",
+    ("0090", "An index has one set of calendars"): "LIM-016",
+    ("0090", "A cap or a floor on a floating rate is not a leg's term"): "LIM-015",
+    ("0091", "The forward ratio is what the two curves imply"): "LIM-016",
 }
 
 

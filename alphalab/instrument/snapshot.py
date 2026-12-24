@@ -123,7 +123,7 @@ from alphalab.persistence.decode import (
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
 from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
-from alphalab.rates.terms import pays_late_or_compounds
+from alphalab.rates.terms import states_v44_terms
 
 __all__ = [
     "INSTRUMENT_SCHEMA_HISTORY",
@@ -152,15 +152,17 @@ __all__ = [
 #: (ledger OFE-001); the index of each dimension's buckets is rebuilt, not
 #: carried. Version 4 (v4.1.1) carries each instrument's last trading instant
 #: (ledger FUT-012) and its contract terms (FUT-013); every earlier record
-#: declared neither. Version 5 (v4.4, ADR-0080) carries terms whose legs pay
-#: late or compound an overnight rate, and is written only for a registry that
-#: holds such terms: every other is written at version 4, byte for byte as
-#: v4.3 wrote it (:data:`_BEFORE_OVERNIGHT`), so a reader that knows neither
-#: convention refuses the one it would misread.
+#: declared neither. Version 5 (v4.4, ADR-0080, ADR-0090) carries terms whose
+#: legs pay on another day than their periods' ends, compound or average an
+#: overnight rate, or state a term index's own dates, and a linker's rounded
+#: index (ADR-0091). It is written only for a registry that holds such terms:
+#: every other is written at version 4, byte for byte as v4.3 wrote it
+#: (:data:`_BEFORE_OVERNIGHT`), so a reader that knows none of these
+#: conventions refuses the terms it would misread.
 INSTRUMENT_SNAPSHOT_SCHEMA: Final = 5
 
-#: The version a registry is written at when no record's terms pay late or
-#: compound: one state, one payload.
+#: The version a registry is written at when no record's terms state a
+#: convention version 5 carries: one state, one payload.
 _BEFORE_OVERNIGHT: Final = 4
 
 _SUBSYSTEM: Final = "instrument"
@@ -367,7 +369,7 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
                 ),
             )
         )
-    late = any(pays_late_or_compounds(record.terms) for record in registry.instruments.values())
+    late = any(states_v44_terms(record.terms) for record in registry.instruments.values())
     return InstrumentRegistrySnapshot(
         instruments=tuple(entries),
         schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late else _BEFORE_OVERNIGHT,
@@ -798,9 +800,10 @@ INSTRUMENT_SCHEMA_HISTORY = SchemaHistory(
         ),
         SchemaStep(
             4,
-            "version 5 carries terms whose legs pay late or compound an overnight rate; no "
-            "earlier registry declared either, and version 4 is still written for one that "
-            "declares neither",
+            "version 5 carries terms whose legs pay late or on other calendars, compound or "
+            "average an overnight rate, or state a term index's dates, and a linker's rounded "
+            "index; no earlier registry declared any, and version 4 is still written for one "
+            "that declares none",
             upgrade=_v4_to_v5,
             in_place=False,
         ),
@@ -823,17 +826,17 @@ def from_primitives(payload: Mapping[str, Any]) -> InstrumentRegistrySnapshot:
     records: Sequence[Any] = as_sequence(require(payload, "instruments"), "instruments")
     instruments = tuple(_record(item, index) for index, item in enumerate(records))
     late = any(
-        pays_late_or_compounds(_terms(record.terms, f"instruments[{index}].terms"))
+        states_v44_terms(_terms(record.terms, f"instruments[{index}].terms"))
         for index, record in enumerate(instruments)
     )
     written = INSTRUMENT_SNAPSHOT_SCHEMA if late else _BEFORE_OVERNIGHT
     if version >= _BEFORE_OVERNIGHT and version != written:
         # One state has one payload: version 5 is written when, and only when,
-        # a record's terms pay late or compound (v4.4, ADR-0080).
+        # a record's terms state a convention it carries (v4.4, ADR-0080).
         raise StateDecodeError(
             f"instrument registry snapshot declares schema version {version}, and a registry "
-            f"{'with' if late else 'without'} terms that pay late or compound is written at "
-            f"version {written}."
+            f"{'with' if late else 'without'} terms stating a convention v4.4 added is written "
+            f"at version {written}."
         )
     return InstrumentRegistrySnapshot(
         instruments=instruments,

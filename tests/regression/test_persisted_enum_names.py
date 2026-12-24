@@ -98,6 +98,8 @@ NAMED: dict[str, tuple[str, ...]] = {
     "alphalab.instrument.terms.FxKind": ("SPOT", "FORWARD", "NDF"),
     # v4.3.0 (ADR-0065): a linker's declared terms, by how its reference index is read.
     "alphalab.rates.terms.Indexation": ("MONTHLY", "DAILY_INTERPOLATED"),
+    # v4.4.0 (ADR-0090): where a document's rounding sends a tie.
+    "alphalab.conventions.rounding.Ties": ("UP", "AWAY_FROM_ZERO", "EVEN"),
     # v4.4.0 (ADR-0083, LIM-014): what a total return swap resets, how a note's
     # basket is read, and which way and on what a note's barrier is watched.
     "alphalab.rates.terms.TotalReturnReset": ("NONE", "FUNDING", "UNITS"),

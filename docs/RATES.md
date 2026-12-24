@@ -127,11 +127,19 @@ curve is read by its own interpolation while it is solved.
 | `FraQuote` | an FRA's simple rate over its period |
 | `FutureQuote` | a price, and its convexity adjustment: zero states none |
 | `SwapQuote` | a par rate, each leg's schedule, the fixed leg's basis |
+| `ParSwapQuote` | a swap's own terms, its fixed rate the par rate quoted (v4.4) |
 | `BondQuote` | a fixed-coupon bond's full price at its settlement |
 
 - A quote no discount factor reprices, with the segment's forward anywhere from
   -100% to +1,000% a year, is refused with its residuals (`BootstrapError`).
 - A pillar not solved within its iterations is refused too.
+- A `ParSwapQuote` is repriced by the rules that value the swap: its payment
+  delay, its index's own dates, its look-back, and the rates already published,
+  which you supply. A `SwapQuote` reads its forwards over its own periods. At rates
+  near 4% the two curves price a swap within a few hundredths of a basis point of
+  each other for a two-day payment delay, and about two basis points apart for a
+  rate averaged and not compounded
+  (`examples/100_read_rates_as_their_documents_write_them.py`).
 - Each quote's `Repricing` is read off the curve returned, and each pillar's
   convergence report is kept.
 
@@ -162,8 +170,9 @@ swap zero rate of 4.953% (`tests/unit/rates/test_bootstrap.py`).
 
 A bond declaring no terms is a fixed-rate bond, as it always was. Each leg is
 a `FixedLeg` or a `FloatingLeg` on a `LegSchedule`: a step, a convention,
-calendars by id, an end-of-month rule. A schedule is regular. A length that is
-not a whole number of steps would need a stub, and where it goes is the
+calendars by id, an end-of-month rule, and the day each period pays when that is
+not its end ([below](#the-day-a-coupon-pays-v44)). A schedule is regular. A length
+that is not a whole number of steps would need a stub, and where it goes is the
 instrument's choice, so it is refused.
 
 A swap's and an FRA's economics settle as `cash_equity` or
@@ -177,6 +186,11 @@ lag in months and its `Indexation`:
 - `DAILY_INTERPOLATED`: towards the next month's print by the day of the
   month, as US TIPS and post-2005 index-linked gilts do.
 
+Its ratio is that reference index over its base (`index_ratio`). Where the bond's
+document rounds the index and the ratio, state `index_rounding`: a US TIPS rounds
+both to five places, `DecimalRounding(5, Ties.UP)` (v4.4, ADR-0091). Unstated,
+neither is rounded.
+
 ---
 
 ## Valuing
@@ -189,12 +203,21 @@ one, and its `valuation_id`.
 - A period paid on or before the date is not valued.
 - A rate fixed before it is read from the fixings you supply, and refused when
   absent.
-- A rate fixing on or after it is projected over the period itself.
+- A rate fixing on or after it is projected over the period itself, or over its
+  index's own deposit where the leg states one (`IndexConventions`, v4.4).
 
 A swap struck at a quoted par rate is worth nothing on the curve bootstrapped
 from that quote: parity at inception, on one curve and against a stated OIS
 curve. A linker is valued off a real curve, at today's index ratio times its
-real flows. Its deflation floor's option value is not modelled.
+real flows.
+
+A linker's deflation floor pays what its index ratio falls short of one at
+maturity. It is worth what a model says, and `value_linker` takes the one you
+state (v4.4, ADR-0091): `floor=LognormalIndexRatio(volatility, expiry, day_count)`,
+`NormalIndexRatio`, or your own `IndexRatioModel`, with the `nominal` curve that
+gives the ratio's forward and discounts what the floor pays. The volatility, and
+the date after which nothing more can move the ratio, are yours. With no model the
+floor is left out of the value, and `Valuation.legs` has no `floor`.
 
 Credit:
 
@@ -249,12 +272,12 @@ record.
 
 ---
 
-## Overnight rates compounded in arrears (v4.4)
+## Overnight rates (v4.4)
 
 A swap or note on SOFR, ESTR, SONIA or TONA compounds a published rate for
-every business day of each period (ADR-0080). Declare the floating leg with a
-`CompoundedInArrears` -- a lookback in business days, an observation shift, or
-a lockout, as the 2021 ISDA definitions state them -- and a reset lag of zero:
+every business day of each period (ADR-0080, ADR-0090). Declare the floating leg
+with a `CompoundedInArrears` -- a lookback in business days, an observation shift,
+or a lockout, as the 2021 ISDA definitions state them -- and a reset lag of zero:
 
 ```python
 from alphalab.rates import CompoundedInArrears, FloatingLeg, LegSchedule
@@ -272,11 +295,19 @@ sofr = FloatingLeg(
 ```
 
 - Each business day reads its rate, weighted by its calendar days to the next
-  business day; the period's rate is `(prod(1 + r_i d_i / B) - 1) B / D`,
-  unrounded, the spread added after (`overnight_days`, `compounded_rate`).
-- `LegSchedule`'s fifth argument is its payment lag: here each coupon pays two
-  business days after its period ends, as an OIS pays. Both legs of an OIS
-  state it.
+  business day; the period's rate is `(prod(1 + r_i d_i / B) - 1) B / D`, the
+  spread added after (`overnight_days`, `overnight_rate`).
+- `AveragedInArrears` has the same fields and averages instead, as a federal funds
+  swap and a loan's daily simple interest do: `sum(r_i * d_i) / D`.
+- `calendars` states the index's own business days, where they are not the leg's: a
+  swap whose periods end on the days two cities are open compounds a rate one of
+  them publishes. Every look-back, lockout and weight is then counted in them, and
+  the leg may be `UNADJUSTED`.
+- `rounding` rounds the period's rate, and `daily_rounding` each day's interest as
+  it is added, each a `DecimalRounding(places, ties)`. Neither is assumed, and a
+  rate still being projected is not rounded.
+- `last_lockout` cuts the last period's rate off earlier than the others', as a
+  note that pays its last coupon with its principal does.
 - On a run, `rates_payments` reads every day's rate as published by the
   payment that needs it -- give `PublishedFixing`s with each day's publication
   instant -- and refuses one missing or published late.
@@ -284,6 +315,41 @@ sofr = FloatingLeg(
   rest off the curve; with no lookback the projection is `P(start) / P(end)`.
 - A `BondQuote` may state a `payment` convention and its calendars, so a
   coupon falling on a holiday is discounted from the day it is paid.
+
+---
+
+### A document's words, and the field each is
+
+| The document says | The leg states |
+| --- | --- |
+| "a five business day look-back" | `CompoundedInArrears(5)` |
+| "with an observation shift" | `observation_shift=True` |
+| "to the nearest one hundred-thousandth of a percentage point, 0.000005 being rounded upwards" | `rounding=DecimalRounding(7, Ties.UP)` |
+| "each U.S. Government Securities Business Day" | `calendars=("USGS",)`, beside the leg's own |
+| "interest is payable two business days after each period ends" | `payment_lag=2` |
+| "the final interest is payable at maturity" | `last_payment_lag=0`, with the `last_lockout` it needs |
+| "if a payment date is not a business day, on the next, with no change in interest" | an `UNADJUSTED` schedule, `payment_convention=FOLLOWING` |
+
+### The day a coupon pays (v4.4)
+
+A period pays on its end unless its `LegSchedule` says otherwise:
+
+- `payment_lag` business days later, counted in `payment_calendars`, or in the leg's
+  own calendars if none are stated;
+- or on its end moved by `payment_convention`, in those same calendars;
+- and by `last_payment_lag` for the last period, where it differs.
+
+A schedule that states something that could move no payment is refused, so one
+instrument has one description. A payment before its period's end is allowed, and
+the period has nothing accrued from the day it pays.
+
+### A term index's own dates (v4.4)
+
+A term rate is a deposit's: it starts some days after it is fixed and runs its own
+tenor. `FloatingLeg(..., index_conventions=IndexConventions(tenor, spot_lag,
+day_count, convention, calendars, end_of_month))` states it. The leg's reset lag is
+then counted in the index's calendars, and a rate not yet fixed is the curve's
+forward over the deposit's dates, paid over the period's.
 
 ---
 
@@ -454,14 +520,10 @@ the duration book's cash to the cent.
   narrowed): a credit event enters a run as published, never drawn.
 - A structured note valued under a volatility smile (BDY-015): its cash reads
   published prices, and its value one stated volatility an underlying.
-- A stub in a schedule; a payment calendar other than the accrual's (ADR-0065
-  known limitation 4, narrowed by ADR-0080's payment lag).
-- A compounded rate rounded as a document rounds it, an index compounded on a
-  calendar other than its leg's, and a lookback in a quoted swap (ADR-0080,
-  LIM-015).
-- A reset lag or an index tenor other than the period, in a quoted swap (known
-  limitation 2).
-- A linker's floor's option value, and inflation projection curves (known
-  limitation 3).
+- A stub in a schedule (ADR-0065 known limitation 4).
+- A cap or a floor on a floating rate, and a spread compounded with its rate
+  (ADR-0090).
+- An inflation projection curve: a linker's forward index ratio is what the real
+  and nominal curves you state imply (ADR-0091).
 - Non-local interpolations, such as splines, whose pillars would be solved
   together rather than in turn.

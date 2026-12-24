@@ -177,7 +177,7 @@ v4.3 identity is reproduced without it.
   every business day's published rate, `(prod(1 + r_i d_i / B) - 1) B / D`,
   the spread added after: a SOFR, ESTR, SONIA or TONA swap or note, and a
   TRS's overnight funding. `alphalab.rates` gains `overnight_days`,
-  `compounded_rate`, `OvernightDay` and `OVERNIGHT_BASES`. A `LegSchedule`
+  `overnight_rate`, `OvernightDay` and `OVERNIGHT_BASES`. A `LegSchedule`
   gains a trailing `payment_lag` and a `CouponPeriod` a trailing `payment`
   (read as `pays`): each coupon is booked and discounted on the day it pays,
   as an overnight-rate swap's payment delay states. A `BondQuote` may state
@@ -185,8 +185,8 @@ v4.3 identity is reproduced without it.
   business day each is paid on. Each is written only when stated: a
   compounded leg in place of a reset lag, which a release that knows one
   fixing a period refuses, and `INSTRUMENT_SNAPSHOT_SCHEMA` is 5, version 5
-  written only for a registry whose terms pay late or compound
-  (`pays_late_or_compounds`), every other registry at version 4 as before.
+  written only for a registry whose terms pay late or compound, or state a
+  convention below (W29), every other registry at version 4 as before.
 
 - **A captured series in another currency** (ledger LIM-012, W21, ADR-0082).
   `ReturnExtractor` gains a trailing `conversion`, a
@@ -322,6 +322,32 @@ v4.3 identity is reproduced without it.
     `MeanVariance` does.
   - A problem that states none of this keeps its identity and its weights, to the
     last bit.
+- **What a rates document states, stated** (ledger LIM-015 and LIM-016, W29;
+  ADR-0090, ADR-0091). Each is a field that is absent unless stated, and what states
+  none keeps its days, its payloads and its identities.
+  - An overnight leg may state how its rate is rounded, and each day's interest
+    (`alphalab.conventions.DecimalRounding(places, ties)`, with
+    `alphalab.conventions.Ties` for where a tie goes); its index's own calendars; and
+    a last period cut off earlier than the others: `CompoundedInArrears.rounding`,
+    `.daily_rounding`, `.calendars` and `.last_lockout`. `AveragedInArrears` states
+    the same of a rate averaged over its days, as a federal funds swap's or a loan's
+    daily simple interest is. Such a leg may be unadjusted where its index's calendars
+    are stated.
+  - `LegSchedule.payment_calendars`, `.payment_convention` and `.last_payment_lag`: a
+    payment counted in calendars of its own, moved off a holiday with no change to the
+    accrual, or paid at maturity with the principal.
+  - `IndexConventions`, in `FloatingLeg.index_conventions`: a term index's own
+    deposit, over which its forward is read. `CouponPeriod.deposit` is where it falls.
+  - `ParSwapQuote(terms, calendars, fixings)`, a `RateQuote`: a par swap on its own
+    terms. A swap booked on the terms it was quoted on is worth nothing on the curve
+    solved from it.
+  - `value_linker` takes a `nominal` curve and a `floor`: a floored linker's deflation
+    floor by the `IndexRatioModel` stated, `LognormalIndexRatio`, `NormalIndexRatio`
+    or the caller's own. No volatility is assumed: with no model the floor is left out,
+    as it was.
+  - `LinkerTerms.index_rounding`: a linker whose document rounds its reference index
+    and its index ratio, as a US TIPS does to five places. `index_ratio` is the ratio a
+    payment and a value read.
 - **How large a run can grow, and how fast one process takes events in, measured**
   (ledger LIM-006, HIS-038, W28; `docs/SCALE.md`). `benchmark_scale_envelope.py`
   grows one run along twelve axes and fails when its next record costs more at the
@@ -437,6 +463,12 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **A linker's value depended on the caller's decimal precision** (V44-F43,
+  ADR-0091). `value_linker` divided its reference index by its base in whatever
+  decimal context the caller had set, so one working in fewer digits got another value
+  and one trapping `Inexact` an error. It divides in the accounting context, as a
+  linker's payments always did. In the default context the value is the same, to the
+  last bit.
 - **A budget in several currencies was held to prices rounded to cents** (V44-F39,
   ADR-0035). A target weight is sized, and every order held to the capital budget, by
   the instrument's price in the budget's currency, and a run settling several

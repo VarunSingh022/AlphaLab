@@ -101,9 +101,10 @@ from alphalab.rates.pricing import (
     Fixings,
     Valuation,
     _accrued_fraction,
-    _compounded_to,
     _fixing,
     _floating_rate,
+    _overnight_to,
+    _placed,
     _require_curves,
     leg_periods,
 )
@@ -242,7 +243,8 @@ def _protection(
 
 
 def _period_lines(periods: Sequence[CouponPeriod]) -> list[str]:
-    return [f"period={p.start.isoformat()}|{p.end.isoformat()}|{p.accrual!r}" for p in periods]
+    lines = [f"period={p.start.isoformat()}|{p.end.isoformat()}|{p.accrual!r}" for p in periods]
+    return [*lines, *(line for p in periods for line in _placed("", p))]
 
 
 def value_credit_default_swap(
@@ -633,7 +635,7 @@ def total_return_swap_present_value(
         if isinstance(funding, FixedLeg):
             rate = float(funding.rate)
         else:
-            rate = _floating_rate(funding, period, as_of, projection, fixings, read, calendars)
+            rate = _floating_rate(funding, period, as_of, projection, fixings, read)
             rate += float(funding.spread)
         if period.start <= as_of:
             assert period_start_price is not None
@@ -642,7 +644,7 @@ def total_return_swap_present_value(
             units, notional = float(exposure[0]), float(exposure[1])
             gained = forward.price(period.end) - float(period_start_price) + float(dividends)
             gained += forward.dividends(as_of, period.end)
-            known = _accrued_funding_rate(terms, period, as_of, fixings, read, calendars)
+            known = _accrued_funding_rate(terms, period, as_of, fixings, read)
             so_far, owed = _accrued_return(
                 terms, period, as_of, exposure, spot - period_start_price + dividends, known
             )
@@ -691,7 +693,6 @@ def _accrued_funding_rate(
     day: date,
     fixings: Fixings,
     read: dict[tuple[str, date], Decimal],
-    calendars: Mapping[str, TradingDayCalendar],
 ) -> float:
     """The rate the current period has accrued at to ``day``, from what has been published."""
 
@@ -701,7 +702,7 @@ def _accrued_funding_rate(
     if period.start >= day:
         return 0.0
     if funding.compounding is not None:
-        rate = _compounded_to(funding, period, day, fixings, read, calendars)
+        rate = _overnight_to(funding, period, day, fixings, read)
     else:
         assert period.fixing is not None
         rate = _fixing(fixings, funding.index, period.fixing, read)

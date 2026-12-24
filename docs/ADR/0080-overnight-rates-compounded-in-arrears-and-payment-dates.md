@@ -77,6 +77,11 @@ compounding. A compounded leg has no reset lag, accrues ACT/360 or ACT/365
 refused). `alphalab.rates.overnight` places the days (`overnight_days`) and
 compounds them exactly (`compounded_rate`).
 
+**Amended in v4.4.0 (ADR-0090).** A leg may also average its days
+(`AveragedInArrears`), count them on its index's own calendars, round, and lock
+out its last period differently. `compounded_rate` is `overnight_rate`. A leg that
+states its index's calendars may be unadjusted.
+
 ## 2. Payment dates: `LegSchedule.payment_lag` and `CouponPeriod.payment`
 
 `LegSchedule` gains a trailing `payment_lag`: business days, in its
@@ -90,6 +95,10 @@ A `BondQuote` may state a `payment` convention and its `calendars`: each cash
 flow is then discounted from the business day the convention moves its date
 to, its amount and whether it follows settlement still read on the
 unadjusted date, as a bond accrues.
+
+**Amended in v4.4.0 (ADR-0090).** The lag may be counted in the payment's own
+calendars, an end may move by the payment's own convention, and the last period
+may pay by its own lag.
 
 ## 3. Booking
 
@@ -114,10 +123,10 @@ Each new field is written only when stated. A compounded leg is written
 with its compounding in place of the reset lag it cannot have, so a reader
 that knows one fixing a period refuses it (v4.3 reads a missing key as
 "not rates terms"). The instrument registry snapshot is written at version 5
-when, and only when, a record's terms pay late or compound
-(`pays_late_or_compounds`); every other registry is written at version 4,
-byte for byte as v4.3 wrote it, and a payload whose version contradicts its
-terms is refused, as D-01 holds every v4.4 payload.
+when, and only when, a record's terms pay late or compound, or state another
+convention v4.4 added (ADR-0090, ADR-0091); every other registry is written at
+version 4, byte for byte as v4.3 wrote it, and a payload whose version contradicts
+its terms is refused, as D-01 holds every v4.4 payload.
 
 ## 6. The contracts of ADR-0079
 
@@ -150,7 +159,7 @@ funding leg may compound an overnight rate, read as a swap's is.
   cash reads published rates, never a curve.
 - **Round the compounded rate.** Not stated by the definitions uniformly
   across indices and documents; the rate is unrounded, and a known
-  limitation.
+  limitation. (Since ADR-0090 a leg states its rounding, or has none.)
 - **Leave the instrument registry at version 4.** Rejected: a v4.3 reader
   would read a lagged leg as paying on its period's end.
 
@@ -171,15 +180,18 @@ funding leg may compound an overnight rate, read as a swap's is.
 
 **Known limitations**
 
-- **A compounded rate is unrounded.** A document that rounds the compounded
+- **A compounded rate is unrounded.** (Settled in v4.4, ADR-0090 section 1:
+  `DecimalRounding`.) A document that rounds the compounded
   rate, or the daily interest, to stated decimal places is not followed: the
   rate is the exact compounded figure.
-- **The days compounded are the leg's business days.** An index published on
+- **The days compounded are the leg's business days.** (Settled in v4.4, ADR-0090
+  section 2: `calendars`.) An index published on
   a calendar other than the leg's -- SOFR on the US government securities
   calendar under a swap paid on New York and London days -- is compounded on
   the leg's calendars; the researcher states the index's calendar as the
   leg's to compound on its days.
-- **A quoted swap's floating leg compounds over its own accrual period.** A
+- **A quoted swap's floating leg compounds over its own accrual period.** (Settled
+  in v4.4, ADR-0090 section 7: `ParSwapQuote`.) A
   quote's floating leg on one curve is `P(start) - P(end)`, exact for
   compounding without a lookback; a lookback, a shift or a payment delay in a
   quote is not modelled (ADR-0065 limitation 2 stays).

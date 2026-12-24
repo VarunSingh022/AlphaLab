@@ -70,12 +70,11 @@ from alphalab.rates import (
     RatesError,
     RepoTerms,
     SwapTerms,
-    compounded_rate,
     fra_settlement,
+    index_ratio,
     leg_periods,
     linker_principal,
-    overnight_days,
-    reference_index,
+    overnight_rate,
     repo_repayment,
     resolve_calendars,
 )
@@ -204,24 +203,22 @@ def _fixing_index(
     return found
 
 
-def _compounded(
+def _overnight(
     leg: FloatingLeg,
     period: CouponPeriod,
-    calendars: Mapping[str, TradingDayCalendar],
     published: Mapping[tuple[str, date], Sequence[PublishedFixing]],
     instant: float,
     named: str,
 ) -> Decimal:
-    """A compounded period's rate from each day's rate as published by ``instant`` (ADR-0080)."""
+    """An overnight period's rate from each day's rate as published by ``instant`` (ADR-0080)."""
 
-    days = overnight_days(leg, period.start, period.end, calendars)
     rates = {
         day.rate_on: _published(
             published.get((leg.index, day.rate_on), ()), leg.index, day.rate_on, instant, named
         )
-        for day in days
+        for day in period.overnight
     }
-    return compounded_rate(leg, days, rates)
+    return overnight_rate(leg, period.overnight, rates)
 
 
 def _prints(
@@ -335,7 +332,7 @@ def _payments(
             if not start <= at <= end:
                 continue
             if floating.compounding is not None:
-                rate = _compounded(floating, period, calendars, published, at, named)
+                rate = _overnight(floating, period, published, at, named)
             else:
                 assert period.fixing is not None
                 rate = _published(fixings, floating.index, period.fixing, at, named)
@@ -367,9 +364,7 @@ def _payments(
             at = paid.instant(period.pays)
             if not start <= at <= end:
                 continue
-            ratio = ctx.divide(
-                reference_index(terms, period.end, _prints(prints, terms.index, at)), terms.base
-            )
+            ratio = index_ratio(terms, period.end, _prints(prints, terms.index, at))
             real = ctx.multiply(ctx.multiply(terms.leg.notional, terms.leg.rate), _tau(period))
             add(period.pays, "indexed", ctx.multiply(real, ratio))
         final = periods[-1].pays

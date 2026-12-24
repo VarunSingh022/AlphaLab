@@ -2,7 +2,7 @@
 
 v4.4 writes three payloads at a new version only when they carry what the new
 version adds (D-01): a captured replay at version 4, a run that records its
-schedule at version 6, a registry whose terms pay late or compound at version
+schedule at version 6, a registry whose terms state v4.4's conventions at version
 5. Each dataclass's ``schema_version`` defaulted to the newest version, so a
 snapshot built directly, without any of that content, claimed the new
 version -- and reading it back refused it, as a version that contradicts its

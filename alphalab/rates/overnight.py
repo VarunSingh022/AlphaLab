@@ -1,29 +1,40 @@
-"""Overnight rates compounded in arrears (v4.4, ADR-0080).
+"""Overnight rates compounded or averaged in arrears (v4.4, ADR-0080, ADR-0090).
 
-The convention of every overnight-rate swap and note since the IBOR
-transition -- SOFR, ESTR, SONIA, TONA -- as the 2021 ISDA definitions state
-it. A leg declaring :class:`~alphalab.rates.terms.CompoundedInArrears` reads a
-rate for every business day of each period, not one fixing a period:
+The convention of every overnight-rate swap, note and loan since the IBOR
+transition -- SOFR, ESTR, SONIA, TONA -- as the 2021 ISDA definitions and the
+market's published note and loan conventions state it. A leg declaring
+:class:`~alphalab.rates.terms.CompoundedInArrears` or
+:class:`~alphalab.rates.terms.AveragedInArrears` reads a rate for every
+business day of each period, not one fixing a period:
 
-* each business day ``b_i`` of the period ``[start, end)``, in the leg's
-  calendars, reads the rate published for the business day ``lookback``
-  business days before it, weighted by the calendar days ``d_i`` to the next
-  business day;
-* under an **observation shift**, the weights are the observation period's
-  -- every date shifted back ``lookback`` business days -- and each day reads
-  its own rate;
+* each business day ``b_i`` of the period ``[start, end)`` reads the rate
+  published for the business day ``lookback`` business days before it,
+  weighted by the calendar days ``d_i`` to the next business day. Business
+  days are the index's own calendars' where the leg states them, and its
+  schedule's where it does not;
+* a period that starts on no business day of the index reads, until the first,
+  the rate of the last one before it; one that ends on none weighs its last
+  rate to its end. Every calendar day of the period is weighed once. Only a
+  leg that states its index's calendars has such a period;
+* under an **observation shift**, the weights are the observation period's:
+  from ``lookback`` business days before the start to ``lookback`` business
+  days before the end, each of its days reading its own rate;
 * under a **lockout**, the period's last ``lockout`` business days read the
   rate of the business day before them;
-* the period's rate is ``(prod(1 + r_i * d_i / B) - 1) * B / D``, ``B`` the
-  basis's days (360 or 365) and ``D`` the days weighed, unrounded; the spread
-  is added after compounding.
+* a compounded period's rate is ``(prod(1 + r_i * d_i / B) - 1) * B / D`` and
+  an averaged one's ``sum(r_i * d_i) / D``, ``B`` the basis's days (360 or 365)
+  and ``D`` the days weighed. The spread is added after.
 
-:func:`overnight_days` places each day, and :func:`compounded_rate` compounds
-the published rates under the accounting context -- the same on every host,
-as a booked payment must be. A valuation projects each day not yet published
-off a curve (:mod:`alphalab.rates.pricing`); with no lookback, the projected
-period telescopes to ``P(start) / P(end)``, as a quoted swap's floating leg
-does.
+Nothing is rounded unless the leg says so: each day's interest as it is added,
+the period's rate before its spread, or both, by the places and the ties it
+states (:class:`~alphalab.conventions.rounding.DecimalRounding`).
+
+:func:`overnight_days` places each day, and :func:`overnight_rate` reads the
+published rates under the accounting context -- the same on every host, as a
+booked payment must be. A valuation projects each day not yet published off a
+curve (:mod:`alphalab.rates.pricing`); where a compounded period weighs each
+day by its own deposit's days, the projected days telescope to
+``P(first) / P(last)``, as a quoted swap's floating leg does.
 """
 
 from __future__ import annotations
@@ -42,24 +53,34 @@ from alphalab.conventions.business_days import (
 from alphalab.conventions.exceptions import ConventionError
 from alphalab.conventions.settlement import TradingDayCalendar
 from alphalab.rates.exceptions import RatesInputError
-from alphalab.rates.terms import OVERNIGHT_BASES, FloatingLeg, resolve_calendars
+from alphalab.rates.terms import (
+    OVERNIGHT_BASES,
+    AveragedInArrears,
+    CompoundedInArrears,
+    FloatingLeg,
+    resolve_calendars,
+)
 
-__all__ = ["OvernightDay", "compounded_rate", "overnight_days"]
+__all__ = ["OvernightDay", "overnight_days", "overnight_rate"]
 
 
 @dataclass(frozen=True, slots=True)
 class OvernightDay:
-    """One business day of a compounded period.
+    """One published rate an overnight period reads, and the days it is weighted by.
 
     Attributes:
-        accrues: The period's business day it is.
+        accrues: The day of the period it accrues from: a business day of the
+            index, or the period's first day.
         rate_on: The business day whose published rate it reads.
         days: The calendar days that rate is weighted by.
+        matures: The business day after ``rate_on``: the end of the overnight
+            deposit whose rate it is, which a curve projects it over.
     """
 
     accrues: date
     rate_on: date
     days: int
+    matures: date
 
 
 def overnight_days(
@@ -67,93 +88,161 @@ def overnight_days(
     start: date,
     end: date,
     calendars: Mapping[str, TradingDayCalendar],
+    *,
+    last: bool | None = None,
 ) -> tuple[OvernightDay, ...]:
-    """Each business day a period of ``leg`` from ``start`` to ``end`` compounds, in order.
+    """Each rate a period of ``leg`` from ``start`` to ``end`` reads, in order.
+
+    Args:
+        leg: An overnight leg: its ``compounding`` is stated.
+        start: The period's first day.
+        end: The day it ends, not itself accrued.
+        calendars: Each calendar the leg names, by id.
+        last: Whether it is the leg's last period. Needed only where that one
+            locks out its own number of days, and refused if not stated then.
 
     Raises:
-        RatesInputError: If the leg does not compound, a calendar it names is
-            not supplied, ``start`` or ``end`` is not a business day of its
-            calendars, or a lockout leaves no day before it.
+        RatesInputError: If the leg reads one fixing a period, a calendar it
+            names is not supplied, ``start`` or ``end`` is not a business day
+            and the leg does not state its index's calendars, a lockout leaves
+            no day before it, or a shifted period observes no day at all.
     """
 
-    compounding = leg.compounding
-    if compounding is None:
-        raise RatesInputError(f"{leg.index}'s leg reads one fixing a period: it does not compound.")
-    found = resolve_calendars(leg.schedule.calendars, calendars, "A compounded leg")
-    lookback = compounding.lookback
+    terms = _overnight(leg)
+    if end <= start:
+        raise RatesInputError(f"An overnight period runs from {start} to a later date, not {end}.")
+    if terms.last_lockout is not None and last is None:
+        raise RatesInputError(
+            f"{leg.index}'s leg locks out {terms.last_lockout} business days in its last period "
+            f"and {terms.lockout} in the others: state whether this period is the last."
+        )
+    ids = terms.calendars or leg.schedule.calendars
+    found = resolve_calendars(ids, calendars, "An overnight leg")
     try:
-        for day in (start, end):
-            if not is_business_day(day, found):
-                raise RatesInputError(
-                    f"A compounded period runs between business days, and {day} is not one of "
-                    f"{', '.join(leg.schedule.calendars)}."
-                )
-        accrual = [start]
-        while True:
-            following = add_business_days(accrual[-1], 1, found)
-            if following >= end:
-                break
-            accrual.append(following)
-        bounds = [*accrual, end]
-        if compounding.observation_shift:
-            # The observation period's business days, each the accrual day
-            # ``lookback`` business days on: the weights are theirs.
-            observed = [subtract_business_days(day, lookback, found) for day in bounds]
-            days = [
-                OvernightDay(accrual[i], observed[i], (observed[i + 1] - observed[i]).days)
-                for i in range(len(accrual))
-            ]
-        else:
-            days = [
-                OvernightDay(
-                    accrual[i],
-                    subtract_business_days(accrual[i], lookback, found) if lookback else accrual[i],
-                    (bounds[i + 1] - accrual[i]).days,
-                )
-                for i in range(len(accrual))
-            ]
+        open_start = is_business_day(start, found)
+        if not terms.calendars and not (open_start and is_business_day(end, found)):
+            closed = end if open_start else start
+            raise RatesInputError(
+                f"A compounded period runs between business days, and {closed} is not one of "
+                f"{', '.join(ids)}. A leg that states its index's own calendars reads the last "
+                "rate before a day that is not one of them."
+            )
+        ladder = _ladder(start, end, terms.lookback, found, open_start=open_start)
     except ConventionError as exc:
         raise RatesInputError(str(exc)) from exc
-    lockout = compounding.lockout
+    back = terms.lookback
+    count = len(ladder) - 1 - back
+    if terms.observation_shift:
+        # ``lookback`` business days before a start that is not one is the day
+        # the next business day looks back to as well: the two are one.
+        first = 0 if open_start else 1
+        days = [
+            OvernightDay(
+                start if i == first else ladder[back + i],
+                ladder[i],
+                (ladder[i + 1] - ladder[i]).days,
+                ladder[i + 1],
+            )
+            for i in range(first, count)
+        ]
+        if not days:
+            raise RatesInputError(
+                f"The period from {start} to {end}, shifted back {back} business days of "
+                f"{', '.join(ids)}, observes none of them."
+            )
+    else:
+        days = [
+            OvernightDay(
+                max(start, ladder[back + i]),
+                ladder[i],
+                (min(end, ladder[back + i + 1]) - max(start, ladder[back + i])).days,
+                ladder[i + 1],
+            )
+            for i in range(count)
+        ]
+    lockout = terms.last_lockout if last and terms.last_lockout is not None else terms.lockout
     if lockout:
         if lockout >= len(days):
             raise RatesInputError(
                 f"A lockout of {lockout} business days in a period of {len(days)} leaves no day "
                 "before it whose rate the locked days read."
             )
-        held = days[-lockout - 1].rate_on
-        days[-lockout:] = [OvernightDay(day.accrues, held, day.days) for day in days[-lockout:]]
+        held = days[-lockout - 1]
+        days[-lockout:] = [
+            OvernightDay(day.accrues, held.rate_on, day.days, held.matures)
+            for day in days[-lockout:]
+        ]
     return tuple(days)
 
 
-def compounded_rate(
-    leg: FloatingLeg, days: Sequence[OvernightDay], rates: Mapping[date, Decimal]
-) -> Decimal:
-    """A period's compounded rate, before its spread, from each day's published rate.
+def _overnight(leg: FloatingLeg) -> CompoundedInArrears | AveragedInArrears:
+    if leg.compounding is None:
+        raise RatesInputError(
+            f"{leg.index}'s leg reads one fixing a period: it neither compounds nor averages an "
+            "overnight rate."
+        )
+    return leg.compounding
 
-    ``(prod(1 + r_i * d_i / B) - 1) * B / D`` under the accounting context,
-    unrounded: the same on every host.
 
-    Raises:
-        RatesInputError: If the leg does not compound, there is no day to
-            compound, or a day's rate is not in ``rates``.
+def _ladder(
+    start: date,
+    end: date,
+    lookback: int,
+    calendars: Sequence[TradingDayCalendar],
+    *,
+    open_start: bool,
+) -> list[date]:
+    """Every business day from ``lookback`` before the period to the first at or after its end.
+
+    The one at ``lookback`` is the period's first: ``start``, or the last
+    business day before a start that is not one.
     """
 
-    if leg.compounding is None:
-        raise RatesInputError(f"{leg.index}'s leg reads one fixing a period: it does not compound.")
+    first = start if open_start else subtract_business_days(start, 1, calendars)
+    before = [first]
+    for _ in range(lookback):
+        before.append(subtract_business_days(before[-1], 1, calendars))
+    ladder = before[::-1]
+    while ladder[-1] < end:
+        ladder.append(add_business_days(ladder[-1], 1, calendars))
+    return ladder
+
+
+def overnight_rate(
+    leg: FloatingLeg, days: Sequence[OvernightDay], rates: Mapping[date, Decimal]
+) -> Decimal:
+    """A period's rate, before its spread, from each day's published rate.
+
+    Compounded, ``(prod(1 + r_i * d_i / B) - 1) * B / D``; averaged,
+    ``sum(r_i * d_i) / D``: under the accounting context, so the same on every
+    host. Each day's interest and the period's rate are rounded where the leg
+    states a rounding of them, and nothing is where it does not.
+
+    Raises:
+        RatesInputError: If the leg reads one fixing a period, there is no day
+            to read, or a day's rate is not in ``rates``.
+    """
+
+    terms = _overnight(leg)
     if not days:
-        raise RatesInputError("A compounded period has at least one business day.")
+        raise RatesInputError("An overnight period reads at least one business day.")
     ctx = ACCOUNTING_CONTEXT
     basis = Decimal(OVERNIGHT_BASES[leg.day_count])
-    growth = Decimal(1)
-    weighed = 0
+    compounds, daily = isinstance(terms, CompoundedInArrears), terms.daily_rounding
+    one = Decimal(1)
+    grown, weighed = Decimal(0), 0
     for day in days:
         if day.rate_on not in rates:
             raise RatesInputError(
-                f"{leg.index}'s rate for {day.rate_on} is not supplied, and a compounded period "
+                f"{leg.index}'s rate for {day.rate_on} is not supplied, and an overnight period "
                 "reads every day's: none is assumed."
             )
-        accrued = ctx.divide(ctx.multiply(rates[day.rate_on], Decimal(day.days)), basis)
-        growth = ctx.multiply(growth, ctx.add(Decimal(1), accrued))
+        interest = ctx.divide(ctx.multiply(rates[day.rate_on], Decimal(day.days)), basis)
+        if compounds:
+            interest = ctx.multiply(ctx.add(one, grown), interest)
+        if daily is not None:
+            interest = daily.round(interest)
+        grown = ctx.add(grown, interest)
         weighed += day.days
-    return ctx.divide(ctx.multiply(ctx.subtract(growth, Decimal(1)), basis), Decimal(weighed))
+    rate = ctx.divide(ctx.multiply(grown, basis), Decimal(weighed))
+    return rate if terms.rounding is None else terms.rounding.round(rate)

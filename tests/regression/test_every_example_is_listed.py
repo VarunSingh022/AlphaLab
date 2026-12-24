@@ -12,7 +12,18 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = sorted(path.name for path in (ROOT / "examples").glob("[0-9][0-9]_*.py"))
+
+
+def _number(name: str) -> str:
+    """The number an example's file name opens with: two digits, and three from the hundredth."""
+
+    return name.partition("_")[0]
+
+
+SCRIPTS = sorted(
+    (path.name for path in (ROOT / "examples").glob("[0-9]*_*.py")),
+    key=lambda name: int(_number(name)),
+)
 
 _ONES = (
     "zero",
@@ -40,9 +51,12 @@ _TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eigh
 
 
 def _words(count: int) -> str:
-    """``count`` in words, as the README writes it: ``ninety-one``."""
+    """``count`` in words, as the README writes it: ``ninety-one``, ``one hundred and one``."""
 
-    assert 0 < count < 100
+    assert 0 < count < 1000
+    hundreds, rest = divmod(count, 100)
+    if hundreds:
+        return f"{_ONES[hundreds]} hundred" + (f" and {_words(rest)}" if rest else "")
     if count < 20:
         return _ONES[count]
     tens, ones = divmod(count, 10)
@@ -51,9 +65,9 @@ def _words(count: int) -> str:
 
 def test_the_examples_readme_lists_every_script_once_in_order() -> None:
     text = (ROOT / "examples" / "README.md").read_text(encoding="utf-8")
-    listed = re.findall(r"^\| (\d\d) \| `(\d\d_[a-z0-9_]+\.py)` \|", text, re.MULTILINE)
+    listed = re.findall(r"^\| (\d{2,}) \| `(\d{2,}_[a-z0-9_]+\.py)` \|", text, re.MULTILINE)
     assert [name for _, name in listed] == SCRIPTS
-    assert all(name.startswith(number) for number, name in listed)
+    assert all(_number(name) == number for number, name in listed)
 
 
 def test_the_examples_readme_states_the_count() -> None:
@@ -67,9 +81,9 @@ def test_the_examples_guide_lists_every_script() -> None:
     """By number in its sections' tables, or by name in its learning path; some in both."""
 
     text = (ROOT / "docs" / "EXAMPLES.md").read_text(encoding="utf-8")
-    numbers = re.findall(r"^\| (\d\d) \|", text, re.MULTILINE)
-    named = re.findall(r"^\| `(\d\d)_[a-z0-9_]+\.py` \|", text, re.MULTILINE)
-    assert set(numbers) | set(named) == {name[:2] for name in SCRIPTS}
+    numbers = re.findall(r"^\| (\d{2,}) \|", text, re.MULTILINE)
+    named = re.findall(r"^\| `(\d{2,})_[a-z0-9_]+\.py` \|", text, re.MULTILINE)
+    assert set(numbers) | set(named) == {_number(name) for name in SCRIPTS}
 
 
 def test_the_readme_counts_the_other_examples() -> None:

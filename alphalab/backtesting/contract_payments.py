@@ -58,9 +58,9 @@ from alphalab.backtesting.rates_payments import (
     PaymentTime,
     PublishedFixing,
     RatesPayments,
-    _compounded,
     _fixing_index,
     _net,
+    _overnight,
     _published,
     _settlement_price,
     _tau,
@@ -564,13 +564,9 @@ def total_return_payments(
         if isinstance(funding, FixedLeg):
             rate = funding.rate
         elif funding.compounding is not None:
-            # An overnight index compounded over the period (ADR-0080), each
-            # day's rate as published by the payment.
-            try:
-                compounded = _compounded(funding, period, calendars, published, at, named)
-            except RatesError as exc:
-                raise ScheduleValidationError(f"{named}: {exc}") from exc
-            rate = _CTX.add(compounded, funding.spread)
+            # An overnight index compounded or averaged over the period
+            # (ADR-0080, ADR-0090), each day's rate as published by the payment.
+            rate = _CTX.add(_overnight(funding, period, published, at, named), funding.spread)
         else:
             assert period.fixing is not None
             rate = _CTX.add(

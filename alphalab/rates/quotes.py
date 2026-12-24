@@ -9,6 +9,9 @@ quote (AC-22).
 * :class:`FutureQuote`: a rate future's price over its reference period, with
   its convexity adjustment stated -- zero states none.
 * :class:`SwapQuote`: a par swap's fixed rate, with each leg's schedule.
+* :class:`ParSwapQuote`: a par swap quoted on its own terms -- its index's
+  dates, its payment lag and days, its spread, how it compounds an overnight
+  rate -- as the instrument itself would state them (v4.4, ADR-0090).
 * :class:`BondQuote`: a fixed-coupon bond's full price at its settlement, a
   zero-coupon bond's included.
 
@@ -25,21 +28,27 @@ basis:
 * a swap: ``rate * sum(tau_i * D(t_i))`` over its fixed periods equals
   ``sum((P(s_j-1) / P(s_j) - 1) * D(s_j))`` over its floating ones, each
   floating period's forward read over the period itself;
+* a par swap on its own terms: the same balance, with every rate, year
+  fraction and payment day the terms' own. A swap booked on the terms it was
+  quoted on is worth nothing on the curve;
 * a bond: its coupons and redemption, each discounted at its date, are worth
   its full price at settlement: ``sum(amount_k * P(d_k)) = price * P(settlement)``.
 
-A floating leg's day count is not stated, because nothing reads it: a floating
-period's coupon projected off a curve, ``tau * (P(s_j-1) / P(s_j) - 1) / tau``,
-does not depend on it.
+A :class:`SwapQuote`'s floating leg states no day count, because nothing reads
+it: a floating period's coupon projected off a curve over the period itself,
+``tau * (P(s_j-1) / P(s_j) - 1) / tau``, does not depend on it.
 """
 
 from __future__ import annotations
 
 import calendar as gregorian
-from collections.abc import Sequence
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from itertools import pairwise
+from types import MappingProxyType
 
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor, adjust
 from alphalab.conventions.daycount import DayCount
@@ -53,13 +62,16 @@ from alphalab.rates._checks import (
     require_finite,
 )
 from alphalab.rates.exceptions import RatesInputError
+from alphalab.rates.pricing import CouponPeriod, Fixings, _period_keys, leg_periods
 from alphalab.rates.schedule import regular_schedule, tenor_months
+from alphalab.rates.terms import SwapTerms, rates_terms_to_primitives
 
 __all__ = [
     "BondQuote",
     "DepositQuote",
     "FraQuote",
     "FutureQuote",
+    "ParSwapQuote",
     "RateQuote",
     "SwapQuote",
     "fixed_bond_flows",
@@ -283,6 +295,84 @@ class SwapQuote:
         return f"swap|{self.rate!r}|fixed={self.fixed_day_count.name}:{fixed}|float={floating}"
 
 
+@dataclass(frozen=True, slots=True)
+class ParSwapQuote:
+    """A par swap quoted on its own terms: ``terms``'s fixed rate values it at zero (ADR-0090).
+
+    What :class:`SwapQuote` leaves out, the terms state: a term index's own
+    dates and basis, a reset lag, a spread, a payment lag and the payment's
+    calendars, an overnight index's look-back, shift, lockout and calendars,
+    and each leg's own schedule. The curve that reprices it reads each of them
+    as the instrument does, so a swap booked on the terms it was quoted on is
+    worth nothing on that curve.
+
+    Attributes:
+        terms: The swap. Its fixed rate is the quoted par rate.
+        calendars: Each calendar the terms name, by id.
+        fixings: Each rate the swap reads that was published before the
+            curve's anchor, by index name and day: a swap starting within its
+            look-back of the anchor has some. Required; an empty mapping
+            states that there is none.
+        fixed_periods: The fixed leg's periods, derived.
+        floating_periods: The floating leg's periods, derived.
+
+    Raises:
+        RatesInputError: If ``terms`` are not a swap's, a calendar they name is
+            not supplied, or a period cannot be placed.
+    """
+
+    terms: SwapTerms
+    calendars: Mapping[str, TradingDayCalendar] = field(compare=False, repr=False)
+    fixings: Fixings = field(hash=False, repr=False)
+    fixed_periods: tuple[CouponPeriod, ...] = field(init=False, repr=False)
+    floating_periods: tuple[CouponPeriod, ...] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        terms = self.terms
+        if not isinstance(terms, SwapTerms):
+            raise RatesInputError(f"A par swap is quoted on its SwapTerms, got {terms!r}.")
+        for name in ("calendars", "fixings"):
+            given = getattr(self, name)
+            if not isinstance(given, Mapping):
+                raise RatesInputError(f"A par swap quote's {name} are a mapping, got {given!r}.")
+            object.__setattr__(self, name, MappingProxyType(dict(given)))
+        for name, leg in (("fixed_periods", terms.fixed), ("floating_periods", terms.floating)):
+            periods = leg_periods(leg, terms.start, terms.length, self.calendars)
+            object.__setattr__(self, name, periods)
+
+    @property
+    def pillar(self) -> date:
+        """The last date the quote reads: a payment's, or the end of a rate it projects."""
+
+        read = [period.pays for period in (*self.fixed_periods, *self.floating_periods)]
+        for period in self.floating_periods:
+            if period.overnight:
+                read.append(period.overnight[-1].matures)
+            else:
+                read.append(period.end if period.deposit is None else period.deposit[1])
+        return max(read)
+
+    @property
+    def quoted(self) -> float:
+        return float(self.terms.fixed.rate)
+
+    def canonical(self) -> str:
+        """The quote as one line of a bootstrap's identity: its terms, and its dates' digest.
+
+        The rates it reads that were published before the anchor are the
+        bootstrap's to record, since which they are is the anchor's.
+        """
+
+        terms = json.dumps(rates_terms_to_primitives(self.terms), sort_keys=True)
+        placed = [
+            line
+            for name, leg in (("fixed", self.fixed_periods), ("floating", self.floating_periods))
+            for line in _period_keys(name, leg)
+        ]
+        digest = hashlib.sha256("\n".join(placed).encode("utf-8")).hexdigest()
+        return f"par_swap|{terms}|placed={digest}"
+
+
 def _months_before(anchor: date, months: int) -> date:
     index = anchor.month - 1 - months
     year, month = anchor.year + index // 12, index % 12 + 1
@@ -421,7 +511,7 @@ class BondQuote:
 
 
 #: What a curve is bootstrapped from.
-RateQuote = DepositQuote | FraQuote | FutureQuote | SwapQuote | BondQuote
+RateQuote = DepositQuote | FraQuote | FutureQuote | SwapQuote | ParSwapQuote | BondQuote
 
 
 def require_quotes(quotes: Sequence[object]) -> tuple[RateQuote, ...]:
@@ -429,7 +519,7 @@ def require_quotes(quotes: Sequence[object]) -> tuple[RateQuote, ...]:
 
     stated: list[RateQuote] = []
     for quote in quotes:
-        if not isinstance(quote, DepositQuote | FraQuote | FutureQuote | SwapQuote | BondQuote):
+        if not isinstance(quote, RateQuote):
             raise RatesInputError(f"{quote!r} is not a quote a curve is bootstrapped from.")
         stated.append(quote)
     if not stated:

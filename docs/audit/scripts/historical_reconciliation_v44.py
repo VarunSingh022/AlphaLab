@@ -168,26 +168,26 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "0065",
         "A quoted swap's floating forward is its accrual period's: no reset lag or index tenor "
         "in a quote.",
-        EXCLUDED,
-        "Kept (LIM-016): a quote's reset lag moves its forward period by days; a booked "
-        "instrument states its own lag and tenor.",
+        COMPLETED,
+        "Built in v4.4.0 (W29, ADR-0090): IndexConventions states the index's own deposit, and a "
+        "ParSwapQuote is solved on its own terms; tests/unit/rates/test_par_swap_quotes.py.",
     ),
     Settled(
         "ADR-0065 L3",
         "0065",
         "A linker's deflation floor has no option value: pricing it needs an inflation "
         "volatility model.",
-        EXCLUDED,
-        "Kept (LIM-016): the floor's value needs an inflation volatility model the researcher "
-        "states, not one the engine assumes.",
+        COMPLETED,
+        "Built in v4.4.0 (W29, ADR-0091): value_linker takes the IndexRatioModel the caller "
+        "states, and assumes none; tests/unit/rates/test_deflation_floor.py.",
     ),
     Settled(
         "ADR-0065 L4",
         "0065",
         "A coupon pays at its period's end: no payment lag or payment calendar.",
         COMPLETED,
-        "Built in v4.4.0 (W11, ADR-0080): LegSchedule.payment_lag; a payment calendar other "
-        "than the accrual's is not stated (FEA-010).",
+        "Built in v4.4.0 (W11, ADR-0080): LegSchedule.payment_lag; and (W29, ADR-0090) its "
+        "payment_calendars, payment_convention and last_payment_lag.",
     ),
     Settled(
         "ADR-0066 L1",

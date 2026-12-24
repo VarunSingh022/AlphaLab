@@ -401,16 +401,25 @@ recorded below.
    point 7). A reset lag, and an index tenor that differs from the period, are
    not modelled in a quote. They are the instrument's declared terms when it is
    booked (section 4).
+   - **Built in v4.4.0** (ADR-0090): a `FloatingLeg` may state its index's own
+     deposit (`IndexConventions`), which its projected forwards are read over, and
+     a `ParSwapQuote` is a swap quoted on its own terms, reset lag, tenor and all.
+     `SwapQuote` reads its forwards over its periods, as it did.
 3. **A linker's floor has no option value here** (settled point 20). A
    linker is valued as its real flows at real rates, and its deflation floor
    is applied only where a principal is paid. Pricing the floor needs an
    inflation volatility model, which is not built at M10.
+   - **Built in v4.4.0** (ADR-0091): `value_linker` values the floor by the
+     `IndexRatioModel` a caller states, about the forward its real and nominal
+     curves imply. None is assumed: with no model stated the floor is left out, as
+     before.
 4. **A coupon pays at its period's end** (settled points 7 and 24). A payment
    lag, or a payment calendar other than the accrual's, is not modelled: each
    period pays on its last accrual date.
    - **Built in v4.4.0** (ADR-0080): `LegSchedule.payment_lag` pays each
      period a stated number of business days after its end, in the leg's
-     calendars; a payment calendar other than the accrual's is not stated.
+     calendars; ADR-0090 adds a payment calendar other than the accrual's, a
+     payment convention, and the last period's own lag.
 
 # Consequences
 

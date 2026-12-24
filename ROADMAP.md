@@ -608,6 +608,10 @@ have a regression test that a future "simplification" would have to break first 
     and structured notes, from inputs the researcher states (ADR-0079), and
     credit indices, resetting swaps, loans marked each day, and notes on several
     underlyings or with a watched barrier (ADR-0083);
+  - since v4.4 an overnight rate, a payment and a term index follow the conventions
+    their document states (ADR-0080, ADR-0090), and a linker's deflation floor is
+    valued by the inflation model and volatility the researcher states, with none
+    assumed (ADR-0091);
   - the day counts of the world's bond and swap markets are in
     `conventions.daycount` (N21): 30E/360, 30E/360 (ISDA), ACT/ACT (ISDA),
     ACT/ACT (ICMA), ACT/365L, NL/365 and BUS/252. A basis that needs an

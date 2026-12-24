@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**807 items.**
+**809 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 617 |
+| 1. Completed and verified | 623 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 2 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 138 |
+| 6. Deliberately excluded | 134 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -35,15 +35,15 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.3 ADRs' settled limitations
 
-18 items: completed and verified 9, deliberately excluded 9.
+18 items: completed and verified 11, deliberately excluded 7.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ADR-0063 L1 | WS-12's construction budget (1,000 assets, CVaR over 2,520 scenarios, 60 s) is not met by the pure-Python method (10,265 s). | v4.3.0 | stated in the ADR, classified by no ledger entry | Met at M11 through the optional compute backend (20.1 CPU s), the core certifying the result; the pure-Python figure is LIM-010's. | 1. Completed and verified | W11 |
 | ADR-0065 L1 | A bond's coupon is discounted at its unadjusted date. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11, ADR-0080): BondQuote's payment convention and calendars; tests/unit/rates/test_overnight_compounding.py. | 1. Completed and verified | W11 |
-| ADR-0065 L2 | A quoted swap's floating forward is its accrual period's: no reset lag or index tenor in a quote. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-016): a quote's reset lag moves its forward period by days; a booked instrument states its own lag and tenor. | 6. Deliberately excluded | W29 |
-| ADR-0065 L3 | A linker's deflation floor has no option value: pricing it needs an inflation volatility model. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-016): the floor's value needs an inflation volatility model the researcher states, not one the engine assumes. | 6. Deliberately excluded | W29 |
-| ADR-0065 L4 | A coupon pays at its period's end: no payment lag or payment calendar. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11, ADR-0080): LegSchedule.payment_lag; a payment calendar other than the accrual's is not stated (FEA-010). | 1. Completed and verified | W11 |
+| ADR-0065 L2 | A quoted swap's floating forward is its accrual period's: no reset lag or index tenor in a quote. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W29, ADR-0090): IndexConventions states the index's own deposit, and a ParSwapQuote is solved on its own terms; tests/unit/rates/test_par_sw... | 1. Completed and verified | W29 |
+| ADR-0065 L3 | A linker's deflation floor has no option value: pricing it needs an inflation volatility model. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W29, ADR-0091): value_linker takes the IndexRatioModel the caller states, and assumes none; tests/unit/rates/test_deflation_floor.py. | 1. Completed and verified | W29 |
+| ADR-0065 L4 | A coupon pays at its period's end: no payment lag or payment calendar. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11, ADR-0080): LegSchedule.payment_lag; and (W29, ADR-0090) its payment_calendars, payment_convention and last_payment_lag. | 1. Completed and verified | W11 |
 | ADR-0066 L1 | A Heston fit's line search can fail from a start, and returns NOT_CONVERGED with the reason. | v4.3.0 | stated in the ADR, classified by no ledger entry | A refusal, not a defect: the start and the difference step are the researcher's to state (AC-12); nothing returns a best effort. | 6. Deliberately excluded | W11 |
 | ADR-0066 L2 | No open-interest roll trigger: the roll triggers are calendar days, trading days and a volume crossover. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W11): RollTrigger.OPEN_INTEREST_CROSSOVER on published OpenInterest figures; tests/unit/futures/test_open_interest_roll.py. | 1. Completed and verified | W11 |
 | ADR-0067 L1 | A financed FX deal: margining a pending leg is not built (narrowed by ADR-0077's lines). | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W23, ADR-0085): an account states an FxMarginAgreement with each dealer, and its forwards under it are owed, margined, called for and closed... | 1. Completed and verified | W23 |
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 350, partially implemented 1, superseded or reclassified 1, deliberately excluded 35, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 352, partially implemented 1, superseded or reclassified 1, deliberately excluded 33, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -405,9 +405,9 @@ behavioural evidence. An item this programme takes up names its workstream in
 | LIM-014 | ADR-0079's stated limitations of the four classes it adds: a CDS has one reference entity, so an index swap is booked as one record per constituent at its weight; a securities loan's fee accrues on the value its terms... | v4.4.0 | implemented (v4.4.0) | tests/integration/test_index_reset_and_barrier_booking.py; tests/unit/rates/test_index_swaps_resets_and_marked_loans.py; tests/unit/rates/test_note_baskets_a... | 1. Completed and verified |  |
 | FEA-010 | Found by the v4.4.0 historical audit (W11): a floating leg read one fixing a period, reset_lag business days before its start -- a term rate's convention. An overnight index compounded in arrears, the convention of ev... | v4.4.0 | implemented (v4.4.0) | tests/unit/rates/test_overnight_compounding.py; tests/integration/test_overnight_booking.py | 1. Completed and verified |  |
 | ACC-019 | A swap was settled at its fixed leg's last payment. Legs whose conventions end them on different days -- a fixed leg modified following and a floating leg following, from 31 January to a Saturday -- made a record trad... | v4.4.0 | implemented (v4.4.0) | tests/integration/test_overnight_booking.py | 1. Completed and verified |  |
-| LIM-015 | ADR-0080's stated limitations: a compounded rate is unrounded, where a document may round it or each day's interest; the days compounded are the leg's business days, so an index published on another calendar is compou... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
+| LIM-015 | ADR-0080's stated limitations: a compounded rate is unrounded, where a document may round it or each day's interest; the days compounded are the leg's business days, so an index published on another calendar is compou... | v4.4.0 | implemented (v4.4.0) | tests/unit/conventions/test_rounding.py; tests/unit/rates/test_overnight_conventions.py; tests/unit/rates/test_payment_and_index_dates.py; tests/unit/rates/t... | 1. Completed and verified |  |
 | FEA-011 | ADR-0066 known limitation 2: section 5 names an open-interest switch among the roll rules a continuous series may state, and the roll triggers were v3.4's three -- calendar days or trading days before expiry, and a vo... | v4.4.0 | implemented (v4.4.0) | tests/unit/futures/test_open_interest_roll.py | 1. Completed and verified |  |
-| LIM-016 | Three limitations the v4.3 ADRs settled at implementation, classified by v4.4.0's ADR reader (TST-027): a quoted swap's floating forward is its accrual period's, with no reset lag or index tenor other than the period ... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
+| LIM-016 | Three limitations the v4.3 ADRs settled at implementation, classified by v4.4.0's ADR reader (TST-027): a quoted swap's floating forward is its accrual period's, with no reset lag or index tenor other than the period ... | v4.4.0 | implemented (v4.4.0) | tests/unit/rates/test_payment_and_index_dates.py; tests/unit/rates/test_par_swap_quotes.py; tests/unit/rates/test_deflation_floor.py | 1. Completed and verified |  |
 | LIM-017 | Three limitations the FX ADRs settled at implementation, classified by v4.4.0's ADR reader (TST-027): a financed FX deal -- margining FX exposure by its pending legs -- is not built, narrowed by ADR-0077's lines (ADR-... | v4.4.0 | implemented (v4.4.0) | tests/integration/test_fx_margin_in_a_run.py; tests/unit/portfolio/test_fx_margin.py; tests/integration/test_forward_valuation_in_a_run.py; tests/unit/portfo... | 1. Completed and verified |  |
 | LIM-018 | Four limitations ADR-0070 settled at implementation, classified by v4.4.0's ADR reader (TST-027): no book is walked, a marketable order taking the best level's displayed size per event (limitation 1); queue models rea... | v4.4.0 | implemented (v4.4.0) | tests/integration/test_orders_walk_the_displayed_book.py; tests/integration/test_walked_books_on_every_path.py; tests/regression/test_every_walked_execution_... | 1. Completed and verified |  |
 | LIM-019 | Three limitations ADR-0071 states of the release path, classified by v4.4.0's ADR reader (TST-027): the GitHub interface can still publish a draft; the release environment and its reviewer are repository settings only... | v4.4.0 | kept as a stated limitation (v4.4.0) | n/a | 6. Deliberately excluded |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-89 items: completed and verified 85, superseded or reclassified 3, deliberately excluded 1.
+91 items: completed and verified 87, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -608,6 +608,8 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0087 | a place in the queue kept order by order |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0087-a-place-in-the-queue-kept-order-by-order.md | 1. Completed and verified |  |
 | ADR-0088 | construction within limits that depend on size |  | **Accepted** (2026-12-23), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0088-construction-within-limits-that-depend-on-size.md | 1. Completed and verified |  |
 | ADR-0089 | closed orders kept as bytes |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0089-closed-orders-kept-as-bytes.md | 1. Completed and verified |  |
+| ADR-0090 | the conventions an overnight rate a payment and a term index state |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0090-the-conventions-an-overnight-rate-a-payment-and-a-term-index-state.md | 1. Completed and verified |  |
+| ADR-0091 | a linkers deflation floor valued by a stated model |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0091-a-linkers-deflation-floor-valued-by-a-stated-model.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

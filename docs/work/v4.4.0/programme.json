@@ -478,17 +478,14 @@
         "LIM-013",
         "PRF-011"
       ],
-      "status": "In progress",
+      "status": "Pushed",
       "evidence": [
         "d34e060: a record costs the same however much of the book waits beside it (V44-F34 to V44-F36)",
         "734c1ec: closed orders kept as bytes in a bounded run (PRF-011, HIS-037.243, ADR-0089)",
         "3f7b982: an order costs the same however large the book beside it (V44-F38 to V44-F40)",
-        "benchmarks/benchmark_scale_envelope.py and benchmarks/benchmark_event_rates.py, their figures in docs/SCALE.md (LIM-006, HIS-038.248, HIS-038.249)",
-        "d34e060: a record costs the same however much of the book waits beside it (V44-F34 to V44-F36)",
-        "734c1ec: closed orders kept as bytes in a bounded run (PRF-011, HIS-037.243, ADR-0089)",
-        "3f7b982: an order costs the same however large the book beside it (V44-F38 to V44-F40)",
         "fbe638c: benchmarks/benchmark_scale_envelope.py and benchmarks/benchmark_event_rates.py, their figures in docs/SCALE.md (LIM-006, HIS-038.248, HIS-038.249); V44-F41",
-        "the captured trace profiled, and what it adds to a step 5 to 6 percent less under each interpreter (LIM-013, ADR-0055)"
+        "the captured trace profiled, and what it adds to a step 5 to 6 percent less under each interpreter (LIM-013, ADR-0055)",
+        "Pushed as 0632213; the full local gate passed there: 19,442 tests on 3.12, 3.13.18 and 3.14.10, 1,800 mutations each applying once, 99 of 99 examples"
       ]
     },
     {
@@ -500,8 +497,18 @@
         "ADR-0065 L2",
         "ADR-0065 L3"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0090-the-conventions-an-overnight-rate-a-payment-and-a-term-index-state.md: LIM-015 and ADR-0065 limitations 2 and 4",
+        "docs/ADR/0091-a-linkers-deflation-floor-valued-by-a-stated-model.md: ADR-0065 limitation 3",
+        "tests/unit/conventions/test_rounding.py; tests/unit/rates/test_overnight_conventions.py: every calendar day weighed once over 60 random periods under seven conventions, a published look-back example, an average, a rounding and a cut-off by hand",
+        "tests/unit/rates/test_par_swap_quotes.py: a swap booked on the terms it was quoted on is worth nothing, to 1e-13 of its notional, for ten sets of conventions on one curve and against another, rates falling and rising",
+        "tests/unit/rates/test_deflation_floor.py: each formula against its integral, put and call parity, a known ratio, a caller's own model, and the US Treasury's worked example of a rounded ratio",
+        "tests/integration/test_overnight_booking.py: a payment-delay note, a loan's daily simple interest on unadjusted dates, a swap on two cities' days and a total return swap's averaged funding, each booked to the cent",
+        "Outside check, not in the suite: 1,500 random linkers valued by v4.3.0's code and by this: every value, leg, accrual and identity the same to the last bit",
+        "examples/100_read_rates_as_their_documents_write_them.py",
+        "docs/audit/scripts/mutation_v4_4.py VF788-VF835, with VF21-VF28 and MA57-MA59 re-aimed at the rewritten lines: 59 of 59 caught"
+      ]
     },
     {
       "id": "W30",
@@ -1274,6 +1281,28 @@
       "fix": "BookMarketValues holds the values, the totals and the group totals it answers from, and not the book. The same collection takes 22 ms, and a decision reads as it did. With it, a bounded run's ledger is no longer made anew, and read whole for its accruals, each time the audit log is trimmed, and a trade joins those waiting to settle with one copy of them fewer: a fill beside 16,000 of them took 375 microseconds and takes 303. Mutations VF780 to VF785.",
       "tests": "tests/regression/test_a_decision_keeps_values_not_positions.py; tests/unit/portfolio/test_book_groups.py; tests/regression/test_pending_entries_are_read_by_date.py",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F42",
+      "date": "2026-12-24",
+      "workstream": "W29",
+      "kind": "defect (accounting; unreleased: W11's overnight legs)",
+      "what": "What an overnight leg under an observation shift had accrued part way through a period weighed its last day by the accrual period's calendar days and not by the shifted window's. It was out by up to 3.2 per million of notional, and never at a period's end.",
+      "cause": "The last day's weight was cut at the day accrued to, though under a shift a day's weight is the observation window's, which that day does not cut.",
+      "fix": "A shifted day keeps its weight, so what has accrued to a day is what a period ending that day pays, under every convention.",
+      "tests": "tests/unit/rates/test_overnight_conventions.py",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F43",
+      "date": "2026-12-24",
+      "workstream": "W29",
+      "kind": "defect (determinism; shipped in v4.3.0)",
+      "what": "value_linker divided its reference index by its base in the caller's ambient decimal context: a caller working in fewer digits got another value, and one trapping Inexact an error.",
+      "cause": "The one division of the function was written outside the accounting context its sibling linker_principal uses.",
+      "fix": "index_ratio is the one reading of the ratio, in the accounting context; a value, a payment and what has accrued all read it. In the default context every value is the same to the last bit.",
+      "tests": "tests/unit/rates/test_deflation_floor.py",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1449,6 +1478,12 @@
       "change": "ADR-0088: GroupVolatilityLimit and ConstraintSet.group_volatility, NearestRiskParity, RiskParity.shorts and .gross_exposure; maximum diversification under a turnover limit or a volatility cap, and a quadratic objective of the protocol under a cap, answered where they were refused",
       "kind": "additive",
       "moves": "Nothing for a problem that states none of them: identities, weights and step counts equal v4.3.0's to the last bit. Code that relied on one of the two refusals now gets an answer.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0090 and ADR-0091: AveragedInArrears, IndexConventions, ParSwapQuote, DecimalRounding, an IndexRatioModel for a linker's floor, LinkerTerms.index_rounding, and trailing fields of LegSchedule, CompoundedInArrears, FloatingLeg and CouponPeriod",
+      "kind": "additive",
+      "moves": "Nothing released: terms that state none of it are written and identified as v4.3.0 wrote them, and a valuation or a bootstrap that reads none of it has v4.3.0's key. A registry holding terms that do is written at version 5, which v4.4.0 introduces.",
       "migration": "None."
     }
   ],
@@ -2110,6 +2145,10 @@
     {
       "date": "2026-12-24",
       "entry": "W28: the captured trace is profiled again (LIM-013). Most of what it adds is writing a step's entries; whether a record's plain fields hold what they declare is now asked once a record, and a capture adds 5 to 6 percent less under CPython 3.12, 3.13 and 3.14, every byte the same. PC-07's limits and what a trace covers are unchanged."
+    },
+    {
+      "date": "2026-12-24",
+      "entry": "W29: what a rates document states can be stated (LIM-015, LIM-016; ADR-0090, ADR-0091): roundings, an index's own calendars and dates, averages, a last period cut off or paid at maturity, payment calendars, a par swap quoted on its own terms, and a linker's deflation floor by a model the caller states. Two defects found on the way: V44-F42, in unreleased code, and V44-F43, in v4.3.0."
     }
   ]
 }

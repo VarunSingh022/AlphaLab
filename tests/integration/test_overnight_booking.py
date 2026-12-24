@@ -16,6 +16,10 @@ the next business day:
   and a floating leg following, from Friday 31 January 2025, whose year ends
   on a Saturday -- Friday the 30th for one, Monday 2 February for the other.
   It is closed after both legs' last coupons.
+* **The conventions a note, a loan and a swap state** (v4.4, ADR-0090): a
+  payment-delay note whose last coupon is cut off and paid with its principal, its
+  rate rounded; a loan's simple interest on unadjusted dates; a swap that pays on
+  two markets' days; and a total return swap funded at an averaged rate.
 """
 
 from __future__ import annotations
@@ -23,27 +27,36 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, localcontext
+from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from alphalab.backtesting import BacktestEngine, MarketDataset
+from alphalab.backtesting.contract_payments import PublishedPrice, total_return_payments
 from alphalab.backtesting.rates_payments import PaymentTime, PublishedFixing, rates_payments
 from alphalab.backtesting.schedule import RunSchedule, ScheduleValidationError
 from alphalab.common.order_terms import OrderTerms
-from alphalab.conventions import BusinessDayConvention, DayCount, Tenor
+from alphalab.conventions import BusinessDayConvention, DayCount, DecimalRounding, Tenor, Ties
 from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
 from alphalab.core.enums import AssetType
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.rates import (
+    AveragedInArrears,
     CompoundedInArrears,
+    DiscountCurve,
     FixedLeg,
     FloaterTerms,
     FloatingLeg,
+    Interpolation,
     LegSchedule,
+    Pillar,
     SwapTerms,
+    TotalReturnSwapTerms,
+    leg_periods,
+    value_floater,
 )
 from alphalab.strategy.context import StrategyContext
 from alphalab.strategy.events import Intent
@@ -349,3 +362,250 @@ def test_a_swap_is_closed_after_both_legs_last_coupons() -> None:
     (fill,) = result.fills
     booked = sum((cents(SIZE * d.per_unit) for d in payments.distributions), D(0))
     assert result.state.portfolio.cash.balance("USD") == START_CASH - fill.commission + booked
+
+
+# --- a payment-delay note, cut off and rounded --------------------------------------------
+
+#: As a note states it: "the nearest one hundred-thousandth of a percentage
+#: point, with 0.000005 being rounded upwards".
+TO_THE_NOTE = DecimalRounding(7, Ties.UP)
+
+
+def rounded(rate: Decimal) -> Decimal:
+    return rate.quantize(D("1e-7"), rounding=ROUND_HALF_UP)
+
+
+def note(leg: FloatingLeg, symbol: str, last_paid: date) -> InstrumentRecord:
+    return InstrumentRecord(
+        symbol,
+        AssetType.BOND,
+        "XOTC",
+        "USD",
+        economics=InstrumentEconomics(D("0.01"), SettlementModel.CASH_EQUITY),
+        last_trade_at=ny(last_paid, 17),
+        terms=FloaterTerms("USD", START, Tenor.parse("6M"), leg, D("1")),
+    )
+
+
+def compounding(spread: str, schedule: LegSchedule, terms: Any) -> FloatingLeg:
+    return FloatingLeg(D("1"), "USD-SOFR", D(spread), DayCount.ACT_360, schedule, 0, "FRBNY", terms)
+
+
+def test_a_payment_delay_note_pays_its_last_coupon_at_maturity_from_a_cut_off_rate() -> None:
+    # Every coupon two business days after its period, but the last on the
+    # maturity itself, whose last business day reads the rate of the day before it.
+    leg = compounding(
+        "0.004",
+        LegSchedule(
+            Tenor.parse("3M"),
+            BusinessDayConvention.MODIFIED_FOLLOWING,
+            ("USGS",),
+            False,
+            2,
+            last_payment_lag=0,
+        ),
+        CompoundedInArrears(rounding=TO_THE_NOTE, last_lockout=1),
+    )
+    record = note(leg, "SOFR-DELAY-2026", date(2026, 7, 6))
+    # The last business day's rate is not out until the payment's own morning;
+    # the note never reads it.
+    unread = [f for f in FIXINGS if f.fixed_on != date(2026, 7, 3)]
+    payments = rates_payments(record, CALENDARS, PAID, start=FIRST, end=LAST, fixings=unread)
+
+    first, second = (START, date(2026, 4, 6)), (date(2026, 4, 6), date(2026, 7, 6))
+    days = business_days(second[0], date(2026, 7, 3))
+    with localcontext() as ctx:
+        ctx.prec = 34
+        growth = D(1)
+        for day, following in zip(days, [*days[1:], second[1]], strict=True):
+            read = min(day, days[-2])  # Friday 3 July reads Thursday's
+            growth *= 1 + sofr_on(read) * (following - day).days / 360
+        rates = [rounded(compounded(*first)), rounded((growth - 1) * 360 / 91)]
+        coupons = [
+            (rate + D("0.004")) * D(repr((end - start).days / 360))
+            for rate, (start, end) in zip(rates, (first, second), strict=True)
+        ]
+    assert [d.per_unit for d in payments.distributions] == coupons
+    assert [d.at for d in payments.distributions] == [
+        ny(date(2026, 4, 8), 17),
+        ny(date(2026, 7, 6), 17),
+    ]
+    (redeemed,) = payments.settlements
+    assert (redeemed.settlement.price, redeemed.at) == (D("100"), ny(date(2026, 7, 6), 17))
+    with pytest.raises(ScheduleValidationError, match="fixing on 2026-07-03"):
+        plain = replace(leg, compounding=CompoundedInArrears(rounding=TO_THE_NOTE))
+        rates_payments(
+            note(plain, "SOFR-PLAIN-2026", date(2026, 7, 6)),
+            CALENDARS,
+            PAID,
+            start=FIRST,
+            end=LAST,
+            fixings=unread,
+        )
+
+    result = run(record, "100", FIRST, LAST, payments)
+    (fill,) = result.fills
+    paid = START_CASH - cents(SIZE * D("100") * D("0.01")) - fill.commission
+    expected = paid + sum((cents(SIZE * c) for c in coupons), D(0)) + cents(SIZE * D("1"))
+    assert result.state.portfolio.cash.balance("USD") == expected
+
+
+def test_a_coupon_owed_is_valued_at_what_it_will_pay() -> None:
+    # On Tuesday 7 April the first period is over and its coupon pays tomorrow:
+    # the valuation reads the same rounded rate the schedule books.
+    leg = compounding(
+        "0.004",
+        QUARTERLY_LATE,
+        CompoundedInArrears(rounding=TO_THE_NOTE),
+    )
+    record = note(leg, "SOFR-OWED-2026", date(2026, 7, 8))
+    booked = rates_payments(record, CALENDARS, PAID, start=FIRST, end=LAST, fixings=FIXINGS)
+    today = date(2026, 4, 7)
+    curve = DiscountCurve(
+        "OIS",
+        "USD",
+        today,
+        DayCount.ACT_365_FIXED,
+        (Pillar(date(2026, 4, 8), 0.9999), Pillar(date(2026, 10, 7), 0.982)),
+        Interpolation.LOG_LINEAR_DISCOUNT,
+    )
+    known = {("USD-SOFR", f.fixed_on): f.value for f in FIXINGS if f.fixed_on < today}
+    terms = record.terms
+    assert isinstance(terms, FloaterTerms)
+
+    whole = value_floater(
+        terms, discount=curve, projection=curve, calendars=CALENDARS, fixings=known
+    )
+    later = leg_periods(leg, START, Tenor.parse("6M"), CALENDARS)[1]
+    # The second period reads one day, Monday's, published before the curve starts.
+    monday = 1.0 + float(sofr_on(date(2026, 4, 6))) / 360
+    second = (monday / curve.discount(later.end) - 1.0) * 360 / 91 + 0.004
+    expected = float(booked.distributions[0].per_unit) * 0.9999
+    expected += second * later.accrual * curve.discount(later.pays)
+
+    assert dict(whole.legs)["coupons"] == pytest.approx(expected, rel=1e-13)
+
+
+# --- a loan's simple interest on unadjusted dates --------------------------------------------
+
+
+def test_simple_interest_accrues_to_its_own_dates_and_is_paid_on_the_next_business_day() -> None:
+    # Interest from Monday 5 January to Sunday 5 April and to Sunday 5 July, paid
+    # on the Mondays after, each day's rate read five business days back.
+    leg = compounding(
+        "0.02",
+        LegSchedule(
+            Tenor.parse("3M"),
+            BusinessDayConvention.UNADJUSTED,
+            ("USGS",),
+            False,
+            payment_convention=BusinessDayConvention.FOLLOWING,
+        ),
+        AveragedInArrears(lookback=5, calendars=("USGS",)),
+    )
+    record = note(leg, "TERM-LOAN-2026", date(2026, 7, 6))
+    payments = rates_payments(record, CALENDARS, PAID, start=FIRST, end=LAST, fixings=FIXINGS)
+
+    open_days = business_days(date(2025, 12, 1), date(2026, 7, 6))
+
+    def read(day: date) -> Decimal:
+        while day not in open_days:
+            day -= timedelta(days=1)
+        return sofr_on(open_days[open_days.index(day) - 5])
+
+    with localcontext() as ctx:
+        ctx.prec = 34
+        coupons = []
+        for start, end in ((START, date(2026, 4, 5)), (date(2026, 4, 5), date(2026, 7, 5))):
+            count = (end - start).days
+            simple = sum((read(start + timedelta(k)) for k in range(count)), D(0)) / count
+            coupons.append((simple + D("0.02")) * D(repr(count / 360)))
+    assert [d.at for d in payments.distributions] == [
+        ny(date(2026, 4, 6), 17),
+        ny(date(2026, 7, 6), 17),
+    ]
+    assert all(
+        abs(d.per_unit - by_hand) < D("1e-25")
+        for d, by_hand in zip(payments.distributions, coupons, strict=True)
+    )
+
+    result = run(record, "100", FIRST, LAST, payments)
+    (fill,) = result.fills
+    paid = START_CASH - cents(SIZE * D("100") * D("0.01")) - fill.commission
+    expected = paid + sum((cents(SIZE * c) for c in coupons), D(0)) + cents(SIZE * D("1"))
+    assert result.state.portfolio.cash.balance("USD") == expected
+
+
+# --- a swap that pays on two markets' days -----------------------------------------------------
+
+
+def test_a_swap_counts_its_payment_lag_in_the_calendars_it_names() -> None:
+    # Two business days of New York and London after Monday 6 April is
+    # Wednesday the 8th; with London shut on Tuesday the 7th, Thursday the 9th.
+    both = {**CALENDARS, "GBLO": Weekdays(frozenset({date(2026, 4, 7)}))}
+    late = replace(QUARTERLY_LATE, payment_calendars=("USGS", "GBLO"))
+    assert isinstance(OIS.terms, SwapTerms)
+    terms = replace(
+        OIS.terms,
+        fixed=replace(OIS.terms.fixed, schedule=late),
+        floating=replace(OIS.terms.floating, schedule=late),
+    )
+    record = replace(OIS, symbol="USD-SOFR-OIS-2C", terms=terms)
+
+    found = rates_payments(record, both, PAID, start=FIRST, end=LAST, fixings=FIXINGS)
+    plain = rates_payments(OIS, CALENDARS, PAID, start=FIRST, end=LAST, fixings=FIXINGS)
+
+    assert [d.at for d in found.distributions] == [
+        ny(date(2026, 4, 9), 17),
+        ny(date(2026, 7, 8), 17),
+    ]
+    assert [d.per_unit for d in found.distributions] == [d.per_unit for d in plain.distributions]
+
+
+# --- a total return swap funded at an averaged overnight rate --------------------------------
+
+
+def test_a_total_return_swap_is_funded_at_its_averaged_rounded_rate() -> None:
+    # Paid on each period's end, so its last days' rates are locked out: they
+    # would be published the next morning.
+    schedule = LegSchedule(
+        Tenor.parse("3M"), BusinessDayConvention.MODIFIED_FOLLOWING, ("USGS",), False
+    )
+    funding = FloatingLeg(
+        D("1000"),
+        "USD-SOFR",
+        D("0.005"),
+        DayCount.ACT_360,
+        schedule,
+        0,
+        "FRBNY",
+        AveragedInArrears(lockout=2, rounding=TO_THE_NOTE),
+    )
+    record = InstrumentRecord(
+        "REF-TRS-6M",
+        AssetType.TOTAL_RETURN_SWAP,
+        "XOTC",
+        "USD",
+        economics=SIGNED,
+        last_trade_at=ny(date(2026, 7, 6), 17),
+        terms=TotalReturnSwapTerms("USD", START, Tenor.parse("6M"), "REF", D("10"), funding),
+    )
+    resets = [(START, "100"), (date(2026, 4, 6), "104"), (date(2026, 7, 6), "101")]
+    prices = [PublishedPrice("REF", day, D(level), ny(day, 16)) for day, level in resets]
+
+    payments = total_return_payments(
+        record, CALENDARS, PAID, start=FIRST, end=LAST, prices=prices, fixings=FIXINGS
+    )
+
+    with localcontext() as ctx:
+        ctx.prec = 34
+        owed = []
+        for (start, opening), (end, closing) in pairwise(resets):
+            days = [d for d in business_days(start, end) if d < end]
+            weighed = D(0)
+            for day, following in zip(days, [*days[1:], end], strict=True):
+                weighed += sofr_on(min(day, days[-3])) * (following - day).days
+            rate = rounded(weighed / (end - start).days) + D("0.005")
+            earned = D("10") * (D(closing) - D(opening))
+            owed.append(earned - D("1000") * rate * D(repr((end - start).days / 360)))
+    assert [d.per_unit for d in payments.distributions] == owed

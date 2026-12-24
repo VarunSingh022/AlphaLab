@@ -13,20 +13,29 @@ recorded:
   quotes the researcher supplies -- deposits, FRAs, futures with a stated
   convexity adjustment, par swaps and bonds -- to a stated tolerance, refuses a
   quote it cannot meet, and returns each quote's repricing. Given a discount
-  curve, it builds a projection curve against it: OIS discounting, stated.
+  curve, it builds a projection curve against it: OIS discounting, stated. A
+  swap quoted on terms of its own is a :class:`ParSwapQuote` (ADR-0090), and is
+  worth nothing on the curve it is solved into.
 * **Instruments by declared terms** (:class:`SwapTerms`, :class:`FraTerms`):
   every leg's notional, day count, step, convention, calendars and, for a
   floating leg, its index, reset lag and fixing source, none defaulted. They
   are valued off the curves a caller supplies (:func:`value_swap`,
   :func:`value_fra`); a rate already fixed is read as supplied, never
   projected.
+* **An overnight index** compounded or averaged over each period
+  (:class:`CompoundedInArrears`, :class:`AveragedInArrears`), on its own
+  calendars and rounded as its document says, each coupon paid on the day the
+  leg states; and **a term index** read over its own dates
+  (:class:`IndexConventions`). Each is stated or absent (ADR-0080, ADR-0090).
 * **Identity.** A curve's, a bootstrap's and a valuation's identities cover
   their inputs, the method, the interpolation and the conventions, as ADR-0058
   gave estimates. A solved discount factor is class 3 and stays out of every
   identity.
 * **Floaters, linkers and repos** (:class:`FloaterTerms`, :class:`LinkerTerms`,
   :class:`RepoTerms`) by the same declared terms; a linker reads its index's
-  monthly prints by a stated lag and :class:`Indexation`, never assumed.
+  monthly prints by a stated lag and :class:`Indexation`, never assumed, and its
+  deflation floor is valued by the :class:`IndexRatioModel` a caller states
+  (ADR-0091).
 * **Credit** by a stated spread curve or a :class:`CreditCurve` of hazard
   rates and a stated recovery (:func:`spread_value`, :func:`risky_value`).
 * **Credit default swaps and indices, total return swaps, securities loans and
@@ -74,6 +83,7 @@ from alphalab.rates.curve import (
     canonical_curve_key,
 )
 from alphalab.rates.exceptions import BootstrapError, CurveRangeError, RatesError, RatesInputError
+from alphalab.rates.inflation import IndexRatioModel, LognormalIndexRatio, NormalIndexRatio
 from alphalab.rates.notes import (
     NoteSensitivities,
     NoteValuation,
@@ -82,7 +92,7 @@ from alphalab.rates.notes import (
     structured_note_sensitivities,
     value_structured_note,
 )
-from alphalab.rates.overnight import OvernightDay, compounded_rate, overnight_days
+from alphalab.rates.overnight import OvernightDay, overnight_days, overnight_rate
 from alphalab.rates.pricing import (
     VALUATION_KEY_SCHEME,
     CouponPeriod,
@@ -100,6 +110,7 @@ from alphalab.rates.quotes import (
     DepositQuote,
     FraQuote,
     FutureQuote,
+    ParSwapQuote,
     RateQuote,
     SwapQuote,
     fixed_bond_flows,
@@ -108,6 +119,7 @@ from alphalab.rates.schedule import regular_schedule, tenor_months
 from alphalab.rates.securities import (
     IndexPrints,
     floater_maturity,
+    index_ratio,
     linker_principal,
     reference_index,
     repo_repayment,
@@ -118,6 +130,7 @@ from alphalab.rates.securities import (
 from alphalab.rates.terms import (
     OVERNIGHT_BASES,
     RATES_TERMS_KINDS,
+    AveragedInArrears,
     BarrierDirection,
     BarrierObservation,
     BasketMember,
@@ -132,6 +145,7 @@ from alphalab.rates.terms import (
     FraTerms,
     Indexation,
     IndexConstituent,
+    IndexConventions,
     LegSchedule,
     LinkerTerms,
     LoanRevaluation,
@@ -147,7 +161,6 @@ from alphalab.rates.terms import (
     SwapTerms,
     TotalReturnReset,
     TotalReturnSwapTerms,
-    pays_late_or_compounds,
     rates_terms_from_primitives,
     rates_terms_to_primitives,
     resolve_calendars,
@@ -161,6 +174,7 @@ __all__ = [
     "RATES_TERMS_KINDS",
     "SHIFT_KEY_SCHEME",
     "VALUATION_KEY_SCHEME",
+    "AveragedInArrears",
     "BarrierDirection",
     "BarrierObservation",
     "BasketMember",
@@ -186,13 +200,17 @@ __all__ = [
     "FraTerms",
     "FutureQuote",
     "IndexConstituent",
+    "IndexConventions",
     "IndexPrints",
+    "IndexRatioModel",
     "Indexation",
     "Interpolation",
     "LegSchedule",
     "LinkerTerms",
     "LoanMark",
     "LoanRevaluation",
+    "LognormalIndexRatio",
+    "NormalIndexRatio",
     "NoteAutocall",
     "NoteBarrier",
     "NoteBasket",
@@ -200,6 +218,7 @@ __all__ = [
     "NoteSensitivities",
     "NoteValuation",
     "OvernightDay",
+    "ParSwapQuote",
     "PayoffSegment",
     "Pillar",
     "RateQuote",
@@ -219,18 +238,18 @@ __all__ = [
     "barrier_days",
     "bootstrap_curve",
     "canonical_curve_key",
-    "compounded_rate",
     "fixed_bond_flows",
     "floater_maturity",
     "fra_settlement",
     "hazard_curve",
+    "index_ratio",
     "jump_to_default",
     "leg_periods",
     "linker_principal",
     "loan_marks",
     "loan_periods",
     "overnight_days",
-    "pays_late_or_compounds",
+    "overnight_rate",
     "rates_terms_from_primitives",
     "rates_terms_to_primitives",
     "reference_index",

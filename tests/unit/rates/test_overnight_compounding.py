@@ -40,10 +40,9 @@ from alphalab.rates import (
     RatesInputError,
     SwapTerms,
     TotalReturnSwapTerms,
-    compounded_rate,
     leg_periods,
     overnight_days,
-    pays_late_or_compounds,
+    overnight_rate,
     rates_terms_from_primitives,
     rates_terms_to_primitives,
     swap_accrued,
@@ -52,6 +51,7 @@ from alphalab.rates import (
 )
 from alphalab.rates.curve import DiscountCurve, Interpolation, Pillar
 from alphalab.rates.quotes import BondQuote
+from alphalab.rates.terms import states_v44_terms
 
 D = Decimal
 HOLIDAY = date(2026, 1, 19)
@@ -142,10 +142,11 @@ def test_each_business_day_reads_its_own_rate_weighted_to_the_next() -> None:
     days = overnight_days(_sofr(), *WEEK, CALENDARS)
 
     assert days == (
-        OvernightDay(date(2026, 1, 14), date(2026, 1, 14), 1),
-        OvernightDay(date(2026, 1, 15), date(2026, 1, 15), 1),
-        OvernightDay(date(2026, 1, 16), date(2026, 1, 16), 4),  # Friday to Tuesday
-        OvernightDay(date(2026, 1, 20), date(2026, 1, 20), 1),
+        OvernightDay(date(2026, 1, 14), date(2026, 1, 14), 1, date(2026, 1, 15)),
+        OvernightDay(date(2026, 1, 15), date(2026, 1, 15), 1, date(2026, 1, 16)),
+        # Friday to Tuesday, over the holiday.
+        OvernightDay(date(2026, 1, 16), date(2026, 1, 16), 4, date(2026, 1, 20)),
+        OvernightDay(date(2026, 1, 20), date(2026, 1, 20), 1, date(2026, 1, 21)),
     )
 
 
@@ -210,14 +211,14 @@ def test_the_compounded_rate_is_the_hand_calculation_to_the_last_digit() -> None
         )
         by_hand = (growth - 1) * 360 / 7
 
-    rate = compounded_rate(_sofr(), days, RATES)
+    rate = overnight_rate(_sofr(), days, RATES)
 
     assert abs(rate - by_hand) < D("1e-30")
     # Just above the days' weighted average, 25.43 / 7 = 3.6329%: interest
     # earns interest.
     assert D("0.036328") < rate < D("0.036340")
     with pytest.raises(RatesInputError, match="2026-01-20"):
-        compounded_rate(
+        overnight_rate(
             _sofr(), days, {k: v for k, v in RATES.items() if k != HOLIDAY + timedelta(1)}
         )
 
@@ -368,8 +369,8 @@ def test_terms_of_v43_are_written_and_read_as_v43_wrote_them() -> None:
     assert "compounding" not in written["floating"]
     assert written["floating"]["reset_lag"] == 0
     assert rates_terms_from_primitives(written) == plain
-    assert not pays_late_or_compounds(plain)
-    assert pays_late_or_compounds(_ois()) and pays_late_or_compounds(_ois(2))
+    assert not states_v44_terms(plain)
+    assert states_v44_terms(_ois()) and states_v44_terms(_ois(2))
 
 
 def test_a_contract_that_pays_on_its_periods_ends_refuses_a_payment_lag() -> None:

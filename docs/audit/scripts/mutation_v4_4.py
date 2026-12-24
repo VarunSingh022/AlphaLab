@@ -48,9 +48,10 @@ queue helpers have a module of their own since V44-F30 (**XR10**, **DP17**), and
 an event shows a model is settled before the orders' turns since W26 (**XR16**). A
 checkpoint compares its per-order maps where they are kept, in ``common.packed``, since
 W28 (**Y40**, **Y41**, **Y43**). The budget's prices are the batch's own since V44-F38
-(**SP74**), and what the working orders pay is read in ``payments`` (**MA30**).
+(**SP74**), and what the working orders pay is read in ``payments`` (**MA30**). A
+period's published rate is read once for every trial of a curve since W29 (**MA57**).
 
-v4.4's own series (``V44``, VF01-VF787) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF835) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -83,7 +84,8 @@ budget keep of a book, or read of a price, is what a pass over all of it gives
 require (V44-F38 and V44-F40, VF738-VF767), of the shorts a lender recalls and
 of the NDFs not yet fixed (V44-F38, VF768-VF779), and what a run keeps of the books
 it has been through (V44-F41, VF780-VF785), and what a
-traced record's fields are asked (LIM-013, VF786-VF787). Run them with ``--only VF01,...``.
+traced record's fields are asked (LIM-013, VF786-VF787), and what a rates document
+states with a linker's floor (W29, VF788-VF835). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -133,6 +135,13 @@ _QUEUES = "alphalab/runtime/_pipeline/queues.py"
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
+    "MA57": Mutation(
+        "MA57",
+        "a known fixing is projected",
+        "alphalab/rates/pricing.py",
+        "    if period.fixing < as_of:\n        known = _fixing(",
+        "    if False:\n        known = _fixing(",
+    ),
     "V06": Mutation(
         "V06",
         "buying power charged on reductions",
@@ -532,6 +541,11 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_ROUNDING = "alphalab/conventions/rounding.py"
+_BOOTSTRAP = "alphalab/rates/bootstrap.py"
+_INFLATION = "alphalab/rates/inflation.py"
+_RATES_QUOTES = "alphalab/rates/quotes.py"
+_SECURITIES = "alphalab/rates/securities.py"
 _RUN_CALLS = "alphalab/runtime/_pipeline/margin_calls.py"
 _PROJECTION = "alphalab/risk/projection.py"
 _COMMITMENTS = "alphalab/runtime/_pipeline/commitments.py"
@@ -710,29 +724,29 @@ V44: tuple[Any, ...] = (
         "VF21",
         "a Friday's rate is weighed one day, not to Monday",
         _OVERNIGHT,
-        "                    (bounds[i + 1] - accrual[i]).days,\n",
-        "                    1,\n",
+        "                (min(end, ladder[back + i + 1]) - max(start, ladder[back + i])).days,\n",
+        "                1,\n",
     ),
     Mutation(
         "VF22",
         "a lockout holds the last days at their own rates",
         _OVERNIGHT,
-        "        held = days[-lockout - 1].rate_on\n",
-        "        held = days[-1].rate_on\n",
+        "        held = days[-lockout - 1]\n",
+        "        held = days[-1]\n",
     ),
     Mutation(
         "VF23",
         "daily interest is summed, not compounded",
         _OVERNIGHT,
-        "        growth = ctx.multiply(growth, ctx.add(Decimal(1), accrued))\n",
-        "        growth = ctx.add(growth, accrued)\n",
+        "            interest = ctx.multiply(ctx.add(one, grown), interest)\n",
+        "            interest = ctx.multiply(one, interest)\n",
     ),
     Mutation(
         "VF24",
         "a payment lag is ignored",
         _RATES_PRICING,
-        "                payment = add_business_days(last, schedule.payment_lag, found)\n",
-        "                payment = last\n",
+        "        return add_business_days(end, lag, found)\n",
+        "        return end\n",
     ),
     Mutation(
         "VF25",
@@ -6405,6 +6419,347 @@ V44: tuple[Any, ...] = (
         '        lines += [f"    if {\' and \'.join(asked)}:", *("    " + line for '
         "line in nested)]\n",
         "        lines += [*nested, f\"    if {' and '.join(asked)}:\"]\n",
+    ),
+    # --- what a rates document states, and a linker's floor (W29, ADR-0090, ADR-0091) -----
+    Mutation(
+        "VF788",
+        "a tie below zero rounds away from it where a document rounds upwards",
+        _ROUNDING,
+        "        elif self.ties is Ties.AWAY_FROM_ZERO or value >= 0:\n",
+        "        elif self.ties is not Ties.EVEN:\n",
+    ),
+    Mutation(
+        "VF789",
+        "a document's rounding reads the caller's decimal context",
+        _ROUNDING,
+        "rounding=way, context=ACCOUNTING_CONTEXT)\n",
+        "rounding=way)\n",
+    ),
+    Mutation(
+        "VF790",
+        "a small negative rate rounds to a negative nothing",
+        _ROUNDING,
+        "        return ACCOUNTING_CONTEXT.add(rounded, Decimal(0))\n",
+        "        return rounded\n",
+    ),
+    Mutation(
+        "VF791",
+        "a figure with too many digits raises decimal's own error",
+        _ROUNDING,
+        "        except InvalidOperation as exc:\n",
+        "        except ZeroDivisionError as exc:\n",
+    ),
+    Mutation(
+        "VF792",
+        "an index's own calendars place none of its days",
+        _OVERNIGHT,
+        "    ids = terms.calendars or leg.schedule.calendars\n",
+        "    ids = leg.schedule.calendars\n",
+    ),
+    Mutation(
+        "VF793",
+        "a period from a day its index is shut weighs the days before it",
+        _OVERNIGHT,
+        "                (min(end, ladder[back + i + 1]) - max(start, ladder[back + i])).days,\n",
+        "                (min(end, ladder[back + i + 1]) - ladder[back + i]).days,\n",
+    ),
+    Mutation(
+        "VF794",
+        "a period to a day its index is shut weighs the days after it",
+        _OVERNIGHT,
+        "                (min(end, ladder[back + i + 1]) - max(start, ladder[back + i])).days,\n",
+        "                (ladder[back + i + 1] - max(start, ladder[back + i])).days,\n",
+    ),
+    Mutation(
+        "VF795",
+        "a shifted period from a day its index is shut observes a day too many",
+        _OVERNIGHT,
+        "        first = 0 if open_start else 1\n",
+        "        first = 0\n",
+    ),
+    Mutation(
+        "VF796",
+        "a period on no business day of its leg's is compounded all the same",
+        _OVERNIGHT,
+        "        if not terms.calendars and not (open_start and is_business_day(end, found)):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF797",
+        "every period is cut off as the last one is",
+        _OVERNIGHT,
+        "    lockout = terms.last_lockout if last and terms.last_lockout is not None "
+        "else terms.lockout\n",
+        "    lockout = terms.last_lockout if terms.last_lockout is not None else terms.lockout\n",
+    ),
+    Mutation(
+        "VF798",
+        "a period of a leg that cuts off its last is placed without asking which it is",
+        _OVERNIGHT,
+        "    if terms.last_lockout is not None and last is None:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF799",
+        "a period's stated rounding is left out",
+        _OVERNIGHT,
+        "    return rate if terms.rounding is None else terms.rounding.round(rate)\n",
+        "    return rate\n",
+    ),
+    Mutation(
+        "VF800",
+        "a day's stated rounding is left out",
+        _OVERNIGHT,
+        "        if daily is not None:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF801",
+        "an averaged rate is compounded",
+        _OVERNIGHT,
+        "        if compounds:\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "VF802",
+        "an averaged leg is read back compounded",
+        _TERMS,
+        '        written["method"] = "averaged"\n',
+        "        pass\n",
+    ),
+    Mutation(
+        "VF803",
+        "a leg on its index's own dates is written at the version before them",
+        _TERMS,
+        "            leg.compounding is not None or leg.index_conventions is not None\n",
+        "            leg.compounding is not None\n",
+    ),
+    Mutation(
+        "VF804",
+        "a linker that rounds its index is written at the version before it",
+        _TERMS,
+        "        if terms.index_rounding is not None:\n            return True\n",
+        "",
+    ),
+    Mutation(
+        "VF805",
+        "the leg's own calendars stated again as its payment's are other terms",
+        _TERMS,
+        '"payment_calendars", () if same else paid)\n',
+        '"payment_calendars", paid)\n',
+    ),
+    Mutation(
+        "VF806",
+        "a last cut-off is taken beside a look-back",
+        _TERMS,
+        "    if (terms.lockout or last) and terms.lookback:\n",
+        "    if terms.lockout and terms.lookback:\n",
+    ),
+    Mutation(
+        "VF807",
+        "the last period pays as late as the others",
+        _RATES_PRICING,
+        "    lag = own if final and own is not None else schedule.payment_lag\n",
+        "    lag = schedule.payment_lag\n",
+    ),
+    Mutation(
+        "VF808",
+        "a payment is counted in its leg's calendars and not its own",
+        _RATES_PRICING,
+        "    ids = schedule.payment_calendars or schedule.calendars\n",
+        "    ids = schedule.calendars\n",
+    ),
+    Mutation(
+        "VF809",
+        "a term index's forward is read over its leg's period",
+        _RATES_PRICING,
+        "        first, last = period.deposit\n        tau = accrual(",
+        "        first, last = period.start, period.end\n        tau = accrual(",
+    ),
+    Mutation(
+        "VF810",
+        "a term index's forward accrues on the leg's days",
+        _RATES_PRICING,
+        "        tau = accrual(first, last, own.day_count)\n",
+        "        tau = period.accrual\n",
+    ),
+    Mutation(
+        "VF811",
+        "a term index's fixing is counted in its leg's calendars",
+        _RATES_PRICING,
+        '    found = resolve_calendars(own.calendars, calendars, "A term index")\n',
+        '    found = resolve_calendars(leg.schedule.calendars, calendars, "A term index")\n',
+    ),
+    Mutation(
+        "VF812",
+        "a projected day that earns part of its deposit earns all of it",
+        _RATES_PRICING,
+        "        share = day.days / (day.matures - day.rate_on).days\n",
+        "        share = 1.0\n",
+    ),
+    Mutation(
+        "VF813",
+        "an averaged period's projected days compound",
+        _RATES_PRICING,
+        "            grown += (1.0 + grown) * interest if compounds else interest\n",
+        "            grown += (1.0 + grown) * interest\n",
+    ),
+    Mutation(
+        "VF814",
+        "a period paid before its end goes on accruing",
+        _RATES_PRICING,
+        "            if not period.start < day < min(period.end, period.pays):\n",
+        "            if not period.start < day < period.end:\n",
+    ),
+    Mutation(
+        "VF815",
+        "a shifted day's weight is cut at the day it has accrued to",
+        _RATES_PRICING,
+        "    if not leg.compounding.observation_shift:\n",
+        "    if True:\n",
+    ),
+    Mutation(
+        "VF816",
+        "where a leg's calendars placed its days is not in a valuation's identity",
+        _RATES_PRICING,
+        '    return [*lines, *(line for p in periods for line in _placed(f"{name}|", p))]\n',
+        "    return lines\n",
+    ),
+    Mutation(
+        "VF817",
+        "a par swap's pillar is its last payment, before its last rate matures",
+        _RATES_QUOTES,
+        "                read.append(period.end if period.deposit is None else "
+        "period.deposit[1])\n",
+        "                read.append(period.end)\n",
+    ),
+    Mutation(
+        "VF818",
+        "where a par swap's calendars placed its dates is not in its identity",
+        _RATES_QUOTES,
+        '        return f"par_swap|{terms}|placed={digest}"\n',
+        '        return f"par_swap|{terms}"\n',
+    ),
+    Mutation(
+        "VF819",
+        "a quoted swap's spread is left out of its floating leg",
+        _BOOTSTRAP,
+        "            weight * (rate(curve) + spread) * paid.discount(day)\n",
+        "            weight * rate(curve) * paid.discount(day)\n",
+    ),
+    Mutation(
+        "VF820",
+        "a rate a quote read from before the anchor is not in the problem",
+        _BOOTSTRAP,
+        "                for (index, day), value in sorted(read.items())\n",
+        "                for (index, day), value in sorted({}.items())\n",
+    ),
+    Mutation(
+        "VF821",
+        "an averaged curve that slopes up is refused",
+        _BOOTSTRAP,
+        "                if isinstance(equation, _ParSwap)\n",
+        "                if False\n",
+    ),
+    Mutation(
+        "VF822",
+        "an averaged swap is solved at the higher of the forwards that reprice it",
+        _BOOTSTRAP,
+        "            lower = turned\n",
+        "            upper = turned\n",
+    ),
+    Mutation(
+        "VF823",
+        "a swap that starts before the curve is not refused by its name",
+        _BOOTSTRAP,
+        "        time(quote.fixed_periods[0].start, quote)  # refused before the anchor\n",
+        "",
+    ),
+    Mutation(
+        "VF824",
+        "a lognormal floor reads the wrong side of its forward",
+        _INFLATION,
+        "        d1 = math.log(forward / strike) / deviation + 0.5 * deviation\n",
+        "        d1 = math.log(forward / strike) / deviation - 0.5 * deviation\n",
+    ),
+    Mutation(
+        "VF825",
+        "a normal floor leaves out what the spread of the ratio is worth",
+        _INFLATION,
+        "        return (strike - forward) * normal_cdf(d) + deviation * density\n",
+        "        return (strike - forward) * normal_cdf(d)\n",
+    ),
+    Mutation(
+        "VF826",
+        "a linker's ratio is divided in the caller's decimal context",
+        _SECURITIES,
+        "    return _rounded(terms, ACCOUNTING_CONTEXT.divide(index, terms.base))\n",
+        "    return _rounded(terms, index / terms.base)\n",
+    ),
+    Mutation(
+        "VF827",
+        "a linker's index is rounded and its ratio is not",
+        _SECURITIES,
+        "    return _rounded(terms, ACCOUNTING_CONTEXT.divide(index, terms.base))\n",
+        "    return ACCOUNTING_CONTEXT.divide(index, terms.base)\n",
+    ),
+    Mutation(
+        "VF828",
+        "a linker's ratio is rounded and an interpolated index is not",
+        _SECURITIES,
+        "    return _rounded(terms, ctx.add(first, ctx.multiply(weight, "
+        "ctx.subtract(second, first))))\n",
+        "    return ctx.add(first, ctx.multiply(weight, ctx.subtract(second, first)))\n",
+    ),
+    Mutation(
+        "VF829",
+        "a print for a month not over is read as published",
+        _SECURITIES,
+        "        if month >= as_of.replace(day=_FIRST):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF830",
+        "a known payment is discounted at real rates",
+        _SECURITIES,
+        "            known.append(amount * published * nominal.discount(period.pays))\n",
+        "            known.append(amount * published * real.discount(period.pays))\n",
+    ),
+    Mutation(
+        "VF831",
+        "a floor is discounted at real rates",
+        _SECURITIES,
+        "            worth = float(leg.notional) * nominal.discount(maturity) * shortfall\n",
+        "            worth = float(leg.notional) * real.discount(maturity) * shortfall\n",
+    ),
+    Mutation(
+        "VF832",
+        "an unfloored linker is given a floor's value",
+        _SECURITIES,
+        "    if nominal is not None and terms.floored:\n",
+        "    if nominal is not None:\n",
+    ),
+    Mutation(
+        "VF833",
+        "a floor's model is not in the valuation's identity",
+        _SECURITIES,
+        '        stated.append(f"floor={floor.canonical()}")\n',
+        "        pass\n",
+    ),
+    Mutation(
+        "VF834",
+        "a floor's model that expects less than the least a floor is worth is believed",
+        _SECURITIES,
+        "    if not isinstance(expected, float) or not math.isfinite(expected) or "
+        "expected < paid - 1e-12:\n",
+        "    if not isinstance(expected, float) or not math.isfinite(expected):\n",
+    ),
+    Mutation(
+        "VF835",
+        "where a total return swap's calendars placed its days is not in its identity",
+        _CONTRACT_VALUES,
+        '    return [*lines, *(line for p in periods for line in _placed("", p))]\n',
+        "    return lines\n",
     ),
 )
 

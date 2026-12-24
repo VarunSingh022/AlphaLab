@@ -1,10 +1,12 @@
 """Swaps and FRAs: their periods from declared terms, and their values off curves (ADR-0065).
 
 A leg's periods are its regular schedule from the instrument's start
-(:func:`~alphalab.rates.schedule.regular_schedule`), each paying at its end. A
-floating period's fixing date is the leg's reset lag in business days before
-the period's start, in the leg's calendars. Every calendar is the caller's,
-found by the id the terms name.
+(:func:`~alphalab.rates.schedule.regular_schedule`), each paying at its end, or
+where its leg's payment lag, calendars and convention put it (ADR-0080,
+ADR-0090). A floating period's fixing date is the leg's reset lag in business
+days before the period's start, in its index's calendars where it states them
+and the leg's where it does not. Every calendar is the caller's, found by the
+id the terms name.
 
 What is known and what is projected
 -----------------------------------
@@ -13,7 +15,15 @@ the anchor has been paid, and is not valued. A floating period fixed before
 the anchor has a known rate: its fixing is the caller's to supply, and one not
 supplied is refused, never projected. A period fixing on or after the anchor is
 projected: the simple forward over the period itself, read off the projection
-curve, as a bootstrap's quoted swap reads it.
+curve, as a bootstrap's quoted swap reads it -- or, where the leg states its
+index's conventions, over the index's own deposit, from its spot date for its
+tenor (ADR-0090).
+
+An overnight period reads a rate for every business day: those before the
+anchor are known, and the rest projected, each over its own overnight deposit.
+A rounding the leg states is applied once every rate the period reads is
+known, when its coupon is the one that will be booked. A period still
+projecting a rate is not rounded: a curve's value would then move in steps.
 
 Values, to one unit held
 ------------------------
@@ -47,28 +57,37 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from itertools import pairwise
-from typing import Final
+from typing import Final, Protocol
 
 from alphalab.common.arithmetic import in_accounting_context
-from alphalab.conventions.business_days import Tenor, add_business_days, subtract_business_days
+from alphalab.conventions.business_days import (
+    Tenor,
+    add_business_days,
+    add_tenor,
+    adjust,
+    is_business_day,
+    subtract_business_days,
+)
 from alphalab.conventions.daycount import DayCountTerms, required_terms
 from alphalab.conventions.exceptions import ConventionError
 from alphalab.conventions.settlement import TradingDayCalendar
 from alphalab.rates._checks import accrual, period_fraction
 from alphalab.rates.curve import DiscountCurve
 from alphalab.rates.exceptions import RatesInputError
-from alphalab.rates.overnight import overnight_days
+from alphalab.rates.overnight import OvernightDay, overnight_days, overnight_rate
 from alphalab.rates.schedule import regular_schedule, tenor_months
 from alphalab.rates.terms import (
     OVERNIGHT_BASES,
+    CompoundedInArrears,
     FixedLeg,
     FloatingLeg,
     FraTerms,
+    LegSchedule,
     RatesTerms,
     SwapTerms,
     rates_terms_to_primitives,
@@ -103,10 +122,16 @@ class CouponPeriod:
         start: Its first accrual date.
         end: Its last.
         accrual: Its year fraction under the leg's basis.
-        fixing: The day its rate is fixed; ``None`` for a fixed leg's. A
-            compounded period's is the day of the last rate it reads.
+        fixing: The day its rate is fixed; ``None`` for a fixed leg's. An
+            overnight period's is the day of the last rate it reads.
         payment: The day it pays: its end, unless its leg states a payment
-            lag (v4.4, ADR-0080). ``None`` given is its end.
+            lag (v4.4, ADR-0080) or a payment convention (ADR-0090). ``None``
+            given is its end.
+        overnight: Each rate an overnight period reads, in order (v4.4,
+            ADR-0090); empty for any other.
+        deposit: The dates its index's own deposit runs between, where the leg
+            states its index's conventions (v4.4, ADR-0090); ``None`` for any
+            other, whose forward is read over the period.
     """
 
     start: date
@@ -114,6 +139,8 @@ class CouponPeriod:
     accrual: float
     fixing: date | None
     payment: date | None = None
+    overnight: tuple[OvernightDay, ...] = ()
+    deposit: tuple[date, date] | None = None
 
     def __post_init__(self) -> None:
         if self.payment is None:
@@ -137,13 +164,12 @@ def leg_periods(
 
     Raises:
         RatesInputError: If a calendar it names is not supplied, the length is
-            not a whole number of its steps, or its basis cannot measure a
-            period.
+            not a whole number of its steps, its basis cannot measure a
+            period, or a rate it reads has no day it is published on.
     """
 
     schedule = leg.schedule
     found = resolve_calendars(schedule.calendars, calendars, "A leg")
-    compounded = isinstance(leg, FloatingLeg) and leg.compounding is not None
     dates = regular_schedule(
         start,
         length,
@@ -159,22 +185,65 @@ def leg_periods(
         tau = period_fraction(
             first, last, leg.day_count, frequency=frequency, termination=dates[-1]
         )
-        fixing = None
-        if isinstance(leg, FloatingLeg) and compounded:
-            fixing = overnight_days(leg, first, last, calendars)[-1].rate_on
-        elif isinstance(leg, FloatingLeg):
-            try:
-                fixing = subtract_business_days(first, leg.reset_lag, found)
-            except ConventionError as exc:
-                raise RatesInputError(str(exc)) from exc
-        payment = last
-        if schedule.payment_lag:
-            try:
-                payment = add_business_days(last, schedule.payment_lag, found)
-            except ConventionError as exc:
-                raise RatesInputError(str(exc)) from exc
-        periods.append(CouponPeriod(first, last, tau, fixing, payment))
+        fixing: date | None = None
+        overnight: tuple[OvernightDay, ...] = ()
+        deposit: tuple[date, date] | None = None
+        final = last == dates[-1]
+        try:
+            if isinstance(leg, FloatingLeg):
+                if leg.compounding is not None:
+                    overnight = overnight_days(leg, first, last, calendars, last=final)
+                    fixing = overnight[-1].rate_on
+                elif leg.index_conventions is not None:
+                    fixing, deposit = _deposit(leg, first, calendars)
+                else:
+                    fixing = subtract_business_days(first, leg.reset_lag, found)
+            payment = _payment(schedule, last, final, calendars)
+        except ConventionError as exc:
+            raise RatesInputError(str(exc)) from exc
+        periods.append(CouponPeriod(first, last, tau, fixing, payment, overnight, deposit))
     return tuple(periods)
+
+
+def _payment(
+    schedule: LegSchedule, end: date, final: bool, calendars: Mapping[str, TradingDayCalendar]
+) -> date:
+    """The day a period ending on ``end`` pays, by its leg's lag, calendars and convention."""
+
+    own = schedule.last_payment_lag
+    lag = own if final and own is not None else schedule.payment_lag
+    if not lag and schedule.payment_convention is None:
+        return end
+    ids = schedule.payment_calendars or schedule.calendars
+    found = resolve_calendars(ids, calendars, "A leg's payment")
+    if lag:
+        return add_business_days(end, lag, found)
+    assert schedule.payment_convention is not None
+    return adjust(end, schedule.payment_convention, found)
+
+
+def _deposit(
+    leg: FloatingLeg, start: date, calendars: Mapping[str, TradingDayCalendar]
+) -> tuple[date, tuple[date, date]]:
+    """A term index's fixing for a period from ``start``, and the dates its deposit runs between."""
+
+    own = leg.index_conventions
+    assert own is not None
+    found = resolve_calendars(own.calendars, calendars, "A term index")
+    fixing = subtract_business_days(start, leg.reset_lag, found)
+    if not is_business_day(fixing, found):
+        raise RatesInputError(
+            f"A period from {start} resets with no lag, on no business day of "
+            f"{', '.join(own.calendars)}: {leg.index} is not published that day."
+        )
+    begins = add_business_days(fixing, own.spot_lag, found)
+    ends = add_tenor(begins, own.tenor, own.convention, found, end_of_month=own.end_of_month)
+    if ends <= begins:
+        raise RatesInputError(
+            f"{leg.index}'s deposit from {begins} for {own.tenor.label} ends on {ends}, not after "
+            "it: it has no rate."
+        )
+    return fixing, (begins, ends)
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,6 +323,99 @@ def _fixing(
     return float(value)
 
 
+class _Discounts(Protocol):
+    """What a projection reads: a curve, or one being solved."""
+
+    def discount(self, day: date) -> float: ...
+
+
+def _published(
+    days: Sequence[OvernightDay],
+    leg: FloatingLeg,
+    fixings: Fixings,
+    read: dict[tuple[str, date], Decimal],
+) -> dict[date, Decimal]:
+    """The published rate of each day ``days`` read, each one supplied."""
+
+    for day in days:
+        _fixing(fixings, leg.index, day.rate_on, read)
+    return {day.rate_on: fixings[leg.index, day.rate_on] for day in days}
+
+
+def _rate_reader(
+    leg: FloatingLeg,
+    period: CouponPeriod,
+    as_of: date,
+    fixings: Fixings,
+    read: dict[tuple[str, date], Decimal],
+) -> Callable[[_Discounts], float]:
+    """A period's rate, before its spread, as a function of the curve its forwards are read off.
+
+    What was published before ``as_of`` is read here, once; the function
+    returned reads only the curve, so a bootstrap can ask it for each trial.
+    """
+
+    if leg.compounding is not None:
+        return _overnight_reader(leg, period, as_of, fixings, read)
+    assert period.fixing is not None
+    if period.fixing < as_of:
+        known = _fixing(fixings, leg.index, period.fixing, read)
+        return lambda curve: known
+    own = leg.index_conventions
+    if own is None:
+        first, last, tau = period.start, period.end, period.accrual
+    else:
+        assert period.deposit is not None
+        first, last = period.deposit
+        tau = accrual(first, last, own.day_count)
+    return lambda curve: (curve.discount(first) / curve.discount(last) - 1.0) / tau
+
+
+def _overnight_reader(
+    leg: FloatingLeg,
+    period: CouponPeriod,
+    as_of: date,
+    fixings: Fixings,
+    read: dict[tuple[str, date], Decimal],
+) -> Callable[[_Discounts], float]:
+    """An overnight period's rate: the published days', and the rest projected (ADR-0080).
+
+    Each projected day's rate is the curve's forward over its own overnight
+    deposit. Compounded days that follow one another, each weighed by its
+    deposit's own days, telescope to one ratio of discount factors.
+    """
+
+    days = period.overnight
+    if days[-1].rate_on < as_of:
+        rate = float(overnight_rate(leg, days, _published(days, leg, fixings, read)))
+        return lambda curve: rate
+    basis = OVERNIGHT_BASES[leg.day_count]
+    compounds = isinstance(leg.compounding, CompoundedInArrears)
+    known, weighed = 0.0, 0
+    # Each projected stretch: the deposit's dates, and the share of its growth earned.
+    stretches: list[tuple[date, date, float]] = []
+    for day in days:
+        weighed += day.days
+        if day.rate_on < as_of:
+            interest = _fixing(fixings, leg.index, day.rate_on, read) * day.days / basis
+            known += (1.0 + known) * interest if compounds else interest
+            continue
+        share = day.days / (day.matures - day.rate_on).days
+        if compounds and share == 1.0 and stretches and stretches[-1][1:] == (day.rate_on, 1.0):
+            stretches[-1] = (stretches[-1][0], day.matures, 1.0)
+        else:
+            stretches.append((day.rate_on, day.matures, share))
+
+    def projected(curve: _Discounts) -> float:
+        grown = known
+        for first, last, share in stretches:
+            interest = (curve.discount(first) / curve.discount(last) - 1.0) * share
+            grown += (1.0 + grown) * interest if compounds else interest
+        return grown * basis / weighed
+
+    return projected
+
+
 def _floating_rate(
     leg: FloatingLeg,
     period: CouponPeriod,
@@ -261,53 +423,38 @@ def _floating_rate(
     projection: DiscountCurve,
     fixings: Fixings,
     read: dict[tuple[str, date], Decimal],
-    calendars: Mapping[str, TradingDayCalendar],
 ) -> float:
-    if leg.compounding is not None:
-        return _compounded_rate(leg, period, as_of, projection, fixings, read, calendars)
-    assert period.fixing is not None
-    if period.fixing < as_of:
-        return _fixing(fixings, leg.index, period.fixing, read)
-    return (
-        projection.discount(period.start) / projection.discount(period.end) - 1.0
-    ) / period.accrual
+    return _rate_reader(leg, period, as_of, fixings, read)(projection)
 
 
-def _compounded_rate(
-    leg: FloatingLeg,
-    period: CouponPeriod,
-    as_of: date,
-    projection: DiscountCurve,
-    fixings: Fixings,
-    read: dict[tuple[str, date], Decimal],
-    calendars: Mapping[str, TradingDayCalendar],
-) -> float:
-    """A compounded period's rate: each day's published rate before ``as_of``, projected after.
+def _period_keys(name: str, periods: Sequence[CouponPeriod]) -> list[str]:
+    """A leg's periods as a key states them."""
 
-    A day's projected rate is the curve's forward to the next business day,
-    so with no lookback the projected days telescope to ``P(start)/P(end)``.
-    """
+    lines = [
+        f"period={name}|{p.start.isoformat()}|{p.end.isoformat()}|"
+        f"{'' if p.fixing is None else p.fixing.isoformat()}"
+        # A period paid on another day than its end says so (v4.4); every
+        # other line is v4.3's.
+        + ("" if p.pays == p.end else f"|{p.pays.isoformat()}")
+        for p in periods
+    ]
+    return [*lines, *(line for p in periods for line in _placed(f"{name}|", p))]
 
-    found = resolve_calendars(leg.schedule.calendars, calendars, "A compounded leg")
-    basis = OVERNIGHT_BASES[leg.day_count]
-    growth, weighed = 1.0, 0
-    for day in overnight_days(leg, period.start, period.end, calendars):
-        if day.rate_on < as_of:
-            rate = _fixing(fixings, leg.index, day.rate_on, read)
-        else:
-            try:
-                following = add_business_days(day.rate_on, 1, found)
-            except ConventionError as exc:
-                raise RatesInputError(str(exc)) from exc
-            span = (following - day.rate_on).days
-            rate = (
-                (projection.discount(day.rate_on) / projection.discount(following) - 1.0)
-                * basis
-                / span
-            )
-        growth *= 1.0 + rate * day.days / basis
-        weighed += day.days
-    return (growth - 1.0) * basis / weighed
+
+def _placed(name: str, period: CouponPeriod) -> list[str]:
+    """What a leg's calendars placed for a period beyond its own dates (v4.4), as key lines."""
+
+    lines = []
+    if period.overnight:
+        stated = "\n".join(
+            f"{day.accrues}|{day.rate_on}|{day.days}|{day.matures}" for day in period.overnight
+        )
+        digest = hashlib.sha256(stated.encode("utf-8")).hexdigest()
+        lines.append(f"overnight={name}{period.start.isoformat()}|{digest}")
+    if period.deposit is not None:
+        first, last = period.deposit
+        lines.append(f"deposit={name}{period.start.isoformat()}|{first}|{last}")
+    return lines
 
 
 def _key(
@@ -328,13 +475,7 @@ def _key(
         *stated,
     ]
     for name, leg in periods:
-        lines += [
-            f"period={name}|{p.start.isoformat()}|{p.end.isoformat()}|"
-            f"{'' if p.fixing is None else p.fixing.isoformat()}"
-            # A period paid late says so (v4.4); every other line is v4.3's.
-            + ("" if p.pays == p.end else f"|{p.pays.isoformat()}")
-            for p in leg
-        ]
+        lines += _period_keys(name, leg)
     lines += [
         f"fixing={index}|{day.isoformat()}|{value}" for (index, day), value in sorted(read.items())
     ]
@@ -368,26 +509,49 @@ def swap_accrued(
 ) -> float:
     """What one unit of the swap has accrued on ``day``: its fixed leg's less its floating leg's.
 
-    Each leg's current period -- the one that started before ``day`` and pays
-    after it -- accrues its notional times its rate times the year fraction
-    from its start to ``day`` under its basis. A floating period's rate is its
-    fixing plus its spread, and its fixing must be supplied.
+    Each leg's current period -- the one that started before ``day``, ends
+    after it and is still to pay -- accrues its notional times its rate times
+    the year fraction from its start to ``day`` under its basis. A floating
+    period's rate is its fixing plus its spread, and its fixing must be
+    supplied.
 
     Raises:
         RatesInputError: As :func:`leg_periods`, or if a fixing is missing.
     """
 
+    return _swap_accrued(
+        terms,
+        day,
+        leg_periods(terms.fixed, terms.start, terms.length, calendars),
+        leg_periods(terms.floating, terms.start, terms.length, calendars),
+        fixings,
+    )
+
+
+def _swap_accrued(
+    terms: SwapTerms,
+    day: date,
+    fixed: Sequence[CouponPeriod],
+    floating: Sequence[CouponPeriod],
+    fixings: Fixings,
+) -> float:
     read: dict[tuple[str, date], Decimal] = {}
     total = 0.0
-    for leg, sign in ((terms.fixed, 1.0), (terms.floating, -1.0)):
-        for period in leg_periods(leg, terms.start, terms.length, calendars):
-            if not period.start < day < period.end:
+    legs: tuple[tuple[FixedLeg | FloatingLeg, Sequence[CouponPeriod], float], ...] = (
+        (terms.fixed, fixed, 1.0),
+        (terms.floating, floating, -1.0),
+    )
+    for leg, periods, sign in legs:
+        for period in periods:
+            # One whose convention pays it before its last day has paid what
+            # it accrues from then on (ADR-0090).
+            if not period.start < day < min(period.end, period.pays):
                 continue
             fraction = _accrued_fraction(leg, period, day, tenor_months(leg.schedule.step))
             if isinstance(leg, FloatingLeg) and leg.compounding is not None:
                 # The period compounded to ``day``: every rate it reads was
                 # published before it, so a curve is never read (ADR-0080).
-                rate = _compounded_to(leg, period, day, fixings, read, calendars)
+                rate = _overnight_to(leg, period, day, fixings, read)
                 rate += float(leg.spread)
             elif isinstance(leg, FloatingLeg):
                 assert period.fixing is not None
@@ -398,29 +562,31 @@ def swap_accrued(
     return total
 
 
-def _compounded_to(
+def _overnight_to(
     leg: FloatingLeg,
     period: CouponPeriod,
     day: date,
     fixings: Fixings,
     read: dict[tuple[str, date], Decimal],
-    calendars: Mapping[str, TradingDayCalendar],
 ) -> float:
-    """A compounded period's rate to ``day``, from the rates published before it.
+    """An overnight period's rate to ``day``, from the rates published before it.
 
-    Annualized over the days to ``day``, so the accrued interest is it times
-    the accrued fraction, as a term floater's is its fixing times the fraction.
+    What a period of the leg ending on ``day`` would pay, by the leg's own
+    rounding: annualized over the days it weighs, so the accrued interest is it
+    times the accrued fraction, as a term floater's is its fixing times the
+    fraction.
     """
 
-    basis = OVERNIGHT_BASES[leg.day_count]
-    growth, weighed = 1.0, 0
-    for item in overnight_days(leg, period.start, period.end, calendars):
-        if item.accrues >= day:
-            break
-        days = min(item.days, (day - item.accrues).days)
-        growth *= 1.0 + _fixing(fixings, leg.index, item.rate_on, read) * days / basis
-        weighed += days
-    return (growth - 1.0) * basis / weighed if weighed else 0.0
+    assert leg.compounding is not None
+    days = [item for item in period.overnight if item.accrues < day]
+    if not days:
+        return 0.0
+    if not leg.compounding.observation_shift:
+        # A shifted period weighs its observation period's days, which the
+        # day it has accrued to does not cut short.
+        held = days[-1]
+        days[-1] = replace(held, days=min(held.days, (day - held.accrues).days))
+    return float(overnight_rate(leg, days, _published(days, leg, fixings, read)))
 
 
 def value_swap(
@@ -479,7 +645,7 @@ def value_swap(
     for period in floating_periods:
         if period.pays <= as_of:
             continue
-        rate = _floating_rate(floating, period, as_of, projection, fixings, read, calendars)
+        rate = _floating_rate(floating, period, as_of, projection, fixings, read)
         pieces.append(
             float(floating.notional)
             * (rate + float(floating.spread))
@@ -487,7 +653,7 @@ def value_swap(
             * discount.discount(period.pays)
         )
     floating_value = math.fsum(pieces)
-    accrued = swap_accrued(terms, as_of, calendars, fixings)
+    accrued = _swap_accrued(terms, as_of, fixed_periods, floating_periods, fixings)
     key = _key(
         "swap",
         terms,

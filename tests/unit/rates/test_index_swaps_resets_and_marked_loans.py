@@ -27,6 +27,7 @@ from alphalab.common.arithmetic import accounting_context
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor
 from alphalab.conventions.daycount import DayCount
 from alphalab.rates import (
+    CompoundedInArrears,
     CreditCurve,
     CreditDefaultSwapTerms,
     CreditIndexTerms,
@@ -64,8 +65,11 @@ YEARS = [date(2026 + k, 1, 2) for k in range(1, 9)]
 class Weekdays:
     calendar_id = "USNY"
 
+    def __init__(self, *shut: date) -> None:
+        self.shut = shut
+
     def is_trading_day(self, day: date) -> bool:
-        return day.weekday() < 5
+        return day.weekday() < 5 and day not in self.shut
 
 
 CALENDARS = {"USNY": Weekdays()}
@@ -280,6 +284,39 @@ def test_a_swap_reset_to_its_reference_is_worth_nothing_by_arbitrage(
 
     assert valued.value == pytest.approx(left, rel=1e-9)
     assert valued.accrued == 0.0
+
+
+def test_a_day_its_funding_does_not_compound_on_is_in_a_swaps_identity() -> None:
+    # The market shuts on Wednesday 11 February, inside a period: no period of the swap moves,
+    # what its funding compounds to does.
+    schedule = replace(_schedule(), convention=BusinessDayConvention.MODIFIED_FOLLOWING)
+    funding = replace(
+        FLOATING, schedule=schedule, reset_lag=0, compounding=CompoundedInArrears(lookback=2)
+    )
+    terms = _trs(funding=funding, start=date(2026, 2, 2))
+    shut = {"USNY": Weekdays(date(2026, 2, 11))}
+    one, other = (
+        total_return_swap_present_value(
+            terms,
+            spot=PRICE,
+            period_start_price=None,
+            dividends=D(0),
+            dividend_yield=0.0,
+            discount=_flat(),
+            projection=_flat(),
+            calendars=calendars,
+            fixings={},
+        )
+        for calendars in (CALENDARS, shut)
+    )
+    placed = [
+        [(p.start, p.end, p.accrual) for p in leg_periods(funding, terms.start, terms.length, on)]
+        for on in (CALENDARS, shut)
+    ]
+
+    assert placed[0] == placed[1]
+    assert one.value != other.value
+    assert one.canonical_key != other.canonical_key
 
 
 def test_a_swap_never_reset_keeps_what_its_reference_outgrows() -> None:
