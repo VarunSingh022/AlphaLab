@@ -18,6 +18,9 @@ class StrategyEngine:
         event: StrategyInboundEvent,
         context_factory: Callable[[str], StrategyContext],
         timestamp: float,
+        *,
+        only: str | None = None,
+        skip: str | None = None,
     ) -> tuple[RuntimeState, tuple[Intent, ...]]:
         """
         Dispatches a market or system event to all applicable running strategies.
@@ -43,6 +46,9 @@ class StrategyEngine:
 
         A strategy's first dispatch after it starts running is preceded by its
         ``on_start``, with the same context (ledger EXE-005).
+
+        ``only`` asks one strategy, and ``skip`` every other: a run whose budget
+        names an allocator asks it first, and then the rest (v4.4, ADR-0096).
         """
         topic = topic_of(event)
         if topic is None:
@@ -54,8 +60,11 @@ class StrategyEngine:
         aggregated_intents: list[Intent] = []
         new_events: list[StrategyRuntimeEvent] = []
         held = state.strategies
+        reached = state.reach.reaching(kind, asset_id)
+        if only is not None or skip is not None:
+            reached = tuple(sid for sid in reached if sid != skip and only in (None, sid))
 
-        for strategy_id in state.reach.reaching(kind, asset_id):
+        for strategy_id in reached:
             strategy_state = held[strategy_id]
             if strategy_state.status is not StrategyStatus.RUNNING:
                 continue

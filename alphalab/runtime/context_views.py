@@ -105,8 +105,10 @@ from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
 from alphalab.risk.surfaces import ObservedSurface, select
 from alphalab.runtime.exceptions import HistoryNotRetainedError, RuntimeValidationError
+from alphalab.strategy.context import HoldingsProtocol, NoHoldings
 
 __all__ = [
+    "CapitalView",
     "HistoryView",
     "HoldingsView",
     "MarketView",
@@ -160,6 +162,58 @@ class HoldingsView:
         if self._positions is None:
             return ()
         return tuple(sorted((asset, held) for asset, held in self._positions.items() if held))
+
+
+# ---------------------------------------------------------------------------
+# Capital
+# ---------------------------------------------------------------------------
+
+_HOLDS_NOTHING: Mapping[str, Decimal] = MappingProxyType({})
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class CapitalView:
+    """One strategy's capital, and each member's for the strategy that divides it (v4.4, ADR-0096).
+
+    Read from ``AllocationState.budget`` as it stands: the amount
+    :meth:`~alphalab.allocation.budget.CapitalBudget.available_strategy_capital`
+    sizes the strategy's target weights against. Its members are the strategies the
+    budget states an amount for, in the order of their ids, and only the budget's
+    allocator is told of them.
+    """
+
+    _allocation: AllocationState
+    _strategy_id: str
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def amount(self) -> Decimal:
+        return self._allocation.budget.available_strategy_capital(self._strategy_id)
+
+    @property
+    def members(self) -> tuple[str, ...]:
+        budget = self._allocation.budget
+        if budget.allocator != self._strategy_id:
+            return ()
+        return tuple(sorted(budget.strategy_budgets))
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        budget = self._allocation.budget
+        if budget.allocator != self._strategy_id:
+            return None
+        return budget.strategy_budgets.get(strategy_id)
+
+    def holdings(self, strategy_id: str) -> HoldingsProtocol:
+        if self.of(strategy_id) is None:
+            return NoHoldings()
+        positions = self._allocation.strategy_positions
+        return HoldingsView(
+            None if positions is None else positions.get(strategy_id, _HOLDS_NOTHING)
+        )
 
 
 # ---------------------------------------------------------------------------

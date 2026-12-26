@@ -509,7 +509,10 @@ have a regression test that a future "simplification" would have to break first 
   contributions are *post*-intent facts. Showing a strategy the capital its own
   intent will later reserve invites it to pre-size, duplicating the allocation
   engine's authority (ADR-0015). The contribution ledger is read for attribution
-  only.
+  only. What a strategy is shown, since v4.4, is the amount it was given
+  (`context.capital`, ADR-0096): it comes before any intent, and a run may now move
+  it. What has been reserved or committed against it, by whom, and what is left, it
+  is not shown.
 - **Depth reaches one optional hook, and never `StrategyProtocol`'s.** Since
   v4.3 (ADR-0070, BDY-003 reopened) depth records replay into the run's book and
   a `DepthReceived` or `BookUpdated` reaches `on_depth`, for a strategy that

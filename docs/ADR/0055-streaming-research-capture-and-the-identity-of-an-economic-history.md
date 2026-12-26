@@ -368,10 +368,15 @@ None moves an identity made before; each is held by a test
     the profile showed was worth its code: the next largest would have saved less
     than a thousandth of a run. The limits, and what the trace covers, are
     unchanged.
-- **The grid's third member, a declared calendar's sessions, waits for the
-  calendars.** Sessions come from ADR-0059's reference packs, which M3 begins.
-  A grid from a pack is added when a pack can supply one. `EVERY_INSTANT` and
-  `FixedInterval` cover every grid a run's own data defines.
+- **The grid's third member, a declared calendar's sessions, waited for the
+  calendars**, and v4.4 has it (W34): `CalendarSessions(calendar)`. Sessions come
+  from ADR-0059's reference packs, which M3 began. A series is read at each session's
+  close, at the last point by then, so a day the market is shut is no period where a
+  fixed interval reads a zero, a half day closes when it closes, and a change of the
+  clocks moves the instant and not the period. The extractor's identity covers the
+  sessions themselves. A pack states the dates it holds, and a run beyond them is refused:
+  a series that left those sessions out would read as one that had none. The other two
+  grids, and every identity made with them, are what they were.
 
 # Compatibility
 

@@ -77,6 +77,7 @@ from alphalab.allocation.events import (
     AllocationStarted,
     BudgetExceeded,
     NettingCompleted,
+    StrategyCapitalSet,
 )
 from alphalab.allocation.state import AllocationState
 from alphalab.common.append_log import AppendOnlyLog
@@ -133,11 +134,14 @@ __all__ = [
 #: its own configuration's budget for every currency decision.
 #:
 #: Version 4 (v4.4, ADR-0092) is version 3 and may state an instant as a count
-#: of whole nanoseconds. It is written only for an allocation that holds one:
-#: every other is written at version 3, byte for byte (:data:`_DECIMAL_SECONDS`).
+#: of whole nanoseconds; and its budget may name the strategy that divides it
+#: (ADR-0096), whose amounts are the ones in force when it was captured. It is
+#: written only for an allocation that holds either: every other is written at
+#: version 3, byte for byte (:data:`_DECIMAL_SECONDS`).
 ALLOCATION_SNAPSHOT_SCHEMA: Final = 4
 
-#: The version an allocation whose every instant is decimal seconds is written at.
+#: The version an allocation is written at that nobody divides and whose every
+#: instant is decimal seconds.
 _DECIMAL_SECONDS: Final = 3
 
 _SUBSYSTEM: Final = "allocation"
@@ -153,6 +157,7 @@ _EVENT_TYPES: Mapping[str, type[AllocationEvent]] = {
         AllocationRejected,
         AllocationExecutionApplied,
         AllocationReservationReleased,
+        StrategyCapitalSet,
     )
 }
 
@@ -169,6 +174,8 @@ _EVENT_FIELD_DECODERS: Mapping[str, Any] = {
     "available_budget": as_decimal,
     "executed_notional": as_decimal,
     "released_notional": as_decimal,
+    "capital": as_decimal,
+    "previous": as_decimal,
 }
 
 
@@ -211,6 +218,14 @@ def _counted(snapshot: AllocationSnapshot) -> bool:
     return holds_whole_nanoseconds((snapshot.history, snapshot.events))
 
 
+def _written_version(snapshot: AllocationSnapshot, counted: bool) -> int:
+    """The earliest version that can say what ``snapshot`` holds."""
+
+    if counted or snapshot.budget.allocator:
+        return ALLOCATION_SNAPSHOT_SCHEMA
+    return _DECIMAL_SECONDS
+
+
 def capture(state: AllocationState) -> AllocationSnapshot:
     """Project ``state`` into its complete serializable snapshot."""
 
@@ -228,8 +243,9 @@ def capture(state: AllocationState) -> AllocationSnapshot:
         },
         strategy_capital=dict(state.strategy_capital),
     )
-    if _counted(snapshot):
-        return replace(snapshot, schema_version=ALLOCATION_SNAPSHOT_SCHEMA)
+    written = _written_version(snapshot, _counted(snapshot))
+    if written != snapshot.schema_version:
+        return replace(snapshot, schema_version=written)
     return snapshot
 
 
@@ -286,6 +302,8 @@ def _budget(value: Any) -> CapitalBudget:
         enforce_strategy_budgets=as_bool(
             require(payload, "enforce_strategy_budgets"), "budget.enforce_strategy_budgets"
         ),
+        # Absent unless a strategy divides the budget (v4.4, ADR-0096).
+        allocator=as_str(payload.get("allocator", ""), "budget.allocator"),
     )
 
 
@@ -471,7 +489,7 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> AllocationS
         strategy_capital=_strategy_capital(require(payload, "strategy_capital")),
     )
     counted = _counted(snapshot)
-    written = ALLOCATION_SNAPSHOT_SCHEMA if counted else _DECIMAL_SECONDS
+    written = _written_version(snapshot, counted)
     require_written_version(
         _SUBSYSTEM,
         version,

@@ -28,12 +28,13 @@ from alphalab.runtime.run import ExecutionMode, RunConfig, RunState
 from alphalab.runtime.run_snapshot import capture
 from alphalab.runtime.session import TradingSession
 from alphalab.strategy.protocol import StrategyProtocol
+from alphalab.strategy.runtime import create_runtime, start_strategy
+from alphalab.strategy.state import RuntimeState
 from tests.integration.harness import (
     START_CASH,
     backtest_config,
     context_factory,
     registry_of,
-    running_strategy_state,
 )
 from tests.regression.v4_2_1_workloads import Inputs
 from tests.regression.v4_3_0_workloads import RoutedInputs
@@ -46,32 +47,61 @@ SID = "FAMILY"
 CAPITAL = float(START_CASH)
 
 
-def family(
+def book(
     records: Iterable[InstrumentRecord],
     data: Iterable[Any],
-    make: Callable[[], StrategyProtocol],
+    make: Callable[[], Mapping[str, StrategyProtocol]],
     *,
+    capital: Mapping[str, Decimal],
+    allocator: str = "",
     subscriptions: Iterable[str] = ("bars", "slices"),
     schedule: RunSchedule = EMPTY_SCHEDULE,
     timing: FillTiming = FillTiming.NEXT_OPEN,
     configure: Callable[[RunConfig], RunConfig] = lambda config: config,
     **drivers: Any,
 ) -> Inputs:
-    """One strategy over ``data`` in the instruments ``records``, ready for every driver."""
+    """Strategies over ``data`` in the instruments ``records``, ready for every driver.
+
+    ``make`` builds them afresh, by id and in the run's order; each starts with its amount
+    of ``capital``, which ``allocator`` may move during the run.
+    """
 
     base = backtest_config(SID, seed=2024)
-    pipeline = replace(base.pipeline, instruments=registry_of(*records), fill_timing=timing)
+    budget = replace(base.pipeline.budget, strategy_budgets=dict(capital), allocator=allocator)
+    pipeline = replace(
+        base.pipeline, instruments=registry_of(*records), fill_timing=timing, budget=budget
+    )
     ordered = sorted(data, key=lambda item: item.timestamp)
     topics = frozenset(subscriptions)
+
+    def running() -> RuntimeState:
+        state = create_runtime()
+        for strategy_id, strategy in make().items():
+            state = start_strategy(
+                state, strategy_id, strategy, config={}, subscriptions=topics, at=1.0
+            )
+        return state
+
     return RoutedInputs(
         config=configure(replace(base, pipeline=pipeline)),
         dataset=MarketDataset.of("FAMILY", ordered),
-        strategies=lambda: running_strategy_state(SID, make(), subscriptions=topics),
+        strategies=running,
         contexts=context_factory,
-        instances=lambda: {SID: make()},
+        instances=make,
         schedule=schedule,
         **drivers,
     )
+
+
+def family(
+    records: Iterable[InstrumentRecord],
+    data: Iterable[Any],
+    make: Callable[[], StrategyProtocol],
+    **inputs: Any,
+) -> Inputs:
+    """One strategy holding the whole of the capital, as :func:`book` holds several."""
+
+    return book(records, data, lambda: {SID: make()}, capital={SID: START_CASH}, **inputs)
 
 
 def _record(state: RunState) -> dict[str, Any]:
@@ -100,6 +130,9 @@ def through_every_driver(inputs: Inputs) -> RunState:
         )
 
     result = backtest(inputs.config)
+    # A hook that raises stops its strategy and not the run, which would then hold nothing
+    # to account for and look like a strategy with nothing to do.
+    assert result.run.strategy_failures == ()
     assert digest_run(result).result_id == digest_run(backtest(inputs.config)).result_id
 
     replayed = inputs.uninterrupted()

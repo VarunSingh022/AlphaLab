@@ -237,6 +237,12 @@ the run had drawn from the stream it left, and the name it was taken up under;
 alone, as it always has. A position is read whole: one that states anything else, a
 count below zero, or a place with no seed is refused.
 
+And it is what a run writes one of whose strategies divides its capital (v4.4,
+ADR-0096). `config.budget` then names it, as `allocator`, beside the amounts the run
+started with. The allocation's own payload, at version 4, holds the amounts in force
+when it was captured, and each move as a `StrategyCapitalSet`. A run nobody divides
+writes neither, and is at the versions it was.
+
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 `FutureTerms`, enum members by name and amounts as text -- read back through

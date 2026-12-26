@@ -134,11 +134,14 @@ triggers are where they were.
 | --- | --- |
 | `FixedCapital(amount)` | A constant: a mandate's size, or the budget the run's allocation gives the strategy |
 | `AccountEquity(currency)` | The account's cash in `currency` plus its positions in the strategy's assets, marked at the slice: capital that grows and shrinks with the strategy |
+| `AllocatedCapital()` | What the run's budget gives the strategy now: its amount in `CapitalBudget.strategy_budgets`, as the run's allocator last set it (v4.4, ADR-0096) |
 | A `CapitalRule` of your own | Whatever it states; `None`, or an amount that is not positive, skips the slice |
 
 `AccountEquity` is the strategy's worth only when it trades the account alone,
 and it converts nothing. Beside other strategies, give it its budget with
-`FixedCapital`.
+`FixedCapital`, or with `AllocatedCapital` where another strategy may move it. Under that
+rule zero is an answer: the strategy closes what it holds, and builds its book again when
+it is given capital and a trigger fires.
 
 ---
 

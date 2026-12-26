@@ -334,6 +334,8 @@ EVENT_TAGS: dict[str, tuple[str, ...]] = {
         "AmendRefused",
         # v4.2.0: written only when a strategy's cancel leaves an order working.
         "CancelRefused",
+        # v4.4 (ADR-0096): written only when a strategy asks to move capital it may not.
+        "CapitalRefused",
         # Phase 3 (FUT-024): written only when a strategy elects in an action.
         "ElectionMade",
         # v4.2.0 (FUT-014): written only when a strategy's exercise is refused.
@@ -419,6 +421,8 @@ EVENT_TAGS: dict[str, tuple[str, ...]] = {
         "AllocationStarted",
         "BudgetExceeded",
         "NettingCompleted",
+        # v4.4 (ADR-0096): written only when a run's allocator moves capital.
+        "StrategyCapitalSet",
     ),
     "alphalab.broker.snapshot._EVENT_TYPES": (
         "BrokerConnected",

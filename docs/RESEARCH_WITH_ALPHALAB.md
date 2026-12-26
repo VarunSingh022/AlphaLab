@@ -235,6 +235,27 @@ assert in_euros.currency == "EUR"
 assert in_euros.conversion.base == "USD"
 ```
 
+`EVERY_INSTANT` reads a return for each instant the run valued itself at. For a daily
+return on a market that shuts, read the series at its sessions' closes (v4.4): a weekend
+or a holiday is then no period, where a reading every twenty-four hours would add a
+return of zero for each, and a half day closes when it closes. The calendar is yours or
+a reference pack's, and part of the series' identity.
+
+```python
+from dataclasses import replace
+from datetime import time
+
+from alphalab.backtesting import CalendarSessions
+from alphalab.data.calendar import MarketCalendar, SessionWindow
+
+weekdays = dict.fromkeys(range(5), (SessionWindow(time(9, 30), time(16, 0)),))
+at_the_close = replace(
+    in_euros,
+    grid=CalendarSessions(MarketCalendar("XNYS", "America/New_York", weekdays)),
+)
+assert at_the_close.extractor_id != in_euros.extractor_id
+```
+
 ## 7. Run it: every candidate counted
 
 Each candidate is a trial in the ledger, the failures included. Running the

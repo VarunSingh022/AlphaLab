@@ -586,7 +586,8 @@ cardinality is an integer program and stays a boundary.
      nothing: a history shorter than its estimate needs is the case. A
      problem is refused if it is not a `ConstructionProblem`, weights an asset
      the strategy was not given, or weights one unpriced at the slice.
-   - **Capital is a rule** (`CapitalRule`): `FixedCapital`, or `AccountEquity`
+   - **Capital is a rule** (`CapitalRule`; since v4.4 `AllocatedCapital` is one, for a
+     strategy whose capital its run moves, ADR-0096): `FixedCapital`, or `AccountEquity`
      in a stated currency, which converts nothing.
    - **Records and state.**
      - A `RebalanceRecord` carries what fired, the problem's and result's

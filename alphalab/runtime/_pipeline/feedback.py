@@ -25,6 +25,7 @@ from alphalab.oms.status import OrderStatus
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.amendments import _instructions_requested
+from alphalab.runtime._pipeline.capital import _asked_in_turn
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING, _PACKAGE, _Routed
 from alphalab.runtime._pipeline.context import _populate_context
 from alphalab.runtime._pipeline.exercises import _instructed_at_the_end
@@ -76,10 +77,14 @@ def _deliver_instant(
         window=state.config.retention.market_history,
         as_of=at,
     )
-    strategy, intents = StrategyEngine.process_event(state.strategy, event, populated, at)
+    if state.allocation.budget.allocator:
+        current, intents, pending = _asked_in_turn(state, event, populated, at)
+    else:
+        strategy, intents = StrategyEngine.process_event(state.strategy, event, populated, at)
+        current, pending = evolve(state, strategy=strategy), intents
     current, ordered, amended = _instructions_requested(
-        evolve(state, strategy=strategy),
-        intents,
+        current,
+        pending,
         at,
         event=last,
         policy=StaticFill(FillStatus.FULL_FILL, None),

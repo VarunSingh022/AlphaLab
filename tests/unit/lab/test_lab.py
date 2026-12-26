@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import inspect
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -158,6 +158,17 @@ def test_every_choice_a_builder_takes_is_required() -> None:
             if parameter.kind is inspect.Parameter.VAR_POSITIONAL:
                 continue
             assert parameter.default is inspect.Parameter.empty, f"lab.{name}({parameter.name})"
+
+
+def test_a_configuration_names_the_strategy_that_may_divide_its_capital() -> None:
+    built = lab.run_config(**_arguments())
+    divided = lab.with_allocator(built, "META")
+    assert divided.pipeline.budget.allocator == "META" and built.pipeline.budget.allocator == ""
+    undone = replace(divided.pipeline.budget, allocator="")
+    assert replace(divided, pipeline=replace(divided.pipeline, budget=undone)) == built
+    for nobody in ("", 7):
+        with pytest.raises(lab.LabError, match="named by its strategy id"):
+            lab.with_allocator(built, nobody)  # type: ignore[arg-type]
 
 
 def test_a_session_is_named_by_its_name_and_hypothesis_wherever_it_is_stored(

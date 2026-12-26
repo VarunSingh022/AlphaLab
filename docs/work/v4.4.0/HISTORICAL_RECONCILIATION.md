@@ -12,11 +12,11 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**813 items.**
+**814 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 634 |
+| 1. Completed and verified | 635 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 1 |
 | 4. To be implemented in v4.4 | 0 |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-95 items: completed and verified 91, superseded or reclassified 3, deliberately excluded 1.
+96 items: completed and verified 92, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -614,6 +614,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0093 | a strategys settings kept with their types |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0093-a-strategys-settings-kept-with-their-types.md | 1. Completed and verified |  |
 | ADR-0094 | one identifier algorithm one stream and a branch for a continuation that is not a repeat |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose sixth phase asks that the five open ... | 0094-one-identifier-algorithm-one-stream-and-a-branch-for-a-continuation-that-is-not-a-repeat.md | 1. Completed and verified |  |
 | ADR-0095 | timed inputs on every driver |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0095-timed-inputs-on-every-driver.md | 1. Completed and verified |  |
+| ADR-0096 | capital moved between a runs strategies |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0096-capital-moved-between-a-runs-strategies.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

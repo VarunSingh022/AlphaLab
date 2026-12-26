@@ -1,6 +1,7 @@
 """Pure functional Allocation Engine."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal
 from types import MappingProxyType
 from typing import Final
@@ -18,6 +19,7 @@ from alphalab.allocation.events import (
     AllocationStarted,
     BudgetExceeded,
     NettingCompleted,
+    StrategyCapitalSet,
 )
 from alphalab.allocation.exceptions import (
     AllocationValidationError,
@@ -213,6 +215,17 @@ class AllocationEngine:
                         timestamp,
                         f"{intent.strategy_id}'s cancel in {intent.instrument} is not an order "
                         "and is not allocated: the execution pipeline carries it out.",
+                    )
+                )
+                continue
+            if intent.kind is IntentKind.CAPITAL:
+                # Not an order: the pipeline divides the budget (ADR-0096).
+                events.append(
+                    AllocationRejected(
+                        AllocationEngine._create_id(),
+                        timestamp,
+                        f"{intent.strategy_id}'s capital for {intent.instrument} is not an order "
+                        "and is not allocated: the execution pipeline sets it.",
                     )
                 )
                 continue
@@ -470,6 +483,66 @@ class AllocationEngine:
         )
 
         return new_state, tuple(orders)
+
+    @staticmethod
+    def set_strategy_capital(
+        state: AllocationState,
+        strategy_id: str,
+        capital: Decimal,
+        timestamp: float,
+        *,
+        allocator: str,
+    ) -> AllocationState:
+        """Give ``strategy_id`` ``capital`` from here on, for the budget's allocator (ADR-0096).
+
+        It is what the strategy's later intents are sized against and, where
+        the budget enforces ceilings, the most it may commit. Nothing the
+        strategy holds or has working moves: one that has committed more than a
+        lower ceiling can only reduce until it is under it. An amount the
+        strategy already has changes nothing and is not recorded; any other is,
+        as a :class:`~alphalab.allocation.events.StrategyCapitalSet`.
+
+        Raises:
+            AllocationValidationError: If the budget names another allocator, or
+                none; states no amount for ``strategy_id``; or ``capital`` is not
+                a finite, non-negative amount.
+        """
+
+        budget = state.budget
+        if not budget.allocator or allocator != budget.allocator:
+            named = f"it is {budget.allocator}'s" if budget.allocator else "it names no allocator"
+            raise AllocationValidationError(
+                f"{allocator} may not divide this budget's capital: {named} "
+                "(CapitalBudget.allocator)."
+            )
+        previous = budget.strategy_budgets.get(strategy_id)
+        if previous is None:
+            raise AllocationValidationError(
+                f"The budget states no amount for {strategy_id!r}, so there is none to change: "
+                "state each member's in CapitalBudget.strategy_budgets, zero for one that starts "
+                f"with nothing. It states one for {sorted(budget.strategy_budgets)}."
+            )
+        if not isinstance(capital, Decimal) or not capital.is_finite() or capital < 0:
+            raise AllocationValidationError(
+                f"A strategy's capital is a finite, non-negative Decimal, got {capital!r}."
+            )
+        if capital == previous:
+            return state
+        divided = {**budget.strategy_budgets, strategy_id: capital}
+        return evolve(
+            state,
+            budget=replace(budget, strategy_budgets=divided),
+            events=state.events.append(
+                StrategyCapitalSet(
+                    AllocationEngine._create_id(),
+                    timestamp,
+                    strategy_id,
+                    capital,
+                    previous,
+                    allocator,
+                )
+            ),
+        )
 
     @staticmethod
     def reserved_notional(state: AllocationState, order_id: str) -> Decimal:

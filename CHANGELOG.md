@@ -28,6 +28,42 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **Capital moved between a run's strategies while it runs** (ADR-0096, W34). Each
+  strategy's amount was the configuration's from the first record to the last, so a book
+  whose capital follows a regime, or each member's own risk, could be researched and not
+  run. `CapitalBudget` takes `allocator`, the id of the one strategy that may move the
+  amounts. It answers an event with `IntentKind.CAPITAL` intents, each stating what a
+  member has from then on.
+  - *It is asked first*, wherever it stands in the run, so what a member reads in
+    `context.capital` is what it is sized against, in the same slice.
+  - *It moves amounts and not positions*: a member trades to its new one at its next
+    decision, and over a lowered ceiling can only reduce. The account's own capital and
+    exposure limit are not an allocator's.
+  - *Every move is in the allocation's log* (`StrategyCapitalSet`), and one the budget does
+    not allow in the strategies' (`CapitalRefused`). A run stopped between two goes on with
+    the amounts in force.
+  - `StrategyContext` gains `capital` (`CapitalProtocol`, `CapitalView`, `NoCapital`): the
+    amount a strategy was given and, for the allocator, each member's amount and holdings.
+    What is reserved or committed against an amount is still shown to nobody (ADR-0026).
+  - `alphalab.rebalancing.AllocatedCapital` is a rebalancer's rule of capital that reads
+    it, `capital_budget` takes `allocator`, `lab.with_allocator` names one for a
+    configuration, and `StrategyEngine.process_event` takes `only` and `skip`.
+  - **A run nobody divides is unchanged to the byte.** One somebody does is written at
+    pipeline version 10 and allocation version 4. Example 104.
+- **A captured return for each of a market's sessions** (ADR-0055, W34).
+  `ReturnExtractor(grid=CalendarSessions(calendar), ...)` reads a run's equity at each
+  close a declared calendar states. `FixedInterval` read a daily series every twenty-four
+  hours, so each weekend and holiday added a return of zero to its mean and its deviation,
+  and a close moved by an hour twice a year. A half day closes early, an overnight session
+  on the day after it opened, and a run beyond the dates a calendar states is refused.
+  ADR-0055 had left this until calendars could be had from a pack. Every other series, and
+  its identity, is unchanged.
+- **Every strategy family traded, and held to outside arithmetic** (W34).
+  `docs/audit/STRATEGY_FAMILY_COVERAGE.md` names, for each of the repository's fifty-two
+  families, the tests that trade it. Twenty-one strategies were written where a family, or
+  part of one, rested on parts or on an example: each runs as a backtest, a replay stopped and finished from its
+  file, and a paper session, and its positions and money are worked out from the prices
+  without the engine.
 - **What a run is told between its records, on every driver** (ADR-0095, W34). A
   backtest and a replay took exchange rates, timers, dividends, interest, borrow fees,
   splits, releases and expiries as one `RunSchedule`. A paper session took none of them,

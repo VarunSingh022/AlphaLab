@@ -22,6 +22,7 @@ from alphalab.portfolio.engine import PortfolioState
 from alphalab.risk.state import RiskState
 from alphalab.runtime._pipeline.model import ContextFactory
 from alphalab.runtime.context_views import (
+    CapitalView,
     HistoryView,
     HoldingsView,
     MarketView,
@@ -58,17 +59,18 @@ def _populate_context(
     """Wrap a caller's factory so the pipeline owns what only it can know.
 
     The caller's :data:`ContextFactory` signature is unchanged and every
-    existing factory keeps working: this calls it, then overlays the seven fields
+    existing factory keeps working: this calls it, then overlays the eight fields
     the pipeline is authoritative for. ``clock``, ``logger`` and ``config`` are
     passed through exactly as supplied -- which is what keeps
     :mod:`alphalab.reinforcement_learning`'s ``_PendingDecision`` channel, which
     rides on ``config``, working untouched.
 
     ``history`` and ``universe`` joined the overlay in v2.15, completing the
-    boundary ADR-0026 deferred them from, and ``holdings`` -- the strategy's own
-    position as allocation measures it -- in v4.3. Both are references to state already in
-    scope -- the market engine's event log and the config's registry -- so
-    neither changes what this function costs.
+    boundary ADR-0026 deferred them from, ``holdings`` -- the strategy's own
+    position as allocation measures it -- in v4.3, and ``capital`` -- what its weights are
+    fractions of (ADR-0096) -- in v4.4. Each is a reference to state already in
+    scope -- the market engine's event log, the config's registry, the allocation --
+    so none changes what this function costs.
 
     **Pipeline-owned fields always win.** A caller that supplies a ``portfolio``
     has it replaced rather than merged, because a caller-installable portfolio
@@ -116,6 +118,7 @@ def _populate_context(
             holdings=HoldingsView(
                 None if holdings is None else holdings.get(strategy_id, _NO_HOLDINGS)
             ),
+            capital=CapitalView(allocation, strategy_id),
         )
 
     return populate

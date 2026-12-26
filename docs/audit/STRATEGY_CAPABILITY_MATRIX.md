@@ -195,7 +195,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (7) | B, Re, P, L. |
 | (8) | **VERIFIED**. |
 | (9) | `tests/integration/test_target_intents.py`, `test_strategy_ceilings.py`, `test_v39_capabilities.py::test_two_strategies_net_into_one_parent_that_keeps_both`, `test_v38_capabilities.py::test_strategy_pnl_attribution_is_each_run_s_own_and_sums_to_the_book`. |
-| (10) | Allocation visibility in the strategy context is withheld on purpose (BDY-002). |
+| (10) | Allocation visibility in the strategy context is withheld on purpose (BDY-002): a strategy reads the amount it was given (ADR-0096) and nothing of what is reserved or committed against it. |
 | (11) | none. |
 | (12) | met. |
 

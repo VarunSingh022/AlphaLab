@@ -51,6 +51,7 @@ from alphalab.allocation.events import (
     AllocationStarted,
     BudgetExceeded,
     NettingCompleted,
+    StrategyCapitalSet,
 )
 from alphalab.allocation.exceptions import (
     AllocationError,
@@ -127,6 +128,7 @@ __all__ = [
     "RateRecord",
     "SizingModel",
     "SizingRefusedError",
+    "StrategyCapitalSet",
     "StrategyContribution",
     "TargetWeightSizing",
     "UnknownReservationError",

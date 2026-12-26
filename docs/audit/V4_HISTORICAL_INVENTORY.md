@@ -219,7 +219,7 @@ Source: `docs/ADR/0026-strategy-context-population-and-visibility-boundary.md`.
 | --- | --- | --- | --- |
 | Historical data access. Deferred with its look-ahead bound (decision 2). | DELIVERED | ADR-0026; tests/regression/test_strategy_context_visibility.py | StrategyContext.history bounded at the event. |
 | Universe. Deferred pending a decision on where membership lives. | DELIVERED | alphalab/strategy/context.py | StrategyContext.universe. |
-| Allocation visibility. Reservations and contributions are *post*-intent facts. Showing a strategy the capit... | BOUNDARY | BDY-002 | Unchanged. |
+| Allocation visibility. Reservations and contributions are *post*-intent facts. Showing a strategy the capit... | BOUNDARY | BDY-002 | Kept: what follows an intent is not shown. Since v4.4 a strategy reads the amount it was given (ADR-0096). |
 | Mutable runtime services, in any field, permanently. | BOUNDARY | ADR-0026 | Permanent. |
 | Reviving on_fill, on_order, on_timer, on_start, on_stop or on_shutdown. FillEvent and OrderEvent are still ... | DELIVERED | OFE-014; EXE-005 (v3.11) | As HIS-015. |
 | Runtime unification. SessionState and BacktestState are untouched. | DELIVERED | ADR-0030 | As HIS-015. |

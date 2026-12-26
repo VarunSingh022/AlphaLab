@@ -596,7 +596,13 @@
         "docs/ADR/0095-timed-inputs-on-every-driver.md: a paper session, a live one, an episode and a hand-stepped backtest take the schedule a backtest takes",
         "alphalab/runtime/inputs.py: TimedInputs, InputCursor, InputsReached; TradingSession.run(schedule=); LiveSession.advance(inputs=), deliver_due, inputs_for; EpisodeSpec.schedule; inputs_reached at live version 4",
         "tests/integration/test_timed_inputs_on_every_driver.py: the 18 frozen workloads a session can run, each its backtest's record, ten of them with schedules no session took before; a live session restarted at every record, books what its backtest does",
-        "docs/audit/scripts/mutation_v4_4.py VF1085-VF1129: 45 of 45 caught, each by a test whose first failure was read; VF945 re-aimed and caught again"
+        "docs/audit/scripts/mutation_v4_4.py VF1085-VF1129: 45 of 45 caught, each by a test whose first failure was read; VF945 re-aimed and caught again",
+        "docs/audit/STRATEGY_FAMILY_COVERAGE.md, held by tests/regression/test_every_strategy_family_is_traded.py: 51 of the 52 families traded by a cited test, one external by its nature",
+        "tests/integration/families.py and test_strategy_families*.py: twenty-one strategies, each a backtest, a replay stopped and finished from its file, and a paper session, its holdings and money worked out from the prices without the engine",
+        "docs/ADR/0096-capital-moved-between-a-runs-strategies.md: CapitalBudget.allocator, IntentKind.CAPITAL, context.capital, AllocatedCapital, lab.with_allocator; tests/integration/test_capital_divided_during_a_run.py; examples/104_move_capital_by_a_regime.py",
+        "tests/integration/test_every_instruction_is_heard_from_every_hook.py: six instructions from seven hooks, and a guard over every function that dispatches (V44-F52)",
+        "docs/audit/scripts/mutation_v4_4.py VF1130-VF1183: 54 of 54 caught, each by a test whose first failure was read; SP141 and T10 re-aimed and caught again",
+        "alphalab.backtesting.CalendarSessions, ADR-0055's third grid, left waiting for the calendars until now: tests/integration/test_a_series_on_a_calendars_sessions.py (V44-F53 found and fixed there)"
       ]
     },
     {
@@ -1451,6 +1457,17 @@
       "fix": "One function carries out what a step's strategies instruct for its end, exercises then elections, and every step calls it.",
       "tests": "tests/integration/test_every_instruction_is_heard_from_every_hook.py (five instructions from seven hooks, and a guard over every function that dispatches); tests/integration/test_elective_exchanges.py",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F53",
+      "date": "2026-12-26",
+      "workstream": "W34",
+      "kind": "defect (in v4.4's own unreleased capture of a paused replay, FUT-049)",
+      "what": "A replay captured on a fixed grid whose origin lay after the run's place was paused and could not be read back: \"index must be a count, got -11\".",
+      "cause": "The capture's state holds how many intervals the next instant is from the grid's origin, and it was read as a count.",
+      "fix": "It is read as the whole number it is. Found while giving the grid a third kind.",
+      "tests": "tests/integration/test_a_series_on_a_calendars_sessions.py::test_a_grid_whose_origin_is_still_to_come_is_read_back_too",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1663,6 +1680,24 @@
       "kind": "additive",
       "moves": "Nothing: a driver given no schedule does what it did, and every frozen workload reproduces byte for byte. An environment told something has an environment_id of its own.",
       "migration": "None needed."
+    },
+    {
+      "change": "ADR-0096: CapitalBudget.allocator, IntentKind.CAPITAL, StrategyCapitalSet and CapitalRefused, StrategyContext.capital, StrategyEngine.process_event(only=, skip=), capital_budget(allocator=), AllocatedCapital, lab.with_allocator",
+      "kind": "additive, and ADR-0026's visibility boundary stated more narrowly",
+      "moves": "Nothing of a run whose budget names no allocator: the field is written only when named, so every payload, configuration, manifest and digest is what it was. A run that names one is written at pipeline version 10 and allocation version 4, which v4.3.0 refuses.",
+      "migration": "None."
+    },
+    {
+      "change": "V44-F52: a holder's election counts from on_slice, on_timer, on_observation and on_shutdown",
+      "kind": "correction",
+      "moves": "The outcome of a run whose strategy elected from one of those hooks and was given the default. No other run.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0055's third grid: CalendarSessions in alphalab.backtesting",
+      "kind": "additive",
+      "moves": "Nothing: the extractor key of every other grid is what it was, and a key of this one holds the sessions themselves.",
+      "migration": "None."
     }
   ],
   "benchmarks": [
@@ -2368,6 +2403,10 @@
     {
       "date": "2026-12-26",
       "entry": "W34 begun: the engine reviewed against its 52 strategy families. The first gap built (ADR-0095): what a run is told between its records reached a backtest and a replay alone, and now reaches a paper session, a live one and an episode. W33 pushed as d4bab21."
+    },
+    {
+      "date": "2026-12-26",
+      "entry": "W34: each of the 52 strategy families held to a test that trades it. Twenty-one strategies written where a family rested on parts or an example. Found on the way: capital that could not move between strategies during a run, built (ADR-0096), and an election dropped from four hooks (V44-F52), fixed. W34's first part pushed as 2b20f47."
     }
   ]
 }

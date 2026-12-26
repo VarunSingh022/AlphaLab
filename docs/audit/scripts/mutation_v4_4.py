@@ -52,9 +52,11 @@ W28 (**Y40**, **Y41**, **Y43**). The budget's prices are the batch's own since V
 period's published rate is read once for every trial of a curve since W29 (**MA57**).
 An instant may be a count of nanoseconds since W31, so what reads one, writes one or
 asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, **EP09**,
-**EP88**).
+**EP88**). A batch is what is left of it once the capital an allocator set is in force,
+since W34 (**SP141**), and a grid's next instant may be past what a calendar states
+(**T10**).
 
-v4.4's own series (``V44``, VF01-VF1134) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1183) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -93,7 +95,8 @@ session is held to and its fills are in (W30, VF836-VF844), time counted in whol
 nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
 (W32, VF956-VF1018), identifiers across a restart, at a venue and in a manifest
 (W33, VF1019-VF1084), and what a run is told between its records on every driver and
-every instruction from every hook (W34, VF1085-VF1134). Run them with ``--only VF01,...``.
+every instruction from every hook, capital moved between a run's strategies, and a
+series read at a calendar's sessions (W34, VF1085-VF1183). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -143,6 +146,20 @@ _QUEUES = "alphalab/runtime/_pipeline/queues.py"
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
+    "T10": Mutation(
+        "T10",
+        "a fixed grid instant reads the point before one exactly on it",
+        "alphalab/backtesting/capture.py",
+        "                while self._next is not None and self._next < timestamp:\n",
+        "                while self._next is not None and self._next <= timestamp:\n",
+    ),
+    "SP141": Mutation(
+        "SP141",
+        "a batch with an instruction allocated without the instructions step",
+        "alphalab/runtime/execution_pipeline.py",
+        "        if _instructs(pending):\n",
+        "        if False:\n",
+    ),
     "MA57": Mutation(
         "MA57",
         "a known fixing is projected",
@@ -602,6 +619,17 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_BUDGET = "alphalab/allocation/budget.py"
+_CAPITAL = "alphalab/runtime/_pipeline/capital.py"
+_CAPITAL_RULES = "alphalab/rebalancing/capital.py"
+_REBALANCER = "alphalab/rebalancing/strategy.py"
+_CAPITAL_PLAN = "alphalab/allocation/capital.py"
+_LAB_CONFIGURE = "alphalab/lab/_configure.py"
+_COMMON = "alphalab/runtime/_pipeline/common.py"
+_STRATEGY_ENGINE = "alphalab/strategy/engine.py"
+_AMENDMENTS = "alphalab/runtime/_pipeline/amendments.py"
+_CONTEXT = "alphalab/runtime/_pipeline/context.py"
+_INTENT_SHAPE = "alphalab/strategy/validation.py"
 _EXERCISES = "alphalab/runtime/_pipeline/exercises.py"
 _FEEDBACK = "alphalab/runtime/_pipeline/feedback.py"
 _SESSION = "alphalab/runtime/session.py"
@@ -9082,6 +9110,390 @@ V44: tuple[Any, ...] = (
         "            evolve(state, strategy=strategy), intents, timestamp, rates\n"
         "        )\n",
         "        current = evolve(state, strategy=strategy)\n",
+    ),
+    # --- V44 W34: capital moved between a run's strategies while it runs (ADR-0096) -----
+    Mutation(
+        "VF1135",
+        "An allocator may be named with nobody's capital to divide.",
+        _BUDGET,
+        "            if not self.strategy_budgets:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1136",
+        "An amount an allocator may set starts out as anything.",
+        _BUDGET,
+        "        if not self.enforce_strategy_budgets and not self.allocator:\n"
+        "            return\n",
+        "        if not self.enforce_strategy_budgets:\n            return\n",
+    ),
+    Mutation(
+        "VF1137",
+        "Every budget says it has no allocator.",
+        _BUDGET,
+        '            **({"allocator": self.allocator} if self.allocator else {}),\n',
+        '            "allocator": self.allocator,\n',
+    ),
+    Mutation(
+        "VF1138",
+        "Any strategy divides a budget that names one.",
+        _ALLOCATION,
+        "        if not budget.allocator or allocator != budget.allocator:\n",
+        "        if not budget.allocator:\n",
+    ),
+    Mutation(
+        "VF1139",
+        "A strategy the budget states no amount for is given one.",
+        _ALLOCATION,
+        "        if previous is None:\n"
+        "            raise AllocationValidationError(\n"
+        '                f"The budget states no amount',
+        "        if False:\n"
+        "            raise AllocationValidationError(\n"
+        '                f"The budget states no amount',
+    ),
+    Mutation(
+        "VF1140",
+        "A strategy is given less than nothing.",
+        _ALLOCATION,
+        "        if not isinstance(capital, Decimal) or not capital.is_finite() or "
+        "capital < 0:\n"
+        "            raise AllocationValidationError(\n"
+        "                f\"A strategy's capital",
+        "        if not isinstance(capital, Decimal) or not capital.is_finite():\n"
+        "            raise AllocationValidationError(\n"
+        "                f\"A strategy's capital",
+    ),
+    Mutation(
+        "VF1141",
+        "An amount that did not change is recorded as a move.",
+        _ALLOCATION,
+        "        if capital == previous:\n            return state\n",
+        "",
+    ),
+    Mutation(
+        "VF1142",
+        "Allocation sizes an amount of capital as an order.",
+        _ALLOCATION,
+        "            if intent.kind is IntentKind.CAPITAL:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1143",
+        "An allocation somebody divides is written as one nobody does.",
+        _ALLOCATION_SNAPSHOT,
+        "    if counted or snapshot.budget.allocator:\n",
+        "    if counted:\n",
+    ),
+    Mutation(
+        "VF1144",
+        "An allocation read back has nobody to divide it.",
+        _ALLOCATION_SNAPSHOT,
+        '        allocator=as_str(payload.get("allocator", ""), "budget.allocator"),\n',
+        "",
+    ),
+    Mutation(
+        "VF1145",
+        "A run somebody divides is written as one nobody does.",
+        _RUNTIME_SNAPSHOT,
+        "        or config.budget.allocator\n",
+        "",
+    ),
+    Mutation(
+        "VF1146",
+        "A configuration read back has nobody to divide it.",
+        _RUNTIME_SNAPSHOT,
+        '        allocator=as_str(payload.get("allocator", ""), f"{where}.allocator"),\n',
+        "",
+    ),
+    Mutation(
+        "VF1147",
+        "A restored run is not held to its members.",
+        _RUNTIME_SNAPSHOT,
+        "    _require_run_by_its_members(config, (record.strategy_id for record in "
+        "snapshot.strategy))\n",
+        "",
+    ),
+    Mutation(
+        "VF1148",
+        "What the run declines to set is not recorded.",
+        _CAPITAL,
+        "            current = evolve(\n"
+        "                current,\n"
+        "                strategy=strategy.evolved(strategy.strategies, "
+        "(*strategy.events, refused), ()),\n"
+        "            )\n",
+        "",
+    ),
+    Mutation(
+        "VF1149",
+        "A member reads what it had before the allocator answered.",
+        _CAPITAL,
+        "        return evolve(contexts(strategy_id), capital=CapitalView(divided, strategy_id))\n",
+        "        return contexts(strategy_id)\n",
+    ),
+    Mutation(
+        "VF1150",
+        "The allocator is asked twice.",
+        _CAPITAL,
+        "        current.strategy, event, after, timestamp, skip=allocator\n",
+        "        current.strategy, event, after, timestamp\n",
+    ),
+    Mutation(
+        "VF1151",
+        "What the allocator asked is carried out twice.",
+        _CAPITAL,
+        "    still = tuple(intent for intent in first if intent.kind is not IntentKind.CAPITAL)\n",
+        "    still = first\n",
+    ),
+    Mutation(
+        "VF1152",
+        "What the allocator orders for itself is lost.",
+        _CAPITAL,
+        "    still = tuple(intent for intent in first if intent.kind is not IntentKind.CAPITAL)\n",
+        "    still = ()\n",
+    ),
+    Mutation(
+        "VF1153",
+        "An amount asked for from a fill or an order's end is not set.",
+        _AMENDMENTS,
+        "    current = _capital_requested(state, intents, timestamp)\n",
+        "    current = state\n",
+    ),
+    Mutation(
+        "VF1154",
+        "An amount of capital is an order.",
+        _COMMON,
+        "    # Set by _capital_requested (ADR-0096).\n    IntentKind.CAPITAL,\n",
+        "",
+    ),
+    Mutation(
+        "VF1155",
+        "At a market event the allocator is asked in the run's order.",
+        _PIPELINE,
+        "        if current.allocation.budget.allocator:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1156",
+        "At a slice the allocator is asked in the run's order.",
+        _FEEDBACK,
+        "    if state.allocation.budget.allocator:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1157",
+        "A run starts with a member it does not hold.",
+        _PIPELINE,
+        "    missing = sorted({budget.allocator, *budget.strategy_budgets} - strategies)\n",
+        "    missing = sorted({budget.allocator} - strategies)\n",
+    ),
+    Mutation(
+        "VF1158",
+        "A run starts with an allocator it does not hold.",
+        _PIPELINE,
+        "    missing = sorted({budget.allocator, *budget.strategy_budgets} - strategies)\n",
+        "    missing = sorted(set(budget.strategy_budgets) - strategies)\n",
+    ),
+    Mutation(
+        "VF1159",
+        "Every strategy is told who the members are.",
+        _CONTEXT_VIEWS,
+        "        budget = self._allocation.budget\n"
+        "        if budget.allocator != self._strategy_id:\n"
+        "            return ()\n",
+        "        budget = self._allocation.budget\n",
+    ),
+    Mutation(
+        "VF1160",
+        "Every strategy is told what each member has.",
+        _CONTEXT_VIEWS,
+        "        budget = self._allocation.budget\n"
+        "        if budget.allocator != self._strategy_id:\n"
+        "            return None\n",
+        "        budget = self._allocation.budget\n",
+    ),
+    Mutation(
+        "VF1161",
+        "Every strategy is told what each other holds.",
+        _CONTEXT_VIEWS,
+        "        if self.of(strategy_id) is None:\n            return NoHoldings()\n",
+        "",
+    ),
+    Mutation(
+        "VF1162",
+        "A context says nothing of a strategy's capital.",
+        _CONTEXT,
+        "            capital=CapitalView(allocation, strategy_id),\n",
+        "",
+    ),
+    Mutation(
+        "VF1163",
+        "The strategy an event is to skip hears it.",
+        _STRATEGY_ENGINE,
+        "            reached = tuple(sid for sid in reached if sid != skip and only "
+        "in (None, sid))\n",
+        "            reached = tuple(sid for sid in reached if only in (None, sid))\n",
+    ),
+    Mutation(
+        "VF1164",
+        "An event for one strategy reaches them all.",
+        _STRATEGY_ENGINE,
+        "            reached = tuple(sid for sid in reached if sid != skip and only "
+        "in (None, sid))\n",
+        "            reached = tuple(sid for sid in reached if sid != skip)\n",
+    ),
+    Mutation(
+        "VF1165",
+        "An instruction may give less than nothing.",
+        _INTENT_SHAPE,
+        "    if intent.target < _ZERO:\n"
+        "        raise InvalidIntentError(\n"
+        "            f\"A capital instruction's target",
+        "    if False:\n"
+        "        raise InvalidIntentError(\n"
+        "            f\"A capital instruction's target",
+    ),
+    Mutation(
+        "VF1166",
+        "An instruction may give half an amount.",
+        _INTENT_SHAPE,
+        "    if intent.strength != _ONE:\n"
+        "        raise InvalidIntentError(\n"
+        "            f\"A capital instruction's strength",
+        "    if False:\n"
+        "        raise InvalidIntentError(\n"
+        "            f\"A capital instruction's strength",
+    ),
+    Mutation(
+        "VF1167",
+        "An instruction may state an order's terms.",
+        _INTENT_SHAPE,
+        "    if intent.terms != OrderTerms():\n"
+        "        raise InvalidIntentError(\n"
+        '            "A capital instruction is not an order',
+        "    if False:\n"
+        "        raise InvalidIntentError(\n"
+        '            "A capital instruction is not an order',
+    ),
+    Mutation(
+        "VF1168",
+        "A rebalancer given nothing keeps what it holds.",
+        _REBALANCER,
+        "        if capital == 0 and isinstance(self._capital, AllocatedCapital):\n"
+        "            return self._closed(position, instant)\n",
+        "",
+    ),
+    Mutation(
+        "VF1169",
+        "A rebalancer told no capital takes it for none.",
+        _CAPITAL_RULES,
+        "        return context.capital.amount if context.capital.available else None\n",
+        "        return context.capital.amount\n",
+    ),
+    Mutation(
+        "VF1170",
+        "A budget made from a plan drops its allocator.",
+        _CAPITAL_PLAN,
+        "        allocator=allocator,\n",
+        "",
+    ),
+    Mutation(
+        "VF1171",
+        "The lab names no allocator.",
+        _LAB_CONFIGURE,
+        "    budget = replace(config.pipeline.budget, allocator=strategy_id)\n",
+        "    budget = config.pipeline.budget\n",
+    ),
+    Mutation(
+        "VF1172",
+        "The lab takes nobody for an allocator.",
+        _LAB_CONFIGURE,
+        "    if not isinstance(strategy_id, str) or not strategy_id:\n",
+        "    if False:\n",
+    ),
+    # --- V44 W34: a captured series read at a calendar's sessions (ADR-0055) -----
+    Mutation(
+        "VF1173",
+        "A grid is read on a calendar that is not one.",
+        _CAPTURE,
+        "        if not isinstance(calendar, MarketCalendar):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1174",
+        "A grid is read on a calendar with no session.",
+        _CAPTURE,
+        "        if not any((*calendar.weekly_sessions.values(), "
+        "*calendar.special_sessions.values())):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1175",
+        "Two calendars of one name are one grid.",
+        _CAPTURE,
+        '        grid = {"calendar": sessions, "kind": "CALENDAR_SESSIONS"}\n',
+        '        grid = {"calendar": sessions["calendar_id"], "kind": "CALENDAR_SESSIONS"}\n',
+    ),
+    Mutation(
+        "VF1176",
+        "The session open when a run begins is passed over.",
+        _CAPTURE,
+        "        return self._from(yesterday if calendar.covers(yesterday) else "
+        "today, timestamp)\n",
+        "        return self._from(today, timestamp)\n",
+    ),
+    Mutation(
+        "VF1177",
+        "A calendar is asked of a day before it begins.",
+        _CAPTURE,
+        "        return self._from(yesterday if calendar.covers(yesterday) else "
+        "today, timestamp)\n",
+        "        return self._from(yesterday, timestamp)\n",
+    ),
+    Mutation(
+        "VF1178",
+        "Every other session is passed over.",
+        _CAPTURE,
+        "        return self._from(date.fromordinal(index + 1), None)\n",
+        "        return self._from(date.fromordinal(index + 2), None)\n",
+    ),
+    Mutation(
+        "VF1179",
+        "A session that has closed is the run's first.",
+        _CAPTURE,
+        "            if bounds is not None and (timestamp is None or bounds[1] >= timestamp):\n",
+        "            if bounds is not None:\n",
+    ),
+    Mutation(
+        "VF1180",
+        "A session is read as it opens.",
+        _CAPTURE,
+        "                return day.toordinal(), Fraction(bounds[1])\n",
+        "                return day.toordinal(), Fraction(bounds[0])\n",
+    ),
+    Mutation(
+        "VF1181",
+        "A run goes on past what its calendar states.",
+        _CAPTURE,
+        "            if self._next is None:\n                walk.require_known(timestamp)\n",
+        "",
+    ),
+    Mutation(
+        "VF1182",
+        "The last session of a run is not read.",
+        _CAPTURE,
+        "        while not self.ended and self._next is not None and self._next <= latest[0]:\n",
+        "        while not self.ended and self._next is not None and self._next < latest[0]:\n",
+    ),
+    Mutation(
+        "VF1183",
+        "A place before a grid's origin cannot be read back.",
+        _CAPTURE,
+        "        if isinstance(index, bool) or not isinstance(index, int):\n"
+        "            raise CaptureError(f\"The capture state's index",
+        "        if isinstance(index, bool) or not isinstance(index, int) or index < 0:\n"
+        "            raise CaptureError(f\"The capture state's index",
     ),
 )
 

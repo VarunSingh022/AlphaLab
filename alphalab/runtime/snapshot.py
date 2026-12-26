@@ -248,6 +248,7 @@ from alphalab.runtime.execution_pipeline import (
     _grouped_book,
     _require_classifiable,
     _require_one_account_currency,
+    _require_run_by_its_members,
 )
 from alphalab.runtime.registry_check import verify_registry
 from alphalab.runtime.retention import RetentionPolicy
@@ -261,6 +262,7 @@ from alphalab.strategy.configuration import (
 from alphalab.strategy.events import (
     AmendRefused,
     CancelRefused,
+    CapitalRefused,
     ElectionMade,
     ExerciseRefused,
     FillEvent,
@@ -378,7 +380,8 @@ __all__ = [
 #: declare. And it records the settings of a strategy configured with a
 #: :class:`~alphalab.strategy.configuration.TypedConfiguration` with their types,
 #: under ``typed_config`` in place of ``config`` (ADR-0093), and the branches a run's
-#: identifier stream was taken up on, when it was continued on one (ADR-0094).
+#: identifier stream was taken up on, when it was continued on one (ADR-0094). And it
+#: names the strategy that divides the budget's capital, when one does (ADR-0096).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
 #: The version a run declaring one of M8's execution options writes that needs
@@ -949,6 +952,9 @@ _STRATEGY_EVENTS: Mapping[str, type[StrategyRuntimeEvent]] = _types(
     TermsAnnounced,
     # v4.3 (ADR-0062): written only by a run whose strategy's package was refused.
     PackageRefused,
+    # v4.4 (ADR-0096): written only by a run whose strategy asked to set capital it
+    # may not.
+    CapitalRefused,
 )
 _RISK_EVENTS: Mapping[str, type[RiskEvent]] = _types(
     RiskCheckStarted,
@@ -1619,8 +1625,9 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
-    strategy's settings are kept with their types (ADR-0093) or its identifiers are
-    minted on a branch of their stream (ADR-0094);
+    strategy's settings are kept with their types (ADR-0093), its identifiers are
+    minted on a branch of their stream (ADR-0094) or a strategy divides its budget
+    (ADR-0096);
     version 9 when the run declares one of M8's execution options -- a
     ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
     latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
@@ -1636,6 +1643,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or counted
         or any(isinstance(record.config, TypedConfiguration) for record in snapshot.strategy)
         or snapshot.id_position.branches
+        or config.budget.allocator
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     if (
@@ -2036,6 +2044,7 @@ def restore(
     _require_one_account_currency(config)
     _require_classifiable(config)
     _require_marginable(config)
+    _require_run_by_its_members(config, (record.strategy_id for record in snapshot.strategy))
 
     state = ExecutionPipelineState(
         config=config,
@@ -2177,6 +2186,8 @@ def _budget(value: Any, where: str = "config.budget") -> CapitalBudget:
         enforce_strategy_budgets=as_bool(
             require(payload, "enforce_strategy_budgets"), f"{where}.enforce_strategy_budgets"
         ),
+        # Absent unless a strategy divides the budget (v4.4, ADR-0096).
+        allocator=as_str(payload.get("allocator", ""), f"{where}.allocator"),
     )
 
 
@@ -2738,6 +2749,7 @@ _STRATEGY_FIELDS: Mapping[str, Any] = {
     "filled_quantity": as_optional_decimal,
     "assets": _assets,
     "contracts": as_decimal,
+    "capital": as_decimal,
     # Phase 3 (FUT-024): an election's alternative, by index.
     "alternative": as_int,
     # Phase 4 (FUT-030): the units an election names; the holders recorded.

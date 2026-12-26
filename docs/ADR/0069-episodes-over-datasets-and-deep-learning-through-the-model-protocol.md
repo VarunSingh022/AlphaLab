@@ -9,6 +9,10 @@ GAP-21 and GAP-46, scenario S-08). It adds a driver to ADR-0030's Tier-3 table,
 and builds on ADR-0064 (the model protocol) and ADR-0072 (the trial ledger). It
 reverses no accepted decision.
 
+**Amended in v4.4.0 (ADR-0095)**: an episode may be told what its run is told between
+records. `EpisodeSpec.schedule` is a declared choice like the others, and part of the
+environment's name when it is given.
+
 ---
 
 # Context

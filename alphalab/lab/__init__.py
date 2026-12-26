@@ -37,7 +37,7 @@ from alphalab.lab._capabilities import (
     capabilities,
     require_distribution,
 )
-from alphalab.lab._configure import cash_account_limits, run_config
+from alphalab.lab._configure import cash_account_limits, run_config, with_allocator
 from alphalab.lab._experiment import Experiment, experiment, lockbox, run, stress
 from alphalab.lab._records import (
     COMPARISON_SCHEME,
@@ -86,4 +86,5 @@ __all__ = [
     "run_config",
     "session",
     "stress",
+    "with_allocator",
 ]

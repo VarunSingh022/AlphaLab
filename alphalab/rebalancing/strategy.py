@@ -61,7 +61,7 @@ from alphalab.portfolio_optimizer import (
     construct_with_cardinality,
     round_to_lots,
 )
-from alphalab.rebalancing.capital import CapitalRule
+from alphalab.rebalancing.capital import AllocatedCapital, CapitalRule
 from alphalab.rebalancing.currency import CurrencyConversion
 from alphalab.rebalancing.exceptions import RebalancingInputError
 from alphalab.rebalancing.triggers import RebalanceMoment, Trigger
@@ -465,6 +465,8 @@ class RebalancingStrategy(BaseStrategy):
             return None
         if not isinstance(capital, Decimal) or not capital.is_finite():
             raise RebalancingInputError(f"The capital rule gave {capital!r}, not a finite Decimal.")
+        if capital == 0 and isinstance(self._capital, AllocatedCapital):
+            return self._closed(position, instant)
         if capital <= 0:
             return None
 
@@ -517,6 +519,29 @@ class RebalancingStrategy(BaseStrategy):
             tuple(" ".join(self._triggers[index].rendering()) for index in fired),
             rates,
         )
+
+    def _closed(self, position: Mapping[str, Decimal], instant: float) -> list[Intent]:
+        """Everything sold, for a strategy its run's allocator gave nothing (ADR-0096).
+
+        No problem is constructed, so there is no rebalance to record: the orders say
+        what was done. What waited to be bought is not, and with no target left the
+        strategy is where it stood before its first book.
+        """
+
+        self._pending, self._awaiting, self._pending_sequence = {}, {}, None
+        self._target = None
+        return [
+            Intent(
+                strategy_id=self._strategy_id,
+                instrument=asset,
+                target=_ZERO,
+                timestamp=instant,
+                kind=IntentKind.TARGET_QUANTITY,
+                terms=self._terms,
+                correlation_id=f"{self._strategy_id}:closed",
+            )
+            for asset in sorted(position)
+        ]
 
     def _rebalance(
         self,

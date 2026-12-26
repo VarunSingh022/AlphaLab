@@ -918,7 +918,8 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
             "Allocation visibility.",
             "BOUNDARY",
             "BDY-002",
-            "Unchanged.",
+            "Kept: what follows an intent is not shown. Since v4.4 a strategy reads the amount "
+            "it was given (ADR-0096).",
         ),
         (
             "Mutable runtime services",

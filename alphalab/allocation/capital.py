@@ -1024,6 +1024,7 @@ def capital_budget(
     maximum_exposure: Decimal,
     cash_buffer: Decimal,
     enforce_strategy_budgets: bool = False,
+    allocator: str = "",
 ) -> CapitalBudget:
     """The execution-path budget one account's allocation becomes.
 
@@ -1043,6 +1044,8 @@ def capital_budget(
         enforce_strategy_budgets: Whether each strategy's allocation is a
             ceiling on what it may commit (ledger OFE-003), rather than only
             what it is sized against.
+        allocator: The strategy that may divide the allocation again during the
+            run (v4.4, ADR-0096); ``""`` is none.
 
     Raises:
         AllocationValidationError: If the result was refused or holds no such
@@ -1072,4 +1075,5 @@ def capital_budget(
         strategy_budgets=dict(sorted(strategies.items())),
         currency=entry.account.currency,
         enforce_strategy_budgets=enforce_strategy_budgets,
+        allocator=allocator,
     )

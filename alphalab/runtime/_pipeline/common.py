@@ -81,6 +81,8 @@ _NOT_ORDERS: Final = (
     IntentKind.AMEND,
     # Placed whole, by _packages_requested (ADR-0062).
     IntentKind.PACKAGE,
+    # Set by _capital_requested (ADR-0096).
+    IntentKind.CAPITAL,
 )
 
 #: Where a leg records its package's identity -- the first leg's order id --

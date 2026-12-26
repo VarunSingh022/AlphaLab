@@ -110,7 +110,7 @@ def test_a_default_is_made_for_each_instance_that_does_not_pass_one() -> None:
         (((), {}), "missing 7 required positional arguments"),
         (((1, 2), {"nope": 1}), "unexpected keyword argument 'nope'"),
         (((1, 2), {"portfolio": 1}), "multiple values for argument 'portfolio'"),
-        ((tuple(range(11)), {}), "takes from 8 to 11 positional arguments but 12 were given"),
+        ((tuple(range(12)), {}), "takes from 8 to 12 positional arguments but 13 were given"),
     ],
 )
 def test_arguments_it_cannot_take_are_refused_as_the_generated_one_refuses_them(

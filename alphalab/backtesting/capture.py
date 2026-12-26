@@ -36,7 +36,9 @@ default (AC-12):
 
 * **grid** -- :data:`EVERY_INSTANT` reads each instant's last equity point, as
   analytics reduces a curve; :class:`FixedInterval` reads the last point at or
-  before each instant ``origin + j * seconds``, compared exactly.
+  before each instant ``origin + j * seconds``, compared exactly; and, since v4.4,
+  :class:`CalendarSessions` reads the last point at or before the close of each of a
+  declared calendar's sessions.
 * **costs** -- :attr:`Costs.NET` keeps the commissions in the equity;
   :attr:`Costs.GROSS` adds back, at each point, the commission the valuation of
   that point reports: what the run had paid by then, converted at the rates the
@@ -141,6 +143,7 @@ import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
+from datetime import date, timedelta
 from decimal import Decimal
 from enum import Enum, auto, unique
 from fractions import Fraction
@@ -177,6 +180,7 @@ from alphalab.common.instant import (
     kept_instant,
     whole_nanoseconds,
 )
+from alphalab.data.calendar import MAX_SESSION_SEARCH_DAYS, MarketCalendar
 from alphalab.execution.queue import QueueModel
 from alphalab.oms.ids import OrderId, order_text
 from alphalab.persistence.exceptions import PersistenceError, SerializationError
@@ -184,6 +188,7 @@ from alphalab.persistence.serializer import DeterministicEncoder, serialize
 from alphalab.portfolio.amounts import CurrencyAmounts
 from alphalab.portfolio.events import CashDeposited, CashFlowBooked, CashWithdrawn
 from alphalab.portfolio.fx import FxRate, FxRates
+from alphalab.runtime.calendars import VenueCalendars, venue_calendars_from_primitives
 from alphalab.runtime.execution_pipeline import ContextFactory
 from alphalab.runtime.retention import RetentionPolicy
 from alphalab.runtime.run import RunConfig, RunState
@@ -200,6 +205,7 @@ __all__ = [
     "CAPTURE_STATE_SCHEME",
     "CAPTURE_TRACE_SCHEME",
     "EVERY_INSTANT",
+    "CalendarSessions",
     "CaptureError",
     "CaptureRecord",
     "CaptureSpec",
@@ -329,6 +335,46 @@ class FixedInterval:
                 f"FixedInterval.seconds is {self.seconds!r}, no whole number of nanoseconds, and "
                 "its origin counts them: such a grid has no instant one interval on. State an "
                 "interval of whole nanoseconds, or an origin in decimal seconds."
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarSessions:
+    """The close of each of a declared calendar's sessions, read at the last point by then (v4.4).
+
+    The grid of a daily return. A day the market does not trade is no period, so a
+    weekend and a holiday add no return of zero to a mean or a deviation; a half
+    day closes when it closes; and a change of the clocks moves the instant and
+    not the period. One day is one session: a market with a lunch break closes with
+    its last window, and an overnight one on the day after it opened. The series
+    runs from the first close at or after the run's first equity point to the last
+    at or before its last.
+
+    A record stamped at the close is read with it, and one stamped later with the
+    next session. A daily bar stamped after its market's close, or by another
+    zone's clock, is therefore a day late here: stamp it when its session ends.
+
+    Attributes:
+        calendar: The sessions, their holidays and half days, in their zone. One
+            read from a reference pack states the dates it holds, and a run that
+            goes beyond them is refused: the sessions there are not known.
+
+    Raises:
+        CaptureError: If ``calendar`` is not a
+            :class:`~alphalab.data.calendar.MarketCalendar`, or has no session.
+    """
+
+    calendar: MarketCalendar
+
+    def __post_init__(self) -> None:
+        calendar = self.calendar
+        if not isinstance(calendar, MarketCalendar):
+            raise CaptureError(
+                f"CalendarSessions.calendar must be a MarketCalendar, got {calendar!r}."
+            )
+        if not any((*calendar.weekly_sessions.values(), *calendar.special_sessions.values())):
+            raise CaptureError(
+                f"{calendar.calendar_id} declares no session, so there is no close to read at."
             )
 
 
@@ -483,7 +529,8 @@ class ReturnExtractor:
     """Every choice that turns a run's equity into a series, stated (ADR-0055, AC-12).
 
     Attributes:
-        grid: :data:`EVERY_INSTANT` or a :class:`FixedInterval`.
+        grid: :data:`EVERY_INSTANT`, a :class:`FixedInterval` or a
+            :class:`CalendarSessions`.
         costs: :attr:`Costs.NET` or :attr:`Costs.GROSS`.
         cash_flows: :attr:`CashFlows.INCLUDED` or :attr:`CashFlows.EXCLUDED`.
         currency: The currency the series is in: the run's base currency, or the
@@ -497,7 +544,7 @@ class ReturnExtractor:
             does not convert to ``currency``.
     """
 
-    grid: EveryInstant | FixedInterval
+    grid: EveryInstant | FixedInterval | CalendarSessions
     costs: Costs
     cash_flows: CashFlows
     currency: str
@@ -505,9 +552,10 @@ class ReturnExtractor:
     conversion: SeriesConversion | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.grid, EveryInstant | FixedInterval):
+        if not isinstance(self.grid, EveryInstant | FixedInterval | CalendarSessions):
             raise CaptureError(
-                f"ReturnExtractor.grid must be EVERY_INSTANT or a FixedInterval, got {self.grid!r}."
+                "ReturnExtractor.grid must be EVERY_INSTANT, a FixedInterval or a "
+                f"CalendarSessions, got {self.grid!r}."
             )
         for name, kind in (("costs", Costs), ("cash_flows", CashFlows), ("insolvency", Insolvency)):
             value = getattr(self, name)
@@ -547,15 +595,14 @@ def canonical_extractor_key(extractor: ReturnExtractor) -> str:
     :attr:`~SeriesConversion.conversion_id`; every other keeps the key it had.
     """
 
-    grid: dict[str, Any] = (
-        {
-            "kind": "FIXED_INTERVAL",
-            "origin": extractor.grid.origin,
-            "seconds": extractor.grid.seconds,
-        }
-        if isinstance(extractor.grid, FixedInterval)
-        else {"kind": "EVERY_INSTANT"}
-    )
+    stated = extractor.grid
+    grid: dict[str, Any] = {"kind": "EVERY_INSTANT"}
+    if isinstance(stated, FixedInterval):
+        grid = {"kind": "FIXED_INTERVAL", "origin": stated.origin, "seconds": stated.seconds}
+    elif isinstance(stated, CalendarSessions):
+        # The sessions themselves: two calendars of one name are two grids.
+        sessions = VenueCalendars(default=stated.calendar).__serializable__()["default"]
+        grid = {"calendar": sessions, "kind": "CALENDAR_SESSIONS"}
     key: dict[str, Any] = {
         "cash_flows": extractor.cash_flows.name,
         "costs": extractor.costs.name,
@@ -1004,12 +1051,91 @@ def _concluded(
 _Point = tuple[float, Decimal, Mapping[str, Decimal], FxRates]
 
 
+class _Interval:
+    """A fixed interval's instants, each by how many intervals it is from the origin."""
+
+    def __init__(self, grid: FixedInterval) -> None:
+        self._grid = grid
+
+    def start(self, timestamp: float) -> tuple[int, Fraction | None]:
+        origin, seconds = Fraction(self._grid.origin), _pace(self._grid)
+        index = math.ceil((Fraction(timestamp) - origin) / seconds)
+        return index, origin + index * seconds
+
+    def after(self, index: int) -> tuple[int, Fraction | None]:
+        return index + 1, Fraction(self._grid.origin) + (index + 1) * _pace(self._grid)
+
+    def reported(self, instant: Fraction) -> float:
+        return _reported(self._grid, instant)
+
+    def require_known(self, timestamp: float) -> None:
+        """Every interval is known."""
+
+
+class _Sessions:
+    """A calendar's closes, each by the day its session opened on, as a day number."""
+
+    def __init__(self, grid: CalendarSessions) -> None:
+        self._calendar = grid.calendar
+
+    def start(self, timestamp: float) -> tuple[int, Fraction | None]:
+        calendar = self._calendar
+        today = calendar.local_datetime(timestamp).date()
+        # A session that opened yesterday may close today.
+        yesterday = today - timedelta(days=1)
+        return self._from(yesterday if calendar.covers(yesterday) else today, timestamp)
+
+    def after(self, index: int) -> tuple[int, Fraction | None]:
+        return self._from(date.fromordinal(index + 1), None)
+
+    def _from(self, day: date, timestamp: float | None) -> tuple[int, Fraction | None]:
+        """The first close from ``day`` on, by ``timestamp`` at the earliest.
+
+        None when the calendar states no day that far.
+        """
+
+        calendar = self._calendar
+        for _ in range(MAX_SESSION_SEARCH_DAYS):
+            if not calendar.covers(day):
+                return day.toordinal(), None
+            bounds = calendar.session_bounds(day)
+            if bounds is not None and (timestamp is None or bounds[1] >= timestamp):
+                return day.toordinal(), Fraction(bounds[1])
+            day += timedelta(days=1)
+        raise CaptureError(
+            f"{calendar.calendar_id} declares no session in the {MAX_SESSION_SEARCH_DAYS} days to "
+            f"{day.isoformat()}, so there is no close to read at."
+        )
+
+    def reported(self, instant: Fraction) -> float:
+        return float(instant)
+
+    def require_known(self, timestamp: float) -> None:
+        """Refuse a run beyond the last day the calendar states."""
+
+        calendar = self._calendar
+        day = calendar.local_datetime(timestamp).date()
+        if not calendar.covers(day):
+            assert calendar.coverage is not None
+            first, last = calendar.coverage
+            raise CaptureError(
+                f"{calendar.calendar_id} is stated for [{first.isoformat()}, {last.isoformat()}) "
+                f"and the run is at {day.isoformat()}: the sessions there are not known, and a "
+                "series that left them out would read as one that had none."
+            )
+
+
 class _Series:
     """The extractor's grid, read point by point as the run records them."""
 
     def __init__(self, extractor: ReturnExtractor) -> None:
-        self._grid = extractor.grid
-        self._fixed = isinstance(extractor.grid, FixedInterval)
+        grid = extractor.grid
+        #: The grid's own instants; none where every instant of the run is one.
+        self._walk: _Interval | _Sessions | None = None
+        if isinstance(grid, FixedInterval):
+            self._walk = _Interval(grid)
+        elif isinstance(grid, CalendarSessions):
+            self._walk = _Sessions(grid)
         self._excluded = extractor.cash_flows is CashFlows.EXCLUDED
         self._refuse = extractor.insolvency is Insolvency.REFUSE
         # The currency the run's figures are in, which the flows are totalled in.
@@ -1034,20 +1160,18 @@ class _Series:
             raise CaptureError(
                 f"The equity curve goes back in time: {timestamp} follows {latest[0]}."
             )
-        if self._fixed:
-            grid = self._grid
-            assert isinstance(grid, FixedInterval)
-            if self._next is None:
-                origin, seconds = Fraction(grid.origin), _pace(grid)
-                self._index = math.ceil((Fraction(timestamp) - origin) / seconds)
-                self._next = origin + self._index * seconds
+        walk = self._walk
+        if walk is not None:
+            if latest is None:
+                self._index, self._next = walk.start(timestamp)
             else:
-                assert latest is not None
-                while self._next < timestamp:
-                    self._emit(_reported(grid, self._next), latest)
+                while self._next is not None and self._next < timestamp:
+                    self._emit(walk.reported(self._next), latest)
                     if self.ended:
                         return
-                    self._advance(grid)
+                    self._index, self._next = walk.after(self._index)
+            if self._next is None:
+                walk.require_known(timestamp)
         elif latest is not None and timestamp > latest[0]:
             self._emit(latest[0], latest)
             if self.ended:
@@ -1058,18 +1182,13 @@ class _Series:
         latest = self._latest
         if latest is None or self.ended:
             return
-        grid = self._grid
-        if isinstance(grid, FixedInterval):
-            assert self._next is not None
-            while not self.ended and self._next <= latest[0]:
-                self._emit(_reported(grid, self._next), latest)
-                self._advance(grid)
-        else:
+        walk = self._walk
+        if walk is None:
             self._emit(latest[0], latest)
-
-    def _advance(self, grid: FixedInterval) -> None:
-        self._index += 1
-        self._next = Fraction(grid.origin) + self._index * _pace(grid)
+            return
+        while not self.ended and self._next is not None and self._next <= latest[0]:
+            self._emit(walk.reported(self._next), latest)
+            self._index, self._next = walk.after(self._index)
 
     def _emit(self, instant: float, point: _Point) -> None:
         previous = self._previous
@@ -1126,7 +1245,11 @@ class _Series:
         """Take back what :meth:`state` wrote; the extractor is this series' own."""
 
         self.ended = _boolean(state, "ended")
-        self._index = _integer(state, "index")
+        # A place on the grid and not a count: before its origin it is negative.
+        index = state["index"]
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise CaptureError(f"The capture state's index must be an integer, got {index!r}.")
+        self._index = index
         insolvent = state["insolvent_at"]
         self.insolvent_at = None if insolvent is None else _instant(insolvent, "insolvent_at")
         self.instants = [_instant(value, "instants") for value in state["instants"]]
@@ -2099,7 +2222,7 @@ def _extractor_from(
     }:
         raise CaptureError("The capture state's quotes are not the ones its extractor names.")
     grid_state = state["grid"]
-    grid: EveryInstant | FixedInterval
+    grid: EveryInstant | FixedInterval | CalendarSessions
     if grid_state["kind"] == "EVERY_INSTANT":
         grid = EVERY_INSTANT
     elif grid_state["kind"] == "FIXED_INTERVAL":
@@ -2107,6 +2230,12 @@ def _extractor_from(
             seconds=_number(grid_state["seconds"], "seconds"),
             origin=_instant(grid_state["origin"], "origin"),
         )
+    elif grid_state["kind"] == "CALENDAR_SESSIONS":
+        read = venue_calendars_from_primitives(
+            {"by_exchange": {}, "default": grid_state["calendar"]}, "the capture state's calendars"
+        )
+        assert read.default is not None
+        grid = CalendarSessions(read.default)
     else:
         raise CaptureError(f"The capture state's grid is {grid_state['kind']!r}.")
     return ReturnExtractor(

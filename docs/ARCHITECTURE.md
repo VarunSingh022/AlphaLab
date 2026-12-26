@@ -260,7 +260,7 @@ market event (Quote / Bar / Tick)
    → market price update                 → market_prices
    → PortfolioEngine.update_market_prices→ positions marked, unrealized P&L      (v2.1)
    → risk resync from the marked book    → NAV / exposure / margin               (v2.1)
-   → StrategyEngine.process_event        → Intents
+   → StrategyEngine.process_event        → Intents (the budget's allocator first: ADR-0096)
    → AllocationEngine.allocate           → core.OrderRequest[] + reservations    (v2.2)
    → (drop requests with no market price)→ result.unpriced_requests              (v2.1)
    → RiskEngine.evaluate                 → RiskDecision (rejection releases)     (v2.2)

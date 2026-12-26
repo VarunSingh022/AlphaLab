@@ -103,6 +103,7 @@ from alphalab.runtime._pipeline.auctions import (
     _fill_working_orders,
 )
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
+from alphalab.runtime._pipeline.capital import _asked_in_turn
 from alphalab.runtime._pipeline.cash import _spends_what_is_owed
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING
 from alphalab.runtime._pipeline.common import _NO_LOTS as _NO_LOTS
@@ -322,6 +323,29 @@ def _require_classifiable(config: ExecutionPipelineConfig) -> None:
         )
 
 
+def _require_run_by_its_members(config: ExecutionPipelineConfig, held: Iterable[str]) -> None:
+    """Refuse a budget divided by, or among, strategies the run does not hold (ADR-0096).
+
+    Under an allocator ``strategy_budgets`` says who the members are. A name in it
+    that no strategy answers to would be given capital nobody trades, and the
+    strategy it was meant for would be sized against the whole account; an
+    allocator nobody answers to would leave the starting amounts in force for the
+    run, with nothing said. A budget that names no allocator is not asked.
+    """
+
+    budget = config.budget
+    if not budget.allocator:
+        return
+    strategies = set(held)
+    missing = sorted({budget.allocator, *budget.strategy_budgets} - strategies)
+    if missing:
+        raise RuntimeValidationError(
+            f"The budget's capital is divided by {budget.allocator!r} among "
+            f"{sorted(budget.strategy_budgets)}, and the run holds no strategy named {missing}: "
+            f"it holds {sorted(strategies)}."
+        )
+
+
 def _require_settleable_budget(config: ExecutionPipelineConfig) -> None:
     """Refuse a capital budget this pipeline cannot price.
 
@@ -412,8 +436,10 @@ class ExecutionPipeline:
             RuntimeValidationError: If ``config.currency`` and
                 ``config.account.base_currency`` disagree, or the risk limits
                 bound classification buckets with no instrument registry to
-                read them from; or if the account states a margin agreement on
-                its FX forwards that this run could not keep (v4.4, ADR-0085).
+                read them from; if the account states a margin agreement on
+                its FX forwards that this run could not keep (v4.4, ADR-0085);
+                or if the budget names an allocator and the run holds no
+                strategy of that name, or of a member's (v4.4, ADR-0096).
                 The checks run before the portfolio exists, so nothing is funded
                 against a refused configuration.
         """
@@ -422,6 +448,7 @@ class ExecutionPipeline:
         _require_settleable_budget(config)
         _require_classifiable(config)
         _require_marginable(config)
+        _require_run_by_its_members(config, strategy_state.strategies)
 
         portfolio = _grouped_book(PortfolioState(account=config.account), config)
         portfolio = PortfolioEngine.apply_deposit(
@@ -854,13 +881,20 @@ class ExecutionPipeline:
             # is being dispatched, and nothing after it.
             as_of=event.timestamp,
         )
-        strategy, intents = StrategyEngine.process_event(
-            state.strategy, event, populated, event.timestamp
-        )
-        if _instructs(intents):
+        if current.allocation.budget.allocator:
+            # The strategy that divides the capital is asked first, and what it sets
+            # is what every other reads and is sized against (ADR-0096).
+            current, intents, pending = _asked_in_turn(current, event, populated, event.timestamp)
+            strategy = current.strategy
+        else:
+            strategy, intents = StrategyEngine.process_event(
+                state.strategy, event, populated, event.timestamp
+            )
+            pending = intents
+        if _instructs(pending):
             current, ordered, amended = _instructions_requested(
                 evolve(current, strategy=strategy),
-                intents,
+                pending,
                 event.timestamp,
                 event=event,
                 policy=policy,
@@ -876,7 +910,7 @@ class ExecutionPipeline:
             # nothing, and passes the batch on. Allocation reads nothing of the
             # strategies' state, so the strategies and the allocation are taken in
             # one state, not two (TD-140 for an empty batch, TD-145 for orders).
-            ordered, amended = intents, _NO_ROUTING
+            ordered, amended = pending, _NO_ROUTING
             allocation, requests = _allocate(
                 current, ordered, market_prices, rates, event.timestamp
             )

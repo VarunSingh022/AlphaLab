@@ -22,6 +22,15 @@ read as `orders` reads the contributions ledger; no reservation, budget or
 allocation decision is exposed, and the non-goal *Allocation visibility*
 stands.
 
+**Amended in v4.4.0 (ADR-0096)**: the context carries `capital`, the amount the run's
+budget gives the strategy. The non-goal refused what follows an intent -- what it will
+reserve, what others contributed, what is left -- because a strategy that saw it would
+size around it. That is still refused, and nothing on the context says it. The amount
+comes before an intent: it is what the strategy was given, it was the author's to pass
+in while it could not change, and since a run may now move it there is no other way for
+a strategy that sizes itself to follow it. The one strategy a budget names to divide the
+capital is also told each member's amount, which it set, and each member's `holdings`.
+
 Written before the implementation for the same reason ADR-0025 was: the
 decision that matters — *what a strategy is allowed to see, and who assembles
 it* — is cheap to settle now and expensive to change once strategy authors

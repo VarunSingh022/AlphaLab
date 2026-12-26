@@ -296,6 +296,8 @@ CLASSIFIED: dict[tuple[str, str], str] = {
         "0095",
         "A plan's children and a queue's book are still the historical drivers' and the host's",
     ): "FUT-011",
+    # ADR-0096, v4.4 (W34): capital moved between a run's strategies while it runs.
+    ("0096", "A member's profit and loss is the allocator's to work out"): "OFE-015",
 }
 
 

@@ -2,10 +2,11 @@
 
 A strategy answers in a market event, a slice, a timer, an observation, the fills and
 orders it is told of, and its own shutdown. An instruction -- a cancel, an amend, a
-package, an exercise, an election -- is not an order, and each step that asks a strategy
-anything has to carry it out. Until v4.4.0 three of them did not carry out an election:
-one returned from ``on_slice``, ``on_timer`` or ``on_observation`` left no record, and the
-holder was given the action's default; nor did a strategy's shutdown.
+package, an exercise, an election, a member's capital -- is not an order, and each step
+that asks a strategy anything has to carry it out. Until v4.4.0 three of them did not
+carry out an election: one returned from ``on_slice``, ``on_timer`` or ``on_observation``
+left no record, and the holder was given the action's default; nor did a strategy's
+shutdown.
 
 Every instruction is made here from every hook, and each must leave what it did.
 """
@@ -15,12 +16,14 @@ from __future__ import annotations
 import ast
 import inspect
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from decimal import Decimal
 from types import ModuleType
 from typing import Any
 
 import pytest
 
+from alphalab.allocation import AllocationRejected
 from alphalab.alt_data import (
     ExternalObservation,
     ObservationSource,
@@ -33,8 +36,9 @@ from alphalab.common.point_in_time import AvailabilityBasis, PointInTimeStamp, V
 from alphalab.execution import FillTiming
 from alphalab.oms.status import OrderStatus
 from alphalab.runtime import execution_pipeline
-from alphalab.runtime._pipeline import feedback
+from alphalab.runtime._pipeline import capital, feedback
 from alphalab.runtime.execution_pipeline import ExecutionPipeline, ExecutionPipelineState
+from alphalab.runtime.run import RunConfig
 from alphalab.strategy.context import StrategyContext
 from alphalab.strategy.events import (
     ElectionMade,
@@ -75,6 +79,7 @@ INSTRUCTIONS: dict[str, Callable[[float], Intent]] = {
         kind=IntentKind.ELECT,
         metadata={"action": "tender"},
     ),
+    "capital": lambda at: Intent(SID, SID, D(7), timestamp=at, kind=IntentKind.CAPITAL),
 }
 
 
@@ -84,13 +89,14 @@ def _resting(state: ExecutionPipelineState) -> Any:
 
 
 #: What each leaves behind it: the bid withdrawn, or cut; both legs' orders; its refusal,
-#: there being no option to exercise; its record.
+#: there being no option to exercise; its record; the amount set.
 LEFT: dict[str, Callable[[ExecutionPipelineState], bool]] = {
     "cancel": lambda s: _resting(s).status is OrderStatus.CANCELLED,
     "amend": lambda s: _resting(s).quantity == 4,
     "package": lambda s: sum("package_id" in o.metadata for o in s.oms.orders.orders()) == 2,
     "exercise": lambda s: any(isinstance(e, ExerciseRefused) for e in s.strategy.events),
     "elect": lambda s: any(isinstance(e, ElectionMade) for e in s.strategy.events),
+    "capital": lambda s: s.allocation.budget.strategy_budgets[SID] == 7,
 }
 
 HOOKS = (
@@ -160,6 +166,13 @@ def _schedule() -> RunSchedule:
     )
 
 
+def _dividing(config: RunConfig) -> RunConfig:
+    """The strategy may divide the capital, which is its own alone."""
+
+    budget = replace(config.pipeline.budget, allocator=SID)
+    return replace(config, pipeline=replace(config.pipeline, budget=budget))
+
+
 @pytest.mark.parametrize("hook", HOOKS)
 @pytest.mark.parametrize("instruction", INSTRUCTIONS)
 def test_an_instruction_leaves_what_it_did_from_every_hook(instruction: str, hook: str) -> None:
@@ -175,12 +188,15 @@ def test_an_instruction_leaves_what_it_did_from_every_hook(instruction: str, hoo
         subscriptions=("*",),
         schedule=_schedule(),
         timing=FillTiming.SAME_EVENT,
+        configure=_dividing,
     )
     state = inputs.uninterrupted().run.pipeline
     if hook == "on_shutdown":
         assert not LEFT[instruction](state)
         state, _, _ = ExecutionPipeline.stop_strategies(state, context_factory, 9.0)
     assert LEFT[instruction](state)
+    # Carried out where it was asked, so allocation is never handed it to size.
+    assert not any(isinstance(event, AllocationRejected) for event in state.allocation.events)
 
 
 # --------------------------------------------------------------------------- #
@@ -209,22 +225,31 @@ def test_every_step_that_asks_a_strategy_carries_out_what_it_instructs() -> None
     """Whatever dispatches carries out the instructions before the orders and those after.
 
     ``_deliver_feedback`` leaves the latter to its caller, which has the step's other
-    intents to carry out with them.
+    intents to carry out with them, and ``_asked_in_turn``, which asks the strategy that
+    divides the capital before the others, leaves both to the step it asks for.
     """
 
     asks = {"StrategyEngine.process_event", "StrategyEngine.deliver", "StrategyEngine.stop"}
-    found = {**_functions(execution_pipeline), **_functions(feedback)}
+    found = {
+        **_functions(execution_pipeline),
+        **_functions(feedback),
+        **_functions(capital),
+    }
     asking = {name for name, calls in found.items() if calls & asks}
     assert asking == {
+        "_asked_in_turn",
         "_deliver_feedback",
         "_deliver_instant",
         "deliver_child_fills",
         "process_market_event",
         "stop_strategies",
     }
-    for name in asking:
+    steps = (asking - {"_asked_in_turn"}) | {
+        name for name, calls in found.items() if "_asked_in_turn" in calls
+    }
+    for name in steps:
         assert "_instructions_requested" in found[name], name
-    after = (asking - {"_deliver_feedback"}) | {
+    after = (steps - {"_deliver_feedback"}) | {
         name for name, calls in found.items() if "_deliver_feedback" in calls
     }
     for name in after:
