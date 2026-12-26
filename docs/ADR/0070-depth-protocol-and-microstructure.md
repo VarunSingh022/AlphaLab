@@ -147,6 +147,10 @@ so a context costs nothing more. `DepthViewProtocol` names it for a strategy
 that needs it; `MarketViewProtocol` is unchanged, so no implementation of it
 outside AlphaLab stops satisfying it.
 
+*Extended in v4.4.0 (ADR-0100).* The event carries the depth record that left the book so,
+and the view reads an order-by-order feed's resting orders by their ids
+(`feed_orders`, `OrderFeedViewProtocol`).
+
 ## 6. Queue models over depth (`alphalab.execution.queue`)
 
 * **`PriceTimeQueue` reads displayed depth when an event carries it.** The

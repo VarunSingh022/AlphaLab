@@ -21,6 +21,8 @@ Topics
   ADR-0087)
 • The same bid under no queue model, and under one that reads displayed sizes
 • How far each is from the venue's own answer
+• What the strategy itself is told of the orders ahead of it (``event.record``,
+  ``context.market.feed_orders``, ADR-0100)
 
 What this shows
 ---------------
@@ -231,7 +233,33 @@ class Bids(BaseStrategy):
         return (Intent(STRATEGY, ACME.asset_id, Decimal(SIZE), timestamp=self._at, terms=terms),)
 
 
-def replayed(joins: float, queue: QueueModel | None) -> BacktestResult:
+class Watches(Bids):
+    """The same bid, and what became of the orders that were ahead of it (v4.4, ADR-0100).
+
+    The feed names each order, and the strategy is handed what the feed says of it.
+    """
+
+    def __init__(self, at: float) -> None:
+        super().__init__(at)
+        self.ahead: set[str] = set()
+        self.gone = {DepthAction.CANCEL: 0, DepthAction.EXECUTE: 0}
+
+    def on_depth(self, context: Any, event: Any) -> Iterable[Intent]:
+        change = event.record
+        if change.order_id in self.ahead and change.action in self.gone:
+            self.gone[change.action] += int(change.size)
+        elif event.timestamp == self._at:
+            self.ahead = {
+                name
+                for name, order in context.market.feed_orders(ACME.asset_id).items()
+                if (order.side, order.price) == (BookSide.BID, LIMIT)
+            }
+        return super().on_depth(context, event)
+
+
+def replayed(
+    joins: float, queue: QueueModel | None, strategy: Bids | None = None
+) -> BacktestResult:
     """The backtest of the bid placed at ``joins``, its place kept by ``queue``."""
 
     config = run_config(
@@ -253,7 +281,7 @@ def replayed(joins: float, queue: QueueModel | None) -> BacktestResult:
     state = start_strategy(
         create_runtime(),
         STRATEGY,
-        Bids(joins),
+        strategy or Bids(joins),
         config={},
         subscriptions={"depth"},
         at=T0 - 1.0,
@@ -339,7 +367,9 @@ def main() -> None:
     for joins in moments:
         venue, ahead = worked(joins)
         truth = together(venue.bought)
-        answers = [fills(replayed(joins, model)) for model in models]
+        watching = Watches(joins)
+        answers = [fills(replayed(joins, model)) for model in models[:-1]]
+        answers.append(fills(replayed(joins, models[-1], watching)))
         if answers[-1] != truth:
             raise SystemExit(f"Order by order the run says {answers[-1]}, and the venue {truth}.")
         waits = [waited(joins, answer) for answer in (*answers, truth)]
@@ -348,6 +378,8 @@ def main() -> None:
             if exact is not None and wait is not None:
                 error.append(wait - exact)
         cancelled, traded = who_left(joins, ahead, truth[0][0])
+        if tuple(watching.gone.values()) != (cancelled, traded):
+            raise SystemExit("The strategy was told of other orders leaving.")
         print(
             f"  {joins - T0:>7.0f}s{ahead:>8,}{cancelled:>11,}{traded:>8,}"
             + "".join(f"{shown(wait):>12}" for wait in waits)
@@ -361,6 +393,7 @@ def main() -> None:
     described = execution_assumptions(config.run.config.pipeline, ImmediateFill(), models[-1])
     print(f"\n  The run records its queue model: {described.queue_model}")
     print("  Every fill of the order-by-order runs is the venue's own.")
+    print("  And the strategy, reading the feed, counted the same orders leave ahead of it.")
 
 
 if __name__ == "__main__":

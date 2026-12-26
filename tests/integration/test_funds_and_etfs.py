@@ -31,6 +31,7 @@ from alphalab.backtesting import BacktestEngine, MarketDataset
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.core.enums import AssetType, OrderType
 from alphalab.data.calendar import MarketCalendar, SessionWindow
+from alphalab.execution.policy import BookWalkFill, FillPolicy, ImmediateFill, LiquidityCappedFill
 from alphalab.instrument.economics import economics_for
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.runtime.calendars import VenueCalendars
@@ -95,8 +96,9 @@ def run(
     plan: dict[float, tuple[Intent, ...]],
     calendars: VenueCalendars | None = None,
     also: tuple[tuple[InstrumentRecord, float, str], ...] = (),
+    policy: FillPolicy | None = None,
 ) -> Any:
-    base = backtest_config("S")
+    base = backtest_config("S", fill_policy=policy)
     pipeline = replace(
         base.pipeline,
         instruments=registry_of(FUND, ETF),
@@ -143,6 +145,17 @@ def test_an_etf_is_a_share_and_a_fund_deals_at_the_nav_after_its_cutoff() -> Non
     (reason,) = investor.rejections
     assert "200" in reason and "never sold short" in reason
     assert result.state.portfolio.positions[FUND.asset_id].quantity == D("150")
+
+
+@pytest.mark.parametrize(
+    "policy", [ImmediateFill(), LiquidityCappedFill(D("0.1")), BookWalkFill()], ids=repr
+)
+def test_a_fund_deals_every_unit_at_its_nav_however_the_run_fills(policy: FillPolicy) -> None:
+    """Five thousand, where a hundred are displayed: a fund has no book, and issues units."""
+
+    result, _ = run({MON_10: (asks(FUND, "5000", MON_10),)}, policy=policy)
+    fills = [(f.quantity, f.price, f.filled_at) for f in result.fills]
+    assert fills == [(D("5000"), D("10.20"), MON_NAV)]
 
 
 @pytest.mark.parametrize(

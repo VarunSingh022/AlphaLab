@@ -21,7 +21,7 @@ BLOCK = re.compile(r"^```python\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 
 def test_every_code_block_of_the_guide_runs_in_order() -> None:
     blocks = BLOCK.findall(GUIDE.read_text(encoding="utf-8"))
-    assert len(blocks) == 10
+    assert len(blocks) == 11
     namespace: dict[str, object] = {"__name__": "microstructure_guide"}
     for index, block in enumerate(blocks, start=1):
         exec(compile(block, f"{GUIDE.name}, block {index}", "exec"), namespace)

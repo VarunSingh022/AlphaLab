@@ -171,6 +171,23 @@ class DepthViewProtocol(Protocol):
         ...
 
 
+@runtime_checkable
+class OrderFeedViewProtocol(Protocol):
+    """A market view that reads the orders of an order-by-order feed (v4.4, ADR-0100).
+
+    The view the pipeline hands a strategy implements it: ``feed_orders(asset_id)`` is
+    every order the feed has resting in the asset, by the feed's id --
+    a :class:`~alphalab.market.depth.RestingOrder`, its side, price and what is left of
+    it -- or ``None`` where no such feed has built a book. The run's own orders are not
+    among them: they are in ``context.orders``. A protocol of its own, as
+    :class:`DepthViewProtocol` is.
+    """
+
+    def feed_orders(self, asset_id: str) -> Mapping[str, Any] | None:
+        """``asset_id``'s resting orders by id, or ``None`` when no feed has listed any."""
+        ...
+
+
 class ScopedLoggerProtocol(Protocol):
     """Structured, strategy-scoped write-only logger."""
 
@@ -502,6 +519,11 @@ class NoMarket:
 
     def book(self, asset_id: str) -> Any | None:
         """No book: a context built outside the pipeline was fed no depth (ADR-0070)."""
+
+        return None
+
+    def feed_orders(self, asset_id: str) -> Mapping[str, Any] | None:
+        """No orders either (ADR-0100)."""
 
         return None
 

@@ -123,7 +123,8 @@ class MarketEngine:
         :class:`~alphalab.market.events.DepthReceived` -- a quote, its top of the
         book, carrying the book -- and that quote becomes the asset's latest; a
         book with an empty side shows no quote, and is published as a
-        :class:`~alphalab.market.events.BookUpdated`.
+        :class:`~alphalab.market.events.BookUpdated`. Either carries the record
+        (ADR-0100).
 
         Raises:
             MarketValidationError: If the record would leave the book other than
@@ -137,10 +138,10 @@ class MarketEngine:
         event_id = MarketEngine._create_event_id()
         event: DepthReceived | BookUpdated
         if quote is None:
-            event = BookUpdated(event_id, payload.timestamp, book)
+            event = BookUpdated(event_id, payload.timestamp, book, payload)
             latest_quotes = state.latest_quotes
         else:
-            event = DepthReceived(event_id, payload.timestamp, quote, book)
+            event = DepthReceived(event_id, payload.timestamp, quote, book, payload)
             latest_quotes = state.latest_quotes.set(asset_id, quote)
         if isinstance(payload, DepthOrderEvent):
             assert resting is not None, "an L3 event leaves the book's orders"

@@ -185,6 +185,11 @@ def test_an_events_field_is_read_back_as_the_type_it_declares(
     for name, event in table.items():
         hints = get_type_hints(event)
         for field in fields(event):
+            if field.name in pipeline_snapshot._NOT_KEPT_OF_AN_EVENT:
+                # A strategy's to read when it is handed the event, and written nowhere
+                # (ADR-0100): so it is no part of what makes two events equal either.
+                assert hasattr(event, "__serializable__") and not field.compare, field.name
+                continue
             if hints[field.name] not in SAMPLES:
                 assert field.name in readers, f"{name}.{field.name} has no decoder"
                 continue

@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1525) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1533) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -99,7 +99,8 @@ every instruction from every hook, capital moved between a run's strategies, a s
 read at a calendar's sessions, and what an account on margin must trade, may borrow and is
 told, and what a limit order sent through the market pays, what a
 venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF1383),
-and orders of which one trades (W34, VF1384-VF1525).
+and orders of which one trades (W34, VF1384-VF1525); and what a strategy
+reads of an order-by-order feed (W34, VF1526-VF1533).
 Run them with ``--only VF01,...``.
 """
 
@@ -671,6 +672,9 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_MARKET_ENGINE = "alphalab/market/engine.py"
+_STRATEGY_CONTEXT = "alphalab/strategy/context.py"
+_MARKET_EVENTS_PY = "alphalab/market/events.py"
 _ALTERNATIVES = "alphalab/allocation/alternatives.py"
 _PIPE_ALTERNATIVES = "alphalab/runtime/_pipeline/alternatives.py"
 _ORDER_TERMS = "alphalab/common/order_terms.py"
@@ -12201,6 +12205,66 @@ V44: tuple[Any, ...] = (
         _RUNTIME_SNAPSHOT,
         "        least = quantity if key == _SET_FILLED else Decimal(0)\n",
         "        least = quantity if key != _ASKED_FOR else Decimal(0)\n",
+    ),
+    # --- ADR-0100 / V44-F64: an order-by-order feed read by a strategy -----
+    Mutation(
+        "VF1526",
+        "A book with two sides would come without the record that left it so.",
+        _MARKET_ENGINE,
+        "            event = DepthReceived(event_id, payload.timestamp, quote, book, payload)\n",
+        "            event = DepthReceived(event_id, payload.timestamp, quote, book)\n",
+    ),
+    Mutation(
+        "VF1527",
+        "A one-sided book would come without the record that left it so.",
+        _MARKET_ENGINE,
+        "            event = BookUpdated(event_id, payload.timestamp, book, payload)\n",
+        "            event = BookUpdated(event_id, payload.timestamp, book)\n",
+    ),
+    Mutation(
+        "VF1528",
+        "A run would keep each depth record it was fed.",
+        _MARKET_EVENTS_PY,
+        "    return {each.name: getattr(event, each.name) for each in fields(event) "
+        'if each.name != "record"}\n',
+        "    return {each.name: getattr(event, each.name) for each in fields(event)}\n",
+    ),
+    Mutation(
+        "VF1529",
+        "An event read back would be refused for the record it does not have.",
+        _RUNTIME_SNAPSHOT,
+        "        if member.name in _NOT_KEPT_OF_AN_EVENT:\n            continue\n",
+        "",
+    ),
+    Mutation(
+        "VF1530",
+        "A feed's orders would be gone through in the order they came.",
+        _CONTEXT_VIEWS,
+        "        return iter(sorted(self._orders))\n",
+        "        return iter(self._orders)\n",
+    ),
+    Mutation(
+        "VF1531",
+        "A strategy would be shown the orders of another instrument.",
+        _CONTEXT_VIEWS,
+        "        orders = self._market.depth_orders.get(asset_id)\n"
+        "        return None if orders is None else _FeedOrders(orders)\n",
+        "        orders = next(iter(self._market.depth_orders.values()), None)\n"
+        "        return None if orders is None else _FeedOrders(orders)\n",
+    ),
+    Mutation(
+        "VF1532",
+        "An instrument no such feed lists would have a book of no orders.",
+        _CONTEXT_VIEWS,
+        "        return None if orders is None else _FeedOrders(orders)\n",
+        "        return _FeedOrders(orders or {})\n",
+    ),
+    Mutation(
+        "VF1533",
+        "A context built outside a run would have a feed.",
+        _STRATEGY_CONTEXT,
+        '        """No orders either (ADR-0100)."""\n\n        return None\n',
+        '        """No orders either (ADR-0100)."""\n\n        return {}\n',
     ),
 )
 

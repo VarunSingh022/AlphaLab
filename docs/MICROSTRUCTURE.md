@@ -246,6 +246,50 @@ backtest(
 assert reader.spreads == [D("0.2"), D("0.10")]
 ```
 
+**What changed the book** comes with it (v4.4, ADR-0100). `event.record` is the depth record
+the feed sent, and an order-by-order feed names the order. A bid that shrinks by a hundred was
+sold to or was withdrawn, and the book shows the same either way:
+`context.market.feed_orders(asset_id)` is every order the feed has resting there, by its id.
+
+```python
+class ReadsTheOrders(BaseStrategy):
+    def __init__(self):
+        self.gone = []
+
+    def on_depth(self, context, event):
+        change = event.record
+        if change.action in (DepthAction.CANCEL, DepthAction.EXECUTE):
+            left = context.market.feed_orders(ACME.asset_id).get(change.order_id)
+            self.gone.append(
+                (change.order_id, change.action.value, change.size, left and left.size)
+            )
+        return ()
+
+
+def order(at, action, name, side, price, size):
+    side = BookSide.BID if side == "bid" else BookSide.ASK
+    change = (DepthAction(action), name, side, D(price), D(size), "XSYN", "USD")
+    return DepthOrderEvent(ACME.asset_id, float(at), at, *change)
+
+
+orders = ReadsTheOrders()
+backtest(
+    orders,
+    [
+        order(1, "add", "s1", "ask", "100.1", 400),
+        order(2, "add", "b1", "bid", "99.9", 300),
+        order(3, "add", "b2", "bid", "99.9", 200),
+        order(4, "execute", "b1", "bid", "99.9", 100),
+        order(5, "cancel", "b2", "bid", "99.9", 200),
+    ],
+    {"depth"},
+)
+assert orders.gone == [("b1", "execute", 100, 200), ("b2", "cancel", 200, None)]
+```
+
+A run keeps the book and not the record: an event read back from a saved run has none. The run's
+own orders are in `context.orders`, and not among the feed's.
+
 ## 4. The queue a passive order joins
 
 A queue model decides when a resting limit order has reached the front of its

@@ -314,6 +314,8 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0099", "Each way into a position holds its own capital"): "ALC-001",
     ("0099", "A bracket's exits work from the event after its entry fills"): "EXE-005",
     ("0099", "An execution plan and a package keep no sets"): "FUT-009",
+    # ADR-0100, v4.4 (W34): what a strategy reads of an order-by-order feed.
+    ("0100", "An event read back from a saved run has no record"): "BDY-003",
 }
 
 

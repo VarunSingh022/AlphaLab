@@ -28,6 +28,13 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **Each order of an order-by-order feed, read by a strategy** (ADR-0100, W34). `on_depth` is
+  handed the depth record with the book it left, as `event.record`: which order was added,
+  changed, withdrawn or traded with, and for how much. `context.market.feed_orders(asset_id)`
+  is every order the feed has resting there, by its id (`OrderFeedViewProtocol`). A strategy
+  was shown the total at each price, in which a cancel and a trade look the same. The record is
+  a field of `DepthReceived` and `BookUpdated`. No result, payload or digest moves: a run keeps
+  the book and not the record.
 - **Orders that are alternatives: a target and a stop of which one trades** (ADR-0099, W34).
   `OrderTerms.limit(target, one_of="exit")` and `OrderTerms.stop(guard, one_of="exit")`:
   what one of a strategy's orders in an instrument fills is taken from the others that name

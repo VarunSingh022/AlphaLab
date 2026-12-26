@@ -609,7 +609,8 @@
         "alphalab/runtime/_pipeline/displayed.py: _held_from, _within_the_market; V44-F58",
         "docs/audit/scripts/mutation_v4_4.py VF1247-VF1286: 40 of 40 caught, each by a test whose first failure was read; thirteen displaced ones re-aimed and caught again",
         "ADR-0098: a live session hears its venue, and a strategy what becomes of all it asks for (V44-F60)",
-        "ADR-0099: orders of which one trades (V44-F61), and what a strategy reads as working (V44-F62)"
+        "ADR-0099: orders of which one trades (V44-F61), and what a strategy reads as working (V44-F62)",
+        "ADR-0099 and ADR-0100: orders of which one trades, one order named among several, and an order-by-order feed read by the strategy on it (V44-F61 to V44-F64)"
       ]
     },
     {
@@ -1585,6 +1586,17 @@
       "fix": "ADR-0099, section 4. metadata['order'] on either names one order by its id, which on_order and context.orders give; a name that is not working, or is another strategy's, is refused and told. An amendment that names none is of the only one there is or, of several, the one of its type, time in force and set.",
       "tests": "tests/integration/test_a_strategy_names_one_order.py: a ladder of bids in a queue, against withdrawing and replacing it; an entry given up beside a guarded position; refusals; at a venue; on every driver",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F64",
+      "date": "2026-12-27",
+      "workstream": "W34",
+      "kind": "gap (v4.3.0)",
+      "what": "A strategy on an order-by-order feed was shown the total and the count at each price and nothing of the orders. A bid smaller by a hundred had been withdrawn or sold to, the feed said which, the run's own queue model read it since ADR-0087, and the strategy could not. Nor could it read how large the orders at a price were, or whether one it had seen was still there.",
+      "cause": "The depth hook was handed the book a record left and not the record, and the market view read books and not the feed's orders, which the market state has held since v4.3. ADR-0070 lists what it leaves out, and this was not in it.",
+      "fix": "ADR-0100. DepthReceived and BookUpdated carry record, the feed's own, for the strategy to read and not for the run to keep: it is written in no payload and compared in no equality. context.market.feed_orders(asset_id) is the feed's resting orders by id, gone through in the order of the ids, which a saved run keeps. OrderFeedViewProtocol names it.",
+      "tests": "tests/integration/test_an_order_feed_is_read_by_a_strategy.py: a strategy that trades on what was withdrawn against what was traded, held to a book of orders kept outside the engine, on every driver; examples/98",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1880,6 +1892,12 @@
       "change": "V44-F63: a cancel or an amendment that names one order",
       "kind": "additive",
       "moves": "No run: metadata['order'] on either meant nothing before. An amendment that names no order was refused where a strategy had several, and is made when one of them is of its type, time in force and set.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0100: the depth record on a depth event, and a feed's orders by id",
+      "kind": "additive",
+      "moves": "No run and no payload: the record is written nowhere and compared nowhere.",
       "migration": "None."
     }
   ],
@@ -2610,6 +2628,10 @@
     {
       "date": "2026-12-27",
       "entry": "W34: the review ran the guide's own bracket over a bar that reaches both exits, and it ended short (V44-F61). Orders can now be alternatives (ADR-0099). Its tests found that a half-filled order read as wholly working to its strategy (V44-F62)."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "W34: a strategy trading beside an order-by-order feed could not read what the feed says, though the run's queue model could. It is handed each record, and may look up any order (ADR-0100, V44-F64)."
     }
   ]
 }

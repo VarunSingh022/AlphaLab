@@ -2193,6 +2193,8 @@ def _event[EventT](
     for member in fields(cls):  # type: ignore[arg-type]
         if member.name in _ADDED_EVENT_FIELDS and member.name not in payload:
             continue  # written before the field existed: its default (ADR-0062)
+        if member.name in _NOT_KEPT_OF_AN_EVENT:
+            continue
         raw = require(payload, member.name)
         decoder = decoders.get(member.name)
         kwargs[member.name] = (
@@ -2778,6 +2780,10 @@ def _assets(value: Any, where: str) -> tuple[str, ...]:
 #: from before reads each as its default. ``package_id`` (v4.3, ADR-0062) is a
 #: fill's or an order event's package, empty for an order that is no leg.
 _ADDED_EVENT_FIELDS: Final = frozenset({"package_id"})
+
+#: What a strategy is handed with an event and a run does not keep: the depth record that
+#: left a book as the event shows it (ADR-0100).
+_NOT_KEPT_OF_AN_EVENT: Final = frozenset({"record"})
 
 _STRATEGY_FIELDS: Mapping[str, Any] = {
     "timestamp": as_instant,

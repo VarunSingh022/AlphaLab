@@ -32,11 +32,14 @@ from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
 from alphalab.conventions.lot import LotSpecification
 from alphalab.core.enums import AssetType
 from alphalab.execution import FillTiming
+from alphalab.execution.policy import BookWalkFill
 from alphalab.instrument.borrow import BorrowAvailability, BorrowTerms
 from alphalab.instrument.controls import TradingControls, TradingHalt
 from alphalab.instrument.margin import MarginBasis, MarginScenario, MarginTerms, ScenarioMargin
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.registry import declare_margin_model, declare_trading_controls
+from alphalab.market.depth import DepthSnapshot
+from alphalab.market.level import OrderBookLevel
 from alphalab.oms.status import OrderStatus
 from alphalab.risk.events import BuyIn, MarginCall
 from alphalab.risk.limits import MarginLimit, OrderSizeLimit
@@ -924,3 +927,41 @@ def test_a_buy_in_of_a_short_held_between_strategies_is_one_order() -> None:
     assert traded(run, recalled) == [(2.0, -100), (7.0, 50)]
     shares = dict(run.pipeline.allocation.strategy_positions or {})
     assert [shares[sid][recalled.asset_id] for sid in ("A", "B")] == [D(-25), D(-25)]
+
+
+# --------------------------------------------------------------------------- #
+# Through a displayed book
+# --------------------------------------------------------------------------- #
+
+
+def test_a_calls_sale_takes_each_displayed_price_of_the_book() -> None:
+    """Forty are bid for ten cents under the middle, sixty at twenty: the called sale walks them."""
+
+    def shown(at: float, middle: int) -> DepthSnapshot:
+        steps = [(D(n) / 10, D(size)) for n, size in ((1, 40), (2, 60), (3, 200))]
+        bids = tuple(OrderBookLevel(middle - away, size, 1) for away, size in steps)
+        asks = tuple(OrderBookLevel(middle + away, size, 1) for away, size in steps)
+        return DepthSnapshot(LEVERED.asset_id, at, int(at), bids, asks, "XNAS", "USD")
+
+    class Buys(BaseStrategy):
+        def on_depth(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+            if event.timestamp != 2.0:
+                return ()
+            return (Intent(SID, LEVERED.asset_id, D(180), timestamp=2.0),)
+
+    def walks(config: RunConfig) -> RunConfig:
+        return replace(account()(config), fill_policy=BookWalkFill())
+
+    data = [shown(at, middle) for at, middle in FALL.items()]
+    inputs = family([LEVERED], data, Buys, subscriptions=("depth",), timing=FillTiming.SAME_EVENT,
+                    configure=walks)  # fmt: skip
+    run = through_every_driver(inputs)
+    taken = [(f.filled_at, int(f.quantity), f.price) for f in run.pipeline.fills]
+    # Bought up the asks, and called at 60, 45 and 40: each sale the next event's, down the bids.
+    assert taken == [
+        (2.0, 40, D("100.1")), (2.0, 60, D("100.2")), (2.0, 80, D("100.3")),
+        (9.0, 40, D("54.9")), (9.0, 48, D("54.8")),
+        (12.0, 40, D("39.9")), (12.0, 11, D("39.8")), (13.0, 18, D("39.8")),
+    ]  # fmt: skip
+    cash = 10_000 - sum(q * p for _, q, p in taken[:3]) + sum(q * p for _, q, p in taken[3:])
+    assert run.pipeline.portfolio.cash.balance("USD") == cash

@@ -84,6 +84,7 @@ from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.instrument.terms import OptionTerms
 from alphalab.market.bar import Bar
+from alphalab.market.depth import RestingOrder
 from alphalab.market.events import (
     BarClosed,
     MarketEvent,
@@ -689,6 +690,29 @@ class RiskView:
 # ---------------------------------------------------------------------------
 
 
+class _FeedOrders(Mapping[str, RestingOrder]):
+    """An order-by-order feed's resting orders, read through in the order of their ids.
+
+    They are kept as they came, and come back from a saved run in the order of their ids.
+    A strategy that goes through them must find the same in both, so it is shown the
+    order that both can keep.
+    """
+
+    __slots__ = ("_orders",)
+
+    def __init__(self, orders: Mapping[str, RestingOrder]) -> None:
+        self._orders = orders
+
+    def __getitem__(self, order_id: str) -> RestingOrder:
+        return self._orders[order_id]
+
+    def __len__(self) -> int:
+        return len(self._orders)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(sorted(self._orders))
+
+
 @slot_init
 @dataclass(frozen=True, slots=True)
 class MarketView:
@@ -718,6 +742,18 @@ class MarketView:
         """
 
         return self._market.latest_books.get(asset_id)
+
+    def feed_orders(self, asset_id: str) -> Mapping[str, RestingOrder] | None:
+        """The orders an order-by-order feed has resting in ``asset_id``, by its ids (ADR-0100).
+
+        ``None`` for an asset no such feed has built a book of. What
+        :class:`~alphalab.strategy.context.OrderFeedViewProtocol` names. Looked up by
+        id at no cost that grows with the book, and read through in the order of the
+        ids, whether or not the run was saved in between.
+        """
+
+        orders = self._market.depth_orders.get(asset_id)
+        return None if orders is None else _FeedOrders(orders)
 
     def bar(self, asset_id: str) -> Bar | None:
         """The latest bar published for ``asset_id``, of whatever interval, or ``None``.

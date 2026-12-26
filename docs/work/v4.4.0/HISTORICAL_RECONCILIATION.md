@@ -12,11 +12,11 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**817 items.**
+**818 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 638 |
+| 1. Completed and verified | 639 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 1 |
 | 4. To be implemented in v4.4 | 0 |
@@ -195,7 +195,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FEA-006 | Engine-parity certification report for a release | v3.13.0 | implemented (v3.13.0) | tests/regression/test_release_certification.py; tests/regression/test_release_certification.py | 1. Completed and verified |  |
 | BDY-001 | Deliberate boundary re-examined: No single runtime spanning all engines | v3.13.0 | kept as a boundary (v3.13.0) | tests/regression/test_shared_names_stay_distinct.py | 6. Deliberately excluded |  |
 | BDY-002 | Deliberate boundary re-examined: No allocation visibility inside StrategyContext | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
-| BDY-003 | Deliberate boundary re-examined: No depth hook on StrategyProtocol | v3.13.0 | implemented (v4.3.0) | tests/integration/test_depth_backtest.py | 1. Completed and verified |  |
+| BDY-003 | Deliberate boundary re-examined: No depth hook on StrategyProtocol | v3.13.0 | implemented (v4.3.0) | tests/integration/test_depth_backtest.py; tests/integration/test_an_order_feed_is_read_by_a_strategy.py | 1. Completed and verified |  |
 | BDY-004 | Deliberate boundary re-examined: No per-environment promotion policy | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
 | BDY-005 | Deliberate boundary re-examined: No remediation in health or reconciliation | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
 | BDY-006 | Deliberate boundary re-examined: No default tolerance anywhere | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-99 items: completed and verified 95, superseded or reclassified 3, deliberately excluded 1.
+100 items: completed and verified 96, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -618,6 +618,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0097 | an account on margin |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0097-an-account-on-margin.md | 1. Completed and verified |  |
 | ADR-0098 | what a strategy hears of its orders and may ask of a venue |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0098-what-a-strategy-hears-of-its-orders-and-may-ask-of-a-venue.md | 1. Completed and verified |  |
 | ADR-0099 | orders that are alternatives |  | **Accepted** (2026-12-27), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0099-orders-that-are-alternatives.md | 1. Completed and verified |  |
+| ADR-0100 | each order of an order by order feed |  | **Accepted** (2026-12-27), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0100-each-order-of-an-order-by-order-feed.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
