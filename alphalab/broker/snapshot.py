@@ -64,13 +64,16 @@ Version   Release  What changed
                    report applied per amended order, position and the balances
                    (ledger BRK-002). A version-1 mirror applied no numbered
                    report, so the upgrade records none.
+3         v4.4     May state an instant as a count of whole nanoseconds
+                   (ADR-0092), and is written only for a mirror that holds one:
+                   every other is written at version 2, byte for byte.
 ========  =======  ==============================================================
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from enum import Enum
 from typing import Any, Final
@@ -99,10 +102,16 @@ from alphalab.broker.reconciliation import (
 )
 from alphalab.broker.state import BrokerState, ConnectionStatus
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import decoded_instant, holds_whole_nanoseconds
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.enums import AssetType, OrderType, Side, TimeInForce
 from alphalab.core.enums import OrderStatus as CoreOrderStatus
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.persistence.upgrade import (
+    SchemaHistory,
+    SchemaStep,
+    require_written_version,
+    whole_nanoseconds_step,
+)
 
 __all__ = [
     "BROKER_SCHEMA_HISTORY",
@@ -121,8 +130,12 @@ class BrokerSnapshotDecodeError(BrokerError):
 
 
 #: Schema version this module reads and writes. New in v2.16; see ADR-0033.
-#: Version 2 (v3.11) carries the venue sequences.
-BROKER_SNAPSHOT_SCHEMA: Final = 2
+#: Version 2 (v3.11) carries the venue sequences. Version 3 (v4.4, ADR-0092) may
+#: state an instant as a count of whole nanoseconds, and is written only then.
+BROKER_SNAPSHOT_SCHEMA: Final = 3
+
+#: The version a mirror whose every instant is decimal seconds is written at.
+_DECIMAL_SECONDS: Final = 2
 
 _SUBSYSTEM: Final = "broker"
 
@@ -178,12 +191,29 @@ class BrokerSnapshot:
     duplicates: tuple[ExecutionDecision, ...] = ()
     #: See :attr:`~alphalab.broker.state.BrokerState.venue_sequences`.
     venue_sequences: Mapping[str, int] = field(default_factory=dict)
-    schema_version: int = BROKER_SNAPSHOT_SCHEMA
+    schema_version: int = _DECIMAL_SECONDS
 
 
 # ---------------------------------------------------------------------------
 # Capture
 # ---------------------------------------------------------------------------
+
+
+def _counted(snapshot: BrokerSnapshot) -> bool:
+    """Whether an instant of the venue side counts whole nanoseconds (ADR-0092)."""
+
+    return holds_whole_nanoseconds(
+        (
+            snapshot.account,
+            snapshot.positions,
+            snapshot.orders,
+            snapshot.executions,
+            snapshot.events,
+            snapshot.last_heartbeat,
+            snapshot.breaks,
+            snapshot.duplicates,
+        )
+    )
 
 
 def capture(
@@ -203,7 +233,7 @@ def capture(
     bindings = dict(mapping.to_broker) if mapping is not None else {}
     reconciliation = log if log is not None else ReconciliationLog()
 
-    return BrokerSnapshot(
+    snapshot = BrokerSnapshot(
         broker_name=state.broker_name,
         connection_status=state.connection_status,
         account=state.account,
@@ -217,8 +247,10 @@ def capture(
         breaks=reconciliation.breaks.to_tuple(),
         duplicates=reconciliation.duplicates.to_tuple(),
         venue_sequences=dict(state.venue_sequences),
-        schema_version=BROKER_SNAPSHOT_SCHEMA,
     )
+    if _counted(snapshot):
+        return replace(snapshot, schema_version=BROKER_SNAPSHOT_SCHEMA)
+    return snapshot
 
 
 # ---------------------------------------------------------------------------
@@ -297,9 +329,10 @@ def _decimal(value: Any, field_name: str) -> Decimal:
 
 
 def _instant(value: Any, field_name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    instant = decoded_instant(value)
+    if instant is None:
         raise BrokerSnapshotDecodeError(f"{field_name} is not an instant: {value!r}")
-    return float(value)
+    return instant
 
 
 def _sequence(payload: Mapping[str, Any], key: str) -> Sequence[Any]:
@@ -473,8 +506,11 @@ def _event(record: Any) -> BrokerEvent:
         )
     payload = _mapping(data, "event")
     known = {f.name for f in cls.__dataclass_fields__.values()}
+    held = {k: v for k, v in payload.items() if k in known}
+    if "timestamp" in held:
+        held["timestamp"] = _instant(held["timestamp"], f"{tag}.timestamp")
     try:
-        return cls(**{k: v for k, v in payload.items() if k in known})
+        return cls(**held)
     except Exception as exc:
         raise BrokerSnapshotDecodeError(f"{tag} could not be decoded: {payload!r}") from exc
 
@@ -523,6 +559,7 @@ BROKER_SCHEMA_HISTORY = SchemaHistory(
             "order, position and the balances; a version-1 mirror applied none",
             upgrade=_v1_to_v2,
         ),
+        whole_nanoseconds_step(2),
     ),
 )
 
@@ -534,16 +571,16 @@ def from_primitives(payload: Mapping[str, Any]) -> BrokerSnapshot:
         BrokerSnapshotDecodeError: If the payload is not an object, is missing a
             field, or holds a value of the wrong type.
         StateDecodeError: If it declares a schema version this build does not
-            read. A version-1 payload is upgraded (see the module docstring);
-            there is no unversioned shape.
+            read, or one its instants are not written at. A version-1 payload is
+            upgraded (see the module docstring); there is no unversioned shape.
     """
 
     if not isinstance(payload, Mapping):
         raise BrokerSnapshotDecodeError(f"Broker snapshot payload is not an object: {payload!r}")
 
-    payload = BROKER_SCHEMA_HISTORY.upgrade(payload)
+    payload, version = BROKER_SCHEMA_HISTORY.read(payload)
 
-    return BrokerSnapshot(
+    snapshot = BrokerSnapshot(
         broker_name=str(_require(payload, "broker_name")),
         connection_status=_enum(
             ConnectionStatus, _require(payload, "connection_status"), "connection_status"
@@ -562,5 +599,15 @@ def from_primitives(payload: Mapping[str, Any]) -> BrokerSnapshot:
             str(key): _venue_sequence(str(key), value)
             for key, value in _mapping(payload, "venue_sequences").items()
         },
-        schema_version=BROKER_SNAPSHOT_SCHEMA,
     )
+    counted = _counted(snapshot)
+    written = BROKER_SNAPSHOT_SCHEMA if counted else _DECIMAL_SECONDS
+    require_written_version(
+        _SUBSYSTEM,
+        version,
+        written,
+        current=BROKER_SNAPSHOT_SCHEMA,
+        earliest=_DECIMAL_SECONDS,
+        counted=counted,
+    )
+    return replace(snapshot, schema_version=written)

@@ -66,7 +66,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum, IntEnum, StrEnum, auto, unique
-from itertools import pairwise
+from itertools import chain, pairwise
 from typing import Any, Final
 
 from alphalab.allocation.engine import AllocationEngine
@@ -74,6 +74,7 @@ from alphalab.alt_data.streaming import ObservationDelivery
 from alphalab.backtesting.exceptions import BacktestError
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.constants import DEFAULT_ENCODING
+from alphalab.common.instant import instant_key, kept_instant, rounded_beside_counted, unplaced
 from alphalab.conventions.daycount import DayCount, day_count_days, days_in_year
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
@@ -912,7 +913,7 @@ class DeliveryAmendment:
     def key(self) -> str:
         """The delivery it names: holding, effective instant and leg."""
 
-        return f"delivery:{self.holding}|{self.effective_at!r}|{self.asset_id}"
+        return f"delivery:{self.holding}|{instant_key(self.effective_at)}|{self.asset_id}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -990,7 +991,7 @@ class PaymentAmendment:
     def key(self) -> str:
         """The payment it names: holding, effective instant and currency."""
 
-        return f"{self.holding}|{self.effective_at!r}|{self.currency}"
+        return f"{self.holding}|{instant_key(self.effective_at)}|{self.currency}"
 
 
 def _require_terms(terms: ElectiveTerms, at: float, asset_id: str) -> None:
@@ -1162,7 +1163,7 @@ class ScheduleEntry:
 
 
 def _entry(kind: ScheduleKind, at: float, identity: str, item: object) -> ScheduleEntry:
-    return ScheduleEntry(float(at), _PLACE[kind], kind, identity, item)
+    return ScheduleEntry(kept_instant(at), _PLACE[kind], kind, identity, item)
 
 
 def _daily_entries(
@@ -1550,6 +1551,27 @@ class RunSchedule:
 
 #: A schedule with nothing in it: a run of records alone, as before v4.1.1.
 EMPTY_SCHEDULE: Final = RunSchedule()
+
+
+def require_one_clock(schedule: RunSchedule, records: Iterable[float]) -> None:
+    """Refuse a schedule that no order places among the instants of ``records`` (v4.4, ADR-0092).
+
+    An entry applies before the records of its instant or after them, so where
+    either counts whole nanoseconds the other has to name a moment exactly too.
+
+    Raises:
+        ScheduleValidationError: If one counts nanoseconds and the other holds a
+            number of decimal seconds that is no whole number of them.
+    """
+
+    entries = [entry.at for entry in schedule.entries]
+    rounded = rounded_beside_counted(chain(entries, records)) if entries else None
+    if rounded is None:
+        return
+    kind = next((e.kind.value for e in schedule.entries if e.at == rounded), None)
+    raise ScheduleValidationError(
+        unplaced("A record" if kind is None else f"The schedule's {kind}", rounded)
+    )
 
 
 @dataclass(frozen=True, slots=True)

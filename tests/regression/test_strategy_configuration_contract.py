@@ -11,8 +11,9 @@ alone:
   and string-keyed mappings of these, at any depth.
 * **Converted**: a ``Decimal`` reads back as its exact text (exponent kept), a
   tuple as a list, a non-string mapping key as its JSON text, a ``StrEnum`` as
-  its value, a plain ``Enum`` as ``ClassName.MEMBER``, a ``UUID`` as its text, a
-  dataclass as a mapping of its fields.
+  its value, a plain ``Enum`` as ``ClassName.MEMBER``, a ``UUID`` as its text, an
+  ``Instant`` as the text of its count (v4.4), a dataclass as a mapping of its
+  fields.
 * **Refused at capture**: a ``set``, a non-finite ``float``, and any other object
   -- ``SerializationError``, naming the type, and nothing is written.
 
@@ -40,6 +41,7 @@ from typing import Any
 import pytest
 
 from alphalab.backtesting import BacktestEngine, BacktestResult
+from alphalab.common.instant import Instant
 from alphalab.lifecycle import digest_run
 from alphalab.persistence import deserialize, serialize
 from alphalab.persistence.exceptions import SerializationError
@@ -143,6 +145,7 @@ def test_a_json_native_value_reads_back_exactly(value: Any) -> None:
         (Side.BUY, "buy"),
         (Mode.FAST, "Mode.FAST"),
         (uuid.UUID(int=7), "00000000-0000-0000-0000-000000000007"),
+        (Instant(nanoseconds=1_700_000_000_000_000_100), "1700000000000000100ns"),
         (Window(2, 4), {"fast": 2, "slow": 4}),
     ],
     ids=repr,

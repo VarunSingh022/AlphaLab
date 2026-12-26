@@ -220,7 +220,10 @@ def finite_decimal(value: object, field_name: str) -> Decimal:
 
 
 def finite_float(value: object, field_name: str) -> float:
-    """``float(value)`` for a persisted instant or ratio, refused unless it is finite.
+    """``float(value)`` for a persisted ratio, refused unless it is finite.
+
+    An instant is read by :func:`~alphalab.common.instant.finite_instant`, which
+    keeps one that counts nanoseconds.
 
     Raises:
         AlphaLabValidationError: If ``value`` is not finite.

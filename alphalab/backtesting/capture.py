@@ -170,6 +170,13 @@ from alphalab.backtesting.state import (
 from alphalab.common.append_log import AppendOnlyLog, _since
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.currency_units import CurrencyUnits
+from alphalab.common.instant import (
+    NANOSECONDS_PER_SECOND,
+    Instant,
+    decoded_instant,
+    kept_instant,
+    whole_nanoseconds,
+)
 from alphalab.execution.queue import QueueModel
 from alphalab.oms.ids import OrderId, order_text
 from alphalab.persistence.exceptions import PersistenceError, SerializationError
@@ -288,15 +295,19 @@ class FixedInterval:
 
     The series runs from the first grid instant at or after the run's first
     equity point to the last at or before its last. Grid instants are compared
-    with the run's timestamps exactly, and reported as the nearest float.
+    with the run's timestamps exactly, and reported as the nearest float. An
+    ``origin`` counted in whole nanoseconds gives a grid that is (v4.4,
+    ADR-0092): its interval is the whole number of them it is written as, and
+    each of its instants is compared and reported as its count.
 
     Attributes:
         seconds: The interval; positive and finite.
         origin: An instant on the grid; finite.
 
     Raises:
-        CaptureError: If either is not a finite number, or ``seconds`` is not
-            positive.
+        CaptureError: If either is not a finite number, ``seconds`` is not
+            positive, or it is no whole number of nanoseconds beside an
+            ``origin`` that counts them.
     """
 
     seconds: float
@@ -309,9 +320,33 @@ class FixedInterval:
                 raise CaptureError(f"FixedInterval.{name} must be a number, got {value!r}.")
             if not math.isfinite(value):
                 raise CaptureError(f"FixedInterval.{name} must be finite, got {value!r}.")
-            object.__setattr__(self, name, float(value))
+        object.__setattr__(self, "seconds", float(self.seconds))
+        object.__setattr__(self, "origin", kept_instant(self.origin))
         if self.seconds <= 0.0:
             raise CaptureError(f"FixedInterval.seconds must be positive, got {self.seconds!r}.")
+        if type(self.origin) is Instant and whole_nanoseconds(self.seconds) is None:
+            raise CaptureError(
+                f"FixedInterval.seconds is {self.seconds!r}, no whole number of nanoseconds, and "
+                "its origin counts them: such a grid has no instant one interval on. State an "
+                "interval of whole nanoseconds, or an origin in decimal seconds."
+            )
+
+
+def _pace(grid: FixedInterval) -> Fraction:
+    """The grid's interval as its instants are apart: the float it is, or the count it states."""
+
+    counted = whole_nanoseconds(grid.seconds) if type(grid.origin) is Instant else None
+    if counted is None:
+        return Fraction(grid.seconds)
+    return Fraction(counted, NANOSECONDS_PER_SECOND)
+
+
+def _reported(grid: FixedInterval, instant: Fraction) -> float:
+    """A grid instant as the series reports it: counted when its origin is, else a float."""
+
+    if type(grid.origin) is not Instant:
+        return float(instant)
+    return Instant(nanoseconds=int(instant * NANOSECONDS_PER_SECOND))
 
 
 @unique
@@ -1003,13 +1038,13 @@ class _Series:
             grid = self._grid
             assert isinstance(grid, FixedInterval)
             if self._next is None:
-                origin, seconds = Fraction(grid.origin), Fraction(grid.seconds)
+                origin, seconds = Fraction(grid.origin), _pace(grid)
                 self._index = math.ceil((Fraction(timestamp) - origin) / seconds)
                 self._next = origin + self._index * seconds
             else:
                 assert latest is not None
                 while self._next < timestamp:
-                    self._emit(float(self._next), latest)
+                    self._emit(_reported(grid, self._next), latest)
                     if self.ended:
                         return
                     self._advance(grid)
@@ -1027,14 +1062,14 @@ class _Series:
         if isinstance(grid, FixedInterval):
             assert self._next is not None
             while not self.ended and self._next <= latest[0]:
-                self._emit(float(self._next), latest)
+                self._emit(_reported(grid, self._next), latest)
                 self._advance(grid)
         else:
             self._emit(latest[0], latest)
 
     def _advance(self, grid: FixedInterval) -> None:
         self._index += 1
-        self._next = Fraction(grid.origin) + self._index * Fraction(grid.seconds)
+        self._next = Fraction(grid.origin) + self._index * _pace(grid)
 
     def _emit(self, instant: float, point: _Point) -> None:
         previous = self._previous
@@ -1093,8 +1128,8 @@ class _Series:
         self.ended = _boolean(state, "ended")
         self._index = _integer(state, "index")
         insolvent = state["insolvent_at"]
-        self.insolvent_at = None if insolvent is None else _number(insolvent, "insolvent_at")
-        self.instants = [_number(value, "instants") for value in state["instants"]]
+        self.insolvent_at = None if insolvent is None else _instant(insolvent, "insolvent_at")
+        self.instants = [_instant(value, "instants") for value in state["instants"]]
         self.returns = [_number(value, "returns") for value in state["returns"]]
         self._latest = _point_from(state["latest"])
         self._previous = _point_from(state["previous"])
@@ -1344,6 +1379,8 @@ def _exact_float(value: float) -> str:
 
 
 _WRITERS[float] = _exact_float
+# A moment counted in whole nanoseconds, as serialize writes it: its count, as text (v4.4).
+_WRITERS[Instant] = lambda instant: f'"{instant!r}"'
 
 
 def _order_id(value: OrderId) -> str:
@@ -1383,6 +1420,9 @@ def _array(value: Any) -> str:
 def _object(value: Any) -> str:
     if not value:
         return "{}"
+    if Instant in map(type, value):
+        # Its text before its place: serialize sorts a counted instant's key as text.
+        value = {repr(key) if type(key) is Instant else key: item for key, item in value.items()}
     # A text key quoted and an item's writer found by its exact type, as _key and
     # _write would, without calling either (TD-143); any other key through _key.
     writers = _WRITERS
@@ -1940,6 +1980,13 @@ def _number(value: Any, name: str) -> float:
     return float(value)
 
 
+def _instant(value: Any, name: str) -> float:
+    """:func:`_number` of an instant, which may be written as a count of nanoseconds."""
+
+    stated = decoded_instant(value)
+    return _number(value, name) if stated is None else stated
+
+
 def _rate_state(rate: FxRate) -> dict[str, Any]:
     return {
         "as_of": rate.as_of,
@@ -1956,7 +2003,7 @@ def _rate_from(entry: Mapping[str, Any]) -> FxRate:
         base=str(entry["base"]),
         quote=str(entry["quote"]),
         rate=Decimal(str(entry["rate"])),
-        as_of=_number(entry["as_of"], "as_of"),
+        as_of=_instant(entry["as_of"], "as_of"),
         source=str(entry["source"]),
         derived=bool(entry["derived"]),
     )
@@ -1967,7 +2014,8 @@ def _conversion_state(conversion: SeriesConversion) -> dict[str, Any]:
         "max_age_seconds": conversion.max_age_seconds,
         # As a number however the caller wrote it, so one instant has one text.
         "quotes": [
-            {**_rate_state(quote), "as_of": float(quote.as_of)} for quote in conversion.quotes
+            {**_rate_state(quote), "as_of": kept_instant(quote.as_of)}
+            for quote in conversion.quotes
         ],
     }
 
@@ -2025,7 +2073,7 @@ def _point_from(state: Mapping[str, Any] | None) -> _Point | None:
     if state is None:
         return None
     return (
-        _number(state["timestamp"], "timestamp"),
+        _instant(state["timestamp"], "timestamp"),
         Decimal(str(state["equity"])),
         {str(currency): Decimal(str(amount)) for currency, amount in state["flows"].items()},
         _rates_from(state["rates"]),
@@ -2057,7 +2105,7 @@ def _extractor_from(
     elif grid_state["kind"] == "FIXED_INTERVAL":
         grid = FixedInterval(
             seconds=_number(grid_state["seconds"], "seconds"),
-            origin=_number(grid_state["origin"], "origin"),
+            origin=_instant(grid_state["origin"], "origin"),
         )
     else:
         raise CaptureError(f"The capture state's grid is {grid_state['kind']!r}.")

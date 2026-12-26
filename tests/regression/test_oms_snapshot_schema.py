@@ -144,10 +144,12 @@ def malformed_unversioned() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def test_the_schema_constant_is_two() -> None:
-    """Version 1 was the first *declared* shape; version 2 (v3.11) added order terms."""
+def test_the_schema_constant_is_three() -> None:
+    """Version 1 was the first *declared* shape; version 2 (v3.11) added order terms; version
+    3 (v4.4) may state an instant as a count of nanoseconds (ADR-0092), and is written only
+    for a book holding one."""
 
-    assert OMS_SNAPSHOT_SCHEMA == 2
+    assert OMS_SNAPSHOT_SCHEMA == 3
 
 
 def test_the_oms_constant_is_not_an_alias_of_the_shared_default() -> None:
@@ -165,15 +167,17 @@ def test_the_oms_constant_is_not_an_alias_of_the_shared_default() -> None:
 
     source = inspect.getsource(oms_snapshot)
 
-    assert OMSSnapshot.__dataclass_fields__["schema_version"].default is OMS_SNAPSHOT_SCHEMA
+    # What a snapshot is unless it holds a count: the version v4.3 wrote.
+    assert OMSSnapshot.__dataclass_fields__["schema_version"].default == 2
     assert not hasattr(oms_snapshot, "DEFAULT_SCHEMA_VERSION")
-    assert "OMS_SNAPSHOT_SCHEMA: Final = 2" in source
+    assert "OMS_SNAPSHOT_SCHEMA: Final = 3" in source
     assert "= DEFAULT_SCHEMA_VERSION" not in source
     assert "import DEFAULT_SCHEMA_VERSION" not in source
 
 
 def test_capture_declares_the_version() -> None:
-    assert capture(_state()).schema_version == OMS_SNAPSHOT_SCHEMA
+    # Every instant of it is decimal seconds, so it is version 2's, as v4.3 wrote it.
+    assert capture(_state()).schema_version == OMS_SNAPSHOT_SCHEMA - 1
     assert current()["schema_version"] == 2
 
 
@@ -244,7 +248,7 @@ def test_reading_a_legacy_payload_does_not_make_the_payload_version_one() -> Non
     rewritten = deserialize(serialize(capture(restored)))
 
     assert "schema_version" not in legacy_unversioned_v0()
-    assert rewritten["schema_version"] == OMS_SNAPSHOT_SCHEMA
+    assert rewritten["schema_version"] == 2
     assert set(rewritten) == LEGACY_UNVERSIONED_V0_KEYS | {"schema_version"}
 
 
@@ -386,16 +390,17 @@ def test_other_subsystems_keep_their_own_schema_rules() -> None:
 
     Each subsystem's constant is its own. The values below are what they are
     *now* -- the portfolio's moved in v2.6 and the lifecycle's in v2.16 -- and
-    the property this test holds is that neither of those moved the OMS one.
+    the property this test holds is that neither of those moved the OMS one. v4.4
+    moved this one and the lifecycle's each for its own instants (ADR-0092).
     """
 
     from alphalab.lifecycle.snapshot import LIFECYCLE_SNAPSHOT_SCHEMA
     from alphalab.portfolio.snapshot import PORTFOLIO_SNAPSHOT_SCHEMA
 
-    assert OMS_SNAPSHOT_SCHEMA == 2  # v3.11: order terms, upgraded from 1
+    assert OMS_SNAPSHOT_SCHEMA == 3  # v3.11: order terms, upgraded from 1; v4.4: ADR-0092
     # v3.11 moved it to 5 for economics, and v4.4 to 6 for an account's forwards (ADR-0084).
     assert PORTFOLIO_SNAPSHOT_SCHEMA == 6
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
 
 
 def test_an_unversioned_portfolio_payload_gains_no_legacy_path() -> None:

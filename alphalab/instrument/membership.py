@@ -37,6 +37,7 @@ from decimal import Decimal, InvalidOperation
 from enum import Enum, unique
 from typing import Any
 
+from alphalab.common.instant import kept_instant, stated_instant
 from alphalab.data.packs import ReferencePack
 from alphalab.instrument.exceptions import InstrumentInputError
 
@@ -75,7 +76,7 @@ def _instant(value: Any, name: str) -> float:
         raise InstrumentInputError(
             f"MembershipChange.{name} must be a finite instant, got {value!r}."
         )
-    return float(value)
+    return kept_instant(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,8 +394,8 @@ def universe_from_primitives(name: str, record: Mapping[str, Any]) -> Historical
                 universe=name,
                 asset_id=change["asset_id"],
                 kind=MembershipKind[kind],
-                effective_at=change["effective_at"],
-                announced_at=change["announced_at"],
+                effective_at=stated_instant(change["effective_at"]),
+                announced_at=stated_instant(change["announced_at"]),
                 cash_per_unit=amount,
                 cash_currency=change.get("cash_currency"),
             )
@@ -403,7 +404,10 @@ def universe_from_primitives(name: str, record: Mapping[str, Any]) -> Historical
     if coverage is not None:
         if not isinstance(coverage, list | tuple) or len(coverage) != 2:
             raise InstrumentInputError(f"Universe {name!r}'s coverage is not a range.")
-        coverage = (coverage[0], coverage[1])
+        coverage = (stated_instant(coverage[0]), stated_instant(coverage[1]))
     return HistoricalUniverse(
-        name, tuple(decoded), coverage=coverage, known_until=record.get("known_until")
+        name,
+        tuple(decoded),
+        coverage=coverage,
+        known_until=stated_instant(record.get("known_until")),
     )

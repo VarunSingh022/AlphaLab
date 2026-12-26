@@ -59,6 +59,7 @@ from alphalab.common.arithmetic import (
 )
 from alphalab.common.evolve import evolve, slot_init
 from alphalab.common.ids import new_id
+from alphalab.common.instant import read_instant
 from alphalab.conventions.economics import CASH_EQUITY, InstrumentEconomics
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.agreements import FxMarginAgreement, posted_in
@@ -1019,7 +1020,7 @@ class PortfolioEngine:
             in_base=currency != deal.currency,
         )
         amount = to_money(owed, currency, state.account.currency_units)
-        settles_at = float(meta[SETTLES_AT])
+        settles_at = read_instant(meta[SETTLES_AT])
         account_id = state.account.account_id
         recorded = {
             SETTLES_AT: settles_at,

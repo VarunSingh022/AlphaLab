@@ -79,10 +79,16 @@ from alphalab.broker.snapshot import (
 from alphalab.broker.snapshot import (
     restore as restore_broker,
 )
+from alphalab.common.instant import decoded_instant, holds_whole_nanoseconds
 from alphalab.core.enums import OrderType
 from alphalab.persistence.decode import as_mapping, as_sequence, require
 from alphalab.persistence.exceptions import StateDecodeError
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.persistence.upgrade import (
+    SchemaHistory,
+    SchemaStep,
+    require_written_version,
+    whole_nanoseconds_step,
+)
 from alphalab.runtime.broker_routing import ChildOrderBindings, RoutingConfig
 from alphalab.runtime.live import LiveRunState
 from alphalab.runtime.run_snapshot import (
@@ -112,8 +118,14 @@ __all__ = [
 #: Schema version of the *pairing*. The two halves carry their own; see the
 #: module docstring for why they are nested rather than merged. Version 2
 #: (v3.11) carries the request ledger. Version 3 (phase 6, ledger FUT-041)
-#: records the digest of the instrument registry the run held.
-LIVE_SNAPSHOT_SCHEMA: Final = 3
+#: records the digest of the instrument registry the run held. Version 4 (v4.4,
+#: ADR-0092) may state when a request was issued as a count of whole nanoseconds,
+#: and is written only for a ledger holding one: every other pairing is written at
+#: version 3, byte for byte (:data:`_DECIMAL_SECONDS`), whatever its halves are.
+LIVE_SNAPSHOT_SCHEMA: Final = 4
+
+#: The version a pairing whose requests were issued at decimal seconds is written at.
+_DECIMAL_SECONDS: Final = 3
 
 _SUBSYSTEM: Final = "live run"
 
@@ -154,7 +166,7 @@ class LiveRunSnapshot:
     #: run that held none, or a payload of schema 2, which recorded none (phase
     #: 6, ledger FUT-041). Not part of any ``result_id``.
     instruments_digest: str | None = None
-    schema_version: int = LIVE_SNAPSHOT_SCHEMA
+    schema_version: int = _DECIMAL_SECONDS
 
 
 def _record(request: CancelRequest | ModifyRequest) -> IssuedRequestRecord:
@@ -171,16 +183,19 @@ def capture(state: LiveRunState) -> LiveRunSnapshot:
     orders. See :func:`alphalab.broker.snapshot.capture`.
     """
 
+    requests = tuple(_record(request) for request in state.requests.issued.values())
     return LiveRunSnapshot(
         run=capture_run(state.run),
         broker=capture_broker(state.broker, state.mapping, state.reconciliation),
         venue=state.routing.venue,
         currency=state.routing.currency,
         order_type=state.routing.order_type,
-        requests=tuple(_record(request) for request in state.requests.issued.values()),
+        requests=requests,
         held=tuple(sorted(state.held)),
         instruments_digest=_held_digest(state.run),
-        schema_version=LIVE_SNAPSHOT_SCHEMA,
+        schema_version=(
+            LIVE_SNAPSHOT_SCHEMA if holds_whole_nanoseconds(requests) else _DECIMAL_SECONDS
+        ),
     )
 
 
@@ -326,9 +341,10 @@ def _integer(value: object, field_name: str) -> int:
 
 
 def _instant(value: Any, field_name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    instant = decoded_instant(value)
+    if instant is None:
         raise StateDecodeError(f"live run snapshot {field_name} is not an instant: {value!r}")
-    return float(value)
+    return instant
 
 
 def _request_record(entry: Any) -> IssuedRequestRecord:
@@ -412,6 +428,7 @@ LIVE_SCHEMA_HISTORY = SchemaHistory(
             "version-2 payload recorded none, and one it held is checked by type alone",
             upgrade=_v2_to_v3,
         ),
+        whole_nanoseconds_step(3),
     ),
 )
 
@@ -430,7 +447,18 @@ def from_primitives(payload: Mapping[str, Any]) -> LiveRunSnapshot:
     """
 
     payload = as_mapping(payload, _SUBSYSTEM)
-    payload = LIVE_SCHEMA_HISTORY.upgrade(payload)
+    payload, version = LIVE_SCHEMA_HISTORY.read(payload)
+    requests = _requests(payload)
+    counted = holds_whole_nanoseconds(requests)
+    written = LIVE_SNAPSHOT_SCHEMA if counted else _DECIMAL_SECONDS
+    require_written_version(
+        _SUBSYSTEM,
+        version,
+        written,
+        current=LIVE_SNAPSHOT_SCHEMA,
+        earliest=_DECIMAL_SECONDS,
+        counted=counted,
+    )
 
     return LiveRunSnapshot(
         run=run_from_primitives(as_mapping(require(payload, "run"), "run")),
@@ -438,10 +466,10 @@ def from_primitives(payload: Mapping[str, Any]) -> LiveRunSnapshot:
         venue=str(require(payload, "venue")),
         currency=str(require(payload, "currency")),
         order_type=_order_type(require(payload, "order_type")),
-        requests=_requests(payload),
+        requests=requests,
         held=_held(payload),
         instruments_digest=_optional_digest(require(payload, "instruments_digest")),
-        schema_version=LIVE_SNAPSHOT_SCHEMA,
+        schema_version=written,
     )
 
 

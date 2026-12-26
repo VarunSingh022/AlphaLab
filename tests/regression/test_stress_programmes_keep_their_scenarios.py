@@ -80,6 +80,7 @@ def test_the_latest_programme_s_own_scenarios_take_no_earlier_name() -> None:
         "recorded_queue",
         "limited_books",
         "long_order_book",
+        "nanosecond_race",
         "corrupt_payloads",
     }
     assert not own & earlier, f"{sorted(own & earlier)} shadow an earlier programme's scenario"

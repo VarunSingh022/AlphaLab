@@ -93,6 +93,12 @@ LEDGER_SUPERSEDED: Final[Mapping[str, str]] = {
 #: workstream, and the disposition this programme has reached. An entry moves
 #: from V44 to its final disposition only with its evidence.
 V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
+    "DAT-008": (
+        "W31",
+        COMPLETED,
+        "Delivered in v4.4.0 (W31, ADR-0092): the ledger cites its tests. It was what v4.3 left "
+        "of GAP-22.",
+    ),
     "FUT-042": (
         "W09",
         PARTIAL,
@@ -249,9 +255,11 @@ SETTLED_LIMITATIONS: Final[tuple[Settled, ...]] = (
         "ADR-0070 L3",
         "0070",
         "Float-second time.",
-        EXCLUDED,
-        "DAT-008: integer-nanosecond time changes every instant's representation and every "
-        "identity over it, a 5.0 change by the stability policy.",
+        COMPLETED,
+        "Built in v4.4.0 (W31, ADR-0092): a caller may state an instant as an Instant, a whole "
+        "count of nanoseconds, and a run keeps it as one; "
+        "tests/integration/test_whole_nanosecond_runs.py. One given as a float stays one, and "
+        "no identity over it moves.",
     ),
     Settled(
         "ADR-0070 L4",

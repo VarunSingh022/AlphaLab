@@ -20,6 +20,7 @@ from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import current_id_position, new_id
+from alphalab.common.instant import instant_key, seconds_between
 from alphalab.common.order_terms import TimeInForce
 from alphalab.core.contribution import split_by_contribution
 from alphalab.core.fill import Fill as CoreFill
@@ -1530,7 +1531,7 @@ class ExecutionPipeline:
             return current, intents, orders
         # Derived, not drawn from the run's identifier stream: closing a slice
         # must not move every identifier minted after it.
-        event = SliceClosed(f"SLICE-{at!r}", at, assets)
+        event = SliceClosed(f"SLICE-{instant_key(at)}", at, assets)
         current, sliced, placed = _deliver_instant(current, event, last, context_factory, rates)
         return current, (*intents, *sliced), (*orders, *placed)
 
@@ -2318,12 +2319,14 @@ class ExecutionPipeline:
                     break
             record_of_settlement = TradeRecord(
                 # Derived, not drawn from the run's identifier stream.
-                trade_id=f"SETTLEMENT-{asset_id}-{timestamp!r}",
+                trade_id=f"SETTLEMENT-{asset_id}-{instant_key(timestamp)}",
                 asset_id=asset_id,
                 sector_id=_sector_for(current, asset_id),
                 realized_pnl=realized,
                 notional_value=ACCOUNTING_CONTEXT.multiply(position.quantity.copy_abs(), price),
-                holding_period_seconds=None if opened_at is None else timestamp - opened_at,
+                holding_period_seconds=(
+                    None if opened_at is None else seconds_between(opened_at, timestamp)
+                ),
                 contributions=shares,
             )
         if record_of_settlement is not None:
@@ -2346,7 +2349,7 @@ class ExecutionPipeline:
                 economics.multiplier,
                 timestamp,
                 rates,
-                f"DELIVERY-{asset_id}-{timestamp!r}",
+                f"DELIVERY-{asset_id}-{instant_key(timestamp)}",
             )
             portfolio = current.portfolio
         return _after_book_change(current, portfolio, timestamp, rates)
@@ -2401,7 +2404,7 @@ class ExecutionPipeline:
             exercise.underlying_value,
             timestamp,
             rates,
-            f"EXERCISE-{exercise.asset_id}-{timestamp!r}-{exercise.reference}",
+            f"EXERCISE-{exercise.asset_id}-{instant_key(timestamp)}-{exercise.reference}",
             instructed=True,
         )
 
@@ -2443,7 +2446,7 @@ class ExecutionPipeline:
             assignment.underlying_value,
             timestamp,
             rates,
-            f"ASSIGNMENT-{assignment.asset_id}-{timestamp!r}-{assignment.reference}",
+            f"ASSIGNMENT-{assignment.asset_id}-{instant_key(timestamp)}-{assignment.reference}",
         )
 
     @staticmethod
@@ -2625,7 +2628,7 @@ class ExecutionPipeline:
                 else None,
                 timestamp,
                 rates,
-                f"EXPIRY-{expiry.asset_id}-{timestamp!r}",
+                f"EXPIRY-{expiry.asset_id}-{instant_key(timestamp)}",
             )
         # Not exercised: the contract expires and is worth nothing.
         shares = _strategy_parts(
@@ -2646,7 +2649,7 @@ class ExecutionPipeline:
             record.currency,
             economics,
             shares,
-            f"EXPIRY-{expiry.asset_id}-{timestamp!r}",
+            f"EXPIRY-{expiry.asset_id}-{instant_key(timestamp)}",
         )
         return _after_book_change(current, current.portfolio, timestamp, rates)
 

@@ -28,6 +28,43 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **Time in whole nanoseconds** (ledger DAT-008, ADR-0070 limitation 3, ADR-0092,
+  W31). `alphalab.common.Instant` counts nanoseconds since the Unix epoch, exactly, and
+  is still a `float` of seconds to whatever takes one, so it goes wherever an instant
+  does: on a quote, a bar, an order-book event, a schedule's entry. Two events a
+  nanosecond apart are two, in order, and what the run makes of them -- an order, a
+  latency's arrival, a fill, a payment, a captured series -- keeps the count. A run
+  counts because its records do; there is no setting, and **a run given floats is
+  unchanged to the byte**, its identities, payloads and speed included. A float is never
+  taken for a count: `Instant.exactly`, `Instant.recorded` (at a source's own
+  resolution) and `Instant.nearest` restate one, each saying what becomes of its
+  fraction.
+  - *Reading a source*: `TimestampFormat` gains `EPOCH_NANOSECONDS`,
+    `EPOCH_MICROSECONDS`, `EPOCH_MILLISECONDS_EXACT`, `EPOCH_SECONDS_EXACT`,
+    `ISO_8601_AWARE_EXACT`, `ISO_8601_NAIVE_EXACT` and `DATE_ONLY_EXACT`, which a
+    caller declares in `IngestionRequest` or `declare_trade_schema`. `detect_schema`
+    never chooses one. A stream's message may state its timestamp as a count's text.
+    `alphalab.scheduler.NanosecondClock` reads the wall clock.
+  - *Order*: `alphalab.market.merge_records` puts several feeds in one order, by time
+    and then by the order they are given in, and `restamp_records` restates records held
+    as floats. A float that was rounded has no place among counted instants, and a
+    dataset, a merge, a schedule or a run's next record that would give it one is
+    refused.
+  - *Saved states*: a count is written as the text `"1700000000000000100ns"`; a number is
+    always decimal seconds. A payload that states one is written at a version v4.3.0
+    refuses, and any other at the version it was: `OMS_SNAPSHOT_SCHEMA` and
+    `BROKER_SNAPSHOT_SCHEMA` are 3, `LIVE_SNAPSHOT_SCHEMA` and
+    `ALLOCATION_SNAPSHOT_SCHEMA` 4, `LIFECYCLE_SNAPSHOT_SCHEMA` 3 and
+    `RUN_PROVENANCE_SCHEMA` 2. `alphalab.persistence.to_whole_nanoseconds` migrates an
+    older saved state for an owner who can say what its source stamped, and returns an
+    `InstantMigration` listing every instant that was rounded. What a float lost is not
+    recovered, and a paused replay, which is held to its records by their digest, is
+    refused.
+  - *Writing your own*: `read_instant` and `alphalab.persistence.as_instant` read either
+    form back, `instant_key` names a moment in an identifier, `seconds_between` is the
+    time between two, `decimal_seconds` an instant's exact decimal, `datetime_at` its
+    wall clock, and `NANOSECONDS_PER_SECOND` the number.
+
 - **The normal distribution, correctly rounded** (ledger FUT-051, W02).
   `alphalab.common.correctly_rounded_normal_cdf`,
   `correctly_rounded_normal_sf` and `correctly_rounded_normal_quantile` (also
@@ -360,6 +397,9 @@ v4.3 identity is reproduced without it.
 
 ## Changed
 
+- `RunProvenance.schema_version` is what the record's own `produced_at` needs -- 2 when
+  it counts nanoseconds, 1 otherwise -- whatever is passed, and is left out of equality,
+  as `produced_at` is (ADR-0092). It was always 1.
 - Nothing a caller depends on. The default of every function above is the
   host's normal distribution, as in v4.3, and evidence assessed that way
   carries no deflated Sharpe ratio and keeps its `evidence_id`.
@@ -473,6 +513,13 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **A damaged instrument registry could stop with a bare Python error** (V44-F45). A
+  payload whose margin scenarios, lot sizes, lags or carry yields were damaged raised
+  `AttributeError`, `TypeError`, `KeyError`, `OverflowError` or `decimal.InvalidOperation`
+  from inside the reader, or an error of the options package, instead of the
+  `StateDecodeError` every reader promises: 254 of 16,677 single-field corruptions of the
+  registries v3.9.0 to v4.3.0 wrote. Each is now refused by name, in an older version's
+  upgrade as in the reader itself.
 - **A live fill could be booked in another currency than its instrument's** (V44-F44,
   ADR-0028). A venue's fill does not say what it is in, and a live session put every
   one in its `RoutingConfig.currency`. In a run settling several currencies, ten shares

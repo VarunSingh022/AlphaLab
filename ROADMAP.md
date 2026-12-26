@@ -515,10 +515,11 @@ have a regression test that a future "simplification" would have to break first 
   subscribes to `depth` and defines it (`DepthStrategyProtocol`), and no other
   hook: delivering a book to `on_quote` would hand existing strategies a payload
   they were never written for. `SnapshotCreated` reaches none. Pinned by the
-  routing test (ADR-0032, AC-31 extended). What stays outside: integer
-  nanoseconds (5.0), native pegged orders, and any venue's matching rules.
-  (Since v4.4 a run may state a fill policy that walks the book, ADR-0086, and a
-  queue model that keeps a place by L3 order id, ADR-0087.)
+  routing test (ADR-0032, AC-31 extended). What stays outside: native pegged
+  orders, and any venue's matching rules. (Since v4.4 a run may state a fill
+  policy that walks the book, ADR-0086, and a queue model that keeps a place by L3
+  order id, ADR-0087; and a depth record may state its instant in whole
+  nanoseconds, ADR-0092.)
 - **No per-environment promotion policy.** A strategy version has one stage
   across all environments and `PRODUCTION` means "live somewhere". A policy that
   differs between `paper` and `live-eu` is not expressible, and making it so
@@ -930,8 +931,10 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   `pow`), which may round differently in the last bit on another host; their
   figures enter no run record, and the certificate records them rounded.
 - **Time** (DAT-007, DAT-008): local-time computation depends on the host's IANA
-  time-zone database, and instants are float Unix seconds (about 0.24
-  microseconds of resolution today).
+  time-zone database. An instant given as a float of Unix seconds resolves about
+  0.24 microseconds today, and what a finer source stamped is lost from it; since
+  v4.4 a source can be read as `Instant`s, whole counts of nanoseconds, which lose
+  nothing (ADR-0092).
 - **Persisted enum names** (PER-004): a plain enum persists by its class and
   member names, which are therefore part of the format, pinned by a test.
 - **Linux, macOS and Windows** (BDY-027): the supported systems, each a required

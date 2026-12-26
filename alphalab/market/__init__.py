@@ -65,7 +65,13 @@ from alphalab.market.provider import (
     normalize_wire_bars,
 )
 from alphalab.market.quote import Quote
-from alphalab.market.record import MarketInput, MarketRecord, records_from_inputs
+from alphalab.market.record import (
+    MarketInput,
+    MarketRecord,
+    merge_records,
+    records_from_inputs,
+    restamp_records,
+)
 from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.source import (
     MarketDataSource,
@@ -146,6 +152,7 @@ __all__ = [
     "latest_book",
     "latest_quote",
     "latest_tick",
+    "merge_records",
     "mid_price",
     "normalize_wire_bar",
     "normalize_wire_bars",
@@ -158,6 +165,7 @@ __all__ = [
     "records_from_inputs",
     "reject_stale",
     "replay_depth",
+    "restamp_records",
     "spread",
     "ticks",
     "to_decimal",

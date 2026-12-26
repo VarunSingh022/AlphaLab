@@ -79,6 +79,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Any, Final
 
+from alphalab.common.instant import instant_key, read_instant
 from alphalab.portfolio.forwards import UnsettledForward
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
@@ -242,7 +243,7 @@ _CLOSING: Final = frozenset(
 def entitlement_key(holding: str, effective_at: float) -> str:
     """The key amendments name a corporate action's entitlement by: holding and instant."""
 
-    return f"{holding}|{effective_at!r}"
+    return f"{holding}|{instant_key(effective_at)}"
 
 
 class EntitlementStatus(Enum):
@@ -592,7 +593,7 @@ def amend_pending(
     change = amendment.metadata.get(PAYMENT_CHANGE)
     affected = [i for i in str(amendment.metadata.get(AFFECTS, "")).split(",") if i]
     if change == PaymentChange.DELAYED.name:
-        settles = float(amendment.metadata[SETTLES_AT])
+        settles = read_instant(amendment.metadata[SETTLES_AT])
         kept = tuple(entry for entry in pending if entry.transaction_id not in affected)
         moved = (settlement_entry(booked[i], settles) for i in affected if i in booked)
         return _Unsettled.of((*kept, *moved))
@@ -625,7 +626,7 @@ def pending_from(transactions: Iterable[Transaction]) -> tuple[PendingSettlement
             # An NDF's fixing: its deal settles at its value date from now on.
             pending = fixed_pending(pending, str(transaction.metadata[FX_DEAL]))
         settles = transaction.metadata.get(SETTLES_AT)
-        entry = None if settles is None else settlement_entry(transaction, float(settles))
+        entry = None if settles is None else settlement_entry(transaction, read_instant(settles))
         pending = settle_pending(pending, transaction.timestamp, entry)
     return pending
 
@@ -670,7 +671,7 @@ def entitlements(transactions: Iterable[Transaction], at: float) -> tuple[Entitl
             keys[(transaction.asset_id, transaction.timestamp, transaction.currency)] = None
         else:
             holding, _, instant = str(named).rpartition("|")
-            keys[(holding, float(instant), transaction.currency)] = None
+            keys[(holding, read_instant(instant), transaction.currency)] = None
     unsettled = {entry.transaction_id: entry for entry in pending if entry.pending_at(at)}
     found = []
     for holding, effective_at, currency in sorted(keys):

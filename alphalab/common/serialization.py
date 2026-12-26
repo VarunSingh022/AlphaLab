@@ -6,11 +6,13 @@ falls back to ``copy.deepcopy`` for anything else. That fallback is wrong for
 would be deep-copied as an opaque object instead of being converted to a plain
 sequence of dicts, and would then reach the JSON encoder as an unserializable
 value. :func:`dataclass_to_dict` therefore does its own recursion, which is
-``asdict``'s behaviour plus two rules:
+``asdict``'s behaviour plus these rules:
 
 * an ``AppendOnlyLog`` converts like the tuple it replaced,
-* a ``MappingProxyType`` converts like the dict it wraps, and
-* a value that defines ``__serializable__`` converts as whatever that returns.
+* a ``MappingProxyType`` converts like the dict it wraps,
+* a value that defines ``__serializable__`` converts as whatever that returns, and
+* an :class:`~alphalab.common.instant.Instant` converts to its text, its count of
+  nanoseconds, which the encoder would round to the nearest decimal (v4.4).
 
 The proxy rule exists because ``MappingProxyType`` is **not** a ``dict``
 subclass, so the ``isinstance(value, dict)`` branch below does not see one and
@@ -19,7 +21,7 @@ nobody can edit -- :class:`~alphalab.research.protocol.ResearchPayload` is the
 first -- and such a field must persist as the object it stands for rather than
 being refused at the encoder as an unknown type.
 
-The second rule is how a type whose in-memory shape has no JSON form declares
+``__serializable__`` is how a type whose in-memory shape has no JSON form declares
 one explicitly. :class:`~alphalab.oms.book.OrderBook` keys its orders by the
 ``OrderId`` dataclass, which JSON cannot use as an object key; rather than
 weakening the typed identifier, or stringifying it at the boundary, the book
@@ -35,6 +37,7 @@ from typing import Any, Protocol, cast, runtime_checkable
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.exceptions import AlphaLabSerializationError
+from alphalab.common.instant import Instant
 
 
 @runtime_checkable
@@ -142,7 +145,7 @@ def _plan(cls: type) -> Any:
 
 
 #: Each class's conversion, decided on first sight.
-_PLANS: dict[type, Any] = {}
+_PLANS: dict[type, Any] = {Instant: repr}
 
 
 def _convert(value: Any) -> Any:
@@ -217,7 +220,7 @@ def _deferral(cls: type) -> Any:
 
 
 #: Each class's conversion for the encoder, decided on first sight.
-_DEFERRALS: dict[type, Any] = {}
+_DEFERRALS: dict[type, Any] = {Instant: repr}
 #: The plain dataclasses, marked as their conversion is first decided: an item
 #: of a class not yet marked converts at once, which is the same text.
 _PLAIN: dict[type, bool] = {}

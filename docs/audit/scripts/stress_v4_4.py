@@ -65,6 +65,13 @@ as the earlier programmes measured.
             new fill must be refused. An order must cost about the same late in the
             run as early, and what is kept of a closed one, its places in every
             index included, no more than 360 bytes.
+``nanosecond_race`` (W31, ADR-0092)
+            Two feeds stamped 1 to 400 nanoseconds apart, merged into one order: over
+            6,000 and then 24,000 records, an order at every sixth of the one that
+            takes 350 nanoseconds to reach the other, stopped half way and finished
+            from its file. Every fill is held to an integer count of the stamps, kept
+            here: no float tells most of them apart. A record must cost about the same
+            however long the feeds.
 ``corrupt_payloads`` (W14, PER-011)
             Corrupt every frozen v4.2.1 and v4.3.0 payload one change at a time
             -- each field removed, retyped and given a value no state holds, two
@@ -80,6 +87,7 @@ import math
 import random
 import sys
 import time
+from bisect import bisect_left
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -1249,6 +1257,145 @@ def scenario_long_order_book() -> None:
     assert kept < 360, "a closed order is kept as bytes"
 
 
+def _raced(records: int) -> tuple[float, int, int]:
+    """``records`` of two feeds a few nanoseconds apart, and an order racing one after the other.
+
+    Returns the CPU seconds the run took, its fills -- each held to an integer count of the
+    stamps -- and how many of the records' instants a float would have told apart.
+    """
+
+    from alphalab.backtesting import BacktestResult
+    from alphalab.common.ids import id_scope
+    from alphalab.common.instant import Instant
+    from alphalab.execution.latency import ConstantLatency
+    from alphalab.execution.policy import LatencyPricing
+    from alphalab.execution.simulator import ExecutionSimulator
+    from alphalab.lifecycle import digest_run
+    from alphalab.market.events import QuoteReceived
+    from alphalab.market.quote import Quote
+    from alphalab.market.record import MarketRecord, merge_records, records_from_inputs
+    from alphalab.persistence import deserialize, serialize
+    from alphalab.runtime.run import RunConfig, RunEngine, RunState
+    from alphalab.runtime.run_snapshot import RunObjects, capture, from_primitives, restore
+    from alphalab.runtime.snapshot import RuntimeObjects
+    from alphalab.strategy.context import StrategyContext
+    from alphalab.strategy.events import Intent
+    from alphalab.strategy.protocol import BaseStrategy
+    from tests.integration.harness import (
+        backtest_config,
+        context_factory,
+        equity,
+        quote,
+        registry_of,
+        running_strategy_state,
+    )
+
+    delay, opened = 350, 1_749_735_000 * 10**9
+    draw = random.Random(20261226)
+    leads, follows = equity("LEADS"), equity("FOLLOWS")
+    feeds: dict[str, list[Quote]] = {}
+    for record in (leads, follows):
+        at, shown = opened + draw.randrange(400), []
+        for _ in range(records // 2):
+            at += draw.randrange(1, 401)
+            middle = D(100) + D(draw.randint(-500, 500)) / 100
+            shown.append(quote(record.asset_id, Instant(nanoseconds=at), middle))
+        feeds[record.asset_id] = shown
+    merged = merge_records(records_from_inputs(name, feed) for name, feed in feeds.items())
+    decided = [q.timestamp for q in feeds[leads.asset_id][2::3]]
+
+    class Races(BaseStrategy):
+        """Buys one, then sells it, at every third quote of the feed that leads."""
+
+        def __init__(self) -> None:
+            self.seen = 0
+
+        def on_quote(self, context: StrategyContext, event: QuoteReceived) -> tuple[Intent, ...]:
+            if event.quote.asset_id != leads.asset_id:
+                return ()
+            self.seen += 1
+            if self.seen % 3:
+                return ()
+            size = D(1) if self.seen % 2 else D(-1)
+            return (Intent("S", follows.asset_id, size, timestamp=event.timestamp),)
+
+        def strategy_state_version(self) -> int:
+            return 1
+
+        def capture_state(self) -> int:
+            return self.seen
+
+        def restore_state(self, payload: int, version: int) -> None:
+            self.seen = payload
+
+    config: RunConfig = backtest_config("S", starting_cash=D(10**9))
+    base = config.pipeline
+    config = replace(
+        config,
+        pipeline=replace(
+            base,
+            instruments=registry_of(leads, follows),
+            simulator=ExecutionSimulator(latency_model=ConstantLatency(delay / 1e9)),
+            latency_pricing=LatencyPricing.POST_LATENCY_EVENT,
+            allocation_constraints=replace(base.allocation_constraints, allow_shorting=True),
+        ),
+    )
+
+    def advanced(state: RunState, some: Sequence[MarketRecord]) -> RunState:
+        for record in some:
+            state, _ = RunEngine.advance(state, record, context_factory)
+        return state
+
+    def begun() -> RunState:
+        return RunEngine.initialize(config, running_strategy_state("S", Races()))
+
+    started = time.process_time()
+    with id_scope(config.seed):
+        whole = advanced(begun(), merged)
+    spent = time.process_time() - started
+    half = len(merged) // 2
+    with id_scope(config.seed):
+        text = serialize(capture(advanced(begun(), merged[:half])))
+    objects = RuntimeObjects(
+        sizing_model=config.pipeline.sizing_model,
+        simulator=config.pipeline.simulator,
+        strategies={"S": Races()},
+        instruments=config.pipeline.instruments,
+    )
+    restored = restore(
+        from_primitives(deserialize(text)), RunObjects(objects, fill_policy=config.fill_policy)
+    )
+    with RunEngine.resume(restored):
+        finished = advanced(restored, merged[half:])
+    assert digest_run(BacktestResult(run=finished)) == digest_run(BacktestResult(run=whole))
+
+    def count(at: float) -> int:
+        assert isinstance(at, Instant), "every instant of the run is counted"
+        return at.nanoseconds
+
+    stamps = [count(q.timestamp) for q in feeds[follows.asset_id]]
+    met = [bisect_left(stamps, count(at) + delay) for at in decided]
+    expected = sorted((stamps[n], feeds[follows.asset_id][n].bid) for n in met if n < len(stamps))
+    fills = whole.pipeline.fills.to_tuple()
+    assert sorted((count(fill.filled_at), fill.price) for fill in fills) == expected
+    return spent, len(fills), len({float(record.timestamp) for record in merged})
+
+
+def scenario_nanosecond_race() -> None:
+    print("nanosecond_race (W31, ADR-0092)")
+    each = {}
+    for records in (6_000, 24_000):
+        spent, fills, floats = min(_raced(records) for _ in range(2))
+        each[records] = spent / records
+        print(
+            f"  {records:,} records, {floats:,} of them apart as floats: {spent:.2f}s, "
+            f"{fills:,} fills, {each[records] * 1e6:.0f} us a record"
+        )
+    ratio = each[24_000] / each[6_000]
+    print(f"  a record of the long feeds costs {ratio:.2f}x one of the short")
+    assert ratio < 1.5, "what a record costs does not grow with the run"
+
+
 def scenario_corrupt_payloads() -> None:
     print("corrupt_payloads (W14, PER-011)")
     guard = _load(
@@ -1294,6 +1441,7 @@ SCENARIOS: dict[str, Callable[[], None]] = {
     "recorded_queue": scenario_recorded_queue,
     "limited_books": scenario_limited_books,
     "long_order_book": scenario_long_order_book,
+    "nanosecond_race": scenario_nanosecond_race,
     "corrupt_payloads": scenario_corrupt_payloads,
 }
 

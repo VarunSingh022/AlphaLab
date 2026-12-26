@@ -8,9 +8,10 @@ can be tracked as a Position without any change to the portfolio package.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC
 from decimal import Decimal
 
+from alphalab.common.instant import datetime_at
 from alphalab.conventions.tick import TickValue, tick_value
 from alphalab.futures.exceptions import FuturesInputError
 from alphalab.portfolio.position import Position
@@ -64,7 +65,7 @@ def futures_symbol(contract: FutureContract) -> str:
     Format: "{underlying}_{contract_month:%Y%m}", e.g. "CL_202612" for a December
     2026 crude oil contract. Used directly as `Position.asset_id`.
     """
-    month_code = datetime.fromtimestamp(contract.contract_month, tz=UTC).strftime("%Y%m")
+    month_code = datetime_at(contract.contract_month, UTC).strftime("%Y%m")
     return f"{contract.underlying_asset_id}_{month_code}"
 
 

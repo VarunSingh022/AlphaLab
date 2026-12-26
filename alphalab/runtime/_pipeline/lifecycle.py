@@ -15,6 +15,7 @@ from alphalab.allocation.engine import AllocationEngine
 from alphalab.analytics.attribution import TradeRecord
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
+from alphalab.common.instant import seconds_between
 from alphalab.common.order_terms import TimeInForce
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side as CoreSide
@@ -176,7 +177,9 @@ def _lifecycle_fill(
         sector_id=_sector_for(state, asset_id),
         realized_pnl=realized,
         notional_value=ACCOUNTING_CONTEXT.multiply(quantity.copy_abs(), price),
-        holding_period_seconds=None if opened_at is None else timestamp - opened_at,
+        holding_period_seconds=(
+            None if opened_at is None else seconds_between(opened_at, timestamp)
+        ),
         contributions=_contributions(parts),
     )
     return evolve(state, portfolio=portfolio, trade_records=state.trade_records.append(record))

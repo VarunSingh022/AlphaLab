@@ -103,6 +103,7 @@ from typing import Final
 
 from alphalab.common.arithmetic import canonical_text
 from alphalab.common.currency_units import ISO_4217_MINOR_UNITS
+from alphalab.common.instant import seconds_between
 from alphalab.core.capabilities import (
     CapabilityDeclaration,
     CompatibilityReport,
@@ -680,7 +681,7 @@ def _judge(
         return _candidate(
             venue,
             INSUFFICIENT,
-            f"Its quote is {request.decided_at - quote.as_of!r}s old, beyond the "
+            f"Its quote is {seconds_between(quote.as_of, request.decided_at)!r}s old, beyond the "
             f"{policy.max_quote_age_seconds!r}s the policy accepts.",
             latency=latency,
         )

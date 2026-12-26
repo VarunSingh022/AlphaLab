@@ -110,6 +110,7 @@ from itertools import pairwise
 from typing import Final
 
 from alphalab.common.arithmetic import canonical_text
+from alphalab.common.instant import decimal_seconds
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import OrderStatus, OrderType, Side
@@ -203,12 +204,6 @@ def _sum(values: Iterable[Decimal]) -> Decimal:
     for value in values:
         total = _CONTEXT.add(total, value)
     return total
-
-
-def _decimal_instant(value: float) -> Decimal:
-    """A float instant as the decimal it prints as -- exact, shortest, platform-stable."""
-
-    return Decimal(repr(value))
 
 
 def _require_instant(value: float, name: str) -> None:
@@ -1208,8 +1203,8 @@ def _profile_slices(
         volume: Decimal | None = None
         if interval.volume is not None:
             covered = _CONTEXT.divide(
-                _sub(_decimal_instant(high), _decimal_instant(low)),
-                _sub(_decimal_instant(interval.end), _decimal_instant(interval.start)),
+                _sub(decimal_seconds(high), decimal_seconds(low)),
+                _sub(decimal_seconds(interval.end), decimal_seconds(interval.start)),
             )
             volume = _CONTEXT.multiply(interval.volume, covered)
         slices.append((low, high, volume))
@@ -1269,7 +1264,7 @@ def plan_schedule(
                 if covers
                 else _time_boundaries(terms.start, terms.end, max(1, len(clipped)))
             )
-            weights = [_sub(_decimal_instant(high), _decimal_instant(low)) for low, high in bounds]
+            weights = [_sub(decimal_seconds(high), decimal_seconds(low)) for low, high in bounds]
             basis = ScheduleBasis.TIME_FALLBACK
             note = f"Planned on time, not volume: {'; '.join(missing)}."
 

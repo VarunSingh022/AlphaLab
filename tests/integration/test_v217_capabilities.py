@@ -519,8 +519,9 @@ def test_no_capability_moved_another_ones_boundary() -> None:
     # RUN_SNAPSHOT_SCHEMA moved to 2 in v3.10 (the analytics basis), to 3 in
     # v3.11 with OMS_SNAPSHOT_SCHEMA to 2 (order terms), to 4 in v3.12 (the
     # observation cursor), to 5 in v4.0 (the described fill policy) and to 6 in
-    # v4.4 (a recorded schedule binding, FUT-047) -- not here.
-    assert (OMS_SNAPSHOT_SCHEMA, RUN_SNAPSHOT_SCHEMA, DEFAULT_SCHEMA_VERSION) == (2, 6, 1)
+    # v4.4 (a recorded schedule binding, FUT-047), and OMS_SNAPSHOT_SCHEMA to 3 in
+    # v4.4 (an instant counted in nanoseconds, ADR-0092) -- not here.
+    assert (OMS_SNAPSHOT_SCHEMA, RUN_SNAPSHOT_SCHEMA, DEFAULT_SCHEMA_VERSION) == (3, 6, 1)
 
     # --- And the feed took no dependency on the execution path.
     from alphalab.portfolio import fx_feed

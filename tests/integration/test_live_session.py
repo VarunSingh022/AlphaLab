@@ -530,7 +530,8 @@ def test_a_live_run_captures_and_restores_as_one_envelope() -> None:
         state, step = LiveSession.advance(state, record, context_factory, broker)
 
         snapshot = capture(state)
-        assert snapshot.schema_version == LIVE_SNAPSHOT_SCHEMA
+        # Its requests were issued at decimal seconds: version 3, as v4.3 wrote it.
+        assert snapshot.schema_version == 3 == LIVE_SNAPSHOT_SCHEMA - 1
         assert snapshot.venue == "TESTVENUE"
 
         decoded = from_primitives(json.loads(serialize(snapshot)))

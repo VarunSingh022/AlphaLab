@@ -201,6 +201,21 @@ that type and reads it back exactly, as that type (FUT-002,
 `alphalab.strategy.configuration`). Keep a strategy's durable memory in
 `StrategyStateProtocol` state, which round-trips exactly.
 
+**Instants, in seconds or in whole nanoseconds.** Every instant is a float of Unix
+seconds, or, since v4.4 (ADR-0092), an `Instant`: a whole count of nanoseconds that is
+still a `float` to whatever takes one. A run keeps whichever its records state. An
+application that feeds counts keeps three rules:
+
+- Write an instant with `serialize`, `repr` or `Instant.isoformat`. `json.dumps` alone
+  writes the nearest float, and asks no one. In JSON a count is the string
+  `"1700000000000000100ns"`; a number is always decimal seconds.
+- Read one back with `alphalab.common.read_instant`, which takes either. A strategy's
+  saved state holds a count as that same text, so its `restore_state` reads an instant
+  it saved with `read_instant`, not `float`, which raises on it.
+- State every feed of a run one way. A rounded float beside counted instants is refused,
+  because which of the two came first cannot be told. `Instant.recorded` restates a
+  float at its source's own resolution, and `NanosecondClock` reads the wall clock.
+
 **What the application owns.** The process and its scheduling, broker and data
 adapters, credentials, persistence locations, the decision when to pause, and
 any concurrency. The engine is single-threaded by design (LIM-006). Its seeded
@@ -212,9 +227,8 @@ between threads -- but running several runs concurrently in one process is
 
 A vendor adapter or credential of any kind, a running service, incremental
 checkpoints of a paused replay (each is a whole capture), a configuration that
-reads back typed without declaring its type (LIM-004), timestamps in integer
-nanoseconds (5.0's, ADR-0070), testing on any implementation but CPython, and
-concurrency within one process. `ROADMAP.md`
+reads back typed without declaring its type (LIM-004), testing on any
+implementation but CPython, and concurrency within one process. `ROADMAP.md`
 lists each boundary and limitation with its reason.
 
 ## Checklist for iluvtrade's build

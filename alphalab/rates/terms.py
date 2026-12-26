@@ -34,7 +34,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from enum import Enum
 from itertools import pairwise
 from types import MappingProxyType
@@ -2076,7 +2076,14 @@ def rates_terms_from_primitives(value: Mapping[str, Any]) -> RatesTerms:
                 day_count=DayCount[value["day_count"]],
                 haircut=Decimal(value["haircut"]),
             )
-    except (KeyError, TypeError, ValueError, InvalidOperation, ConventionInputError) as exc:
+    except (
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        ArithmeticError,
+        ConventionInputError,
+    ) as exc:
         raise RatesInputError(f"These are not rates terms: {exc}.") from exc
     raise RatesInputError(
         f"Rates terms are of kind {value.get('kind')!r}, not one of {', '.join(RATES_TERMS_KINDS)}."

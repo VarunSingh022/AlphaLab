@@ -62,7 +62,7 @@ Round trip
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from decimal import Decimal
 from typing import Any, Final
 
@@ -80,6 +80,7 @@ from alphalab.allocation.events import (
 )
 from alphalab.allocation.state import AllocationState
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import holds_whole_nanoseconds
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import Side
@@ -89,7 +90,7 @@ from alphalab.persistence.decode import (
     as_bool,
     as_decimal,
     as_decimal_mapping,
-    as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_order_terms,
@@ -99,7 +100,12 @@ from alphalab.persistence.decode import (
     require,
 )
 from alphalab.persistence.exceptions import StateDecodeError
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.persistence.upgrade import (
+    SchemaHistory,
+    SchemaStep,
+    require_written_version,
+    whole_nanoseconds_step,
+)
 
 __all__ = [
     "ALLOCATION_SCHEMA_HISTORY",
@@ -125,7 +131,14 @@ __all__ = [
 #: captured one said -- ``restore(capture(state)) != state`` -- and a re-capture
 #: rewrote the payload (ledger PER-006). No figure changed: the pipeline reads
 #: its own configuration's budget for every currency decision.
-ALLOCATION_SNAPSHOT_SCHEMA: Final = 3
+#:
+#: Version 4 (v4.4, ADR-0092) is version 3 and may state an instant as a count
+#: of whole nanoseconds. It is written only for an allocation that holds one:
+#: every other is written at version 3, byte for byte (:data:`_DECIMAL_SECONDS`).
+ALLOCATION_SNAPSHOT_SCHEMA: Final = 4
+
+#: The version an allocation whose every instant is decimal seconds is written at.
+_DECIMAL_SECONDS: Final = 3
 
 _SUBSYSTEM: Final = "allocation"
 
@@ -147,7 +160,7 @@ _EVENT_TYPES: Mapping[str, type[AllocationEvent]] = {
 #: allocation event derives from ``BaseEvent``, so all of them carry
 #: ``event_id`` and ``timestamp``; the rest differ per event.
 _EVENT_FIELD_DECODERS: Mapping[str, Any] = {
-    "timestamp": as_float,
+    "timestamp": as_instant,
     "num_intents": as_int,
     "num_orders_generated": as_int,
     "total_notional": as_decimal,
@@ -184,7 +197,7 @@ class AllocationSnapshot:
     #: Each ceilinged strategy's committed capital (schema 3; see
     #: :attr:`~alphalab.allocation.state.AllocationState.strategy_capital`).
     strategy_capital: Mapping[str, StrategyCapital] = field(default_factory=dict)
-    schema_version: int = ALLOCATION_SNAPSHOT_SCHEMA
+    schema_version: int = _DECIMAL_SECONDS
 
 
 # ---------------------------------------------------------------------------
@@ -192,10 +205,16 @@ class AllocationSnapshot:
 # ---------------------------------------------------------------------------
 
 
+def _counted(snapshot: AllocationSnapshot) -> bool:
+    """Whether an instant of the allocation counts whole nanoseconds (ADR-0092)."""
+
+    return holds_whole_nanoseconds((snapshot.history, snapshot.events))
+
+
 def capture(state: AllocationState) -> AllocationSnapshot:
     """Project ``state`` into its complete serializable snapshot."""
 
-    return AllocationSnapshot(
+    snapshot = AllocationSnapshot(
         budget=state.budget,
         history=state.history.to_tuple(),
         events=tuple(AllocationEventRecord(type(event).__name__, event) for event in state.events),
@@ -209,6 +228,9 @@ def capture(state: AllocationState) -> AllocationSnapshot:
         },
         strategy_capital=dict(state.strategy_capital),
     )
+    if _counted(snapshot):
+        return replace(snapshot, schema_version=ALLOCATION_SNAPSHOT_SCHEMA)
+    return snapshot
 
 
 # ---------------------------------------------------------------------------
@@ -311,7 +333,7 @@ def _order_request(value: Any, index: int) -> OrderRequest:
         side=as_value_enum(Side, require(payload, "side"), f"{where}.side"),
         quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
         price=as_decimal(require(payload, "price"), f"{where}.price"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         contributions=_contributions(require(payload, "contributions"), f"{where}.contributions"),
         terms=as_order_terms(require(payload, "terms"), f"{where}.terms"),
     )
@@ -413,6 +435,7 @@ ALLOCATION_SCHEMA_HISTORY = SchemaHistory(
             "ceilinged strategy has committed; no earlier budget enforced one",
             upgrade=_v2_to_v3,
         ),
+        whole_nanoseconds_step(3),
     ),
 )
 
@@ -426,10 +449,16 @@ def from_primitives(payload: Mapping[str, Any]) -> AllocationSnapshot:
             a value of the wrong type. The message names the field.
     """
 
-    payload = as_mapping(payload, "allocation snapshot")
-    payload = ALLOCATION_SCHEMA_HISTORY.upgrade(payload)
+    return _decoded(payload)
 
-    return AllocationSnapshot(
+
+def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> AllocationSnapshot:
+    """:func:`from_primitives`; ``merged`` for a payload a chain of checkpoints was put into."""
+
+    payload = as_mapping(payload, "allocation snapshot")
+    payload, version = ALLOCATION_SCHEMA_HISTORY.read(payload)
+
+    snapshot = AllocationSnapshot(
         budget=_budget(require(payload, "budget")),
         history=tuple(
             _order_request(item, index) for index, item in enumerate(_indexed(payload, "history"))
@@ -440,5 +469,16 @@ def from_primitives(payload: Mapping[str, Any]) -> AllocationSnapshot:
         contributions=_ledger(payload),
         strategy_positions=_strategy_positions(require(payload, "strategy_positions")),
         strategy_capital=_strategy_capital(require(payload, "strategy_capital")),
-        schema_version=ALLOCATION_SNAPSHOT_SCHEMA,
     )
+    counted = _counted(snapshot)
+    written = ALLOCATION_SNAPSHOT_SCHEMA if counted else _DECIMAL_SECONDS
+    require_written_version(
+        _SUBSYSTEM,
+        version,
+        written,
+        current=ALLOCATION_SNAPSHOT_SCHEMA,
+        earliest=_DECIMAL_SECONDS,
+        counted=counted,
+        merged=merged,
+    )
+    return replace(snapshot, schema_version=written)

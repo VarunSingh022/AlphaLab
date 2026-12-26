@@ -737,15 +737,15 @@ owning module, its own schema constant and its own typed decoder:
 
 | State | Snapshot owner | Schema | Since |
 | --- | --- | --- | --- |
-| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA = 2` | v2.2, versioned v2.9 |
+| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA = 3` | v2.2, versioned v2.9 |
 | `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA = 6` | v2.5 |
-| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA = 2` | v2.5 |
-| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA = 3` | v2.9 |
+| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA = 3` | v2.5 |
+| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA = 4` | v2.9 |
 | `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA = 10` | v2.9 |
 | `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA = 6` | v2.14 |
 | `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA = 5` | v2.15 |
-| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA = 2` | v2.16 |
-| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA = 3` | v2.16 |
+| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA = 3` | v2.16 |
+| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA = 4` | v2.16 |
 | `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA = 2` | v2.17 |
 | `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA = 4` | v4.1 |
 
@@ -757,7 +757,10 @@ since v4.3, which records the binding of the run's schedule when one is given --
 a checkpoint given none is still written as 2, byte for byte, ADR-0053) and the
 evidence store's (`model_registry.evidence.EVIDENCE_SCHEMA = 1`, v3.12). A run's
 provenance record, filed in that store, versions its own fields
-(`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 1`, v4.3).
+(`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 2`, v4.3; 2 since v4.4, for a
+record whose `produced_at` counts whole nanoseconds, and 1 for any other). Since
+v4.4 a payload that states an instant in whole nanoseconds is written at a version
+that says so, and any other at the version it always was (ADR-0092).
 `tests/regression/test_documented_schemas_are_current.py` reads this table, and
 the two like it in `STATE_MODEL.md` and `nowandfuture.md`, against the
 constants: until v3.13 nothing did, and all three had drifted by several

@@ -273,6 +273,9 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0090", "An index has one set of calendars"): "LIM-016",
     ("0090", "A cap or a floor on a floating rate is not a leg's term"): "LIM-015",
     ("0091", "The forward ratio is what the two curves imply"): "LIM-016",
+    # Whole nanoseconds, built in v4.4 (W31): what a float lost, and what counting costs.
+    ("0092", "A float's rounding is not undone"): "DAT-008",
+    ("0092", "Counting costs a little"): "DAT-008",
 }
 
 

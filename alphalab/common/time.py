@@ -3,22 +3,26 @@
 What an instant is, and how finely it can be told apart
 --------------------------------------------------------
 Every instant on the execution path -- a record's timestamp, an order's, a fill's
--- is a ``float`` of Unix seconds. That is fundamental and frozen: it is what
-every state, snapshot and identity since v1 carries. Its resolution is the
-spacing of IEEE 754 doubles at the instant, which :func:`instant_resolution`
-reports: about 0.24 microseconds at current epochs (``2**-22`` seconds from
-``2**30`` to ``2**31`` Unix seconds, 10 January 2004 to 19 January 2038), fine
-enough for a microsecond feed and far too coarse for a nanosecond one.
+-- is a number of Unix seconds, held as its source stated it, in one of two ways
+(ledger DAT-008):
 
-So two events a nanosecond feed tells apart can carry the same instant, and the
-library never orders same-instant events by their timestamps. Market records
-are processed in the order the dataset or source delivers them -- that order is
-the sequence -- and a venue's reports are ordered by the venue's own sequence
-numbers where it numbers them (:class:`~alphalab.broker.lifecycle.VenueEvent`,
-v3.11). A caller who needs nanosecond identity carries it in the record, as a
-sequence or an identifier, not in the instant. Data quality reports two rows
-that land on one instant as a duplicate instant rather than guessing which came
-first. (Ledger DAT-008: a limitation kept, and stated.)
+* a plain ``float``, which is what every state, snapshot and identity since v1
+  carries. Its resolution is the spacing of IEEE 754 doubles at the instant,
+  which :func:`instant_resolution` reports: about 0.24 microseconds at current
+  epochs (``2**-22`` seconds from ``2**30`` to ``2**31`` Unix seconds, 10 January
+  2004 to 19 January 2038), fine enough for a microsecond feed and far too coarse
+  for a nanosecond one;
+* an :class:`~alphalab.common.instant.Instant` (v4.4, ADR-0092): a whole count of
+  nanoseconds, exactly, which is still a ``float`` to whatever asks no more of it.
+
+So two events a nanosecond feed tells apart can carry the same float, and carry
+two instants when they are read as counts. The library orders records by neither
+alone: market records are processed in the order the dataset or source delivers
+them -- that order is the sequence, and their instants must not go back along it
+-- and a venue's reports are ordered by the venue's own sequence numbers where it
+numbers them (:class:`~alphalab.broker.lifecycle.VenueEvent`, v3.11). Data quality
+reports two rows that land on one instant as a duplicate instant rather than
+guessing which came first.
 """
 
 import math
@@ -26,6 +30,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.instant import Instant
 
 
 class ClockProtocol(Protocol):
@@ -42,12 +47,14 @@ class ClockProtocol(Protocol):
 def instant_resolution(instant: float) -> float:
     """The smallest step an instant can take at ``instant``, in seconds.
 
-    The spacing of doubles there (:func:`math.ulp`): ``2**-22`` seconds, about
-    0.24 microseconds, for any instant from 10 January 2004 to 19 January 2038.
-    Two moments closer than this are the same instant. See the module docstring.
+    A float's is the spacing of doubles there (:func:`math.ulp`): ``2**-22``
+    seconds, about 0.24 microseconds, for any instant from 10 January 2004 to 19
+    January 2038. An :class:`~alphalab.common.instant.Instant`'s is a nanosecond,
+    whenever it is. Two moments closer than this are the same instant. See the
+    module docstring.
     """
 
-    return math.ulp(instant)
+    return 1e-9 if type(instant) is Instant else math.ulp(instant)
 
 
 def utc_now() -> datetime:

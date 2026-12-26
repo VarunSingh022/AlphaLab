@@ -15,6 +15,7 @@ from decimal import Decimal
 from typing import Final
 
 from alphalab.common.evolve import evolve
+from alphalab.common.instant import read_instant
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.data.calendar import MAX_SESSION_SEARCH_DAYS
 from alphalab.data.exceptions import DataValidationError
@@ -51,7 +52,7 @@ def _rest_over(order: OMSOrder, timestamp: float) -> bool:
     """Whether a remainder resting by seconds reached its end before this turn."""
 
     until = order.metadata.get(_REST_UNTIL)
-    return until is not None and timestamp >= float(until)
+    return until is not None and timestamp >= read_instant(until)
 
 
 #: Times in force whose orders end at their first attempt, whatever a
@@ -89,7 +90,7 @@ def _ready(order: OMSOrder, timestamp: float) -> bool:
     """Whether ``order`` may meet the market at ``timestamp``: its latency has passed."""
 
     ready = order.metadata.get(_READY_AT)
-    return ready is None or timestamp >= float(ready)
+    return ready is None or timestamp >= read_instant(ready)
 
 
 #: The longest a month can be, in seconds: how early a monthly bar can have opened.
@@ -158,7 +159,7 @@ def _arrives_late(
     if order.triggered_at is not None:
         decided = max(decided, order.triggered_at)
     ready = order.metadata.get(_READY_AT)
-    since = decided if ready is None else max(decided, float(ready))
+    since = decided if ready is None else max(decided, read_instant(ready))
     return _missed_open(state, event.bar, before, decided, since)
 
 
@@ -205,7 +206,7 @@ def _arrived_at(order: OMSOrder) -> float:
     """When ``order`` reached the market: when placed, or when its latency ended (ADR-0060)."""
 
     ready = order.metadata.get(_READY_AT)
-    return order.created_at if ready is None else float(ready)
+    return order.created_at if ready is None else read_instant(ready)
 
 
 def _latency_spent(state: ExecutionPipelineState) -> bool:

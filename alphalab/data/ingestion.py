@@ -122,6 +122,10 @@ class IngestionRequest:
         dividends: Cash dividends, applied for ``TOTAL_RETURN``.
         target_basis: The basis to produce. ``None`` leaves the prices as they
             were found.
+        timestamp_format: How the timestamp column is read (v4.4, ADR-0092).
+            ``None`` detects it, and refuses a column whose unit its values do
+            not show. A column of milliseconds, and one whose instants are to be
+            kept to the nanosecond, is read only when it is declared here.
     """
 
     name: str
@@ -141,6 +145,7 @@ class IngestionRequest:
     dividends: tuple[Dividend, ...] = ()
     target_basis: PriceBasis | None = None
     trade_columns: TradeColumns | None = None
+    timestamp_format: TimestampFormat | None = None
 
     def __post_init__(self) -> None:
         declared = self.declared_record_type
@@ -307,9 +312,9 @@ def ingest_table(
     """
 
     detection = (
-        detect_schema(table, request.declared_record_type)
+        detect_schema(table, request.declared_record_type, request.timestamp_format)
         if request.trade_columns is None
-        else declare_trade_schema(table, request.trade_columns)
+        else declare_trade_schema(table, request.trade_columns, request.timestamp_format)
     ).require()
     schema = DatasetSchema.from_detection(detection, request.timezone_name, table.columns)
 
@@ -340,7 +345,7 @@ def ingest_table(
     # series is reported in, which is what `_reported_zone` uses below.
     parse_zone = (
         request.timezone_name
-        if detection.timestamp_format in (TimestampFormat.ISO_8601_NAIVE, TimestampFormat.DATE_ONLY)
+        if detection.timestamp_format is not None and detection.timestamp_format.needs_a_zone
         else None
     )
 
@@ -490,7 +495,7 @@ def _stamp_bars_at_interval_end(
     bars = sum(1 for record in records if isinstance(record, Bar))
     if not bars:
         return records, ()
-    if timestamp_format is TimestampFormat.DATE_ONLY:
+    if timestamp_format is not None and timestamp_format.names_a_day:
         if request.bar_stamp is not None:
             raise DataValidationError(
                 f"{request.name}: bar_stamp was declared for bars stamped with bare dates. A "

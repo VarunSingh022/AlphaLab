@@ -19,6 +19,7 @@ from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import current_id_position, new_id
+from alphalab.common.instant import read_instant
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side as CoreSide
@@ -732,7 +733,9 @@ def _package_turn(
         return current, _Routed(orders=tuple(current.oms.orders.find(leg.order_id) for leg in legs))
     first = legs[0]
     after, from_ = first.metadata.get(_PACKAGE_AFTER), first.metadata.get(_PACKAGE_FROM)
-    if (after is not None and at <= float(after)) or (from_ is not None and at < float(from_)):
+    if (after is not None and at <= read_instant(after)) or (
+        from_ is not None and at < read_instant(from_)
+    ):
         return current, _NO_ROUTING
     if any(leg.asset_id not in assets or not _ready(leg, at) for leg in legs):
         return current, _NO_ROUTING  # an instant that prices every leg, after its latency

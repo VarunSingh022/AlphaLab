@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
 
+from alphalab.common.instant import kept_instant, with_instants_written
 from alphalab.scenario.exceptions import ScenarioValidationError
 
 __all__ = [
@@ -64,7 +65,7 @@ def _text(value: object, where: str) -> str:
 def _instant(value: object, where: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise ScenarioValidationError(f"{where} is a finite instant, got {value!r}.")
-    return float(value)
+    return kept_instant(value)
 
 
 def _window(start: object, end: object, owner: str) -> None:
@@ -104,7 +105,7 @@ class PriceGap:
         return {
             "kind": "price_gap",
             "asset_id": self.asset_id,
-            "at": float(self.at),
+            "at": kept_instant(self.at),
             "move": str(self.move),
         }
 
@@ -144,8 +145,8 @@ class LiquidityDrought:
         return {
             "kind": "liquidity_drought",
             "asset_id": self.asset_id,
-            "start": float(self.start),
-            "end": float(self.end),
+            "start": kept_instant(self.start),
+            "end": kept_instant(self.end),
             "spread": str(self.spread),
             "depth": str(self.depth),
         }
@@ -187,8 +188,8 @@ class CorrelationBreak:
         return {
             "kind": "correlation_break",
             "assets": list(self.assets),
-            "start": float(self.start),
-            "end": float(self.end),
+            "start": kept_instant(self.start),
+            "end": kept_instant(self.end),
             "seed": self.seed,
         }
 
@@ -228,8 +229,8 @@ class RateShock:
             "kind": "rate_shock",
             "base": self.base,
             "quote": self.quote,
-            "start": float(self.start),
-            "end": float(self.end),
+            "start": kept_instant(self.start),
+            "end": kept_instant(self.end),
             "move": str(self.move),
         }
 
@@ -264,8 +265,8 @@ class DistributionCut:
         return {
             "kind": "distribution_cut",
             "asset_id": self.asset_id,
-            "start": float(self.start),
-            "end": float(self.end),
+            "start": kept_instant(self.start),
+            "end": kept_instant(self.end),
             "scale": str(self.scale),
         }
 
@@ -315,6 +316,10 @@ class StressScenario:
         """SHA-256 of the scenario's canonical key."""
 
         text = json.dumps(
-            self.key(), sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+            with_instants_written(self.key()),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+            allow_nan=False,
         )
         return hashlib.sha256(text.encode("ascii")).hexdigest()

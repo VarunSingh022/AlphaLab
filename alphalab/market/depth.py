@@ -33,9 +33,11 @@ an L3 event for a book an L2 record built. A book starts empty.
 :func:`top_of_book` is the quote a book shows -- its best bid and ask and their
 sizes -- or ``None`` for a book with an empty side, which shows no spread.
 
-Instants are float seconds (DAT-008; integer nanoseconds are 5.0's): a feed's
-events at one instant are ordered by their sequence and by the order of the
-records, and nothing here reorders them.
+A record states its instant as a feed stamped it: a float of Unix seconds, or an
+:class:`~alphalab.common.instant.Instant` counting whole nanoseconds, for a feed
+stamped more finely than floats tell apart (v4.4, ADR-0092). A feed's events at
+one instant are ordered by their sequence and by the order of the records, and
+nothing here reorders them.
 """
 
 from __future__ import annotations
@@ -132,7 +134,7 @@ class DepthSnapshot:
 
     Attributes:
         asset_id: The asset.
-        timestamp: The instant the feed showed it, float seconds.
+        timestamp: The instant the feed showed it: Unix seconds, or an ``Instant``.
         sequence: The feed's sequence for the asset; each record's is later.
         bids: The bid levels, highest price first.
         asks: The ask levels, lowest price first.
@@ -156,7 +158,7 @@ class DepthUpdate:
 
     Attributes:
         asset_id: The asset.
-        timestamp: The instant the feed showed it, float seconds.
+        timestamp: The instant the feed showed it: Unix seconds, or an ``Instant``.
         sequence: The feed's sequence for the asset; each record's is later.
         changes: The levels changed, applied in order; the book is held to be
             uncrossed after the last, not between two.
@@ -179,7 +181,7 @@ class DepthOrderEvent:
 
     Attributes:
         asset_id: The asset.
-        timestamp: The instant the feed showed it, float seconds.
+        timestamp: The instant the feed showed it: Unix seconds, or an ``Instant``.
         sequence: The feed's sequence for the asset; each record's is later.
         action: What happened to the order -- see :class:`DepthAction`.
         order_id: The feed's id for the order.

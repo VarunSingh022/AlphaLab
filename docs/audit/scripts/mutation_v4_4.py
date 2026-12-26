@@ -50,8 +50,11 @@ checkpoint compares its per-order maps where they are kept, in ``common.packed``
 W28 (**Y40**, **Y41**, **Y43**). The budget's prices are the batch's own since V44-F38
 (**SP74**), and what the working orders pay is read in ``payments`` (**MA30**). A
 period's published rate is read once for every trial of a curve since W29 (**MA57**).
+An instant may be a count of nanoseconds since W31, so what reads one, writes one or
+asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, **EP09**,
+**EP88**).
 
-v4.4's own series (``V44``, VF01-VF844) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF955) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -85,8 +88,9 @@ require (V44-F38 and V44-F40, VF738-VF767), of the shorts a lender recalls and
 of the NDFs not yet fixed (V44-F38, VF768-VF779), and what a run keeps of the books
 it has been through (V44-F41, VF780-VF785), and what a
 traced record's fields are asked (LIM-013, VF786-VF787), what a rates document
-states with a linker's floor (W29, VF788-VF835), and the currencies a live
-session is held to and its fills are in (W30, VF836-VF844). Run them with ``--only VF01,...``.
+states with a linker's floor (W29, VF788-VF835), the currencies a live
+session is held to and its fills are in (W30, VF836-VF844), and time counted in
+whole nanoseconds (W31, VF845-VF955). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -491,6 +495,59 @@ RETARGETED: dict[str, Any] = {
         "    if len(now) < len(before):\n        return None\n",
         "",
     ),
+    "W34": Mutation(
+        "W34",
+        "an upgraded OMS payload discarded (OMS-001)",
+        "alphalab/oms/snapshot.py",
+        "    payload, declared = _readable(payload)\n",
+        "    _, declared = _readable(payload)\n",
+    ),
+    "X08": Mutation(
+        "X08",
+        "an instant's resolution reported as exact (DAT-008)",
+        "alphalab/common/time.py",
+        "    return 1e-9 if type(instant) is Instant else math.ulp(instant)\n",
+        "    return 0.0\n",
+    ),
+    "XR07": Mutation(
+        "XR07",
+        "an order meets the market before its latency has passed",
+        "alphalab/runtime/_pipeline/venues.py",
+        "    return ready is None or timestamp >= read_instant(ready)\n",
+        "    return True\n",
+    ),
+    "XR25": Mutation(
+        "XR25",
+        "a package under NEXT_EVENT fills at the instant it was decided",
+        "alphalab/runtime/_pipeline/packages.py",
+        "    if (after is not None and at <= read_instant(after)) or (\n"
+        "        from_ is not None and at < read_instant(from_)\n    ):\n",
+        "    if from_ is not None and at < read_instant(from_):\n",
+    ),
+    "CR36": Mutation(
+        "CR36",
+        "the zone stated is read as UTC",
+        "alphalab/rebalancing/triggers.py",
+        "        return datetime_at(instant, resolve_zone(self.zone)).date()\n",
+        '        return datetime_at(instant, resolve_zone("UTC")).date()\n',
+    ),
+    "EP09": Mutation(
+        "EP09",
+        "an environment's name blind to its period",
+        "alphalab/backtesting/episodes.py",
+        '            "period": [kept_instant(self.period[0]), kept_instant(self.period[1])],\n',
+        '            "period": [],\n',
+    ),
+    "EP88": Mutation(
+        "EP88",
+        "a report named without its labels",
+        "alphalab/research/regime_evaluation.py",
+        '            "labels": with_instants_written(\n'
+        "                sorted([stamp, label] for stamp, label in labels.items() "
+        "if stamp in present)\n"
+        "            ),\n",
+        '            "labels": [],\n',
+    ),
 }
 
 _CONTRACTS = "alphalab/backtesting/contract_payments.py"
@@ -542,6 +599,37 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_INSTANT = "alphalab/common/instant.py"
+_DATA_TIME = "alphalab/data/time.py"
+_DATA_SCHEMA = "alphalab/data/schema.py"
+_DATA_CONVERSION = "alphalab/data/conversion.py"
+_DATA_PACKS = "alphalab/data/packs.py"
+_MARKET_RECORD = "alphalab/market/record.py"
+_MARKET_SOURCE = "alphalab/market/source.py"
+_DATASET = "alphalab/backtesting/dataset.py"
+_RISK_LIMITS = "alphalab/risk/limits.py"
+_TIME = "alphalab/common/time.py"
+_DECODE = "alphalab/persistence/decode.py"
+_UPGRADE = "alphalab/persistence/upgrade.py"
+_MIGRATE = "alphalab/persistence/migrate.py"
+_SERIALIZER = "alphalab/persistence/serializer.py"
+_OMS_SNAPSHOT = "alphalab/oms/snapshot.py"
+_BROKER_SNAPSHOT = "alphalab/broker/snapshot.py"
+_LIVE_SNAPSHOT = "alphalab/runtime/live_snapshot.py"
+_LIFECYCLE_SNAPSHOT = "alphalab/lifecycle/snapshot.py"
+_ALLOCATION_SNAPSHOT = "alphalab/allocation/snapshot.py"
+_RUN_SNAPSHOT = "alphalab/runtime/run_snapshot.py"
+_REPLAY_SNAPSHOT = "alphalab/backtesting/replay_snapshot.py"
+_INSTRUMENT_SNAPSHOT = "alphalab/instrument/snapshot.py"
+_PROVENANCE = "alphalab/backtesting/provenance.py"
+_ALGORITHMS = "alphalab/execution/algorithms.py"
+_CLOCK = "alphalab/scheduler/clock.py"
+_CRON = "alphalab/scheduler/cron.py"
+_EXPORT = "alphalab/reporting/export.py"
+_CONTROLS = "alphalab/instrument/controls.py"
+_BORROW = "alphalab/instrument/borrow.py"
+_MARGIN_TERMS = "alphalab/instrument/margin.py"
+_CONTRACT_TERMS = "alphalab/instrument/terms.py"
 _BROKER_ROUTING = "alphalab/runtime/broker_routing.py"
 _ROUNDING = "alphalab/conventions/rounding.py"
 _BOOTSTRAP = "alphalab/rates/bootstrap.py"
@@ -754,8 +842,9 @@ V44: tuple[Any, ...] = (
         "VF25",
         "a registry whose terms compound is written at version 4",
         "alphalab/instrument/snapshot.py",
-        "        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late else _BEFORE_OVERNIGHT,\n",
-        "        schema_version=_BEFORE_OVERNIGHT,\n",
+        "        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late or counted else "
+        "_BEFORE_OVERNIGHT,\n",
+        "        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if counted else _BEFORE_OVERNIGHT,\n",
     ),
     Mutation(
         "VF26",
@@ -799,7 +888,7 @@ V44: tuple[Any, ...] = (
         "VF31",
         "an observed surface's points are read unchecked",
         _RUNTIME_SNAPSHOT,
-        '                    _float_text(part, f"{at}.points[{k}]")\n',
+        '                    _number_text(part, f"{at}.points[{k}]", read)\n',
         "                    pass\n",
     ),
     Mutation(
@@ -1618,15 +1707,17 @@ V44: tuple[Any, ...] = (
         "VF141",
         "a book stating no policy is written at version 6",
         _PORTFOLIO_SNAPSHOT,
-        "    if account.forwards is None and not account.agreements:\n",
+        "    if account.forwards is None and not account.agreements and not counted:\n",
         "    if account is None:\n",
     ),
     Mutation(
         "VF142",
         "a version that contradicts what its account states is read",
         _PORTFOLIO_SNAPSHOT,
-        "    if version >= _WITHOUT_FORWARDS and version != written:\n",
-        "    if version > PORTFOLIO_SNAPSHOT_SCHEMA and version != written:\n",
+        "        earliest=_WITHOUT_FORWARDS,\n        counted=counted,\n"
+        '        subject="its account",\n',
+        "        earliest=PORTFOLIO_SNAPSHOT_SCHEMA + 1,\n        counted=counted,\n"
+        '        subject="its account",\n',
     ),
     Mutation(
         "VF143",
@@ -1653,8 +1744,7 @@ V44: tuple[Any, ...] = (
         "VF146",
         "a feed holding rates alone is written at version 2",
         _FX_FEED,
-        "    return FX_FEED_SNAPSHOT_SCHEMA if any(True for _ in (*curves, *decisions)) "
-        "else _RATES_ALONE\n",
+        "    return FX_FEED_SNAPSHOT_SCHEMA if offered or counted else _RATES_ALONE\n",
         "    return FX_FEED_SNAPSHOT_SCHEMA\n",
     ),
     Mutation(
@@ -1733,10 +1823,10 @@ V44: tuple[Any, ...] = (
         "VF157",
         "the pipeline's version-9 step no longer says it modifies nothing",
         _RUNTIME_SNAPSHOT,
-        '            "version-9 payload states neither, which is what it already meant",\n'
-        "            upgrade=lambda payload: payload,\n            in_place=False,\n",
-        '            "version-9 payload states neither, which is what it already meant",\n'
-        "            upgrade=lambda payload: payload,\n",
+        '            "it needs to; a version-9 payload needed none of it, which is what it already '
+        'meant",\n            upgrade=lambda payload: payload,\n            in_place=False,\n',
+        '            "it needs to; a version-9 payload needed none of it, which is what it already '
+        'meant",\n            upgrade=lambda payload: payload,\n',
     ),
     Mutation(
         "VF158",
@@ -2927,7 +3017,7 @@ V44: tuple[Any, ...] = (
         "VF322",
         "an order kept by its latency is taken to be in the market from its decision",
         _VENUES,
-        "    since = decided if ready is None else max(decided, float(ready))\n",
+        "    since = decided if ready is None else max(decided, read_instant(ready))\n",
         "    since = decided\n",
     ),
     Mutation(
@@ -3717,15 +3807,14 @@ V44: tuple[Any, ...] = (
         "VF427",
         "every plan's book is written at the new version",
         _ALGORITHMIC,
-        '        "schema_version": ALGORITHM_BOOK_SCHEMA if book.arriving else '
-        "_WITHOUT_ARRIVALS,\n",
+        '        "schema_version": ALGORITHM_BOOK_SCHEMA if late else _WITHOUT_ARRIVALS,\n',
         '        "schema_version": ALGORITHM_BOOK_SCHEMA,\n',
     ),
     Mutation(
         "VF428",
         "a payload may name a child the plan is not working",
         _ALGORITHMIC,
-        "    if not arriving or unknown:\n",
+        "    if unknown or not (arriving or counted):\n",
         "    if False:\n",
     ),
     Mutation(
@@ -6830,6 +6919,826 @@ V44: tuple[Any, ...] = (
         "        _require_traded_currency(state, report)\n"
         "        if report.execution_id in state.execution.reports:\n"
         "            return state, (), ()\n",
+    ),
+    # --- whole-nanosecond time (W31, ADR-0092, V44-F45) -----
+    Mutation(
+        "VF845",
+        "a tie goes up rather than to the even nanosecond",
+        _INSTANT,
+        "    return quotient + (twice > denominator or (twice == denominator and "
+        "quotient % 2 == 1))\n",
+        "    return quotient + (twice >= denominator)\n",
+    ),
+    Mutation(
+        "VF846",
+        "a bool is taken for a count of nanoseconds",
+        _INSTANT,
+        "        if type(nanoseconds) is not int:\n",
+        "        if not isinstance(nanoseconds, int):\n",
+    ),
+    Mutation(
+        "VF847",
+        "a count too long for its own text is made",
+        _INSTANT,
+        "        if not -_FARTHEST < nanoseconds < _FARTHEST:\n",
+        "        if not -_FARTHEST <= nanoseconds <= _FARTHEST:\n",
+    ),
+    Mutation(
+        "VF848",
+        "an instant stands as its whole second to what takes a float",
+        _INSTANT,
+        "        instant = float.__new__(cls, nanoseconds / NANOSECONDS_PER_SECOND)\n",
+        "        instant = float.__new__(cls, nanoseconds // NANOSECONDS_PER_SECOND)\n",
+    ),
+    Mutation(
+        "VF849",
+        "Instant.exactly drops a fraction no nanosecond holds",
+        _INSTANT,
+        "        if remainder:\n",
+        "        if remainder < 0:\n",
+    ),
+    Mutation(
+        "VF850",
+        "Instant.nearest is found by a float's product",
+        _INSTANT,
+        "        return cls(nanoseconds=_half_even(*_ratio(_finite(seconds))))\n",
+        "        return cls(nanoseconds=round(_finite(seconds) * NANOSECONDS_PER_SECOND))\n",
+    ),
+    Mutation(
+        "VF851",
+        "which of two instants a float stood for is guessed",
+        _INSTANT,
+        "        if len(found) == 1:\n",
+        "        if found:\n",
+    ),
+    Mutation(
+        "VF852",
+        "a count off its source's resolution is taken for one of its own",
+        _INSTANT,
+        "            if seconds.nanoseconds % resolution:\n",
+        "            if resolution < 1:\n",
+    ),
+    Mutation(
+        "VF853",
+        "a datetime's own offset is dropped",
+        _INSTANT,
+        "        elapsed = moment.astimezone(UTC) - _EPOCH\n",
+        "        elapsed = moment.replace(tzinfo=UTC) - _EPOCH\n",
+    ),
+    Mutation(
+        "VF854",
+        "a date is written without its fraction's leading zeros",
+        _INSTANT,
+        '.isoformat()}.{fraction:09d}Z"\n',
+        '.isoformat()}.{fraction}Z"\n',
+    ),
+    Mutation(
+        "VF855",
+        "an instant's decimal places are those of its nearest float",
+        _INSTANT,
+        "        if _PLACES.fullmatch(spec) is None:\n",
+        "        if _PLACES.fullmatch(spec) is not True:\n",
+    ),
+    Mutation(
+        "VF856",
+        "an instant hashes as another number than the float it equals",
+        _INSTANT,
+        "        held = abs(self.nanoseconds) * _INVERSE % _MODULUS\n",
+        "        held = abs(self.nanoseconds) % _MODULUS\n",
+    ),
+    Mutation(
+        "VF857",
+        "an instant equals the float nearest it",
+        _INSTANT,
+        "            theirs, scale = _ratio(other)\n",
+        "            return 0\n            theirs, scale = _ratio(other)\n",
+    ),
+    Mutation(
+        "VF858",
+        "two counts are ordered as the floats nearest them",
+        _INSTANT,
+        "            return self.nanoseconds < other.nanoseconds\n",
+        "            return float(self) < float(other)\n",
+    ),
+    Mutation(
+        "VF859",
+        "two counts are equal when their nearest floats are",
+        _INSTANT,
+        "            return self.nanoseconds == other.nanoseconds\n",
+        "            return float(self) == float(other)\n",
+    ),
+    Mutation(
+        "VF860",
+        "an instant is moved by a float's product, cut short",
+        _INSTANT,
+        "            nanoseconds=_half_even(self.nanoseconds * denominator + "
+        "numerator, denominator)\n",
+        "            nanoseconds=self.nanoseconds + int(seconds * NANOSECONDS_PER_SECOND)\n",
+    ),
+    Mutation(
+        "VF861",
+        "the time between two counts is that between their floats",
+        _INSTANT,
+        "            return (self.nanoseconds - other.nanoseconds) / NANOSECONDS_PER_SECOND\n",
+        "            return float(self) - float(other)\n",
+    ),
+    Mutation(
+        "VF862",
+        "a float less an instant forgets the count's last digits",
+        _INSTANT,
+        "        return (numerator - self.nanoseconds * denominator) / (denominator "
+        "* NANOSECONDS_PER_SECOND)\n",
+        "        return other - float(self)\n",
+    ),
+    Mutation(
+        "VF863",
+        "an instant is divided into periods as its nearest float",
+        _INSTANT,
+        "            whole, left = divmod(self.nanoseconds, step)\n",
+        "            return divmod(float(self), period)\n",
+    ),
+    Mutation(
+        "VF864",
+        "an instant before the epoch is cut down away from it",
+        _INSTANT,
+        "        return self.__floor__() if self.nanoseconds >= 0 else self.__ceil__()\n",
+        "        return self.__floor__()\n",
+    ),
+    Mutation(
+        "VF865",
+        "an instant can be changed",
+        _INSTANT,
+        '        raise AttributeError(f"An Instant does not change: {name!r} cannot be set.")\n',
+        "        object.__setattr__(self, name, value)\n",
+    ),
+    Mutation(
+        "VF866",
+        "an instant is pickled as the float nearest it",
+        _INSTANT,
+        "        return _rebuilt, (self.nanoseconds,)\n",
+        "        return float, (float(self),)\n",
+    ),
+    Mutation(
+        "VF867",
+        "a digit finer than a nanosecond is dropped unsaid",
+        _INSTANT,
+        '    if digits[places:].strip("0"):\n',
+        "    if places < 0:\n",
+    ),
+    Mutation(
+        "VF868",
+        "a short fraction's missing places are at its front",
+        _INSTANT,
+        '    return int(digits[:places].ljust(places, "0") or "0")\n',
+        '    return int(digits[:places].rjust(places, "0") or "0")\n',
+    ),
+    Mutation(
+        "VF869",
+        "a duration is the float nearest what it is written as",
+        _INSTANT,
+        "    stated = Fraction(repr(seconds)) * NANOSECONDS_PER_SECOND\n",
+        "    stated = Fraction(seconds) * NANOSECONDS_PER_SECOND\n",
+    ),
+    Mutation(
+        "VF870",
+        "a count is the decimal of its nearest float",
+        _INSTANT,
+        "    if type(seconds) is not Instant:\n        return Decimal(repr(seconds))\n",
+        "    return Decimal(repr(float(seconds)))\n",
+    ),
+    Mutation(
+        "VF871",
+        "the time from a float to a count is an instant",
+        _INSTANT,
+        "    return float(later - earlier)\n",
+        "    return later - earlier\n",
+    ),
+    Mutation(
+        "VF872",
+        "one moment has two keys, as it is held",
+        _INSTANT,
+        "    if type(instant) is Instant and float(instant) == instant:\n"
+        "        return repr(float(instant))\n",
+        "",
+    ),
+    Mutation(
+        "VF873",
+        "a count that is supplied is kept as its nearest float",
+        _INSTANT,
+        "    return value if type(value) is Instant else float(value)\n",
+        "    return float(value)\n",
+    ),
+    Mutation(
+        "VF874",
+        "a migrated payload's numbers stay decimal seconds",
+        _INSTANT,
+        "    return restate(float(value)) if math.isfinite(value) and type(value) is "
+        "not Instant else value\n",
+        "    return value\n",
+    ),
+    Mutation(
+        "VF875",
+        "a migration goes on for whatever is read after it",
+        _INSTANT,
+        "        _restate.reset(token)\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF876",
+        "a rounded float is seen only after the count it is beside",
+        _INSTANT,
+        "            if numerator % denominator:\n                rounded = instant\n",
+        "            if numerator % denominator and counted:\n                rounded = instant\n",
+    ),
+    Mutation(
+        "VF877",
+        "a whole second has no place among counts",
+        _INSTANT,
+        "            if numerator % denominator:\n                rounded = instant\n",
+        "            if denominator:\n                rounded = instant\n",
+    ),
+    Mutation(
+        "VF878",
+        "the moment after a count is the next float",
+        _INSTANT,
+        "        return Instant(nanoseconds=instant.nanoseconds + 1)\n",
+        "        return Instant.nearest(math.nextafter(float(instant), math.inf))\n",
+    ),
+    Mutation(
+        "VF879",
+        "the clock at a count is its nearest float's",
+        _INSTANT,
+        "    if type(instant) is not Instant:\n"
+        "        return datetime.fromtimestamp(instant, zone)\n",
+        "    return datetime.fromtimestamp(float(instant), zone)\n",
+    ),
+    Mutation(
+        "VF880",
+        "a count that keys a mapping is written as its nearest float",
+        _INSTANT,
+        "        entries = [(_written(key), _written(item)) for key, item in value.items()]\n",
+        "        entries = [(key, _written(item)) for key, item in value.items()]\n",
+    ),
+    Mutation(
+        "VF881",
+        "a count that keys a mapping needs no newer version",
+        _INSTANT,
+        "            pending.extend(item for key, item in held.items() if key != _AS_GIVEN)\n"
+        "            pending.extend(held)\n",
+        "            pending.extend(item for key, item in held.items() if key != _AS_GIVEN)\n",
+    ),
+    Mutation(
+        "VF882",
+        "metadata carried as given decides a payload's version",
+        _INSTANT,
+        "                getattr(held, item.name) for item in fields(held) if "
+        "item.name != _AS_GIVEN\n",
+        "                getattr(held, item.name) for item in fields(held)\n",
+    ),
+    Mutation(
+        "VF883",
+        "a count is read from text no count writes",
+        _INSTANT,
+        're.compile(r"(-?[1-9][0-9]{0,27}|0)ns", re.ASCII)\n',
+        're.compile(r"(-?[0-9]{1,28})ns", re.ASCII)\n',
+    ),
+    Mutation(
+        "VF884",
+        "an epoch's sign is dropped",
+        _DATA_TIME,
+        '        return Instant(nanoseconds=-count if sign == "-" else count)\n',
+        "        return Instant(nanoseconds=count)\n",
+    ),
+    Mutation(
+        "VF885",
+        "microseconds since the epoch are read as milliseconds",
+        _DATA_TIME,
+        "    TimestampFormat.EPOCH_MICROSECONDS: 3,\n",
+        "    TimestampFormat.EPOCH_MICROSECONDS: 6,\n",
+    ),
+    Mutation(
+        "VF886",
+        "an epoch is read as far as the exponent after it",
+        _DATA_TIME,
+        "    found = _PLAIN.fullmatch(text)\n",
+        "    found = _PLAIN.match(text)\n",
+    ),
+    Mutation(
+        "VF887",
+        "an exact format keeps a datetime's six places",
+        _DATA_TIME,
+        "            moment, nanoseconds = iso_moment(text)\n",
+        "            moment = datetime.fromisoformat(text)\n",
+    ),
+    Mutation(
+        "VF888",
+        "a date read exactly is decimal seconds",
+        _DATA_TIME,
+        "            return Instant.from_datetime(moment)\n",
+        "            return moment.timestamp()\n",
+    ),
+    Mutation(
+        "VF889",
+        "the interval of counted bars is known to a microsecond",
+        _DATA_TIME,
+        "    places = 9 if any(type(instant) is Instant for instant in timestamps) else 6\n",
+        "    places = 6\n",
+    ),
+    Mutation(
+        "VF890",
+        "a column finer than its format keeps is read without a word",
+        _DATA_SCHEMA,
+        "    if exact is not None and timestamp_format is not None and finer:\n",
+        "    if exact is not None and timestamp_format is not None and finer < 0:\n",
+    ),
+    Mutation(
+        "VF891",
+        "a declared format is detected all the same",
+        _DATA_SCHEMA,
+        "        detect_timestamp_format(values)\n        if declared is None\n",
+        "        detect_timestamp_format(values)\n        if values\n",
+    ),
+    Mutation(
+        "VF892",
+        "counted bars are gathered by their nearest floats",
+        _DATA_CONVERSION,
+        "    if type(timestamp) is not Instant:\n        return float(",
+        "    if timestamp:\n        return float(",
+    ),
+    Mutation(
+        "VF893",
+        "a pack valid from a nanosecond past midnight covers the day",
+        _DATA_PACKS,
+        "        whole = whole and pack.valid_from == starts.timestamp()\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF894",
+        "feeds of one instant are merged last given first",
+        _MARKET_RECORD,
+        "    for place, feed in enumerate(feeds):\n",
+        "    for place, feed in enumerate(reversed(list(feeds))):\n",
+    ),
+    Mutation(
+        "VF895",
+        "a feed out of its own order is sorted into one",
+        _MARKET_RECORD,
+        "            if record.timestamp < previous:\n",
+        "            if previous is None:\n",
+    ),
+    Mutation(
+        "VF896",
+        "a rounded float is merged among counts",
+        _MARKET_RECORD,
+        "    reason = unplaced_record(merged)\n",
+        "    reason = None\n",
+    ),
+    Mutation(
+        "VF897",
+        "a merge parts one instant's records by their ids",
+        _MARKET_RECORD,
+        '    merged.sort(key=attrgetter("timestamp"))\n',
+        '    merged.sort(key=attrgetter("timestamp", "event_id"))\n',
+    ),
+    Mutation(
+        "VF898",
+        "a restamped record's payload keeps its float",
+        _MARKET_RECORD,
+        "            record = replace(record, timestamp=at, "
+        "payload=replace(record.payload, timestamp=at))\n",
+        "            record = replace(record, timestamp=at)\n",
+    ),
+    Mutation(
+        "VF899",
+        "a record is restamped by another float",
+        _MARKET_RECORD,
+        "            if type(at) is not Instant:\n",
+        "            if at is None:\n",
+    ),
+    Mutation(
+        "VF900",
+        "a source's rounded floats are in order among counts",
+        _MARKET_SOURCE,
+        "    reason = unplaced_record(records)\n",
+        "    reason = None\n",
+    ),
+    Mutation(
+        "VF901",
+        "a dataset's rounded floats are in order among counts",
+        _DATASET,
+        "    reason = unplaced_record(dataset.records)\n",
+        "    reason = None\n",
+    ),
+    Mutation(
+        "VF902",
+        "a schedule's rounded instant is placed among counted records",
+        _SCHEDULE,
+        "    entries = [entry.at for entry in schedule.entries]\n",
+        "    entries: list[float] = []\n",
+    ),
+    Mutation(
+        "VF903",
+        "a backtest asks no order of its schedule and its records",
+        _BACKTEST,
+        "    require_one_clock(given, (record.timestamp for record in dataset.records))\n",
+        "",
+    ),
+    Mutation(
+        "VF904",
+        "a replay asks no order of its schedule and its records",
+        _REPLAY,
+        "    require_one_clock(given, (record.timestamp for record in dataset.records))\n",
+        "",
+    ),
+    Mutation(
+        "VF905",
+        "a schedule keeps a count as its nearest float",
+        _SCHEDULE,
+        "    return ScheduleEntry(kept_instant(at), _PLACE[kind], kind, identity, item)\n",
+        "    return ScheduleEntry(float(at), _PLACE[kind], kind, identity, item)\n",
+    ),
+    Mutation(
+        "VF906",
+        "a run takes a rounded float after a record that counts",
+        _RUN,
+        "            and rounded_beside_counted((previous, record.timestamp)) is not None\n",
+        "            and previous is None\n",
+    ),
+    Mutation(
+        "VF907",
+        "a count's trading day is its nearest float's",
+        _RISK_LIMITS,
+        "        local = datetime_at(timestamp, UTC).astimezone(resolve_zone(self.zone))\n",
+        "        local = datetime_at(float(timestamp), UTC).astimezone(resolve_zone(self.zone))\n",
+    ),
+    Mutation(
+        "VF908",
+        "an amended payment is named by the form its instant is in",
+        _SCHEDULE,
+        '        return f"{self.holding}|{instant_key(self.effective_at)}|{self.currency}"\n',
+        '        return f"{self.holding}|{self.effective_at!r}|{self.currency}"\n',
+    ),
+    Mutation(
+        "VF909",
+        "an entitlement is named by the form its instant is in",
+        _SETTLEMENT,
+        '    return f"{holding}|{instant_key(effective_at)}"\n',
+        '    return f"{holding}|{effective_at!r}"\n',
+    ),
+    Mutation(
+        "VF910",
+        "a slice is named by the form its instant is in",
+        _PIPELINE,
+        '        event = SliceClosed(f"SLICE-{instant_key(at)}", at, assets)\n',
+        '        event = SliceClosed(f"SLICE-{at!r}", at, assets)\n',
+    ),
+    Mutation(
+        "VF911",
+        "a queue's draw is of the form its instant is in",
+        _QUEUE_MODELS,
+        '\\x1f{instant_key(timestamp)}".encode()',
+        '\\x1f{timestamp!r}".encode()',
+    ),
+    Mutation(
+        "VF912",
+        "a trade in a book migrated by no one is held for an instant",
+        _RECORDS,
+        "                holding_period = seconds_between(opened_at, report.timestamp)\n",
+        "                holding_period = report.timestamp - opened_at\n",
+    ),
+    Mutation(
+        "VF913",
+        "a plan's shares are of the floats nearest its bounds",
+        _ALGORITHMS,
+        "            weights = [_sub(decimal_seconds(high), decimal_seconds(low)) "
+        "for low, high in bounds]\n",
+        "            weights = [\n"
+        "                _sub(decimal_seconds(float(high)), "
+        "decimal_seconds(float(low))) for low, high in bounds\n"
+        "            ]\n",
+    ),
+    Mutation(
+        "VF914",
+        "a counted grid steps by the float its interval is",
+        _CAPTURE,
+        "    return Fraction(counted, NANOSECONDS_PER_SECOND)\n",
+        "    return Fraction(grid.seconds)\n",
+    ),
+    Mutation(
+        "VF915",
+        "a counted grid is reported in decimal seconds",
+        _CAPTURE,
+        "    if type(grid.origin) is not Instant:\n        return float(instant)\n",
+        "    return float(instant)\n",
+    ),
+    Mutation(
+        "VF916",
+        "a grid is counted in an interval no nanoseconds make",
+        _CAPTURE,
+        "        if type(self.origin) is Instant and whole_nanoseconds(self.seconds) is None:\n",
+        "        if type(self.origin) is Instant and self.seconds <= 0:\n",
+    ),
+    Mutation(
+        "VF917",
+        "a traced mapping's counted keys are in the order of their counts",
+        _CAPTURE,
+        "        value = {repr(key) if type(key) is Instant else key: item for key, "
+        "item in value.items()}\n",
+        "        value = dict(sorted(value.items()))\n",
+    ),
+    Mutation(
+        "VF918",
+        "a packed count is its nearest float's",
+        _PACKED,
+        "            out.append(_INSTANT_ + _whole(value.nanoseconds))\n",
+        "            out.append(_INSTANT_ + _whole(round(float(value) * 1e9)))\n",
+    ),
+    Mutation(
+        "VF919",
+        "a count resolves two moments a float apart",
+        _TIME,
+        "    return 1e-9 if type(instant) is Instant else math.ulp(instant)\n",
+        "    return math.ulp(instant)\n",
+    ),
+    Mutation(
+        "VF920",
+        "the nanosecond clock reads a float",
+        _CLOCK,
+        "        return Instant(nanoseconds=time.time_ns())\n",
+        "        return Instant.nearest(time.time())\n",
+    ),
+    Mutation(
+        "VF921",
+        "a cron's next minute is the one after its nearest float",
+        _CRON,
+        "                    if instant is not None and instant > after:\n",
+        "                    if instant is not None and instant > float(after):\n",
+    ),
+    Mutation(
+        "VF922",
+        "a projection's count is written as its nearest decimal",
+        _SERIALIZER,
+        "            return with_instants_written(obj.__serializable__())\n",
+        "            return obj.__serializable__()\n",
+    ),
+    Mutation(
+        "VF923",
+        "a report writes a count as its nearest decimal",
+        _EXPORT,
+        "            with_instants_written(data),\n",
+        "            data,\n",
+    ),
+    Mutation(
+        "VF924",
+        "a payload's count is read as its nearest float",
+        _DECODE,
+        '        raise StateDecodeError(f"{field} is not a number: {value!r}")\n'
+        "    return instant\n",
+        '        raise StateDecodeError(f"{field} is not a number: {value!r}")\n'
+        "    return float(instant)\n",
+    ),
+    Mutation(
+        "VF925",
+        "a count is read from a payload that declares no version",
+        _UPGRADE,
+        "    if counted and (declared is None or declared < current):\n",
+        "    if counted and declared is not None and declared < current:\n",
+    ),
+    Mutation(
+        "VF926",
+        "a payload that declares more than it needs is read",
+        _UPGRADE,
+        "    if not (merged and declared > written):\n",
+        "    if declared < written:\n",
+    ),
+    Mutation(
+        "VF927",
+        "a chain that dropped what needed its version is refused",
+        _UPGRADE,
+        "    if not (merged and declared > written):\n",
+        "    if declared != written:\n",
+    ),
+    Mutation(
+        "VF928",
+        "a payload being migrated is held to what it becomes",
+        _UPGRADE,
+        "    if restated():\n        return\n    if counted and",
+        "    if counted and",
+    ),
+    Mutation(
+        "VF929",
+        "a damaged payload stops its upgrade on a Python error",
+        _UPGRADE,
+        "_MISSHAPEN: Final = (KeyError, TypeError, AttributeError, ValueError, IndexError)\n",
+        "_MISSHAPEN: Final = (KeyError,)\n",
+    ),
+    Mutation(
+        "VF930",
+        "a migration does not first read what was written",
+        _MIGRATE,
+        "    read()\n    moments: dict[float, Instant] = {}\n",
+        "    moments: dict[float, Instant] = {}\n",
+    ),
+    Mutation(
+        "VF931",
+        "a migration takes a float for an instant",
+        _MIGRATE,
+        "            if type(at) is not Instant:\n",
+        "            if at is None:\n",
+    ),
+    Mutation(
+        "VF932",
+        "a migration lists an exact float as rounded",
+        _MIGRATE,
+        "        return {seconds: at for seconds, at in self.moments.items() if at != seconds}\n",
+        "        return dict(self.moments)\n",
+    ),
+    Mutation(
+        "VF933",
+        "a migrated payment is matched by the float it was",
+        _PORTFOLIO_SNAPSHOT,
+        "                metadata[name] = entitlement_key(holding, at)\n",
+        '                metadata[name] = f"{holding}|{instant}"\n',
+    ),
+    Mutation(
+        "VF934",
+        "a paused replay is migrated away from its records",
+        _REPLAY_SNAPSHOT,
+        '    if restated():\n        raise StateDecodeError(\n            "A paused replay',
+        '    if False:\n        raise StateDecodeError(\n            "A paused replay',
+    ),
+    Mutation(
+        "VF935",
+        "a migrated registry keeps its terms as they were written",
+        _INSTRUMENT_SNAPSHOT,
+        "        return capture(restore(snapshot))\n",
+        "        return replace(snapshot, schema_version=written)\n",
+    ),
+    Mutation(
+        "VF936",
+        "a chain declares what its last segment does",
+        _CHECKPOINT,
+        "        highest = {path: max(seen, _declared(run, path)) for path, seen in "
+        "highest.items()}\n",
+        "        highest = {path: _declared(run, path) for path in highest}\n",
+    ),
+    Mutation(
+        "VF937",
+        "damaged borrow terms are refused by another name",
+        _BORROW,
+        "    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:\n",
+        "    except (KeyError, TypeError, ValueError) as exc:\n",
+    ),
+    Mutation(
+        "VF938",
+        "damaged trading controls are refused by another name",
+        _CONTROLS,
+        "    except (AttributeError, KeyError, TypeError, ValueError, "
+        "ArithmeticError) as exc:\n"
+        '        raise InstrumentInputError(f"{where} is not trading',
+        "    except (KeyError, TypeError, ValueError) as exc:\n"
+        '        raise InstrumentInputError(f"{where} is not trading',
+    ),
+    Mutation(
+        "VF939",
+        "a damaged margin model is refused by another name",
+        _MARGIN_TERMS,
+        "    except (AttributeError, KeyError, TypeError, ValueError, "
+        "ArithmeticError) as exc:\n"
+        '        raise InstrumentInputError(f"{where} is not a margin',
+        "    except (KeyError, TypeError, ValueError) as exc:\n"
+        '        raise InstrumentInputError(f"{where} is not a margin',
+    ),
+    Mutation(
+        "VF940",
+        "damaged margin terms are refused by another name",
+        _MARGIN_TERMS,
+        "    except (AttributeError, KeyError, TypeError, ValueError, "
+        "ArithmeticError) as exc:\n"
+        '        raise InstrumentInputError(f"{where} is not margin',
+        "    except (KeyError, TypeError, ValueError) as exc:\n"
+        '        raise InstrumentInputError(f"{where} is not margin',
+    ),
+    Mutation(
+        "VF941",
+        "damaged contract terms are refused by another name",
+        _CONTRACT_TERMS,
+        "    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:\n",
+        "    except (KeyError, TypeError, ValueError) as exc:\n",
+    ),
+    Mutation(
+        "VF942",
+        "damaged rates terms are refused by another name",
+        _TERMS,
+        "        AttributeError,\n"
+        "        KeyError,\n"
+        "        TypeError,\n"
+        "        ValueError,\n"
+        "        ArithmeticError,\n"
+        "        ConventionInputError,\n"
+        "    ) as exc:\n",
+        "        KeyError,\n"
+        "        TypeError,\n"
+        "        ValueError,\n"
+        "        ConventionInputError,\n"
+        "    ) as exc:\n",
+    ),
+    Mutation(
+        "VF943",
+        "a counted order book is written as decimal seconds are",
+        _OMS_SNAPSHOT,
+        "    return holds_whole_nanoseconds((snapshot.orders, snapshot.history, "
+        "snapshot.events))\n",
+        "    return False\n",
+    ),
+    Mutation(
+        "VF944",
+        "a mirror whose heartbeat alone is counted is written as before",
+        _BROKER_SNAPSHOT,
+        "            snapshot.last_heartbeat,\n            snapshot.breaks,\n",
+        "            snapshot.breaks,\n",
+    ),
+    Mutation(
+        "VF945",
+        "a live session's counted requests are written as before",
+        _LIVE_SNAPSHOT,
+        "            LIVE_SNAPSHOT_SCHEMA if holds_whole_nanoseconds(requests) else "
+        "_DECIMAL_SECONDS\n",
+        "            _DECIMAL_SECONDS\n",
+    ),
+    Mutation(
+        "VF946",
+        "a lifecycle whose approvals alone are counted is written as before",
+        _LIFECYCLE_SNAPSHOT,
+        "            [evidence.produced_at for evidence in snapshot.evidence],\n"
+        "            snapshot.approvals,\n",
+        "            [evidence.produced_at for evidence in snapshot.evidence],\n",
+    ),
+    Mutation(
+        "VF947",
+        "a counted allocation is written as decimal seconds are",
+        _ALLOCATION_SNAPSHOT,
+        "    return holds_whole_nanoseconds((snapshot.history, snapshot.events))\n",
+        "    return False\n",
+    ),
+    Mutation(
+        "VF948",
+        "a counted settlement date alone is written as before",
+        _PORTFOLIO_SNAPSHOT,
+        "        type(entry.metadata.get(name)) is Instant\n",
+        "        entry.metadata.get(name) is None and False\n",
+    ),
+    Mutation(
+        "VF949",
+        "a pipeline whose market alone is counted is written as before",
+        _RUNTIME_SNAPSHOT,
+        "            snapshot.config.account,\n            snapshot.market,\n",
+        "            snapshot.config.account,\n",
+    ),
+    Mutation(
+        "VF950",
+        "a run whose last slice alone is counted is written as before",
+        _RUN_SNAPSHOT,
+        "            snapshot.last_slice_at,\n            snapshot.last_observation,\n",
+        "            snapshot.last_observation,\n",
+    ),
+    Mutation(
+        "VF951",
+        "a replay begun on a counted clock is written as before",
+        _REPLAY_SNAPSHOT,
+        "            snapshot.real_start_time,\n"
+        "            snapshot.real_current_time,\n"
+        "            snapshot.events,\n",
+        "            snapshot.events,\n",
+    ),
+    Mutation(
+        "VF952",
+        "a feed quoted at a count is written as before",
+        _FX_FEED,
+        "    return FX_FEED_SNAPSHOT_SCHEMA if offered or counted else _RATES_ALONE\n",
+        "    return FX_FEED_SNAPSHOT_SCHEMA if offered else _RATES_ALONE\n",
+    ),
+    Mutation(
+        "VF953",
+        "a registry dated in counts is written as before",
+        _INSTRUMENT_SNAPSHOT,
+        "        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late or counted else "
+        "_BEFORE_OVERNIGHT,\n",
+        "        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late else _BEFORE_OVERNIGHT,\n",
+    ),
+    Mutation(
+        "VF954",
+        "an algorithm book of counted plans is written as before",
+        _ALGORITHMIC,
+        "    late = bool(book.arriving) or _counted(book)\n",
+        "    late = bool(book.arriving)\n",
+    ),
+    Mutation(
+        "VF955",
+        "a provenance made at a count is written as before",
+        _PROVENANCE,
+        "        counted = type(self.produced_at) is Instant\n",
+        "        counted = False\n",
     ),
 )
 

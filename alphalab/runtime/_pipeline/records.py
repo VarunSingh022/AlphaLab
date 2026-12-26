@@ -16,6 +16,7 @@ from alphalab.analytics.engine import PortfolioSnapshot
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import current_id_position
+from alphalab.common.instant import seconds_between
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import AssetType
@@ -214,7 +215,7 @@ def _trade_record(
         if isinstance(evt, (PositionReduced, PositionClosed)):
             realized = evt.realized_pnl
             if opened_at is not None:
-                holding_period = report.timestamp - opened_at
+                holding_period = seconds_between(opened_at, report.timestamp)
             break
 
     return TradeRecord(

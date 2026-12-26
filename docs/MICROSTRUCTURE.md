@@ -10,8 +10,7 @@ keeps as strategy logic (GAP-52), an order that takes one displayed price after
 another (section 6, v4.4), and a place in the queue kept order by order (section
 7, v4.4).
 
-What is not here: integer-nanosecond time (instants stay float seconds,
-DAT-008, 5.0), native pegged orders, and any venue's matching rules -- each
+What is not here: native pegged orders, and any venue's matching rules -- each
 named in ADR-0070's known limitations.
 
 ## 1. Depth records and the book they build
@@ -127,6 +126,39 @@ assert [(u.sequence, len(u.changes)) for u in updates] == [(1, 2), (2, 1)]
 ```
 
 `OrderEventColumns` and `read_depth_order_events` read an L3 table alike.
+
+**A feed stamped to the nanosecond** (v4.4, ADR-0092). A float of Unix seconds tells
+moments apart when they are about 240 nanoseconds from each other today, so a run of
+faster stamps would come out at one instant. An exact format reads each stamp as an
+`Instant`: a whole count of nanoseconds, which is still a number of seconds to
+everything that takes one.
+
+```python
+stamped = read_delimited(
+    "time,seq,side,price,size\n"
+    "1700000000000000040,1,B,99.9,500\n"
+    "1700000000000000090,2,S,100.1,400\n",
+    None,
+)
+exact = read_depth_updates(
+    stamped,
+    columns,
+    asset_id="ACME",
+    venue="XSYN",
+    currency="USD",
+    timestamp_format=TimestampFormat.EPOCH_NANOSECONDS,
+)
+first, second = (update.timestamp for update in exact)
+assert (str(first), str(second)) == ("1700000000000000040ns", "1700000000000000090ns")
+assert first < second and float(first) == float(second)  # two instants, one float
+```
+
+Every instant the run derives from them is counted too: an order's, a fill's, a latency's
+arrival, a place in the queue. Nothing is counted that was not supplied so, and a table
+read with `EPOCH_SECONDS` is the table it always was. `merge_records` puts several
+feeds in one order by time, and refuses a float that was rounded beside instants that
+count: which came first would be an accident. `restamp_records` restates records already
+held as floats, by a rule you state.
 
 ## 3. A strategy that reads the book
 

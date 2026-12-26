@@ -67,6 +67,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from alphalab.common.instant import kept_instant
 from alphalab.factor_library.exceptions import FactorComputationError, FactorInputError
 from alphalab.factor_library.observations import ObservationFrame
 
@@ -123,7 +124,7 @@ class DelistingReturn:
                 f"The terminal return of {self.symbol} is {self.terminal_return!r}; a holder "
                 "cannot lose more than everything, so it must be a finite number of at least -1."
             )
-        object.__setattr__(self, "timestamp", float(self.timestamp))
+        object.__setattr__(self, "timestamp", kept_instant(self.timestamp))
         object.__setattr__(self, "terminal_return", float(self.terminal_return))
 
     @classmethod

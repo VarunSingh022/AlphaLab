@@ -197,7 +197,7 @@ python examples/70_build_a_strategy.py
 
 [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) walks through every step --
 ingesting data, stating capital, limits and costs, running, inspecting fills and
-P&L, and reproducing the run. The other 99 examples cover one capability each
+P&L, and reproducing the run. The other 100 examples cover one capability each
 ([`examples/README.md`](examples/README.md)).
 
 ---
@@ -226,7 +226,7 @@ P&L, and reproducing the run. The other 99 examples cover one capability each
 # API stability
 
 The public API is every name a package lists in `__all__`, and every name
-`alphalab.api` and the snapshot modules list in theirs -- 3,538 names, recorded
+`alphalab.api` and the snapshot modules list in theirs -- 3,551 names, recorded
 as data in [`docs/api/public_api.json`](docs/api/public_api.json) and held to the
 package by a test. From v4.0 a minor release adds and corrects but does not break; an
 incompatible change waits for 5.0 with an ADR and a migration, and a persisted

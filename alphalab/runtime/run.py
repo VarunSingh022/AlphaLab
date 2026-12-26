@@ -61,6 +61,7 @@ from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.common.evolve import clonable, evolve, slot_init
 from alphalab.common.ids import IdStreamPosition, id_source_for, require_seed, use_id_source
+from alphalab.common.instant import Instant, rounded_beside_counted, unplaced
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.policy import FillPolicy, ImmediateFill
 from alphalab.execution.queue import QueueBook
@@ -543,7 +544,9 @@ class RunEngine:
         The canonical run step, and the one every driver takes. In order:
 
         1. the staleness gate, judged against ``now``;
-        2. the ordering gate, judged against ``last_record_timestamp``;
+        2. the ordering gate, judged against ``last_record_timestamp``: a record
+           whose instant was rounded has no place after one that counts whole
+           nanoseconds (v4.4, ADR-0092), as it has none beside it in a dataset;
         3. the price gate (since v3.11): a price the instrument's declared
            economics do not admit -- a non-positive one, unless they allow
            negative prices -- is recorded as skipped
@@ -577,7 +580,9 @@ class RunEngine:
                 ``config.ordering`` is ``CHRONOLOGICAL``. Acting on it would mark
                 the portfolio at a price the market has already moved past, and
                 the market engine's ``latest_*`` index would silently take the
-                older quote as current. See ADR-0014.
+                older quote as current. See ADR-0014. And, whatever
+                ``config.ordering`` says, if it is a rounded float after a record
+                that counts nanoseconds: whether it regresses cannot be told.
             RuntimeValidationError: If a queue book is given to a run that does
                 not simulate its orders: a venue, or an execution plan's
                 children, are filled elsewhere, and no queue governs them.
@@ -599,6 +604,12 @@ class RunEngine:
             return _retained(evolve(state, skipped=state.skipped.append(skipped))), None
 
         previous = state.last_record_timestamp
+        if (
+            type(previous) is Instant
+            and type(record.timestamp) is not Instant
+            and rounded_beside_counted((previous, record.timestamp)) is not None
+        ):
+            raise MarketValidationError(unplaced(f"Record {record.event_id!r}", record.timestamp))
         if previous is not None and record.timestamp < previous:
             skipped_state, _ = _out_of_order(state, record, previous)
             return _retained(skipped_state), None

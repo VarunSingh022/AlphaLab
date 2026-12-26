@@ -467,8 +467,9 @@ def test_the_nested_snapshots_declare_their_own_versions() -> None:
     state, _, _ = _state()
     payload = _payload(state)
 
-    assert payload["allocation"]["schema_version"] == ALLOCATION_SNAPSHOT_SCHEMA
-    assert payload["oms"]["schema_version"] == OMS_SNAPSHOT_SCHEMA
+    # Every instant is decimal seconds: the versions v4.3 wrote (ADR-0092).
+    assert payload["allocation"]["schema_version"] == 3 == ALLOCATION_SNAPSHOT_SCHEMA - 1
+    assert payload["oms"]["schema_version"] == 2 == OMS_SNAPSHOT_SCHEMA - 1
     # Version 5: the account states nothing about its forwards (ADR-0084).
     assert payload["portfolio"]["schema_version"] == 5 == PORTFOLIO_SNAPSHOT_SCHEMA - 1
 
@@ -476,6 +477,8 @@ def test_the_nested_snapshots_declare_their_own_versions() -> None:
 @pytest.mark.parametrize(
     ("subsystem", "error", "match"),
     [
+        # Version 4, and the orders' 3, are ones this build reads, and ones a state
+        # whose every instant is decimal seconds is not written at (ADR-0092).
         ("allocation", StateDecodeError, "allocation snapshot declares schema version 4"),
         # The OMS decoder raises its own error type, which every OMS caller
         # catches; v2.9 deliberately kept that rather than flattening a nested
@@ -515,7 +518,7 @@ def test_every_nested_oms_payload_this_build_writes_carries_its_version() -> Non
     nested = _payload(state)["oms"]
 
     assert "schema_version" in nested
-    assert nested["schema_version"] == OMS_SNAPSHOT_SCHEMA
+    assert nested["schema_version"] == 2 == OMS_SNAPSHOT_SCHEMA - 1
     assert set(nested) == LEGACY_UNVERSIONED_V0_KEYS | {"schema_version"}
 
 

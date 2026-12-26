@@ -41,7 +41,10 @@ substituted or altered checkpoint is refused, saying where the chain breaks.
 Reading a chain stitches each log back together -- the base's entries, then
 each segment's -- keeps what the run had kept, and decodes the result with the
 run snapshot's own decoder. The state restored is the state a full capture would
-have restored, and the merged payload is that capture's, value for value.
+have restored, and the merged payload is that capture's, value for value. A
+segment declares the schema versions its own entries are written at, so the
+merged payload declares the highest any checkpoint of the chain did (v4.4,
+ADR-0092): an entry that needed one stays readable whichever checkpoint wrote it.
 
 Starting a new chain -- writing a new base -- is the caller's decision, as
 persisting is (ADR-0029): it bounds how many segments a restore reads. Nothing
@@ -83,8 +86,8 @@ from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import deserialize, serialize
 from alphalab.runtime.run import RunState
 from alphalab.runtime.run_snapshot import RunObjects, RunSnapshot
+from alphalab.runtime.run_snapshot import _decoded as run_decoded
 from alphalab.runtime.run_snapshot import capture as capture_run
-from alphalab.runtime.run_snapshot import from_primitives as run_from_primitives
 from alphalab.runtime.run_snapshot import restore as restore_run
 from alphalab.runtime.schedule_check import (
     ScheduleBinding,
@@ -150,6 +153,16 @@ _MAPS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
     ("oms.orders", ("pipeline", "oms", "orders")),
     ("oms.completed_orders", ("pipeline", "oms", "completed_orders")),
     ("execution.reports", ("pipeline", "execution", "reports")),
+)
+
+#: Where a run snapshot's primitives declare a schema version: its own, and that
+#: of each payload it holds.
+_VERSIONED: Final[tuple[tuple[str, ...], ...]] = (
+    (),
+    ("pipeline",),
+    ("pipeline", "allocation"),
+    ("pipeline", "oms"),
+    ("pipeline", "portfolio"),
 )
 
 #: Each per-order map, by its name in :data:`_MAPS`.
@@ -295,6 +308,16 @@ def _place(run: dict[str, Any], path: tuple[str, ...], value: Any) -> None:
     for key in path[:-1]:
         node = node[key]
     node[path[-1]] = value
+
+
+def _declared(run: Mapping[str, Any], path: tuple[str, ...]) -> int:
+    """The schema version declared at ``path``; ``0``, for its own reader to refuse, if none is."""
+
+    node: Any = run
+    for key in path:
+        node = node.get(key) if isinstance(node, Mapping) else None
+    version = node.get("schema_version") if isinstance(node, Mapping) else None
+    return version if isinstance(version, int) and not isinstance(version, bool) else 0
 
 
 def _find(run: Mapping[str, Any], path: tuple[str, ...], where: str) -> Sequence[Any]:
@@ -500,6 +523,7 @@ def _read_chain(payloads: Sequence[str]) -> tuple[RunSnapshot, ScheduleBinding |
     merged: dict[str, dict[str, Any]] = {}
     previous: str | None = None
     run: dict[str, Any] = {}
+    highest = dict.fromkeys(_VERSIONED, 0)
     bound: ScheduleBinding | None = None
     for sequence, text in enumerate(payloads):
         where = f"checkpoint {sequence}"
@@ -538,6 +562,7 @@ def _read_chain(payloads: Sequence[str]) -> tuple[RunSnapshot, ScheduleBinding |
         ranges = _ranges(require(payload, "logs"), f"{where}.logs")
         run = dict(as_mapping(require(payload, "run"), f"{where}.run"))
         run["pipeline"] = dict(as_mapping(require(run, "pipeline"), f"{where}.run.pipeline"))
+        highest = {path: max(seen, _declared(run, path)) for path, seen in highest.items()}
         for name, path in _LOGS:
             start, end, dropped = ranges[name]
             entries = list(_find(run, path, f"{where}.run"))
@@ -601,7 +626,12 @@ def _read_chain(payloads: Sequence[str]) -> tuple[RunSnapshot, ScheduleBinding |
             "The last checkpoint's dropped counts disagree with its log ranges; the payload "
             "was not written by checkpoint()."
         )
-    return run_from_primitives(run), bound
+    for path, version in highest.items():
+        if version > _declared(run, path):
+            _place(run, (*path, "schema_version"), version)
+            if not path:
+                run.setdefault("schedule_binding", None)  # which version 5 did not write
+    return run_decoded(run, merged=len(payloads) > 1), bound
 
 
 def restore_checkpoints(

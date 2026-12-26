@@ -186,15 +186,15 @@ and a typed decoder that refuses what it does not understand. Eleven do (v4.1):
 
 | State | Snapshot module | Schema constant | Value |
 | --- | --- | --- | --- |
-| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA` | 2 |
+| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA` | 3 |
 | `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 6 |
-| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 2 |
-| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 3 |
+| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 3 |
+| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 4 |
 | `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 10 |
 | `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 6 |
 | `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 5 |
-| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 2 |
-| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 3 |
+| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 3 |
+| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 4 |
 | `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 2 |
 | `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 4 |
 
@@ -399,12 +399,26 @@ reference -- tagged by its class name, and its cash an `EXCHANGE` ledger
 transaction; the holdings it creates are ordinary positions. A run with no
 exchange writes neither.
 
+Since v4.4 (ledger DAT-008, ADR-0092) an instant is written as it was supplied: a
+number of decimal seconds, as always, or, for one that counts whole nanoseconds
+(`alphalab.common.Instant`), the string `"1700000000000000100ns"`. A payload that
+states a count is written at a version older releases refuse -- OMS 3, broker 3,
+live session 4, lifecycle 3, allocation 4, run provenance 2, portfolio 6, pipeline
+10, run 6, paused replay 4, FX feed 2, instrument registry 5 -- and one that states
+none at the version it always was, byte for byte. Each speaks for the instants it
+holds itself. Reading an older payload restates nothing: its instants are the floats
+they were, and a run continued from it may read records that count.
+`alphalab.persistence.to_whole_nanoseconds(read, moment)` migrates a saved state for
+an owner who can say what its source stamped; ADR-0092 section 7 states what that
+keeps and what it cannot.
+
 Three envelopes version only what they add around a payload:
 `RUN_STATE_ENVELOPE_SCHEMA` (the run-state store, 1), `CHECKPOINT_SCHEMA` (an
 incremental checkpoint, 3: since v4.3 a checkpoint given its run's schedule
 binding records it, and one given none is written as version 2, byte for byte;
 ADR-0053) and `EVIDENCE_SCHEMA` (the evidence store, 1). A run's provenance
-record (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 1`, v4.3) names its
+record (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 2`, v4.3; 2 since v4.4,
+for a record whose `produced_at` counts nanoseconds, and 1 for any other) names its
 subject -- a result by its `result_id`, a payload by the digest of its text --
 and the schedule and registry the run was given; it is evidence, filed in the
 evidence store, and is not part of any run's record or identity.
@@ -474,6 +488,7 @@ serializable projection, `from_primitives(payload)` → typed snapshot,
   | a mapping with a non-`str` key | a mapping with the key's JSON text (`1` as `"1"`, `True` as `"true"`) |
   | `StrEnum` member / plain `Enum` member | its value / `"ClassName.MEMBER"` |
   | `UUID` | its text |
+  | an `Instant` (v4.4) | the text of its count, `"1700000000000000100ns"`, which `read_instant(text)` rebuilds exactly |
   | dataclass | a mapping of its fields |
   | `set`, `frozenset`, a `NaN` or infinite `float`, any other object | refused at capture: `SerializationError` naming the type |
 

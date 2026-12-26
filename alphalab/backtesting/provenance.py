@@ -44,11 +44,12 @@ from alphalab.backtesting.exceptions import BacktestError
 from alphalab.backtesting.schedule import RunSchedule, ScheduleKind
 from alphalab.backtesting.state import BacktestResult
 from alphalab.common.constants import DEFAULT_ENCODING
+from alphalab.common.instant import Instant
 from alphalab.common.serialization import to_serializable
 from alphalab.data.packs import PackCitation
 from alphalab.data.transforms import TransformCitation
 from alphalab.persistence.decode import (
-    as_int,
+    as_instant,
     as_mapping,
     as_optional_str,
     as_sequence,
@@ -57,7 +58,11 @@ from alphalab.persistence.decode import (
 )
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
-from alphalab.persistence.upgrade import SchemaHistory
+from alphalab.persistence.upgrade import (
+    SchemaHistory,
+    require_written_version,
+    whole_nanoseconds_step,
+)
 from alphalab.runtime.run import RunState
 from alphalab.runtime.run_snapshot import capture as capture_run
 from alphalab.runtime.schedule_check import ScheduleBinding, ScheduleVerification
@@ -79,11 +84,17 @@ __all__ = [
 #: The identity scheme of a :class:`RunProvenance`, rendered first in its canonical key.
 RUN_PROVENANCE_SCHEME: Final = "alphalab.run_provenance.v1"
 
-#: Version of a stored provenance record's fields; the first, in v4.3.
-RUN_PROVENANCE_SCHEMA: Final = 1
+#: Version of a stored provenance record's fields: 1 in v4.3, and 2 for a record
+#: whose ``produced_at`` counts whole nanoseconds, written only for one (v4.4, ADR-0092).
+RUN_PROVENANCE_SCHEMA: Final = 2
+
+#: What a record made at a decimal second is written at, as v4.3 wrote it.
+_DECIMAL_SECONDS: Final = 1
 
 #: Every provenance version a release wrote, each read by this one.
-RUN_PROVENANCE_HISTORY: Final = SchemaHistory("run provenance", RUN_PROVENANCE_SCHEMA)
+RUN_PROVENANCE_HISTORY: Final = SchemaHistory(
+    "run provenance", RUN_PROVENANCE_SCHEMA, (whole_nanoseconds_step(1),)
+)
 
 
 class SubjectKind:
@@ -136,7 +147,9 @@ class RunProvenance:
             never part of the identity, which describes the run and not the
             moment it was described.
         scheme: The identity scheme, :data:`RUN_PROVENANCE_SCHEME`.
-        schema_version: The stored record's version, :data:`RUN_PROVENANCE_SCHEMA`.
+        schema_version: The stored record's version: the one its
+            ``produced_at`` is written at, whatever is given here, and as
+            little a part of the identity.
     """
 
     subject_kind: str
@@ -145,7 +158,7 @@ class RunProvenance:
     instruments_digest: str | None = None
     produced_at: float | None = field(default=None, compare=False)
     scheme: str = RUN_PROVENANCE_SCHEME
-    schema_version: int = RUN_PROVENANCE_SCHEMA
+    schema_version: int = field(default=_DECIMAL_SECONDS, compare=False)
     packs: tuple[PackCitation, ...] = ()
     transforms: tuple[TransformCitation, ...] = ()
 
@@ -159,6 +172,10 @@ class RunProvenance:
             value = getattr(self, name)
             if value is not None and (len(value) != 64 or value.strip("0123456789abcdef")):
                 raise ValueError(f"{name} is a SHA-256 digest in lowercase hex, not {value!r}.")
+        counted = type(self.produced_at) is Instant
+        object.__setattr__(
+            self, "schema_version", RUN_PROVENANCE_SCHEMA if counted else _DECIMAL_SECONDS
+        )
         packs = tuple(self.packs)
         if not all(isinstance(pack, PackCitation) for pack in packs):
             raise ValueError(f"packs are PackCitations, not {packs!r}.")
@@ -269,15 +286,11 @@ def provenance_from_primitives(payload: Mapping[str, Any]) -> RunProvenance:
             :class:`RunProvenance` can hold.
     """
 
-    payload = RUN_PROVENANCE_HISTORY.upgrade(as_mapping(payload, "run provenance"))
+    payload, declared = RUN_PROVENANCE_HISTORY.read(as_mapping(payload, "run provenance"))
     schedule = as_mapping(require(payload, "schedule"), "schedule")
     produced = require(payload, "produced_at")
-    if produced is not None and (
-        isinstance(produced, bool) or not isinstance(produced, int | float)
-    ):
-        raise StateDecodeError(f"produced_at is a number or null, not {produced!r}.")
     try:
-        return RunProvenance(
+        provenance = RunProvenance(
             subject_kind=as_str(require(payload, "subject_kind"), "subject_kind"),
             subject_digest=as_str(require(payload, "subject_digest"), "subject_digest"),
             schedule=ScheduleBinding(
@@ -287,14 +300,22 @@ def provenance_from_primitives(payload: Mapping[str, Any]) -> RunProvenance:
             instruments_digest=as_optional_str(
                 require(payload, "instruments_digest"), "instruments_digest"
             ),
-            produced_at=None if produced is None else float(produced),
+            produced_at=None if produced is None else as_instant(produced, "produced_at"),
             scheme=as_str(require(payload, "scheme"), "scheme"),
-            schema_version=as_int(require(payload, "schema_version"), "schema_version"),
             packs=_citations(payload.get("packs", ())),
             transforms=_transform_citations(payload.get("transforms", ())),
         )
     except ValueError as refused:
         raise StateDecodeError(f"run provenance: {refused}") from None
+    require_written_version(
+        "run provenance",
+        declared,
+        provenance.schema_version,
+        current=RUN_PROVENANCE_SCHEMA,
+        earliest=_DECIMAL_SECONDS,
+        counted=provenance.schema_version == RUN_PROVENANCE_SCHEMA,
+    )
+    return provenance
 
 
 def _effective(

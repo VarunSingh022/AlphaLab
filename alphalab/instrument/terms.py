@@ -80,11 +80,12 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from enum import Enum, auto
 from typing import Any
 
-from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, finite_decimal, finite_float
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, finite_decimal
+from alphalab.common.instant import finite_instant, read_instant
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor
 from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.instrument.exceptions import InstrumentInputError
@@ -1087,7 +1088,7 @@ def _adjustment_in(value: Any) -> TermsAdjustment:
     if deliverable is None:
         raise InstrumentInputError("An adjustment's deliverable is never null.")
     return TermsAdjustment(
-        effective_at=finite_float(value["effective_at"], "effective_at"),
+        effective_at=finite_instant(value["effective_at"], "effective_at"),
         strike=finite_decimal(value["strike"], "strike"),
         deliverable=deliverable,
         basket=_basket_in(value["basket"]),
@@ -1095,7 +1096,7 @@ def _adjustment_in(value: Any) -> TermsAdjustment:
         reason=str(value["reason"]),
         announced_at=None
         if value.get("announced_at") is None
-        else finite_float(value["announced_at"], "announced_at"),
+        else finite_instant(value["announced_at"], "announced_at"),
     )
 
 
@@ -1163,7 +1164,7 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
         if kind == "forward":
             return ForwardContractTerms(
                 underlying=str(value["underlying"]),
-                delivers_at=finite_float(value["delivers_at"], "delivers_at"),
+                delivers_at=finite_instant(value["delivers_at"], "delivers_at"),
                 delivery_price=finite_decimal(value["delivery_price"], "delivery_price"),
                 settlement=SettlementStyle[value["settlement"]],
                 deliverable=_deliverable_in(value["deliverable"]),
@@ -1181,9 +1182,9 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
                 exercise_style=ExerciseStyle[value["exercise_style"]],
                 settlement=SettlementStyle[value["settlement"]],
                 deliverable=deliverable,
-                expires_at=finite_float(value["expires_at"], "expires_at"),
+                expires_at=finite_instant(value["expires_at"], "expires_at"),
                 automatic_exercise=None if rule is None else AutomaticExercise(Decimal(rule)),
-                exercisable_from=None if start is None else float(start),
+                exercisable_from=None if start is None else read_instant(start),
                 basket=_basket_in(value.get("basket", ())),
                 cash_per_contract=finite_decimal(
                     value.get("cash_per_contract", "0"), "cash_per_contract"
@@ -1195,7 +1196,8 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
                     None if fractions["price"] is None else Decimal(fractions["price"])
                 ),
                 exercise_windows=tuple(
-                    (float(start), float(end)) for start, end in value.get("exercise_windows", ())
+                    (read_instant(start), read_instant(end))
+                    for start, end in value.get("exercise_windows", ())
                 ),
                 adjustments=tuple(_adjustment_in(a) for a in value.get("adjustments", ())),
                 consideration_rate=(
@@ -1204,7 +1206,7 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
                     else finite_decimal(value["consideration_rate"], "consideration_rate")
                 ),
             )
-    except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} are not contract terms: {exc}.") from exc
     raise InstrumentInputError(
         f"{where} are of kind {value.get('kind')!r}, not option, future, forward, fx, "

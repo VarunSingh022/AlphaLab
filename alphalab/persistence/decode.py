@@ -37,6 +37,7 @@ from types import MappingProxyType
 from typing import Any
 
 from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.instant import decoded_instant
 from alphalab.common.order_terms import OrderTerms, OrderType, TimeInForce
 from alphalab.persistence.exceptions import StateDecodeError
 
@@ -146,11 +147,32 @@ def as_optional_decimal(value: Any, field: str) -> Decimal | None:
 
 
 def as_float(value: Any, field: str) -> float:
-    """Decode a timestamp or ratio."""
+    """Decode a ratio, or a number of seconds that is no instant.
+
+    An instant is decoded by :func:`as_instant`, which reads one counted in
+    nanoseconds too.
+    """
 
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise StateDecodeError(f"{field} is not a number: {value!r}")
     return float(value)
+
+
+def as_instant(value: Any, field: str) -> float:
+    """Decode an instant, as it was given to the run that holds it (v4.4, ADR-0092).
+
+    A number is a ``float`` of decimal seconds, as :func:`as_float` reads it. Text
+    is a count of whole nanoseconds, ``"1700000000123456789ns"``, and reads back
+    as the :class:`~alphalab.common.instant.Instant` it was. Neither is ever read
+    as the other, and which versions of a payload may hold a count is the
+    payload's to say
+    (:func:`~alphalab.persistence.upgrade.require_written_version`).
+    """
+
+    instant = decoded_instant(value)
+    if instant is None:
+        raise StateDecodeError(f"{field} is not a number: {value!r}")
+    return instant
 
 
 def as_int(value: Any, field: str) -> int:
@@ -290,7 +312,7 @@ def as_order_terms(value: Any, field: str) -> OrderTerms:
             time_in_force=as_value_enum(
                 TimeInForce, require(payload, "time_in_force"), f"{field}.time_in_force"
             ),
-            expire_at=None if raw_expiry is None else as_float(raw_expiry, f"{field}.expire_at"),
+            expire_at=None if raw_expiry is None else as_instant(raw_expiry, f"{field}.expire_at"),
             # Written only when an order names its venue (v4.3, ADR-0061).
             venue=None
             if payload.get("venue") is None

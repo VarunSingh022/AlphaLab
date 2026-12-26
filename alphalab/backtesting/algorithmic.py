@@ -104,7 +104,8 @@ from uuid import UUID
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.backtesting.exceptions import BacktestError
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.arithmetic import canonical_text, finite_decimal, finite_float
+from alphalab.common.arithmetic import canonical_text, finite_decimal
+from alphalab.common.instant import finite_instant, holds_whole_nanoseconds, read_instant
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.core.capabilities import (
@@ -211,11 +212,12 @@ __all__ = [
 #: Scheme tag of an execution plan's identity.
 EXECUTION_PLAN_SCHEME: Final = "alphalab.execution_plan.v1"
 
-#: The version of the primitives :func:`capture_book` writes.
+#: The version of the primitives :func:`capture_book` writes for a book with a
+#: child still to meet a displayed book (v4.4, ADR-0086), or an instant counted
+#: in whole nanoseconds (ADR-0092).
 ALGORITHM_BOOK_SCHEMA: Final = 2
 
-#: What a book none of whose children is still to meet a displayed book is
-#: written as, and every book was before v4.4.0's ADR-0086.
+#: What a book with neither is written as, and every book was before v4.4.
 _WITHOUT_ARRIVALS: Final = 1
 
 _ZERO = Decimal("0")
@@ -1226,7 +1228,7 @@ def _algorithm_in(payload: Mapping[str, Any]) -> ExecutionAlgorithm:
         return VWAP(
             VolumeProfile(
                 tuple(
-                    IntervalVolume(float(s), float(e), _read_decimal(v))
+                    IntervalVolume(read_instant(s), read_instant(e), _read_decimal(v))
                     for s, e, v in payload["intervals"]
                 ),
                 payload["source"],
@@ -1276,7 +1278,7 @@ def _terms_in(payload: Mapping[str, Any]) -> OrderTerms:
         time_in_force=TimeInForce[payload["time_in_force"]],
         expire_at=None
         if payload["expire_at"] is None
-        else finite_float(payload["expire_at"], "expire_at"),
+        else finite_instant(payload["expire_at"], "expire_at"),
     )
 
 
@@ -1302,7 +1304,7 @@ def _request_in(payload: Mapping[str, Any]) -> OrderRequest:
         side=Side[payload["side"]],
         quantity=finite_decimal(payload["quantity"], "quantity"),
         price=finite_decimal(payload["price"], "price"),
-        timestamp=finite_float(payload["timestamp"], "timestamp"),
+        timestamp=finite_instant(payload["timestamp"], "timestamp"),
         contributions=tuple(
             StrategyContribution(sid, Decimal(quantity))
             for sid, quantity in payload["contributions"]
@@ -1353,8 +1355,8 @@ def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
         _request_in(payload["parent"]),
         _algorithm_in(payload["algorithm"]),
         AlgorithmTerms(
-            start=float(terms["start"]),
-            end=float(terms["end"]),
+            start=read_instant(terms["start"]),
+            end=read_instant(terms["end"]),
             quantity_increment=Decimal(terms["increment"]),
             order_type=OrderType[terms["order_type"]],
             limit_price=_read_decimal(terms["limit_price"]),
@@ -1378,10 +1380,10 @@ def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
             quantity=finite_decimal(entry["quantity"], "quantity"),
             order_type=started.terms.order_type,
             limit_price=started.terms.limit_price,
-            released_at=finite_float(entry["released_at"], "released_at"),
+            released_at=finite_instant(entry["released_at"], "released_at"),
             expires_at=None
             if entry["expires_at"] is None
-            else finite_float(entry["expires_at"], "expires_at"),
+            else finite_instant(entry["expires_at"], "expires_at"),
             strategy_id=started.parent.strategy_id,
             contributions=started.parent.contributions,
             algorithm_id=started.algorithm_id,
@@ -1407,23 +1409,30 @@ def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
         returned=finite_decimal(payload["returned"], "returned"),
         executions=executions,
         observed_volume=finite_decimal(payload["observed_volume"], "observed_volume"),
-        observed_until=None if until is None else float(until),
+        observed_until=None if until is None else read_instant(until),
         status=AlgorithmStatus(payload["status"]),
         reason=payload["reason"],
         notes=tuple(payload["notes"]),
     )
 
 
+def _counted(book: AlgorithmBook) -> bool:
+    """Whether an instant the book writes counts whole nanoseconds: its plan is supplied, not."""
+
+    return holds_whole_nanoseconds((book.working, book.finished, book.fills))
+
+
 def capture_book(book: AlgorithmBook) -> dict[str, Any]:
     """The book as plain primitives, for a payload. Read back by :func:`book_from_primitives`.
 
     Written as every book was before v4.4.0, unless a child has still to meet a
-    displayed book.
+    displayed book or an instant of it counts whole nanoseconds.
     """
 
+    late = bool(book.arriving) or _counted(book)
     return {
-        "schema_version": ALGORITHM_BOOK_SCHEMA if book.arriving else _WITHOUT_ARRIVALS,
-        **({"arriving": sorted(book.arriving)} if book.arriving else {}),
+        "schema_version": ALGORITHM_BOOK_SCHEMA if late else _WITHOUT_ARRIVALS,
+        **({"arriving": sorted(book.arriving)} if late else {}),
         "plan_id": book.plan.plan_id,
         "working": [_state_out(state) for state in book.working.values()],
         "finished": [
@@ -1483,7 +1492,7 @@ def book_from_primitives(payload: Mapping[str, Any], plan: ExecutionPlan) -> Alg
             FinishedParent(
                 entry["order_id"],
                 OrderStatus[entry["status"]],
-                finite_float(entry["at"], "at"),
+                finite_instant(entry["at"], "at"),
                 entry["reason"],
                 None if recorded is None else _state_in(recorded),
             ),
@@ -1498,15 +1507,21 @@ def book_from_primitives(payload: Mapping[str, Any], plan: ExecutionPlan) -> Alg
                 Decimal(quantity),
                 Decimal(price),
                 Decimal(commission),
-                float(at),
+                read_instant(at),
             )
         )
     book = AlgorithmBook(plan, working, finished, fills)
+    counted = _counted(book)
     if version == _WITHOUT_ARRIVALS:
+        if counted:
+            raise ExecutionPlanError(
+                f"An algorithm book of schema {_WITHOUT_ARRIVALS} holds an instant counted in "
+                f"whole nanoseconds, which only schema {ALGORITHM_BOOK_SCHEMA} states."
+            )
         return book
     arriving = frozenset(payload["arriving"])
     unknown = arriving.difference(_resting_children(book))
-    if not arriving or unknown:
+    if unknown or not (arriving or counted):
         raise ExecutionPlanError(
             "An algorithm book of schema 2 names the limit children still to meet a displayed "
             f"book, and this one names {', '.join(sorted(map(str, unknown))) or 'none'}"

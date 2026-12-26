@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Final
 
+from alphalab.common.instant import datetime_at
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
 
@@ -160,7 +161,7 @@ class MarketCalendar:
     def local_datetime(self, timestamp: float) -> datetime:
         """The instant, read as a wall clock in this market's zone."""
 
-        return datetime.fromtimestamp(timestamp, tz=resolve_zone(self.timezone_name))
+        return datetime_at(timestamp, resolve_zone(self.timezone_name))
 
     def is_trading_day(self, day: date) -> bool:
         """Whether the market trades at all on a local calendar date."""

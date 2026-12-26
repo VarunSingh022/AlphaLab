@@ -76,6 +76,7 @@ from decimal import Decimal
 from enum import Enum, auto
 
 from alphalab.broker.state import ConnectionStatus
+from alphalab.common.instant import seconds_between
 from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.lifecycle.specification import DeploymentSpecification, RuntimeRequirements
 from alphalab.lifecycle.tolerance import ToleranceOutcome
@@ -204,7 +205,7 @@ class ExecutionObservation:
 
         if self.submitted_at is None or self.executed_at is None:
             return None
-        return self.executed_at - self.submitted_at
+        return seconds_between(self.submitted_at, self.executed_at)
 
 
 @dataclass(frozen=True, slots=True)
@@ -409,7 +410,7 @@ def _elapsed_finding(
     discovered in production.
     """
 
-    elapsed = observation.observed_at - last_at
+    elapsed = seconds_between(last_at, observation.observed_at)
     if elapsed < 0:
         return HealthFinding(
             category=category,

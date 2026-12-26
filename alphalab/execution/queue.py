@@ -75,6 +75,7 @@ from enum import StrEnum, unique
 from typing import ClassVar, Final, Protocol
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.instant import instant_key
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.core.enums import Side
 from alphalab.execution.exceptions import ExecutionValidationError
@@ -915,7 +916,7 @@ def fill_draw(seed: int, key: str, timestamp: float) -> Decimal:
     the same on every host and interpreter, and drawn from no stream.
     """
 
-    digest = hashlib.sha256(f"{seed}\x1f{key}\x1f{timestamp!r}".encode()).digest()
+    digest = hashlib.sha256(f"{seed}\x1f{key}\x1f{instant_key(timestamp)}".encode()).digest()
     return Decimal(int.from_bytes(digest[:8], "big")) / Decimal(2**64)
 
 

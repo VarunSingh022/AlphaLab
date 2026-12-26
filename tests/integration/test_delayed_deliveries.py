@@ -32,6 +32,7 @@ from alphalab.backtesting import (
 from alphalab.backtesting.replay_snapshot import capture as capture_replay
 from alphalab.backtesting.replay_snapshot import from_primitives as replay_from_primitives
 from alphalab.backtesting.replay_snapshot import restore as restore_replay
+from alphalab.common.instant import Instant
 from alphalab.lifecycle import digest_run
 from alphalab.persistence import deserialize, serialize
 from alphalab.portfolio import DeliveryConvention
@@ -199,6 +200,20 @@ def test_a_failed_delivery_is_never_held_and_its_basis_is_lost() -> None:
     # The original entitlement stays as booked, the failure beside it.
     entries = [t for t in result.state.portfolio.ledger.transactions if "delivery_of" in t.metadata]
     assert [t.metadata.get("payment_change") for t in entries] == [None, "FAILED"]
+
+
+@pytest.mark.parametrize("effective_at", [3.0, Instant.of(seconds=3)])
+def test_a_delivery_that_failed_is_not_amended_again(effective_at: float) -> None:
+    """However each word states the action's instant: the delivery is one (ADR-0092)."""
+
+    words = [
+        DeliveryAmendment(OLD.asset_id, 3.0, NEW.asset_id, 4.0, PaymentChange.FAILED),
+        DeliveryAmendment(
+            OLD.asset_id, effective_at, NEW.asset_id, 5.0, PaymentChange.DELAYED, 6.0
+        ),
+    ]
+    with pytest.raises(ScheduleValidationError, match="it is amended again at 5"):
+        RunSchedule.of(exchanges=[delivered()], payments=words)
 
 
 def test_a_shortfall_is_taken_from_each_strategy_by_its_part() -> None:

@@ -283,8 +283,9 @@ def test_no_capability_moved_another_ones_boundary() -> None:
     assert "fx_rates" not in {f.name for f in fields(ExecutionPipelineConfig)}
     assert PIPELINE_SNAPSHOT_SCHEMA == 10
 
-    # Governance moved exactly one schema, and only its own.
+    # Governance moved exactly one schema, and only its own (to 2; v4.4 moved it
+    # to 3, for an instant counted in nanoseconds, ADR-0092).
     from alphalab.common.constants import DEFAULT_SCHEMA_VERSION
 
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
     assert DEFAULT_SCHEMA_VERSION == 1

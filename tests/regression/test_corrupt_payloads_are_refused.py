@@ -22,6 +22,14 @@ What escaped instead:
 Each site now checks its field, or turns the domain's declared refusal into
 the decoder's with the field's path. This file pins one case per site and a
 seeded sample of the whole search.
+
+**A registry is read in two steps** (V44-F45): its payload is decoded, and the
+terms, controls and margin model it holds are read when it is restored. The
+search above stopped at the first. Damaging every field of every frozen
+registry nine ways and restoring each found 254 of 16,677 that escaped v4.3.0
+as raw errors -- a scenario's moves or a repriced option that is no mapping, a
+settlement lag of infinite days, an instrument an older version's upgrade could
+not read -- and every one is a ``StateDecodeError`` now.
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ from __future__ import annotations
 import copy
 import importlib
 import json
+import math
 import random
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -37,6 +46,7 @@ from typing import Any
 import pytest
 
 from alphalab.broker.snapshot import BrokerSnapshotDecodeError
+from alphalab.instrument import snapshot as registry
 from alphalab.oms.snapshot import SnapshotDecodeError as OMSSnapshotDecodeError
 from alphalab.persistence.exceptions import StateDecodeError
 
@@ -259,4 +269,58 @@ def test_a_seeded_sample_of_corruptions_is_refused_or_read(version: str) -> None
                     continue
                 except Exception as exc:  # the defect this test exists to find
                     escaped.append(f"{path_to.name} {path} {how}: {type(exc).__name__}: {exc}")
+    assert not escaped, escaped[:10]
+
+
+# --------------------------------------------------------------------------- #
+# A registry, restored
+# --------------------------------------------------------------------------- #
+
+RELEASES = sorted(folder.name for folder in FIXTURES.iterdir())
+
+
+def _restored(payload: Any) -> None:
+    registry.restore(registry.from_primitives(payload))
+
+
+@pytest.mark.parametrize(
+    ("release", "name", "path", "value"),
+    [
+        ("v4.3.0", "instrument_delivered_surfaces.json", ("scenarios", 0, "moves"), "x"),
+        ("v4.3.0", "instrument_delivered_surfaces.json", ("scenarios", 0, "moves"), [1]),
+        ("v4.3.0", "instrument_delivered_surfaces.json", ("repriced",), "x"),
+        ("v4.3.0", "instrument_fx_roll.json", ("value_dates", "spot_lag"), math.inf),
+        ("v4.3.0", "instrument_ndf.json", ("fixing", "fixing_lag"), math.inf),
+        *(
+            (release, "instrument.json", path, value)
+            for release in ("v3.9.0", "v3.11.0", "v3.12.0", "v3.13.0")
+            for path, value in ((("instruments",), DELETE), (("instruments", 0), "x"))
+        ),
+    ],
+)
+def test_a_damaged_registry_is_refused_by_name(
+    release: str, name: str, path: tuple[Any, ...], value: Any
+) -> None:
+    payload = json.loads((FIXTURES / release / name).read_text(encoding="utf-8"))
+    whole = _first(payload, lambda each: each[-len(path) :] == path)
+
+    with pytest.raises(StateDecodeError):
+        _restored(_changed(payload, whole, value))
+
+
+@pytest.mark.parametrize("release", RELEASES)
+def test_a_seeded_sample_of_damaged_registries_is_refused_or_restored(release: str) -> None:
+    rng = random.Random(20261226)
+    escaped: list[str] = []
+    for path_to in sorted((FIXTURES / release).glob("instrument*.json")):
+        payload = json.loads(path_to.read_text(encoding="utf-8"))
+        candidates = [path for path, _ in _paths(payload) if path[0] != "schema_version"]
+        for path in rng.sample(candidates, min(24, len(candidates))):
+            for value in (DELETE, "x", [1], {"x": 1}, math.inf, "NaN"):
+                try:
+                    _restored(_changed(payload, path, value))
+                except StateDecodeError:
+                    continue
+                except Exception as exc:  # the defect this test exists to find
+                    escaped.append(f"{path_to.name} {path} {value}: {type(exc).__name__}: {exc}")
     assert not escaped, escaped[:10]

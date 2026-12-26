@@ -13,6 +13,7 @@ from decimal import Decimal
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import current_id_position
+from alphalab.common.instant import instant_key
 from alphalab.core.contribution import StrategyContribution, split_by_contribution
 from alphalab.core.order_request import OrderRequest
 from alphalab.execution.fill import FillStatus
@@ -271,7 +272,7 @@ def _feedback_events(
                 (
                     contribution.strategy_id,
                     OrderEvent(
-                        f"order:{order_id}:{instant!r}:{contribution.strategy_id}",
+                        f"order:{order_id}:{instant_key(instant)}:{contribution.strategy_id}",
                         instant,
                         order_id,
                         order.asset_id,
@@ -289,7 +290,7 @@ def _feedback_events(
                 (
                     contribution.strategy_id,
                     OrderEvent(
-                        f"order:{request.order_id}:{instant!r}:{contribution.strategy_id}",
+                        f"order:{request.order_id}:{instant_key(instant)}:{contribution.strategy_id}",
                         instant,
                         request.order_id,
                         request.asset_id,

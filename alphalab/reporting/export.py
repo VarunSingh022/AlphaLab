@@ -7,6 +7,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
+from alphalab.common.instant import with_instants_written
 from alphalab.reporting.exceptions import ExportError
 from alphalab.reporting.report import Report
 from alphalab.reporting.sections import ReportSectionType
@@ -52,7 +53,13 @@ def export_json(report: Report) -> str:
             ],
         }
         # Strict JSON: a non-finite float is refused, not written as NaN.
-        return json.dumps(data, cls=ReportJSONEncoder, sort_keys=True, indent=2, allow_nan=False)
+        return json.dumps(
+            with_instants_written(data),
+            cls=ReportJSONEncoder,
+            sort_keys=True,
+            indent=2,
+            allow_nan=False,
+        )
     except Exception as e:
         raise ExportError(f"Failed to export report {report.report_id} to JSON: {e}") from e
 

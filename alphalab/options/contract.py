@@ -9,9 +9,10 @@ any change to the portfolio package.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC
 from decimal import Decimal
 
+from alphalab.common.instant import datetime_at
 from alphalab.options.enums import ExerciseStyle, OptionType
 from alphalab.options.exceptions import OptionInputError
 from alphalab.portfolio.position import Position
@@ -68,7 +69,7 @@ def occ_symbol(contract: OptionContract) -> str:
     is used directly as `Position.asset_id` -- it is not a real OCC symbol, but it is
     unique per (underlying, expiry, type, strike) and stable across calls.
     """
-    expiry_date = datetime.fromtimestamp(contract.expiry, tz=UTC).strftime("%Y%m%d")
+    expiry_date = datetime_at(contract.expiry, UTC).strftime("%Y%m%d")
     type_code = "C" if contract.option_type is OptionType.CALL else "P"
     strike_code = int((contract.strike * 1000).to_integral_value())
     return f"{contract.underlying_asset_id}_{expiry_date}_{type_code}_{strike_code:08d}"

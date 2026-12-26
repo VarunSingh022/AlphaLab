@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from alphalab.common.ids import new_id
+from alphalab.common.instant import seconds_between
 from alphalab.distributed.events import JobCompleted, JobFailed, JobStarted
 from alphalab.distributed.job import JobStatus
 from alphalab.distributed.state import DistributedState
@@ -45,7 +46,9 @@ class JobCoordinator:
         validate_job_transition(job, JobStatus.COMPLETED)
 
         completed_job = replace(job, status=JobStatus.COMPLETED, completed_timestamp=timestamp)
-        exec_time = timestamp - job.started_timestamp if job.started_timestamp > 0 else 0.0
+        exec_time = (
+            seconds_between(job.started_timestamp, timestamp) if job.started_timestamp > 0 else 0.0
+        )
 
         new_workers = state.workers
         if job.worker_id and job.worker_id in new_workers:

@@ -325,7 +325,8 @@ def test_the_lifecycle_snapshot_schema_did_not_move_for_evidence_provenance() ->
     ADR-0017 shipped evidence provenance with zero schema impact, and that is
     what this asserts: nothing here moved it. v2.16 moved it to 2 for governance
     actors, which ADR-0018 planned as the deliberate, batched bump this release
-    deferred to -- so the constant's *value* is not what this test is about.
+    deferred to, and v4.4 to 3 for an instant counted in nanoseconds (ADR-0092) --
+    so the constant's *value* is not what this test is about.
     """
 
     import inspect
@@ -333,7 +334,7 @@ def test_the_lifecycle_snapshot_schema_did_not_move_for_evidence_provenance() ->
     from alphalab.lifecycle import evidence as evidence_module
     from alphalab.lifecycle.snapshot import LIFECYCLE_SNAPSHOT_SCHEMA
 
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
     # None of the evidence types carry a version of their own, which is the
     # actual v2.7 property: provenance rides on records that already existed.
     assert "schema_version" not in inspect.getsource(evidence_module)

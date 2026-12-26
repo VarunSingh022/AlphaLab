@@ -24,6 +24,7 @@ from uuid import UUID
 import pytest
 
 from alphalab.common.append_log import AppendOnlyLog, _since
+from alphalab.common.instant import Instant
 from alphalab.common.packed import (
     Form,
     PackedLog,
@@ -102,6 +103,10 @@ VALUES: tuple[Any, ...] = (
     # Two numbers that are not a number, told apart by their bits alone.
     struct.unpack("<d", struct.pack("<Q", 0x7FF8000000000000))[0],
     struct.unpack("<d", struct.pack("<Q", 0xFFF800000000BEEF))[0],
+    # Counts of nanoseconds no float is, a whole second one is, and one before the epoch (ADR-0092).
+    Instant(nanoseconds=1_766_710_000_123_456_789),
+    Instant(nanoseconds=1_766_710_000_000_000_000),
+    Instant(nanoseconds=-1),
     Decimal("1.50"),
     Decimal("-0.00"),
     Decimal("1E+400"),
@@ -148,6 +153,8 @@ def _exact(value: Any) -> Any:
         return kind, struct.pack("<d", value)
     if kind is Decimal:
         return kind, value.as_tuple()
+    if kind is Instant:
+        return kind, value.nanoseconds
     if kind is tuple:
         return kind, [_exact(item) for item in value]
     if kind is dict or kind is MappingProxyType:

@@ -19,10 +19,11 @@ much room it takes and by a packed value being built afresh each time it is read
 What is written
 ---------------
 A :class:`Form` names the classes an entry is made of. A value is written by the
-exact type of everything in it -- ``None``, ``bool``, ``int``, ``float``,
-``str``, :class:`~decimal.Decimal`, :class:`~uuid.UUID`, a ``tuple``, a ``dict``
-or a read-only view of one, and a dataclass the form names -- so an ``int`` where
-a ``float`` is usual reads back an ``int``, and a decimal keeps its trailing
+exact type of everything in it -- ``None``, ``bool``, ``int``, ``float``, an
+:class:`~alphalab.common.instant.Instant`, ``str``, :class:`~decimal.Decimal`,
+:class:`~uuid.UUID`, a ``tuple``, a ``dict`` or a read-only view of one, and a
+dataclass the form names -- so an ``int`` where a ``float`` is usual reads back
+an ``int``, an instant keeps its count of nanoseconds, and a decimal its trailing
 zeros. Anything else -- an enum's member, a number of another library's, an
 instance of a class the form does not name -- is kept as the object it is, and
 that object is what reads back.
@@ -67,6 +68,7 @@ from uuid import UUID
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import _reader
+from alphalab.common.instant import Instant
 from alphalab.common.persistent_map import _MISSING, PersistentMap, PersistentSet
 
 __all__ = [
@@ -88,13 +90,13 @@ _new: Final = object.__new__
 
 # What each value's first byte says it is, and that byte.
 _NONE, _TRUE, _FALSE, _FLOAT, _INT, _DECIMAL, _UUID, _TEXT = range(8)
-_ID_TEXT, _OBJECT, _TUPLE, _DICT, _VIEW, _RECORD = range(8, 14)
+_ID_TEXT, _OBJECT, _TUPLE, _DICT, _VIEW, _RECORD, _INSTANT = range(8, 15)
 _BYTE: Final = tuple(bytes((number,)) for number in range(256))
 _NONE_, _TRUE_, _FALSE_, _INT_, _DECIMAL_, _UUID_, _TEXT_ = (
     _BYTE[tag] for tag in (_NONE, _TRUE, _FALSE, _INT, _DECIMAL, _UUID, _TEXT)
 )
-_ID_TEXT_, _OBJECT_, _TUPLE_, _DICT_, _VIEW_, _RECORD_ = (
-    _BYTE[tag] for tag in (_ID_TEXT, _OBJECT, _TUPLE, _DICT, _VIEW, _RECORD)
+_ID_TEXT_, _OBJECT_, _TUPLE_, _DICT_, _VIEW_, _RECORD_, _INSTANT_ = (
+    _BYTE[tag] for tag in (_ID_TEXT, _OBJECT, _TUPLE, _DICT, _VIEW, _RECORD, _INSTANT)
 )
 
 _pack_float: Final = struct.Struct("<Bd").pack
@@ -186,6 +188,16 @@ def _number(number: int) -> bytes:
     return _BYTE[number] if number < _WIDE else _wide.pack(_WIDE, number)
 
 
+def _whole(number: int) -> bytes:
+    """A whole number of any size, its length first.
+
+    As bytes and not as digits, of which text allows a few thousand.
+    """
+
+    raw = number.to_bytes(number.bit_length() // 8 + 1, "big", signed=True)
+    return _number(len(raw)) + raw
+
+
 def _numbered(data: bytearray, at: int) -> tuple[int, int]:
     """The number written at ``at``, and where what follows it starts."""
 
@@ -245,9 +257,9 @@ class _Packer:
         elif kind is bool:
             out.append(_TRUE_ if value else _FALSE_)
         elif kind is int:
-            # As bytes and not as digits, of which text allows a few thousand.
-            raw = value.to_bytes(value.bit_length() // 8 + 1, "big", signed=True)
-            out.append(_INT_ + _number(len(raw)) + raw)
+            out.append(_INT_ + _whole(value))
+        elif kind is Instant:
+            out.append(_INSTANT_ + _whole(value.nanoseconds))
         elif kind is tuple:
             out.append(_TUPLE_ + _number(len(value)))
             for item in value:
@@ -352,10 +364,11 @@ class _Packer:
         number, at = _numbered(data, at)
         if tag == _OBJECT:
             return self._objects[number], at
-        if tag <= _ID_TEXT:
+        if tag <= _ID_TEXT or tag == _INSTANT:
             end = at + number
-            if tag == _INT:
-                return int.from_bytes(data[at:end], "big", signed=True), end
+            if tag in (_INT, _INSTANT):
+                whole = int.from_bytes(data[at:end], "big", signed=True)
+                return (whole if tag == _INT else Instant(nanoseconds=whole)), end
             text = data[at:end].decode("utf-8", "surrogatepass")
             if tag == _ID_TEXT:
                 return text + _id_text(data[end : end + 16]), end + 16

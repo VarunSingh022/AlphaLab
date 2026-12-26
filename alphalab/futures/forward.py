@@ -30,6 +30,7 @@ from decimal import Decimal
 from typing import Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, canonical_text
+from alphalab.common.instant import kept_instant
 from alphalab.futures.exceptions import FuturesInputError
 from alphalab.instrument.terms import ForwardContractTerms
 
@@ -116,7 +117,7 @@ def value_forward(
         raise FuturesInputError(f"terms are ForwardContractTerms, got {terms!r}.")
     if isinstance(as_of, bool) or not isinstance(as_of, int | float) or not math.isfinite(as_of):
         raise FuturesInputError(f"as_of is an instant in Unix seconds, got {as_of!r}.")
-    instant = float(as_of)
+    instant = kept_instant(as_of)
     if instant >= terms.delivers_at:
         raise FuturesInputError(
             f"The forward delivers at {terms.delivers_at!r}; at {instant!r} it is settled by its "
@@ -131,7 +132,7 @@ def value_forward(
         [
             FORWARD_VALUATION_SCHEME,
             f"underlying={json.dumps(terms.underlying)}",
-            f"delivers_at={float(terms.delivers_at)!r}",
+            f"delivers_at={kept_instant(terms.delivers_at)!r}",
             f"delivery_price={canonical_text(terms.delivery_price)}",
             f"settlement={terms.settlement.name}",
             "deliverable="

@@ -45,6 +45,7 @@ from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.instant import kept_instant, read_instant
 from alphalab.common.order_terms import OrderTerms
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.instrument.economics import economics_for
@@ -241,7 +242,7 @@ def _record_from_primitives(payload: Mapping[str, Any]) -> RebalanceRecord:
     cardinality = payload["cardinality"]
     return RebalanceRecord(
         sequence=int(payload["sequence"]),
-        instant=float(payload["instant"]),
+        instant=read_instant(payload["instant"]),
         fired=tuple(str(item) for item in payload["fired"]),
         correlation_id=str(payload["correlation_id"]),
         problem_id=str(payload["problem_id"]),
@@ -418,7 +419,7 @@ class RebalancingStrategy(BaseStrategy):
     # -- what it decides -------------------------------------------------------
 
     def on_slice(self, context: StrategyContext, event: SliceClosed) -> Iterable[Intent]:
-        instant = float(event.timestamp)
+        instant = kept_instant(event.timestamp)
         self._reconcile(context)
         decided = self._decide(context, instant)
         if decided is not None:

@@ -90,6 +90,7 @@ from alphalab.allocation.exceptions import AllocationValidationError
 from alphalab.allocation.state import AllocationState
 from alphalab.common.arithmetic import canonical_text
 from alphalab.common.currency import ConversionRecord, CurrencyConverter, RateRecord
+from alphalab.common.instant import kept_instant
 
 __all__ = [
     "CAPITAL_ALLOCATION_SCHEME",
@@ -478,7 +479,7 @@ class CapitalAllocationPlan:
             raise AllocationValidationError(f"as_of is {self.as_of!r}; it must be a timestamp.")
         if self.as_of != self.as_of or self.as_of in (float("inf"), float("-inf")):
             raise AllocationValidationError("as_of must be finite.")
-        object.__setattr__(self, "as_of", float(self.as_of))
+        object.__setattr__(self, "as_of", kept_instant(self.as_of))
         accounts = tuple(sorted(self.accounts, key=lambda account: account.account_id))
         ids = [account.account_id for account in accounts]
         if len(set(ids)) != len(ids):

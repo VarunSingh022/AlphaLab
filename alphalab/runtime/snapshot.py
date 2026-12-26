@@ -79,7 +79,7 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from datetime import time
 from decimal import Decimal
 from typing import Any, Final
@@ -87,8 +87,8 @@ from typing import Any, Final
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.constraints import AllocationConstraints
 from alphalab.allocation.snapshot import AllocationSnapshot
+from alphalab.allocation.snapshot import _decoded as allocation_decoded
 from alphalab.allocation.snapshot import capture as capture_allocation
-from alphalab.allocation.snapshot import from_primitives as allocation_from_primitives
 from alphalab.allocation.snapshot import restore as restore_allocation
 from alphalab.analytics.attribution import AttributionMetrics, TradeRecord
 from alphalab.analytics.drawdown import DrawdownMetrics
@@ -102,6 +102,7 @@ from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
 from alphalab.common.exceptions import AlphaLabError
 from alphalab.common.ids import IdStreamPosition
+from alphalab.common.instant import holds_whole_nanoseconds, read_instant, restated, stated_instant
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.common.serialization import to_serializable
 from alphalab.core.contribution import StrategyContribution
@@ -157,8 +158,8 @@ from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.state import MarketState
 from alphalab.market.tick import Tick
 from alphalab.oms.snapshot import OMSSnapshot
+from alphalab.oms.snapshot import _decoded as oms_decoded
 from alphalab.oms.snapshot import capture as capture_oms
-from alphalab.oms.snapshot import from_primitives as oms_from_primitives
 from alphalab.oms.snapshot import restore as restore_oms
 from alphalab.persistence.decode import (
     MARKET_TERMS_PAYLOAD,
@@ -166,6 +167,7 @@ from alphalab.persistence.decode import (
     as_decimal,
     as_decimal_mapping,
     as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_named_enum,
@@ -179,15 +181,20 @@ from alphalab.persistence.decode import (
 )
 from alphalab.persistence.exceptions import SerializationError, StateDecodeError
 from alphalab.persistence.serializer import deserialize, serialize
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, SchemaUpgradeWarning
+from alphalab.persistence.upgrade import (
+    SchemaHistory,
+    SchemaStep,
+    SchemaUpgradeWarning,
+    require_written_version,
+)
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.snapshot import (
     PortfolioSnapshot,
     account_from,
     declared_units_of_v3_book,
 )
+from alphalab.portfolio.snapshot import _decoded as portfolio_decoded
 from alphalab.portfolio.snapshot import capture as capture_portfolio
-from alphalab.portfolio.snapshot import from_primitives as portfolio_from_primitives
 from alphalab.portfolio.snapshot import restore as restore_portfolio
 from alphalab.risk.decision import RiskDecision
 from alphalab.risk.events import (
@@ -363,12 +370,14 @@ __all__ = [
 #: that knows no version 10 refuses the payload rather than valuing them, or
 #: dealing them, as if nothing were stated. It also records what a run whose fill
 #: policy walks the book knows of each displayed one (ADR-0086), and only such a
-#: run writes it for that.
+#: run writes it for that; and it may state an instant as a count of whole
+#: nanoseconds (ADR-0092), and is written by a run that holds one of its own.
+#: What the allocation, the orders and the portfolio hold, their own payloads
+#: declare.
 PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
-#: The version a run declaring one of M8's execution options writes, whose
-#: account states nothing about its forwards and whose fill policy walks no book
-#: (ADR-0060).
+#: The version a run declaring one of M8's execution options writes that needs
+#: nothing version 10 records (ADR-0060).
 _EXECUTION_DECLARED: Final = 9
 
 #: The version a run declaring neither writes.
@@ -840,9 +849,10 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
         ),
         SchemaStep(
             9,
-            "version 10 records how the account values its forwards before they settle, and the "
-            "margin agreements it deals them under, written only when it states either; a "
-            "version-9 payload states neither, which is what it already meant",
+            "version 10 records how the account values its forwards before they settle, the "
+            "margin agreements it deals them under and what a walking fill policy knows of each "
+            "book, and may state an instant as a count of whole nanoseconds, written only when "
+            "it needs to; a version-9 payload needed none of it, which is what it already meant",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -1538,12 +1548,37 @@ def _capture_strategies(state: StrategyRuntimeState) -> tuple[StrategyRecord, ..
     )
 
 
-def _written_version(config: ConfigRecord, execution: ExecutionRecord) -> int:
+def _counted(snapshot: PipelineSnapshot) -> bool:
+    """Whether an instant of the pipeline's own counts whole nanoseconds (ADR-0092).
+
+    The allocation, the orders and the portfolio are payloads of their own and say
+    so for themselves; what a strategy gave to be kept is its own to read back.
+    """
+
+    return holds_whole_nanoseconds(
+        (
+            snapshot.config.account,
+            snapshot.market,
+            snapshot.strategy_events,
+            snapshot.risk,
+            snapshot.execution,
+            snapshot.analytics,
+            snapshot.fills,
+            snapshot.trades,
+            snapshot.trade_records,
+            snapshot.portfolio_snapshots,
+            snapshot.unpriced_assets,
+        )
+    )
+
+
+def _written_version(config: ConfigRecord, execution: ExecutionRecord, counted: bool) -> int:
     """The schema version a pipeline of ``config`` and ``execution`` is written at (ADR-0060).
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when its account states how its forwards are
-    valued (ADR-0084) or margined (ADR-0085), or its fill policy walks the book
-    (ADR-0086); version 9 when the run declares one of M8's execution options -- a
+    valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
+    (ADR-0086) or an instant of its own is ``counted`` in nanoseconds (ADR-0092);
+    version 9 when the run declares one of M8's execution options -- a
     ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
     latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
     each is written at the earliest version that can say what it says, and a run
@@ -1554,6 +1589,7 @@ def _written_version(config: ConfigRecord, execution: ExecutionRecord) -> int:
         config.account.forwards is not None
         or config.account.agreements
         or execution.walked is not None
+        or counted
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     if (
@@ -1585,7 +1621,7 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
         reopened=dict(state.execution.reopened),
         walked=None if walked is None else dict(walked),
     )
-    return PipelineSnapshot(
+    snapshot = PipelineSnapshot(
         config=config,
         market=MarketRecord(
             latest_quotes=dict(state.market.latest_quotes),
@@ -1633,8 +1669,8 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
         unpriced_assets=dict(state.unpriced_assets),
         id_position=state.id_position,
         dropped=_dropped_counts(state),
-        schema_version=_written_version(config, execution),
     )
+    return replace(snapshot, schema_version=_written_version(config, execution, _counted(snapshot)))
 
 
 # ---------------------------------------------------------------------------
@@ -2141,7 +2177,7 @@ def _quote(value: Any, where: str) -> Quote:
     payload = as_mapping(value, where)
     return Quote(
         asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         bid=as_decimal(require(payload, "bid"), f"{where}.bid"),
         ask=as_decimal(require(payload, "ask"), f"{where}.ask"),
         bid_size=as_decimal(require(payload, "bid_size"), f"{where}.bid_size"),
@@ -2156,7 +2192,7 @@ def _tick(value: Any, where: str) -> Tick:
     aggressor = require(payload, "aggressor")
     return Tick(
         asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         price=as_decimal(require(payload, "price"), f"{where}.price"),
         quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
         trade_id=as_str(require(payload, "trade_id"), f"{where}.trade_id"),
@@ -2172,7 +2208,7 @@ def _bar(value: Any, where: str) -> Bar:
     payload = as_mapping(value, where)
     return Bar(
         asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         open=as_decimal(require(payload, "open"), f"{where}.open"),
         high=as_decimal(require(payload, "high"), f"{where}.high"),
         low=as_decimal(require(payload, "low"), f"{where}.low"),
@@ -2206,7 +2242,7 @@ def _book(value: Any, where: str) -> OrderBookSnapshot:
 
     return OrderBookSnapshot(
         asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         bids=_sequence_of(require(payload, "bids"), f"{where}.bids", level),
         asks=_sequence_of(require(payload, "asks"), f"{where}.asks", level),
         sequence=as_int(require(payload, "sequence"), f"{where}.sequence"),
@@ -2230,7 +2266,7 @@ def _order_request(value: Any, where: str) -> OrderRequest:
         side=as_value_enum(Side, require(payload, "side"), f"{where}.side"),
         quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
         price=as_decimal(require(payload, "price"), f"{where}.price"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         contributions=_sequence_of(
             require(payload, "contributions"), f"{where}.contributions", _contribution
         ),
@@ -2279,7 +2315,7 @@ def _decision(value: Any, where: str) -> RiskDecision:
     payload = as_mapping(value, where)
     return RiskDecision(
         decision_id=as_str(require(payload, "decision_id"), f"{where}.decision_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         order_id=as_str(require(payload, "order_id"), f"{where}.order_id"),
         approved=as_bool(require(payload, "approved"), f"{where}.approved"),
         reason=as_str(require(payload, "reason"), f"{where}.reason"),
@@ -2300,7 +2336,7 @@ def _report(value: Any, where: str) -> ExecutionReport:
         order_id=as_str(require(payload, "order_id"), f"{where}.order_id"),
         asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
         strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         fill_price=as_decimal(require(payload, "fill_price"), f"{where}.fill_price"),
         fill_quantity=as_decimal(require(payload, "fill_quantity"), f"{where}.fill_quantity"),
         commission=as_decimal(require(payload, "commission"), f"{where}.commission"),
@@ -2426,7 +2462,7 @@ def _performance(value: Any, where: str) -> PerformanceReport:
 
     return PerformanceReport(
         report_id=as_str(require(payload, "report_id"), f"{where}.report_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         returns=returns,
         risk=risk,
         drawdowns=drawdowns,
@@ -2447,7 +2483,7 @@ def _fill(value: Any, where: str) -> CoreFill:
             side=as_value_enum(Side, require(payload, "side"), f"{where}.side"),
             quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
             price=as_decimal(require(payload, "price"), f"{where}.price"),
-            filled_at=as_float(require(payload, "filled_at"), f"{where}.filled_at"),
+            filled_at=as_instant(require(payload, "filled_at"), f"{where}.filled_at"),
             commission=as_decimal(require(payload, "commission"), f"{where}.commission"),
         )
     except DomainValidationError as exc:
@@ -2472,7 +2508,7 @@ def _trade(value: Any, where: str) -> CoreTrade:
                     as_sequence(require(payload, "fill_ids"), f"{where}.fill_ids")
                 )
             ),
-            executed_at=as_float(require(payload, "executed_at"), f"{where}.executed_at"),
+            executed_at=as_instant(require(payload, "executed_at"), f"{where}.executed_at"),
             order_id=None if order_id is None else CoreOrderId(order_id),
         )
     except DomainValidationError as exc:
@@ -2500,7 +2536,7 @@ def _trade_record(value: Any, where: str) -> TradeRecord:
 def _equity_point(value: Any, where: str) -> EquityPoint:
     payload = as_mapping(value, where)
     return EquityPoint(
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         total_equity=as_decimal(require(payload, "total_equity"), f"{where}.total_equity"),
         cash=as_decimal(require(payload, "cash"), f"{where}.cash"),
         long_exposure=as_decimal(require(payload, "long_exposure"), f"{where}.long_exposure"),
@@ -2514,8 +2550,8 @@ def _unpriced(value: Any, where: str) -> UnpricedAsset:
         asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
         reason=as_named_enum(UnpricedReason, require(payload, "reason"), f"{where}.reason"),
         detail=as_str(require(payload, "detail"), f"{where}.detail"),
-        first_timestamp=as_float(require(payload, "first_timestamp"), f"{where}.first_timestamp"),
-        last_timestamp=as_float(require(payload, "last_timestamp"), f"{where}.last_timestamp"),
+        first_timestamp=as_instant(require(payload, "first_timestamp"), f"{where}.first_timestamp"),
+        last_timestamp=as_instant(require(payload, "last_timestamp"), f"{where}.last_timestamp"),
         occurrences=as_int(require(payload, "occurrences"), f"{where}.occurrences"),
     )
 
@@ -2524,12 +2560,14 @@ def _reopening(value: Any, where: str) -> AuctionReopening:
     payload = as_mapping(value, where)
     extended_to = require(payload, "extended_to")
     return AuctionReopening(
-        halt_end=as_float(require(payload, "halt_end"), f"{where}.halt_end"),
-        at=as_float(require(payload, "at"), f"{where}.at"),
+        halt_end=as_instant(require(payload, "halt_end"), f"{where}.halt_end"),
+        at=as_instant(require(payload, "at"), f"{where}.at"),
         price=as_optional_decimal(require(payload, "price"), f"{where}.price"),
         matched=as_optional_decimal(require(payload, "matched"), f"{where}.matched"),
         imbalance=as_optional_decimal(require(payload, "imbalance"), f"{where}.imbalance"),
-        extended_to=None if extended_to is None else as_float(extended_to, f"{where}.extended_to"),
+        extended_to=None
+        if extended_to is None
+        else as_instant(extended_to, f"{where}.extended_to"),
         reason=as_str(require(payload, "reason"), f"{where}.reason"),
     )
 
@@ -2546,7 +2584,7 @@ def _id_position(value: Any, where: str = "id_position") -> IdStreamPosition:
 # --- event field decoders, per subsystem ------------------------------------
 
 _MARKET_FIELDS: Mapping[str, Any] = {
-    "timestamp": as_float,
+    "timestamp": as_instant,
     "quote": _quote,
     "tick": _tick,
     "bar": _bar,
@@ -2568,7 +2606,7 @@ def _assets(value: Any, where: str) -> tuple[str, ...]:
 _ADDED_EVENT_FIELDS: Final = frozenset({"package_id"})
 
 _STRATEGY_FIELDS: Mapping[str, Any] = {
-    "timestamp": as_float,
+    "timestamp": as_instant,
     "fill_quantity": as_decimal,
     "fill_price": as_decimal,
     "attributed_quantity": as_optional_decimal,
@@ -2585,7 +2623,7 @@ _STRATEGY_FIELDS: Mapping[str, Any] = {
     "version": as_int,
 }
 _RISK_FIELDS: Mapping[str, Any] = {
-    "timestamp": as_float,
+    "timestamp": as_instant,
     "request": _order_request,
     "margin_used": as_decimal,
     "available_margin": as_decimal,
@@ -2609,7 +2647,7 @@ _RISK_FIELDS: Mapping[str, Any] = {
     "paid": as_decimal,
 }
 _EXECUTION_FIELDS: Mapping[str, Any] = {
-    "timestamp": as_float,
+    "timestamp": as_instant,
     "quantity": as_decimal,
     "price": as_decimal,
     "fill_price": as_decimal,
@@ -2617,7 +2655,7 @@ _EXECUTION_FIELDS: Mapping[str, Any] = {
     "remaining_quantity": as_decimal,
 }
 _ANALYTICS_FIELDS: Mapping[str, Any] = {
-    "timestamp": as_float,
+    "timestamp": as_instant,
     "num_snapshots": as_int,
     "num_trades": as_int,
 }
@@ -2958,9 +2996,12 @@ def _annotated(oms: OMSSnapshot) -> OMSSnapshot:
     and its buy-in into the order's metadata as text, and reads each back as an
     instant or a count. The OMS keeps metadata as text it does not read, so the
     run's decoder checks what the run will read: a corrupt annotation is refused
-    here rather than followed as an instant no time reaches (v4.4, V44-F09).
+    here rather than followed as an instant no time reaches (v4.4, V44-F09). A
+    migration restates each instant among them, as it does every other the run
+    recorded (ADR-0092).
     """
 
+    orders = []
     for order in oms.orders:
         metadata = order.metadata
         for key in INSTANT_ANNOTATIONS:
@@ -2968,13 +3009,15 @@ def _annotated(oms: OMSSnapshot) -> OMSSnapshot:
             if text is None:
                 continue
             try:
-                number = float(text)
+                number = read_instant(text)
             except (TypeError, ValueError):
                 number = math.nan
             if not math.isfinite(number):
                 raise StateDecodeError(
                     f"oms order {order.order_id}'s {key} is not a finite instant: {text!r}"
                 )
+            if restated():
+                metadata = {**metadata, key: repr(stated_instant(number))}
         for key in COUNT_ANNOTATIONS:
             text = metadata.get(key)
             if text is not None and not (isinstance(text, str) and text.isdecimal()):
@@ -2987,20 +3030,20 @@ def _annotated(oms: OMSSnapshot) -> OMSSnapshot:
                 raise StateDecodeError(
                     f"oms order {order.order_id}'s {key} is neither yes nor no: {text!r}"
                 )
-    return oms
+        orders.append(replace(order, metadata=metadata) if restated() else order)
+    return replace(oms, orders=tuple(orders)) if restated() else oms
 
 
-def _float_text(value: Any, field: str) -> float:
-    """A float written as its ``repr``: a string that reads back as a finite float."""
+def _number_text(value: Any, field: str, read: Callable[[str], float]) -> None:
+    """Hold ``value`` to being a number written as its ``repr``: text ``read`` reads as finite."""
 
     text = as_str(value, field)
     try:
-        number = float(text)
+        number = read(text)
     except ValueError:
         raise StateDecodeError(f"{field} is not a number written as text: {value!r}") from None
     if not math.isfinite(number):
         raise StateDecodeError(f"{field} is not finite: {value!r}")
-    return number
 
 
 def _surfaces(value: Any, where: str) -> dict[str, tuple[ObservedSurface, ...]]:
@@ -3016,8 +3059,8 @@ def _surfaces(value: Any, where: str) -> dict[str, tuple[ObservedSurface, ...]]:
         for index, item in enumerate(as_sequence(items, f"{where}[{underlying!r}]")):
             at = f"{where}[{underlying!r}][{index}]"
             entry = as_mapping(item, at)
-            as_float(require(entry, "timestamp"), f"{at}.timestamp")
-            as_float(require(entry, "known_at"), f"{at}.known_at")
+            as_instant(require(entry, "timestamp"), f"{at}.timestamp")
+            as_instant(require(entry, "known_at"), f"{at}.known_at")
             as_str(require(entry, "source"), f"{at}.source")
             as_str(require(entry, "version"), f"{at}.version")
             for k, point in enumerate(as_sequence(require(entry, "points"), f"{at}.points")):
@@ -3026,8 +3069,8 @@ def _surfaces(value: Any, where: str) -> dict[str, tuple[ObservedSurface, ...]]:
                     raise StateDecodeError(
                         f"{at}.points[{k}] is a strike, an expiry and a volatility, got {point!r}"
                     )
-                for part in triple:
-                    _float_text(part, f"{at}.points[{k}]")
+                for part, read in zip(triple, (float, read_instant, float), strict=True):
+                    _number_text(part, f"{at}.points[{k}]", read)
     try:
         return observed_from_primitives(payload)
     except RiskError as exc:
@@ -3127,22 +3170,18 @@ def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
             a value of the wrong type. The message names the field.
     """
 
+    return _decoded(payload)
+
+
+def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSnapshot:
+    """:func:`from_primitives`; ``merged`` for a payload a chain of checkpoints was put into."""
+
     payload = as_mapping(payload, "pipeline snapshot")
     payload, version = PIPELINE_SCHEMA_HISTORY.read(payload)
     config = _config(require(payload, "config"))
     execution = _execution(require(payload, "execution"))
-    written = _written_version(config, execution)
-    if version >= _UNDECLARED and version != written:
-        # One state has one payload: version 9 is written when, and only when, the
-        # run declares one of M8's execution options (ADR-0060), and version 10
-        # when its account states how its forwards are valued or margined (ADR-0084,
-        # ADR-0085) or its fill policy walks the book (ADR-0086).
-        raise StateDecodeError(
-            f"pipeline snapshot declares schema version {version}, and its configuration "
-            f"is written at version {written}."
-        )
 
-    return PipelineSnapshot(
+    snapshot = PipelineSnapshot(
         config=config,
         market=_market(require(payload, "market")),
         strategy=tuple(
@@ -3163,13 +3202,15 @@ def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
                 as_sequence(require(payload, "strategy_events"), "strategy_events")
             )
         ),
-        allocation=allocation_from_primitives(
-            as_mapping(require(payload, "allocation"), "allocation")
+        allocation=allocation_decoded(
+            as_mapping(require(payload, "allocation"), "allocation"), merged=merged
         ),
         risk=_risk(require(payload, "risk")),
-        oms=_annotated(oms_from_primitives(as_mapping(require(payload, "oms"), "oms"))),
+        oms=_annotated(oms_decoded(as_mapping(require(payload, "oms"), "oms"), merged=merged)),
         execution=execution,
-        portfolio=portfolio_from_primitives(as_mapping(require(payload, "portfolio"), "portfolio")),
+        portfolio=portfolio_decoded(
+            as_mapping(require(payload, "portfolio"), "portfolio"), merged=merged
+        ),
         analytics=_analytics(require(payload, "analytics")),
         market_prices=as_decimal_mapping(require(payload, "market_prices"), "market_prices"),
         fills=_sequence_of(require(payload, "fills"), "fills", _fill),
@@ -3185,5 +3226,22 @@ def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
         ),
         id_position=_id_position(require(payload, "id_position")),
         dropped=_dropped(require(payload, "dropped")),
-        schema_version=written,
     )
+    counted = _counted(snapshot)
+    written = _written_version(config, execution, counted)
+    # One state has one payload: version 9 is written when, and only when, the run
+    # declares one of M8's execution options (ADR-0060), and version 10 when its
+    # account states how its forwards are valued or margined (ADR-0084, ADR-0085),
+    # its fill policy walks the book (ADR-0086) or an instant of its own is counted
+    # in nanoseconds (ADR-0092).
+    require_written_version(
+        _SUBSYSTEM,
+        version,
+        written,
+        current=PIPELINE_SNAPSHOT_SCHEMA,
+        earliest=_UNDECLARED,
+        counted=counted,
+        subject="its configuration",
+        merged=merged,
+    )
+    return replace(snapshot, schema_version=written)

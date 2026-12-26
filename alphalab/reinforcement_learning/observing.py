@@ -23,6 +23,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.instant import kept_instant
 from alphalab.factor_library.definition import (
     FeatureDefinition,
     FeatureScope,
@@ -248,4 +249,4 @@ class ObservationBuilder:
                 values.append(value)
         if self._spec.weights:
             values.extend(account_weights(positions, cash, currency, self._assets))
-        return Observation(float(timestamp), self._names, tuple(values))
+        return Observation(kept_instant(timestamp), self._names, tuple(values))

@@ -41,7 +41,12 @@ from alphalab.backtesting.algorithmic import _work as work_children
 from alphalab.backtesting.algorithmic import finish as finish_children
 from alphalab.backtesting.dataset import MarketDataset, MarketRecord
 from alphalab.backtesting.queueing import _planned_result, queued_result, queued_run
-from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule, ScheduleCursor
+from alphalab.backtesting.schedule import (
+    EMPTY_SCHEDULE,
+    RunSchedule,
+    ScheduleCursor,
+    require_one_clock,
+)
 from alphalab.backtesting.schedule import _before as schedule_before
 from alphalab.backtesting.schedule import _finish as schedule_finish
 from alphalab.backtesting.state import (
@@ -367,6 +372,7 @@ def _drive(
     # A delisting that states its settlement settles what is held through it
     # (v4.4, FUT-050): the registry's, merged into the cursor's schedule.
     given = schedule.with_observations(observations)
+    require_one_clock(given, (record.timestamp for record in dataset.records))
     cursor = ScheduleCursor.start(given.with_delistings(config.pipeline.instruments))
     with id_scope(config.seed):
         state = evolve(

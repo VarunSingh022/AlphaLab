@@ -72,6 +72,7 @@ from alphalab.backtesting.exceptions import EpisodeError
 from alphalab.backtesting.replay_snapshot import dataset_digest
 from alphalab.common.append_log import _since
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.instant import kept_instant
 from alphalab.persistence.serializer import serialize
 from alphalab.reinforcement_learning.observing import ObservationBuilder, ObservationSpec
 from alphalab.reinforcement_learning.protocol import (
@@ -109,7 +110,7 @@ ENVIRONMENT_SCHEME: Final = "alphalab-environment-v1"
 def _instant(value: object, where: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise EpisodeError(f"{where} is an instant, got {value!r}.")
-    number = float(value)
+    number = kept_instant(value)
     if not math.isfinite(number):
         raise EpisodeError(f"{where} is finite, got {number!r}.")
     return number
@@ -232,7 +233,7 @@ class EpisodeSpec:
             },
             "length": self.length,
             "observation": self.observation.key(),
-            "period": [float(self.period[0]), float(self.period[1])],
+            "period": [kept_instant(self.period[0]), kept_instant(self.period[1])],
             "scheme": ENVIRONMENT_SCHEME,
             "strategy_id": self.strategy_id,
             "warm_up": self.warm_up,
@@ -291,7 +292,7 @@ def _slices(
 
     grouped: list[tuple[float, list[MarketRecord]]] = []
     for record in dataset.records:
-        instant = float(record.timestamp)
+        instant = kept_instant(record.timestamp)
         if instant < first or instant > last:
             continue
         if grouped and grouped[-1][0] == instant:
@@ -349,7 +350,7 @@ class EpisodeEnvironment:
     def __init__(self, spec: EpisodeSpec) -> None:
         if not isinstance(spec, EpisodeSpec):
             raise EpisodeError(f"An EpisodeEnvironment is built from an EpisodeSpec, got {spec!r}.")
-        slices = _slices(spec.dataset, float(spec.period[0]), float(spec.period[1]))
+        slices = _slices(spec.dataset, *map(kept_instant, spec.period))
         span = spec.warm_up + spec.length + 1
         if len(slices) < span:
             raise EpisodeError(

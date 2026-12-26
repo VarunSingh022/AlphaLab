@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from operator import attrgetter
 from typing import Any, Final
 
@@ -61,9 +61,11 @@ from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.constants import DEFAULT_ENCODING
 from alphalab.common.ids import IdStreamPosition
+from alphalab.common.instant import holds_whole_nanoseconds, restated
 from alphalab.execution.queue import QueueBook, QueueModel
 from alphalab.persistence.decode import (
     as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_named_enum,
@@ -74,7 +76,7 @@ from alphalab.persistence.decode import (
 )
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, require_written_version
 from alphalab.replay.events import (
     ReplayAdvanced,
     ReplayPaused,
@@ -112,11 +114,14 @@ __all__ = [
 #: given a queue model (FUT-011), its queue book. Version 3 (phase 6, ledger
 #: FUT-041) records the digest of the instrument registry the replay held.
 #: Version 4 (v4.4, ledger FUT-049) records a captured replay's capture state,
-#: and is written only for a captured replay: one that is not captured is written
-#: at version 3, byte for byte as v4.3 wrote it (:data:`_UNCAPTURED`).
+#: and may state an instant of the cursor's as a count of whole nanoseconds
+#: (ADR-0092). It is written only for a replay that needs either: any other is
+#: written at version 3, byte for byte as v4.3 wrote it (:data:`_UNCAPTURED`).
+#: The run, the algorithm book and the queue book declare what they hold.
 REPLAY_SNAPSHOT_SCHEMA: Final = 4
 
-#: The version a replay without a capture is written at: one state, one payload.
+#: The version a replay is written at that is not captured and whose cursor's
+#: every instant is decimal seconds: one state, one payload.
 _UNCAPTURED: Final = 3
 
 _SUBSYSTEM: Final = "replay"
@@ -160,8 +165,9 @@ REPLAY_SCHEMA_HISTORY = SchemaHistory(
         ),
         SchemaStep(
             3,
-            "version 4 records a captured replay's capture state (v4.4, ledger FUT-049); "
-            "a version-3 replay could not be captured, and reads as one that was not",
+            "version 4 records a captured replay's capture state (v4.4, ledger FUT-049), and "
+            "may state an instant as a count of whole nanoseconds (ADR-0092); a version-3 "
+            "replay could not be captured, and reads as one that was not",
             upgrade=_v3_to_v4,
             in_place=False,
         ),
@@ -249,15 +255,17 @@ class ReplaySnapshot:
     schema_version: int = _UNCAPTURED
 
     def __serializable__(self) -> dict[str, Any]:
-        """Every field, but ``capture`` when there is none (v4.4, FUT-049).
+        """Every field, but ``capture`` at version 3 (v4.4, FUT-049).
 
-        A replay that is not captured is written at version 3 without the key,
-        so its payload is the one v4.3 wrote, byte for byte; the frozen v4.2.1
-        and v4.3.0 payloads are held to that.
+        A replay that needs nothing version 4 records is written at version 3
+        without the key, so its payload is the one v4.3 wrote, byte for byte; the
+        frozen v4.2.1 and v4.3.0 payloads are held to that. Version 4 always
+        writes it, ``null`` for a replay that is not captured, so one lost from it
+        is noticed.
         """
 
         written = dict(zip(_REPLAY_SNAPSHOT_FIELDS, _replay_snapshot_values(self), strict=True))
-        if self.capture is None:
+        if self.schema_version == _UNCAPTURED:
             del written["capture"]
         return written
 
@@ -292,6 +300,24 @@ def _digest(records: Iterable[object]) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _counted(snapshot: ReplaySnapshot) -> bool:
+    """Whether an instant of the cursor's counts whole nanoseconds (ADR-0092).
+
+    The run is a payload of its own and says so for itself, as the books do; a
+    capture's state is written at version 4 whatever it holds.
+    """
+
+    return holds_whole_nanoseconds(
+        (
+            snapshot.session,
+            snapshot.current_timestamp,
+            snapshot.real_start_time,
+            snapshot.real_current_time,
+            snapshot.events,
+        )
+    )
+
+
 def capture(paused: PausedReplay) -> ReplaySnapshot:
     """Project ``paused`` into its complete serializable snapshot.
 
@@ -304,7 +330,7 @@ def capture(paused: PausedReplay) -> ReplaySnapshot:
     cursor = paused.cursor
     records = cursor.events
     index = cursor.current_index
-    return ReplaySnapshot(
+    snapshot = ReplaySnapshot(
         run=capture_run(paused.run),
         session=cursor.session,
         status=cursor.status,
@@ -326,8 +352,10 @@ def capture(paused: PausedReplay) -> ReplaySnapshot:
         queue=None if paused.queue is None else capture_queue(paused.queue),
         instruments_digest=_held_digest(paused.run),
         capture=None if paused.capture is None else _thawed(paused.capture),
-        schema_version=_UNCAPTURED if paused.capture is None else REPLAY_SNAPSHOT_SCHEMA,
     )
+    if paused.capture is None and not _counted(snapshot):
+        return snapshot
+    return replace(snapshot, schema_version=REPLAY_SNAPSHOT_SCHEMA)
 
 
 def _held_digest(run: RunState) -> str | None:
@@ -591,8 +619,8 @@ def _session(value: Any, where: str) -> ReplaySession:
     payload = as_mapping(value, where)
     return ReplaySession(
         session_id=as_str(require(payload, "session_id"), f"{where}.session_id"),
-        start_time=as_float(require(payload, "start_time"), f"{where}.start_time"),
-        end_time=as_float(require(payload, "end_time"), f"{where}.end_time"),
+        start_time=as_instant(require(payload, "start_time"), f"{where}.start_time"),
+        end_time=as_instant(require(payload, "end_time"), f"{where}.end_time"),
         speed_multiplier=as_float(
             require(payload, "speed_multiplier"), f"{where}.speed_multiplier"
         ),
@@ -623,14 +651,14 @@ def _event(value: Any, where: str) -> ReplayEventRecord:
     at = f"{where}.event"
     payload = as_mapping(require(entry, "event"), at)
     event_id = as_str(require(payload, "event_id"), f"{at}.event_id")
-    timestamp = as_float(require(payload, "timestamp"), f"{at}.timestamp")
+    timestamp = as_instant(require(payload, "timestamp"), f"{at}.timestamp")
     event: ReplaySystemEvent
     if kind is ReplayAdvanced:
         event = ReplayAdvanced(
             event_id,
             timestamp,
-            old_timestamp=as_float(require(payload, "old_timestamp"), f"{at}.old_timestamp"),
-            new_timestamp=as_float(require(payload, "new_timestamp"), f"{at}.new_timestamp"),
+            old_timestamp=as_instant(require(payload, "old_timestamp"), f"{at}.old_timestamp"),
+            new_timestamp=as_instant(require(payload, "new_timestamp"), f"{at}.new_timestamp"),
             events_yielded=as_int(require(payload, "events_yielded"), f"{at}.events_yielded"),
         )
     elif kind is ReplayStarted:
@@ -677,29 +705,30 @@ def from_primitives(payload: Mapping[str, Any]) -> ReplaySnapshot:
     Raises:
         StateDecodeError: If the payload is not an object, declares no schema
             version or one this build does not read, is missing a field, or holds
-            a value of the wrong type. The message names the field.
+            a value of the wrong type. The message names the field. Or if it is
+            being migrated to whole nanoseconds: a paused replay is held to the
+            records it was reading, which are not.
     """
 
+    if restated():
+        raise StateDecodeError(
+            "A paused replay continues only on the records it was reading, held to their digest, "
+            "so it cannot be migrated to instants they do not state: it resumes on them as it is. "
+            "To replay them as whole nanoseconds, restate them (alphalab.market.restamp_records) "
+            "and replay them from the start. Its run alone is a run's payload and is migrated as "
+            "one."
+        )
     payload, version = REPLAY_SCHEMA_HISTORY.read(as_mapping(payload, "replay snapshot"))
     events = as_sequence(require(payload, "events"), "events")
     capture = _optional_capture(require(payload, "capture"))
-    written = _UNCAPTURED if capture is None else REPLAY_SNAPSHOT_SCHEMA
-    if version >= _UNCAPTURED and version != written:
-        # One state has one payload: version 4 is written when, and only when,
-        # the replay is captured (v4.4, FUT-049).
-        raise StateDecodeError(
-            f"replay snapshot declares schema version {version}, and a replay "
-            f"{'with' if capture is not None else 'without'} a capture is written at version "
-            f"{written}."
-        )
-    return ReplaySnapshot(
+    snapshot = ReplaySnapshot(
         run=run_from_primitives(as_mapping(require(payload, "run"), "run")),
         session=_session(require(payload, "session"), "session"),
         status=as_named_enum(ReplayStatus, require(payload, "status"), "status"),
         current_index=as_int(require(payload, "current_index"), "current_index"),
-        current_timestamp=as_float(require(payload, "current_timestamp"), "current_timestamp"),
-        real_start_time=as_float(require(payload, "real_start_time"), "real_start_time"),
-        real_current_time=as_float(require(payload, "real_current_time"), "real_current_time"),
+        current_timestamp=as_instant(require(payload, "current_timestamp"), "current_timestamp"),
+        real_start_time=as_instant(require(payload, "real_start_time"), "real_start_time"),
+        real_current_time=as_instant(require(payload, "real_current_time"), "real_current_time"),
         events=tuple(_event(item, f"events[{index}]") for index, item in enumerate(events)),
         cursor_position=_id_position(require(payload, "cursor_position"), "cursor_position"),
         records_total=as_int(require(payload, "records_total"), "records_total"),
@@ -714,5 +743,18 @@ def from_primitives(payload: Mapping[str, Any]) -> ReplaySnapshot:
             require(payload, "instruments_digest"), "instruments_digest"
         ),
         capture=capture,
-        schema_version=written,
     )
+    counted = _counted(snapshot)
+    written = _UNCAPTURED if capture is None and not counted else REPLAY_SNAPSHOT_SCHEMA
+    # One state has one payload: version 4 is written when, and only when, the
+    # replay is captured (v4.4, FUT-049) or its cursor counts nanoseconds (ADR-0092).
+    require_written_version(
+        _SUBSYSTEM,
+        version,
+        written,
+        current=REPLAY_SNAPSHOT_SCHEMA,
+        earliest=_UNCAPTURED,
+        counted=counted,
+        subject=f"a replay {'with' if capture is not None else 'without'} a capture",
+    )
+    return replace(snapshot, schema_version=written)

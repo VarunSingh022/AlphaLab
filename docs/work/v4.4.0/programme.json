@@ -478,14 +478,15 @@
         "LIM-013",
         "PRF-011"
       ],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "d34e060: a record costs the same however much of the book waits beside it (V44-F34 to V44-F36)",
         "734c1ec: closed orders kept as bytes in a bounded run (PRF-011, HIS-037.243, ADR-0089)",
         "3f7b982: an order costs the same however large the book beside it (V44-F38 to V44-F40)",
         "fbe638c: benchmarks/benchmark_scale_envelope.py and benchmarks/benchmark_event_rates.py, their figures in docs/SCALE.md (LIM-006, HIS-038.248, HIS-038.249); V44-F41",
         "the captured trace profiled, and what it adds to a step 5 to 6 percent less under each interpreter (LIM-013, ADR-0055)",
-        "Pushed as 0632213; the full local gate passed there: 19,442 tests on 3.12, 3.13.18 and 3.14.10, 1,800 mutations each applying once, 99 of 99 examples"
+        "Pushed as 0632213; the full local gate passed there: 19,442 tests on 3.12, 3.13.18 and 3.14.10, 1,800 mutations each applying once, 99 of 99 examples",
+        "Hosted CI 51500014171 on 0632213: success in all nine cells"
       ]
     },
     {
@@ -497,7 +498,7 @@
         "ADR-0065 L2",
         "ADR-0065 L3"
       ],
-      "status": "Implemented locally",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0090-the-conventions-an-overnight-rate-a-payment-and-a-term-index-state.md: LIM-015 and ADR-0065 limitations 2 and 4",
         "docs/ADR/0091-a-linkers-deflation-floor-valued-by-a-stated-model.md: ADR-0065 limitation 3",
@@ -507,19 +508,23 @@
         "tests/integration/test_overnight_booking.py: a payment-delay note, a loan's daily simple interest on unadjusted dates, a swap on two cities' days and a total return swap's averaged funding, each booked to the cent",
         "Outside check, not in the suite: 1,500 random linkers valued by v4.3.0's code and by this: every value, leg, accrual and identity the same to the last bit",
         "examples/100_read_rates_as_their_documents_write_them.py",
-        "docs/audit/scripts/mutation_v4_4.py VF788-VF835, with VF21-VF28 and MA57-MA59 re-aimed at the rewritten lines: 59 of 59 caught"
+        "docs/audit/scripts/mutation_v4_4.py VF788-VF835, with VF21-VF28 and MA57-MA59 re-aimed at the rewritten lines: 59 of 59 caught",
+        "Pushed as ff8d515; the full local gate passed there: 19,734 tests, 1,848 mutations each applying once, 100 of 100 examples",
+        "Hosted CI 51507080524 on c4b8f2b, which contains it: success in all nine cells (macOS 3.14 on its second attempt)"
       ]
     },
     {
       "id": "W30",
       "title": "A live session's settlement currency checked before the venue is reached",
       "obligations": [],
-      "status": "Implemented locally",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0028-currency-authority-and-the-settlement-boundary.md: decision 8's amendments (HIS-018.106, V44-F44)",
         "alphalab/runtime/live.py: LiveSession.initialize refuses a routing or a venue account in a currency the run does not settle, LiveSession.connect a restored session's routing",
         "tests/integration/test_live_currencies.py: refused before anything is funded or an adapter is called, exact, restored sessions, and one book however a session is addressed",
-        "docs/audit/scripts/mutation_v4_4.py VF836-VF844: 9 of 9 caught"
+        "docs/audit/scripts/mutation_v4_4.py VF836-VF844: 9 of 9 caught",
+        "Pushed as c4b8f2b; the full local gate passed there: 19,755 tests, 1,857 mutations each applying once, 100 of 100 examples",
+        "On c4b8f2b: hosted CI 51507080524 success in all nine cells (macOS 3.14 on its second attempt), CodeQL 51507080521 and Optional Distributions 51507080496 success"
       ]
     },
     {
@@ -529,8 +534,19 @@
         "DAT-008",
         "ADR-0070 L3"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "Implemented locally",
+      "evidence": [
+        "docs/ADR/0092-time-counted-in-whole-nanoseconds.md: DAT-008 and ADR-0070 limitation 3",
+        "tests/unit/common/test_instant.py; tests/unit/data/test_exact_timestamps.py; tests/unit/market/test_whole_nanosecond_feeds.py; tests/unit/backtesting/test_whole_nanosecond_schedules.py; tests/unit/persistence/test_instants_in_payloads.py: the type, the reading of a source, the order of events, and what is written",
+        "tests/integration/test_whole_nanosecond_runs.py: one busy workload on floats and on counts equal to them, and on counts moved by 1 and 789 nanoseconds, every value the run holds the same but for the moves; paused anywhere, captured, chained, and migrated",
+        "tests/regression/test_whole_nanosecond_payloads.py: every durable payload v4.3.0 wrote, migrated, round-tripped, refused at the wrong version, and refused by v4.3.0",
+        "Outside check, not in the suite: the whole suite run with every instant a test supplies restated as an equal Instant: 19,468 passed, and each of the 376 that failed read and classified, all pinned texts, versions and digests that state the form, or the harness's own",
+        "examples/101_trade_on_a_feed_stamped_in_nanoseconds.py",
+        "tests/unit/rates/test_damaged_terms.py: one of each of the ten kinds of rates terms, every field damaged eleven ways, refused by name or read (V44-F45)",
+        "docs/audit/scripts/mutation_v4_4.py VF845-VF955: 111 of 111 caught, each by a test whose first failure was read; the 16 older faults whose text moved, caught again",
+        "docs/audit/scripts/stress_v4_4.py nanosecond_race: 24,000 quotes less than a microsecond apart, every fill as an independent count in whole numbers says, and the run saved half way finishing at the same digest",
+        "The whole suite on this tree, Python 3.12: 20,044 passed; one failed, the version check of an environment whose installed distribution is 4.2.0"
+      ]
     },
     {
       "id": "W32",
@@ -1319,6 +1335,17 @@
       "fix": "apply_broker_execution denominates a fill in what the run's registry says its instrument trades in, and the routing's currency only where no registry says; apply_execution_report refuses a report a caller builds in another settled currency. A run settling one currency asks nothing more.",
       "tests": "tests/integration/test_live_currencies.py",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F45",
+      "date": "2026-12-26",
+      "workstream": "W31",
+      "kind": "defect (refusal by another name; shipped in v3.9.0 to v4.3.0)",
+      "what": "A damaged instrument registry payload could stop its reader with a bare Python error instead of the StateDecodeError every reader promises: 254 of 16,677 corruptions, one field at a time, of the 30 registry payloads frozen from v3.9.0 to v4.3.0. In unreleased code alone, the reader of rates terms did the same for 300 of 4,950 corruptions of one example of each kind of terms, in the optional fields W29 had added; v4.3.0's reader did for none of the kinds it knows.",
+      "cause": "An older version's upgrade step read fields before anything had checked their shape, and the readers of margin scenarios, borrow lots, controls and rate terms named fewer kinds of error than their domains raise.",
+      "fix": "SchemaHistory.upgrade turns a misshapen payload's error into a refusal that names the version and the field, and each reader names every error its domain raises. Of the 254, each is refused; no other corruption is answered differently. Of the 300, each is refused, and nothing else is answered differently.",
+      "tests": "tests/regression/test_corrupt_payloads_are_refused.py; tests/unit/rates/test_damaged_terms.py; mutations VF929 and VF937 to VF942",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1507,6 +1534,12 @@
       "kind": "refusal, earlier",
       "moves": "Nothing a session could book. A session whose routing names a currency its run does not settle is refused as it starts, where its first fill was refused after the venue had filled the order; one whose venue account is held in a currency the run does not settle is refused as it starts, where it ran beside an account it kept no cash for.",
       "migration": "Name a currency the run settles, open the session on the account's balance in one, or add the currency to also_settles. A saved session is refused its connection for its routing alone, which replace(state, routing=...) mends."
+    },
+    {
+      "change": "DAT-008 (ADR-0092): Instant in alphalab.common and its helpers; seven exact TimestampFormats; merge_records and restamp_records; NanosecondClock; to_whole_nanoseconds; payload versions OMS 3, broker 3, live session 4, lifecycle 3, allocation 4 and run provenance 2",
+      "kind": "additive",
+      "moves": "Nothing of a run given floats: its values, identities, digests and payload bytes are what they were, and the older versions are written for it. A payload that states a count is refused by v4.3.0. RunProvenance.schema_version is what the record needs, whatever is passed, and is left out of equality.",
+      "migration": "None needed: an older state is read as it is and may be carried on by records that count. to_whole_nanoseconds migrates one for an owner who can say what its source stamped; it lists what was rounded and cannot recover what a float lost."
     }
   ],
   "benchmarks": [
@@ -1642,6 +1675,27 @@
       "where": "the reference machine, mains power",
       "what": "the one-asset paths against v3.11.0, five alternating rounds of 4,000 records, medians of paired ratios (below 1.00 is faster)",
       "result": "Backtest, replay, pipeline: 3.12.4: 0.565, 0.573, 0.519. 3.13.18: 0.590, 0.596, 0.541. 3.14.10: 0.600, 0.609, 0.552. The highest single round is 0.610. Identical totals in every process."
+    },
+    {
+      "date": "2026-12-26",
+      "commit": "c4b8f2b and the tree of W31",
+      "where": "the reference machine, mains power",
+      "what": "a run given floats, before and after whole-nanosecond time: the spine set, four alternating rounds, the fastest of each",
+      "result": "3.12.4: pipeline +0.1%, backtest +0.1%, replay +0.3%, marks -0.1%, digest +0.4%: no change."
+    },
+    {
+      "date": "2026-12-26",
+      "commit": "the tree of W31",
+      "where": "the reference machine, mains power",
+      "what": "benchmarks/benchmark_depth.py: order-book events on floats and on counted instants",
+      "result": "Book events a second, floats and counts: L2 252,929 and 240,574 (3.12.4), 272,920 and 257,476 (3.13.18), 283,312 and 260,403 (3.14.10); L3 172,196 and 165,261, 183,456 and 175,813, 189,608 and 178,819; 50,000 required. A depth-driven run: 31.4 and 32.5 us a record (3.12.4), 31.9 and 33.1 (3.14.10)."
+    },
+    {
+      "date": "2026-12-26",
+      "commit": "the tree of W31",
+      "where": "the reference machine, mains power",
+      "what": "benchmarks/benchmark_capture.py: what capturing the series and the trace adds, at a trade every 1, 2, 4 and 8 steps (PC-07: 15%)",
+      "result": "3.12.4: 7.21, 7.18, 6.95, 7.40%. 3.13.18: 7.88, 7.55, 7.60, 7.76%. 3.14.10: 7.03, 7.12, 7.12, 7.64%."
     }
   ],
   "release_checklist": [
@@ -2175,6 +2229,10 @@
     {
       "date": "2026-12-24",
       "entry": "W30: a live session is held to the currencies its run settles before it reaches a venue (HIS-018.106, ADR-0028), and a fill is booked in what its instrument trades in, not in the one currency its session names (V44-F44, shipped in v2.17.0 to v4.3.0)."
+    },
+    {
+      "date": "2026-12-26",
+      "entry": "W31: an instant may be a whole count of nanoseconds (DAT-008, ADR-0070 limitation 3; ADR-0092), chosen by what a caller supplies and never by a setting; a run given floats is unchanged to the byte and in speed. Payloads that state a count have versions of their own, and an older state is carried on or migrated by its owner's word. One defect found on the way, in v3.9.0 to v4.3.0: V44-F45."
     }
   ]
 }

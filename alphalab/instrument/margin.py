@@ -31,6 +31,7 @@ from enum import Enum, auto
 from typing import Any, Final, Protocol, runtime_checkable
 
 from alphalab.common.arithmetic import finite_decimal, finite_float
+from alphalab.common.instant import finite_instant, read_instant
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.options.binomial import BinomialLattice, binomial_value
 from alphalab.options.carry import Carry, CarryKind
@@ -189,7 +190,7 @@ def margin_from_primitives(value: Any, where: str = "margin") -> MarginTerms | N
             int(value["priority"]),
             bool(value.get("purchase_on_margin", False)),
         )
-    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} is not margin terms: {exc}.") from exc
 
 
@@ -792,8 +793,8 @@ def _surface_primitives(surface: VolatilitySurface) -> dict[str, Any]:
 def _surface_from(value: Any) -> VolatilitySurface:
     return VolatilitySurface(
         value["underlying"],
-        finite_float(value["timestamp"], "timestamp"),
-        tuple(VolPoint(float(k), float(e), float(v)) for k, e, v in value["points"]),
+        finite_instant(value["timestamp"], "timestamp"),
+        tuple(VolPoint(float(k), read_instant(e), float(v)) for k, e, v in value["points"]),
     )
 
 
@@ -838,6 +839,6 @@ def margin_model_from_primitives(value: Any, where: str = "margin_model") -> Mar
                 value.get("surface_feed"),
                 value.get("surface_max_age"),
             )
-    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} is not a margin model: {exc}.") from exc
     raise InstrumentInputError(f"{where} names no margin model this build reads: {kind!r}.")

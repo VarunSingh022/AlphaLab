@@ -56,12 +56,13 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, timedelta
 from decimal import Decimal
 from enum import Enum, auto
 from itertools import pairwise
 from typing import Protocol
 
+from alphalab.common.instant import datetime_at
 from alphalab.futures.contract import FutureContract, futures_symbol
 from alphalab.futures.exceptions import FuturesInputError
 from alphalab.futures.roll import RollSegment
@@ -343,7 +344,7 @@ def _expiry_date(contract: FutureContract) -> date:
     resulting instant itself.
     """
 
-    return datetime.fromtimestamp(contract.expiry, tz=UTC).date()
+    return datetime_at(contract.expiry, UTC).date()
 
 
 def _date_roll_instant(

@@ -61,13 +61,20 @@ written at.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from decimal import Decimal
 from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.currency_units import ISO_4217_MINOR_UNITS, CurrencyUnits
 from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.instant import (
+    Instant,
+    holds_whole_nanoseconds,
+    read_instant,
+    restated,
+    stated_instant,
+)
 from alphalab.conventions.economics import InstrumentEconomics, economics_from_primitives
 from alphalab.conventions.exceptions import ConventionError
 from alphalab.persistence.decode import (
@@ -75,6 +82,7 @@ from alphalab.persistence.decode import (
     as_decimal,
     as_decimal_mapping,
     as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_named_enum,
@@ -85,7 +93,12 @@ from alphalab.persistence.decode import (
     require,
 )
 from alphalab.persistence.exceptions import StateDecodeError
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, SchemaUpgradeRefused
+from alphalab.persistence.upgrade import (
+    SchemaHistory,
+    SchemaStep,
+    SchemaUpgradeRefused,
+    require_written_version,
+)
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.agreements import (
     FxCloseOut,
@@ -123,7 +136,14 @@ from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.forwards import ForwardInterpolation, ForwardValuationPolicy
 from alphalab.portfolio.ledger import TransactionLedger
 from alphalab.portfolio.position import Position
-from alphalab.portfolio.settlement import pending_from
+from alphalab.portfolio.settlement import (
+    DELIVERY_OF,
+    ENTITLEMENT,
+    NDF_FIXED_AS_OF,
+    SETTLES_AT,
+    entitlement_key,
+    pending_from,
+)
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
 
@@ -181,13 +201,15 @@ __all__ = [
 #:
 #: Version 6 (v4.4) records how the account values its forwards before they
 #: settle (ADR-0084) and the margin agreements it deals them under, with what is
-#: posted under each (ADR-0085), and is written **only by an account that states
-#: either**: any other is written at version 5, byte for byte. A release that
-#: knows no version 6 refuses one, rather than reading the account and valuing
-#: its forwards at nothing, or spending what it has posted.
+#: posted under each (ADR-0085), and may state an instant as a count of whole
+#: nanoseconds (ADR-0092). It is written **only by an account that states either,
+#: or a book that holds such an instant**: any other is written at version 5,
+#: byte for byte. A release that knows no version 6 refuses one, rather than
+#: reading the account and valuing its forwards at nothing, or spending what it
+#: has posted.
 PORTFOLIO_SNAPSHOT_SCHEMA = 6
 
-#: The version of an account that states neither for its forwards.
+#: The version of a book that needs nothing version 6 records.
 _WITHOUT_FORWARDS: Final = 5
 
 _SUBSYSTEM = "portfolio"
@@ -227,7 +249,7 @@ _EVENT_TYPES: Mapping[str, type[PortfolioEvent]] = {
 #: How to decode each event field that is not already a JSON primitive. Every
 #: other field is a string and is checked as one.
 _EVENT_FIELD_DECODERS: Mapping[str, Any] = {
-    "timestamp": as_float,
+    "timestamp": as_instant,
     "amount": as_decimal,
     "quantity": as_decimal,
     "added_quantity": as_decimal,
@@ -239,7 +261,7 @@ _EVENT_FIELD_DECODERS: Mapping[str, Any] = {
     # CashConverted (v2.17): the rate that joined two settlement currencies.
     "converted": as_decimal,
     "rate": as_decimal,
-    "rate_as_of": as_float,
+    "rate_as_of": as_instant,
     "rate_derived": as_bool,
     # PositionSplit (v3.11): units after for each unit before.
     "ratio": as_decimal,
@@ -248,11 +270,11 @@ _EVENT_FIELD_DECODERS: Mapping[str, Any] = {
     "consideration": as_decimal_mapping,
     "retained": as_bool,
     # PaymentAmended (phase 4, FUT-034): a payment's amounts and instants.
-    "effective_at": as_float,
+    "effective_at": as_instant,
     "owed_before": as_decimal,
     "owed_after": as_decimal,
     "replacement": as_decimal,
-    "settles_at": lambda value, where: None if value is None else as_float(value, where),
+    "settles_at": lambda value, where: None if value is None else as_instant(value, where),
     # FxDealBooked (v4.3.0, ADR-0067): the two amounts a deal moved, and its cost.
     "base_amount": as_decimal,
     "quote_amount": as_decimal,
@@ -260,7 +282,7 @@ _EVENT_FIELD_DECODERS: Mapping[str, Any] = {
     # NdfDealt and NdfFixed (v4.3.0, ADR-0067): a deal's notional and its fixing.
     "notional": as_decimal,
     "fixing": as_decimal,
-    "fixing_as_of": as_float,
+    "fixing_as_of": as_instant,
     # CollateralMoved (v4.4, ADR-0085): what a dealer holds after a transfer.
     "posted": as_decimal,
 }
@@ -307,10 +329,26 @@ class PortfolioSnapshot:
 # ---------------------------------------------------------------------------
 
 
-def _written_version(account: Account) -> int:
+#: What a ledger entry's metadata records as an instant, and the ledger reads as one.
+_RECORDED_INSTANTS: Final = (SETTLES_AT, NDF_FIXED_AS_OF)
+
+
+def _counted(snapshot: PortfolioSnapshot) -> bool:
+    """Whether an instant of the book counts whole nanoseconds (ADR-0092)."""
+
+    return holds_whole_nanoseconds(
+        (snapshot.account, snapshot.positions, snapshot.transactions, snapshot.events)
+    ) or any(
+        type(entry.metadata.get(name)) is Instant
+        for entry in snapshot.transactions
+        for name in _RECORDED_INSTANTS
+    )
+
+
+def _written_version(account: Account, counted: bool) -> int:
     """The version a book of ``account`` is written at: one state, one payload (ADR-0084)."""
 
-    if account.forwards is None and not account.agreements:
+    if account.forwards is None and not account.agreements and not counted:
         return _WITHOUT_FORWARDS
     return PORTFOLIO_SNAPSHOT_SCHEMA
 
@@ -323,7 +361,7 @@ def capture(state: PortfolioState) -> PortfolioSnapshot:
     disagree with itself.
     """
 
-    return PortfolioSnapshot(
+    snapshot = PortfolioSnapshot(
         account=state.account,
         balances=dict(state.cash.balances),
         reserved=dict(state.cash.reserved),
@@ -333,9 +371,9 @@ def capture(state: PortfolioState) -> PortfolioSnapshot:
         realized_pnl=dict(state.realized_pnl),
         commission_paid=dict(state.commission_paid),
         pending_marks=state.pending_marks,
-        schema_version=_written_version(state.account),
         posted=dict(state.cash.posted),
     )
+    return replace(snapshot, schema_version=_written_version(state.account, _counted(snapshot)))
 
 
 # ---------------------------------------------------------------------------
@@ -486,7 +524,7 @@ def account_from(value: Any, where: str) -> Account:
             account_id=as_str(require(payload, "account_id"), f"{where}.account_id"),
             base_currency=as_str(require(payload, "base_currency"), f"{where}.base_currency"),
             name=as_str(require(payload, "name"), f"{where}.name"),
-            created_at=as_float(require(payload, "created_at"), f"{where}.created_at"),
+            created_at=as_instant(require(payload, "created_at"), f"{where}.created_at"),
             status=as_str(require(payload, "status"), f"{where}.status"),
             metadata=dict(as_mapping(require(payload, "metadata"), f"{where}.metadata")),
             currency_units=units,
@@ -508,9 +546,9 @@ def _position(value: Any, index: int) -> Position:
             market_price=as_decimal(require(payload, "market_price"), f"{where}.market_price"),
             realized_pnl=as_decimal(require(payload, "realized_pnl"), f"{where}.realized_pnl"),
             currency=as_str(require(payload, "currency"), f"{where}.currency"),
-            last_updated=as_float(require(payload, "last_updated"), f"{where}.last_updated"),
+            last_updated=as_instant(require(payload, "last_updated"), f"{where}.last_updated"),
             cost_basis=as_optional_decimal(require(payload, "cost_basis"), f"{where}.cost_basis"),
-            opened_at=_optional_float(require(payload, "opened_at"), f"{where}.opened_at"),
+            opened_at=_optional_instant(require(payload, "opened_at"), f"{where}.opened_at"),
             minor_units=_optional_int(require(payload, "minor_units"), f"{where}.minor_units"),
             economics=_economics(require(payload, "economics"), f"{where}.economics"),
         )
@@ -541,12 +579,35 @@ def _optional_int(value: Any, field_name: str) -> int | None:
     return as_int(value, field_name)
 
 
-def _optional_float(value: Any, field_name: str) -> float | None:
-    """A float, or ``None`` for a position whose open time was never recorded."""
+def _optional_instant(value: Any, field_name: str) -> float | None:
+    """An instant, or ``None`` for a position whose open time was never recorded."""
 
-    if value is None:
-        return None
-    return as_float(value, field_name)
+    return None if value is None else as_instant(value, field_name)
+
+
+def _metadata(value: Any, where: str) -> dict[str, Any]:
+    """A ledger entry's metadata, as it was recorded: free text, but for its instants.
+
+    A migration restates those, and the instant in each key an amendment is
+    matched by, so a payment is named after it as its entry is (ADR-0092).
+    """
+
+    metadata = dict(as_mapping(value, where))
+    for name in _RECORDED_INSTANTS:
+        if name in metadata:
+            metadata[name] = as_instant(metadata[name], f"{where}.{name}")
+    if restated():
+        for name in (ENTITLEMENT, DELIVERY_OF):
+            if name in metadata:
+                holding, _, instant = str(metadata[name]).rpartition("|")
+                try:
+                    at = stated_instant(read_instant(instant))
+                except ValueError:
+                    raise StateDecodeError(
+                        f"{where}.{name} names no instant: {metadata[name]!r}"
+                    ) from None
+                metadata[name] = entitlement_key(holding, at)
+    return metadata
 
 
 def _transaction(value: Any, index: int) -> Transaction:
@@ -554,7 +615,7 @@ def _transaction(value: Any, index: int) -> Transaction:
     payload = as_mapping(value, where)
     return Transaction(
         transaction_id=as_str(require(payload, "transaction_id"), f"{where}.transaction_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         account_id=as_str(require(payload, "account_id"), f"{where}.account_id"),
         type=as_named_enum(TransactionType, require(payload, "type"), f"{where}.type"),
         asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
@@ -562,7 +623,7 @@ def _transaction(value: Any, index: int) -> Transaction:
         price=as_decimal(require(payload, "price"), f"{where}.price"),
         commission=as_decimal(require(payload, "commission"), f"{where}.commission"),
         currency=as_str(require(payload, "currency"), f"{where}.currency"),
-        metadata=dict(as_mapping(require(payload, "metadata"), f"{where}.metadata")),
+        metadata=_metadata(require(payload, "metadata"), f"{where}.metadata"),
     )
 
 
@@ -753,8 +814,9 @@ PORTFOLIO_SCHEMA_HISTORY = SchemaHistory(
         SchemaStep(
             5,
             "version 6 records how the account values its forwards before they settle, and the "
-            "margin agreements it deals them under, written only when it states either; a "
-            "version-5 account states neither, which is what it already meant",
+            "margin agreements it deals them under, and may state an instant as a count of whole "
+            "nanoseconds, written only when it needs to; a version-5 account states neither, "
+            "which is what it already meant, and its every instant is decimal seconds",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -789,20 +851,20 @@ def from_primitives(payload: Mapping[str, Any]) -> PortfolioSnapshot:
             upgrade exists from.
     """
 
+    return _decoded(payload)
+
+
+def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PortfolioSnapshot:
+    """:func:`from_primitives`; ``merged`` for a payload a chain of checkpoints was put into."""
+
     payload = as_mapping(payload, "portfolio snapshot")
     payload, version = PORTFOLIO_SCHEMA_HISTORY.read(payload)
     account = account_from(require(payload, "account"), "account")
-    written = _written_version(account)
-    if version >= _WITHOUT_FORWARDS and version != written:
-        raise StateDecodeError(
-            f"portfolio snapshot declares schema version {version}, and its account is written "
-            f"at version {written}."
-        )
     positions = tuple(
         _position(item, index) for index, item in enumerate(_indexed(payload, "positions"))
     )
 
-    return PortfolioSnapshot(
+    snapshot = PortfolioSnapshot(
         account=account,
         balances=as_decimal_mapping(require(payload, "balances"), "balances"),
         reserved=as_decimal_mapping(require(payload, "reserved"), "reserved"),
@@ -815,9 +877,21 @@ def from_primitives(payload: Mapping[str, Any]) -> PortfolioSnapshot:
         realized_pnl=as_decimal_mapping(require(payload, "realized_pnl"), "realized_pnl"),
         commission_paid=as_decimal_mapping(require(payload, "commission_paid"), "commission_paid"),
         pending_marks=_pending_marks(payload, positions),
-        schema_version=written,
         posted=_posted(payload, account),
     )
+    counted = _counted(snapshot)
+    written = _written_version(account, counted)
+    require_written_version(
+        _SUBSYSTEM,
+        version,
+        written,
+        current=PORTFOLIO_SNAPSHOT_SCHEMA,
+        earliest=_WITHOUT_FORWARDS,
+        counted=counted,
+        subject="its account",
+        merged=merged,
+    )
+    return replace(snapshot, schema_version=written)
 
 
 def _pending_marks(payload: Mapping[str, Any], positions: tuple[Position, ...]) -> tuple[str, ...]:

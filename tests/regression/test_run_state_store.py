@@ -789,7 +789,8 @@ def test_no_existing_snapshot_schema_moved() -> None:
     for a recorded schedule binding, written only for a run that records one
     (FUT-047), ``PIPELINE_SNAPSHOT_SCHEMA`` to 10 and ``PORTFOLIO_SNAPSHOT_SCHEMA``
     to 6 for how an account values its forwards, written only when it states it
-    (ADR-0084). What
+    (ADR-0084), and the allocation and OMS constants to 4 and 3 for an instant
+    counted in nanoseconds, written only for a state that holds one (ADR-0092). What
     ADR-0029 promised is that *its* change moved nothing, and that is what
     remains asserted -- against the values those constants hold now, not the
     values they held then.
@@ -809,7 +810,7 @@ def test_no_existing_snapshot_schema_moved() -> None:
         OMS_SNAPSHOT_SCHEMA,
         PORTFOLIO_SNAPSHOT_SCHEMA,
         DEFAULT_SCHEMA_VERSION,
-    ) == (10, 6, 3, 2, 6, 1)
+    ) == (10, 6, 4, 3, 6, 1)
 
 
 def test_a_v212_payload_is_unchanged_by_being_stored(tmp_path: Path) -> None:

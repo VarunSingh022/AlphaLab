@@ -116,7 +116,12 @@ from alphalab.backtesting.engine import (
 )
 from alphalab.backtesting.exceptions import UnsupportedRecordError
 from alphalab.backtesting.queueing import _planned_result, queued_result, queued_run
-from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule, ScheduleCursor
+from alphalab.backtesting.schedule import (
+    EMPTY_SCHEDULE,
+    RunSchedule,
+    ScheduleCursor,
+    require_one_clock,
+)
 from alphalab.backtesting.schedule import _before as schedule_before
 from alphalab.backtesting.schedule import _finish as schedule_finish
 from alphalab.backtesting.state import AlgorithmicResult, BacktestResult, ReplayResult
@@ -498,6 +503,7 @@ def _start(
         replay = ReplayBacktest.initialize(dataset)
 
     given = schedule.with_observations(observations)
+    require_one_clock(given, (record.timestamp for record in dataset.records))
     with id_scope(config.seed):
         state = replace(
             initialize(replace(config, mode=ExecutionMode.REPLAY), strategy_state),

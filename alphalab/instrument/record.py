@@ -67,6 +67,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
+from alphalab.common.instant import kept_instant
 from alphalab.conventions.economics import SettlementModel
 from alphalab.conventions.settlement import SettlementRule
 from alphalab.conventions.tick import TickSchedule
@@ -220,7 +221,7 @@ def _bound(value: float | None, name: str) -> float | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise InstrumentInputError(f"{name} must be a finite timestamp or None, got {value!r}.")
-    return float(value)
+    return kept_instant(value)
 
 
 @dataclass(frozen=True, slots=True)

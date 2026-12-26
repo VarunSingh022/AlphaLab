@@ -109,7 +109,8 @@ not repeat them. `produced_at` is kept but is never part of the identity.
 `provenance_id` hashes a pinned canonical key under `RUN_PROVENANCE_SCHEME`. The
 record files in an `EvidenceStore` as kind `run_provenance` and versions its
 fields with `RUN_PROVENANCE_SCHEMA = 1`. `provenance_from_primitives` reads it
-back.
+back. **Amended in v4.4.0 (ADR-0092):** version 2 is written for a record whose
+`produced_at` counts whole nanoseconds, and for no other.
 
 Three functions issue and check it:
 

@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**809 items.**
+**810 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 624 |
+| 1. Completed and verified | 628 |
 | 2. Implemented, further validation required | 0 |
-| 3. Partially implemented | 2 |
+| 3. Partially implemented | 1 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 133 |
+| 6. Deliberately excluded | 131 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -35,7 +35,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The v4.3 ADRs' settled limitations
 
-18 items: completed and verified 11, deliberately excluded 7.
+18 items: completed and verified 12, deliberately excluded 6.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0067 L2 | An NDF is in the book at nothing until it is fixed. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W24, ADR-0084): an account that states a ForwardValuationPolicy values it at the forward curves the caller supplies; tests/integration/test_... | 1. Completed and verified | W24 |
 | ADR-0070 L1 | No book is walked: a marketable order takes the best level's displayed size per event. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W25, ADR-0086): a run may state a fill policy that walks (BookWalkFill), and an order then takes one displayed price after another; tests/in... | 1. Completed and verified | W25 |
 | ADR-0070 L2 | Queue models read the L2 aggregate: an L3 feed's per-order priority is not used. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W26, ADR-0087): a run may state a queue model that keeps an order's place by the ids of an L3 feed's orders (MarketByOrderQueue); tests/regr... | 1. Completed and verified | W26 |
-| ADR-0070 L3 | Float-second time. | v4.3.0 | stated in the ADR, classified by no ledger entry | DAT-008: integer-nanosecond time changes every instant's representation and every identity over it, a 5.0 change by the stability policy. | 6. Deliberately excluded | W31 |
+| ADR-0070 L3 | Float-second time. | v4.3.0 | stated in the ADR, classified by no ledger entry | Built in v4.4.0 (W31, ADR-0092): a caller may state an instant as an Instant, a whole count of nanoseconds, and a run keeps it as one; tests/integration/test... | 1. Completed and verified | W31 |
 | ADR-0070 L4 | No native pegged orders. | v4.3.0 | stated in the ADR, classified by no ledger entry | Kept (LIM-018): GAP-52 closed at After M13 with pegs and trailing stops as strategy recipes held by tests (ADR-0070 section 9); a peg the venue re-prices is ... | 6. Deliberately excluded | W11 |
 | ADR-0070 L5 | No venue's matching rules: each venue's matching engine is the host's or a pack's. | v4.3.0 | stated in the ADR, classified by no ledger entry | A venue's matching engine is the venue's (plan WS-17 item 6); AlphaLab supplies the queue and depth models a researcher states. | 6. Deliberately excluded | W11 |
 | ADR-0071 L1 | The GitHub interface can still publish a draft release. | v4.3.0 | stated in the ADR, classified by no ledger entry | D-W3: a repository setting outside the code; publication through any other path is detected after the fact. | 6. Deliberately excluded | W11 |
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 352, partially implemented 1, superseded or reclassified 1, deliberately excluded 33, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 353, partially implemented 1, superseded or reclassified 1, deliberately excluded 32, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -127,7 +127,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | DAT-005 | TimeFrame is a closed enum (1m,5m,15m,1h,4h,1d,1w,1M; no 30m, 2h, seconds, custom) and NormalizationPolicy silently labels bars M1 by default; normalize_wire_bar writes vwap=0 and trade_count=0 as 'not reported' senti... | v3.11.0 | implemented (v3.11.0) | tests/regression/test_interval_value_type.py | 1. Completed and verified |  |
 | DAT-006 | scheduler.TradingCalendar decides weekends in UTC with Saturday/Sunday hard-coded and aligns sessions to UTC midnight (wrong for Asia and the Middle East), duplicating data.calendar.MarketCalendar; CRON/SESSION_OPEN/S... | v3.10.0 | implemented (v3.10.0, v3.12.0, v3.13.0) | tests/regression/test_every_schedule_type_is_kept.py; tests/unit/scheduler/test_cron.py; tests/unit/scheduler/test_cron.py | 1. Completed and verified |  |
 | DAT-007 | Local-time computations depend on the host's IANA tz database version (and on the optional tzdata package on Windows); two machines with different tz versions can disagree on session bounds without any record of which... | v3.11.0 | implemented (v3.11.0) | tests/unit/lifecycle/test_engine_build.py | 1. Completed and verified |  |
-| DAT-008 | All instants are float Unix seconds: resolution is about 0.24 microseconds at current epochs, so nanosecond feeds cannot be represented exactly and sub-microsecond ordering relies on record order. | v3.12.0 | kept as a stated limitation (v3.12.0) | tests/unit/common/test_time_precision.py | 6. Deliberately excluded |  |
+| DAT-008 | All instants are float Unix seconds: resolution is about 0.24 microseconds at current epochs, so nanosecond feeds cannot be represented exactly and sub-microsecond ordering relies on record order. | v4.4.0 | implemented (v4.4.0) | tests/unit/common/test_instant.py; tests/unit/common/test_time_precision.py; tests/unit/data/test_exact_timestamps.py; tests/unit/market/test_whole_nanosecon... | 1. Completed and verified | W31 |
 | BRK-001 | reconcile_snapshot compares fill quantity, price and commission as strings, so numerically equal Decimals with different exponents (100 vs 100.00) are reported as EXECUTION_MISMATCH; snapshot identities render Decimal... | v3.10.0 | implemented (v3.10.0) | tests/regression/test_reconciliation_compares_numbers.py | 1. Completed and verified |  |
 | BRK-002 | v3.9 deferred: no venue sequence number; amendments, positions and balances are absolute and applied in delivery order, so out-of-order delivery leaves an older value. | v3.11.0 | implemented (v3.11.0) | tests/unit/broker/test_venue_sequence.py | 1. Completed and verified |  |
 | BRK-003 | v3.9 deferred: child-order bindings and the request ledger are caller-held values, not persisted with the live envelope. | v3.11.0 | implemented (v3.11.0) | tests/integration/test_live_requests_and_children.py | 1. Completed and verified |  |
@@ -455,7 +455,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## v4.3.0's gap register
 
-53 items: completed and verified 47, partially implemented 1, superseded or reclassified 4, closed by the owner's decision, not achieved 1.
+53 items: completed and verified 48, superseded or reclassified 4, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -480,7 +480,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | GAP-19 | Latency costs nothing | v4.3.0 | Closed | Closed at M8 (WS-11, ADR-0060, TD-62): LatencyPricing.POST_LATENCY_EVENT keeps an order from the market until its latency has passed. Its first turn is its a... | 1. Completed and verified |  |
 | GAP-20 | Optimiser not on the path | v4.3.0 | Closed | Closed at M9's close (TD-75, TD-77): the rebalancing package runs a certified construction as a strategy, and S-01's construction -- a factor-neutral, sector... | 1. Completed and verified |  |
 | GAP-21 | DL and RL not end to end | v4.3.0 | Closed | Closed at M12 (WS-16, ADR-0069): S-08 end to end -- example 89, an agent trained on 2015-2020 episodes, selected on 2021 through the ledger, the 2022-2023 lo... | 1. Completed and verified |  |
-| GAP-22 | No depth, L2 or ns time | v4.3.0 | Closed | Closed at After M13 (WS-17, ADR-0070, TD-155, TD-156), but for integer-nanosecond time, which stays 5.0's (DAT-008): depth records replayed into the run's bo... | 3. Partially implemented |  |
+| GAP-22 | No depth, L2 or ns time | v4.3.0 | Closed | Closed at After M13 (WS-17, ADR-0070, TD-155, TD-156), but for integer-nanosecond time, which stays 5.0's (DAT-008): depth records replayed into the run's bo... | 1. Completed and verified |  |
 | GAP-23 | FX booked as units | v4.3.0 | Closed | Closed at M10's close (TD-82 to TD-85: f33ee56, 8737a71, 0315467, 5416d36; GR-3): a declared FX deal books its two currencies pending to a value date found b... | 1. Completed and verified |  |
 | GAP-24 | Fixed income foundation only | v4.3.0 | Closed | Closed at M10's close (TD-90 to TD-94; GR-6): the rates package -- curves under a required, named interpolation; the bootstrap from deposits, FRAs, futures, ... | 1. Completed and verified |  |
 | GAP-25 | No volatility models | v4.3.0 | Closed | Closed at M10's close (TD-95 to TD-97, TD-99): SVI and SABR fitted as estimates recording every choice, held by calibration recovery tests; butterfly and cal... | 1. Completed and verified |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-91 items: completed and verified 87, superseded or reclassified 3, deliberately excluded 1.
+92 items: completed and verified 88, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -610,6 +610,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0089 | closed orders kept as bytes |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0089-closed-orders-kept-as-bytes.md | 1. Completed and verified |  |
 | ADR-0090 | the conventions an overnight rate a payment and a term index state |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0090-the-conventions-an-overnight-rate-a-payment-and-a-term-index-state.md | 1. Completed and verified |  |
 | ADR-0091 | a linkers deflation floor valued by a stated model |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0091-a-linkers-deflation-floor-valued-by-a-stated-model.md | 1. Completed and verified |  |
+| ADR-0092 | time counted in whole nanoseconds |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0092-time-counted-in-whole-nanoseconds.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

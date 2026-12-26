@@ -20,6 +20,7 @@ from typing import Final, NamedTuple
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
+from alphalab.common.instant import read_instant
 from alphalab.conventions.tick import RoundingDirection, is_on_tick, round_to_tick
 from alphalab.core.contribution import split_by_contribution
 from alphalab.core.enums import Side as CoreSide
@@ -761,7 +762,7 @@ def _buy_in_charges(
 
     record = _declared(state, order.asset_id)
     assert record is not None and record.borrow is not None
-    entry = record.borrow.in_effect(float(order.metadata[BUY_IN]))
+    entry = record.borrow.in_effect(read_instant(order.metadata[BUY_IN]))
     if entry is None:
         return state
     ctx = ACCOUNTING_CONTEXT

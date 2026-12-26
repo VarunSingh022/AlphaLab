@@ -14,6 +14,7 @@ from alphalab.allocation.engine import AllocationEngine
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
+from alphalab.common.instant import instant_key
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import OptionTerms
@@ -151,7 +152,7 @@ def _strategy_exercise(
         value,
         timestamp,
         rates,
-        f"EXERCISE-{asset_id}-{timestamp!r}-{strategy_id}-{number}",
+        f"EXERCISE-{asset_id}-{instant_key(timestamp)}-{strategy_id}-{number}",
         parts={strategy_id: contracts},
         instructed=True,
     )
