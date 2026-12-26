@@ -368,6 +368,17 @@ def child_broker_order_id(parent: OMSOrder, sequence: int) -> str:
     return f"{broker_order_id_for(parent)}.{sequence}"
 
 
+def child_id_of(handle: str) -> str:
+    """The child a venue handle is of, ``""`` for an order's own (v4.4, ADR-0098).
+
+    As the algorithm that released it names it:
+    :attr:`~alphalab.execution.algorithms.ChildOrder.child_id`.
+    """
+
+    parsed = _parse_child_handle(handle)
+    return "" if parsed is None else f"{parsed[0]}/{parsed[1]}"
+
+
 def _parse_child_handle(handle: str) -> tuple[str, int] | None:
     """``(parent oms_order_id, sequence)`` from a child handle, or ``None``."""
 
@@ -604,6 +615,8 @@ def apply_broker_execution(
     execution: BrokerExecution,
     config: RoutingConfig,
     rates: FxRates = NO_RATES,
+    *,
+    child_id: str = "",
 ) -> tuple[ExecutionPipelineState, tuple[CoreFill, ...], tuple[CoreTrade, ...]]:
     """Apply a venue fill through the canonical execution path.
 
@@ -621,6 +634,9 @@ def apply_broker_execution(
     ``config.currency`` whatever it bought, so a session addressed in dollars
     booked a share priced at 100 euros as one that cost 100 dollars (V44-F44). A
     ``config.currency`` the run does not settle is refused as before.
+
+    ``child_id`` names the child of ``oms_order`` that filled, for one an execution
+    algorithm works: its strategies are told of it as a child's fill (v4.4, ADR-0098).
     """
 
     report = execution_report_from_broker(execution, oms_order, config)
@@ -629,4 +645,6 @@ def apply_broker_execution(
         traded_in = _traded_currency(state, oms_order.asset_id)
         if traded_in is not None and traded_in != report.currency:
             report = replace(report, currency=traded_in)
-    return ExecutionPipeline.apply_execution_report(state, oms_order, report, rates)
+    return ExecutionPipeline.apply_execution_report(
+        state, oms_order, report, rates, child_id=child_id
+    )

@@ -95,6 +95,7 @@ from alphalab.runtime.execution_pipeline import (
 )
 from alphalab.runtime.inputs import InputCursor, InputsReached, TimedInputs
 from alphalab.runtime.live import (
+    HeardEvent,
     LiveRunState,
     LiveSession,
     LiveStep,
@@ -134,6 +135,7 @@ __all__ = [
     "ExecutionPipelineResult",
     "ExecutionPipelineState",
     "ExecutionRouting",
+    "HeardEvent",
     "HistoryNotRetainedError",
     "InputCursor",
     "InputsReached",

@@ -120,7 +120,7 @@ def test_an_empty_batch_is_allocated_as_with_every_fact_allocation_reads() -> No
             multipliers=multipliers,
         )
 
-    assert quick == full
+    assert quick == (*full, ()), "and nothing of it was declined"
     assert quick[1] == ()
     assert len(quick[0].events) == len(state.allocation.events) + 1, "its start is recorded"
 

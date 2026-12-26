@@ -136,6 +136,10 @@ exactly once, idempotently.
 It answers "the venue says this order is dead" **without knowing how the venue
 said it**. No transport, no connection, no adapter is involved.
 
+**Amended in v4.4.0 (ADR-0098).** The strategies that asked for the order are told so at
+the end of the next step, with the reason. A live session ends an order by it itself, when
+its venue says that it is over: a host need not reach into the run to do it.
+
 ## 7. What v2.9 deliberately does not do
 
 - broker transport, credentials, or connection lifecycle;

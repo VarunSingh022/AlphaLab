@@ -7,6 +7,7 @@ from alphalab.common.evolve import clonable, slot_init
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.execution.auction import AuctionReopening
 from alphalab.execution.events import ExecutionEvent
+from alphalab.execution.feedback import OrderNews, VenueAsk
 from alphalab.execution.policy import LevelFill
 from alphalab.execution.report import ExecutionReport
 
@@ -59,3 +60,9 @@ class ExecutionState:
     #: ``asset_id``, when its fill policy walks the book (ADR-0086); ``None`` for a
     #: run whose policy does not, which keeps no such record.
     walked: PersistentMap[str, WalkedBook] | None = None
+    #: What became of orders outside a step since the strategies were last told, in the
+    #: order it reached the book (v4.4, ADR-0098): the next step tells it, and empties this.
+    untold: tuple[OrderNews, ...] = ()
+    #: What strategies have asked of orders their venue holds, and no session has sent
+    #: yet: one to an order, the latest (v4.4, ADR-0098).
+    unsent: tuple[VenueAsk, ...] = ()

@@ -13,18 +13,20 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Final
 
-from alphalab.common.evolve import slot_init
+from alphalab.common.evolve import evolve, slot_init
 from alphalab.conventions.lot import LotSpecification
+from alphalab.core.contribution import StrategyContribution
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.order_request import OrderRequest
 from alphalab.core.trade import Trade as CoreTrade
+from alphalab.execution.feedback import OrderNews, VenueAsk
 from alphalab.execution.latency import ConstantLatency
 from alphalab.execution.policy import FillTiming, ImmediateFill
 from alphalab.execution.report import ExecutionReport
 from alphalab.market.bar import IntervalUnit
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.risk.decision import RiskDecision
-from alphalab.runtime._pipeline.model import SettlementRefusal
+from alphalab.runtime._pipeline.model import ExecutionPipelineState, SettlementRefusal
 from alphalab.strategy.events import IntentKind
 
 
@@ -44,6 +46,9 @@ class _Routed:
     dropped: tuple[tuple[OrderRequest, str], ...] = ()
     #: The resting orders withdrawn to make way for a forced trade (V44-F54).
     withdrawn: tuple[OMSOrder, ...] = ()
+    #: What was refused before there was a request: an intent allocation declined, and
+    #: an amendment, a cancel or a package that could not be made (ADR-0098).
+    refused: tuple[OrderNews, ...] = ()
 
     def then(self, later: _Routed) -> _Routed:
         """This, followed by ``later``."""
@@ -62,6 +67,7 @@ class _Routed:
             (*self.refusals, *later.refusals),
             (*self.dropped, *later.dropped),
             (*self.withdrawn, *later.withdrawn),
+            (*self.refused, *later.refused),
         )
 
 
@@ -155,3 +161,25 @@ _SESSION_UNITS: Final = frozenset({IntervalUnit.DAY, IntervalUnit.WEEK, Interval
 #: The fill timings under which every simulated order is held to its asset's
 #: next event: it has no turn at the event that decided it (EXE-001, ADR-0060).
 _HELD_TIMINGS: Final = frozenset({FillTiming.NEXT_EVENT, FillTiming.NEXT_OPEN})
+
+
+def _asked_by(*strategy_ids: str) -> tuple[StrategyContribution, ...]:
+    """Who asked for what became no part of an order: each with a share of nothing."""
+
+    return tuple(StrategyContribution(strategy_id, Decimal("0")) for strategy_id in strategy_ids)
+
+
+def _with_untold(
+    state: ExecutionPipelineState, untold: tuple[OrderNews, ...]
+) -> ExecutionPipelineState:
+    """``state`` with ``untold`` for its strategies still to hear (ADR-0098)."""
+
+    return evolve(state, execution=evolve(state.execution, untold=untold))
+
+
+def _with_unsent(
+    state: ExecutionPipelineState, unsent: tuple[VenueAsk, ...]
+) -> ExecutionPipelineState:
+    """``state`` with ``unsent`` still to be asked of its orders' venue (ADR-0098)."""
+
+    return evolve(state, execution=evolve(state.execution, unsent=unsent))

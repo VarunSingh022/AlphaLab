@@ -22,10 +22,10 @@ from alphalab.common.evolve import evolve
 from alphalab.common.ids import current_id_position, id_position_after, new_id
 from alphalab.common.instant import instant_key, seconds_between
 from alphalab.common.order_terms import TimeInForce
-from alphalab.core.contribution import split_by_contribution
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.trade import Trade as CoreTrade
 from alphalab.execution.algorithms import ChildOrder
+from alphalab.execution.feedback import VenueAsk
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import (
     FillDecision,
@@ -64,7 +64,6 @@ from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.state import OMSState
 from alphalab.oms.status import OrderStatus, OrderType
-from alphalab.oms.status import Side as OMSSide
 from alphalab.options.expiration import SettlementStyle
 from alphalab.portfolio.corporate_actions import (
     Assignment,
@@ -97,7 +96,12 @@ from alphalab.portfolio.settlement import (
 )
 from alphalab.risk.engine import RiskEngine
 from alphalab.risk.surfaces import ObservedSurface
-from alphalab.runtime._pipeline.amendments import _instructions_requested, _instructs
+from alphalab.runtime._pipeline.amendments import (
+    _ask_refused,
+    _instructions_requested,
+    _instructs,
+    _resized,
+)
 from alphalab.runtime._pipeline.auctions import (
     _auctions_declared,
     _fill_met_orders,
@@ -106,10 +110,10 @@ from alphalab.runtime._pipeline.auctions import (
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
 from alphalab.runtime._pipeline.capital import _asked_in_turn
 from alphalab.runtime._pipeline.cash import _spends_what_is_owed
-from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING, _Routed
 from alphalab.runtime._pipeline.common import _NO_LOTS as _NO_LOTS
 from alphalab.runtime._pipeline.common import _NO_MINIMUMS as _NO_MINIMUMS
 from alphalab.runtime._pipeline.common import _NO_MULTIPLIERS as _NO_MULTIPLIERS
+from alphalab.runtime._pipeline.common import _NO_ROUTING, _Routed, _with_untold
 from alphalab.runtime._pipeline.context import _populate_context as _populate_context
 from alphalab.runtime._pipeline.displayed import (
     _Book,
@@ -124,7 +128,12 @@ from alphalab.runtime._pipeline.displayed import (
 )
 from alphalab.runtime._pipeline.displayed import _child_to_take as _child_to_take
 from alphalab.runtime._pipeline.displayed import _shown_book as _shown_book
-from alphalab.runtime._pipeline.economics import _EXPIRING, _REDEEMED, _multiplier
+from alphalab.runtime._pipeline.economics import (
+    _EXPIRING,
+    _REDEEMED,
+    _multiplier,
+    _unit_value,
+)
 from alphalab.runtime._pipeline.economics import _NO_WORKING as _NO_WORKING
 from alphalab.runtime._pipeline.economics import _working_shares as _working_shares
 from alphalab.runtime._pipeline.exchange import (
@@ -138,8 +147,16 @@ from alphalab.runtime._pipeline.exercises import (
     _resolve_option,
 )
 from alphalab.runtime._pipeline.feedback import (
+    _answered,
+    _answers_heard,
+    _child_fill_told,
     _deliver_feedback,
     _deliver_instant,
+    _ended_between_records,
+    _heard,
+    _hears,
+    _news_events,
+    _told,
     _wants_child_fills,
     wants_observation,
 )
@@ -235,7 +252,6 @@ from alphalab.runtime._pipeline.venues import (
 )
 from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
 from alphalab.runtime._pipeline.working import (
-    _end_unfilled,
     _fill_taken,
     _offered,
     _shown_to,
@@ -244,7 +260,6 @@ from alphalab.runtime._pipeline.working import (
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.engine import StrategyEngine
 from alphalab.strategy.events import (
-    ChildFillReceived,
     HoldersRecorded,
     Intent,
     ObservationReceived,
@@ -892,7 +907,7 @@ class ExecutionPipeline:
                 policy=policy,
                 rates=rates,
             )
-            allocation, requests = _allocate(
+            allocation, requests, declined = _allocate(
                 current, ordered, market_prices, rates, event.timestamp
             )
             current = evolve(current, allocation=allocation)
@@ -903,12 +918,16 @@ class ExecutionPipeline:
             # strategies' state, so the strategies and the allocation are taken in
             # one state, not two (TD-140 for an empty batch, TD-145 for orders).
             ordered, amended = pending, _NO_ROUTING
-            allocation, requests = _allocate(
+            allocation, requests, declined = _allocate(
                 current, ordered, market_prices, rates, event.timestamp
             )
             current = evolve(current, strategy=strategy, allocation=allocation)
         if ordered:
             current, routed = _route_requests(current, event, ordered, requests, policy, rates)
+            if declined:
+                # What allocation made no request of is told as what risk refused is
+                # (v4.4, ADR-0098): its strategy asked for the one as for the other.
+                routed = routed.then(_Routed(refused=declined))
         else:
             # An empty batch sizes no request -- allocation records only that it
             # started -- and routing nothing records no unpriced asset and routes
@@ -988,6 +1007,8 @@ class ExecutionPipeline:
         order: OMSOrder,
         report: ExecutionReport,
         rates: FxRates = NO_RATES,
+        *,
+        child_id: str = "",
     ) -> tuple[ExecutionPipelineState, tuple[CoreFill, ...], tuple[CoreTrade, ...]]:
         """Apply one execution report that did not come from the simulator.
 
@@ -1035,6 +1056,11 @@ class ExecutionPipeline:
         A fill the run's own model makes is still paid from cash the account holds, and
         stops the run when it cannot be.
 
+        **The strategies that asked for the order are told** at the end of the next step,
+        or by :meth:`deliver_order_news` before it (v4.4, ADR-0098): in ``on_fill`` and
+        ``on_order``, or in ``on_child_fill`` when ``child_id`` names the child of the
+        order that filled.
+
         Returns:
             The next state and the fills and trades this report produced. A
             report whose ``execution_id`` has already been applied returns the
@@ -1053,6 +1079,13 @@ class ExecutionPipeline:
 
         applied, fills, trades = _apply_reports(
             _record_venue_execution(state, order, report), order, (report,), rates, reported=True
+        )
+        applied = _heard(
+            applied,
+            report.order_id,
+            applied.trade_records[-1].contributions,
+            execution_id=report.execution_id,
+            child_id=child_id,
         )
         return evolve(applied, id_position=id_position_after(applied.id_position)), fills, trades
 
@@ -1097,6 +1130,10 @@ class ExecutionPipeline:
         not an implicit fill**: no fill, trade or portfolio effect is produced
         here at all.
 
+        The strategies that asked for the order are told at the end of the next step,
+        ``reason`` with it whatever the outcome (v4.4, ADR-0098): until then nobody was,
+        and an order a strategy waited on ended in silence.
+
         ``reason`` is recorded only for ``REJECTED``, because
         :class:`~alphalab.oms.events.OrderRejected` is the only one of the three
         events that carries the field. Giving ``OrderCancelled`` and
@@ -1140,10 +1177,13 @@ class ExecutionPipeline:
                 "ExecutionPipeline.apply_execution_report."
             )
 
+        named = str(order.order_id.value)
+        asked = AllocationEngine.contributions_for(state.allocation, named)
         terminated = evolve(
             state, oms=_terminate_order(state.oms, order, outcome, reason, timestamp)
         )
         released = _release_if_terminal(terminated, order.order_id, timestamp)
+        released = _heard(released, named, asked, reason=reason)
         return evolve(released, id_position=id_position_after(released.id_position))
 
     @staticmethod
@@ -1349,6 +1389,10 @@ class ExecutionPipeline:
             current = _taken_off(current, parent.asset_id, parent.side, _first(taken, quantity))
             current, fills, trades = _apply_reports(current, parent, reports, rates)
         outcome = OrderStatus.FILLED if quantity == working else unfilled
+        if current.oms.orders.find(parent_id).is_closed:
+            # The parent is done, and its strategies are told so with its last fill (ADR-0098).
+            asked = AllocationEngine.contributions_for(state.allocation, child.parent_order_id)
+            current = _heard(current, child.parent_order_id, asked)
         return ChildTurn(
             evolve(current, id_position=id_position_after(current.id_position)),
             reports,
@@ -1383,49 +1427,39 @@ class ExecutionPipeline:
         for from a fill does; its exercise instructions and elections take
         effect at ``event``'s instant. A run none of whose strategies would
         receive one builds nothing, dispatches nothing, and is the run it was.
+
+        A parent that ended at the event -- filled by its last child, or cancelled,
+        expired or refused by its plan -- is told after its fills, in ``on_order``
+        (v4.4, ADR-0098): until then a strategy whose orders a plan worked heard that
+        each was accepted and never that it was over (V44-F60).
         """
 
-        if not fills or not _wants_child_fills(state.strategy):
+        untold = state.execution.untold
+        if not (fills or untold) or not _hears(state.strategy):
             return state, ()
         instant = event.timestamp
-        # Each fill's contributions as its trade record holds them -- the
-        # parent's own leave the ledger once it is filled -- read from the
-        # records the children's fills just appended.
-        records = state.trade_records[max(0, len(state.trade_records) - len(fills)) :]
-        recorded = {record.trade_id: record.contributions for record in records}
         deliveries: list[tuple[str, StrategyInboundEvent]] = []
-        for child_id, report in fills:
-            parent = state.oms.orders.find(OrderId(UUID(report.order_id)))
-            contributions = recorded.get(report.execution_id) or state.allocation.contributions.get(
-                report.order_id, ()
-            )
-            signed = report.fill_quantity if parent.side is OMSSide.BUY else -report.fill_quantity
-            for strategy_id, share in split_by_contribution(
-                signed, contributions, _ATTRIBUTION_QUANTUM
-            ):
-                deliveries.append(
-                    (
-                        strategy_id,
-                        ChildFillReceived(
-                            f"child-fill:{report.execution_id}:{strategy_id}",
-                            report.timestamp,
-                            child_id=child_id,
-                            parent_order_id=report.order_id,
-                            instrument=report.asset_id,
-                            fill_quantity=report.fill_quantity,
-                            fill_price=report.fill_price,
-                            side=parent.side.value,
-                            attributed_quantity=share,
-                            execution_id=report.execution_id,
-                        ),
-                    )
-                )
+        if fills and _wants_child_fills(state.strategy):
+            # Each fill's contributions as its trade record holds them -- the
+            # parent's own leave the ledger once it is filled -- read from the
+            # records the children's fills just appended.
+            records = state.trade_records[max(0, len(state.trade_records) - len(fills)) :]
+            recorded = {record.trade_id: record.contributions for record in records}
+            for child_id, report in fills:
+                contributions = recorded.get(
+                    report.execution_id
+                ) or state.allocation.contributions.get(report.order_id, ())
+                parent = state.oms.orders.find(OrderId(UUID(report.order_id)))
+                deliveries.extend(_child_fill_told(parent, child_id, report, contributions))
+        if untold:
+            deliveries.extend(_news_events(state, untold, instant))
+            state = _with_untold(state, ())
         if not deliveries:
             return state, ()
 
         populated = _populate_context(context_factory, state, rates, instant)
         strategy, intents = StrategyEngine.deliver(state.strategy, deliveries, populated, instant)
-        current, ordered, _ = _instructions_requested(
+        current, ordered, amended = _instructions_requested(
             evolve(state, strategy=strategy),
             intents,
             instant,
@@ -1435,15 +1469,123 @@ class ExecutionPipeline:
             rest=True,
         )
         if ordered:
-            allocation, requests = _allocate(
-                current, ordered, current.market_prices, rates, instant
+            current, _, _ = _answered(
+                current, event, ordered, amended, current.market_prices, rates, fill_policy, instant
             )
-            current = evolve(current, allocation=allocation)
-            current, _ = _route_requests(
-                current, event, ordered, requests, fill_policy, rates, rest=True, at=instant
-            )
+        else:
+            current = _answers_heard(current, amended, ())
         current = _instructed_at_the_end(current, intents, instant, rates)
         return evolve(current, id_position=id_position_after(current.id_position)), intents
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_order_news(
+        state: ExecutionPipelineState,
+        context_factory: ContextFactory,
+        timestamp: float,
+        rates: FxRates = NO_RATES,
+    ) -> tuple[ExecutionPipelineState, tuple[Intent, ...], tuple[OMSOrder, ...]]:
+        """Tell the strategies now what has become of their orders, and place what they answer.
+
+        What a venue filled or ended since the last step, and what a split or a
+        settlement ended (:attr:`~alphalab.execution.state.ExecutionState.untold`,
+        v4.4, ADR-0098). The next step would tell it at its end, as a backtest's does.
+        This is for a market that is quiet: a fill is acted on when it arrives, not when
+        a price next
+        changes. The strategies see the book at ``timestamp``, and what they ask for is
+        placed as from any feedback, resting until its asset's next event where the
+        run simulates its orders. Nothing happens when there is nothing to tell.
+
+        Raises:
+            RuntimeValidationError: If ``timestamp`` is before the last event the
+                pipeline processed.
+        """
+
+        last = state.market.events[-1] if len(state.market.events) else None
+        if not state.execution.untold or last is None:
+            return state, (), ()
+        _require_not_before_last_event(state, timestamp, "News of an order")
+        return _told(state, last, context_factory, rates, timestamp)
+
+    @staticmethod
+    @in_accounting_context
+    def note_order(
+        state: ExecutionPipelineState, order: OMSOrder, said: str
+    ) -> ExecutionPipelineState:
+        """Have the strategies that asked for ``order`` told ``said`` of it (v4.4, ADR-0098).
+
+        For what a venue says of an order that goes on working, a cancel it would not
+        make, say. Nothing about the order changes; they hear where it stands, and this,
+        in ``on_order`` at the end of the next step.
+        """
+
+        named = str(order.order_id.value)
+        asked = AllocationEngine.contributions_for(state.allocation, named)
+        noted = _heard(state, named, asked, reason=said)
+        return evolve(noted, id_position=id_position_after(noted.id_position))
+
+    @staticmethod
+    @in_accounting_context
+    def refuse_ask(
+        state: ExecutionPipelineState, ask: VenueAsk, reason: str, timestamp: float
+    ) -> ExecutionPipelineState:
+        """Record that what a strategy asked of an order could not be asked of its venue.
+
+        As a cancel or an amendment a simulated run refuses is recorded, in the strategy
+        runtime's log, and told to the strategy at the end of the next step (v4.4,
+        ADR-0098): the order works on as it was.
+        """
+
+        refused, said = _ask_refused(state, ask, reason, timestamp)
+        refused = _answers_heard(refused, _Routed(refused=said), ())
+        return evolve(refused, id_position=id_position_after(refused.id_position))
+
+    @staticmethod
+    @in_accounting_context
+    def apply_amendment(
+        state: ExecutionPipelineState,
+        order: OMSOrder,
+        quantity: Decimal,
+        limit_price: Decimal | None,
+        timestamp: float,
+        rates: FxRates = NO_RATES,
+        *,
+        reason: str = "",
+    ) -> ExecutionPipelineState:
+        """Take in a working order's amendment at its venue: the book follows it (v4.4, ADR-0098).
+
+        ``quantity`` is the order's whole quantity now, what has filled included, and
+        ``limit_price`` its limit, ``None`` where it did not move. The order keeps its
+        identifier; what each strategy asked of it, and the capital it holds, move with
+        it. It is judged by nothing: the venue has done it. The strategies that asked
+        for it are told where it stands at the end of the next step.
+
+        Until v4.4 the book kept the order as it was sent, and the first fill past the
+        old quantity stopped the session (V44-F60).
+
+        Raises:
+            InvalidTransitionError: If the order is not working, or ``quantity`` leaves
+                nothing of it to work.
+            MissingRateError: If the order now commits capital it did not, in a currency
+                ``rates`` cannot express in the budget's.
+        """
+
+        named = str(order.order_id.value)
+        asked = AllocationEngine.contributions_for(state.allocation, named)
+        moved = None if limit_price == order.limit_price else limit_price
+        unit = None
+        if quantity > order.quantity:
+            mark = state.market_prices[order.asset_id]
+            unit = _in_budget_currency(
+                state,
+                _unit_value(state, order.asset_id, mark).copy_abs(),
+                _settlement_currency_for(state, order.asset_id),
+                rates,
+                timestamp,
+            )
+        amended = _resized(state, order, quantity, timestamp, moved, unit)
+        amended = _heard(amended, named, asked, reason=reason)
+        return evolve(amended, id_position=id_position_after(amended.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1666,7 +1808,9 @@ class ExecutionPipeline:
                 amended.orders,
             )
 
-        allocation, requests = _allocate(current, ordered, current.market_prices, rates, timestamp)
+        allocation, requests, _ = _allocate(
+            current, ordered, current.market_prices, rates, timestamp
+        )
         current = evolve(current, allocation=allocation)
         current, routed = _route_requests(
             current,
@@ -2067,8 +2211,9 @@ class ExecutionPipeline:
                     "venue decides what becomes of them at a corporate action and reports it; "
                     "apply the split once they are resolved."
                 )
-            for order_id in working:
-                current = _end_unfilled(current, current.oms.orders.find(order_id), timestamp)
+            current = _ended_between_records(
+                current, working, timestamp, "Its instrument was split."
+            )
         portfolio = current.portfolio
         if split.asset_id in portfolio.positions:
             portfolio = PortfolioEngine.apply_split(portfolio, split, timestamp)
@@ -2162,8 +2307,9 @@ class ExecutionPipeline:
                     "which decides what becomes of them at a corporate action; apply the "
                     "exchange once they are resolved."
                 )
-            for order_id in working:
-                current = _end_unfilled(current, current.oms.orders.find(order_id), timestamp)
+            current = _ended_between_records(
+                current, working, timestamp, "Its instrument was exchanged by its issuer."
+            )
         held = current.portfolio.positions.get(exchange.asset_id)
         if held is None or held.quantity == 0:
             return _after_book_change(current, current.portfolio, timestamp, rates)
@@ -2333,8 +2479,7 @@ class ExecutionPipeline:
                     "reports what became of them at expiry; settle the contract once they are "
                     "resolved."
                 )
-            for order_id in working:
-                current = _end_unfilled(current, current.oms.orders.find(order_id), timestamp)
+            current = _ended_between_records(current, working, timestamp, "The contract settled.")
 
         portfolio = current.portfolio
         position = portfolio.positions.get(asset_id)
@@ -2650,8 +2795,7 @@ class ExecutionPipeline:
                     f"{len(working)} order(s) are working in {named} at the venue; resolve them "
                     "before its expiry is."
                 )
-            for order_id in working:
-                current = _end_unfilled(current, current.oms.orders.find(order_id), timestamp)
+            current = _ended_between_records(current, working, timestamp, "The contract expired.")
         packaged = bool(terms.basket) or terms.cash_per_contract != 0
         if packaged:
             if expiry.underlying_value is not None:

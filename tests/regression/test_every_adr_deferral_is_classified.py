@@ -301,6 +301,14 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     # ADR-0097, v4.4 (W34): an account on margin.
     ("0097", "A call is not repeated while what it placed waits for its next event"): "ACC-016",
     ("0097", "An order a call placed still trades when its halt ends"): "ACC-016",
+    # ADR-0098, v4.4 (W34): what a strategy hears of its orders, and may ask of a venue.
+    ("0098", "A cancel at a venue takes time"): "EXE-012",
+    ("0098", "A venue is asked for a quantity and a limit"): "EXE-012",
+    (
+        "0098",
+        "An exercise, an election or a member's capital the run cannot carry out is recorded and "
+        "not told",
+    ): "EXE-005",
 }
 
 

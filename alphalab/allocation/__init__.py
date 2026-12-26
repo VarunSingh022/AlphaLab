@@ -43,7 +43,7 @@ from alphalab.allocation.capital import (
     reserved_capital,
 )
 from alphalab.allocation.constraints import AllocationConstraints
-from alphalab.allocation.engine import AllocationEngine
+from alphalab.allocation.engine import AllocationEngine, DeclinedIntent
 from alphalab.allocation.events import (
     AllocationCompleted,
     AllocationEvent,
@@ -111,6 +111,7 @@ __all__ = [
     "CapitalPlacement",
     "ConversionRecord",
     "CurrencyConverter",
+    "DeclinedIntent",
     "DimensionAllocation",
     "EqualWeightSizing",
     "EqualWeights",

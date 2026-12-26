@@ -1066,7 +1066,8 @@ def work(
     Given ``context_factory`` (v4.3, ADR-0061), it then tells the strategies
     that define ``on_child_fill`` what their parents' children filled here
     (:meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.deliver_child_fills`),
-    as both historical drivers do.
+    and each strategy which of its parents ended (v4.4, ADR-0098), as both historical
+    drivers do.
 
     ``before`` (v4.4) is the market as it stood before the run's step at the
     event, ``state.pipeline.market`` of the state given to
@@ -1152,8 +1153,10 @@ def _work(
         book, pipeline, queue = _work_parent(
             book, pipeline, order_id, event, rates, policy, queue, seen, earlier
         )
-    if context_factory is not None and len(book.fills) > fills_before:
-        # The children's fills here, each with the report it settled through.
+    told = len(book.fills) > fills_before or pipeline.execution.untold
+    if context_factory is not None and told:
+        # The children's fills here, each with the report it settled through, and the
+        # parents that ended.
         reports = {r.execution_id: r for r in pipeline.execution.history[history_before:]}
         filled = tuple((f.child_id, reports[f.execution_id]) for f in book.fills[fills_before:])
         pipeline, _ = ExecutionPipeline.deliver_child_fills(

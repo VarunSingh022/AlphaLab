@@ -124,6 +124,7 @@ from alphalab.execution.events import (
     ExecutionSubmitted,
 )
 from alphalab.execution.exceptions import ExecutionValidationError
+from alphalab.execution.feedback import OrderNews, VenueAsk
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import FillTiming, LatencyPricing, LevelFill, RestRemainder
 from alphalab.execution.report import ExecutionReport
@@ -382,7 +383,10 @@ __all__ = [
 #: :class:`~alphalab.strategy.configuration.TypedConfiguration` with their types,
 #: under ``typed_config`` in place of ``config`` (ADR-0093), and the branches a run's
 #: identifier stream was taken up on, when it was continued on one (ADR-0094). And it
-#: names the strategy that divides the budget's capital, when one does (ADR-0096).
+#: names the strategy that divides the budget's capital, when one does (ADR-0096). And
+#: its execution holds what became of orders and the strategies have still to be told
+#: (``untold``), and what they asked of orders at a venue and is still to be sent
+#: (``unsent``), when there is any (ADR-0098).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
 #: The version a run declaring one of M8's execution options writes that needs
@@ -1321,9 +1325,14 @@ class ExecutionRecord:
     #: What the run knows of each displayed book beyond its feed, when its fill
     #: policy walks one (ADR-0086); ``None``, and not written, for any other run.
     walked: Mapping[str, WalkedBook] | None = None
+    #: What has become of orders and the strategies have still to be told, and what
+    #: strategies have asked of orders at a venue and is still to be sent (ADR-0098);
+    #: not written when there is none.
+    untold: tuple[OrderNews, ...] = ()
+    unsent: tuple[VenueAsk, ...] = ()
 
     def __serializable__(self) -> dict[str, Any]:
-        """The record's fields, ``reopened`` and ``walked`` only when the run has them."""
+        """The record's fields, those after ``events`` only when the run has them."""
 
         return {
             "reports": self.reports,
@@ -1331,6 +1340,8 @@ class ExecutionRecord:
             "events": self.events,
             **({"reopened": self.reopened} if self.reopened else {}),
             **({} if self.walked is None else {"walked": self.walked}),
+            **({"untold": self.untold} if self.untold else {}),
+            **({"unsent": self.unsent} if self.unsent else {}),
         }
 
 
@@ -1616,6 +1627,7 @@ def _counted(snapshot: PipelineSnapshot) -> bool:
             snapshot.trade_records,
             snapshot.portfolio_snapshots,
             snapshot.unpriced_assets,
+            snapshot.execution.unsent,
         )
     )
 
@@ -1627,8 +1639,9 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
     strategy's settings are kept with their types (ADR-0093), its identifiers are
-    minted on a branch of their stream (ADR-0094) or a strategy divides its budget
-    (ADR-0096);
+    minted on a branch of their stream (ADR-0094), a strategy divides its budget
+    (ADR-0096) or there is news of an order still to tell, or a strategy's request
+    still to send to a venue (ADR-0098);
     version 9 when the run declares one of M8's execution options -- a
     ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
     latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
@@ -1645,6 +1658,8 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or any(isinstance(record.config, TypedConfiguration) for record in snapshot.strategy)
         or snapshot.id_position.branches
         or config.budget.allocator
+        or snapshot.execution.untold
+        or snapshot.execution.unsent
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     if (
@@ -1675,6 +1690,8 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
         events=_tagged(state.execution.events, ExecutionEventRecord),
         reopened=dict(state.execution.reopened),
         walked=None if walked is None else dict(walked),
+        untold=state.execution.untold,
+        unsent=state.execution.unsent,
     )
     snapshot = PipelineSnapshot(
         config=config,
@@ -2093,6 +2110,8 @@ def restore(
                 if snapshot.execution.walked is None
                 else PersistentMap(snapshot.execution.walked)
             ),
+            untold=snapshot.execution.untold,
+            unsent=snapshot.execution.unsent,
         ),
         portfolio=_grouped_book(restore_portfolio(snapshot.portfolio), config),
         analytics=AnalyticsState(
@@ -3259,7 +3278,22 @@ def _execution(value: Any) -> ExecutionRecord:
             if "walked" in payload
             else None
         ),
+        untold=_some_of(payload, "untold", where, _order_news),
+        unsent=_some_of(payload, "unsent", where, _venue_ask),
     )
+
+
+def _some_of[T](
+    payload: Mapping[str, Any], name: str, where: str, decode: Callable[[Any, str], T]
+) -> tuple[T, ...]:
+    """``name``'s items, a list written only when there are any."""
+
+    if name not in payload:
+        return ()
+    items: tuple[T, ...] = _sequence_of(payload[name], f"{where}.{name}", decode)
+    if not items:
+        raise StateDecodeError(f"{where}.{name} is written only when there is any, and is empty.")
+    return items
 
 
 def _walked_book(value: Any, where: str) -> WalkedBook:
@@ -3312,6 +3346,62 @@ def _analytics(value: Any) -> AnalyticsRecord:
             for index, item in enumerate(as_sequence(require(payload, "events"), f"{where}.events"))
         ),
     )
+
+
+def _order_news(value: Any, where: str) -> OrderNews:
+    payload = as_mapping(value, where)
+    contributions: tuple[StrategyContribution, ...] = _sequence_of(
+        require(payload, "contributions"), f"{where}.contributions", _contribution
+    )
+    if not contributions:
+        raise StateDecodeError(f"{where} is news of an order nobody asked for.")
+    return OrderNews(
+        order_id=as_str(require(payload, "order_id"), f"{where}.order_id"),
+        contributions=contributions,
+        execution_id=as_str(require(payload, "execution_id"), f"{where}.execution_id"),
+        child_id=as_str(require(payload, "child_id"), f"{where}.child_id"),
+        reason=as_str(require(payload, "reason"), f"{where}.reason"),
+        refused=as_str(require(payload, "refused"), f"{where}.refused"),
+    )
+
+
+def _venue_ask(value: Any, where: str) -> VenueAsk:
+    payload = as_mapping(value, where)
+    quantity = as_optional_decimal(require(payload, "quantity"), f"{where}.quantity")
+    limit_price = as_optional_decimal(require(payload, "limit_price"), f"{where}.limit_price")
+    if limit_price is not None and quantity is None:
+        raise StateDecodeError(f"{where} asks for an order to be withdrawn, and for a limit.")
+    if quantity is not None and not (quantity.is_finite() and quantity > 0):
+        raise StateDecodeError(f"{where}.quantity is not one an order can have: {quantity}")
+    return VenueAsk(
+        order_id=as_str(require(payload, "order_id"), f"{where}.order_id"),
+        strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
+        asked_at=as_instant(require(payload, "asked_at"), f"{where}.asked_at"),
+        quantity=quantity,
+        limit_price=limit_price,
+    )
+
+
+def _require_known_news(snapshot: PipelineSnapshot) -> None:
+    """Hold what is still to be told and sent to being about orders and fills the run holds."""
+
+    execution = snapshot.execution
+    if not (execution.untold or execution.unsent):
+        return
+    orders = {str(order.order_id.value) for order in snapshot.oms.orders}
+    for index, each in enumerate(execution.untold):
+        where = f"execution.untold[{index}]"
+        if (each.order_id in orders) is bool(each.refused):
+            of = "a request refused" if each.refused else "an order"
+            held = "holds" if each.refused else "does not hold"
+            raise StateDecodeError(f"{where} is of {of}, and the run {held} order {each.order_id}.")
+        if each.execution_id and each.execution_id not in execution.reports:
+            raise StateDecodeError(f"{where} is of a fill the run has not booked.")
+    for index, ask in enumerate(execution.unsent):
+        if ask.order_id not in orders:
+            raise StateDecodeError(
+                f"execution.unsent[{index}] is of an order the run does not hold."
+            )
 
 
 def from_primitives(payload: Mapping[str, Any]) -> PipelineSnapshot:
@@ -3385,6 +3475,7 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSna
         id_position=_id_position(require(payload, "id_position")),
         dropped=_dropped(require(payload, "dropped")),
     )
+    _require_known_news(snapshot)
     counted = _counted(snapshot)
     written = _written_version(snapshot, counted)
     # One state has one payload: version 9 is written when, and only when, the run

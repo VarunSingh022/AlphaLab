@@ -678,8 +678,8 @@ def test_a_fill_finds_its_order_by_key_and_never_by_scanning() -> None:
 
     from alphalab.runtime import live
 
-    source = inspect.getsource(live._oms_order_for)
-    body = source.split('"""')[-1]
+    finds = (live._oms_order_for, live._order_named)
+    body = "".join(inspect.getsource(each).split('"""')[-1] for each in finds)
     assert ".orders()" not in body, "the fill path scans the order book"
     assert "for order in" not in body, "the fill path iterates the order book"
     assert "contains(" in body and "find(" in body, "the keyed lookup is not used"

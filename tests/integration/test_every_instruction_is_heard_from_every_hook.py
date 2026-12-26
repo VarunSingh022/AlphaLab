@@ -239,7 +239,7 @@ def test_every_step_that_asks_a_strategy_carries_out_what_it_instructs() -> None
     assert asking == {
         "_asked_in_turn",
         "_deliver_feedback",
-        "_deliver_instant",
+        "_dispatch_instant",
         "deliver_child_fills",
         "process_market_event",
         "stop_strategies",

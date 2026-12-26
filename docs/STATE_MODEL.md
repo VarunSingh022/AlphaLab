@@ -231,6 +231,15 @@ And it is what a run writes one of whose strategies is configured with a
 `typed_config`, each setting with its type, in place of `config`. A run with none
 is written at version 8 or 9, byte for byte.
 
+And it is what a run writes that has something still to tell its strategies, or to ask
+of a venue (v4.4, ADR-0098). `execution.untold` holds what became of orders since they
+were last told, an `OrderNews` each: the order, who asked for it, the fill if it was one,
+and the reason if one was given. The next step tells it, and it is gone.
+`execution.unsent` holds each cancel and amendment a strategy has asked of an order at its
+venue and no session has sent. Neither is written when there is none, which is nearly
+always, so a run saved between two such moments is written at version 8 or 9, byte for
+byte. News of an order the run does not hold is refused when it is read.
+
 And it is what a run writes that was taken up on a branch of its identifier stream
 (v4.4, ADR-0094). `id_position` then holds `branches`: for each, how many identifiers
 the run had drawn from the stream it left, and the name it was taken up under;

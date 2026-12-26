@@ -607,7 +607,8 @@
         "docs/ADR/0097-an-account-on-margin.md: what an account on margin must trade, may borrow and is told; alphalab/runtime/_pipeline/forced.py; examples/105_keep_a_leveraged_book_from_a_margin_call.py; V44-F54 to V44-F57",
         "docs/audit/scripts/mutation_v4_4.py VF1184-VF1246: 63 of 63 caught, each by a test whose first failure was read; nineteen displaced ones re-aimed and caught again",
         "alphalab/runtime/_pipeline/displayed.py: _held_from, _within_the_market; V44-F58",
-        "docs/audit/scripts/mutation_v4_4.py VF1247-VF1286: 40 of 40 caught, each by a test whose first failure was read; thirteen displaced ones re-aimed and caught again"
+        "docs/audit/scripts/mutation_v4_4.py VF1247-VF1286: 40 of 40 caught, each by a test whose first failure was read; thirteen displaced ones re-aimed and caught again",
+        "ADR-0098: a live session hears its venue, and a strategy what becomes of all it asks for (V44-F60)"
       ]
     },
     {
@@ -1539,6 +1540,17 @@
       "fix": "ADR-0033 and ADR-0067 amended. What a venue reports is booked, and what the cash does not cover is a debit. A fill of an order the run had ended is the TERMINAL_ORDER break the broker layer already called it, recorded and not booked. A fill a run's own model makes is paid from cash, as before.",
       "tests": "tests/integration/test_a_session_books_what_its_venue_reports.py: by price, commission, plan's child, currency and FX deal, across a restart, and twelve random sessions of sixty records held to an account kept outside the engine after each; nine of its thirteen tests fail on the code before",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F60",
+      "date": "2026-12-26",
+      "workstream": "W34",
+      "kind": "defect (the silences of a run shipped in v3.11.0 to v4.3.0; those of a venue in v3.9.0 to v4.3.0)",
+      "what": "A strategy was not told what became of what it asked for. An order asked for in on_fill or on_order and refused was refused in silence, so a stop larger than the run's largest order left its strategy sure that it was protected; so was whatever allocation declined, the second exit of a bracket in a long-only book, an order over the budget or a ceiling, one off its lots; a parent an execution plan had filled or given up was never spoken of after it was accepted; a split, a merger or a settlement withdrew an order and told nobody; and a cancel, an amendment or a package that could not be made was in a log a strategy cannot read. At a venue a strategy heard that its order was accepted and nothing after, its cancels and amendments were refused, an order the venue had rejected, cancelled or expired kept working in the book with its capital reserved, and one the venue amended to more than was sent stopped the session at its next fill.",
+      "cause": "on_order was built on what one step touched (EXE-005): it told of the step's orders and of what risk refused in it. Whatever came between two steps, or was refused before there was a request, or was asked for from the telling itself, had no step to tell it. The normalized venue events of ADR-0044 were applied to the broker mirror and nothing carried them to the book.",
+      "fix": "ADR-0098. A step tells of everything it refused, and what happens outside one is kept on the execution state (untold) until the end of the next, across a restart. LiveSession.apply_venue_events and advance(reports=) take a venue's events, the book follows the mirror, and what a strategy asks of an order there is kept (unsent) until it is sent. ADR-0024, ADR-0044 and ADR-0061 amended.",
+      "tests": "tests/integration/test_a_session_hears_its_venue.py (each strategy's backtest laid beside its session at a venue that makes the backtest's fills, restarted at every turn, and ten venues doing what they please); tests/regression/test_every_order_is_told_of_to_its_end.py (every ending and every refusal, from each hook, on every driver); tests/unit/allocation/test_declined.py",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1810,6 +1822,12 @@
       "change": "V44-F59 (ADR-0033 amended): a venue's fill is booked whatever the cash, and one of an ended order is a break",
       "kind": "correction",
       "moves": "No completed session: each such fill raised. ExecutionPipeline.apply_execution_report no longer raises InsufficientFundsError, nor LiveSession.settle InvalidTransitionError.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0098: a strategy is told what becomes of all it asks for, and a live session hears its venue",
+      "kind": "additive; and a correction of what a strategy hears",
+      "moves": "A run whose strategy answers what it is now told trades what it did not. No other: what is told is in no payload, and what is still to be told or sent is written at pipeline version 10 only when there is any. A cancel or an amendment of an order at a venue is sent where it was recorded as refused.",
       "migration": "None."
     }
   ],
@@ -2532,6 +2550,10 @@
     {
       "date": "2026-12-26",
       "entry": "W34: what a live session does with a venue's reports was driven past the cash and past an ended order. Each stopped the session (V44-F59); each is now booked, or recorded as the break it is."
+    },
+    {
+      "date": "2026-12-26",
+      "entry": "W34: a strategy at a venue heard that its order was accepted and nothing after. The families that live on what they are told, a bracket, one order cancelling another, a quote moved after each trade, were laid beside their own backtests at a stand-in venue. The loop between a venue and a strategy is closed (ADR-0098), and with it the silences a backtest had of its own (V44-F60)."
     }
   ]
 }

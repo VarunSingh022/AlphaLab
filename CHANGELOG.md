@@ -28,6 +28,30 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **A live session hears its venue, and a strategy what becomes of all it asks for**
+  (ADR-0098, W34). A bracket, one order cancelling another and a quote moved after each
+  trade ran in a backtest and not at a venue, where a strategy heard that its order was
+  accepted and nothing after. The review's strategies now hear, ask for and trade the same
+  at a stand-in venue as in the backtest that made its fills, restarted at every turn.
+  - `LiveSession.advance(reports=)` and `apply_venue_events` take what an adapter normalizes,
+    a `VenueEvent` for each message, in the venue's order. The mirror moves, and then the
+    book: an order the venue ended is over, its capital free, and one it amended is the size
+    it has there. `LiveStep.heard` says what was made of each (`HeardEvent`), and which are
+    breaks.
+  - *The strategies are told* at the end of the next record's step: `on_fill`, then
+    `on_order` with where the order stands and the venue's own reason.
+    `deliver_order_news` (`LiveSession`, `RunEngine`, `ExecutionPipeline`) tells them at once,
+    for a market that is quiet.
+  - *What they ask of an order there is sent.* A strategy's `CANCEL` and `AMEND` of an order
+    at a venue were refused. `route_working_orders` now sends them, once each, before the new
+    orders. An amendment is judged by allocation and risk first, and the book changes when
+    the venue says that it did it.
+  - *Both survive a restart.* What is still to be told and to be sent
+    (`ExecutionState.untold` and `unsent`; `OrderNews`, `VenueAsk`) is in the pipeline's
+    payload at version 10 when there is any, and only then.
+  - `AllocationEngine.allocate(declined=)` says who asked for each thing it declines
+    (`DeclinedIntent`), and `ExecutionPipeline.apply_amendment` takes in a venue's change to an
+    order. Example 106.
 - **What an account on margin may borrow, and what a strategy is told of it** (ADR-0097,
   W34). A holding bought on margin lends its value, less its haircut and what it requires.
   Once the cash falls short, that is what the next order on margin may commit and what a
@@ -640,6 +664,22 @@ v4.3 identity is reproduced without it.
   - while a halt held the position that comes first, which kept every other from being
     sold; and while a package that would have closed it waited for a halted leg. What can
     trade is now sold before what cannot, and a package puts a call off for one instant.
+- **A strategy was not told what became of its orders** (V44-F60, ADR-0098; since v3.11).
+  `on_order` told of an order a step touched, and of a request risk refused at once.
+  Silent, in a backtest as anywhere:
+  - an order asked for in `on_fill` or `on_order` and refused, so that a stop too large for
+    the run's limits left its strategy sure that it was protected;
+  - whatever allocation declined: the second exit of a bracket in a long-only book, an
+    order over the budget or a ceiling, one off its lots;
+  - a parent an execution plan had filled, or given up; and what a split, a merger or a
+    settlement withdrew;
+  - a cancel, an amendment or a package that could not be made.
+
+  Each is now told once, with the reason. A strategy that acts on it trades differently, and
+  any other as it did. **At a venue** an order rejected, cancelled or expired there kept
+  working in the book with its capital reserved, unless the host reached into the run to end
+  it, and one amended to more than it was sent for stopped the session at its next fill
+  (since v3.9).
 - **A live session could not book a trade its venue had made** (V44-F59, ADR-0033 amended;
   since v2.16). An order sent for all the cash and filled a cent higher, or charged a
   dollar of commission, raised `InsufficientFundsError` out of `LiveSession.settle` and

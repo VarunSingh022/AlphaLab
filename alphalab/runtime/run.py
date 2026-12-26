@@ -87,6 +87,7 @@ from alphalab.portfolio.corporate_actions import (
 from alphalab.portfolio.fx import NO_RATES, FxRate, FxRates
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
 from alphalab.risk.surfaces import ObservedSurface
+from alphalab.runtime._pipeline.common import _with_untold
 from alphalab.runtime.assumptions import ExecutionAssumptions, execution_assumptions
 from alphalab.runtime.exceptions import AlphaLabRuntimeError, RuntimeValidationError
 from alphalab.runtime.execution_pipeline import (
@@ -757,6 +758,28 @@ class RunEngine:
 
     @staticmethod
     @in_accounting_context
+    def deliver_order_news(
+        state: RunState,
+        context_factory: ContextFactory,
+        now: float,
+        rates: FxRates = NO_RATES,
+    ) -> RunState:
+        """Tell the strategies now what has become of their orders since the last step (ADR-0098).
+
+        See :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.deliver_order_news`:
+        the next step would tell it. The run's clock moves to ``now`` when that is later
+        and there was something to tell.
+        """
+
+        if not state.pipeline.execution.untold:
+            return state
+        pipeline, _, _ = ExecutionPipeline.deliver_order_news(
+            state.pipeline, context_factory, now, rates
+        )
+        return evolve(state, pipeline=pipeline, current_timestamp=max(state.current_timestamp, now))
+
+    @staticmethod
+    @in_accounting_context
     def deliver_observation(
         state: RunState,
         delivery: ObservationDelivery[Any],
@@ -1292,6 +1315,9 @@ class RunEngine:
                 "option whose terms are declared, its OptionExpiry (FUT-013), and for a forward "
                 "its ForwardDelivery (ADR-0066)."
             )
+        if state.pipeline.execution.untold:
+            # No step follows to tell it, and no strategy is left to hear it.
+            state = evolve(state, pipeline=_with_untold(state.pipeline, ()))
         if not state.config.compile_analytics:
             return state
 

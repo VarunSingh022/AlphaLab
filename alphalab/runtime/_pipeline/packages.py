@@ -26,6 +26,7 @@ from alphalab.core.enums import Side as CoreSide
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.order_request import OrderRequest
 from alphalab.core.trade import Trade as CoreTrade
+from alphalab.execution.feedback import OrderNews
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import FillDecision, FillPolicy, FillTiming
 from alphalab.execution.report import ExecutionReport
@@ -54,6 +55,7 @@ from alphalab.runtime._pipeline.common import (
     _PACKAGE_LEGS,
     _REST_TURNS,
     _REST_UNTIL,
+    _asked_by,
     _Routed,
 )
 from alphalab.runtime._pipeline.displayed import _Book, _book_for, _Taken
@@ -438,16 +440,17 @@ def _packages_requested(
         return state, _NO_ROUTING
     current = state
     groups: dict[tuple[tuple[tuple[str, Decimal], ...], OrderTerms], list[Intent]] = {}
+    routed = _NO_ROUTING
     for intent in intents:
         if intent.kind is not IntentKind.PACKAGE:
             continue
         refusal = _package_refusal(current, intent)
         if refusal is not None:
-            current = _refuse_package(current, intent, timestamp, refusal)
+            current, said = _refuse_package(current, intent, timestamp, refusal)
+            routed = routed.then(said)
             continue
         key = (tuple(sorted((leg.instrument, leg.ratio) for leg in intent.legs)), intent.terms)
         groups.setdefault(key, []).append(intent)
-    routed = _NO_ROUTING
     for group in groups.values():
         current, placed = _place_package(
             current, tuple(group), timestamp, event=event, rest=rest, rates=rates
@@ -487,16 +490,22 @@ def _package_refusal(state: ExecutionPipelineState, intent: Intent) -> str | Non
 
 def _refuse_package(
     state: ExecutionPipelineState, intent: Intent, timestamp: float, reason: str
-) -> ExecutionPipelineState:
-    """Record that ``intent``'s package was refused whole, in the strategy runtime's log."""
+) -> tuple[ExecutionPipelineState, _Routed]:
+    """Record that ``intent``'s package was refused whole, in the strategy runtime's log.
+
+    Its strategy is told in ``on_order``, under the package's own label (ADR-0098).
+    """
 
     refused = PackageRefused(
         str(new_id()), timestamp, intent.strategy_id, intent.instrument, reason
     )
     strategy = state.strategy
+    said = OrderNews(
+        refused.event_id, _asked_by(intent.strategy_id), reason=reason, refused=intent.instrument
+    )
     return evolve(
         state, strategy=strategy.evolved(strategy.strategies, (*strategy.events, refused), ())
-    )
+    ), _Routed(refused=(said,))
 
 
 def _place_package(
@@ -521,10 +530,11 @@ def _place_package(
     whole = _whole_units(state)
 
     def refuse(reason: str) -> tuple[ExecutionPipelineState, _Routed]:
-        refused = state
+        refused, routed = state, _NO_ROUTING
         for intent in group:
-            refused = _refuse_package(refused, intent, timestamp, reason)
-        return evolve(refused, id_position=id_position_after(refused.id_position)), _NO_ROUTING
+            refused, said = _refuse_package(refused, intent, timestamp, reason)
+            routed = routed.then(said)
+        return evolve(refused, id_position=id_position_after(refused.id_position)), routed
 
     if whole:
         for leg in legs:
@@ -548,7 +558,7 @@ def _place_package(
         for leg in legs
         for intent in group
     )
-    allocation, requests = _allocate(
+    allocation, requests, _ = _allocate(
         state, leg_intents, state.market_prices, rates, timestamp, FixedQuantitySizing()
     )
     expected = {leg.instrument: net * leg.ratio for leg in legs}

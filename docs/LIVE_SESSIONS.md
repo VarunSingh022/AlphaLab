@@ -29,9 +29,11 @@ credentials and the supervision are the host's (`docs/INTEGRATION.md`,
   The strategies decide, the pipeline accepts or refuses, and what is accepted
   is routed to the venue. `close_slice` and `deliver_observation` do the same
   for a completed instant and an arriving record of external data.
-- **Fills and corrections** come back through the adapter and are reconciled
-  against the request ledger, so a cancel or an amendment asked twice is sent
-  once, before and after a restart. A venue's fill does not say what currency it
+- **What the venue says** comes back through the adapter, as fills
+  (`advance(executions=)`, `settle`) or as everything it reports, in order
+  (`advance(reports=)`, `apply_venue_events`): see the next section. A cancel or an
+  amendment asked twice is sent once, before and after a restart, by the session's
+  request ledger. A venue's fill does not say what currency it
   is in. It is booked in the one the run's instrument registry says its
   instrument trades in, and in `routing`'s where no registry describes the
   instrument. A fill that names another of AlphaLab's instruments than its order
@@ -42,6 +44,50 @@ credentials and the supervision are the host's (`docs/INTEGRATION.md`,
 - **A fill of an order the session had ended is a break** (v4.4): a cancel and a fill
   that crossed. It is in `state.open_breaks`, nothing is booked, and the fills reported
   with it are. Reconcile with the venue to settle it.
+
+## What the venue says, and who hears it
+
+An adapter translates each message its venue sends into a
+`alphalab.broker.lifecycle.VenueEvent`: an acknowledgement, a fill, a rejection, a cancel
+or an expiry, an amendment, a cancel refused, a position, a balance. Give them to the
+session in the order they came:
+
+```text
+state, step = LiveSession.advance(state, record, contexts, adapter, reports=events)
+for heard in step.heard:            # the event, what the mirror made of it, and its fill
+    if heard.is_break: ...          # the two disagree: reconcile
+```
+
+`apply_venue_events(state, events)` takes them without a record. Either way (v4.4,
+ADR-0098):
+
+- **The mirror moves, and then the book.** An order the venue ended is over in the book too,
+  and the capital it held is free; one it amended is the size the venue has it. A fill is
+  booked as above. An ending that overtook a fill waits for the fill.
+- **The strategies that asked for the order are told**, as in a backtest: `on_fill`, then
+  `on_order` with where the order stands and the venue's own reason, at the end of the
+  record's step. A stop behind each entry, an order that withdraws another and a quote moved
+  after each trade run here as they ran in research. Until v4.4 a strategy at a venue heard
+  that its order was accepted, and nothing after.
+- **What they ask of an order at the venue is sent.** A strategy's `CANCEL` goes out as a
+  `CancelRequest` and its `AMEND` as a `ModifyRequest`, with the next step's orders and before
+  them. The order stands until the venue says otherwise, and may fill meanwhile. While the
+  connection is down they wait.
+
+**When the market is quiet**, a fill need not wait for a price to be acted on:
+
+```text
+state, heard = LiveSession.apply_venue_events(state, events)
+state, routed, sent = LiveSession.deliver_order_news(state, adapter, contexts, now)
+```
+
+What was settled and not yet told, and what was asked and not yet sent, is in the envelope,
+and is told and sent once after a restart. Example 106 runs one strategy in a backtest and at
+a stand-in venue, and restarts it between a fill and its telling.
+
+An order worked in children is told of by `on_child_fill`. When its algorithm is done with
+less than all of it, end the parent with `ExecutionPipeline.apply_terminal_outcome`: its
+strategy is told at the next step.
 
 ## What an order is called
 

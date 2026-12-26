@@ -88,6 +88,14 @@ places. The runtime imports no schedule; the backtesting package owns it and dep
 the runtime, as before. A live session saves how far it was told, so a restart repeats
 nothing.
 
+**v4.4 (ADR-0098)** closes the loop between a venue and a strategy. An adapter's
+`VenueEvent` moves the broker mirror (`alphalab.broker.lifecycle`, v3.9), the run's book
+follows the mirror (`alphalab.runtime.live`), and the strategies that asked for the order
+are told at the end of the next step. What they ask of an order there goes back the same
+way. Between the two it is held on `ExecutionState`, as `untold` and `unsent`, so nothing
+is told twice or lost across a restart. The pipeline tells everything else that ends an
+order between two steps by the same means.
+
 **v3.1 (ADR-0036)** added the universal data-ingestion path inside
 `alphalab.data` — source provenance, CSV reading, schema detection, structured
 validation, cleaning under an explicit policy, quality reporting, market

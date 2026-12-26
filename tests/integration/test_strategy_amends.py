@@ -240,7 +240,9 @@ def test_an_increase_the_cash_cannot_pay_keeps_the_order_and_its_reservation() -
     (refusal,) = refused(result)
     assert "exceeds" in refusal.reason
     assert any(isinstance(e, BudgetExceeded) for e in result.state.allocation.events)
-    assert not strategy.rejections  # an order never placed is not one rejected
+    # Allocation made no request of it, and its strategy is told all the same that its
+    # amendment was refused (v4.4, ADR-0098): until then it could not know.
+    assert strategy.rejections == [refusal.reason]
 
 
 @pytest.mark.parametrize(
@@ -389,7 +391,8 @@ def test_a_refused_amend_replays_and_resumes_to_one_result() -> None:
     assert refused(whole.backtest)
 
 
-def test_an_amend_routed_to_a_venue_is_the_venues_request_and_never_made_here() -> None:
+def test_an_amend_of_an_order_at_a_venue_is_asked_of_it_and_never_made_here() -> None:
+    from alphalab.execution import VenueAsk
     from alphalab.market.quote import Quote
     from alphalab.runtime.execution_pipeline import ExecutionPipeline, ExecutionRouting
 
@@ -403,13 +406,14 @@ def test_an_amend_routed_to_a_venue_is_the_venues_request_and_never_made_here() 
         quote = record.payload
         assert isinstance(quote, Quote)
         state = ExecutionPipeline.process_quote(state, quote, context_factory).state
-    # The order is the venue's: an amend there is LiveSession.amend's request,
+    # The order is the venue's: an amend there is a request the session sends,
     # confirmed or refused by the venue later -- never a promise of atomicity
-    # the run cannot keep.
+    # the run cannot keep. Refused until v4.4 (ADR-0098).
     (order,) = state.oms.orders.orders()
-    assert order.is_open and order.limit_price == D("95")
-    (refusal,) = [e for e in state.strategy.events if isinstance(e, AmendRefused)]
-    assert "LiveSession.amend" in refusal.reason
+    assert order.is_open and (order.quantity, order.limit_price) == (D("10"), D("95"))
+    asked = VenueAsk(str(order.order_id.value), "S", 3.0, D("12"), D("96"))
+    assert state.execution.unsent == (asked,)
+    assert not [e for e in state.strategy.events if isinstance(e, AmendRefused)]
 
 
 def test_a_strategy_holding_the_instrument_has_its_replacement_sized_as_asked() -> None:

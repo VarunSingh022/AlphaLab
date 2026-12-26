@@ -24,7 +24,7 @@ from alphalab.lifecycle import digest_run
 from alphalab.market.bar import Bar, TimeFrame
 from alphalab.market.source import SequenceSource
 from alphalab.persistence import deserialize, serialize
-from alphalab.runtime.run import ExecutionMode, RunConfig, RunState
+from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
 from alphalab.runtime.run_snapshot import capture
 from alphalab.runtime.session import TradingSession
 from alphalab.strategy.protocol import StrategyProtocol
@@ -151,7 +151,8 @@ def through_every_driver(inputs: Inputs) -> RunState:
             inputs.contexts,
             schedule=inputs.schedule,
         )
-        assert _record(session) == _record(backtest(bare).run)
+        # A session may go on, so what its last record left to tell is still there.
+        assert _record(RunEngine.finalize(session)) == _record(backtest(bare).run)
     assert len(result.run.pipeline.fills), "a family that never trades shows nothing"
     return result.run  # type: ignore[no-any-return]
 

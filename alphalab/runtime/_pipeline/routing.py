@@ -14,7 +14,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Final, NamedTuple
 
-from alphalab.allocation.engine import AllocationEngine
+from alphalab.allocation.engine import AllocationEngine, DeclinedIntent
 from alphalab.allocation.sizing import SizingModel
 from alphalab.allocation.state import AllocationState
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, unpinned
@@ -25,6 +25,7 @@ from alphalab.conventions.lot import LotSpecification
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.order_request import OrderRequest
 from alphalab.core.trade import Trade as CoreTrade
+from alphalab.execution.feedback import OrderNews
 from alphalab.execution.policy import FillPolicy, LatencyPricing
 from alphalab.execution.queue import QueueBook
 from alphalab.execution.report import ExecutionReport
@@ -40,6 +41,7 @@ from alphalab.runtime._pipeline.common import (
     _NO_LOTS,
     _NO_MINIMUMS,
     _NO_MULTIPLIERS,
+    _asked_by,
     _Routed,
 )
 from alphalab.runtime._pipeline.displayed import _book_for, _held_from
@@ -497,7 +499,7 @@ def _allocate(
     sizing_model: SizingModel | None = None,
     *,
     loose: Collection[str] = (),
-) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
+) -> tuple[AllocationState, tuple[OrderRequest, ...], tuple[OrderNews, ...]]:
     """Allocate intents with everything allocation reads and cannot see for itself.
 
     The one call every allocation on the path makes -- a market event's, a
@@ -510,6 +512,8 @@ def _allocate(
     the account is made to make, where a part is no order by itself. Together they are
     one: whole lots, whole units and no less than the smallest order. So none of those is
     asked of each, which would round every part to nothing (V44-F54).
+
+    With the requests comes what was declined, for whoever asked to be told (ADR-0098).
     """
 
     constraints = state.config.allocation_constraints
@@ -520,7 +524,7 @@ def _allocate(
         # WS-15). The budget's prices are still read: converting them is what
         # can refuse, in a multi-currency run, and a refusal is not skipped.
         # It computes nothing either, so it needs no context of its own.
-        return _allocate_nothing(
+        allocation, requests = _allocate_nothing(
             state.allocation,
             intents,
             market_prices,
@@ -529,12 +533,14 @@ def _allocate(
             timestamp,
             _budget_prices(state, intents, market_prices, rates, timestamp),
         )
+        return allocation, requests, ()
     lots, minimums, multipliers = _instrument_grid(state, intents)
     if loose:
         lots = {asset_id: lot for asset_id, lot in lots.items() if asset_id not in loose}
         minimums = {asset_id: each for asset_id, each in minimums.items() if asset_id not in loose}
         constraints = replace(constraints, enforce_integer_quantities=False)
-    return AllocationEngine.allocate(
+    declined: list[DeclinedIntent] = []
+    allocation, requests = AllocationEngine.allocate(
         state.allocation,
         intents,
         market_prices,
@@ -547,7 +553,15 @@ def _allocate(
         lots=lots,
         minimum_notionals=minimums,
         multipliers=multipliers,
+        declined=declined,
     )
+    return allocation, requests, tuple(
+        OrderNews(
+            each.refusal_id, _asked_by(*each.strategy_ids), reason=each.reason,
+            refused=each.asset_id,
+        )
+        for each in declined
+    )  # fmt: skip
 
 
 def _instrument_grid(

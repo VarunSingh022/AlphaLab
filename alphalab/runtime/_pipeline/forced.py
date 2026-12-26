@@ -320,7 +320,9 @@ def _place(
     if not intents:
         return state, _NO_ROUTING
     batch = tuple(intents)
-    allocation, requests = _allocate(state, batch, state.market_prices, rates, at, loose=loose)
+    # A trade the account is made to make is no strategy's request, so there is nobody
+    # to tell of one declined.
+    allocation, requests, _ = _allocate(state, batch, state.market_prices, rates, at, loose=loose)
     return _route_requests(
         evolve(state, allocation=allocation),
         event,

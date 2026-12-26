@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-One hundred and five runnable scripts, each demonstrating one part of AlphaLab against
+One hundred and six runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all one hundred and five are
+paths far more thoroughly under `tests/` — but all one hundred and six are
 executed as a release gate, and a change that breaks one is a change that breaks
 a documented API.
 
@@ -123,6 +123,7 @@ a documented API.
 | 103 | `103_restart_a_live_session.py` | **Restart a live session** (v4.4, ADR-0094): what an order is called at its venue; a session saved between deciding and sending, whose restart sends the same order under the same handle to a venue that holds one; the same session saved before deciding, whose restart gives another share's order the lost one's handle when it is taken up as if nothing had happened, and one no order ever had when it is taken up on a branch; the venue's fill of the lost order a break each time, booked nowhere; and the same with no seed, where the question does not arise |
 | 104 | `104_move_capital_by_a_regime.py` | **Move capital between strategies by a published regime** (v4.4, ADR-0096): two strategies each holding nine tenths of whatever capital they have, and a third that trades nothing and divides it by a figure a statistics office publishes; each move as the run recorded it, what the members held before and after, checked against their capital; a figure for day 20 that moves nothing until day 31, when it came out; and the same book with no allocator named, its six instructions refused on the record |
 | 105 | `105_keep_a_leveraged_book_from_a_margin_call.py` | **Keep a leveraged book from a margin call** (v4.4, ADR-0097): the same 180 shares bought on half their value in four steps, each on what the last lends, by two strategies that differ only in whether they read `context.risk_view.account_margin`; one is called as the share falls by half, the order that was to take its profit withdrawn and 87 sold for it, and the other sells sooner by the same arithmetic and never is |
+| 106 | `106_a_bracket_at_a_venue.py` | **A bracket at a venue** (v4.4, ADR-0098): one strategy, an entry with a target and a stop behind it, traded in a backtest and then in a live session at a stand-in venue, and told the same in both; its cancels sent there and confirmed; the session saved between a fill and its telling, and told of it once; and a stop the venue refuses, on which the strategy closes what it could not protect |
 
 ## Reading order
 

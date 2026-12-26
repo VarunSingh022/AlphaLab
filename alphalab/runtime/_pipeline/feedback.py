@@ -7,32 +7,48 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from decimal import Decimal
+from uuid import UUID
 
+from alphalab.allocation.engine import AllocationEngine
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import id_position_after
 from alphalab.common.instant import instant_key
 from alphalab.core.contribution import StrategyContribution, split_by_contribution
 from alphalab.core.order_request import OrderRequest
+from alphalab.execution.feedback import OrderNews
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import FillPolicy, StaticFill
 from alphalab.execution.report import ExecutionReport
 from alphalab.market.events import MarketEvent
+from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderStatus
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.amendments import _instructions_requested
 from alphalab.runtime._pipeline.capital import _asked_in_turn
-from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING, _PACKAGE, _Routed
+from alphalab.runtime._pipeline.common import (
+    _ATTRIBUTION_QUANTUM,
+    _NO_ROUTING,
+    _PACKAGE,
+    _Routed,
+    _with_untold,
+)
 from alphalab.runtime._pipeline.context import _populate_context
 from alphalab.runtime._pipeline.exercises import _instructed_at_the_end
-from alphalab.runtime._pipeline.model import ContextFactory, ExecutionPipelineState
+from alphalab.runtime._pipeline.model import (
+    ContextFactory,
+    ExecutionPipelineState,
+    ExecutionRouting,
+)
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
+from alphalab.runtime._pipeline.working import _end_unfilled
 from alphalab.strategy.engine import StrategyEngine
 from alphalab.strategy.events import (
+    ChildFillReceived,
     FillEvent,
     Intent,
     ObservationReceived,
@@ -48,6 +64,22 @@ from alphalab.strategy.subscription import Topic, market_topic
 
 
 def _deliver_instant(
+    state: ExecutionPipelineState,
+    event: TimerEvent | SliceClosed | ObservationReceived,
+    last: MarketEvent | None,
+    context_factory: ContextFactory,
+    rates: FxRates,
+) -> tuple[ExecutionPipelineState, tuple[Intent, ...], tuple[OMSOrder, ...]]:
+    """:func:`_dispatch_instant`, and what became of orders since the last step told after it."""
+
+    current, intents, orders = _dispatch_instant(state, event, last, context_factory, rates)
+    if not current.execution.untold or last is None:
+        return current, intents, orders
+    current, answers, placed = _told(current, last, context_factory, rates, event.timestamp)
+    return current, (*intents, *answers), (*orders, *placed)
+
+
+def _dispatch_instant(
     state: ExecutionPipelineState,
     event: TimerEvent | SliceClosed | ObservationReceived,
     last: MarketEvent | None,
@@ -79,19 +111,28 @@ def _deliver_instant(
         rates=rates,
         rest=True,
     )
-    if not ordered or last is None:
+    if (not ordered and not amended.refused) or last is None:
         current = _instructed_at_the_end(current, intents, at, rates)
-        return evolve(current, id_position=id_position_after(current.id_position)), intents, ()
+        return (
+            evolve(current, id_position=id_position_after(current.id_position)),
+            intents,
+            amended.orders,
+        )
 
     contributions_before = current.allocation.contributions
     records_before = len(current.trade_records)
-    allocation, requests = _allocate(current, ordered, current.market_prices, rates, at)
-    current = evolve(current, allocation=allocation)
     policy = StaticFill(FillStatus.FULL_FILL, None)
-    current, routed = _route_requests(
-        current, last, ordered, requests, policy, rates, rest=True, at=at
-    )
-    routed = amended.then(routed)
+    routed = amended
+    requests: tuple[OrderRequest, ...] = ()
+    if ordered:
+        allocation, requests, declined = _allocate(
+            current, ordered, current.market_prices, rates, at
+        )
+        current = evolve(current, allocation=allocation)
+        current, placed = _route_requests(
+            current, last, ordered, requests, policy, rates, rest=True, at=at
+        )
+        routed = amended.then(placed).then(_Routed(refused=declined))
     current, feedback_intents, _, feedback = _deliver_feedback(
         current,
         last,
@@ -197,6 +238,268 @@ def _contributors(
     return request.contributions if request is not None else ()
 
 
+def _fill_told(
+    order: OMSOrder, report: ExecutionReport, contributions: tuple[StrategyContribution, ...]
+) -> list[tuple[str, StrategyInboundEvent]]:
+    """``report``, a fill of ``order``, to each strategy that asked for it, with its share."""
+
+    signed = report.fill_quantity if order.side is OMSSide.BUY else -report.fill_quantity
+    return [
+        (
+            strategy_id,
+            FillEvent(
+                f"fill:{report.execution_id}:{strategy_id}",
+                report.timestamp,
+                report.order_id,
+                report.asset_id,
+                report.fill_quantity,
+                report.fill_price,
+                side=order.side.value,
+                attributed_quantity=share,
+                execution_id=report.execution_id,
+                package_id=order.metadata.get(_PACKAGE, ""),
+            ),
+        )
+        for strategy_id, share in split_by_contribution(signed, contributions, _ATTRIBUTION_QUANTUM)
+    ]
+
+
+def _child_fill_told(
+    parent: OMSOrder,
+    child_id: str,
+    report: ExecutionReport,
+    contributions: tuple[StrategyContribution, ...],
+) -> list[tuple[str, StrategyInboundEvent]]:
+    """``report``, a fill of ``parent``'s child, to each strategy that asked for the parent."""
+
+    signed = report.fill_quantity if parent.side is OMSSide.BUY else -report.fill_quantity
+    return [
+        (
+            strategy_id,
+            ChildFillReceived(
+                f"child-fill:{report.execution_id}:{strategy_id}",
+                report.timestamp,
+                child_id=child_id,
+                parent_order_id=report.order_id,
+                instrument=report.asset_id,
+                fill_quantity=report.fill_quantity,
+                fill_price=report.fill_price,
+                side=parent.side.value,
+                attributed_quantity=share,
+                execution_id=report.execution_id,
+            ),
+        )
+        for strategy_id, share in split_by_contribution(signed, contributions, _ATTRIBUTION_QUANTUM)
+    ]
+
+
+def _order_told(
+    order: OMSOrder,
+    contributions: tuple[StrategyContribution, ...],
+    instant: float,
+    reason: str = "",
+    kind: str = "order",
+) -> list[tuple[str, StrategyInboundEvent]]:
+    """Where ``order`` stands at ``instant``, to each strategy that asked for it.
+
+    ``kind`` begins the event's identity: what a step did to an order, what came between
+    two and what was refused of it may all be told at one instant.
+    """
+
+    order_id = str(order.order_id.value)
+    return [
+        (
+            contribution.strategy_id,
+            OrderEvent(
+                f"{kind}:{order_id}:{instant_key(instant)}:{contribution.strategy_id}",
+                instant,
+                order_id,
+                order.asset_id,
+                order.status.value,
+                reason,
+                quantity=order.quantity,
+                filled_quantity=order.filled_quantity,
+                package_id=order.metadata.get(_PACKAGE, ""),
+            ),
+        )
+        for contribution in contributions
+    ]
+
+
+def _refusal_told(
+    order_id: str,
+    asset_id: str,
+    contributions: tuple[StrategyContribution, ...],
+    instant: float,
+    reason: str,
+) -> list[tuple[str, StrategyInboundEvent]]:
+    """A request that never became an order, to each strategy that made it, and why."""
+
+    return [
+        (
+            contribution.strategy_id,
+            OrderEvent(
+                f"order:{order_id}:{instant_key(instant)}:{contribution.strategy_id}",
+                instant,
+                order_id,
+                asset_id,
+                OrderStatus.REJECTED.value,
+                reason,
+            ),
+        )
+        for contribution in contributions
+    ]
+
+
+def _news_events(
+    state: ExecutionPipelineState,
+    news: tuple[OrderNews, ...],
+    instant: float,
+    kind: str = "news",
+) -> tuple[tuple[str, StrategyInboundEvent], ...]:
+    """``news`` of orders and requests, addressed (ADR-0098).
+
+    Per order, in the order each was first heard of: its fills, and then where it
+    stands, once -- what :func:`_feedback_events` says of an order a step touched. An
+    order worked in children is told by its children's fills, and stands somewhere new
+    only when it has ended.
+    """
+
+    heard: dict[str, list[OrderNews]] = {}
+    for each in news:
+        heard.setdefault(each.order_id, []).append(each)
+    deliveries: list[tuple[str, StrategyInboundEvent]] = []
+    for order_id, told in heard.items():
+        if told[0].refused:
+            deliveries.extend(
+                _refusal_told(
+                    order_id, told[0].refused, told[0].contributions, instant, told[0].reason
+                )
+            )
+            continue
+        order = state.oms.orders.find(OrderId(UUID(order_id)))
+        for each in told:
+            if not each.execution_id:
+                continue
+            report = state.execution.reports[each.execution_id]
+            deliveries.extend(
+                _child_fill_told(order, each.child_id, report, each.contributions)
+                if each.child_id
+                else _fill_told(order, report, each.contributions)
+            )
+        if order.is_closed or not all(each.child_id for each in told):
+            reason = next((each.reason for each in reversed(told) if each.reason), "")
+            deliveries.extend(_order_told(order, told[-1].contributions, instant, reason, kind))
+    return tuple(deliveries)
+
+
+def _hears(strategies: StrategyRuntimeState) -> bool:
+    """Whether any running strategy would be told what became of an order."""
+
+    return _wants_feedback(strategies) or _wants_child_fills(strategies)
+
+
+def _heard(
+    state: ExecutionPipelineState,
+    order_id: str,
+    contributions: tuple[StrategyContribution, ...],
+    *,
+    execution_id: str = "",
+    child_id: str = "",
+    reason: str = "",
+    refused: str = "",
+) -> ExecutionPipelineState:
+    """``state`` with what became of an order kept for the strategies that asked for it.
+
+    For whatever fills or ends an order outside a step, which tells of its own
+    (ADR-0098). Nothing is kept when no running strategy would be told.
+    """
+
+    if not contributions or not _hears(state.strategy):
+        return state
+    news = OrderNews(order_id, contributions, execution_id, child_id, reason, refused)
+    return _with_untold(state, (*state.execution.untold, news))
+
+
+def _answers_heard(
+    state: ExecutionPipelineState, answered: _Routed, requests: tuple[OrderRequest, ...]
+) -> ExecutionPipelineState:
+    """What became of the orders asked for from feedback, for the next step to tell.
+
+    The step has told its strategies all it had to, and telling them of this now would
+    be feedback of feedback. One refused is told why: a stop asked for behind a fill and
+    refused left its strategy believing it stood, until v4.4 (V44-F60). One accepted,
+    where a run simulates it, is told of at its instrument's next event, whose turn it
+    has; an order at a venue has none, so that is told here too.
+    """
+
+    current = state
+    if answered.refused and _hears(state.strategy):
+        current = _with_untold(current, (*current.execution.untold, *answered.refused))
+    for request, reason in answered.dropped:
+        current = _heard(
+            current,
+            request.order_id,
+            request.contributions,
+            reason=reason,
+            refused=request.asset_id,
+        )
+    if answered.orders and state.config.routing is ExecutionRouting.EXTERNAL:
+        asked = {request.order_id: request.contributions for request in requests}
+        for order in answered.orders:
+            named = str(order.order_id.value)
+            current = _heard(current, named, asked.get(named, ()))
+    return current
+
+
+def _ended_between_records(
+    state: ExecutionPipelineState, working: Iterable[OrderId], timestamp: float, reason: str
+) -> ExecutionPipelineState:
+    """Each of ``working`` withdrawn by what befell its instrument, and its strategies to be told.
+
+    Until v4.4 they were not: an order good until cancelled was gone, and nothing said
+    so (V44-F60).
+    """
+
+    current = state
+    for order_id in working:
+        named = str(order_id.value)
+        asked = AllocationEngine.contributions_for(current.allocation, named)
+        current = _end_unfilled(current, current.oms.orders.find(order_id), timestamp)
+        current = _heard(current, named, asked, reason=reason)
+    return current
+
+
+def _told(
+    state: ExecutionPipelineState,
+    last: MarketEvent,
+    context_factory: ContextFactory,
+    rates: FxRates,
+    at: float,
+) -> tuple[ExecutionPipelineState, tuple[Intent, ...], tuple[OMSOrder, ...]]:
+    """What became of their orders told to the strategies at ``at``, and what they answer placed."""
+
+    current, intents, _, answered = _deliver_feedback(
+        state,
+        last,
+        context_factory,
+        state.market_prices,
+        rates,
+        StaticFill(FillStatus.FULL_FILL, None),
+        routed=_NO_ROUTING,
+        requests=(),
+        contributions_before={},
+        records_before=len(state.trade_records),
+        at=at,
+    )
+    current = _instructed_at_the_end(current, intents, at, rates)
+    return (
+        evolve(current, id_position=id_position_after(current.id_position)),
+        intents,
+        answered.orders,
+    )
+
+
 def _feedback_events(
     state: ExecutionPipelineState,
     instant: float,
@@ -212,7 +515,9 @@ def _feedback_events(
     and then one :class:`~alphalab.strategy.events.OrderEvent` with the status
     the order ended the step in. Then one ``"rejected"`` order event for each
     request that never became an order: refused by risk, unpriced, or in a
-    currency this pipeline does not settle.
+    currency this pipeline does not settle. Last, what was refused before there was
+    a request (v4.4, ADR-0098): what allocation declined, and an amendment, a cancel
+    or a package that could not be made.
 
     Identities are derived from what they describe, never drawn from the run's
     identifier stream, so delivering feedback moves no other identifier.
@@ -236,62 +541,21 @@ def _feedback_events(
         order = state.oms.orders.find(touched.order_id)
         contributions = _contributors(order_id, contributions_before, state, by_request)
         for report in reports_by_order.get(order_id, ()):
-            signed = report.fill_quantity if order.side is OMSSide.BUY else -report.fill_quantity
-            shares = split_by_contribution(
-                signed,
-                fill_contributors.get(report.execution_id) or contributions,
-                _ATTRIBUTION_QUANTUM,
-            )
-            for strategy_id, share in shares:
-                deliveries.append(
-                    (
-                        strategy_id,
-                        FillEvent(
-                            f"fill:{report.execution_id}:{strategy_id}",
-                            report.timestamp,
-                            order_id,
-                            report.asset_id,
-                            report.fill_quantity,
-                            report.fill_price,
-                            side=order.side.value,
-                            attributed_quantity=share,
-                            execution_id=report.execution_id,
-                            package_id=order.metadata.get(_PACKAGE, ""),
-                        ),
-                    )
-                )
-        for contribution in contributions:
-            deliveries.append(
-                (
-                    contribution.strategy_id,
-                    OrderEvent(
-                        f"order:{order_id}:{instant_key(instant)}:{contribution.strategy_id}",
-                        instant,
-                        order_id,
-                        order.asset_id,
-                        order.status.value,
-                        quantity=order.quantity,
-                        filled_quantity=order.filled_quantity,
-                        package_id=order.metadata.get(_PACKAGE, ""),
-                    ),
+            deliveries.extend(
+                _fill_told(
+                    order, report, fill_contributors.get(report.execution_id) or contributions
                 )
             )
+        deliveries.extend(_order_told(order, contributions, instant))
 
     for request, reason in routed.dropped:
-        for contribution in request.contributions:
-            deliveries.append(
-                (
-                    contribution.strategy_id,
-                    OrderEvent(
-                        f"order:{request.order_id}:{instant_key(instant)}:{contribution.strategy_id}",
-                        instant,
-                        request.order_id,
-                        request.asset_id,
-                        OrderStatus.REJECTED.value,
-                        reason,
-                    ),
-                )
+        deliveries.extend(
+            _refusal_told(
+                request.order_id, request.asset_id, request.contributions, instant, reason
             )
+        )
+    if routed.refused:
+        deliveries.extend(_news_events(state, routed.refused, instant, "refused"))
     return tuple(deliveries)
 
 
@@ -316,15 +580,24 @@ def _deliver_feedback(
     as orders that rest until their asset's next event (see
     :func:`_route_requests`). Nothing is built when no running strategy
     subscribed to fills or orders, or the step touched no order.
+
+    What became of orders since they were last told, at a venue or between two
+    records, comes first and is told once: it happened before anything the step did
+    (ADR-0098).
     """
 
     instant = event.timestamp if at is None else at
-    if not (routed.orders or routed.dropped):
+    news: tuple[tuple[str, StrategyInboundEvent], ...] = ()
+    if untold := state.execution.untold:
+        news = _news_events(state, untold, instant) if _hears(state.strategy) else ()
+        state = _with_untold(state, ())
+    if not (routed.orders or routed.dropped or routed.refused or news):
         return state, (), (), _NO_ROUTING
-    if not _wants_feedback(state.strategy):
+    if not (news or _wants_feedback(state.strategy)):
         return state, (), (), _NO_ROUTING
-    deliveries = _feedback_events(
-        state, instant, routed, requests, contributions_before, records_before
+    deliveries = (
+        *news,
+        *_feedback_events(state, instant, routed, requests, contributions_before, records_before),
     )
     if not deliveries:
         return state, (), (), _NO_ROUTING
@@ -342,14 +615,42 @@ def _deliver_feedback(
     )
     if not ordered:
         # Exercise instructions, if any, are the caller's to apply (FUT-014).
-        return current, intents, (), amended
+        return _answers_heard(current, amended, ()), intents, (), amended
 
-    allocation, feedback_requests = _allocate(current, ordered, market_prices, rates, instant)
-    current = evolve(current, allocation=allocation)
-    current, feedback = _route_requests(
-        current, event, ordered, feedback_requests, policy, rates, rest=True, at=instant
+    current, feedback_requests, answered = _answered(
+        current, event, ordered, amended, market_prices, rates, policy, instant
     )
-    return current, intents, feedback_requests, amended.then(feedback)
+    return current, intents, feedback_requests, answered
+
+
+def _answered(
+    state: ExecutionPipelineState,
+    event: MarketEvent,
+    ordered: tuple[Intent, ...],
+    amended: _Routed,
+    market_prices: Mapping[str, Decimal],
+    rates: FxRates,
+    policy: FillPolicy,
+    instant: float,
+) -> tuple[ExecutionPipelineState, tuple[OrderRequest, ...], _Routed]:
+    """What the strategies asked for from feedback, placed to rest, and what of it was refused kept.
+
+    ``amended`` is what their instructions came to, carried out before.
+    """
+
+    allocation, requests, declined = _allocate(state, ordered, market_prices, rates, instant)
+    current, placed = _route_requests(
+        evolve(state, allocation=allocation),
+        event,
+        ordered,
+        requests,
+        policy,
+        rates,
+        rest=True,
+        at=instant,
+    )
+    answered = amended.then(placed).then(_Routed(refused=declined))
+    return _answers_heard(current, answered, requests), requests, answered
 
 
 # Public names keep the module they are read from (GAP-34): the manifest, every

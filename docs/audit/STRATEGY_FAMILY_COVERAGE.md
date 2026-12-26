@@ -134,3 +134,7 @@ Written for v4.4 (workstream W34), family by family, against the list as it stoo
 | A holder's election returned from a slice, a timer, an observation or a shutdown was dropped without a record | Fixed (V44-F52) |
 | Twenty-two families, or a named part of one, rested on parts or on an example: 2, 4, 6, 8, 9, 10, 17, 24, 26, 27, 30, 33, 37 to 41, and 46 to 50 | Twenty-one strategies written, each held to outside arithmetic in every environment |
 | A cash account that rotates whole sells at one decision and buys at the next | As ADR-0046 decided; now said in the strategy guide |
+| A leveraged book could be built in one order and not in four, and a margin call was recorded with nothing placed wherever its strategies' own orders would be refused | Built and fixed (ADR-0097, V44-F54 to V44-F57) |
+| A limit order sent through the market was filled as if it had been waiting, at its own limit or at the open and free of costs | Fixed (V44-F58) |
+| A live session stopped at a trade its cash did not cover, or that came after an order's end | Fixed (V44-F59) |
+| A strategy at a venue heard that its order was accepted and nothing after, and could withdraw nothing there. In a backtest it was not told of a plan's end, of what a split withdrew, or of what allocation declined | Built (ADR-0098, V44-F60) |

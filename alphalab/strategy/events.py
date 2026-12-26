@@ -439,12 +439,19 @@ class OrderEvent(StrategyRuntimeEvent):
     an order delivers one event, carrying ``"filled"``: the status the order
     ended the step in, not every status it passed through.
 
+    Since v4.4 (ADR-0098) it tells of everything else that becomes of what a strategy
+    asks for: an order its venue ended or changed, one a split or a settlement
+    withdrew, a parent an execution plan is done with, a request allocation declined,
+    and an amendment, a cancel or a package that could not be made.
+
     Attributes:
-        order_id: The order, or the refused request, by id.
-        instrument: Its asset.
+        order_id: The order, or the refused request, by id. A request allocation
+            declined, or an instruction that could not be made, goes by the refusal's.
+        instrument: Its asset; for a package refused whole, its label.
         status: The order's status -- an ``OrderStatus`` value -- or
-            ``"rejected"`` for a request risk refused before it became an order.
-        reason: Why, for a rejection. Empty otherwise.
+            ``"rejected"`` for a request refused before it became an order.
+        reason: Why it was refused, or ended, or was left as it was, in the venue's words
+            when they are its own. Empty when nothing was said.
         quantity: The order's quantity, when there is an order.
         filled_quantity: How much of it has filled, when there is an order.
         package_id: For a leg of a package, the package it belongs to (v4.3,

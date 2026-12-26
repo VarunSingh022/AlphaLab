@@ -93,6 +93,11 @@ produced them.
 | Projection to the v3.5 record; children in book-to-mirror reconciliation; execution identities in a fingerprint | `lifecycle.specification`, `lifecycle.reconciliation`, `lifecycle.fingerprint` | the lifecycle's existing joins |
 | The currency-conversion protocols | `common.currency` | `execution` may import neither `allocation` nor `portfolio`; moved unchanged and re-exported, so every v3.8 import resolves to the same objects |
 
+**Amended in v4.4.0 (ADR-0098).** A live session is a caller of `broker.lifecycle` now:
+`LiveSession.apply_venue_events` applies a venue's events to the mirror, and then brings
+the run's book up to it. Until then each host carried them, and what no host carried, a
+rejection, a cancel, an expiry or an amendment, never reached the book.
+
 Every import these modules make follows an edge that already existed;
 `test_v39_invariants.py` pins the package set and every edge, and the graph has
 no cycle. `broker` re-exports the capability model and `ExecutionEventKind`, so

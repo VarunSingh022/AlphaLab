@@ -198,6 +198,11 @@ A composed result's two books are captured by the payloads each already has.
      not subscribed, hears nothing and fills as the plain run does. A replay
      hears what the backtest hears, and a replay paused at each boundary
      resumes to the same result.
+   - **Amended in v4.4.0 (ADR-0098).** The end of a parent is told too, in
+     `on_order`, at the event that ended it and after its children's fills: filled
+     by its last child, or expired, cancelled or refused by its plan, with the
+     reason. Until then a strategy heard that its parent was accepted and never
+     that it was over (V44-F60).
 3. **Per-venue execution models.**
    - **Where they live.** `VenueExecution`, `VenueRouter` and `CheapestVenue`
      are in `alphalab.execution.venue_models`, exported from

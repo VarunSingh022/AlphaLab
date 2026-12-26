@@ -1,7 +1,7 @@
 """Pure functional Allocation Engine."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal
 from types import MappingProxyType
 from typing import Final
@@ -44,6 +44,28 @@ from alphalab.strategy.exceptions import InvalidIntentError
 from alphalab.strategy.validation import validate_intent
 
 
+@dataclass(frozen=True, slots=True)
+class DeclinedIntent:
+    """What a batch asked for and no request was made of (v4.4, ADR-0098).
+
+    What :class:`~alphalab.allocation.events.AllocationRejected` and
+    :class:`~alphalab.allocation.events.BudgetExceeded` record of a batch, addressed: so
+    that a caller can tell each strategy what it will not get.
+
+    Attributes:
+        refusal_id: The event that records it. For an order dropped with its whole batch,
+            which one event records, the order's own identifier.
+        asset_id: The instrument.
+        strategy_ids: Who asked for it.
+        reason: Why, in the event's words.
+    """
+
+    refusal_id: str
+    asset_id: str
+    strategy_ids: tuple[str, ...]
+    reason: str
+
+
 class AllocationEngine:
     """Stateless engine responsible for sizing, netting, and budgeting."""
 
@@ -72,6 +94,7 @@ class AllocationEngine:
         lots: Mapping[str, LotSpecification] = MappingProxyType({}),
         minimum_notionals: Mapping[str, Decimal] = MappingProxyType({}),
         multipliers: Mapping[str, Decimal] = MappingProxyType({}),
+        declined: list[DeclinedIntent] | None = None,
     ) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
         """
                 Processes a batch of intents, sizes them, applies cross-strategy netting,
@@ -148,6 +171,12 @@ class AllocationEngine:
                 commits is the exposure it adds to the strategy's own position plus
                 its share of its working orders -- ``working`` -- so a reduction
                 commits nothing and always passes. See :mod:`alphalab.allocation.ceilings`.
+
+        ``declined``, where the caller gives a list, is given a :class:`DeclinedIntent`
+                for everything the batch asked for and is refused (v4.4, ADR-0098). An
+                intent that comes to nothing -- its target is held already, or it rounds
+                to no unit -- is not refused, and nor is one stated twice, which is
+                counted once.
         """
         started = AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
         if not intents:
@@ -168,9 +197,10 @@ class AllocationEngine:
             try:
                 validate_intent(intent)
             except InvalidIntentError as refusal:
-                events.append(
-                    AllocationRejected(AllocationEngine._create_id(), timestamp, str(refusal))
-                )
+                _decline(
+                    events, declined, timestamp, str(refusal),
+                    intent.instrument, (intent.strategy_id,),
+                )  # fmt: skip
                 continue
             if intent.kind is IntentKind.EXERCISE:
                 # Not an order (FUT-014): sized here it would read as a target.
@@ -284,9 +314,10 @@ class AllocationEngine:
                         whole_units=constraints.enforce_integer_quantities,
                     )
             except SizingRefusedError as refusal:
-                events.append(
-                    AllocationRejected(AllocationEngine._create_id(), timestamp, str(refusal))
-                )
+                _decline(
+                    events, declined, timestamp, str(refusal),
+                    intent.instrument, (intent.strategy_id,),
+                )  # fmt: skip
                 continue
             if intent.kind is not IntentKind.DELTA and quantity == 0:
                 # The strategy already holds its target, to the nearest lot.
@@ -298,8 +329,9 @@ class AllocationEngine:
         strategy_commitments: Mapping[tuple[str, str, OrderTerms], Decimal] = _NO_COMMITMENTS
         if state.budget.enforce_strategy_budgets and sized_deltas:
             sized_deltas, strategy_commitments = _within_ceilings(
-                state, sized_deltas, unit_prices, unit_budget_prices, working, timestamp, events
-            )
+                state, sized_deltas, unit_prices, unit_budget_prices, working, timestamp, events,
+                declined,
+            )  # fmt: skip
 
         # 3. Netting, per asset and terms: only equal terms net (EXE-003).
         netted = _netted(sized_deltas)
@@ -338,7 +370,7 @@ class AllocationEngine:
                     else:
                         validate_long_only(asset_id, net_qty, held)
             except AllocationValidationError as e:
-                events.append(AllocationRejected(AllocationEngine._create_id(), timestamp, str(e)))
+                _decline(events, declined, timestamp, str(e), asset_id, _askers(asked))
                 continue
             if projected is not None and held is not None:
                 projected[asset_id] = held + net_qty
@@ -442,6 +474,10 @@ class AllocationEngine:
             # returned state differs from the input only by these events --
             # history, reservations and notional_allocated are untouched, so a
             # rejected allocation changes no prior reservation.
+            if declined is not None:
+                for order in orders:
+                    askers = _askers(order.contributions)
+                    declined.append(DeclinedIntent(order.order_id, order.asset_id, askers, reason))
             return evolve(state, events=state.events.extend(events)), ()
 
         # 6. Finalization
@@ -896,6 +932,28 @@ _ZERO: Final = Decimal("0")
 _ZERO_MONEY: Final = Decimal("0.00")
 
 
+def _askers(contributions: tuple[StrategyContribution, ...]) -> tuple[str, ...]:
+    """The strategies whose intents an order nets."""
+
+    return tuple(contribution.strategy_id for contribution in contributions)
+
+
+def _decline(
+    events: list[AllocationEvent],
+    declined: list[DeclinedIntent] | None,
+    timestamp: float,
+    reason: str,
+    asset_id: str,
+    strategy_ids: tuple[str, ...],
+) -> None:
+    """Record a refusal in the batch's events, and address it for a caller that tells of it."""
+
+    refusal_id = AllocationEngine._create_id()
+    events.append(AllocationRejected(refusal_id, timestamp, reason))
+    if declined is not None:
+        declined.append(DeclinedIntent(refusal_id, asset_id, strategy_ids, reason))
+
+
 def _within_ceilings(
     state: AllocationState,
     sized_deltas: list[tuple[str, str, OrderTerms, Decimal]],
@@ -904,6 +962,7 @@ def _within_ceilings(
     working: Mapping[tuple[str, str], Decimal],
     timestamp: float,
     events: list[AllocationEvent],
+    declined: list[DeclinedIntent] | None = None,
 ) -> tuple[
     list[tuple[str, str, OrderTerms, Decimal]],
     Mapping[tuple[str, str, OrderTerms], Decimal],
@@ -958,7 +1017,7 @@ def _within_ceilings(
                     "orders that reduce what it holds are not."
                 )
             if refusal is not None:
-                events.append(AllocationRejected(AllocationEngine._create_id(), timestamp, refusal))
+                _decline(events, declined, timestamp, refusal, asset_id, (strategy_id,))
                 continue
             running[strategy_id] = ctx.add(running.get(strategy_id, Decimal("0")), commitment)
         projected[key] = ctx.add(held, quantity)

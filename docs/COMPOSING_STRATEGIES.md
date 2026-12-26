@@ -25,7 +25,7 @@ families, and a new idea needs no change to the engine.
 | `on_slice` | `SliceClosed(timestamp, assets)` | once every record of an instant is in -- the one moment a cross-sectional decision sees every price of that instant |
 | `on_observation` | `ObservationReceived(record, delivery_id, subject)` | when a point-in-time record becomes knowable |
 | `on_timer` | `TimerEvent` | when the driver fires a timer |
-| `on_fill`, `on_order` | the strategy's own fills and order changes | after the step that produced them |
+| `on_fill`, `on_order` | the strategy's own fills and order changes, wherever they came about: a model's fill, a venue's, a plan's end, a split | at the end of the step that produced them, or of the next one for what came between two (ADR-0098) |
 | `on_child_fill` | `ChildFillReceived(child_id, parent_order_id, attributed_quantity, ...)` | each fill of a child an execution plan works the strategy's order in, at the event it filled (v4.3) |
 | `on_start`, `on_shutdown`, `on_stop` | -- | lifecycle |
 
@@ -53,7 +53,8 @@ until its sales fill (`RebalanceExecution.SELLS_FIRST`); a book that leaves a tu
 worth in cash never meets it.
 
 Six kinds are instructions, not orders. Each is carried out whichever hook returns it,
-and one the run cannot carry out is recorded in its strategies' events with the reason:
+and one the run cannot carry out is recorded in its strategies' events with the reason. A
+cancel, an amendment or a package so refused is told to its strategy too, in `on_order`:
 
 | Kind | Asks for | Refused as |
 | --- | --- | --- |
@@ -69,7 +70,9 @@ after the event's fills and before the batch's orders are placed -- so a cancel
 and a new limit in one return replace a quote, and a bracket, a one-cancels-other
 pair or a trailing stop is the strategy's own logic over `on_fill`, `on_order`
 and `on_quote`. An order netted with another strategy's, or worked by an
-execution plan, is left working and recorded as a `CancelRefused`. Without a
+execution plan, is left working and recorded as a `CancelRefused`. At a venue the session
+sends the cancel, and the order works, and may fill, until the venue has confirmed it:
+`on_order` says `"cancelled"` then (v4.4, ADR-0098). Without a
 cancel, a new target counts a resting order as held: a target of zero beside a
 resting buy sells against it. `AMEND` (phase 3) changes the one order the strategy alone has
 working in an instrument: its target the quantity to leave working, its terms
@@ -77,7 +80,19 @@ the order's own type and time in force. A reduction at the same price keeps
 the order's queue priority; any other amend prepares a replacement, judged by
 allocation, risk and routing as a new order is, and commits it only if it is
 placed. If any of them refuses it, the original keeps working with its
-reservations held, and an `AmendRefused` records why (FUT-031).
+reservations held, and an `AmendRefused` records why (FUT-031). At a venue what they
+accept is asked for, and the order is as it was until the venue has changed it.
+
+**What became of a request is always said** (v4.4, ADR-0098). An order's end reaches
+`on_order` whoever ended it: `"filled"`, `"cancelled"`, `"expired"`, or `"rejected"` with the
+reason, which may be the venue's own words. A request refused before it was an order is
+`"rejected"` too, whether risk refused it or allocation did, for want of budget, off its
+lots, or short in a long-only book. One asked for from `on_fill` or `on_order` is told of at
+the end of the next step. Only what comes to nothing goes unsaid: a target held already, or
+a size less than a unit.
+
+**A bracket's two exits are two orders.** Working together they could sell twice what is
+held, so a long-only book takes the first and declines the second, and says so.
 
 **Capital that moves during a run** (v4.4, ADR-0096). A run's budget states each
 strategy's amount, which its target weights are fractions of and, where the budget

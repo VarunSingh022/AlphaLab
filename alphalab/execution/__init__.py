@@ -98,6 +98,7 @@ from alphalab.execution.events import (
     ExecutionSubmitted,
 )
 from alphalab.execution.exceptions import ExecutionError, ExecutionValidationError
+from alphalab.execution.feedback import OrderNews, VenueAsk
 from alphalab.execution.fill import FillStatus, OrderInstruction
 from alphalab.execution.latency import ConstantLatency, DeterministicLatency, LatencyModel
 from alphalab.execution.policy import (
@@ -286,6 +287,7 @@ __all__ = [
     "OrderChange",
     "OrderExecution",
     "OrderInstruction",
+    "OrderNews",
     "OrderOutcome",
     "OrderReadingQueueModel",
     "OrderTimeline",
@@ -335,6 +337,7 @@ __all__ = [
     "TrancheRandomization",
     "Urgency",
     "UrgencyEstimate",
+    "VenueAsk",
     "VenueExecution",
     "VenueProfile",
     "VenueQuality",

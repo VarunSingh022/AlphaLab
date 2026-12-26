@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1293) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1383) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -97,8 +97,9 @@ nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
 (W33, VF1019-VF1084), and what a run is told between its records on every driver and
 every instruction from every hook, capital moved between a run's strategies, a series
 read at a calendar's sessions, and what an account on margin must trade, may borrow and is
-told, and what a limit order sent through the market pays and what a
-venue's fill may cost (W34, VF1085-VF1293). Run them with ``--only VF01,...``.
+told, and what a limit order sent through the market pays, what a
+venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF1383).
+Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -148,6 +149,35 @@ _QUEUES = "alphalab/runtime/_pipeline/queues.py"
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
+    "XR18": Mutation(
+        "XR18",
+        "each contributor hears a child's whole fill as its share",
+        "alphalab/runtime/_pipeline/feedback.py",
+        "                side=parent.side.value,\n                attributed_quantity=share,\n",
+        "                side=parent.side.value,\n"
+        "                attributed_quantity=report.fill_quantity,\n",
+    ),
+    "XR19": Mutation(
+        "XR19",
+        "a child's fill reaches no strategy",
+        "alphalab/backtesting/algorithmic.py",
+        "    if context_factory is not None and told:\n",
+        "    if False:\n",
+    ),
+    "XR20": Mutation(
+        "XR20",
+        "an answer to a fill trades in the step that reported it",
+        "alphalab/runtime/_pipeline/feedback.py",
+        "        rest=True,\n        at=instant,\n    )\n    answered = amended",
+        "        rest=False,\n        at=instant,\n    )\n    answered = amended",
+    ),
+    "XR27": Mutation(
+        "XR27",
+        "a cancel withdraws one leg of a package",
+        "alphalab/runtime/_pipeline/amendments.py",
+        "            elif _PACKAGE in current.oms.orders.find(order_id).metadata:\n",
+        "            elif False:\n",
+    ),
     "SP137": Mutation(
         "SP137",
         "a report's fill left out of the OMS the state takes in",
@@ -629,6 +659,11 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_PIPE_FEEDBACK = "alphalab/runtime/_pipeline/feedback.py"
+_PIPE_AMENDMENTS = "alphalab/runtime/_pipeline/amendments.py"
+_PIPE_PACKAGES = "alphalab/runtime/_pipeline/packages.py"
+_ALLOCATION_ENGINE = "alphalab/allocation/engine.py"
+_RUN_ENGINE = "alphalab/runtime/run.py"
 _FORCED = "alphalab/runtime/_pipeline/forced.py"
 _BUDGET = "alphalab/allocation/budget.py"
 _CAPITAL = "alphalab/runtime/_pipeline/capital.py"
@@ -8953,26 +8988,23 @@ V44: tuple[Any, ...] = (
         "VF1112",
         "A live step settles a fill without rates.",
         _LIVE,
-        "            rates = inputs.rates\n"
-        "\n"
-        "        current, settled = LiveSession.settle(state, executions, rates)\n",
-        "            rates = inputs.rates\n"
-        "\n"
-        "        current, settled = LiveSession.settle(state, executions)\n",
+        "        current, settled = LiveSession.settle(current, executions, rates)\n",
+        "        current, settled = LiveSession.settle(current, executions)\n",
     ),
     Mutation(
         "VF1113",
         "A live step does not give its place back.",
         _LIVE,
-        "        return current, LiveStep(settled, routed, result, events, inputs)\n",
-        "        return current, LiveStep(settled, routed, result, events)\n",
+        "        return current, LiveStep(settled, routed, result, events, inputs, heard)\n",
+        "        return current, LiveStep(settled, routed, result, events, None, heard)\n",
     ),
     Mutation(
         "VF1114",
         "A live step left unrouted does not give its place back.",
         _LIVE,
-        "            return current, LiveStep(settled=settled, result=result, inputs=inputs)\n",
-        "            return current, LiveStep(settled=settled, result=result)\n",
+        "            return current, LiveStep("
+        "settled=settled, result=result, inputs=inputs, heard=heard)\n",
+        "            return current, LiveStep(settled=settled, result=result, heard=heard)\n",
     ),
     Mutation(
         "VF1115",
@@ -10330,6 +10362,707 @@ V44: tuple[Any, ...] = (
         "                current = evolve(current, "
         "reconciliation=current.reconciliation.record(decision))\n",
         "",
+    ),
+    # --- ADR-0098: what a strategy hears of its orders, and may ask of a venue -----
+    Mutation(
+        "VF1294",
+        "What allocation declines of a market event's batch would be told to nobody.",
+        _PIPELINE,
+        "            if declined:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1295",
+        "What allocation declines of an instant's batch would be told to nobody.",
+        _PIPE_FEEDBACK,
+        "        routed = amended.then(placed).then(_Routed(refused=declined))\n",
+        "        routed = amended.then(placed)\n",
+    ),
+    Mutation(
+        "VF1296",
+        "What allocation declines of an answer would be told to nobody.",
+        _PIPE_FEEDBACK,
+        "    answered = amended.then(placed).then(_Routed(refused=declined))\n",
+        "    answered = amended.then(placed)\n",
+    ),
+    Mutation(
+        "VF1297",
+        "An instruction refused at an instant that asks for nothing else would be told to nobody.",
+        _PIPE_FEEDBACK,
+        "    if (not ordered and not amended.refused) or last is None:\n",
+        "    if not ordered or last is None:\n",
+    ),
+    Mutation(
+        "VF1298",
+        "An instruction refused from feedback that asks for nothing else would be told to nobody.",
+        _PIPE_FEEDBACK,
+        "        return _answers_heard(current, amended, ()), intents, (), amended\n",
+        "        return current, intents, (), amended\n",
+    ),
+    Mutation(
+        "VF1299",
+        "A step that only refused would tell nothing.",
+        _PIPE_FEEDBACK,
+        "    if not (routed.orders or routed.dropped or routed.refused or news):\n",
+        "    if not (routed.orders or routed.dropped or news):\n",
+    ),
+    Mutation(
+        "VF1300",
+        "What a step refused before there was a request would be left out of what it tells.",
+        _PIPE_FEEDBACK,
+        "    if routed.refused:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1301",
+        "What was refused from feedback before there was a request would be told to nobody.",
+        _PIPE_FEEDBACK,
+        "    if answered.refused and _hears(state.strategy):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1302",
+        "What risk refused from feedback would be told to nobody.",
+        _PIPE_FEEDBACK,
+        "    for request, reason in answered.dropped:\n        current = _heard(",
+        "    for request, reason in ():\n        current = _heard(",
+    ),
+    Mutation(
+        "VF1303",
+        "A cancel refused would be told in the same words, and by the same name, as "
+        "the step's own news.",
+        _PIPE_FEEDBACK,
+        '        deliveries.extend(_news_events(state, routed.refused, instant, "refused"))\n',
+        '        deliveries.extend(_news_events(state, routed.refused, instant, "order"))\n',
+    ),
+    Mutation(
+        "VF1304",
+        "A cancel the run cannot make would be told to nobody.",
+        _PIPE_AMENDMENTS,
+        "                refused.append(kept)\n",
+        "                pass\n",
+    ),
+    Mutation(
+        "VF1305",
+        "An amendment the run cannot make would be told to nobody.",
+        _PIPE_AMENDMENTS,
+        "            current, said = _refuse_amend(current, intent, timestamp, "
+        'refusal or "")\n'
+        "            routed = routed.then(said)\n",
+        '            current, said = _refuse_amend(current, intent, timestamp, refusal or "")\n',
+    ),
+    Mutation(
+        "VF1306",
+        "A replacement risk refused would be told of twice.",
+        _PIPE_AMENDMENTS,
+        "    return kept, refused if placed.dropped else refused.then(said)\n",
+        "    return kept, refused.then(said)\n",
+    ),
+    Mutation(
+        "VF1307",
+        "A replacement allocation declined would be told to nobody.",
+        _PIPE_AMENDMENTS,
+        "    return kept, refused if placed.dropped else refused.then(said)\n",
+        "    return kept, refused\n",
+    ),
+    Mutation(
+        "VF1308",
+        "A package refused as it is stated would be told to nobody.",
+        _PIPE_PACKAGES,
+        "            current, said = _refuse_package(current, intent, timestamp, refusal)\n"
+        "            routed = routed.then(said)\n",
+        "            current, said = _refuse_package(current, intent, timestamp, refusal)\n",
+    ),
+    Mutation(
+        "VF1309",
+        "A package refused as it is placed would be told to nobody.",
+        _PIPE_PACKAGES,
+        "            refused, said = _refuse_package(refused, intent, timestamp, reason)\n"
+        "            routed = routed.then(said)\n",
+        "            refused, said = _refuse_package(refused, intent, timestamp, reason)\n",
+    ),
+    Mutation(
+        "VF1310",
+        "What allocation declines would be addressed to nobody.",
+        _ALLOCATION_ENGINE,
+        "    if declined is not None:\n"
+        "        declined.append(DeclinedIntent(refusal_id, asset_id, strategy_ids, "
+        "reason))\n",
+        "",
+    ),
+    Mutation(
+        "VF1311",
+        "A batch dropped whole would be addressed to nobody.",
+        _ALLOCATION_ENGINE,
+        "            if declined is not None:\n                for order in orders:\n",
+        "            if False:\n                for order in orders:\n",
+    ),
+    Mutation(
+        "VF1312",
+        "Each order of a batch dropped whole would go by one name.",
+        _ALLOCATION_ENGINE,
+        "declined.append(DeclinedIntent(order.order_id, order.asset_id, askers, reason))",
+        "declined.append(DeclinedIntent(orders[0].order_id, order.asset_id, askers, reason))",
+    ),
+    Mutation(
+        "VF1313",
+        "An order refused for several strategies would be told to one.",
+        _ALLOCATION_ENGINE,
+        "    return tuple(contribution.strategy_id for contribution in contributions)\n",
+        "    return tuple(contribution.strategy_id for contribution in contributions[:1])\n",
+    ),
+    Mutation(
+        "VF1314",
+        "What became of an order between two records would wait for a market event, "
+        "past a slice or a timer.",
+        _PIPE_FEEDBACK,
+        "    if not current.execution.untold or last is None:\n"
+        "        return current, intents, orders\n",
+        "    return current, intents, orders\n",
+    ),
+    Mutation(
+        "VF1315",
+        "What became of an order would be told again at every step.",
+        _PIPE_FEEDBACK,
+        "        state = _with_untold(state, ())\n    if not (routed.orders",
+        "    if not (routed.orders",
+    ),
+    Mutation(
+        "VF1316",
+        "What became of an order between two records would be told after what the step did.",
+        _PIPE_FEEDBACK,
+        "        *news,\n"
+        "        *_feedback_events(state, instant, routed, requests, "
+        "contributions_before, records_before),\n",
+        "        *_feedback_events(state, instant, routed, requests, "
+        "contributions_before, records_before),\n"
+        "        *news,\n",
+    ),
+    Mutation(
+        "VF1317",
+        "News would be kept for a run none of whose strategies would hear it, and "
+        "written in its payload.",
+        _PIPE_FEEDBACK,
+        "    if not contributions or not _hears(state.strategy):\n",
+        "    if not contributions:\n",
+    ),
+    Mutation(
+        "VF1318",
+        "A request refused would be told of as an order the run holds.",
+        _PIPE_FEEDBACK,
+        "        if told[0].refused:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1319",
+        "The fill of a plan's child would be told as the parent's own.",
+        _PIPE_FEEDBACK,
+        "                if each.child_id\n                else _fill_told(",
+        "                if False\n                else _fill_told(",
+    ),
+    Mutation(
+        "VF1320",
+        "A parent would be told to stand somewhere new at each of its children's fills.",
+        _PIPE_FEEDBACK,
+        "        if order.is_closed or not all(each.child_id for each in told):\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "VF1321",
+        "Why an order ended would not be told.",
+        _PIPE_FEEDBACK,
+        '            reason = next((each.reason for each in reversed(told) if each.reason), "")\n',
+        '            reason = ""\n',
+    ),
+    Mutation(
+        "VF1322",
+        "Of two reasons a venue gave, the first would be told.",
+        _PIPE_FEEDBACK,
+        "for each in reversed(told) if each.reason",
+        "for each in told if each.reason",
+    ),
+    Mutation(
+        "VF1323",
+        "An order accepted at a venue from feedback would be told to nobody.",
+        _PIPE_FEEDBACK,
+        "    if answered.orders and state.config.routing is ExecutionRouting.EXTERNAL:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1324",
+        "A simulated order accepted from feedback would be told of a record early.",
+        _PIPE_FEEDBACK,
+        "    if answered.orders and state.config.routing is ExecutionRouting.EXTERNAL:\n",
+        "    if answered.orders:\n",
+    ),
+    Mutation(
+        "VF1325",
+        "What a split, a merger or a settlement withdrew would be told to nobody.",
+        _PIPE_FEEDBACK,
+        "        current = _heard(current, named, asked, reason=reason)\n    return current\n",
+        "    return current\n",
+    ),
+    Mutation(
+        "VF1326",
+        "Who asked for an order would be read after the ledger had let it go.",
+        _PIPE_FEEDBACK,
+        "        asked = AllocationEngine.contributions_for(current.allocation, named)\n"
+        "        current = _end_unfilled(current, current.oms.orders.find(order_id), "
+        "timestamp)\n",
+        "        current = _end_unfilled(current, current.oms.orders.find(order_id), "
+        "timestamp)\n"
+        "        asked = AllocationEngine.contributions_for(current.allocation, named)\n",
+    ),
+    Mutation(
+        "VF1327",
+        "A parent its last child filled would be told of to nobody.",
+        _PIPELINE,
+        "            current = _heard(current, child.parent_order_id, asked)\n",
+        "",
+    ),
+    Mutation(
+        "VF1328",
+        "An order an outcome ended would be told of to nobody.",
+        _PIPELINE,
+        "        released = _heard(released, named, asked, reason=reason)\n",
+        "",
+    ),
+    Mutation(
+        "VF1329",
+        "A plan's ended parents would be told of only where a child filled.",
+        _ALGORITHMIC,
+        "    told = len(book.fills) > fills_before or pipeline.execution.untold\n",
+        "    told = len(book.fills) > fills_before\n",
+    ),
+    Mutation(
+        "VF1330",
+        "A plan's ended parents would be told of again at each event.",
+        _PIPELINE,
+        "            deliveries.extend(_news_events(state, untold, instant))\n"
+        "            state = _with_untold(state, ())\n",
+        "            deliveries.extend(_news_events(state, untold, instant))\n",
+    ),
+    Mutation(
+        "VF1331",
+        "What is refused of an answer to a child's fill would be told to nobody.",
+        _PIPELINE,
+        "            current = _answers_heard(current, amended, ())\n"
+        "        current = _instructed_at_the_end(current, intents, instant, rates)\n",
+        "            pass\n"
+        "        current = _instructed_at_the_end(current, intents, instant, rates)\n",
+    ),
+    Mutation(
+        "VF1332",
+        "News told at once could be told before the last event the run processed.",
+        _PIPELINE,
+        '        _require_not_before_last_event(state, timestamp, "News of an order")\n',
+        "",
+    ),
+    Mutation(
+        "VF1333",
+        "What nobody is left to hear would stay in a finished run's record.",
+        _RUN_ENGINE,
+        "        if state.pipeline.execution.untold:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1334",
+        "A venue's fill would be told to nobody.",
+        _PIPELINE,
+        "        applied = _heard(\n            applied,\n            report.order_id,\n",
+        "        _heard(\n            applied,\n            report.order_id,\n",
+    ),
+    Mutation(
+        "VF1335",
+        "A child's fill at a venue would be told as its parent's own.",
+        _PIPELINE,
+        "            child_id=child_id,\n        )\n        return evolve(applied, id_position",
+        "        )\n        return evolve(applied, id_position",
+    ),
+    Mutation(
+        "VF1336",
+        "An order the venue ended would work on in the book.",
+        _LIVE,
+        "                current = _followed(current, event.broker_order_id, rates, "
+        "event.reason)\n"
+        "        return current, tuple(heard)\n",
+        "                pass\n        return current, tuple(heard)\n",
+    ),
+    Mutation(
+        "VF1337",
+        "The venue's reason would be dropped on the way.",
+        _LIVE,
+        "                current = _followed(current, event.broker_order_id, rates, "
+        "event.reason)\n"
+        "        return current, tuple(heard)\n",
+        "                current = _followed(current, event.broker_order_id, rates)\n"
+        "        return current, tuple(heard)\n",
+    ),
+    Mutation(
+        "VF1338",
+        "An order would be ended before a fill its venue has counted.",
+        _LIVE,
+        "        if mirror.filled_quantity != order.filled_quantity:\n            return state\n",
+        "",
+    ),
+    Mutation(
+        "VF1339",
+        "An order rejected after it had traded would stop the session.",
+        _LIVE,
+        "        if status is OrderStatus.REJECTED and order.filled_quantity:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1340",
+        "A new limit at the venue would not reach the book.",
+        _LIVE,
+        "        or (order.order_type in _PRICED and mirror.price != order.limit_price)\n",
+        "",
+    ),
+    Mutation(
+        "VF1341",
+        "A market order's reference price would be taken for an amended limit.",
+        _LIVE,
+        "        limit = mirror.price if order.order_type in _PRICED else None\n",
+        "        limit = mirror.price\n",
+    ),
+    Mutation(
+        "VF1342",
+        "A fill an amendment made room for would be booked on the order as it was.",
+        _LIVE,
+        "            current = _followed(current, execution.broker_order_id, rates)\n",
+        "",
+    ),
+    Mutation(
+        "VF1343",
+        "A break would move the book.",
+        _LIVE,
+        "            if decision.is_break or not event.broker_order_id:\n",
+        "            if not event.broker_order_id:\n",
+    ),
+    Mutation(
+        "VF1344",
+        "A cancel the venue would not make would be told to nobody.",
+        _LIVE,
+        "                current = _cancel_refused(current, event)\n",
+        "                pass\n",
+    ),
+    Mutation(
+        "VF1345",
+        "What an adapter answered in the mirror alone would never reach the book.",
+        _LIVE,
+        "        current = _caught_up(current, rates)\n",
+        "",
+    ),
+    Mutation(
+        "VF1346",
+        "A fill that breaks would not count as a break of what was heard.",
+        _LIVE,
+        "        return self.decision.is_break or (self.settled is not None and "
+        "self.settled.is_break)\n",
+        "        return self.decision.is_break\n",
+    ),
+    Mutation(
+        "VF1347",
+        "A step's breaks would leave out those among the venue's reports.",
+        _LIVE,
+        "        return tuple(settled for settled in (*self.settled, *heard) if "
+        "settled.is_break)\n",
+        "        return tuple(settled for settled in self.settled if settled.is_break)\n",
+    ),
+    Mutation(
+        "VF1348",
+        "A strategy's cancel would end an order its venue still works.",
+        _PIPE_AMENDMENTS,
+        "            elif current.config.routing is ExecutionRouting.EXTERNAL:\n"
+        "                current = _asked(current, VenueAsk(str(order_id.value), "
+        "sid, timestamp))\n"
+        "                continue\n",
+        "",
+    ),
+    Mutation(
+        "VF1349",
+        "A smaller order would be made of one its venue still works whole.",
+        _PIPE_AMENDMENTS,
+        "            if held_there:\n"
+        "                current = _asked(current, _amendment(order, intent, "
+        "intent.target, timestamp))\n"
+        "            else:\n"
+        "                current = _reduce_in_place(current, order, intent.target, "
+        "timestamp)\n",
+        "            current = _reduce_in_place(current, order, intent.target, timestamp)\n",
+    ),
+    Mutation(
+        "VF1350",
+        "Another order would be placed beside the one its venue holds, in place of an amendment.",
+        _PIPE_AMENDMENTS,
+        "    if placed.orders and trial.config.routing is ExecutionRouting.EXTERNAL:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1351",
+        "An amendment would leave out what has filled.",
+        _PIPE_AMENDMENTS,
+        "        ACCOUNTING_CONTEXT.add(order.filled_quantity, remaining),\n"
+        "        intent.terms.limit_price,\n",
+        "        remaining,\n        intent.terms.limit_price,\n",
+    ),
+    Mutation(
+        "VF1352",
+        "Another stop would be asked of a venue that is asked for a quantity and a limit.",
+        _PIPE_AMENDMENTS,
+        "        if held_there and terms.stop_price != order.stop_price:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1353",
+        "An amendment asked after a cancel would call the cancel off.",
+        _PIPE_AMENDMENTS,
+        "    if waiting is not None and waiting.cancels:\n        return state\n",
+        "",
+    ),
+    Mutation(
+        "VF1354",
+        "Two amendments of one order would both be sent.",
+        _PIPE_AMENDMENTS,
+        "(*(each for each in unsent if each is not waiting), ask)",
+        "(*unsent, ask)",
+    ),
+    Mutation(
+        "VF1355",
+        "What was asked while the connection was down would be forgotten.",
+        _LIVE,
+        "            waiting.append(ask)\n",
+        "",
+    ),
+    Mutation(
+        "VF1356",
+        "What was asked while the connection was down would be sent into it.",
+        _LIVE,
+        "        if handle is not None and not broker.status(current.broker).can_trade:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1357",
+        "What was sent would be sent again at the next step.",
+        _LIVE,
+        "    pipeline = _with_unsent(current.run.pipeline, tuple(waiting))\n",
+        "    pipeline = current.run.pipeline\n",
+    ),
+    Mutation(
+        "VF1358",
+        "An order an algorithm works in children would be withdrawn under it.",
+        _LIVE,
+        "        if handle is None and current._worked_in_children(ask.order_id):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1359",
+        "A cancel refused by the session's ledger would be told to nobody.",
+        _LIVE,
+        "        if refused:\n            pipeline = ExecutionPipeline.refuse_ask(",
+        "        if False:\n            pipeline = ExecutionPipeline.refuse_ask(",
+    ),
+    Mutation(
+        "VF1360",
+        "A second cancel of an order would go out under the first's number, and be no request.",
+        _LIVE,
+        "            state, broker, CancelRequest(handle, last + 1, timestamp)\n",
+        "            state, broker, CancelRequest(handle, 1, timestamp)\n",
+    ),
+    Mutation(
+        "VF1361",
+        "A second amendment would go out under the first's number.",
+        _LIVE,
+        "            state, broker, ModifyRequest(handle, last + 1, ask.quantity, "
+        "price, timestamp)\n",
+        "            state, broker, ModifyRequest(handle, 1, ask.quantity, price, timestamp)\n",
+    ),
+    Mutation(
+        "VF1362",
+        "An amended order would hold the capital it held.",
+        _PIPE_AMENDMENTS,
+        "            reservations=allocation.reservations.set(order_id, kept),\n",
+        "            reservations=allocation.reservations,\n",
+    ),
+    Mutation(
+        "VF1363",
+        "What each strategy asked of an amended order would stay as it was.",
+        _PIPE_AMENDMENTS,
+        "    if asked:\n        contributions = contributions.set(\n",
+        "    if False:\n        contributions = contributions.set(\n",
+    ),
+    Mutation(
+        "VF1364",
+        "An order that held nothing and now adds would hold nothing still.",
+        _PIPE_AMENDMENTS,
+        "    if unit is not None and reserved == 0 and added == 0:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1365",
+        "What is still to be told would not be saved.",
+        _RUNTIME_SNAPSHOT,
+        "        untold=state.execution.untold,\n",
+        "",
+    ),
+    Mutation(
+        "VF1366",
+        "What is still to be sent would not be saved.",
+        _RUNTIME_SNAPSHOT,
+        "        unsent=state.execution.unsent,\n",
+        "",
+    ),
+    Mutation(
+        "VF1367",
+        "What was still to be told would be forgotten in the restoring.",
+        _RUNTIME_SNAPSHOT,
+        "            untold=snapshot.execution.untold,\n",
+        "",
+    ),
+    Mutation(
+        "VF1368",
+        "What was still to be sent would be forgotten in the restoring.",
+        _RUNTIME_SNAPSHOT,
+        "            unsent=snapshot.execution.unsent,\n",
+        "",
+    ),
+    Mutation(
+        "VF1369",
+        "A run with news to tell would be written at a version that cannot hold it.",
+        _RUNTIME_SNAPSHOT,
+        "        or snapshot.execution.untold\n",
+        "",
+    ),
+    Mutation(
+        "VF1370",
+        "A run with a cancel to send would be written at a version that cannot hold it.",
+        _RUNTIME_SNAPSHOT,
+        "        or snapshot.execution.unsent\n    ):\n",
+        "    ):\n",
+    ),
+    Mutation(
+        "VF1371",
+        "Every run's payload would name what it has nothing of.",
+        _RUNTIME_SNAPSHOT,
+        '            **({"untold": self.untold} if self.untold else {}),\n',
+        '            "untold": self.untold,\n',
+    ),
+    Mutation(
+        "VF1372",
+        "News of an order the run does not hold would be read.",
+        _RUNTIME_SNAPSHOT,
+        "        if (each.order_id in orders) is bool(each.refused):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1373",
+        "News of a fill the run has not booked would be read.",
+        _RUNTIME_SNAPSHOT,
+        "        if each.execution_id and each.execution_id not in execution.reports:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1374",
+        "A request of an order the run does not hold would be read.",
+        _RUNTIME_SNAPSHOT,
+        "        if ask.order_id not in orders:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1375",
+        "News nobody asked for would be read.",
+        _RUNTIME_SNAPSHOT,
+        '    if not contributions:\n        raise StateDecodeError(f"{where} is news',
+        '    if False:\n        raise StateDecodeError(f"{where} is news',
+    ),
+    Mutation(
+        "VF1376",
+        "A cancel with a limit would be read.",
+        _RUNTIME_SNAPSHOT,
+        "    if limit_price is not None and quantity is None:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1377",
+        "An amendment to no quantity an order can have would be read.",
+        _RUNTIME_SNAPSHOT,
+        "    if quantity is not None and not (quantity.is_finite() and quantity > 0):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1378",
+        "A list written only when there is any would be read empty.",
+        _RUNTIME_SNAPSHOT,
+        '    if not items:\n        raise StateDecodeError(f"{where}.{name} is written',
+        '    if False:\n        raise StateDecodeError(f"{where}.{name} is written',
+    ),
+    Mutation(
+        "VF1379",
+        "A larger order abroad a strategy asked for as it stopped would find no "
+        "rate, and stop the session.",
+        _LIVE,
+        "            state, run=RunEngine.stop(state.run, context_factory, now, "
+        "rates, strategy_ids)\n"
+        "        )\n"
+        "        if not route:\n"
+        "            return current, (), ()\n"
+        "        return LiveSession.route_working_orders(current, broker, now, rates=rates)\n",
+        "            state, run=RunEngine.stop(state.run, context_factory, now, "
+        "rates, strategy_ids)\n"
+        "        )\n"
+        "        if not route:\n"
+        "            return current, (), ()\n"
+        "        return LiveSession.route_working_orders(current, broker, now)\n",
+    ),
+    Mutation(
+        "VF1380",
+        "A larger order abroad asked for from a slice would find no rate, and stop the session.",
+        _LIVE,
+        "        current = evolve(state, run=RunEngine.close_slice(state.run, "
+        "context_factory, rates))\n"
+        "        if not route:\n"
+        "            return current, (), ()\n"
+        "        return LiveSession.route_working_orders(current, broker, now, rates=rates)\n",
+        "        current = evolve(state, run=RunEngine.close_slice(state.run, "
+        "context_factory, rates))\n"
+        "        if not route:\n"
+        "            return current, (), ()\n"
+        "        return LiveSession.route_working_orders(current, broker, now)\n",
+    ),
+    Mutation(
+        "VF1381",
+        "A larger order abroad asked for from an observation would find no rate, and "
+        "stop the session.",
+        _LIVE,
+        "        run = RunEngine.deliver_observation(state.run, delivery, "
+        "context_factory, rates, now=now)\n"
+        "        current = evolve(state, run=run)\n"
+        "        if not route:\n"
+        "            return current, (), ()\n"
+        "        return LiveSession.route_working_orders(current, broker, now, rates=rates)\n",
+        "        run = RunEngine.deliver_observation(state.run, delivery, "
+        "context_factory, rates, now=now)\n"
+        "        current = evolve(state, run=run)\n"
+        "        if not route:\n"
+        "            return current, (), ()\n"
+        "        return LiveSession.route_working_orders(current, broker, now)\n",
+    ),
+    Mutation(
+        "VF1382",
+        "A larger order abroad asked for from a timer would find no rate, and stop the session.",
+        _LIVE,
+        "            current, broker, now, rates=inputs.rates\n",
+        "            current, broker, now\n",
+    ),
+    # --- ADR-0098: a venue's refusal delivered again -----
+    Mutation(
+        "VF1383",
+        "A venue's refusal of a cancel, delivered twice, would be told twice.",
+        _LIVE,
+        "                if decision.applied:\n"
+        "                    current = _cancel_refused(current, event)\n",
+        "                current = _cancel_refused(current, event)\n",
     ),
 )
 
