@@ -120,18 +120,26 @@ _PACKAGE_AFTER: Final = "package_after"
 #: that bar the leg is priced at the close, not at the open (V44-F27).
 _MISSED_OPEN: Final = "package_missed_open"
 
-#: Whether a limit order priced to take has still to meet a displayed book, in a
-#: run that walks one: ``"1"`` until it has, ``"0"`` after (ADR-0086).
+#: What a note that something is still due says while it is; it is gone once it is not.
+_DUE: Final = "1"
+
+#: That a limit order priced to take has still to meet a displayed book, in a run
+#: that walks one (ADR-0086).
 _BOOK_ARRIVAL: Final = "book_arrival"
 
+#: That a limit order held to a later event found the market within its limit, or must
+#: trade at once, and has still to take there, its instrument displaying no book
+#: (V44-F58).
+_TO_TAKE: Final = "to_take"
+
 #: The annotations a run writes in an order's metadata and reads back as an
-#: instant, the one it reads back as a count, and the one it reads back as yes or
-#: no: a payload restoring an order is held to them, so a corrupt one is refused
-#: when it is read, not followed as an instant no time ever reaches (v4.4,
-#: programme finding V44-F09).
+#: instant, the one it reads back as a count, and those that say something is due
+#: (``_DUE``, or nothing): a payload restoring an order is held to them, so a corrupt
+#: one is refused when it is read, not followed as an instant no time ever reaches
+#: (v4.4, programme finding V44-F09).
 INSTANT_ANNOTATIONS: Final = (_READY_AT, _REST_UNTIL, _PACKAGE_FROM, _PACKAGE_AFTER, BUY_IN)
 COUNT_ANNOTATIONS: Final = (_REST_TURNS,)
-FLAG_ANNOTATIONS: Final = (_BOOK_ARRIVAL,)
+DUE_ANNOTATIONS: Final = (_BOOK_ARRIVAL, _TO_TAKE)
 
 #: How a fund's order fills at its NAV: in full (ADR-0076).
 _DEALT_IN_FULL: Final = ImmediateFill()

@@ -52,6 +52,7 @@ from alphalab.market.bar import Bar
 from alphalab.market.depth import DEPTH_INPUTS, DepthOrderEvent
 from alphalab.market.engine import MarketEngine
 from alphalab.market.events import (
+    BarClosed,
     MarketEvent,
 )
 from alphalab.market.exceptions import MarketValidationError, UnsupportedRecordError
@@ -122,6 +123,7 @@ from alphalab.runtime._pipeline.displayed import (
     _takes,
 )
 from alphalab.runtime._pipeline.displayed import _child_to_take as _child_to_take
+from alphalab.runtime._pipeline.displayed import _shown_book as _shown_book
 from alphalab.runtime._pipeline.economics import _EXPIRING, _REDEEMED, _multiplier
 from alphalab.runtime._pipeline.economics import _NO_WORKING as _NO_WORKING
 from alphalab.runtime._pipeline.economics import _working_shares as _working_shares
@@ -225,8 +227,13 @@ from alphalab.runtime._pipeline.routing import _allocate, _route_requests, _step
 from alphalab.runtime._pipeline.routing import _instrument_grid as _instrument_grid
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
+from alphalab.runtime._pipeline.venues import (
+    _latency_spent,
+    _resting_fill_price,
+    _within_limit,
+    _within_queue,
+)
 from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
-from alphalab.runtime._pipeline.venues import _resting_fill_price, _within_limit, _within_queue
 from alphalab.runtime._pipeline.working import (
     _end_unfilled,
     _fill_taken,
@@ -805,7 +812,7 @@ class ExecutionPipeline:
             # order meets it (ADR-0086).
             state = _book_met(state, event)
         current = evolve(state, market_prices=market_prices, portfolio=portfolio, risk=risk)
-        if current.execution.walked is not None:
+        if _latency_spent(current):
             current = _on_their_way(current, event)
 
         # What the step starts from, kept for the feedback it delivers at its end:
@@ -1142,6 +1149,7 @@ class ExecutionPipeline:
         *,
         arriving: bool,
         late: bool = False,
+        opening: bool = False,
         queue_turn: QueueTurn | None = None,
     ) -> ChildTurn:
         """One execution-algorithm child's turn at ``event``, its fill settled on the parent.
@@ -1168,6 +1176,10 @@ class ExecutionPipeline:
         bar's open and range were over before it was released (V44-F26). So
         does a resting child at a bar that opened before it was released
         (``late``, v4.4): a coarser bar than the one it was released at, say.
+        One held from an earlier event, whose limit the market was within, takes
+        at the first price it meets: at ``event``'s own where it is ``arriving``,
+        and at the open of a bar it was there for where it is ``opening``, resting
+        through the bar when that is past its limit (v4.4, V44-F58).
         Nothing here reads a later event: ``event`` is the one the child is
         worked at, and the caller decides which events a child may see.
 
@@ -1244,7 +1256,23 @@ class ExecutionPipeline:
             if book is not None and (arriving or not limited) and not book.stands:
                 waits = not limited or _takes(state, view, book)
                 return ChildTurn(state, (), (), (), Decimal("0"), None, waits)
-        if limited:
+        if (
+            limited
+            and (arriving or opening)
+            and _venue_blocks(state, child.asset_id, event.timestamp, market)
+        ):
+            # Halted or outside the band: it takes or rests, where trading resumes, as
+            # this market leaves it (V44-F58).
+            waits = _child_to_take(state, child, event)
+            return ChildTurn(state, (), (), (), Decimal("0"), None, waits)
+        opened = event.bar.open if opening and isinstance(event, BarClosed) else None
+        if (
+            limited
+            and opened is not None
+            and _within_limit(view, _taker_price(state, view, event, opened))
+        ):
+            price = opened
+        elif limited:
             if arriving:
                 if book is None and not _within_limit(
                     view, _taker_price(state, view, event, market)

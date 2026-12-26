@@ -77,6 +77,37 @@ A third member, `NEXT_OPEN = "next_open"`, appended to `FillTiming`.
   order was decided.
 - **Auction orders are unchanged.** An `OPG` or `CLS` order keeps its own path.
 
+**Amended in v4.4.0 (V44-F58).** "A held limit order's first turn is a resting turn"
+is so of one priced to rest. A limit order takes or rests **as it finds the market when
+it gets there**, which is what an order that trades at the event placing it always did,
+and what ADR-0086 states of a displayed book. Held to a later event by the fill timing,
+by its latency, or because a slice, a timer or a fill placed it, one whose limit the market
+was already within was filled as if it had waited: at its own limit from a quote or a
+print, however much better the market was, and at a bar's open with no spread, slippage or
+taker's commission. A backtest that sent generous limits in place of market orders paid
+nothing to trade. The rule now, under every timing:
+
+- **It is to take when what its instrument last showed was within its limit**: the other
+  side of a quote, at the limit or better; a print or a bar's close that is better than it.
+  At the very price printed it joins those already there.
+- **It takes at the first price it meets**, as a market order held to the same turn does:
+  a quote's, a print's, or the open of a bar it is there for -- the close of one it is
+  not -- and pays what taking costs, when that is within its limit.
+- **Otherwise, and with what it leaves, it rests**, and fills as a resting order does.
+- **An immediate-or-cancel or fill-or-kill order never waits**, so it takes wherever its
+  limit was, or goes: at a bar's open, and not at a price the bar came to later. That is
+  what ADR-0086 says of one in a walked book.
+
+An order after a latency is priced by its instrument's last event before it arrived; one
+sent into a halt, or outside its venue's band, by the last before trading resumed. A
+reopening auction is in itself a first turn: a limit order that waited for it rests with
+what it leaves, and an immediate one is withdrawn. An execution plan's limit child is held
+to the same. Under a queue model one that takes waits in no queue; a model that reads the
+recorded orders says itself what an order meets at its first turn (ADR-0087). An order
+that is to take says so in its metadata, as `to_take`, until it has, and nothing of it
+after, so a run whose orders fill as they did keeps its identity; where its instrument
+displays a book the run walks, ADR-0086 governs.
+
 **Amended in v4.4.0 (V44-F27).** "After the order was decided" was stated and not
 held to. A bar arrives when it closes, and any order working then was given all
 of it, the part before the order was placed included. An order decided at another

@@ -650,15 +650,15 @@ def test_a_version_that_contradicts_whether_the_run_walked_is_refused() -> None:
         pipeline_from_primitives({**walked, "schema_version": 8})
 
 
-@pytest.mark.parametrize("entry", ["", "yes", "2", "True"])
-def test_whether_an_order_has_met_a_book_is_yes_or_no(entry: str) -> None:
+@pytest.mark.parametrize("entry", ["", "yes", "0", "2", "True"])
+def test_that_an_order_has_still_to_meet_a_book_is_said_or_not_at_all(entry: str) -> None:
     waiting = run(MOVED, {2.0: [buy(40, limit("100.6"))]}).result.state
     payload = deserialize(serialize(capture_pipeline(waiting)))
     [order] = [o for o in payload["oms"]["orders"] if "book_arrival" in o["metadata"]]
     assert order["metadata"]["book_arrival"] == "1"
     order["metadata"]["book_arrival"] = entry
 
-    with pytest.raises(StateDecodeError, match="book_arrival is neither yes nor no"):
+    with pytest.raises(StateDecodeError, match="book_arrival is neither due nor over"):
         pipeline_from_primitives(payload)
 
 

@@ -289,6 +289,13 @@ A composed result's two books are captured by the payloads each already has.
 
    It joins the installed smoke test, and GAP-17 closes with it.
 
+   **Amended in v4.4.0 (V44-F58).** The first two figures measured a defect: a limit of
+   50.10 in a market at 50.02 is no passive order, and its children had been filled as
+   makers, free of the spread. The scenario's limit is now 50.03. The first child finds
+   the market at 50.00 and takes, 500 shares at 50.03 at ALPHA and 50.025 at BETA; the
+   others wait, and three fills at 50.03 make up 2,500 of the 3,000, for the same 5.00
+   and 12.50 of commission. The router's finding stands as stated.
+
 # Compatibility
 
 - Additive: one configuration map and one router field with empty defaults, one

@@ -222,7 +222,8 @@ The pipeline's version 10 is also what a run writes whose fill policy walks the
 book (v4.4, ADR-0086). `execution.walked` then holds, for each instrument, what
 the run's orders took of each displayed price and whether that book still
 stands. Its presence is what says that the run walks. A limit order still to meet
-a displayed book says so in its metadata (`book_arrival`). A run whose policy
+a displayed book says so in its metadata (`book_arrival`), as one held to a later event
+says that it is to take there where its instrument displays none (`to_take`). A run whose policy
 does not walk is written at version 8 or 9, byte for byte.
 
 And it is what a run writes one of whose strategies is configured with a

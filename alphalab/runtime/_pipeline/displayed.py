@@ -53,10 +53,10 @@ from alphalab.oms.engine import OMSEngine
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
-from alphalab.runtime._pipeline.common import _BOOK_ARRIVAL
+from alphalab.runtime._pipeline.common import _BOOK_ARRIVAL, _DUE, _TO_TAKE
 from alphalab.runtime._pipeline.margin import _venue_blocks
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
-from alphalab.runtime._pipeline.records import _about
+from alphalab.runtime._pipeline.records import _about, _own_market
 from alphalab.runtime._pipeline.values import _whole_units
 from alphalab.runtime._pipeline.venues import _IMMEDIATE, _latency_spent, _ready, _within_limit
 
@@ -572,7 +572,7 @@ def _taken_off(
 def _to_arrive(order: OMSOrder) -> bool:
     """Whether ``order`` is a limit order still to meet a book as one that takes from it."""
 
-    return order.metadata.get(_BOOK_ARRIVAL) == "1"
+    return _BOOK_ARRIVAL in order.metadata
 
 
 def _arrival(
@@ -580,12 +580,44 @@ def _arrival(
 ) -> tuple[ExecutionPipelineState, OMSOrder]:
     """``order`` recorded as still to meet a book (``due``), or as having met one."""
 
-    entry = "1" if due else "0"
-    held = order.metadata.get(_BOOK_ARRIVAL)
-    if held == entry or (held is None and not due):
+    return _noted(state, order, _BOOK_ARRIVAL, due)
+
+
+def _noted(
+    state: ExecutionPipelineState, order: OMSOrder, key: str, due: bool
+) -> tuple[ExecutionPipelineState, OMSOrder]:
+    """``order`` saying that what ``key`` names is due, or saying nothing of it.
+
+    Said only while it is due: an order it is over for is written as one it never was
+    due for, so a run whose orders fill as they always did keeps its identity.
+    """
+
+    if (key in order.metadata) is due:
         return state, order
-    oms = OMSEngine.annotate(state.oms, order.order_id, {_BOOK_ARRIVAL: entry})
+    oms = OMSEngine.annotate(state.oms, order.order_id, {key: _DUE if due else None})
     return evolve(state, oms=oms), oms.orders.find(order.order_id)
+
+
+def _still_to_take(order: OMSOrder) -> bool:
+    """Whether ``order``, whose instrument displays no book, is to take at its first turn."""
+
+    return _TO_TAKE in order.metadata
+
+
+def _has_taken(
+    state: ExecutionPipelineState, order: OMSOrder
+) -> tuple[ExecutionPipelineState, OMSOrder]:
+    """``order`` at the turn it was to take at: from here on it rests with what it leaves."""
+
+    return _noted(state, order, _TO_TAKE, False)
+
+
+def _has_met(
+    state: ExecutionPipelineState, order: OMSOrder
+) -> tuple[ExecutionPipelineState, OMSOrder]:
+    """``order`` once it has been in the market, whichever way it was to meet it: it rests now."""
+
+    return _has_taken(*_arrival(state, order, False))
 
 
 def _held_from(
@@ -597,13 +629,25 @@ def _held_from(
     later one. Priced to take as it reaches the market -- :func:`_takes` -- it
     takes from the book it meets there; priced to rest, it was resting when the
     market reached it, and fills at its own limit.
+
+    Where no book is displayed -- the run walks none, or its instrument has shown
+    neither a book nor a quote -- it takes at the one price its first turn shows,
+    and is priced by what its instrument last showed; one that must trade at once
+    never rests, so it always takes. Until v4.4 each was taken to have rested there:
+    at a quote or a print it paid its own limit, however much better the market was,
+    and nowhere was it charged for taking (V44-F58).
     """
 
-    if order.order_type is not OrderType.LIMIT or order.terms.is_auction:
+    limit = order.limit_price
+    if order.order_type is not OrderType.LIMIT or limit is None or order.terms.is_auction:
         return state, order
     book = _shown_book(state, event, order.asset_id)
     if book is None:
-        return state, order
+        takes = order.time_in_force in _IMMEDIATE or _within_the_market(
+            state, order.asset_id, order.side, limit, event
+        )
+        return _noted(state, order, _TO_TAKE, takes)
+    state, order = _has_taken(state, order)  # its book, once it displays one, says instead
     return _arrival(state, order, _takes(state, order, book))
 
 
@@ -658,6 +702,23 @@ def _priced_to_take(
     return price <= limit if side is OMSSide.BUY else price >= limit
 
 
+def _within_the_market(
+    state: ExecutionPipelineState, asset_id: str, side: OMSSide, limit: Decimal, event: MarketEvent
+) -> bool:
+    """Whether what ``asset_id`` last showed is within ``limit``, where no book is displayed.
+
+    The other side of a quote, at the limit or better. A print or a bar shows no other
+    side, and has to be better: at the very price it joined the orders already there.
+    """
+
+    shown = _own_market(state, event, asset_id)
+    buying = side is OMSSide.BUY
+    if isinstance(shown, QuoteReceived):
+        return shown.quote.ask <= limit if buying else shown.quote.bid >= limit
+    mark = state.market_prices[asset_id]
+    return mark < limit if buying else mark > limit
+
+
 def _child_to_take(state: ExecutionPipelineState, child: ChildOrder, event: MarketEvent) -> bool:
     """Whether a plan's limit child, released to trade from a later event, is to take there.
 
@@ -666,9 +727,11 @@ def _child_to_take(state: ExecutionPipelineState, child: ChildOrder, event: Mark
     """
 
     limit = child.limit_price
-    book = None if limit is None else _shown_book(state, event, child.asset_id)
-    if limit is None or book is None:
+    if limit is None:
         return False
+    book = _shown_book(state, event, child.asset_id)
+    if book is None:
+        return _within_the_market(state, child.asset_id, child.side, limit, event)
     return _priced_to_take(state, child.asset_id, child.side, limit, book)
 
 

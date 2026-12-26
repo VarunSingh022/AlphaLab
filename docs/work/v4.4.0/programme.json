@@ -605,7 +605,9 @@
         "docs/audit/scripts/mutation_v4_4.py VF1130-VF1183: 54 of 54 caught, each by a test whose first failure was read; SP141 and T10 re-aimed and caught again",
         "alphalab.backtesting.CalendarSessions, ADR-0055's third grid, left waiting for the calendars until now: tests/integration/test_a_series_on_a_calendars_sessions.py (V44-F53 found and fixed there)",
         "docs/ADR/0097-an-account-on-margin.md: what an account on margin must trade, may borrow and is told; alphalab/runtime/_pipeline/forced.py; examples/105_keep_a_leveraged_book_from_a_margin_call.py; V44-F54 to V44-F57",
-        "docs/audit/scripts/mutation_v4_4.py VF1184-VF1246: 63 of 63 caught, each by a test whose first failure was read; nineteen displaced ones re-aimed and caught again"
+        "docs/audit/scripts/mutation_v4_4.py VF1184-VF1246: 63 of 63 caught, each by a test whose first failure was read; nineteen displaced ones re-aimed and caught again",
+        "alphalab/runtime/_pipeline/displayed.py: _held_from, _within_the_market; V44-F58",
+        "docs/audit/scripts/mutation_v4_4.py VF1247-VF1286: 40 of 40 caught, each by a test whose first failure was read; thirteen displaced ones re-aimed and caught again"
       ]
     },
     {
@@ -1515,6 +1517,17 @@
       "fix": "The events of the instant still open are kept, whatever the bound: one comparison a record.",
       "tests": "tests/regression/test_retention.py::test_an_instant_with_more_records_than_are_kept_is_closed_whole",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F58",
+      "date": "2026-12-26",
+      "workstream": "W34",
+      "kind": "defect (shipped in v3.11.0 to v4.3.0)",
+      "what": "A limit order the market was already within when it was sent, and that did not trade at that event, was filled as one that had waited: a buyer willing to pay 110 paid 110 in a market offering 100, at a quote or a print; at a bar it had the open and paid no spread, slippage or taker's commission, so generous limits in place of market orders traded for nothing. Held by NEXT_EVENT or NEXT_OPEN, by a latency or a halt, or sent from a slice, a timer or a fill, alike; an execution plan's limit children too. An immediate-or-cancel or fill-or-kill limit order, which never waits, was filled so wherever its limit was, by a bar that came to its price only later, and lived on past a reopening auction that did not fill it.",
+      "cause": "ADR-0060 took a held limit order's first turn for a resting one, whatever the order was priced to do. An order that trades at the event placing it always was asked first whether it takes, and ADR-0086 asks it of one that meets a displayed book.",
+      "fix": "ADR-0060 amended. An order takes or rests as it finds the market when it gets there: within what its instrument last showed, it takes at the first price it meets, costs included and within its limit, and rests with what it leaves; one that must trade at once takes or goes. The order says that it is to take, in its metadata, until it has, and nothing of it after.",
+      "tests": "tests/regression/test_a_limit_takes_the_market_it_was_sent_into.py: against a market order sent beside it, by quote, print and bar, hook, timing, latency, halt, auction, queue, plan and walked book, on every driver. Both releases' frozen runs reproduce byte for byte, and two runs whose fills the correction does not touch keep the identities v4.2.1 and v4.3.0 give them. tests/integration/test_algorithms_on_the_historical_path.py and test_plans_with_queues.py each had a case that stated the old rule, and state the corrected one. examples/82_research_execution_across_venues.py had bid 50.10 in a market at 50.02 and called its order passive; it now waits at 50.03, and its test states which child takes and which wait",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1775,6 +1788,12 @@
       "kind": "additive",
       "moves": "Nothing. A risk view written outside AlphaLab lacks them until it adds them, and no check asks.",
       "migration": "None."
+    },
+    {
+      "change": "V44-F58 (ADR-0060 amended): a limit order takes or rests as it finds the market",
+      "kind": "correction",
+      "moves": "A run that sends a limit order through the market without trading at that event, or an immediate one held to a later event, where it then fills otherwise. One whose orders fill as they did keeps its identity: such an order says that it is to take (to_take) only until it has. A payload saved while it waits says so, and one of an execution plan's children in the plan's book (arriving, algorithm book 2).",
+      "migration": "None: an order written by an earlier release says nothing, and goes on as one that waits."
     }
   ],
   "benchmarks": [
@@ -2488,6 +2507,10 @@
     {
       "date": "2026-12-26",
       "entry": "W34: each strategy family was traded through its bad day. Margin calls, buy-ins and close-outs were found refused by the checks on their own strategies' orders (V44-F54), an account on margin held to its cash (V44-F55), a run stopped by a five-dollar fee (V44-F56), and a short history cutting an instant in two (V44-F57). All four are in v4.2.1 and v4.3.0. ADR-0097 states the margin rules whole and shows a strategy its own."
+    },
+    {
+      "date": "2026-12-26",
+      "entry": "W34: what a limit order pays was measured against a market order sent beside it, by kind of data, hook and timing. One held to a later event paid its own limit, or on a bar nothing for taking (V44-F58). It now takes as it finds the market; both releases' frozen runs reproduce."
     }
   ]
 }

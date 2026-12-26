@@ -42,7 +42,15 @@ from alphalab.runtime._pipeline.common import (
     _PACKAGE,
     _Routed,
 )
-from alphalab.runtime._pipeline.displayed import _arrival, _Book, _book_for, _to_arrive
+from alphalab.runtime._pipeline.displayed import (
+    _arrival,
+    _Book,
+    _book_for,
+    _has_met,
+    _has_taken,
+    _still_to_take,
+    _to_arrive,
+)
 from alphalab.runtime._pipeline.instruments import _declared, _fund_record
 from alphalab.runtime._pipeline.margin import _trading_step, _venue_blocks
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
@@ -391,7 +399,9 @@ def _uncross(
     (FUT-027), as far as the run's fill policy gives it at this event. A market
     order's remainder is withdrawn, a limit order's rests on into continuous
     trading, and an order the price does not reach -- a limit beyond it, a stop
-    not reached -- takes no part. Outside a band in force the auction does not
+    not reached -- takes no part, and rests on too. One that must trade at once
+    has its one turn here, and is withdrawn with what the auction leaves of it
+    (v4.4, V44-F58). Outside a band in force the auction does not
     cross at this event: every order rests, as through the halt (FUT-020,
     FUT-028). A queue model does not order an auction: it crosses by time
     (FUT-011).
@@ -441,21 +451,27 @@ def _uncross(
             fills.extend(new_fills)
             trades.extend(new_trades)
             continue
+        # It was in the market when the auction was held, and rests with what is left of it.
+        current, order = _has_met(current, order)
         market = order.order_type is OrderType.MARKET
+        one_shot = market or order.terms.is_immediate
         if not market and not (order.order_type is OrderType.LIMIT and _within_limit(order, price)):
+            if one_shot:
+                current = _end_unfilled(current, order, event.timestamp)
+                orders.append(current.oms.orders.find(order_id))
             continue
         given = policy
         if allotted is not None:
             allot = min(allotted.get(str(order_id.value), Decimal("0")), order.remaining_quantity)
             if allot <= 0:
-                if market:
+                if one_shot:
                     current = _end_unfilled(current, order, event.timestamp)
                     orders.append(current.oms.orders.find(order_id))
                 continue
             whole = allot == order.remaining_quantity
             given = StaticFill(FillStatus.FULL_FILL if whole else FillStatus.PARTIAL_FILL, allot)
         current, new_reports, new_fills, new_trades = _work_resting(
-            current, order, event, given, rates, price=price, passive=True, one_shot=market
+            current, order, event, given, rates, price=price, passive=True, one_shot=one_shot
         )
         after = current.oms.orders.find(order_id)
         if queue is not None and not after.is_open:
@@ -659,10 +675,23 @@ def _continuous_turn(
     Under one a resting limit order's position is advanced first, and its turn
     fills only what that allows; an order that ended leaves the queue, and one
     that rests from this event joins it (FUT-011).
+
+    One that was to take takes at the first price it meets: a quote's, a print's, a
+    late bar's close, or the open of a bar it was there for (V44-F58). A queue model
+    that reads the recorded orders says itself what an order meets at its first turn
+    (ADR-0087), and is left to.
     """
 
+    opening = False
     if book is not None and _to_arrive(order):
-        state, order, arriving = _reaching(state, order, event, late, arriving)
+        state, order, arriving, opening = _reaching(state, order, event, late, arriving)
+    elif not arriving and _still_to_take(order):
+        if sight is not None and sight.turns is not None:
+            state, order = _has_taken(state, order)
+        elif isinstance(event, BarClosed) and not late:
+            opening = True
+        else:
+            arriving = True
     turn = None
     if queue is not None and sight is not None and not arriving and _queued(order):
         if sight.turns is None:
@@ -681,6 +710,7 @@ def _continuous_turn(
         late=late,
         queue_turn=turn,
         book=book,
+        opening=opening,
     )
     after = current.oms.orders.find(order.order_id)
     if queue is not None and sight is not None:
@@ -701,20 +731,20 @@ def _reaching(
     event: MarketEvent,
     late: bool,
     arriving: bool,
-) -> tuple[ExecutionPipelineState, OMSOrder, bool]:
-    """``order``, still to meet a displayed book, at ``event``; and whether it arrives there.
+) -> tuple[ExecutionPipelineState, OMSOrder, bool, bool]:
+    """``order``, still to meet a displayed book, at ``event``; whether it arrives there.
 
     It does at every event but the bar whose open is its turn's price, under
-    ``NEXT_OPEN``: it was in the market for the whole of that one, and what it
-    does not fill there it rests with, having arrived (ADR-0086). One already
-    ``arriving``, its latency having ended within the event's bar, is priced by
-    that bar's close, whatever the book before it said.
+    ``NEXT_OPEN``: it was in the market for the whole of that one, takes at its open
+    (the last answer) and rests with what it does not fill there, having arrived
+    (ADR-0086). One already ``arriving``, its latency having ended within the event's
+    bar, is priced by that bar's close, whatever the book before it said.
     """
 
     if arriving or (not late and _opening(state, order, event) is not None):
         state, order = _arrival(state, order, False)
-        return state, order, arriving
-    return state, order, True
+        return state, order, arriving, not arriving
+    return state, order, True, False
 
 
 def _note_late_legs(

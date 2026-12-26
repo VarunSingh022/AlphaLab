@@ -30,6 +30,8 @@ from alphalab.runtime._pipeline.displayed import (
     _Book,
     _decision_of,
     _first,
+    _has_taken,
+    _held_from,
     _priced_within,
     _Taken,
     _taken_off,
@@ -456,6 +458,7 @@ def _work_order(
     late: bool = False,
     queue_turn: QueueTurn | None = None,
     book: _Book | None = None,
+    opening: bool = False,
 ) -> tuple[
     ExecutionPipelineState,
     tuple[ExecutionReport, ...],
@@ -500,6 +503,11 @@ def _work_order(
     waits while it does not stand; a resting order it reaches is filled for what
     it displays there. What an order gets from inside a bar it was there for is
     the bar's one price, book or none.
+
+    ``opening`` is the first turn of a limit order that was to take, at a bar it was in
+    the market for: it takes at the open when that is within its limit, costs included,
+    and rests through the bar when it is not -- or goes, if it must trade at once
+    (V44-F58).
     """
 
     timestamp = event.timestamp
@@ -515,16 +523,22 @@ def _work_order(
     if _venue_blocks(state, order.asset_id, timestamp, market_price):
         # Halted, or the market outside the venue's band (FUT-020): nothing
         # trades at this event. The order rests -- a market order too, to its
-        # next turn after -- unless it was to trade now or never.
-        return (_end_unfilled(state, order, timestamp) if one_shot else state), (), (), ()
+        # next turn after -- unless it was to trade now or never. A limit order
+        # still to meet a market that trades takes or rests there as this one
+        # leaves it (V44-F58).
+        if one_shot:
+            state = _end_unfilled(state, order, timestamp)
+        elif arriving or opening:
+            state, _ = _held_from(state, order, event)
+        return state, (), (), ()
 
     if terms.is_auction:
-        opening = order.time_in_force is TimeInForce.OPG
-        over = arriving or (late and (opening or _arrived_at(order) >= timestamp))
+        at_open = order.time_in_force is TimeInForce.OPG
+        over = arriving or (late and (at_open or _arrived_at(order) >= timestamp))
         bar = None if over else _session_bar(event, order.asset_id)
         if bar is None:
             return state, (), (), ()
-        price = bar.open if opening else bar.close
+        price = bar.open if at_open else bar.close
         if order.order_type is OrderType.LIMIT and not _within_limit(order, price):
             return _expire(state, order, timestamp), (), (), ()
         return _work_resting(
@@ -564,6 +578,7 @@ def _work_order(
         arriving, execution_price = True, reached
 
     if arriving:
+        current, order = _has_taken(current, order)
         if book is not None:
             return _reach_book(current, order, event, policy, book, rates)
         base = market_price if execution_price is None else execution_price
@@ -573,6 +588,17 @@ def _work_order(
             )
         current = _end_unfilled(current, order, timestamp) if one_shot else current
         return current, (), (), ()
+
+    if opening:
+        assert isinstance(event, BarClosed)  # only a bar opens
+        current, order = _has_taken(current, order)
+        opened = event.bar.open
+        if _within_limit(order, _taker_price(current, order, event, opened)):
+            return _work_resting(
+                current, order, event, policy, rates, price=opened, passive=False, one_shot=one_shot
+            )
+        if one_shot:
+            return _end_unfilled(current, order, timestamp), (), (), ()
 
     reach = None if queue_turn is None else queue_turn.reach
     if queue_turn is not None and not queue_turn.may_fill:

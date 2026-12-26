@@ -394,8 +394,11 @@ class OMSEngine:
     # =====================================================
 
     @staticmethod
-    def annotate(state: OMSState, order_id: OrderId, entries: Mapping[str, str]) -> OMSState:
+    def annotate(state: OMSState, order_id: OrderId, entries: Mapping[str, str | None]) -> OMSState:
         """Record ``entries`` in a working order's metadata, replacing what they name.
+
+        One given as ``None`` is removed (v4.4): what it noted is over, and the order
+        reads as one that never had it.
 
         Not a lifecycle transition -- the order's status does not move -- so no
         event is logged; the fact lives on the order, which a snapshot carries,
@@ -404,7 +407,10 @@ class OMSEngine:
         """
 
         order = OMSEngine._get(state, order_id)
-        return OMSEngine._store(state, evolve(order, metadata={**order.metadata, **entries}))
+        kept = {**order.metadata, **{k: v for k, v in entries.items() if v is not None}}
+        for name in [k for k, v in entries.items() if v is None]:
+            kept.pop(name, None)
+        return OMSEngine._store(state, evolve(order, metadata=kept))
 
     @staticmethod
     def trigger(state: OMSState, order_id: OrderId, timestamp: float) -> OMSState:

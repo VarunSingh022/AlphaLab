@@ -189,6 +189,7 @@ from alphalab.runtime.execution_pipeline import (
     _Reached,
     _recorded_orders,
     _share_out,
+    _shown_book,
 )
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunState
 
@@ -430,10 +431,10 @@ class AlgorithmBook:
             the order the parents were adopted.
         finished: Every parent ended, by parent order id, in the order they ended.
         fills: Every child fill, in the order the books received them.
-        arriving: The working limit children, by child id, priced to take from a
-            displayed book they have still to meet: released to trade from a later
-            event, or while no such book stood. Empty unless the run's fill policy
-            walks the book (v4.4, ADR-0086).
+        arriving: The working limit children, by child id, that are to take where
+            they reach the market and have still to: released to trade from a later
+            event with the market already within their limit, or priced to take from
+            a displayed book while none stood (v4.4, ADR-0086, V44-F58).
     """
 
     plan: ExecutionPlan
@@ -642,9 +643,15 @@ def _turn(
     *,
     arriving: bool,
     late: bool = False,
+    opening: bool = False,
     queue_turn: QueueTurn | None = None,
+    modelled: bool = False,
 ) -> tuple[AlgorithmBook, ExecutionPipelineState, AlgorithmState]:
-    """One child's turn at ``event``: its fill settled on the parent, its outcome booked."""
+    """One child's turn at ``event``: its fill settled on the parent, its outcome booked.
+
+    ``modelled`` says that the run's queue model answers for what the child meets at its
+    first turn (:func:`_met_by_its_model`), so one kept from trading here waits for nothing.
+    """
 
     progress = algorithm.children[child.child_id]
     turn = ExecutionPipeline.work_child(
@@ -656,6 +663,7 @@ def _turn(
         rates,
         arriving=arriving,
         late=late,
+        opening=opening,
         queue_turn=queue_turn,
     )
     fills = book.fills
@@ -677,9 +685,9 @@ def _turn(
     if turn.outcome is not None and turn.outcome is not OrderStatus.FILLED:
         algorithm = record_child_outcome(algorithm, child.child_id, turn.outcome, event.timestamp)
     waiting = book.arriving
-    if turn.waits and _queued_child(child):
+    if turn.waits and not modelled and _queued_child(child):
         waiting |= {child.child_id}
-    elif arriving and waiting:
+    elif (arriving or opening) and waiting:
         waiting -= {child.child_id}
     return replace(book, fills=fills, arriving=waiting), turn.state, algorithm
 
@@ -713,6 +721,7 @@ def _work_parent(
         if _past_its_slice(algorithm, child, at):
             algorithm = record_child_outcome(algorithm, child.child_id, OrderStatus.EXPIRED, at)
 
+    modelled = _met_by_its_model(pipeline, seen)
     # Children released before this event -- or at it, under SAME_EVENT -- trade:
     # under a queue model, a resting limit child from where the event leaves its
     # place in its level (ADR-0061).
@@ -724,8 +733,17 @@ def _work_parent(
                 pipeline, event.bar, before, child.released_at, child.released_at
             )
             # One priced to take meets its first displayed book as one that takes
-            # from it, and joins its level's queue with what it leaves (ADR-0086).
+            # from it, and joins its level's queue with what it leaves (ADR-0086). Where
+            # none is displayed it takes at the first price it meets, which is the open
+            # of a bar it was there for (V44-F58).
             arriving = child.child_id in book.arriving
+            opening = (
+                arriving
+                and isinstance(event, BarClosed)
+                and not late
+                and _shown_book(pipeline, event, child.asset_id) is None
+            )
+            arriving = arriving and not opening
             queued = queue is not None and seen is not None and _queued_child(child)
             if queued and not arriving:
                 assert queue is not None and seen is not None  # as queued says
@@ -746,7 +764,9 @@ def _work_parent(
                 fill_policy,
                 arriving=arriving,
                 late=late,
+                opening=opening,
                 queue_turn=turn,
+                modelled=modelled,
             )
             if queued and arriving:
                 assert queue is not None and seen is not None  # as queued says
@@ -774,9 +794,17 @@ def _work_parent(
                 continue
             if same_event:
                 book, pipeline, algorithm = _turn(
-                    book, pipeline, algorithm, child, event, rates, fill_policy, arriving=True
+                    book,
+                    pipeline,
+                    algorithm,
+                    child,
+                    event,
+                    rates,
+                    fill_policy,
+                    arriving=True,
+                    modelled=modelled,
                 )
-            elif _child_to_take(pipeline, child, event):
+            elif not modelled and _child_to_take(pipeline, child, event):
                 book = replace(book, arriving=book.arriving | {child.child_id})
             if queue is not None and seen is not None and _queued_child(child):
                 if not same_event and seen.observation.orders is not None:
@@ -786,6 +814,17 @@ def _work_parent(
                 queue = _join_child(queue, book, pipeline, algorithm, child, seen.observation)
 
     return (*_worked(book, pipeline, order_id, algorithm, at), queue)
+
+
+def _met_by_its_model(pipeline: ExecutionPipelineState, seen: _Seen | None) -> bool:
+    """Whether the run's queue model says itself what a child meets at its first turn.
+
+    One that reads the recorded orders does (ADR-0087), in a run that walks no book.
+    """
+
+    if seen is None or pipeline.execution.walked is not None:
+        return False
+    return seen.observation.orders is not None
 
 
 def _worked(
@@ -916,7 +955,8 @@ def _join_child(
     """``queue`` with ``child`` joined at this event, when it now rests in its level.
 
     By its own key, with what of it still works (ADR-0070). One ended has no
-    place, and one still to meet a displayed book does not rest yet (ADR-0086).
+    place, and one still to take where it reaches the market does not rest yet
+    (ADR-0086, V44-F58).
     """
 
     progress = algorithm.children[child.child_id]

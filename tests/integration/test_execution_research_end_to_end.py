@@ -5,14 +5,16 @@ declared venues: ALPHA, a cent of half-spread, a fifth of a cent a share and
 half a second; BETA, half a cent, half a cent a share and ninety seconds. Every
 figure below is calculated by hand from its bars and those costs.
 
-* **Queued children at each venue.** A TWAP of limit children at 50.10, waiting
-  their turn in a queue model, fills 2,500 of the 3,000 shares in five fills at
-  either venue -- a resting fill pays no spread -- so their commissions are 5.00
-  at ALPHA and 12.50 at BETA.
+* **Limit children at each venue.** A TWAP of limit children at 50.03 fills 2,500
+  of the 3,000 shares in four fills at either venue. The first is sent with the
+  market at 50.00, and takes 500 at the next bar's 50.02 and its venue's
+  half-spread; the market is above 50.03 when the others are, so they wait their
+  turn in a queue model and fill at the limit, paying no spread. The commissions
+  are 5.00 at ALPHA and 12.50 at BETA.
 * **The router prices taking the market.** For 3,000 shares ``CheapestVenue``
   finds 15.00 of spread and 15.00 of commission at BETA against 30.00 and 6.00
-  at ALPHA, and routes the parent to BETA, where the passive order then pays
-  more: the shortfall is higher. A router is only what it prices.
+  at ALPHA, and routes the parent to BETA, where an order most of which then
+  waits pays more: the shortfall is higher. A router is only what it prices.
 * **Latency priced.** A market order of 1,000 decided at the open's close fills,
   stamped only, at the next bar's close of 50.02 plus BETA's half-spread, 150
   seconds after the open; kept from the market for its ninety seconds, at the
@@ -57,8 +59,11 @@ def example() -> ModuleType:
     return module
 
 
-def test_each_venue_fills_the_queued_children_at_its_own_commission(example: ModuleType) -> None:
-    for name, code, commission in (("alpha", "ALPHA", D("5.00")), ("beta", "BETA", D("12.50"))):
+def test_each_venue_fills_the_limit_children_at_its_own_costs(example: ModuleType) -> None:
+    for name, code, commission, taken_at in (
+        ("alpha", "ALPHA", D("5.00"), D("50.03")),
+        ("beta", "BETA", D("12.50"), D("50.025")),
+    ):
         result = example.queued(name)
         assert isinstance(result, AlgorithmicQueuedResult)
         assert example.routed_to(result) == [(code, "router")]
@@ -66,14 +71,20 @@ def test_each_venue_fills_the_queued_children_at_its_own_commission(example: Mod
         assert (costs.venue, costs.filled, costs.fills, costs.commission) == (
             code,
             D("2500"),
-            5,
+            4,
             commission,
         )
-        # Every child fills on its parent's venue, at its limit or better, as a maker.
+        # Every child fills on its parent's venue: the one the market was within the
+        # limit of by taking, and those that waited at their limit. The slice nothing
+        # reached left its shares to the next.
         reports = result.state.execution.history
         assert {r.venue for r in reports} == {code}
-        assert all(r.fill_price <= example.LIMIT for r in reports)
-        assert {r.liquidity_flag for r in reports} == {"MAKER"}
+        assert [(r.fill_quantity, r.fill_price, r.liquidity_flag) for r in reports] == [
+            (D("500"), taken_at, "TAKER"),
+            (D("1000"), example.LIMIT, "MAKER"),
+            (D("500"), example.LIMIT, "MAKER"),
+            (D("500"), example.LIMIT, "MAKER"),
+        ]
 
 
 def test_the_router_prices_taking_the_market_and_routes_a_passive_order_to_beta(
@@ -84,7 +95,7 @@ def test_the_router_prices_taking_the_market_and_routes_a_passive_order_to_beta(
     assert [
         (r.fill_price, r.fill_quantity, r.commission) for r in routed.state.execution.history
     ] == [(r.fill_price, r.fill_quantity, r.commission) for r in beta.state.execution.history]
-    # The same fills, a higher commission: the passive order pays more at BETA.
+    # A half-spread saved on one fill of four, and a higher commission on them all.
     assert example.shortfall_bps(beta) > example.shortfall_bps(alpha)
 
 

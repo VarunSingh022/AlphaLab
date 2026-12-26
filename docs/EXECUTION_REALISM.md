@@ -86,7 +86,13 @@ required choice (D-V4).
 
 Under both held timings a limit or stop order meets the next bar from its open,
 as it always has; a quote, trade or tick has no open, so its turn is
-`NEXT_EVENT`'s. With a trading calendar declared for the listing venue,
+`NEXT_EVENT`'s. **A limit order takes or rests as it found the market.** One the
+market was already within when it was sent is no patient order: it takes at the first
+price it meets, a bar's open included, and pays the spread, slippage and commission a
+market order would, never past its limit. An immediate-or-cancel or fill-or-kill
+order never waits, so it takes there or goes. One priced to wait fills at its limit, or at
+a bar's better open, as the side that waited. (Before v4.4 an order held to a later event
+was always the second: V44-F58.) With a trading calendar declared for the listing venue,
 `NEXT_OPEN`'s intraday opening rule gives no order a turn at a pre- or
 post-market bar -- though what is due still expires -- so an order decided after a
 session's last bar fills at the next session's first open.

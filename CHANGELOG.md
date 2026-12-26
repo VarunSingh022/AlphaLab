@@ -640,6 +640,19 @@ v4.3 identity is reproduced without it.
   - while a halt held the position that comes first, which kept every other from being
     sold; and while a package that would have closed it waited for a halted leg. What can
     trade is now sold before what cannot, and a package puts a call off for one instant.
+- **A limit order sent through the market was filled as if it had been waiting** (V44-F58,
+  ADR-0060 amended; since v3.11). Held to a later event -- by `NEXT_EVENT` or `NEXT_OPEN`,
+  by a latency or a halt, or sent from a slice, a timer or a fill -- it paid its own limit at a quote
+  or a print: 110 in a market offering 100. At a bar it had the open and paid neither
+  spread, slippage nor a taker's commission, so generous limits in place of market orders
+  traded for nothing. It now takes at the first price it meets, costs included and within
+  its limit, as it always has when it trades at the event that sends it. An execution
+  plan's limit children are held to the same. An immediate-or-cancel or fill-or-kill limit
+  order never waits, so it takes at its first turn or goes: it was filled as one that had
+  waited wherever its limit was, and by a bar that came to its price only later, and it
+  rested on past a reopening auction that did not fill it. An order priced to wait is
+  unchanged. `examples/82_research_execution_across_venues.py` had bid 50.10 in a market
+  at 50.02 and called its order passive; its limit is now one that waits.
 - **An account on margin could spend its cash and no more** (V44-F55, ADR-0045 amended,
   ADR-0097; since v4.2.0). The requirement of an order on margin was asked of the cash
   alone. 180 shares at half down could be bought with ten thousand in one order and not in

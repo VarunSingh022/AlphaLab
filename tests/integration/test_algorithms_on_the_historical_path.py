@@ -699,12 +699,24 @@ def test_a_limit_parents_children_rest_at_its_limit_and_fill_only_when_crossed()
     assert all(p.child.order_type is OrderType.LIMIT for p in algorithm.children.values())
     assert all(p.child.limit_price == limit for p in algorithm.children.values())
     # A bar whose low reaches the limit fills the child as a maker: at the
-    # limit, or at the bar's open when it opened through it. Never above it.
+    # limit, or at the bar's open when it opened through it. Never above it. One
+    # released with the market within its limit takes instead at the next bar's open,
+    # and pays the spread to, where that is within it too (v4.4, V44-F58).
+    took = 0
     for fill in book.fills:
         opened = PRICES[int((fill.timestamp - T0) / MINUTE)]
         assert opened - Decimal("0.5") <= limit
-        assert fill.price == min(opened, limit) and fill.commission == COMMISSION
-    assert book.fills
+        child = algorithm.children[fill.child_id].child
+        found = PRICES[int((child.released_at - T0) / MINUTE)]  # a bar here closes as it opened
+        price = min(opened, limit)
+        if (
+            found < limit
+            and fill.timestamp == child.released_at + MINUTE
+            and opened + HALF_SPREAD <= limit
+        ):
+            price, took = opened + HALF_SPREAD, took + 1
+        assert fill.price == price and fill.commission == COMMISSION
+    assert 0 < took < len(book.fills)
 
 
 # --------------------------------------------------------------------------- #

@@ -172,7 +172,8 @@ def test_the_fill_policy_is_not_asked_about_a_child_the_queue_has_not_reached() 
     With one, the first child waits behind the 300 shown and is asked nothing
     until the print that reaches it, at 2; its successor, placed at that print,
     starts from an unknown queue and is asked when the offer touches the limit,
-    at 4, where the third joins with nothing ahead.
+    at 4. The third, placed there with the offer at its limit, is to take: it waits
+    in no queue (V44-F58).
     """
 
     expiring = StaticFill(FillStatus.EXPIRED)
@@ -199,7 +200,8 @@ def test_the_fill_policy_is_not_asked_about_a_child_the_queue_has_not_reached() 
     ]
     queued = results[True]
     assert isinstance(queued, AlgorithmicQueuedResult)
-    assert list(queued.queue.positions.values()) == [QueuePosition(LIMIT, D("0"))]
+    assert list(queued.queue.positions.values()) == []
+    assert len(queued.algorithms.arriving) == 1
 
 
 def test_a_child_the_runs_end_cancels_leaves_the_book() -> None:

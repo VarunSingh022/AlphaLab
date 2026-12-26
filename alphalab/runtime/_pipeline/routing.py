@@ -390,10 +390,11 @@ def _route_requests(
             current, held = _await_latency(current, order, instant, event.timestamp)
             if held is not None:
                 # Kept from the market until its latency has passed: its first
-                # turn is its asset's first event at or after then (ADR-0060).
-                if current.execution.walked is not None:
-                    current, held = _held_from(current, held, event)
+                # turn is its asset's first event at or after then (ADR-0060). The
+                # step records the order as it was sent, and the state what it is to
+                # do where it arrives (V44-F58).
                 orders.append(held)
+                current, _ = _held_from(current, held, event)
                 continue
         if current.config.routing is not ExecutionRouting.SIMULATED:
             # The order is now working and belongs to whoever routes it -- the
@@ -407,9 +408,8 @@ def _route_requests(
             # at the price the strategy decided on (EXE-001), and not in the step
             # whose feedback placed it (EXE-005). Its reservation stays held
             # until then.
-            if current.execution.walked is not None:
-                current, order = _held_from(current, order, event)
             orders.append(order)
+            current, _ = _held_from(current, order, event)
             continue
         asked, book = policy, None
         if current.execution.walked is not None:

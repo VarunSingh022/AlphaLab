@@ -379,9 +379,9 @@ class ChildTurn:
             in full; ``CANCELLED`` for a market child's unfilled remainder, which
             is withdrawn after its one attempt, as a market order's is;
             ``REJECTED`` or ``EXPIRED`` when the fill policy decided so.
-        waits: Whether the child has still to take from a book: the run's fill
-            policy walks one and none stood at this event, so a child that takes
-            had no turn (v4.4, ADR-0086).
+        waits: Whether the child has still to take: it had no turn at this event,
+            since the run's fill policy walks a book and none stood (v4.4,
+            ADR-0086), or since its venue let nothing trade (V44-F58).
     """
 
     state: ExecutionPipelineState

@@ -47,7 +47,7 @@ from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.runtime._pipeline.common import _READY_AT
-from alphalab.runtime._pipeline.displayed import _to_arrive
+from alphalab.runtime._pipeline.displayed import _still_to_take, _to_arrive
 from alphalab.runtime._pipeline.margin import _venue_blocks
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
 from alphalab.runtime._pipeline.records import _about
@@ -440,7 +440,8 @@ def _queue_after_step(
     event of its own to join at, and starts its first turn from an unknown queue
     instead. So does one still on its way to the market (``POST_LATENCY_EVENT``,
     ADR-0060), which joins at the bar its latency ended within when that is where
-    it arrives. One still to meet a displayed book it is priced to take from
+    it arrives. One still to meet a displayed book it is priced to take from --
+    or, where none is displayed, the first price it is to take at (V44-F58) --
     rests nowhere yet: it joins where it meets one, with what it leaves
     (ADR-0086). In an instrument whose orders the model reads one by one, those
     of ``placed`` that had their turn join, and no other
@@ -470,7 +471,12 @@ def _queue_after_step(
         ) is not None:
             continue
         order = state.oms.orders.find(order_id)
-        if not _queued(order) or not _ready(order, event.timestamp) or _to_arrive(order):
+        if (
+            not _queued(order)
+            or not _ready(order, event.timestamp)
+            or _to_arrive(order)
+            or _still_to_take(order)
+        ):
             continue
         if observation is None:
             observation = _queue_observation(event)

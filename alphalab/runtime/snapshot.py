@@ -232,8 +232,9 @@ from alphalab.risk.surfaces import (
     observed_to_primitives,
 )
 from alphalab.runtime._pipeline.common import (
+    _DUE,
     COUNT_ANNOTATIONS,
-    FLAG_ANNOTATIONS,
+    DUE_ANNOTATIONS,
     INSTANT_ANNOTATIONS,
 )
 from alphalab.runtime._pipeline.fx_margin import _require_marginable
@@ -3181,11 +3182,11 @@ def _annotated(oms: OMSSnapshot) -> OMSSnapshot:
                 raise StateDecodeError(
                     f"oms order {order.order_id}'s {key} is not a count: {text!r}"
                 )
-        for key in FLAG_ANNOTATIONS:
+        for key in DUE_ANNOTATIONS:
             text = metadata.get(key)
-            if text not in (None, "0", "1"):
+            if text not in (None, _DUE):
                 raise StateDecodeError(
-                    f"oms order {order.order_id}'s {key} is neither yes nor no: {text!r}"
+                    f"oms order {order.order_id}'s {key} is neither due nor over: {text!r}"
                 )
         orders.append(replace(order, metadata=metadata) if restated() else order)
     return replace(oms, orders=tuple(orders)) if restated() else oms

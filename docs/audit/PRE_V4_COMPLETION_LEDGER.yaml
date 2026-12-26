@@ -663,7 +663,7 @@ findings:
     rationale: "Basic execution realism."
     release: "v3.11.0"
     implementation_status: "implemented (v3.11.0)"
-    test_status: "tests/integration/test_order_terms.py"
+    test_status: "tests/integration/test_order_terms.py; tests/regression/test_a_limit_takes_the_market_it_was_sent_into.py"
     benchmark_status: "n/a"
     documentation_status: "CHANGELOG 3.11.0; ADR-0046"
     api_impact: "additive"
@@ -673,6 +673,7 @@ findings:
     v4_disposition: "IMPLEMENT"
     verified: "code review"
     v311_outcome: "OrderTerms(order_type, limit_price, stop_price, time_in_force, expire_at) on Intent, OrderRequest and Order (OMS schema 2, allocation schema 2); LIMIT, STOP, STOP_LIMIT; IOC, FOK, GTD, DAY, OPG, CLS; resting simulated orders filled as makers or takers. A simulated DAY order must state expire_at; calendars inside simulation are EXE-010 (v3.12)."
+    v440_outcome: "Corrected (W34, V44-F58, ADR-0060 amended), as found in v3.11.0 to v4.3.0: a limit order the market was already within when it was sent, held to a later event, was filled as one that had rested -- at its own limit from a quote or a print, and at a bar's open without the costs of taking. It takes at the first price it meets, within its limit, and rests with what it leaves; an execution plan's limit child does the same."
 
   - id: "EXE-004"
     category: "missing_capability"

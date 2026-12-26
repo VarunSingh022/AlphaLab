@@ -16,9 +16,10 @@ Prerequisites
 Topics
 ------
 
-• One decision -- buy 3,000 shares -- worked by a TWAP of limit children that
-  wait their turn in a queue model, at venue ALPHA, at venue BETA, and routed
-  between them by each venue's own costs
+• One decision -- buy 3,000 shares, at 50.03 or better -- worked by a TWAP of
+  limit children, at venue ALPHA, at venue BETA, and routed between them by each
+  venue's own costs: a child that finds the market within its limit takes it and
+  pays the spread, and the others wait their turn in a queue model
 • What each run paid, attributed to the venue that charged it, and each run's
   implementation shortfall
 • The same order kept from the market by each venue's latency, filling at a
@@ -198,7 +199,7 @@ VENUES: Mapping[str, Mapping[str, VenueExecution]] = {
 
 STRATEGY_ID = "EX82-BUYER"
 QUANTITY = Decimal("3000")
-LIMIT = Decimal("50.10")
+LIMIT = Decimal("50.03")
 START_CASH = Decimal("1000000")
 SEED = 82
 CONTEXTS = context_factory(FixedClock(0.0), DiscardingLogger())
@@ -270,15 +271,17 @@ def run_config(
     )
 
 
-#: The parent: 3,000 shares at a limit of 50.10, good until cancelled, worked
+#: The parent: 3,000 shares at a limit of 50.03, good until cancelled, worked
 #: by six TWAP slices over half an hour. Its children are limit orders at the
-#: same limit, and they wait their turn in the queue.
+#: same limit. The first is sent with the market at 50.00, so it takes; the
+#: market is above the limit when the others are, so they wait their turn in the
+#: queue, and what one leaves the next takes up.
 PARENT = OrderTerms.limit(LIMIT, TimeInForce.GTC)
 PLAN = ExecutionPlan(AlgorithmAssignment(TWAP(6, Urgency.neutral()), 30 * MINUTE, Decimal("1")))
 
 
 def queued(name: str) -> BacktestResult:
-    """Part 1: the parent, worked in queued children at ``name``'s venues."""
+    """Part 1: the parent, worked in limit children at ``name``'s venues."""
 
     return BacktestEngine.run(
         run_config(VENUES[name]),
@@ -415,16 +418,17 @@ def number(value: Decimal | None, places: int = 2) -> str:
 def main() -> None:
     print("Example 82 -- research execution across venues (plan scenario S-09)\n")
 
-    print("1. Three thousand shares at 50.10, six queued TWAP slices")
+    print("1. Three thousand shares at 50.03 or better, in six TWAP slices")
     for name in ("alpha", "beta", "routed"):
         result = queued(name)
         ((venue_code, how),) = routed_to(result)
         costs = costs_by_venue(result).get(venue_code)
         filled = "nothing" if costs is None else f"{number(costs.filled, 0)} in {costs.fills} fills"
+        took = sum(r.liquidity_flag == "TAKER" for r in result.state.execution.history)
         charged = "nothing" if costs is None else number(costs.commission)
         print(
-            f"   {name:>6}: routed to {venue_code} by {how}; filled {filled}; commission "
-            f"{charged}; shortfall {number(shortfall_bps(result))} bps"
+            f"   {name:>6}: routed to {venue_code} by {how}; filled {filled}, {took} by taking; "
+            f"commission {charged}; shortfall {number(shortfall_bps(result))} bps"
         )
 
     print("\n2. A thousand shares at the market, ninety seconds from BETA")

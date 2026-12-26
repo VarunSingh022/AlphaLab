@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1246) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1286) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -97,7 +97,8 @@ nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
 (W33, VF1019-VF1084), and what a run is told between its records on every driver and
 every instruction from every hook, capital moved between a run's strategies, a series
 read at a calendar's sessions, and what an account on margin must trade, may borrow and is
-told (W34, VF1085-VF1246). Run them with ``--only VF01,...``.
+told, and what a limit order sent through the market pays (W34, VF1085-VF1286). Run them
+with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -210,10 +211,10 @@ RETARGETED: dict[str, Any] = {
         "XR10",
         "an order on its way joins a queue at the event it was placed on",
         _QUEUES,
-        "        if not _queued(order) or not _ready(order, event.timestamp) or "
-        "_to_arrive(order):\n            continue\n        if observation is None:\n",
-        "        if not _queued(order) or _to_arrive(order):\n"
-        "            continue\n        if observation is None:\n",
+        "            or not _ready(order, event.timestamp)\n"
+        "            or _to_arrive(order)\n"
+        "            or _still_to_take(order)\n",
+        "            or _to_arrive(order)\n            or _still_to_take(order)\n",
     ),
     "XR16": Mutation(
         "XR16",
@@ -3113,15 +3114,15 @@ V44: tuple[Any, ...] = (
         "VF329",
         "an order placed in a session takes part in its opening auction",
         _WORKING,
-        "        over = arriving or (late and (opening or _arrived_at(order) >= timestamp))\n",
+        "        over = arriving or (late and (at_open or _arrived_at(order) >= timestamp))\n",
         "        over = arriving or (late and _arrived_at(order) >= timestamp)\n",
     ),
     Mutation(
         "VF330",
         "an order placed as a day closed takes part in its closing auction",
         _WORKING,
-        "        over = arriving or (late and (opening or _arrived_at(order) >= timestamp))\n",
-        "        over = arriving or (late and opening)\n",
+        "        over = arriving or (late and (at_open or _arrived_at(order) >= timestamp))\n",
+        "        over = arriving or (late and at_open)\n",
     ),
     Mutation(
         "VF331",
@@ -3502,8 +3503,9 @@ V44: tuple[Any, ...] = (
         "VF382",
         "an auction order is taken for one that meets the book",
         _DISPLAYED,
-        "    if order.order_type is not OrderType.LIMIT or order.terms.is_auction:\n",
-        "    if order.order_type is not OrderType.LIMIT:\n",
+        "    if order.order_type is not OrderType.LIMIT or limit is None or "
+        "order.terms.is_auction:\n",
+        "    if order.order_type is not OrderType.LIMIT or limit is None:\n",
     ),
     Mutation(
         "VF383",
@@ -3685,8 +3687,9 @@ V44: tuple[Any, ...] = (
         "an order still to meet a displayed book rests where it was priced to take",
         _RUN_AUCTIONS,
         "    if book is not None and _to_arrive(order):\n"
-        "        state, order, arriving = _reaching(state, order, event, late, arriving)\n",
-        "",
+        "        state, order, arriving, opening = _reaching(state, order, event, late, arriving)\n"
+        "    elif not arriving and _still_to_take(order):\n",
+        "    if not arriving and _still_to_take(order):\n",
     ),
     Mutation(
         "VF406",
@@ -3717,10 +3720,10 @@ V44: tuple[Any, ...] = (
         "VF409",
         "an order waiting for a book joins a queue where it was placed",
         _QUEUES,
-        "        if not _queued(order) or not _ready(order, event.timestamp) or "
-        "_to_arrive(order):\n            continue\n        if observation is None:\n",
-        "        if not _queued(order) or not _ready(order, event.timestamp):\n"
-        "            continue\n        if observation is None:\n",
+        "            or not _ready(order, event.timestamp)\n"
+        "            or _to_arrive(order)\n"
+        "            or _still_to_take(order)\n",
+        "            or not _ready(order, event.timestamp)\n            or _still_to_take(order)\n",
     ),
     Mutation(
         "VF410",
@@ -3749,16 +3752,14 @@ V44: tuple[Any, ...] = (
         "VF413",
         "an order its latency keeps is not priced as it was placed",
         _ROUTING,
-        "                if current.execution.walked is not None:\n"
-        "                    current, held = _held_from(current, held, event)\n",
+        "                current, _ = _held_from(current, held, event)\n",
         "",
     ),
     Mutation(
         "VF414",
         "an order held to its next event is taken for one that rests",
         _ROUTING,
-        "            if current.execution.walked is not None:\n"
-        "                current, order = _held_from(current, order, event)\n",
+        "            current, _ = _held_from(current, order, event)\n",
         "",
     ),
     Mutation(
@@ -3779,7 +3780,7 @@ V44: tuple[Any, ...] = (
         "VF417",
         "an order on its way is priced as it was placed",
         _PIPELINE,
-        "        if current.execution.walked is not None:\n"
+        "        if _latency_spent(current):\n"
         "            current = _on_their_way(current, event)\n",
         "",
     ),
@@ -3824,7 +3825,7 @@ V44: tuple[Any, ...] = (
         "VF423",
         "a limit child that waits for a book is not recorded as waiting",
         _ALGORITHMIC,
-        "    if turn.waits and _queued_child(child):\n",
+        "    if turn.waits and not modelled and _queued_child(child):\n",
         "    if False:\n",
     ),
     Mutation(
@@ -3838,7 +3839,7 @@ V44: tuple[Any, ...] = (
         "VF425",
         "a limit child released to a later event rests where it was priced to take",
         _ALGORITHMIC,
-        "            elif _child_to_take(pipeline, child, event):\n",
+        "            elif not modelled and _child_to_take(pipeline, child, event):\n",
         "            elif False:\n",
     ),
     Mutation(
@@ -3903,7 +3904,7 @@ V44: tuple[Any, ...] = (
         "VF434",
         "a payload may say anything of whether an order met a book",
         _RUNTIME_SNAPSHOT,
-        '            if text not in (None, "0", "1"):\n',
+        "            if text not in (None, _DUE):\n",
         "            if False:\n",
     ),
     Mutation(
@@ -9958,6 +9959,313 @@ V44: tuple[Any, ...] = (
         _RUN_RETENTION,
         "    if not _in_the_open_instant(market.events, policy.market_history):\n",
         "    if True:\n",
+    ),
+    # --- V44-F58: a limit order takes or rests as it finds the market -----
+    Mutation(
+        "VF1247",
+        "A run would not remember that a held limit order is to take, and would fill "
+        "it as one that had waited.",
+        _DISPLAYED,
+        "        return _noted(state, order, _TO_TAKE, takes)\n",
+        "        return state, order\n",
+    ),
+    Mutation(
+        "VF1248",
+        "An order that must trade at once, held to a later event with the market "
+        "short of its limit, would wait there.",
+        _DISPLAYED,
+        "        takes = order.time_in_force in _IMMEDIATE or _within_the_market(\n",
+        "        takes = _within_the_market(\n",
+    ),
+    Mutation(
+        "VF1249",
+        "A note would stay on its order once what it noted is over, and the order's payload move.",
+        _DISPLAYED,
+        "    if (key in order.metadata) is due:\n",
+        "    if key in order.metadata or not due:\n",
+    ),
+    Mutation(
+        "VF1250",
+        "An order would be judged by the market of whichever instrument's event it was sent at.",
+        _DISPLAYED,
+        "    shown = _own_market(state, event, asset_id)\n    buying",
+        "    shown = event\n    buying",
+    ),
+    Mutation(
+        "VF1251",
+        "A buyer at the offer would be taken to wait.",
+        _DISPLAYED,
+        "        return shown.quote.ask <= limit if buying else shown.quote.bid >= limit\n",
+        "        return shown.quote.ask < limit if buying else shown.quote.bid >= limit\n",
+    ),
+    Mutation(
+        "VF1252",
+        "A seller at the bid would be taken to wait.",
+        _DISPLAYED,
+        "        return shown.quote.ask <= limit if buying else shown.quote.bid >= limit\n",
+        "        return shown.quote.ask <= limit if buying else shown.quote.bid > limit\n",
+    ),
+    Mutation(
+        "VF1253",
+        "An order inside the spread would take.",
+        _DISPLAYED,
+        "        return shown.quote.ask <= limit if buying else shown.quote.bid >= limit\n",
+        "        return shown.quote.bid <= limit if buying else shown.quote.ask >= limit\n",
+    ),
+    Mutation(
+        "VF1254",
+        "A buyer at the very price printed would take.",
+        _DISPLAYED,
+        "    return mark < limit if buying else mark > limit\n",
+        "    return mark <= limit if buying else mark > limit\n",
+    ),
+    Mutation(
+        "VF1255",
+        "A seller at the very price printed would take.",
+        _DISPLAYED,
+        "    return mark < limit if buying else mark > limit\n",
+        "    return mark < limit if buying else mark >= limit\n",
+    ),
+    Mutation(
+        "VF1256",
+        "A plan's child would wait where its instrument displays no book, whatever its limit.",
+        _DISPLAYED,
+        "        return _within_the_market(state, child.asset_id, child.side, limit, event)\n",
+        "        return False\n",
+    ),
+    Mutation(
+        "VF1257",
+        "An order that waited for a reopening auction would meet the market a second "
+        "time after it.",
+        _DISPLAYED,
+        "    return _has_taken(*_arrival(state, order, False))\n",
+        "    return _arrival(state, order, False)\n",
+    ),
+    Mutation(
+        "VF1258",
+        "In a run that walks books, one that waited for the auction would meet its "
+        "book as a new arrival after it.",
+        _DISPLAYED,
+        "    return _has_taken(*_arrival(state, order, False))\n",
+        "    return _has_taken(state, order)\n",
+    ),
+    Mutation(
+        "VF1259",
+        "A payload saying neither yes nor no of whether an order is to take would be restored.",
+        _COMMON,
+        "DUE_ANNOTATIONS: Final = (_BOOK_ARRIVAL, _TO_TAKE)\n",
+        "DUE_ANNOTATIONS: Final = (_BOOK_ARRIVAL,)\n",
+    ),
+    Mutation(
+        "VF1260",
+        "What an order that took left of itself would take again at every turn.",
+        _WORKING,
+        "    if arriving:\n        current, order = _has_taken(current, order)\n",
+        "    if arriving:\n",
+    ),
+    Mutation(
+        "VF1261",
+        "What an order that took at a bar's open left would take again at the next one's.",
+        _WORKING,
+        "        current, order = _has_taken(current, order)\n        opened = event.bar.open\n",
+        "        opened = event.bar.open\n",
+    ),
+    Mutation(
+        "VF1262",
+        "An order would take at an open its costs carry past its limit.",
+        _WORKING,
+        "        if _within_limit(order, _taker_price(current, order, event, opened)):\n",
+        "        if _within_limit(order, opened):\n",
+    ),
+    Mutation(
+        "VF1263",
+        "Taking at a bar's open would cost nothing.",
+        _WORKING,
+        "price=opened, passive=False, one_shot=one_shot\n",
+        "price=opened, passive=True, one_shot=one_shot\n",
+    ),
+    Mutation(
+        "VF1264",
+        "An order that must trade at once would wait through a bar that opened past its limit.",
+        _WORKING,
+        "        if one_shot:\n"
+        "            return _end_unfilled(current, order, timestamp), (), (), ()\n"
+        "\n"
+        "    reach",
+        "\n    reach",
+    ),
+    Mutation(
+        "VF1265",
+        "A limit order sent into a halt would be filled, when trading resumes, as "
+        "one that had waited.",
+        _WORKING,
+        "        elif arriving or opening:\n"
+        "            state, _ = _held_from(state, order, event)\n",
+        "",
+    ),
+    Mutation(
+        "VF1266",
+        "One left behind by a bar in a halt would still take when trading resumes.",
+        _WORKING,
+        "        elif arriving or opening:\n",
+        "        elif arriving:\n",
+    ),
+    Mutation(
+        "VF1267",
+        "A bar an order was there for would be met at its close, and not its open.",
+        _RUN_AUCTIONS,
+        "        elif isinstance(event, BarClosed) and not late:\n"
+        "            opening = True\n"
+        "        else:\n",
+        "        else:\n",
+    ),
+    Mutation(
+        "VF1268",
+        "A bar that opened before an order was sent would be met at its open.",
+        _RUN_AUCTIONS,
+        "        elif isinstance(event, BarClosed) and not late:\n",
+        "        elif isinstance(event, BarClosed):\n",
+    ),
+    Mutation(
+        "VF1269",
+        "A queue model that reads the recorded orders would be passed over at an "
+        "order's first turn.",
+        _RUN_AUCTIONS,
+        "        if sight is not None and sight.turns is not None:\n"
+        "            state, order = _has_taken(state, order)\n"
+        "        elif",
+        "        if",
+    ),
+    Mutation(
+        "VF1270",
+        "In a run that walks books, an order at the open of a bar it was there for "
+        "would pay nothing to take.",
+        _RUN_AUCTIONS,
+        "        return state, order, arriving, not arriving\n",
+        "        return state, order, arriving, False\n",
+    ),
+    Mutation(
+        "VF1271",
+        "An order that waited for an auction would not be told that it had met the market there.",
+        _RUN_AUCTIONS,
+        "        current, order = _has_met(current, order)\n",
+        "",
+    ),
+    Mutation(
+        "VF1272",
+        "An immediate order an auction's price did not reach would live on past it.",
+        _RUN_AUCTIONS,
+        "            if one_shot:\n"
+        "                current = _end_unfilled(current, order, event.timestamp)\n"
+        "                orders.append(current.oms.orders.find(order_id))\n"
+        "            continue\n",
+        "            continue\n",
+    ),
+    Mutation(
+        "VF1273",
+        "An immediate order an auction gave nothing would live on past it.",
+        _RUN_AUCTIONS,
+        "                if one_shot:\n                    current = _end_unfilled(",
+        "                if market:\n                    current = _end_unfilled(",
+    ),
+    Mutation(
+        "VF1274",
+        "What an auction left of an immediate order would rest.",
+        _RUN_AUCTIONS,
+        "price=price, passive=True, one_shot=one_shot\n",
+        "price=price, passive=True, one_shot=market\n",
+    ),
+    Mutation(
+        "VF1275",
+        "An order still to take would stand in a queue from the event it was sent at.",
+        _QUEUES,
+        "            or _to_arrive(order)\n            or _still_to_take(order)\n",
+        "            or _to_arrive(order)\n",
+    ),
+    Mutation(
+        "VF1276",
+        "An order its latency keeps would be judged by the market it was sent into, "
+        "and not by the one it reaches.",
+        _PIPELINE,
+        "        if _latency_spent(current):\n"
+        "            current = _on_their_way(current, event)\n",
+        "        if current.execution.walked is not None:\n"
+        "            current = _on_their_way(current, event)\n",
+    ),
+    Mutation(
+        "VF1277",
+        "A plan's child would take at a bar's open though its costs carry it past its limit.",
+        _PIPELINE,
+        "            and _within_limit(view, _taker_price(state, view, event, opened))\n",
+        "",
+    ),
+    Mutation(
+        "VF1278",
+        "A plan's child would meet a bar it was there for at nothing but its limit.",
+        _PIPELINE,
+        "        opened = event.bar.open if opening and isinstance(event, BarClosed) else None\n",
+        "        opened = None\n",
+    ),
+    Mutation(
+        "VF1279",
+        "A plan's child sent into a halt would be filled, when trading resumes, as "
+        "one that had waited.",
+        _PIPELINE,
+        "            waits = _child_to_take(state, child, event)\n",
+        "            waits = False\n",
+    ),
+    Mutation(
+        "VF1280",
+        "A plan's resting child would be asked again in a halt whether it is to take.",
+        _PIPELINE,
+        "            limited\n"
+        "            and (arriving or opening)\n"
+        "            and _venue_blocks(",
+        "            limited\n            and _venue_blocks(",
+    ),
+    Mutation(
+        "VF1281",
+        "What a plan's child that took at an open left would take again at the next one's.",
+        _ALGORITHMIC,
+        "    elif (arriving or opening) and waiting:\n",
+        "    elif arriving and waiting:\n",
+    ),
+    Mutation(
+        "VF1282",
+        "A plan's child would meet a bar it was there for at its close.",
+        _ALGORITHMIC,
+        "            arriving = arriving and not opening\n",
+        "            opening = False\n",
+    ),
+    Mutation(
+        "VF1283",
+        "A plan's child would meet a bar that opened before it was sent at its open.",
+        _ALGORITHMIC,
+        "                and isinstance(event, BarClosed)\n                and not late\n",
+        "                and isinstance(event, BarClosed)\n",
+    ),
+    Mutation(
+        "VF1284",
+        "A plan's child would not take from a book its instrument displays at a bar.",
+        _ALGORITHMIC,
+        "                and not late\n"
+        "                and _shown_book(pipeline, event, child.asset_id) is None\n",
+        "                and not late\n",
+    ),
+    Mutation(
+        "VF1285",
+        "A queue model that reads the recorded orders would be passed over at a "
+        "child's first turn.",
+        _ALGORITHMIC,
+        "    return seen.observation.orders is not None\n",
+        "    return False\n",
+    ),
+    Mutation(
+        "VF1286",
+        "A plan's child kept from trading would be taken from a queue model that answers for it.",
+        _ALGORITHMIC,
+        "    if turn.waits and not modelled and _queued_child(child):\n",
+        "    if turn.waits and _queued_child(child):\n",
     ),
 )
 
