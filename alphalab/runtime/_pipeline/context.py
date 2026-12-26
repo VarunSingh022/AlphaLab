@@ -12,15 +12,15 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Final
 
-from alphalab.allocation.state import AllocationState
 from alphalab.common.evolve import evolve
-from alphalab.execution.auction import AuctionReopening
-from alphalab.instrument.registry import InstrumentRegistry
-from alphalab.market.state import MarketState
-from alphalab.oms.state import OMSState
-from alphalab.portfolio.engine import PortfolioState
-from alphalab.risk.state import RiskState
-from alphalab.runtime._pipeline.model import ContextFactory
+from alphalab.portfolio.fx import FxRates
+from alphalab.portfolio.fx_margin import FxMarginPosition, fx_margin_positions
+from alphalab.runtime._pipeline.margin import margin_position
+from alphalab.runtime._pipeline.model import (
+    ContextFactory,
+    ExecutionPipelineState,
+    MarginPosition,
+)
 from alphalab.runtime.context_views import (
     CapitalView,
     HistoryView,
@@ -38,25 +38,43 @@ from alphalab.strategy.context import StrategyContext
 #: A strategy that holds nothing.
 _NO_HOLDINGS: Final[Mapping[str, Decimal]] = MappingProxyType({})
 
-#: No instrument has reopened by auction.
-_NO_REOPENINGS: Final[Mapping[str, AuctionReopening]] = MappingProxyType({})
+
+class _Margins:
+    """The account's margin at a hook's instant, read when a strategy asks for it (ADR-0097).
+
+    Not worked out for a context whose strategy does not: it goes over what the account
+    holds on margin, which is why the step's own check keeps its sums instead.
+    """
+
+    __slots__ = ("_as_of", "_rates", "_state")
+
+    def __init__(self, state: ExecutionPipelineState, rates: FxRates, as_of: float) -> None:
+        self._state = state
+        self._rates = rates
+        self._as_of = as_of
+
+    def account(self) -> MarginPosition | None:
+        """What the positions held on margin require, or ``None`` where none is."""
+
+        return margin_position(self._state, self._rates, self._as_of)
+
+    def dealers(self) -> tuple[FxMarginPosition, ...]:
+        """What each of the account's FX margin agreements requires (ADR-0085)."""
+
+        return fx_margin_positions(self._state.portfolio, self._rates, self._as_of)
 
 
 def _populate_context(
     context_factory: ContextFactory,
-    *,
-    portfolio: PortfolioState,
-    risk: RiskState,
-    market: MarketState,
-    market_prices: Mapping[str, Decimal],
-    oms: OMSState,
-    allocation: AllocationState,
-    instruments: InstrumentRegistry | None,
+    state: ExecutionPipelineState,
+    rates: FxRates,
     as_of: float,
-    window: int | None,
-    reopened: Mapping[str, AuctionReopening] = _NO_REOPENINGS,
 ) -> ContextFactory:
     """Wrap a caller's factory so the pipeline owns what only it can know.
+
+    Everything a strategy is shown is ``state``'s, as it stands when it is asked.
+    ``as_of`` is the look-ahead bound: the instant of the hook, never a wall clock. A
+    strategy sees everything up to and including what it is being told, and nothing after.
 
     The caller's :data:`ContextFactory` signature is unchanged and every
     existing factory keeps working: this calls it, then overlays the eight fields
@@ -88,12 +106,19 @@ def _populate_context(
             which is the failure ADR-0026 decision 10 refuses.
     """
 
+    portfolio, allocation, market = state.portfolio, state.allocation, state.market
+    instruments = state.config.instruments
     portfolio_view = PortfolioView(portfolio)
-    risk_view = RiskView(risk)
-    market_view = MarketView(market, market_prices)
-    history_view = HistoryView(market, as_of, window)
-    universe_view = UniverseView(instruments, as_of, reopened, market.auctions, market.controls)
-    working = _WorkingOrders(oms, allocation)
+    if portfolio.account.agreements or (instruments is not None and instruments.margined):
+        risk_view = RiskView(state.risk, _Margins(state, rates, as_of))
+    else:
+        risk_view = RiskView(state.risk)
+    market_view = MarketView(market, state.market_prices)
+    history_view = HistoryView(market, as_of, state.config.retention.market_history)
+    universe_view = UniverseView(
+        instruments, as_of, state.execution.reopened, market.auctions, market.controls
+    )
+    working = _WorkingOrders(state.oms, allocation)
     holdings = allocation.strategy_positions
 
     def populate(strategy_id: str) -> StrategyContext:

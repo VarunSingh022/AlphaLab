@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.order_request import OrderRequest
 from alphalab.execution.report import ExecutionReport
@@ -35,9 +36,13 @@ from alphalab.runtime._pipeline.fx_margin import (
     _margined_forward,
     _working_under,
 )
-from alphalab.runtime._pipeline.instruments import _declared, _fx_record, _fx_record_in
+from alphalab.runtime._pipeline.instruments import _fx_record, _fx_record_in
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
-from alphalab.runtime._pipeline.payments import _fx_line, _working_payments
+from alphalab.runtime._pipeline.payments import (
+    _fx_line,
+    _purchased_on_margin,
+    _working_payments,
+)
 from alphalab.runtime._pipeline.values import _EXACT_SUM, _settlement_currency_for
 from alphalab.runtime.exceptions import RuntimeValidationError
 
@@ -207,7 +212,7 @@ def _fx_margin_refusal(
             return held
         free = _payable(state.portfolio, state.config.instruments, currency, at, at)
         for taken in (
-            _working_payments(state, currency, owed=False),
+            _working_payments(state, currency, owed=False, whole=True),
             paid.get(currency, Decimal("0")),
             held,
         ):
@@ -596,12 +601,18 @@ def _spends_owed_cash(
     economics = _economics_of(state, report.asset_id)
     if economics is not None and not economics.settlement.pays_notional:
         return False
-    ctx = ACCOUNTING_CONTEXT
-    cost = ctx.add(
-        ctx.multiply(ctx.multiply(quantity, report.fill_price), _multiplier(economics)),
-        report.commission,
-    )
+    cost = _purchase_cost(report, quantity, economics)
     return _spends_what_is_owed(state, report.currency, cost, report.timestamp, report.timestamp)
+
+
+def _purchase_cost(
+    report: ExecutionReport, quantity: Decimal, economics: InstrumentEconomics | None
+) -> Decimal:
+    """What a purchase's fill pays, its commission included, in the currency it settles in."""
+
+    ctx = ACCOUNTING_CONTEXT
+    paid = ctx.multiply(ctx.multiply(quantity, report.fill_price), _multiplier(economics))
+    return ctx.add(paid, report.commission)
 
 
 def _spends_what_is_owed(
@@ -636,28 +647,18 @@ def _fx_financed(
     it leaves, as a purchase is (v4.4, V44-F21).
     """
 
-    buying = quantity > 0
-    pays = terms.quote if buying else terms.base
+    pays, cost = _fx_cost(terms, report, quantity)
     line = None if terms.line is None else terms.line.currency
     if line == pays:
         return line
-    ctx = ACCOUNTING_CONTEXT
-    cost = (
-        ctx.add(ctx.multiply(quantity, report.fill_price), report.commission)
-        if buying
-        else quantity.copy_abs()
-    )
     short = _spends_what_is_owed(state, pays, cost, report.timestamp, settles_at)
     return pays if short else line
 
 
-def _purchased_on_margin(state: ExecutionPipelineState, asset_id: str, quantity: Decimal) -> bool:
-    """Whether a fill buying ``quantity`` is booked as a financed debit (FUT-018)."""
+def _fx_cost(terms: FxTerms, report: ExecutionReport, quantity: Decimal) -> tuple[str, Decimal]:
+    """What an FX fill pays, and the currency it pays it in."""
 
     if quantity <= 0:
-        return False
-    registry = state.config.instruments
-    if registry is None or not registry.margined or asset_id not in registry.margined:
-        return False
-    record = _declared(state, asset_id)
-    return record is not None and record.margin is not None and record.margin.purchase_on_margin
+        return terms.base, quantity.copy_abs()
+    paid = ACCOUNTING_CONTEXT.multiply(quantity, report.fill_price)
+    return terms.quote, ACCOUNTING_CONTEXT.add(paid, report.commission)

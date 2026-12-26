@@ -36,6 +36,7 @@ from alphalab.instrument.margin import (
     read_surface,
 )
 from alphalab.instrument.record import InstrumentRecord
+from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.instrument.terms import OptionTerms
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import Side as OMSSide
@@ -55,11 +56,13 @@ from alphalab.runtime._pipeline.kept import (
     _KEPT_FROM,
     _NOT_KEPT,
     _NOTHING,
+    _Kept,
     _kept_sums,
     _of_the_orders,
     _Terms,
 )
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, MarginHolding, MarginPosition
+from alphalab.runtime._pipeline.risk_sync import _cash_to_spend
 from alphalab.runtime._pipeline.values import (
     _price_in_base,
     _settlement_currency_for,
@@ -71,7 +74,7 @@ from alphalab.strategy.events import Intent, IntentKind
 _HELD: Final = "what the margined positions require"
 _GROWN: Final = "what the working orders' growth requires"
 #: The sums kept of each, by name.
-_INITIAL, _MAINTENANCE, _HAIRCUT = "initial", "maintenance", "haircut"
+_INITIAL, _MAINTENANCE, _HAIRCUT, _LENT = "initial", "maintenance", "haircut", "lent"
 
 
 def margin_position(
@@ -184,6 +187,10 @@ def _margin_holding(
     if position.quantity > 0 and position.pays_notional and terms.haircut:
         haircut = ctx.multiply(value, terms.haircut)
         collateral = ctx.multiply(unit_value, terms.haircut)
+    lent = Decimal("0")
+    if terms.purchase_on_margin and position.quantity > 0 and position.pays_notional:
+        kept = initial if haircut is None else ctx.add(initial, haircut)
+        lent = max(lent, ctx.subtract(value, kept))
     holding = MarginHolding(
         asset_id,
         position.quantity,
@@ -196,6 +203,7 @@ def _margin_holding(
         unit_maintenance,
         terms.haircut if position.pays_notional else Decimal("0"),  # haircut_rate
         option,
+        lent,
     )
     return holding, haircut
 
@@ -250,32 +258,44 @@ def _margin_standing(
     registry = state.config.instruments
     if registry is None or not registry.margined:
         return None
-    if registry.margin_model is None and len(registry.margined) >= _KEPT_FROM:
-        try:
-            kept = _kept_sums(
-                _HELD,
-                (state.portfolio.book._positions,),
-                None,
-                (state.config, state.portfolio.account),
-                registry.margined,
-                partial(_required_in, state, rates, as_of),
-                partial(_rate_into_base, state, rates, as_of),
-            )
-        except _NOT_KEPT:
-            kept = None
-        if kept is not None:
-            if not kept.assets:
-                return None
-            initial, maintenance = kept.total(_INITIAL), kept.total(_MAINTENANCE)
-            haircuts = kept.total(_HAIRCUT)
-            if initial is not None and maintenance is not None and haircuts is not None:
-                for owed in _undelivered_value(state, rates, as_of):
-                    haircuts += owed
-                equity = _own_equity(state.portfolio, rates, as_of)
-                return _Standing(
-                    ACCOUNTING_CONTEXT.subtract(equity, haircuts), initial, maintenance
-                )
+    kept = _kept_requirements(state, registry, rates, as_of)
+    if kept is not None:
+        if not kept.assets:
+            return None
+        initial, maintenance = kept.total(_INITIAL), kept.total(_MAINTENANCE)
+        haircuts = kept.total(_HAIRCUT)
+        if initial is not None and maintenance is not None and haircuts is not None:
+            for owed in _undelivered_value(state, rates, as_of):
+                haircuts += owed
+            equity = _own_equity(state.portfolio, rates, as_of)
+            return _Standing(ACCOUNTING_CONTEXT.subtract(equity, haircuts), initial, maintenance)
     return margin_position(state, rates, as_of)
+
+
+def _kept_requirements(
+    state: ExecutionPipelineState, registry: InstrumentRegistry, rates: FxRates, as_of: float
+) -> _Kept | None:
+    """What each margined position adds to the account's margin, kept; ``None``: read each.
+
+    Where the account's requirement is its positions' own, and enough are margined for
+    keeping what each adds to be quicker than reading it again.
+    """
+
+    assert registry.margined is not None  # its callers asked
+    if registry.margin_model is not None or len(registry.margined) < _KEPT_FROM:
+        return None
+    try:
+        return _kept_sums(
+            _HELD,
+            (state.portfolio.book._positions,),
+            None,
+            (state.config, state.portfolio.account),
+            registry.margined,
+            partial(_required_in, state, rates, as_of),
+            partial(_rate_into_base, state, rates, as_of),
+        )
+    except _NOT_KEPT:
+        return None
 
 
 def _required_in(
@@ -290,6 +310,8 @@ def _required_in(
     added = [(_INITIAL, (holding.initial,)), (_MAINTENANCE, (holding.maintenance,))]
     if haircut is not None:
         added.append((_HAIRCUT, (haircut,)))
+    if holding.lent:
+        added.append((_LENT, (holding.lent,)))
     currency = state.portfolio.positions[asset_id].currency
     return _Terms(0, tuple(added), _foreign(state, currency))
 
@@ -493,6 +515,76 @@ def _buying_power_charge(
         # requirement is not charged again here, offset-blind (FUT-019).
         return Decimal("0")
     return _unit_margin(state, asset_id, record.margin, unit_value, rates, at)
+
+
+def _lent_on_margin(state: ExecutionPipelineState, rates: FxRates, at: float) -> Decimal:
+    """What the account's holdings let it pay or commit beyond its cash (v4.4, ADR-0097).
+
+    What each holding bought on margin lends (:attr:`MarginHolding.lent`), less what the
+    account has borrowed already: its cash below zero. By each instrument's own terms,
+    whatever model the account's requirement is.
+
+    Until v4.4 an order on margin was charged its requirement against the cash alone,
+    which the first such purchase had spent. 180 shares at half down could be bought with
+    ten thousand in one order and not in four, and what a book gained could not be
+    borrowed on (V44-F55).
+    """
+
+    registry = state.config.instruments
+    if registry is None or not registry.margined:
+        return Decimal("0")
+    kept = _kept_requirements(state, registry, rates, at)
+    lent = None if kept is None else kept.total(_LENT)
+    ctx = ACCOUNTING_CONTEXT
+    if lent is None:
+        lent = Decimal("0")
+        for asset_id in registry.margined:
+            held = _margin_holding(state, asset_id, rates, at)
+            if held is not None:
+                lent = ctx.add(lent, held[0].lent)
+    if lent and state.risk.buying_power <= 0:
+        cash = _cash_to_spend(state.portfolio, registry, rates, at, state.risk.cash)
+        lent = max(Decimal("0"), ctx.add(lent, min(Decimal("0"), cash)))
+    return lent
+
+
+def _borrows_for(
+    state: ExecutionPipelineState, currency: str, cost: Decimal, rates: FxRates, at: float
+) -> bool:
+    """Whether what ``currency``'s cash falls short of ``cost`` by is lent on margin (ADR-0097).
+
+    Asked of a fill the gate let through on cash that was there. A purchase on margin
+    placed since has spent it, and lends as much again: the account pays with what it
+    borrows. Until v4.4 the fill stopped the run (V44-F55).
+    """
+
+    registry = state.config.instruments
+    if registry is None or not registry.margined:
+        return False
+    ctx = ACCOUNTING_CONTEXT
+    held = max(Decimal("0"), state.portfolio.cash.available_cash(currency))
+    if cost <= held:
+        return False
+    lent = _lent_on_margin(state, rates, at)
+    return bool(lent) and _in_base(state, ctx.subtract(cost, held), currency, rates, at) <= lent
+
+
+def _kept_back(
+    state: ExecutionPipelineState, asset_id: str, unit_value: Decimal, rates: FxRates, at: float
+) -> Decimal | None:
+    """What a unit bought on margin takes of what the account can pay: the rest, it lends.
+
+    Its initial requirement and its haircut, in the base currency; ``None`` for an
+    instrument whose terms do not let it be bought on margin.
+    """
+
+    record = _declared(state, asset_id)
+    terms = None if record is None else record.margin
+    if terms is None or not terms.purchase_on_margin:
+        return None
+    ctx = ACCOUNTING_CONTEXT
+    required = _unit_margin(state, asset_id, terms, unit_value, rates, at)
+    return ctx.add(required, ctx.multiply(unit_value, terms.haircut))
 
 
 def _borrow_refusal(state: ExecutionPipelineState, request: OrderRequest, at: float) -> str | None:

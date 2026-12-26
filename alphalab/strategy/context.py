@@ -218,7 +218,24 @@ class RiskViewProtocol(Protocol):
 
     @property
     def margin(self) -> Any:
-        """Current margin status."""
+        """Current margin status: gross exposure against net asset value."""
+        ...
+
+    @property
+    def account_margin(self) -> Any | None:
+        """What the account's positions on margin require now, or ``None`` where none is held.
+
+        A :class:`~alphalab.runtime.execution_pipeline.MarginPosition`: the figures the run
+        calls margin on (v4.4, ADR-0097).
+        """
+        ...
+
+    @property
+    def dealer_margin(self) -> Sequence[Any]:
+        """What each of the account's FX margin agreements requires now, and holds.
+
+        A :class:`~alphalab.portfolio.fx_margin.FxMarginPosition` for each (v4.4, ADR-0097).
+        """
         ...
 
     @property
@@ -502,6 +519,8 @@ class NoRiskView:
     ``active_limits``, ``margin`` and ``exposure`` answer ``None``: there is no
     honest empty value for a limit set, and inventing a permissive one would
     read as "no limits apply" to a strategy checking its own headroom.
+    ``account_margin`` is ``None`` and ``dealer_margin`` empty, as they are where
+    nothing is held on margin: :attr:`available` says which.
     """
 
     @property
@@ -535,6 +554,14 @@ class NoRiskView:
     @property
     def margin(self) -> Any:
         return None
+
+    @property
+    def account_margin(self) -> Any | None:
+        return None
+
+    @property
+    def dealer_margin(self) -> Sequence[Any]:
+        return ()
 
     @property
     def exposure(self) -> Any:

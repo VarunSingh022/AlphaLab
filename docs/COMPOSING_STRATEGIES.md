@@ -276,6 +276,26 @@ beside the plan and its limit children wait their turn at their price level,
 filling only as far as the model says has reached the front; the result is then
 an `AlgorithmicQueuedResult`, holding both books (v4.3, ADR-0061).
 
+**An account on margin.** An instrument that declares `MarginTerms` ties up its initial
+requirement, and one whose terms say `purchase_on_margin` is bought on it, the rest being
+borrowed. What the holdings lend is there for the next such order, so a leveraged book
+can be built in steps, and for a fill whose cash a purchase on margin has spent (v4.4,
+ADR-0097). `context.risk_view.account_margin` is what the run calls margin on, read at the
+hook:
+
+```python
+margin = context.risk_view.account_margin
+if margin is not None and margin.equity < margin.maintenance * Decimal("1.5"):
+    (held, *_) = margin.holdings  # in the order a call would sell them
+    fewer = margin.deficit / held.unit_initial
+```
+
+Below the maintenance requirement the run sells for the account: the least that restores
+the initial one, at each instrument's next event, in the order the terms' `priority` gives
+and whatever can trade before what is halted. What a strategy has resting in the way is
+withdrawn, and it hears of it in `on_order`. A lender's buy-in is made the same way.
+Example 105 builds such a book, and keeps it from ever being called.
+
 ## 6. Features, factors and models
 
 A strategy computes its features in its hooks, from what it has been shown. Keep

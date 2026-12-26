@@ -50,6 +50,8 @@ from alphalab.backtesting.schedule import DailyAccrual, DailyInterest, Scheduled
 from alphalab.backtesting.stress import stressed
 from alphalab.common.order_terms import MARKET, OrderTerms, OrderType, TimeInForce
 from alphalab.conventions.daycount import DayCount
+from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
+from alphalab.conventions.lot import LotSpecification
 from alphalab.core.enums import AssetType
 from alphalab.execution.commission import FixedCommission
 from alphalab.execution.policy import FillTiming
@@ -59,6 +61,7 @@ from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import FxKind, FxLine, FxTerms
 from alphalab.lifecycle import digest_run
 from alphalab.oms.order import Order
+from alphalab.oms.status import OrderStatus
 from alphalab.oms.status import OrderType as OMSOrderType
 from alphalab.persistence.serializer import deserialize, serialize
 from alphalab.portfolio import (
@@ -77,7 +80,7 @@ from alphalab.portfolio.settlement import FX_AGREEMENT
 from alphalab.portfolio.types import TransactionType
 from alphalab.risk import FxMarginCall
 from alphalab.risk.events import MarginCall
-from alphalab.risk.limits import MarginLimit, OrderSizeLimit
+from alphalab.risk.limits import MarginLimit, OrderSizeLimit, PositionLimit
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.execution_pipeline import ExecutionPipeline, margin_position
@@ -509,17 +512,19 @@ def test_a_step_returns_the_orders_its_calls_placed() -> None:
 
 
 def test_an_offset_risk_refuses_leaves_the_call_recorded_and_is_asked_again() -> None:
-    """Two deals of 500,000 and a limit of 900,000 an order: one of a million cannot pass."""
+    """Two deals of 500,000, and no position over 900,000: one offset of a million cannot pass."""
 
+    limits = permissive_risk_limits()
     result, _ = played(
         "100000",
         {(WED, FORWARD.asset_id): MILLION / 2, (WED + 60, FORWARD.asset_id): MILLION / 2},
         {**FALLING, WED + 60: "1.1000", SEP: "1.0100", OCT: "1.0100"},
         agreements=(replace(AGREED, close_out=FxCloseOut.ALL),),
         risk_limits=replace(
-            permissive_risk_limits(),
+            limits,
             margin=MarginLimit(WIDE),
-            order_size=OrderSizeLimit(D("900000"), WIDE),
+            order_size=OrderSizeLimit(WIDE, WIDE),
+            position=PositionLimit(D("900000"), WIDE),
         ),
     )
     unpaid = [c for c in calls(result) if c.paid < c.called]
@@ -527,7 +532,144 @@ def test_an_offset_risk_refuses_leaves_the_call_recorded_and_is_asked_again() ->
     assert all(c.orders == () for c in unpaid)
     assert len(result.fills) == 2
     refused = {v.rule for d in result.state.risk.history for v in d.violations}
-    assert refused == {"OrderSizeQuantity"}
+    assert refused == {"PositionLimit"}
+
+
+def test_an_offset_over_the_largest_order_is_dealt_at_the_calls_after() -> None:
+    """The same deals on 104,000, and no order over 500,000: half goes with each call.
+
+    At par the halves have lost 50,000 each. With three commissions and what the second
+    still ties up, 25,000 at first and 15,000 to keep, less 10,000, that is more than there
+    is. Until v4.4's release every call was refused whole, and the deals stood (V44-F54).
+    """
+
+    result, _ = played(
+        "104000",
+        {(WED, FORWARD.asset_id): MILLION / 2, (WED + 60, FORWARD.asset_id): MILLION / 2},
+        {**FALLING, WED + 60: "1.1000", SEP: "1.0000", OCT: "1.0000"},
+        agreements=(replace(AGREED, close_out=FxCloseOut.ALL),),
+        risk_limits=replace(
+            permissive_risk_limits(),
+            margin=MarginLimit(WIDE),
+            order_size=OrderSizeLimit(MILLION / 2, WIDE),
+        ),
+    )
+    unpaid = [c for c in calls(result) if c.paid < c.called]
+    assert [(c.timestamp, len(c.orders)) for c in unpaid] == [(AUG, 1), (SEP, 1)]
+    assert unpaid[1].initial_requirement == D("115075")
+    assert [(o.quantity, o.status) for o in placed(result)] == [
+        (MILLION / 2, OrderStatus.FILLED),
+        (MILLION / 2, OrderStatus.FILLED),
+    ]
+    assert [(f.filled_at, f.price) for f in result.fills[2:]] == [
+        (SEP, D("1.0000")),
+        (OCT, D("1.0000")),
+    ]
+    assert all(d.approved for d in result.state.risk.history)
+
+
+@pytest.mark.parametrize(
+    ("traded_in", "pounds"),
+    [
+        (None, "200800"),
+        ({"lot": LotSpecification(D("50000"), D("50000"))}, "250000"),
+        ({"lot": LotSpecification(D("1000"), D("300000"))}, "300000"),
+        ({"minimum_notional": D("500000")}, "384616"),
+    ],
+    ids=["any", "lots", "least", "worth"],
+)
+def test_an_offset_is_one_its_instrument_trades(
+    traded_in: Mapping[str, Any] | None, pounds: str
+) -> None:
+    """Of a million pounds 200,800 would do. 500,000 dollars are worth 384,616 at the last quote."""
+
+    pound = POUND
+    if traded_in is not None:
+        stated = InstrumentEconomics(D(1), SettlementModel.CASH_EQUITY, **traded_in)
+        pound = replace(POUND, economics=stated)
+    both = replace(
+        STERLING, rates=(AGREED.rates[0], STERLING.rates[0]), close_out=FxCloseOut.REDUCE
+    )
+    rates = [
+        FxRate("GBP", "USD", D(rate), at, "test")
+        for at, rate in ((WED, "1.3000"), (LATE, "1.2500"))
+    ]
+    result, trader = played(
+        "100000",
+        {(WED, FORWARD.asset_id): D("200000"), (WED, pound.asset_id): MILLION},
+        {WED: "1.1000", LATE: "1.1000", AUG: "1.1000"},
+        also=[(pound, {WED: "1.3000", AUG: "1.2500"})],
+        more={"rates": rates},
+        agreements=(both,),
+        also_settles=frozenset({"EUR", "GBP"}),
+    )
+    assert trader.rejections == []
+    assert {o.asset_id: o.quantity for o in placed(result)} == {
+        FORWARD.asset_id: D("200000"),
+        pound.asset_id: D(pounds),
+    }
+
+
+def test_deals_two_strategies_share_are_offset_as_one_order_in_the_instruments_lots() -> None:
+    """Half a million each, in lots of a million: neither has one to sell on its own."""
+
+    lots = InstrumentEconomics(
+        D(1), SettlementModel.CASH_EQUITY, lot=LotSpecification(MILLION, MILLION)
+    )
+    forward = replace(FORWARD, economics=lots)
+    marks = {WED: "1.1000", MID: "1.0800", LATE: "1.0600", AUG: "1.0600"}
+    result = BacktestEngine.run(
+        config(
+            "60000",
+            forward,
+            agreements=(replace(AGREED, close_out=FxCloseOut.ALL),),
+            strategies=("A", "B"),
+        ),
+        quotes((forward, marks)),
+        several({sid: {(WED, forward.asset_id): MILLION / 2} for sid in ("A", "B")}),
+        context_factory,
+        schedule=inputs(marks),
+    )
+    (offset,) = placed(result)
+    assert (offset.quantity, offset.status) == (MILLION, OrderStatus.FILLED)
+    dealt = result.state.trade_records[-1]
+    assert {c.strategy_id: c.quantity for c in dealt.contributions} == {
+        "A": -MILLION / 2,
+        "B": -MILLION / 2,
+    }
+
+
+class Rolls(Trader):
+    """Asks at one instant to sell its forward and buy another date's, both or neither."""
+
+    def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        at, asset = event.quote.timestamp, event.quote.asset_id
+        if (at, asset) != (MID, FORWARD.asset_id):
+            return super().on_quote(context, event)
+        legs = (Leg(FORWARD.asset_id, D(-1)), Leg(OCTOBER.asset_id, D(1)))
+        terms = OrderTerms(time_in_force=TimeInForce.GTC)
+        return (
+            Intent(
+                "S", "ROLL", MILLION, timestamp=at, kind=IntentKind.PACKAGE, legs=legs, terms=terms
+            ),
+        )
+
+
+def test_a_roll_waiting_for_its_other_leg_puts_a_close_out_off_for_one_instant() -> None:
+    """October is not quoted again, so the roll never deals. It might have, on 29 August."""
+
+    result, _ = played(
+        "100000",
+        marks={**FALLING, SEP: "1.0100", OCT: "1.0100"},
+        also=[(OCTOBER, {WED: "1.1000"})],
+        trader=Rolls(dict(HEDGE)),
+        agreements=(replace(AGREED, close_out=FxCloseOut.ALL),),
+    )
+    unpaid = [(c.timestamp, len(c.orders)) for c in calls(result) if c.paid < c.called]
+    assert unpaid[:2] == [(AUG, 0), (SEP, 1)]
+    (offset,) = placed(result)
+    assert (offset.quantity, offset.status) == (MILLION, OrderStatus.FILLED)
+    assert [f.filled_at for f in result.fills] == [WED, OCT]
 
 
 # --------------------------------------------------------------------------- #
@@ -548,6 +690,31 @@ def test_an_order_the_account_could_not_margin_is_refused_before_it_exists() -> 
     result, trader = played("45000", marks={WED: "1.1000"})
     assert trader.rejections == [] and calls(result) == []
     assert moves(result) == [(WED, D("45000"), D("45000"))]
+
+
+def test_what_a_waiting_purchase_would_lend_margins_no_deal() -> None:
+    """A dealer is posted cash. A purchase on margin takes 60,000 of 100,000, and lends half.
+
+    45,000 are asked for a million euros, and 40,000 would be left.
+    """
+
+    levered = replace(
+        SHARE,
+        margin=MarginTerms(MarginBasis.VALUE_RATE, D("0.5"), D("0.3"), purchase_on_margin=True),
+    )
+    trader = Patient(
+        {(WED, levered.asset_id): D("600"), (WED + 60, FORWARD.asset_id): MILLION}, {WED: "100"}
+    )
+    result, _ = played(
+        "100000",
+        marks={WED + 60: "1.1000"},
+        spot={WED: "1.1000"},
+        also=[(levered, {WED: "101"})],
+        trader=trader,
+    )
+    (reason,) = trader.rejections
+    assert "for a call of 45000 USD, and the book can post 40000.0" in reason
+    assert result.fills == ()
 
 
 def test_a_smaller_deal_the_same_cash_can_margin_is_dealt() -> None:

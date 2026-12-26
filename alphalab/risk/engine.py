@@ -79,6 +79,7 @@ class RiskEngine:
         charge: Decimal | None = None,
         margin: tuple[Decimal, Decimal] | None = None,
         payment: tuple[Decimal, Decimal] | None = None,
+        lent: Decimal | None = None,
     ) -> tuple[RiskState, RiskDecision]:
         """Judge ``request`` against every limit, on the book it would leave.
 
@@ -105,6 +106,9 @@ class RiskEngine:
                 is to pay it. Buying power is charged for what an order adds to a
                 position, and a purchase past a short pays for the cover as well
                 (v4.4, V44-F23). ``None`` asks only the charge.
+            lent: What the account's holdings let it commit to margin beyond its
+                cash, for an order charged its margin (v4.4, V44-F55): drawn on
+                only when the cash is not enough. ``None`` is nothing.
         """
 
         validate_order_request(request)
@@ -120,6 +124,7 @@ class RiskEngine:
             charge=charge,
             margin=margin,
             payment=payment,
+            lent=lent,
         )
 
         checks = (

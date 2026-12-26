@@ -64,19 +64,7 @@ def _deliver_instant(
     """
 
     at = event.timestamp
-    populated = _populate_context(
-        context_factory,
-        portfolio=state.portfolio,
-        risk=state.risk,
-        market=state.market,
-        market_prices=state.market_prices,
-        oms=state.oms,
-        allocation=state.allocation,
-        instruments=state.config.instruments,
-        reopened=state.execution.reopened,
-        window=state.config.retention.market_history,
-        as_of=at,
-    )
+    populated = _populate_context(context_factory, state, rates, at)
     if state.allocation.budget.allocator:
         current, intents, pending = _asked_in_turn(state, event, populated, at)
     else:
@@ -341,19 +329,7 @@ def _deliver_feedback(
     if not deliveries:
         return state, (), (), _NO_ROUTING
 
-    populated = _populate_context(
-        context_factory,
-        portfolio=state.portfolio,
-        risk=state.risk,
-        market=state.market,
-        market_prices=market_prices,
-        oms=state.oms,
-        allocation=state.allocation,
-        instruments=state.config.instruments,
-        reopened=state.execution.reopened,
-        window=state.config.retention.market_history,
-        as_of=instant,
-    )
+    populated = _populate_context(context_factory, state, rates, instant)
     strategy, intents = StrategyEngine.deliver(state.strategy, deliveries, populated, instant)
     current, ordered, amended = _instructions_requested(
         evolve(state, strategy=strategy),

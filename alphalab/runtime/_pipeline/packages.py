@@ -51,6 +51,7 @@ from alphalab.runtime._pipeline.common import (
     _PACKAGE,
     _PACKAGE_AFTER,
     _PACKAGE_FROM,
+    _PACKAGE_LEGS,
     _REST_TURNS,
     _REST_UNTIL,
     _Routed,
@@ -402,8 +403,6 @@ def _book_package(
         current = evolve(current, portfolio=portfolio)
     return current
 
-
-_PACKAGE_LEGS: Final = "package_legs"
 
 #: The package's label, its intent's ``instrument``: recorded, never resolved.
 _PACKAGE_LABEL: Final = "package_label"

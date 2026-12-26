@@ -456,8 +456,14 @@ class PortfolioEngine:
         move cash. A position is booked by one set of economics for its life.
 
         ``commission`` is signed since v3.11 (ledger ACC-007): a negative one is
-        a rebate, which a venue pays a liquidity provider. And a price need only
-        be one the economics admit: positive, unless they allow otherwise --
+        a rebate, which a venue pays a liquidity provider. A positive one is owed
+        for a trade that happened. Only a purchase paid in cash spends it from cash
+        the account holds, with its price; what a sale's comes to beyond its proceeds,
+        and what a contract's comes to that moves no notional, is debited whether or
+        not cash covers it (v4.4, ADR-0097). Until v4.4 each was refused for want of
+        cash, and stopped the run that was closing the position (V44-F56).
+
+        A price need only be one the economics admit: positive, unless they allow otherwise --
         or, for a contract's ``final_settlement`` (v4.1.1, FUT-012), zero too:
         an option that expires worthless is closed at nothing, which no trade
         could have been.
@@ -466,6 +472,8 @@ class PortfolioEngine:
             InvalidTransactionError: If the price is not one the economics
                 admit, the quantity is zero, any figure is not finite, or the
                 economics differ from those the open position was booked by.
+            InsufficientFundsError: If the fill is a purchase paid in cash, and the
+                account's does not cover it.
             UnknownCurrencyUnitsError: If the account cannot say what the
                 settlement currency's minor unit is.
         """
@@ -585,14 +593,16 @@ class PortfolioEngine:
         # the shares are owed -- so its cost is debited whether or not cash
         # covers it, as a margin account's debit balance is; a forced
         # liquidation of an account whose short has outrun its cash is exactly
-        # this (FUT-017). Every other cost is spent from cash the account holds.
+        # this (FUT-017). So is the fee of a sale, or of a contract that moves no
+        # notional: it buys nothing, and is owed for what was done (V44-F56).
+        # Every other cost is a purchase's, spent from cash the account holds.
         covering = pos.quantity < 0 < quantity <= -pos.quantity
         if cash_impact > 0:
             new_cash = new_cash.deposit(cash_impact, currency)
-        elif cash_impact < 0 and (covering or financed):
-            # ``financed``: a delivery the account takes on margin, debited as
-            # the obligation it is -- what the caller has checked its margin
-            # terms allow (FUT-017).
+        elif cash_impact < 0 and (covering or financed or quantity < 0 or not pos.pays_notional):
+            # ``financed``: a delivery the account takes on margin, or a purchase it
+            # borrows for, debited as the obligation it is -- what the caller has
+            # checked its margin terms allow (FUT-017).
             new_cash = new_cash.settle(cash_impact, currency)
         elif cash_impact < 0:
             new_cash = new_cash.withdraw(-cash_impact, currency)
@@ -698,6 +708,8 @@ class PortfolioEngine:
         (``FX_LEG``) carrying the settlement metadata, so a restore rebuilds the
         same pending index. A leg the account pays is spent from cash it holds:
         a deal is not financed, and a debit its cash does not cover is refused.
+        What a sale's commission comes to beyond the quote it receives is owed, as
+        a sale's always is (v4.4, V44-F56).
         ``financed`` names the currency a pair's line lets the deal leave owing
         (v4.3, ADR-0077): a leg paid in it is owed whether or not cash covers
         it, the deficit recorded, as a variation margin is. The execution path
@@ -762,8 +774,11 @@ class PortfolioEngine:
         for amount, currency in ((base_cash, base), (quote_settled, quote)):
             if amount > 0:
                 cash = cash.deposit(amount, currency)
-            elif amount < 0 and (agreement is not None or currency == financed):
-                cash = cash.settle(amount, currency)  # on margin, or on the pair's line
+            elif amount < 0 and (
+                agreement is not None or currency == financed or (currency == quote and not buying)
+            ):
+                # On margin, on the pair's line, or a commission past what a sale brings.
+                cash = cash.settle(amount, currency)
             elif amount < 0:
                 cash = cash.withdraw(-amount, currency)
 
@@ -864,7 +879,9 @@ class PortfolioEngine:
         ``price``, ``quote`` per unit, to be settled at the deal's fixing by
         the difference, in ``settlement_currency`` (:meth:`fix_ndf`). The trade
         delivers nothing. Its commission is in ``quote``, the pair's price
-        currency, as every fill's is, and is pending with the deal.
+        currency, as every fill's is, and is pending with the deal. It is owed for a
+        deal that was struck, whether or not the account holds that currency, which
+        it often may not: until v4.4 the deal was refused for want of it (V44-F56).
 
         The deal is one ledger transaction (``FX_LEG``), with no cash of its own,
         recording what its fixing needs: the notional, the rate, the fixing
@@ -883,7 +900,6 @@ class PortfolioEngine:
             InvalidTransactionError: If the two currencies are one, the
                 settlement currency is neither, the quantity is zero, the price
                 is not positive, or a figure is not finite.
-            InsufficientFundsError: If ``quote``'s cash cannot pay the commission.
         """
 
         if base == quote or settlement_currency not in (base, quote):
@@ -900,11 +916,7 @@ class PortfolioEngine:
                 f"An NDF in {asset_id} at {price} is refused: a rate is positive."
             )
         commission = to_money(commission, quote, state.account.currency_units)
-        cash = state.cash
-        if commission > 0 and agreement is None:
-            cash = cash.withdraw(commission, quote)
-        elif commission != 0:
-            cash = cash.settle(-commission, quote)  # a rebate, or owed on margin
+        cash = state.cash.settle(-commission, quote) if commission else state.cash
         account_id = state.account.account_id
         deal_id = str(new_id())
         recorded = {

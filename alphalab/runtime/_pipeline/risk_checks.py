@@ -42,7 +42,11 @@ from alphalab.runtime._pipeline.commitments import (
 )
 from alphalab.runtime._pipeline.common import _HELD_TIMINGS
 from alphalab.runtime._pipeline.economics import _unit_value
-from alphalab.runtime._pipeline.margin import _buying_power_charge, _projected_margin
+from alphalab.runtime._pipeline.margin import (
+    _buying_power_charge,
+    _lent_on_margin,
+    _projected_margin,
+)
 from alphalab.runtime._pipeline.model import (
     ExecutionPipelineConfig,
     ExecutionPipelineState,
@@ -193,6 +197,23 @@ def _risk_decision(
         _price_in_base(state, request.asset_id, request.price, rates, timestamp),
     ).copy_abs()
     working = _working(state, rates, timestamp)
+    buying = request.side is CoreSide.BUY
+    charge = _buying_power_charge(state, request.asset_id, price, rates, timestamp, buying)
+    lent = None
+    instruments = state.config.instruments
+    if (
+        instruments is not None
+        and request.asset_id in (instruments.margined or ())
+        and not (buying and charge is None)
+        and (
+            state.oms.active_orders
+            or ACCOUNTING_CONTEXT.multiply(price if charge is None else charge, request.quantity)
+            > state.risk.buying_power
+        )
+    ):
+        # An order in a margined instrument may commit what the holdings lend once the
+        # cash falls short: all but a purchase its terms have paid from cash (ADR-0097).
+        lent = _lent_on_margin(state, rates, timestamp)
     return RiskEngine.evaluate(
         state.risk,
         request,
@@ -201,11 +222,10 @@ def _risk_decision(
         price=price,
         working=working,
         buckets=_bucket_exposures(state, request, price, working),
-        charge=_buying_power_charge(
-            state, request.asset_id, price, rates, timestamp, request.side is CoreSide.BUY
-        ),
+        charge=charge,
         margin=_gate_margin(state, request, rates, timestamp),
         payment=_payment(state, request, price, held, working, rates, timestamp),
+        lent=lent,
     )
 
 

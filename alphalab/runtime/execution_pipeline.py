@@ -105,7 +105,7 @@ from alphalab.runtime._pipeline.auctions import (
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
 from alphalab.runtime._pipeline.capital import _asked_in_turn
 from alphalab.runtime._pipeline.cash import _spends_what_is_owed
-from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING
+from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING, _Routed
 from alphalab.runtime._pipeline.common import _NO_LOTS as _NO_LOTS
 from alphalab.runtime._pipeline.common import _NO_MINIMUMS as _NO_MINIMUMS
 from alphalab.runtime._pipeline.common import _NO_MULTIPLIERS as _NO_MULTIPLIERS
@@ -865,22 +865,7 @@ class ExecutionPipeline:
         # order is the guarantee: reading ``state.portfolio`` here would show the
         # strategy a book marked at the previous event's prices while risk
         # evaluated its order against these.
-        populated = _populate_context(
-            context_factory,
-            portfolio=current.portfolio,
-            risk=current.risk,
-            market=state.market,
-            market_prices=market_prices,
-            oms=current.oms,
-            allocation=current.allocation,
-            instruments=state.config.instruments,
-            reopened=current.execution.reopened,
-            window=state.config.retention.market_history,
-            # The look-ahead bound: this event's own timestamp, never a wall
-            # clock. A strategy sees everything up to and including the event it
-            # is being dispatched, and nothing after it.
-            as_of=event.timestamp,
-        )
+        populated = _populate_context(context_factory, current, rates, event.timestamp)
         if current.allocation.budget.allocator:
             # The strategy that divides the capital is asked first, and what it sets
             # is what every other reads and is sized against (ADR-0096).
@@ -951,12 +936,32 @@ class ExecutionPipeline:
         # A recalled short past its buy-in deadline is covered (FUT-022), what
         # FX dealers call for is posted (ADR-0085), and then the account's margin
         # is read, after everything the step did (FUT-017).
+        asked_for = current.allocation.contributions
         current, bought_in = _buy_ins(current, event, rates)
         current, offset = _fx_margin_calls(current, event, rates)
         current, liquidation = _margin_call(current, event, rates)
         # An NDF no fixing was booked for by its value date stops the run (ADR-0067).
         _require_ndfs_fixed(current, event.timestamp)
         routed = routed.then(bought_in).then(offset).then(liquidation)
+        if routed.withdrawn:
+            # A strategy whose resting order made way for a forced trade is told, and
+            # may ask for another on what it still holds (V44-F54).
+            current, answered, more_requests, told = _deliver_feedback(
+                current,
+                event,
+                context_factory,
+                market_prices,
+                rates,
+                policy,
+                routed=_Routed(orders=routed.withdrawn),
+                requests=(),
+                contributions_before=asked_for,
+                records_before=len(current.trade_records),
+            )
+            current = _instructed_at_the_end(current, answered, event.timestamp, rates)
+            asked = (*asked, *answered)
+            feedback_requests = (*feedback_requests, *more_requests)
+            feedback = feedback.then(told)
         if queue is not None:
             queue = _queue_after_step(queue, current, event, update, resting, placed)
         return _step_result(
@@ -1381,19 +1386,7 @@ class ExecutionPipeline:
         if not deliveries:
             return state, ()
 
-        populated = _populate_context(
-            context_factory,
-            portfolio=state.portfolio,
-            risk=state.risk,
-            market=state.market,
-            market_prices=state.market_prices,
-            oms=state.oms,
-            allocation=state.allocation,
-            instruments=state.config.instruments,
-            reopened=state.execution.reopened,
-            window=state.config.retention.market_history,
-            as_of=instant,
-        )
+        populated = _populate_context(context_factory, state, rates, instant)
         strategy, intents = StrategyEngine.deliver(state.strategy, deliveries, populated, instant)
         current, ordered, _ = _instructions_requested(
             evolve(state, strategy=strategy),
@@ -1613,19 +1606,7 @@ class ExecutionPipeline:
                 f"Strategies stopped at {timestamp!r} would be stopped before the last event "
                 f"this pipeline processed, at {last.timestamp!r}."
             )
-        populated = _populate_context(
-            context_factory,
-            portfolio=state.portfolio,
-            risk=state.risk,
-            market=state.market,
-            market_prices=state.market_prices,
-            oms=state.oms,
-            allocation=state.allocation,
-            instruments=state.config.instruments,
-            reopened=state.execution.reopened,
-            window=state.config.retention.market_history,
-            as_of=timestamp,
-        )
+        populated = _populate_context(context_factory, state, rates, timestamp)
         strategy, intents = StrategyEngine.stop(state.strategy, populated, timestamp, strategy_ids)
         current = _instructed_at_the_end(
             evolve(state, strategy=strategy), intents, timestamp, rates

@@ -8,7 +8,8 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import replace
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Final, NamedTuple
@@ -494,6 +495,8 @@ def _allocate(
     rates: FxRates,
     timestamp: float,
     sizing_model: SizingModel | None = None,
+    *,
+    loose: Collection[str] = (),
 ) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
     """Allocate intents with everything allocation reads and cannot see for itself.
 
@@ -502,6 +505,11 @@ def _allocate(
     same facts: prices in the budget's currency, the committed positions long-only
     judges, each target strategy's working share (FEA-001), and each asset's lot
     grid and minimum notional from its declared economics (ACC-005).
+
+    ``loose`` names the assets whose intents are several strategies' parts of one trade
+    the account is made to make, where a part is no order by itself. Together they are
+    one: whole lots, whole units and no less than the smallest order. So none of those is
+    asked of each, which would round every part to nothing (V44-F54).
     """
 
     constraints = state.config.allocation_constraints
@@ -522,6 +530,10 @@ def _allocate(
             _budget_prices(state, intents, market_prices, rates, timestamp),
         )
     lots, minimums, multipliers = _instrument_grid(state, intents)
+    if loose:
+        lots = {asset_id: lot for asset_id, lot in lots.items() if asset_id not in loose}
+        minimums = {asset_id: each for asset_id, each in minimums.items() if asset_id not in loose}
+        constraints = replace(constraints, enforce_integer_quantities=False)
     return AllocationEngine.allocate(
         state.allocation,
         intents,

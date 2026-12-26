@@ -35,7 +35,6 @@ from alphalab.risk.projection import (
     WorkingExposure,
     committed_by,
 )
-from alphalab.runtime._pipeline.cash import _purchased_on_margin
 from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record
 from alphalab.runtime._pipeline.kept import (
@@ -47,8 +46,9 @@ from alphalab.runtime._pipeline.kept import (
     _Sum,
     _Terms,
 )
-from alphalab.runtime._pipeline.margin import _buying_power_charge
+from alphalab.runtime._pipeline.margin import _buying_power_charge, _kept_back
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.payments import _purchased_on_margin
 from alphalab.runtime._pipeline.risk_sync import _ValuesInBase
 from alphalab.runtime._pipeline.values import _price_in_base, _settlement_currency_for
 
@@ -184,10 +184,21 @@ def _paid_by(
     rates: FxRates,
     at: float,
 ) -> Decimal:
-    """What ``order``, a purchase paid in cash, pays for what is left of it."""
+    """What ``order``, a purchase paid in cash, takes of it for what is left of the order.
 
+    One on margin takes what is not lent again on the long it opens: its requirement and
+    its haircut. Until v4.4 it was counted at its whole price, and a purchase placed
+    beside it was refused where the account could pay for both (V44-F55).
+    """
+
+    ctx, units = ACCOUNTING_CONTEXT, order.remaining_quantity
     paid = _paid_at(state, order.asset_id, pending.price, order.limit_price, rates, at)
-    return ACCOUNTING_CONTEXT.multiply(order.remaining_quantity, paid)
+    kept = _kept_back(state, order.asset_id, pending.price, rates, at)
+    if kept is None or kept >= paid:
+        return ctx.multiply(units, paid)
+    covered = min(units, max(_ZERO, -pending.position))
+    opened = ctx.subtract(units, covered)
+    return ctx.add(ctx.multiply(covered, paid), ctx.multiply(opened, kept))
 
 
 # -- what they all commit -----------------------------------------------------

@@ -62,7 +62,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Protocol
 
 from alphalab.allocation.state import AllocationState
 from alphalab.common.evolve import slot_init
@@ -98,6 +98,7 @@ from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.state import OMSState
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.engine import PortfolioState
+from alphalab.portfolio.fx_margin import FxMarginPosition
 from alphalab.portfolio.position import Position
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.limits import RiskLimits
@@ -106,6 +107,9 @@ from alphalab.risk.state import RiskState
 from alphalab.risk.surfaces import ObservedSurface, select
 from alphalab.runtime.exceptions import HistoryNotRetainedError, RuntimeValidationError
 from alphalab.strategy.context import HoldingsProtocol, NoHoldings
+
+if TYPE_CHECKING:
+    from alphalab.runtime._pipeline.model import MarginPosition
 
 __all__ = [
     "CapitalView",
@@ -530,6 +534,14 @@ def order_shares_by_strategy(
 # ---------------------------------------------------------------------------
 
 
+class _MarginReader(Protocol):
+    """Works out the account's margin at a hook's instant."""
+
+    def account(self) -> MarginPosition | None: ...
+
+    def dealers(self) -> tuple[FxMarginPosition, ...]: ...
+
+
 @slot_init
 @dataclass(frozen=True, slots=True)
 class RiskView:
@@ -542,6 +554,41 @@ class RiskView:
     """
 
     _state: RiskState
+    #: Reads the account's margin when asked; ``None`` where nothing declares any.
+    _margins: _MarginReader | None = None
+
+    @property
+    def account_margin(self) -> MarginPosition | None:
+        """What the account's positions on margin require now, or ``None`` where none is held.
+
+        The very figures the run calls margin on, and judges an order that needs any by
+        (v4.4, ADR-0097): its equity, the initial and maintenance requirements and each
+        position's own part, by the terms its instrument declares or the account's margin
+        model. ``excess`` is what new positions may require, ``lent`` what an order on
+        margin may commit past the cash. Of the positions held: what the strategy's own
+        working orders will require is ``context.orders``' to say. Worked out when read.
+
+        :attr:`margin` stays what it was: gross exposure against net asset value, which
+        the run's :class:`~alphalab.risk.limits.MarginLimit` bounds.
+
+        Raises:
+            PortfolioError: If a position's currency has no usable rate to the base.
+        """
+
+        return None if self._margins is None else self._margins.account()
+
+    @property
+    def dealer_margin(self) -> tuple[FxMarginPosition, ...]:
+        """What each of the account's FX margin agreements requires now, and holds (ADR-0085).
+
+        In the account's order of them; empty for an account that states none. Worked out
+        when read.
+
+        Raises:
+            PortfolioError: If a deal's currency has no usable rate to its agreement's.
+        """
+
+        return () if self._margins is None else self._margins.dealers()
 
     @property
     def active_limits(self) -> RiskLimits:

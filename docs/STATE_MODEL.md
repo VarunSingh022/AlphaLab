@@ -323,7 +323,9 @@ records, never written. A margin call is a `MarginCall` in the risk event log,
 tagged by its class name like every risk event; a liquidation is ordinary
 orders and fills, and a financed delivery an ordinary ledger transaction whose
 cash leaves the balance below zero. A run declaring no margin writes nothing
-new.
+new. (Since v4.4, ADR-0097, a package's leg that has put a call off says at which
+instant, in its order's metadata, as `put_off`. What the holdings lend is worked out
+from the positions and never written.)
 
 Since v4.2.0 (ledger FUT-018) a record may declare `borrow` (`BorrowTerms`,
 written by `borrow_to_primitives`: the day count by name, each entry's instant,

@@ -70,6 +70,10 @@ unless the cash pays for all of it, beside what the purchases already working
 pay. A purchase within the short still spends no buying power: a buy-in must go
 through (FUT-017).
 
+**Amended in v4.4.0 (V44-F55).** An order that needs margin is no longer asked of
+the cash alone. Once the cash falls short it may commit what the account's
+holdings lend, and a fill the gate let through may be paid with it (ADR-0097).
+
 *Why projection rather than per-check arithmetic:* each v3.9 check did its own
 arithmetic on the order alone, and three of them added a notional to a quantity
 or ignored the side. One projection, built once, is one place to be right.

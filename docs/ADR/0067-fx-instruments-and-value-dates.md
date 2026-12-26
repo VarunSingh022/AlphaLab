@@ -320,7 +320,9 @@ date are all wrong, or absent.
      commission is in the quote, the pair's price currency, as every fill's
      is. Its deal is one `FX_LEG` with no cash of its own, recording what its
      fixing needs: the notional, the rate, the fixing date and the
-     settlement currency.
+     settlement currency. (Amended in v4.4, V44-F56: the commission is owed
+     whether or not the account holds the quote, where a deal was refused for
+     want of it. ADR-0097.)
    - **The fixing date** is the fixing lag, in business days, before the
      value date, in the calendars the deal settles in
      (`subtract_business_days`). A deal struck after its own fixing date is

@@ -84,6 +84,26 @@ def _sync_risk_from_portfolio(
     )
     if not portfolio.unsettled and not portfolio.cash.posted:
         return marked
+    spendable = _cash_to_spend(portfolio, instruments, rates, as_of, marked.cash)
+    return evolve(marked, buying_power=max(_ZERO_MONEY, spendable))
+
+
+def _cash_to_spend(
+    portfolio: PortfolioState,
+    instruments: InstrumentRegistry | None,
+    rates: FxRates,
+    as_of: float,
+    cash: Decimal,
+) -> Decimal:
+    """The base currency's figure of the cash there is to spend, below zero where it is borrowed.
+
+    ``cash`` is the book's trade-date cash in the base currency: what buying power is
+    when nothing is pending and nothing is posted.
+    """
+
+    if not portfolio.unsettled and not portfolio.cash.posted:
+        return cash
+    base = portfolio.account.base_currency
     # Proceeds traded and not yet received are not cash a run may spend
     # (FUT-015): buying power is trade-date cash less them, in the base currency.
     # A pair's line owes its legs at their value date, and so does a forward on
@@ -145,7 +165,7 @@ def _sync_risk_from_portfolio(
                 ).converted
             )
     if not credits and not owed:
-        return marked
+        return cash
     for currency in sorted(paying & debiting):
         lowest, _, funded = _pending_path(portfolio.unsettled, instruments, currency, as_of, as_of)
         paid = lowest + funded  # what credits arriving by the debits' dates pay of them
@@ -157,7 +177,7 @@ def _sync_risk_from_portfolio(
                     paid, currency, base, as_of, units=portfolio.account.currency_units
                 ).converted
             )
-    return evolve(marked, buying_power=max(_ZERO_MONEY, marked.cash - credits + owed))
+    return cash - credits + owed
 
 
 _nav = unpinned(NAVCalculator.calculate)

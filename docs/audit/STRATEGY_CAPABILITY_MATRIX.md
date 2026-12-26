@@ -205,7 +205,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | --- | --- |
 | (1) | v1 risk engine; defects KD-001-003 fixed v3.10; classification-bucket limits v3.12 (OFE-001). |
 | (2) | `alphalab/risk/`. |
-| (3) | `RiskEngine`, `RiskLimits` (order size, position, exposure, leverage, margin, daily loss, drawdown), `RiskDecision` with `violations`; since v4.2.0 (FUT-017) `MarginCall`, and the pipeline's margin checks: an order growing a margined position held to the initial requirement, none while in breach, and a margined future charged its initial margin of buying power. |
+| (3) | `RiskEngine`, `RiskLimits` (order size, position, exposure, leverage, margin, daily loss, drawdown), `RiskDecision` with `violations`; since v4.2.0 (FUT-017) `MarginCall`, and the pipeline's margin checks: an order growing a margined position held to the initial requirement, none while in breach, and a margined future charged its initial margin of buying power. Since v4.4 (ADR-0097) such an order may commit what the holdings bought on margin lend once the cash is spent, a forced trade is placed whatever its strategies' own orders would be refused for, and a strategy reads its account's margin in `context.risk_view.account_margin` and each FX dealer's in `dealer_margin`. |
 | (4) | `alphalab.risk` (53 names). |
 | (5) | common, core, data, instrument. |
 | (6) | runtime, lifecycle, reinforcement_learning. |

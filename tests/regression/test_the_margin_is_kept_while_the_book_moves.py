@@ -269,12 +269,18 @@ def test_a_margined_book_is_asked_what_a_pass_over_it_says(
 
 
 def test_a_book_that_is_called_and_liquidated_is_too(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Prices against it: it is below its maintenance requirement again and again."""
+    """Prices against it: it is below its maintenance requirement again and again.
+
+    And is met each time. Until v4.4's release one of these books was called seventy times
+    for a liquidation its own limits refused, beside what it had resting (V44-F54).
+    """
 
     compared, seen = _Compared(monkeypatch), Counter[str]()
     for seed in range(1, 6):
-        seen += _play(seed, against=0.03)[1]
-    assert compared.counted["below"] >= seen["called"] > 50
+        state, counted = _play(seed, against=0.03)
+        seen += counted
+        assert all(e.orders for e in state.risk.events if isinstance(e, MarginCall)), seed
+    assert compared.counted["below"] >= seen["called"] > 10
     assert compared.counted["kept"] > 800 and compared.counted["MarginPosition"] == 0
 
 

@@ -30,7 +30,7 @@ from alphalab.market.record import MarketRecord
 from alphalab.persistence import deserialize, serialize
 from alphalab.runtime.exceptions import HistoryNotRetainedError, RuntimeValidationError
 from alphalab.runtime.retention import RetentionPolicy, slack
-from alphalab.runtime.run import ExecutionMode, RunConfig, RunState
+from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
 from alphalab.runtime.run_snapshot import RunObjects
 from alphalab.runtime.run_snapshot import capture as capture_run
 from alphalab.runtime.run_snapshot import from_primitives as run_from_primitives
@@ -38,7 +38,8 @@ from alphalab.runtime.run_snapshot import restore as restore_run
 from alphalab.runtime.session import TradingSession
 from alphalab.runtime.snapshot import RETAINED_LOGS, RuntimeObjects
 from alphalab.strategy.context import StrategyContext
-from alphalab.strategy.events import Intent
+from alphalab.strategy.events import Intent, IntentKind, Leg
+from alphalab.strategy.runtime import create_runtime, start_strategy
 from tests.integration.harness import (
     ScriptedStrategy,
     context_factory,
@@ -234,6 +235,86 @@ def test_a_retained_run_round_trips_and_continues_where_it_stopped() -> None:
     assert {p: (log.dropped, log.to_tuple()) for p, log in _logs(restored).items()} == {
         p: (log.dropped, log.to_tuple()) for p, log in _logs(reference).items()
     }
+
+
+class _Slices(ScriptedStrategy):
+    """Buys one of everything a slice is of, once, and unwinds it as a package three later."""
+
+    def __init__(self) -> None:
+        super().__init__(STRATEGY_ID, ASSET_ID, {})
+        self.shown: list[tuple[float, tuple[str, ...]]] = []
+
+    def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        return ()
+
+    def on_slice(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        self.shown.append((event.timestamp, event.assets))
+        if len(self.shown) == 1:
+            return tuple(
+                Intent(STRATEGY_ID, asset, Decimal("1"), timestamp=event.timestamp)
+                for asset in event.assets
+            )
+        if len(self.shown) == 4:
+            legs = tuple(Leg(asset, Decimal("-1")) for asset in event.assets)
+            return (
+                Intent(
+                    STRATEGY_ID,
+                    "ALL",
+                    Decimal("1"),
+                    timestamp=event.timestamp,
+                    kind=IntentKind.PACKAGE,
+                    legs=legs,
+                ),
+            )
+        return ()
+
+
+@pytest.mark.parametrize("bound", [1, 5, 11, 12, 13, 40])
+def test_an_instant_with_more_records_than_are_kept_is_closed_whole(bound: int) -> None:
+    """Twelve instruments an instant. A slice is of them all, and a package's legs all trade.
+
+    A run that kept five events was shown a slice of the last five, and dealt no package
+    of more: its positions were its retention's (v3.12 to v4.3.0, V44-F57).
+    """
+
+    assets = sorted(str(uuid.uuid5(uuid.NAMESPACE_DNS, f"asset-{n}")) for n in range(12))
+    records = [
+        MarketRecord(
+            event_id=f"REC-{instant}-{n}",
+            timestamp=2.0 + instant,
+            payload=sized_quote(asset, 2.0 + instant, Decimal(100 + n + instant), Decimal("100")),
+        )
+        for instant in range(8)
+        for n, asset in enumerate(assets)
+    ]
+    books, slices, kept = [], [], []
+    for policy in (None, RetentionPolicy(market_history=bound)):
+        strategy = _Slices()
+        with id_scope(SEED):
+            state = TradingSession.initialize(
+                _config(policy),
+                start_strategy(
+                    create_runtime(),
+                    STRATEGY_ID,
+                    strategy,
+                    config={},
+                    subscriptions=frozenset({"quotes", "slices"}),
+                    at=1.0,
+                ),
+            )
+            for record in records:
+                state = RunEngine.close_slice(state, context_factory, before=record.timestamp)
+                state, _ = TradingSession.advance(state, record, context_factory)
+                kept.append(len(state.pipeline.market.events))
+            state = RunEngine.close_slice(state, context_factory)
+        books.append(_book(state))
+        slices.append(strategy.shown)
+    assert slices[0] == slices[1] == [(2.0 + n, tuple(assets)) for n in range(8)]
+    assert books[0] == books[1]
+    # Bought at the slice after the first and sold together at the fifth: all twelve.
+    assert len(books[1]["orders"]) == 24 and not any(books[1]["positions"].values())
+    # No more is kept than the bound and its slack, or the instant and one before it.
+    assert max(kept[len(records) :]) <= max(bound + slack(bound), 12 + bound)
 
 
 def test_the_history_window_answers_exactly_what_an_unbounded_run_would() -> None:

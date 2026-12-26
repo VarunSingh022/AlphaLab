@@ -234,11 +234,13 @@ rates, deliverable or not; a spot deal stays funded.
   stand and calls again; `REDUCE` offsets the least that restores the
   requirement; `ALL` offsets every covered pair. Each offset is an ordinary
   order of the strategies whose deals it reduces, filled at its instrument's
-  next event.
+  next event. It is of a size the instrument trades in, and what is over the
+  run's largest order goes with the next call.
 * **On the record.** Each transfer is a `COLLATERAL` ledger entry and a
   `CollateralMoved` event. Each call is an `FxMarginCall` on the risk log: what
   was required, posted, called and paid, and the orders placed.
-  `fx_margin_positions` reads what every agreement requires of a state.
+  `fx_margin_positions` reads what every agreement requires of a state, and a
+  strategy reads the same in `context.risk_view.dealer_margin`.
 
 **Interest.** A dealer pays interest on what it holds, and a bank on what the
 account kept. `BalanceBasis.COLLATERAL` is the first and `BalanceBasis.SETTLED`
@@ -371,7 +373,8 @@ and leaves that day, and the dollars the roll gained arrive with it.
 
 ## NDFs
 
-A non-deliverable forward moves no currency at its trade but its commission.
+A non-deliverable forward moves no currency at its trade but its commission,
+which is owed whether or not the account holds any of that currency.
 Its `NdfFixing` states the currency its difference is paid in, a fixing lag in
 business days before the value date, and the name of its fixing source.
 

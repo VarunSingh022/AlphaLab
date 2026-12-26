@@ -7,7 +7,9 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
+from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
+from alphalab.market.events import MarketEvent
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.financing import ACCRUES
 from alphalab.portfolio.settlement import _indexed
@@ -34,10 +36,11 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
     changes: dict[str, object] = {}
 
     market = state.market
-    history = trimmed(market.history, policy.market_history)
-    events = trimmed(market.events, policy.market_history)
-    if history is not market.history or events is not market.events:
-        changes["market"] = evolve(market, history=history, events=events)
+    if not _in_the_open_instant(market.events, policy.market_history):
+        history = trimmed(market.history, policy.market_history)
+        events = trimmed(market.events, policy.market_history)
+        if history is not market.history or events is not market.events:
+            changes["market"] = evolve(market, history=history, events=events)
 
     audit = policy.audit_events
     for name in ("allocation", "risk", "oms", "execution"):
@@ -65,6 +68,21 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
         if kept is not log:
             changes[name] = kept
     return packed(evolve(state, **changes) if changes else state)
+
+
+def _in_the_open_instant(events: AppendOnlyLog[MarketEvent], bound: int | None) -> bool:
+    """Whether trimming ``events`` to ``bound`` would drop one of the last instant's own.
+
+    What closes an instant reads back every event of it: the assets a slice is of, and
+    the prices a package's legs trade at. Until v4.4 a run that kept fewer events than an
+    instant had records was shown a slice of the last few, and traded no package at all
+    (V44-F57). They are in the order they were published, so the newest that would go
+    says of all of them.
+    """
+
+    if bound is None or len(events) <= bound:
+        return False
+    return events[len(events) - bound - 1].timestamp == events[-1].timestamp
 
 
 def _ledger_bound(portfolio: PortfolioState, bound: int | None) -> int | None:

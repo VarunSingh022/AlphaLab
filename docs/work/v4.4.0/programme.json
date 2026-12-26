@@ -573,7 +573,7 @@
       "id": "W33",
       "title": "Identifiers and events: the five research records evaluated together, and what is safe built",
       "obligations": [],
-      "status": "Pushed",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0094-one-identifier-algorithm-one-stream-and-a-branch-for-a-continuation-that-is-not-a-repeat.md: HIS-012.47, .48, .49, .51 and .53 decided together; ADR-0022 amended",
         "alphalab/common/ids.py: IdStreamBranch, IdStreamPosition.branched, id_position_after, minted_before, and the interpreter held to the algorithm; branch on RunEngine.resume, LiveSession.resume, TradingSession.resume and BacktestEngine.resume; id_position.branches at pipeline version 10",
@@ -584,7 +584,8 @@
         "tests/integration/test_a_live_session_is_restarted.py; tests/integration/test_a_manifest_holds_what_its_seed_minted.py; tests/integration/test_episodes_over_datasets.py: V44-F48 to V44-F51",
         "examples/103_restart_a_live_session.py; docs/LIVE_SESSIONS.md, What an order is called and Restarting",
         "docs/audit/scripts/mutation_v4_4.py VF1019-VF1084: 66 of 66 caught, each by a test whose first failure was read",
-        "Pushed as d4bab21; the full local gate passed there: 20,499 tests, 2,097 mutations each applying once, 103 of 103 examples"
+        "Pushed as d4bab21; the full local gate passed there: 20,499 tests, 2,097 mutations each applying once, 103 of 103 examples",
+        "Hosted: Continuous Integration 51930914816 on d4bab21, all nine cells (macOS 3.13 and 3.14 on a second attempt, no runner having been assigned at the first); 51933625237 on 2b20f47, which contains it, all nine cells"
       ]
     },
     {
@@ -602,7 +603,9 @@
         "docs/ADR/0096-capital-moved-between-a-runs-strategies.md: CapitalBudget.allocator, IntentKind.CAPITAL, context.capital, AllocatedCapital, lab.with_allocator; tests/integration/test_capital_divided_during_a_run.py; examples/104_move_capital_by_a_regime.py",
         "tests/integration/test_every_instruction_is_heard_from_every_hook.py: six instructions from seven hooks, and a guard over every function that dispatches (V44-F52)",
         "docs/audit/scripts/mutation_v4_4.py VF1130-VF1183: 54 of 54 caught, each by a test whose first failure was read; SP141 and T10 re-aimed and caught again",
-        "alphalab.backtesting.CalendarSessions, ADR-0055's third grid, left waiting for the calendars until now: tests/integration/test_a_series_on_a_calendars_sessions.py (V44-F53 found and fixed there)"
+        "alphalab.backtesting.CalendarSessions, ADR-0055's third grid, left waiting for the calendars until now: tests/integration/test_a_series_on_a_calendars_sessions.py (V44-F53 found and fixed there)",
+        "docs/ADR/0097-an-account-on-margin.md: what an account on margin must trade, may borrow and is told; alphalab/runtime/_pipeline/forced.py; examples/105_keep_a_leveraged_book_from_a_margin_call.py; V44-F54 to V44-F57",
+        "docs/audit/scripts/mutation_v4_4.py VF1184-VF1246: 63 of 63 caught, each by a test whose first failure was read; nineteen displaced ones re-aimed and caught again"
       ]
     },
     {
@@ -1468,6 +1471,50 @@
       "fix": "It is read as the whole number it is. Found while giving the grid a third kind.",
       "tests": "tests/integration/test_a_series_on_a_calendars_sessions.py::test_a_grid_whose_origin_is_still_to_come_is_read_back_too",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F54",
+      "date": "2026-12-26",
+      "workstream": "W34",
+      "kind": "defect (shipped in v4.2.0 to v4.3.0; packages since v4.3.0)",
+      "what": "A margin call, a lender's buy-in or an FX dealer's close-out was recorded with nothing placed at every record, or not recorded, while the account ran on: beside a resting order on its side, over the run's largest order, under the instrument's smallest, in lots two strategies share, and while a halted order or a waiting package stood in for it.",
+      "cause": "A forced trade was held to the checks on a strategy's own order: working orders counted as filled before it, a limit on one order, a smallest order, and lots asked of each strategy's part. Any market order working in any margined position put the call off, whether or not it could trade.",
+      "fix": "ADR-0097 section 1. What is in the way is withdrawn, the newest first, and its strategy told; the trade is of a size the instrument and the run take, and what is over goes with the next call; its strategies' parts are taken together; what can trade is reduced before what cannot; a package puts a call off for one instant.",
+      "tests": "tests/integration/test_a_forced_trade_is_placed.py; tests/integration/test_fx_margin_in_a_run.py; tests/regression/test_the_margin_is_kept_while_the_book_moves.py, whose losing books were called 83 times with 69 of the calls placing nothing, and are now called 14 times, each met",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F55",
+      "date": "2026-12-26",
+      "workstream": "W34",
+      "kind": "defect (shipped in v4.2.0 to v4.3.0)",
+      "what": "An account on margin could spend its cash and no more. 180 shares at half down could be bought with ten thousand in one order and not in four, a gain could not be borrowed on, and no short could be added beside longs that had spent the cash. A purchase resting on cash that a margined one had taken since stopped the run at its fill.",
+      "cause": "The initial requirement of an order on margin was asked of buying power, which is cash, and the first such purchase had paid its whole price from it. A fill was booked as a debit only when the asset it bought was itself on margin.",
+      "fix": "ADR-0097 section 2. A holding bought on margin lends its value less its haircut and its requirement, and the account may commit and pay with what is lent beyond what it has borrowed. ADR-0045 amended.",
+      "tests": "tests/integration/test_an_account_on_margin.py: the same most in 1, 2, 4, 5, 10 or 20 orders; sixty random books of sixty orders at unchanged prices, none stopping, none short of its margin; tests/unit/risk/test_what_the_holdings_lend.py",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F56",
+      "date": "2026-12-26",
+      "workstream": "W34",
+      "kind": "defect (shipped in v3.11.0 to v4.3.0)",
+      "what": "A margin call that closed futures after their losses had taken the cash stopped the run at its own commission. So did a sale worth less than its fee and any contract dealt by an account that had borrowed, and a non-deliverable forward whose quote the account did not hold.",
+      "cause": "A commission was withdrawn from cash the account held, where the ledger's own rule says a fee is an obligation and not a choice (ACC-005).",
+      "fix": "ADR-0097 section 3. Only a purchase paid in cash spends its fee from cash; any other is owed. ADR-0067 amended.",
+      "tests": "tests/integration/test_a_fee_is_owed.py; tests/unit/portfolio/test_ndf_deals.py",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F57",
+      "date": "2026-12-26",
+      "workstream": "W34",
+      "kind": "defect (shipped in v3.12.0 to v4.3.0)",
+      "what": "A run that kept fewer market events than an instant has records traded differently: a strategy's slice was of the last few assets only, and a package of more legs was never traded.",
+      "cause": "Closing an instant reads back every event of it, and events were dropped between its records.",
+      "fix": "The events of the instant still open are kept, whatever the bound: one comparison a record.",
+      "tests": "tests/regression/test_retention.py::test_an_instant_with_more_records_than_are_kept_is_closed_whole",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1697,6 +1744,36 @@
       "change": "ADR-0055's third grid: CalendarSessions in alphalab.backtesting",
       "kind": "additive",
       "moves": "Nothing: the extractor key of every other grid is what it was, and a key of this one holds the sessions themselves.",
+      "migration": "None."
+    },
+    {
+      "change": "V44-F54 (ADR-0097 section 1): a forced trade is placed",
+      "kind": "correction",
+      "moves": "A run whose margin call, buy-in or close-out was refused or put off, from that call on. In one where a package put a call off, the leg that did says so in its metadata (put_off). No other run.",
+      "migration": "None."
+    },
+    {
+      "change": "V44-F55 (ADR-0097 section 2): RiskEngine.evaluate and project take lent, MarginHolding carries lent, MarginPosition lent and excess",
+      "kind": "correction, additive",
+      "moves": "A run whose order on margin, or whose short beside holdings on margin, was refused for buying power, or that stopped at a fill the holdings lend for. An order the cash covers is judged and recorded as it was.",
+      "migration": "None."
+    },
+    {
+      "change": "V44-F56 (ADR-0097 section 3): PortfolioEngine.apply_fill, apply_fx_deal and apply_ndf_deal owe a fee that buys nothing",
+      "kind": "correction",
+      "moves": "No completed run: each such fill raised InsufficientFundsError. PortfolioEngine.apply_ndf_deal no longer raises it.",
+      "migration": "None."
+    },
+    {
+      "change": "V44-F57: the open instant is kept whole under a retention policy",
+      "kind": "correction",
+      "moves": "A run whose market_history is smaller than one of its instants, if it takes slices or deals packages.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0097 section 4: account_margin and dealer_margin on RiskViewProtocol, RiskView and NoRiskView",
+      "kind": "additive",
+      "moves": "Nothing. A risk view written outside AlphaLab lacks them until it adds them, and no check asks.",
       "migration": "None."
     }
   ],
@@ -2407,6 +2484,10 @@
     {
       "date": "2026-12-26",
       "entry": "W34: each of the 52 strategy families held to a test that trades it. Twenty-one strategies written where a family rested on parts or an example. Found on the way: capital that could not move between strategies during a run, built (ADR-0096), and an election dropped from four hooks (V44-F52), fixed. W34's first part pushed as 2b20f47."
+    },
+    {
+      "date": "2026-12-26",
+      "entry": "W34: each strategy family was traded through its bad day. Margin calls, buy-ins and close-outs were found refused by the checks on their own strategies' orders (V44-F54), an account on margin held to its cash (V44-F55), a run stopped by a five-dollar fee (V44-F56), and a short history cutting an instant in two (V44-F57). All four are in v4.2.1 and v4.3.0. ADR-0097 states the margin rules whole and shows a strategy its own."
     }
   ]
 }

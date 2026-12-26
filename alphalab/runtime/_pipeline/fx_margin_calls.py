@@ -7,16 +7,12 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
-import decimal
 from decimal import Decimal
 from typing import Final
 
-from alphalab.allocation.engine import AllocationEngine
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
-from alphalab.execution.fill import FillStatus
-from alphalab.execution.policy import StaticFill
 from alphalab.instrument.terms import FxKind, FxTerms
 from alphalab.market.events import MarketEvent
 from alphalab.oms.status import OrderType
@@ -36,15 +32,20 @@ from alphalab.portfolio.settlement import PendingSettlement
 from alphalab.risk.events import FxMarginCall
 from alphalab.runtime._pipeline.calendars import _fx_value_date
 from alphalab.runtime._pipeline.cash import _payable
-from alphalab.runtime._pipeline.common import _NO_ROUTING, _Routed
+from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, _Routed
+from alphalab.runtime._pipeline.forced import (
+    _at_once,
+    _Forced,
+    _forced_parts,
+    _forced_size,
+    _place,
+    _puts_off,
+)
 from alphalab.runtime._pipeline.fx_margin import _exposure_of, _margined_forward
-from alphalab.runtime._pipeline.instruments import _fx_record, _strategy_parts
-from alphalab.runtime._pipeline.margin import _forced_target, _trading_step
+from alphalab.runtime._pipeline.instruments import _fx_record
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
-from alphalab.runtime._pipeline.routing import _allocate, _route_requests
 from alphalab.runtime.exceptions import RuntimeValidationError
-from alphalab.strategy.events import Intent, IntentKind
 
 _ZERO: Final = Decimal("0")
 
@@ -91,7 +92,8 @@ def _fx_margin_calls(
             current = _transferred(current, agreement, paid, rates, at)
         placed = _NO_ROUTING
         if paid < called:
-            if _offset_working(current, position, at):
+            current, offsetting = _offset_working(current, position, at)
+            if offsetting:
                 if not paid:
                     continue
             elif agreement.close_out is not FxCloseOut.NONE:
@@ -130,11 +132,14 @@ def _transferred(
     return evolve(state, portfolio=portfolio, risk=risk)
 
 
-def _offset_working(state: ExecutionPipelineState, position: FxMarginPosition, at: float) -> bool:
+def _offset_working(
+    state: ExecutionPipelineState, position: FxMarginPosition, at: float
+) -> tuple[ExecutionPipelineState, bool]:
     """Whether a market order offsetting an exposure of ``position`` is working (ACC-016's rule).
 
     A close-out in progress, or a strategy's own order trading at its next turn.
-    Not a resting limit or stop, which is a price the strategy waits for.
+    Not a resting limit or stop, which is a price the strategy waits for; nor, past one
+    instant, a swap's leg (:func:`~alphalab.runtime._pipeline.forced._puts_off`).
     """
 
     nets = {(e.base, e.quote, e.value_date): e.notional for e in position.exposures}
@@ -148,8 +153,12 @@ def _offset_working(state: ExecutionPipelineState, position: FxMarginPosition, a
         pair = _exposure_of(state, covered, at)
         net = _ZERO if pair is None else nets.get(pair, _ZERO)
         if net and (order.side is OMSSide.SELL) == (net > 0):
-            return True
-    return False
+            if _PACKAGE not in order.metadata:
+                return state, True
+            state, stands = _puts_off(state, order, at)
+            if stands:
+                return state, True
+    return state, False
 
 
 def _closed_out(
@@ -163,45 +172,27 @@ def _closed_out(
 
     Each strategy whose deals make up an exposure offsets its own part, by its
     own target through allocation, risk and the OMS: a market order resting to
-    its instrument's next event, as a liquidation's is (FUT-017). An exposure no
-    declared instrument can offset, or whose deals no strategy placed, is left.
+    its instrument's next event, as a liquidation's is (FUT-017), of a size the
+    instrument and the run trade in one order
+    (:mod:`~alphalab.runtime._pipeline.forced`). An exposure no declared
+    instrument can offset, or whose deals no strategy placed, is left.
+
+    No resting order is withdrawn for it: a deal opens no position, so neither
+    allocation nor the risk gate reads what rests beside it as closing the same
+    deals twice.
     """
 
     at = event.timestamp
-    intents: list[Intent] = []
+    trades: list[_Forced] = []
     for exposure, asset_id, offset in _offsets(state, position, paid, rates, at):
         shares = _exposed_strategies(state, position.agreement, exposure, at)
-        if not shares:
+        # As much of it as one order may be: the rest at the next call.
+        closing = _at_once(state, asset_id, offset.copy_abs(), rates, at)
+        if not shares or not closing:
             continue
-        booked = dict(AllocationEngine.shares_of(state.allocation, asset_id))
-        for strategy_id, part in _strategy_parts(shares, -offset).items():
-            if not part:
-                continue
-            share = booked.get(strategy_id, _ZERO)
-            intents.append(
-                Intent(
-                    strategy_id,
-                    asset_id,
-                    _forced_target(state, strategy_id, asset_id, share, -part),
-                    timestamp=at,
-                    kind=IntentKind.TARGET_QUANTITY,
-                    metadata={"fx_margin_call": repr(at)},
-                )
-            )
-    if not intents:
-        return state, _NO_ROUTING
-    batch = tuple(intents)
-    allocation, requests = _allocate(state, batch, state.market_prices, rates, at)
-    return _route_requests(
-        evolve(state, allocation=allocation),
-        event,
-        batch,
-        requests,
-        StaticFill(FillStatus.FULL_FILL, None),
-        rates,
-        rest=True,
-        at=at,
-    )
+        parts = _forced_parts(state, asset_id, shares, closing.copy_sign(exposure.notional))
+        trades.append(_Forced(asset_id, {sid: -part for sid, part in parts.items()}))
+    return _place(state, event, trades, rates, "fx_margin_call")
 
 
 def _offsets(
@@ -217,7 +208,8 @@ def _offsets(
     what the collateral posted, ``paid`` included, covers. A unit offset frees
     its initial requirement and is worth nothing when struck, so the least that
     does is the claim's excess over that, rounded up to what the run trades the
-    instrument in and never beyond the exposure. ``ALL`` offsets each whole.
+    instrument in and to its smallest order, and never beyond the exposure. ``ALL``
+    offsets each whole. An exposure smaller than any order in the instrument is left.
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -237,16 +229,9 @@ def _offsets(
         asset_id = _offsetting_instrument(state, agreement, exposure, at)
         if asset_id is None:
             continue
-        if not whole:
-            needed = ctx.divide(excess, freed)
-            step = _trading_step(state, asset_id, size)
-            if step is not None:
-                needed = ctx.multiply(
-                    ctx.divide(needed, step).to_integral_value(rounding=decimal.ROUND_CEILING),
-                    step,
-                )
-            size = min(needed, size)
-            excess = ctx.subtract(excess, ctx.multiply(size, freed))
+        required = size if whole else ctx.divide(excess, freed)
+        size = _forced_size(state, asset_id, required, size)
+        excess = ctx.subtract(excess, ctx.multiply(size, freed))
         offsets.append((exposure, asset_id, -size if exposure.notional > 0 else size))
     return offsets
 

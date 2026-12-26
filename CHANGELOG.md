@@ -28,6 +28,18 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **What an account on margin may borrow, and what a strategy is told of it** (ADR-0097,
+  W34). A holding bought on margin lends its value, less its haircut and what it requires.
+  Once the cash falls short, that is what the next order on margin may commit and what a
+  fill may be paid with, so a leveraged book can be built, added to and hedged in steps.
+  - `context.risk_view.account_margin` is the `MarginPosition` the run calls margin on, at the
+    instant of the hook: equity, both requirements, each position's part, and the new
+    `excess` and `lent`. `context.risk_view.dealer_margin` is what each FX dealer requires and
+    holds. Both are worked out when read. `RiskViewProtocol`, `RiskView` and `NoRiskView` gain
+    them, and `MarginHolding` gains `lent`.
+  - `RiskEngine.evaluate` and `project` take `lent`: what an order charged its margin may
+    commit beyond the cash. An order the cash covers is judged, and recorded, as it was.
+  - Example 105 keeps such a book from ever being called.
 - **Capital moved between a run's strategies while it runs** (ADR-0096, W34). Each
   strategy's amount was the configuration's from the first record to the last, so a book
   whose capital follows a regime, or each member's own risk, could be researched and not
@@ -615,6 +627,35 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **A margin call, a buy-in or a close-out is placed, whatever its strategies' own orders
+  would be refused for** (V44-F54, ADR-0097; since v4.2.0). Each was recorded with nothing
+  placed, or not recorded, at every record while the account ran on to less than nothing:
+  - beside a take-profit resting for the whole of a long, or a bid under a short, which the
+    checks counted as filled first. What is in the way is now withdrawn, the newest first,
+    and its strategy told;
+  - when it was larger than the run's largest order (it is now made at the calls after, each
+    as large as one may be) or smaller than the instrument's smallest;
+  - when two strategies held the position in an instrument that trades in lots, each
+    one's part rounding to nothing;
+  - while a halt held the position that comes first, which kept every other from being
+    sold; and while a package that would have closed it waited for a halted leg. What can
+    trade is now sold before what cannot, and a package puts a call off for one instant.
+- **An account on margin could spend its cash and no more** (V44-F55, ADR-0045 amended,
+  ADR-0097; since v4.2.0). The requirement of an order on margin was asked of the cash
+  alone. 180 shares at half down could be bought with ten thousand in one order and not in
+  four, what a position gained could not be borrowed on, and no short could be added once the
+  longs were on. A purchase resting on cash that a margined one had spent since stopped
+  the run at its fill.
+- **A fee could stop a run** (V44-F56, ADR-0097; since v3.11). A commission was paid from
+  cash the account held or refused, so a margin call that closed futures after the losses had
+  taken the cash ended the run. The fee of a sale past what it brings, of a contract that
+  moves no notional and of a non-deliverable forward is owed, as every other fee has been.
+  `PortfolioEngine.apply_ndf_deal` no longer raises `InsufficientFundsError`. A purchase paid
+  in cash still has to find its fee with its price.
+- **A run that kept fewer market events than an instant has records traded differently**
+  (V44-F57; since v3.12). `RetentionPolicy(market_history=100)` over a thousand instruments
+  gave a strategy slices of the last hundred or so, and dealt no package of more. The events
+  of the instant still open are now all kept, whatever the bound.
 - **An election made between events was dropped** (V44-F52). A holder's `ELECT` counted
   when it was returned from a market event, a fill or an order event. Returned from
   `on_slice`, `on_timer`, `on_observation` or `on_shutdown` it left no record and the

@@ -35,13 +35,14 @@ from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.engine import PortfolioEngine
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.runtime._pipeline.calendars import _settles_at
-from alphalab.runtime._pipeline.cash import _purchased_on_margin, _spends_owed_cash
+from alphalab.runtime._pipeline.cash import _purchase_cost, _spends_owed_cash
 from alphalab.runtime._pipeline.common import _NO_LATENCY, BUY_IN
 from alphalab.runtime._pipeline.displayed import _shown_book
 from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
 from alphalab.runtime._pipeline.instruments import _fx_record, _opened_at, _sector_for
-from alphalab.runtime._pipeline.margin import _buy_in_charges
+from alphalab.runtime._pipeline.margin import _borrows_for, _buy_in_charges
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
+from alphalab.runtime._pipeline.payments import _purchased_on_margin
 from alphalab.runtime._pipeline.records import _own_market, _trade_record
 from alphalab.runtime._pipeline.risk_checks import _release_if_terminal, _released_allocation
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
@@ -435,7 +436,8 @@ def _apply_report_to_portfolio(
             economics=_economics_of(state, report.asset_id),
             settles_at=_settles_at(state, report.asset_id, report.timestamp),
             financed=_purchased_on_margin(state, report.asset_id, signed_quantity)
-            or _spends_owed_cash(state, report, signed_quantity),
+            or _spends_owed_cash(state, report, signed_quantity)
+            or _spends_what_is_lent(state, report, signed_quantity, rates),
         )
     record = _trade_record(report, portfolio.events[before:], opened_at, contributions, sector)
     if fx is None and state.execution.walked is not None:
@@ -454,6 +456,25 @@ def _apply_report_to_portfolio(
         return evolve(state, portfolio=portfolio, risk=risk, trade_records=trade_records)
     # The OMS the report left, which nothing above read (TD-145).
     return evolve(state, oms=oms, portfolio=portfolio, risk=risk, trade_records=trade_records)
+
+
+def _spends_what_is_lent(
+    state: ExecutionPipelineState, report: ExecutionReport, quantity: Decimal, rates: FxRates
+) -> bool:
+    """Whether a purchase is paid with what the account's margined holdings lend (ADR-0097).
+
+    One the gate let through on cash a purchase on margin has spent since. It is booked
+    as the debit it leaves, as that one was. A run that declares no margin costs one test.
+    """
+
+    registry = state.config.instruments
+    if registry is None or not registry.margined or quantity <= 0:
+        return False
+    economics = _economics_of(state, report.asset_id)
+    if economics is not None and not economics.settlement.pays_notional:
+        return False
+    cost = _purchase_cost(report, quantity, economics)
+    return _borrows_for(state, report.currency, cost, rates, report.timestamp)
 
 
 def _withdraw_partial_remainder(

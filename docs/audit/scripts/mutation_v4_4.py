@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1183) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1246) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -95,8 +95,9 @@ session is held to and its fills are in (W30, VF836-VF844), time counted in whol
 nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
 (W32, VF956-VF1018), identifiers across a restart, at a venue and in a manifest
 (W33, VF1019-VF1084), and what a run is told between its records on every driver and
-every instruction from every hook, capital moved between a run's strategies, and a
-series read at a calendar's sessions (W34, VF1085-VF1183). Run them with ``--only VF01,...``.
+every instruction from every hook, capital moved between a run's strategies, a series
+read at a calendar's sessions, and what an account on margin must trade, may borrow and is
+told (W34, VF1085-VF1246). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -459,9 +460,10 @@ RETARGETED: dict[str, Any] = {
     "MA20": Mutation(
         "MA20",
         "a leg on its pair's line is withdrawn from cash",
-        _PORTFOLIO,
-        "            elif amount < 0 and (agreement is not None or currency == financed):\n",
-        "            elif amount < 0 and agreement is not None:\n",
+        "alphalab/portfolio/engine.py",
+        "                agreement is not None or currency == financed or "
+        "(currency == quote and not buying)\n",
+        "                agreement is not None or (currency == quote and not buying)\n",
     ),
     "MA33": Mutation(
         "MA33",
@@ -619,6 +621,7 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_FORCED = "alphalab/runtime/_pipeline/forced.py"
 _BUDGET = "alphalab/allocation/budget.py"
 _CAPITAL = "alphalab/runtime/_pipeline/capital.py"
 _CAPITAL_RULES = "alphalab/rebalancing/capital.py"
@@ -1916,8 +1919,8 @@ V44: tuple[Any, ...] = (
         "VF164",
         "a funded deal's commission is left out of what it costs",
         _RUN_CASH,
-        "        ctx.add(ctx.multiply(quantity, report.fill_price), report.commission)\n",
-        "        ctx.multiply(quantity, report.fill_price)\n",
+        "    return terms.quote, ACCOUNTING_CONTEXT.add(paid, report.commission)\n",
+        "    return terms.quote, paid\n",
     ),
     Mutation(
         "VF165",
@@ -2067,15 +2070,16 @@ V44: tuple[Any, ...] = (
         "VF184",
         "a margined NDF's commission is withdrawn from cash at its deal",
         _PORTFOLIO,
-        "        if commission > 0 and agreement is None:\n",
-        "        if commission > 0:\n",
+        "        cash = state.cash.settle(-commission, quote) if commission else state.cash\n",
+        "        cash = state.cash.withdraw(commission, quote) if commission > 0 else state.cash\n",
     ),
     Mutation(
         "VF185",
         "a margined forward is withdrawn from cash",
         _PORTFOLIO,
-        "            elif amount < 0 and (agreement is not None or currency == financed):\n",
-        "            elif amount < 0 and currency == financed:\n",
+        "                agreement is not None or currency == financed or (currency "
+        "== quote and not buying)\n",
+        "                currency == financed or (currency == quote and not buying)\n",
     ),
     Mutation(
         "VF186",
@@ -2405,8 +2409,8 @@ V44: tuple[Any, ...] = (
         "VF232",
         "the orders working leave a deal's margin their cash",
         _RUN_CASH,
-        "            _working_payments(state, currency, owed=False),\n            paid.get(",
-        '            Decimal("0"),\n            paid.get(',
+        "            _working_payments(state, currency, owed=False, whole=True),\n",
+        '            Decimal("0"),\n',
     ),
     Mutation(
         "VF233",
@@ -2480,7 +2484,8 @@ V44: tuple[Any, ...] = (
         "VF242",
         "a purchase takes the base a working sale of its pair pays (V44-F22)",
         _RUN_PAYMENTS,
-        "            return _Payment(base, delivered, _fx_line(pair, base) is not None)\n",
+        "            return _Payment(base, delivered, _fx_line(pair, base) is not "
+        "None, delivered)\n",
         "            return None\n",
     ),
     Mutation(
@@ -2583,8 +2588,8 @@ V44: tuple[Any, ...] = (
         "VF256",
         "buying power counts what is posted once nothing is unsettled",
         _RISK_SYNC,
-        "    if not portfolio.unsettled and not portfolio.cash.posted:\n",
-        "    if not portfolio.unsettled:\n",
+        "    if not portfolio.unsettled and not portfolio.cash.posted:\n        return marked\n",
+        "    if not portfolio.unsettled:\n        return marked\n",
     ),
     Mutation(
         "VF257",
@@ -2618,7 +2623,7 @@ V44: tuple[Any, ...] = (
         "VF261",
         "a second offset is dealt beside the one working",
         _FX_CALLS,
-        "            if _offset_working(current, position, at):\n",
+        "            if offsetting:\n",
         "            if False:\n",
     ),
     Mutation(
@@ -2672,24 +2677,24 @@ V44: tuple[Any, ...] = (
     ),
     Mutation(
         "VF269",
-        "an offset is rounded down, short of the call",
-        _FX_CALLS,
-        "rounding=decimal.ROUND_CEILING),\n",
-        "rounding=decimal.ROUND_FLOOR),\n",
+        "a forced trade is rounded down, short of what is required",
+        _FORCED,
+        "        max(_in_steps(required, step, decimal.ROUND_CEILING), least),\n",
+        "        max(_in_steps(required, step, decimal.ROUND_FLOOR), least),\n",
     ),
     Mutation(
         "VF270",
-        "an offset is more than the exposure",
-        _FX_CALLS,
-        "            size = min(needed, size)\n",
-        "            size = needed\n",
+        "a forced trade is more than the position",
+        _FORCED,
+        "        _in_steps(held, step, decimal.ROUND_FLOOR),\n",
+        "        _in_steps(held * 2, step, decimal.ROUND_FLOOR),\n",
     ),
     Mutation(
         "VF271",
         "each exposure is offset for the whole call",
         _FX_CALLS,
-        "            excess = ctx.subtract(excess, ctx.multiply(size, freed))\n",
-        "            excess = +excess\n",
+        "        excess = ctx.subtract(excess, ctx.multiply(size, freed))\n",
+        "        excess = +excess\n",
     ),
     Mutation(
         "VF272",
@@ -2752,9 +2757,9 @@ V44: tuple[Any, ...] = (
     ),
     Mutation(
         "VF280",
-        "an offset's target forgets what the strategy already holds",
-        _FX_CALLS,
-        "            share = booked.get(strategy_id, _ZERO)\n",
+        "a forced trade's target forgets what the strategy already holds",
+        _FORCED,
+        "            share = shares.get(strategy_id, _ZERO)\n",
         "            share = _ZERO\n",
     ),
     Mutation(
@@ -6225,16 +6230,16 @@ V44: tuple[Any, ...] = (
         "VF744",
         "euros owed on their line in October are paid now",
         _RUN_PAYMENTS,
-        "            return _Payment(base, delivered, _fx_line(pair, base) is not None)\n",
-        "            return _Payment(base, delivered, False)\n",
+        "            return _Payment(base, delivered, _fx_line(pair, base) is not "
+        "None, delivered)\n",
+        "            return _Payment(base, delivered, False, delivered)\n",
     ),
     Mutation(
         "VF745",
         "dollars owed on their line in October are paid now",
         _RUN_PAYMENTS,
-        "    return _Payment(currency, amount, pair is not None and _fx_line(pair, "
-        "currency) is not None)\n",
-        "    return _Payment(currency, amount, False)\n",
+        "    on_line = pair is not None and _fx_line(pair, currency) is not None\n",
+        "    on_line = False\n",
     ),
     Mutation(
         "VF746",
@@ -6312,23 +6317,22 @@ V44: tuple[Any, ...] = (
         "VF756",
         "what the positions require is never kept",
         _MARGIN,
-        "    if registry.margin_model is None and len(registry.margined) >= _KEPT_FROM:\n",
-        "    if False:\n",
+        "    if registry.margin_model is not None or len(registry.margined) < _KEPT_FROM:\n",
+        "    if True:\n",
     ),
     Mutation(
         "VF757",
         "a declared model's requirement is its positions' own",
         _MARGIN,
-        "    if registry.margin_model is None and len(registry.margined) >= _KEPT_FROM:\n",
-        "    if len(registry.margined) >= _KEPT_FROM:\n",
+        "    if registry.margin_model is not None or len(registry.margined) < _KEPT_FROM:\n",
+        "    if len(registry.margined) < _KEPT_FROM:\n",
     ),
     Mutation(
         "VF758",
         "what another account requires is read",
         _MARGIN,
-        "                (state.config, state.portfolio.account),\n"
-        "                registry.margined,\n",
-        "                (state.config,),\n                registry.margined,\n",
+        "            (state.config, state.portfolio.account),\n            registry.margined,\n",
+        "            (state.config,),\n            registry.margined,\n",
     ),
     Mutation(
         "VF759",
@@ -6348,15 +6352,16 @@ V44: tuple[Any, ...] = (
         "VF761",
         "units an exchange owes are collateral in what is kept",
         _MARGIN,
-        "                for owed in _undelivered_value(state, rates, as_of):\n"
-        "                    haircuts += owed\n",
-        "",
+        "            for owed in _undelivered_value(state, rates, as_of):\n"
+        "                haircuts += owed\n"
+        "            equity",
+        "            equity",
     ),
     Mutation(
         "VF762",
         "a book holding nothing on margin has a requirement of nothing",
         _MARGIN,
-        "            if not kept.assets:\n                return None\n",
+        "        if not kept.assets:\n            return None\n",
         "",
     ),
     Mutation(
@@ -9494,6 +9499,465 @@ V44: tuple[Any, ...] = (
         "            raise CaptureError(f\"The capture state's index",
         "        if isinstance(index, bool) or not isinstance(index, int) or index < 0:\n"
         "            raise CaptureError(f\"The capture state's index",
+    ),
+    # --- ADR-0097, V44-F54 to V44-F57 (W34): an account on margin, and an instant kept whole -----
+    Mutation(
+        "VF1184",
+        "a forced trade may be under the instrument's fewest units",
+        _FORCED,
+        "    least = _ZERO if economics.lot is None else economics.lot.minimum_quantity\n",
+        "    least = _ZERO\n",
+    ),
+    Mutation(
+        "VF1185",
+        "a forced trade may be worth less than the smallest order",
+        _FORCED,
+        "    if economics.minimum_notional and price:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1186",
+        "the smallest order by value is rounded down to too little",
+        _FORCED,
+        "        least = max(least, _in_steps(by_value, step or QUANTITY_QUANTUM, "
+        "decimal.ROUND_CEILING))\n",
+        "        least = max(least, _in_steps(by_value, step or QUANTITY_QUANTUM, "
+        "decimal.ROUND_FLOOR))\n",
+    ),
+    Mutation(
+        "VF1187",
+        "a position smaller than any order is traded",
+        _FORCED,
+        "    return size if size >= least else _ZERO\n",
+        "    return size\n",
+    ),
+    Mutation(
+        "VF1188",
+        "a forced trade may be of more units than one order may be",
+        _FORCED,
+        "    most = min(size, limit.max_quantity)\n",
+        "    most = size\n",
+    ),
+    Mutation(
+        "VF1189",
+        "a forced trade may be worth more than one order may be",
+        _FORCED,
+        "    if value and ctx.multiply(most, value) > limit.max_notional:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1190",
+        "what one order may be is rounded up past the limit",
+        _FORCED,
+        "    most = _in_steps(most, step or QUANTITY_QUANTUM, decimal.ROUND_FLOOR)\n",
+        "    most = _in_steps(most, step or QUANTITY_QUANTUM, decimal.ROUND_CEILING)\n",
+    ),
+    Mutation(
+        "VF1191",
+        "a limit no order in the instrument is within still places one",
+        _FORCED,
+        "    return most if most >= _least_traded(state, asset_id, step) else _ZERO\n",
+        "    return _least_traded(state, asset_id, step)\n",
+    ),
+    Mutation(
+        "VF1192",
+        "strategies' parts of a unit do not add up to the trade",
+        _FORCED,
+        "    parts[last] = left\n",
+        "",
+    ),
+    Mutation(
+        "VF1193",
+        "a part that is no whole lot is asked to be one",
+        _FORCED,
+        "    if economics.lot is not None and not economics.lot.admits(part):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1194",
+        "a part that is no whole unit is asked to be one",
+        _FORCED,
+        "    if _whole_units(state) and part != part.to_integral_value():\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1195",
+        "a part worth less than the smallest order is asked to be one",
+        _FORCED,
+        "    return ACCOUNTING_CONTEXT.multiply(units, price.copy_abs()) >= "
+        "economics.minimum_notional\n",
+        "    return True\n",
+    ),
+    Mutation(
+        "VF1196",
+        "no part of a forced trade is taken with the others",
+        _FORCED,
+        "state.market_prices, rates, at, loose=loose)\n",
+        "state.market_prices, rates, at)\n",
+    ),
+    Mutation(
+        "VF1197",
+        "the lots are asked of each part",
+        _ROUTING,
+        "        lots = {asset_id: lot for asset_id, lot in lots.items() if asset_id "
+        "not in loose}\n",
+        "",
+    ),
+    Mutation(
+        "VF1198",
+        "the smallest order's value is asked of each part",
+        _ROUTING,
+        "        minimums = {asset_id: each for asset_id, each in minimums.items() "
+        "if asset_id not in loose}\n",
+        "",
+    ),
+    Mutation(
+        "VF1199",
+        "whole units are asked of each part",
+        _ROUTING,
+        "        constraints = replace(constraints, enforce_integer_quantities=False)\n",
+        "",
+    ),
+    Mutation(
+        "VF1200",
+        "an order a halt holds puts a call off",
+        _FORCED,
+        "    if price is None or _venue_blocks(state, order.asset_id, at, price):\n",
+        "    if price is None:\n",
+    ),
+    Mutation(
+        "VF1201",
+        "a waiting package puts a call off for good",
+        _FORCED,
+        "        return state, read_instant(put_off) == at\n",
+        "        return state, True\n",
+    ),
+    Mutation(
+        "VF1202",
+        "a package about to trade puts no call off",
+        _FORCED,
+        "    return evolve(state, oms=marked), True\n",
+        "    return evolve(state, oms=marked), False\n",
+    ),
+    Mutation(
+        "VF1203",
+        "a package is not marked for the call it put off",
+        _FORCED,
+        "    return evolve(state, oms=marked), True\n",
+        "    return state, True\n",
+    ),
+    Mutation(
+        "VF1204",
+        "an order held at a venue is withdrawn by the run",
+        _FORCED,
+        "    if state.config.routing is not ExecutionRouting.SIMULATED:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1205",
+        "what rests on the other side is withdrawn",
+        _FORCED,
+        "    side = OMSSide.SELL if trade < 0 else OMSSide.BUY\n    resting",
+        "    side = OMSSide.BUY if trade < 0 else OMSSide.SELL\n    resting",
+    ),
+    Mutation(
+        "VF1206",
+        "the oldest order makes way first",
+        _FORCED,
+        "    for order in reversed(resting):\n",
+        "    for order in resting:\n",
+    ),
+    Mutation(
+        "VF1207",
+        "every order on its side makes way",
+        _FORCED,
+        "        if left <= room:\n            break\n",
+        "",
+    ),
+    Mutation(
+        "VF1208",
+        "an order the position has just room for is withdrawn",
+        _FORCED,
+        "        if left <= room:\n",
+        "        if left < room:\n",
+    ),
+    Mutation(
+        "VF1209",
+        "a leg in the way is withdrawn alone",
+        _FORCED,
+        "    if legs is None:\n        return (order,)\n",
+        "    if True:\n        return (order,)\n",
+    ),
+    Mutation(
+        "VF1210",
+        "a halted position is called for before one that can trade",
+        _RUN_CALLS,
+        "    return current, (*trading, *stopped)\n",
+        "    return current, (*stopped, *trading)\n",
+    ),
+    Mutation(
+        "VF1211",
+        "a position halted when the call comes is never reduced",
+        _RUN_CALLS,
+        "    return current, (*trading, *stopped)\n",
+        "    return current, tuple(trading)\n",
+    ),
+    Mutation(
+        "VF1212",
+        "a halted order is sent again at each call",
+        _RUN_CALLS,
+        "        if asset_id in waiting or asset_id not in prices or not "
+        "_holding_shares(current, holding):\n",
+        "        if asset_id not in prices or not _holding_shares(current, holding):\n",
+    ),
+    Mutation(
+        "VF1213",
+        "a call with nothing to do but wait is recorded at every record",
+        _RUN_CALLS,
+        "    if waiting and not trading and not stopped:\n        return current, None\n",
+        "",
+    ),
+    Mutation(
+        "VF1214",
+        "a position no order fits in is called for",
+        _RUN_CALLS,
+        "        if not _at_once(current, asset_id, _forced_size(current, asset_id, "
+        "held, held), rates, at):\n"
+        "            continue\n",
+        "",
+    ),
+    Mutation(
+        "VF1215",
+        "the strategy whose order makes way for a liquidation is not told",
+        _RUN_CALLS,
+        "    if withdrawn:\n        routed = _Routed(withdrawn=withdrawn).then(routed)\n",
+        "",
+    ),
+    Mutation(
+        "VF1216",
+        "the strategy whose bid makes way for a buy-in is not told",
+        _RUN_CALLS,
+        "            if cleared:\n"
+        "                routed = routed.then(_Routed(withdrawn=cleared))\n",
+        "",
+    ),
+    Mutation(
+        "VF1217",
+        "a model's liquidation is tried below the smallest order",
+        _RUN_CALLS,
+        "            low, high = fewest, steps\n",
+        "            low, high = 0, steps\n",
+    ),
+    Mutation(
+        "VF1218",
+        "a buy-in may be under the instrument's smallest order",
+        _RUN_CALLS,
+        "            current, asset_id, _forced_size(current, asset_id, excess, "
+        "short), rates, at\n",
+        "            current, asset_id, excess, rates, at\n",
+    ),
+    Mutation(
+        "VF1219",
+        "a waiting package stands in for a buy-in for good",
+        _RUN_CALLS,
+        "            if _PACKAGE not in order.metadata:\n"
+        "                return state, True\n"
+        "            state, stands",
+        "            if True:\n                return state, True\n            state, stands",
+    ),
+    Mutation(
+        "VF1220",
+        "a waiting swap stands in for a close-out for good",
+        _FX_CALLS,
+        "            if _PACKAGE not in order.metadata:\n                return state, True\n",
+        "            if True:\n                return state, True\n",
+    ),
+    Mutation(
+        "VF1221",
+        "a close-out may be over the run's largest order",
+        _FX_CALLS,
+        "        closing = _at_once(state, asset_id, offset.copy_abs(), rates, at)\n",
+        "        closing = offset.copy_abs()\n",
+    ),
+    Mutation(
+        "VF1222",
+        "who asked for a withdrawn order is read after it is gone",
+        _PIPELINE,
+        "                contributions_before=asked_for,\n",
+        "                contributions_before=current.allocation.contributions,\n",
+    ),
+    Mutation(
+        "VF1223",
+        "a holding lends what it requires",
+        _MARGIN,
+        "        kept = initial if haircut is None else ctx.add(initial, haircut)\n",
+        '        kept = Decimal("0") if haircut is None else haircut\n',
+    ),
+    Mutation(
+        "VF1224",
+        "a holding lends its haircut",
+        _MARGIN,
+        "        kept = initial if haircut is None else ctx.add(initial, haircut)\n",
+        "        kept = initial\n",
+    ),
+    Mutation(
+        "VF1225",
+        "a holding its terms have paid for in cash lends",
+        _MARGIN,
+        "    if terms.purchase_on_margin and position.quantity > 0 and position.pays_notional:\n",
+        "    if position.quantity > 0 and position.pays_notional:\n",
+    ),
+    Mutation(
+        "VF1226",
+        "a short lends",
+        _MARGIN,
+        "    if terms.purchase_on_margin and position.quantity > 0 and position.pays_notional:\n",
+        "    if terms.purchase_on_margin and position.pays_notional:\n",
+    ),
+    Mutation(
+        "VF1227",
+        "what is lent is left out of what is kept",
+        _MARGIN,
+        "    if holding.lent:\n        added.append((_LENT, (holding.lent,)))\n",
+        "",
+    ),
+    Mutation(
+        "VF1228",
+        "what is borrowed already is lent again",
+        _MARGIN,
+        "    if lent and state.risk.buying_power <= 0:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1229",
+        "a fill is paid with what is lent and none of the cash",
+        _MARGIN,
+        '    held = max(Decimal("0"), state.portfolio.cash.available_cash(currency))\n',
+        '    held = Decimal("0")\n',
+    ),
+    Mutation(
+        "VF1230",
+        "a fill is paid with more than is lent",
+        _MARGIN,
+        "    return bool(lent) and _in_base(state, ctx.subtract(cost, held), "
+        "currency, rates, at) <= lent\n",
+        "    return bool(lent)\n",
+    ),
+    Mutation(
+        "VF1231",
+        "what a fill needs lent is read in its own currency",
+        _MARGIN,
+        "    return bool(lent) and _in_base(state, ctx.subtract(cost, held), "
+        "currency, rates, at) <= lent\n",
+        "    return bool(lent) and ctx.subtract(cost, held) <= lent\n",
+    ),
+    Mutation(
+        "VF1232",
+        "a purchase paid from cash is placed on what is lent",
+        _RUN_RISK,
+        "        and not (buying and charge is None)\n",
+        "",
+    ),
+    Mutation(
+        "VF1233",
+        "what waits is not seen to have taken the cash",
+        _RUN_RISK,
+        "            state.oms.active_orders\n            or ACCOUNTING_CONTEXT",
+        "            False\n            or ACCOUNTING_CONTEXT",
+    ),
+    Mutation(
+        "VF1234",
+        "an order the cash covers is judged on what is lent too",
+        _PROJECTION,
+        "    if lent is not None and increasing > available:\n",
+        "    if lent is not None:\n",
+    ),
+    Mutation(
+        "VF1235",
+        "a waiting purchase on margin takes all it pays from the others",
+        _COMMITMENTS,
+        "    if kept is None or kept >= paid:\n",
+        "    if True:\n",
+    ),
+    Mutation(
+        "VF1236",
+        "what a purchase covers of a short is lent on",
+        _COMMITMENTS,
+        "    covered = min(units, max(_ZERO, -pending.position))\n",
+        "    covered = _ZERO\n",
+    ),
+    Mutation(
+        "VF1237",
+        "a waiting purchase on margin takes all it pays of its currency",
+        _RUN_PAYMENTS,
+        "    if not _purchased_on_margin(state, order.asset_id, units):\n        return amount\n",
+        "    if True:\n        return amount\n",
+    ),
+    Mutation(
+        "VF1238",
+        "a dealer's margin is posted with what a purchase would lend",
+        _RUN_CASH,
+        "            _working_payments(state, currency, owed=False, whole=True),\n",
+        "            _working_payments(state, currency, owed=False),\n",
+    ),
+    Mutation(
+        "VF1239",
+        "a purchase is not paid with what is lent",
+        _REPORTS,
+        "            or _spends_what_is_lent(state, report, signed_quantity, rates),\n",
+        "            or False,\n",
+    ),
+    Mutation(
+        "VF1240",
+        "a currency deal is not paid with what is lent",
+        _RUN_SETTLEMENT,
+        "    if owing != pays and _borrows_for(state, pays, cost, rates, report.timestamp):\n"
+        "        return pays\n",
+        "",
+    ),
+    Mutation(
+        "VF1241",
+        "a sale's fee is paid from cash or refused",
+        _PORTFOLIO,
+        "(covering or financed or quantity < 0 or not pos.pays_notional):\n",
+        "(covering or financed or not pos.pays_notional):\n",
+    ),
+    Mutation(
+        "VF1242",
+        "a contract's fee is paid from cash or refused",
+        _PORTFOLIO,
+        "(covering or financed or quantity < 0 or not pos.pays_notional):\n",
+        "(covering or financed or quantity < 0):\n",
+    ),
+    Mutation(
+        "VF1243",
+        "a currency sale's fee is paid from cash or refused",
+        _PORTFOLIO,
+        "                agreement is not None or currency == financed or (currency "
+        "== quote and not buying)\n",
+        "                agreement is not None or currency == financed\n",
+    ),
+    Mutation(
+        "VF1244",
+        "a strategy is not shown its dealers where nothing else is margined",
+        _CONTEXT,
+        "    if portfolio.account.agreements or (instruments is not None and "
+        "instruments.margined):\n",
+        "    if instruments is not None and instruments.margined:\n",
+    ),
+    Mutation(
+        "VF1245",
+        "a strategy is shown the margin of another instant's rates",
+        _CONTEXT,
+        "        return margin_position(self._state, self._rates, self._as_of)\n",
+        "        return margin_position(self._state, NO_RATES, self._as_of)\n",
+    ),
+    Mutation(
+        "VF1246",
+        "the events of an instant still open are dropped",
+        _RUN_RETENTION,
+        "    if not _in_the_open_instant(market.events, policy.market_history):\n",
+        "    if True:\n",
     ),
 )
 

@@ -42,6 +42,8 @@ class _Routed:
     refusals: tuple[SettlementRefusal, ...] = ()
     #: Every request that never became an order, and why.
     dropped: tuple[tuple[OrderRequest, str], ...] = ()
+    #: The resting orders withdrawn to make way for a forced trade (V44-F54).
+    withdrawn: tuple[OMSOrder, ...] = ()
 
     def then(self, later: _Routed) -> _Routed:
         """This, followed by ``later``."""
@@ -59,6 +61,7 @@ class _Routed:
             (*self.unpriced, *later.unpriced),
             (*self.refusals, *later.refusals),
             (*self.dropped, *later.dropped),
+            (*self.withdrawn, *later.withdrawn),
         )
 
 
@@ -88,6 +91,7 @@ _NOT_ORDERS: Final = (
 #: Where a leg records its package's identity -- the first leg's order id --
 #: and its legs' order ids, in its metadata, which every snapshot carries.
 _PACKAGE: Final = "package_id"
+_PACKAGE_LEGS: Final = "package_legs"
 
 _NO_LOTS: Mapping[str, LotSpecification] = MappingProxyType({})
 

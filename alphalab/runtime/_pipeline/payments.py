@@ -19,13 +19,14 @@ from functools import partial
 from typing import Final, NamedTuple
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.instrument.margin import MarginBasis
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import FxKind, FxTerms
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import Side as OMSSide
 from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
 from alphalab.runtime._pipeline.fx_margin import _margined_forward
-from alphalab.runtime._pipeline.instruments import _fx_record
+from alphalab.runtime._pipeline.instruments import _declared, _fx_record
 from alphalab.runtime._pipeline.kept import _KEPT_FROM, _NOT_KEPT, _of_the_orders, _Terms
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.values import _settlement_currency_for
@@ -43,6 +44,8 @@ class _Payment(NamedTuple):
     amount: Decimal
     #: Whether its pair's line carries it: owed at the deal's value date, not paid from cash.
     on_line: bool
+    #: What of it is not lent again on what it buys: all of it, but for a purchase on margin.
+    taken: Decimal
 
 
 def _fx_line(record: InstrumentRecord, currency: str) -> Decimal | None:
@@ -51,6 +54,18 @@ def _fx_line(record: InstrumentRecord, currency: str) -> Decimal | None:
     terms = record.terms
     line = terms.line if isinstance(terms, FxTerms) else None
     return line.amount if line is not None and line.currency == currency else None
+
+
+def _purchased_on_margin(state: ExecutionPipelineState, asset_id: str, quantity: Decimal) -> bool:
+    """Whether a fill buying ``quantity`` is booked as a financed debit (FUT-018)."""
+
+    if quantity <= 0:
+        return False
+    registry = state.config.instruments
+    if registry is None or not registry.margined or asset_id not in registry.margined:
+        return False
+    record = _declared(state, asset_id)
+    return record is not None and record.margin is not None and record.margin.purchase_on_margin
 
 
 def _payment_of(state: ExecutionPipelineState, order: OMSOrder) -> _Payment | None:
@@ -74,7 +89,7 @@ def _payment_of(state: ExecutionPipelineState, order: OMSOrder) -> _Payment | No
             return None
         if order.side is not OMSSide.BUY:
             base, delivered = terms.base, order.remaining_quantity
-            return _Payment(base, delivered, _fx_line(pair, base) is not None)
+            return _Payment(base, delivered, _fx_line(pair, base) is not None, delivered)
     economics = _economics_of(state, asset_id)
     if order.side is not OMSSide.BUY or not (
         economics is None or economics.settlement.pays_notional
@@ -84,15 +99,50 @@ def _payment_of(state: ExecutionPipelineState, order: OMSOrder) -> _Payment | No
     price = order.limit_price or state.market_prices.get(asset_id, _ZERO)
     multiply = ACCOUNTING_CONTEXT.multiply
     amount = multiply(multiply(order.remaining_quantity, price), _multiplier(economics))
-    return _Payment(currency, amount, pair is not None and _fx_line(pair, currency) is not None)
+    on_line = pair is not None and _fx_line(pair, currency) is not None
+    return _Payment(currency, amount, on_line, _not_lent_again(state, order, currency, amount))
 
 
-def _working_payments(state: ExecutionPipelineState, currency: str, *, owed: bool) -> Decimal:
-    """What the orders working would pay in ``currency``, each at its limit or the market.
+def _not_lent_again(
+    state: ExecutionPipelineState, order: OMSOrder, currency: str, amount: Decimal
+) -> Decimal:
+    """What of ``amount``, a purchase's, the account cannot pay with again (v4.4, ADR-0097).
+
+    What a purchase on margin requires, with its haircut: the rest is lent on the long it
+    opens. What covers a short lends nothing. A requirement stated for each contract in
+    another currency than the purchase is paid in is not converted here, and the whole
+    amount is counted.
+    """
+
+    units = order.remaining_quantity
+    if not _purchased_on_margin(state, order.asset_id, units):
+        return amount
+    record = _declared(state, order.asset_id)
+    assert record is not None and record.margin is not None  # it is bought on them
+    terms, ctx = record.margin, ACCOUNTING_CONTEXT
+    held = state.portfolio.positions.get(order.asset_id)
+    covered = _ZERO if held is None else min(units, max(_ZERO, -held.quantity))
+    opened = ctx.subtract(units, covered)
+    value = ctx.divide(ctx.multiply(amount, opened), units)
+    if terms.basis is MarginBasis.VALUE_RATE:
+        kept = ctx.multiply(value, ctx.add(terms.initial, terms.haircut))
+    elif record.currency == currency:
+        required = ctx.multiply(opened, terms.initial)
+        kept = ctx.add(required, ctx.multiply(value, terms.haircut))
+    else:
+        return amount
+    return ctx.add(ctx.subtract(amount, value), min(value, kept))
+
+
+def _working_payments(
+    state: ExecutionPipelineState, currency: str, *, owed: bool, whole: bool = False
+) -> Decimal:
+    """What the orders working would take of ``currency``, each at its limit or the market.
 
     ``owed`` counts what a deal on its pair's line would owe at its value date:
     a payment made at another deal's value date may follow it, and one made now
-    does not (ADR-0077).
+    does not (ADR-0077). ``whole`` counts a purchase on margin at all it pays: what
+    leaves the cash, for what may be paid from nothing else, as a dealer's margin is.
     """
 
     if len(state.oms.active_orders) >= _KEPT_FROM:
@@ -106,14 +156,14 @@ def _working_payments(state: ExecutionPipelineState, currency: str, *, owed: boo
             )
         except _NOT_KEPT:
             kept = None
-        summed = None if kept is None else kept.total((currency, owed))
+        summed = None if kept is None else kept.total((currency, owed, whole))
         if summed is not None:
             return summed
     total = _ZERO
     for order_id in state.oms.active_orders:
         pays = _payment_of(state, state.oms.orders.find(order_id))
         if pays is not None and pays.currency == currency and (owed or not pays.on_line):
-            total = ACCOUNTING_CONTEXT.add(total, pays.amount)
+            total = ACCOUNTING_CONTEXT.add(total, pays.amount if whole else pays.taken)
     return total
 
 
@@ -128,7 +178,8 @@ def _payments_in(state: ExecutionPipelineState, asset_id: str) -> _Terms | None:
         pays = _payment_of(state, order)
         if pays is not None:
             for owed in (True,) if pays.on_line else (True, False):
-                paid.setdefault((pays.currency, owed), []).append(pays.amount)
+                paid.setdefault((pays.currency, owed, True), []).append(pays.amount)
+                paid.setdefault((pays.currency, owed, False), []).append(pays.taken)
     return _Terms(len(orders), tuple((name, tuple(each)) for name, each in paid.items()))
 
 

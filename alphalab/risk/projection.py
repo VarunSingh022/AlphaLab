@@ -210,6 +210,7 @@ def project(
     charge: Decimal | None = None,
     margin: tuple[Decimal, Decimal] | None = None,
     payment: tuple[Decimal, Decimal] | None = None,
+    lent: Decimal | None = None,
 ) -> RiskProjection:
     """Project the book after ``request``, counting ``working`` orders.
 
@@ -227,6 +228,10 @@ def project(
         payment: What the order pays in cash when it fills, and the cash there is
             to pay it, when that may be more than its growth is charged (v4.4,
             V44-F23).
+        lent: What the account's holdings let it commit to margin beyond its cash
+            (v4.4, V44-F55). Added to what is available only when the order's growth
+            is charged more than the cash there is, so an order the cash covers is
+            judged, and recorded, on the cash.
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -273,6 +278,10 @@ def project(
         _growth(committed_position, projected_position), price if charge is None else charge
     )
 
+    available = ctx.subtract(state.buying_power, working_growth)
+    if lent is not None and increasing > available:
+        available = ctx.add(available, lent)
+
     return RiskProjection(
         request.asset_id,
         signed,  # order_quantity
@@ -284,7 +293,7 @@ def project(
         committed_net,
         projected_net,
         increasing,  # increasing_notional
-        ctx.subtract(state.buying_power, working_growth),  # available_buying_power
+        available,  # available_buying_power
         state.current_nav,  # nav
         None if margin is None else margin[0],  # margin_requirement
         None if margin is None else margin[1],  # margin_equity

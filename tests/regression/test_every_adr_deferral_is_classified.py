@@ -298,6 +298,9 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ): "FUT-011",
     # ADR-0096, v4.4 (W34): capital moved between a run's strategies while it runs.
     ("0096", "A member's profit and loss is the allocator's to work out"): "OFE-015",
+    # ADR-0097, v4.4 (W34): an account on margin.
+    ("0097", "A call is not repeated while what it placed waits for its next event"): "ACC-016",
+    ("0097", "An order a call placed still trades when its halt ends"): "ACC-016",
 }
 
 

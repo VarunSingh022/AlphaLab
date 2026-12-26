@@ -27,11 +27,12 @@ from alphalab.runtime._pipeline.calendars import (
     _ndf_fixes_on,
     _settlement_calendar_refusal,
 )
-from alphalab.runtime._pipeline.cash import _fx_financed, _payable
+from alphalab.runtime._pipeline.cash import _fx_cost, _fx_financed, _payable
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM
 from alphalab.runtime._pipeline.fx_margin import _margined_forward
 from alphalab.runtime._pipeline.instruments import _fx_record
 from alphalab.runtime._pipeline.lifecycle import _fund_refusal
+from alphalab.runtime._pipeline.margin import _borrows_for
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
 from alphalab.runtime._pipeline.venues import (
     _day_order_close,
@@ -133,7 +134,7 @@ def _book_fx_deal(
             financed=(
                 None
                 if agreement is not None
-                else _fx_financed(state, terms, report, signed_quantity, instant)
+                else _left_owing(state, terms, report, signed_quantity, instant, rates)
             ),
             forward=terms.kind is FxKind.FORWARD,
             agreement=dealer,
@@ -142,6 +143,28 @@ def _book_fx_deal(
     if agreement is None:
         return booked
     return _margined(state, booked, agreement, rates, report.timestamp)
+
+
+def _left_owing(
+    state: ExecutionPipelineState,
+    terms: FxTerms,
+    report: ExecutionReport,
+    quantity: Decimal,
+    settles_at: float,
+    rates: FxRates,
+) -> str | None:
+    """The currency an FX fill may leave owing, or ``None``: every leg paid from cash.
+
+    What the pair's line and the cash owed only later pay for (ADR-0077), and what the
+    account's margined holdings lend, where a purchase on margin has spent the cash the
+    deal was let through on (v4.4, ADR-0097).
+    """
+
+    owing = _fx_financed(state, terms, report, quantity, settles_at)
+    pays, cost = _fx_cost(terms, report, quantity)
+    if owing != pays and _borrows_for(state, pays, cost, rates, report.timestamp):
+        return pays
+    return owing
 
 
 def _margined(

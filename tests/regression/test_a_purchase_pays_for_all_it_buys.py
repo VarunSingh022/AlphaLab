@@ -390,11 +390,13 @@ def test_two_way_orders_in_one_asset_count_what_the_purchase_pays(bought: str, p
     assert run.fills[-1] == ("ACME", D("300")) and run.cash == D("300.00") * (not paid)
 
 
-@pytest.mark.parametrize(("bought", "paid"), [("101", False), ("100", True)])
-def test_a_waiting_purchase_on_margin_takes_the_cash_it_is_not_charged(
-    bought: str, paid: bool
-) -> None:
-    """300 shares on margin are charged 15,000 and take 30,000: 10,000 are left for the other."""
+@pytest.mark.parametrize(("bought", "paid"), [("251", False), ("250", True)])
+def test_a_waiting_purchase_on_margin_takes_what_it_does_not_lend(bought: str, paid: bool) -> None:
+    """300 shares on margin pay 30,000 and lend half of it: 25,000 are left for the other.
+
+    Until the account could pay with what it borrows (V44-F55), 10,000 were, since the
+    other's fill would have stopped the run for the rest.
+    """
 
     run = played(
         "40000",
@@ -405,8 +407,28 @@ def test_a_waiting_purchase_on_margin_takes_the_cash_it_is_not_charged(
         show(OTHER),
         timing=FillTiming.NEXT_EVENT,
     )
-    assert run.short_of_cash == [(D("10100"), D("10000"))] * (not paid)
+    assert run.short_of_cash == [(D("25100"), D("25000"))] * (not paid)
     assert run.fills == [("ACME", D("300")), ("OTHR", D(bought))][: 1 + paid]
+    assert run.cash == (D("-15000.00") if paid else D("10000.00"))
+
+
+@pytest.mark.parametrize(("bought", "paid"), [("351", False), ("350", True)])
+def test_what_it_covers_of_a_short_it_does_not_lend(bought: str, paid: bool) -> None:
+    """200 short leave 60,000. Three hundred on margin cover them for 20,000 and open a hundred.
+
+    Those pay 10,000 and lend half: 35,000 of the 60,000 are left for the other.
+    """
+
+    run = played(
+        "40000",
+        show(FINANCED, (FINANCED, "-200", None)),
+        show(FINANCED),
+        show(OTHER, (FINANCED, "300", "100")),
+        show(OTHER, (OTHER, bought, "100")),
+        timing=FillTiming.NEXT_EVENT,
+    ).go_on(show(FINANCED), show(OTHER))
+    assert run.short_of_cash == [(D("35100"), D("35000"))] * (not paid)
+    assert run.fills[1:] == [("ACME", D("300")), ("OTHR", D(bought))][: 1 + paid]
 
 
 def test_a_purchase_that_fills_at_once_is_ahead_of_one_on_margin() -> None:

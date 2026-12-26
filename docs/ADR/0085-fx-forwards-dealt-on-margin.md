@@ -131,6 +131,11 @@ one is working, none is placed again. Where there is no such forward, or
 allocation or risk refuses the order, the call stands with no orders and is made
 again at the next step.
 
+(Completed before release, V44-F54, ADR-0097.) It is of a size the forward trades in,
+lots and smallest order included, and no larger than one order of the run may be: the
+rest is dealt at the next call. Several strategies' parts of it need be no order of
+their own. A swap whose legs have waited past one instant does not stand in for it.
+
 ## 5. A covered deal is owed, not paid for
 
 Its legs, its commission and an NDF's fixing are owed at the value date, as a

@@ -51,7 +51,10 @@ Entries are dropped **between records** -- by
 during one: a step reads the entries appended within it by position, and a log
 that shortened mid-step would move them. A bounded log keeps at least its bound
 and at most an eighth more (:func:`slack`): it is trimmed back to its bound once
-it has grown that far past it, so that dropping costs nothing per record. Each
+it has grown that far past it, so that dropping costs nothing per record. The market
+events of the instant still open are all kept, however many it has: closing it reads
+every one, for the assets of a strategy's slice and the prices of a package's legs
+(v4.4, V44-F57; a bound smaller than an instant cut both short before). Each
 log counts what it has dropped
 (:attr:`~alphalab.common.append_log.AppendOnlyLog.dropped`), and the count
 travels in the snapshot with the entries.
