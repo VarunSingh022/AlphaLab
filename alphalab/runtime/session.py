@@ -62,6 +62,15 @@ the orders that are newly working -- in that order, so a fill already known
 reaches the portfolio before the strategy is dispatched. It also carries the
 venue binding, which this module has nowhere to put.
 
+What a run is told between its records
+--------------------------------------
+
+Exchange rates, timers, dividends, interest, splits, releases of external data: a
+backtest takes them as a schedule, and since v4.4 so does :meth:`TradingSession.run`
+(ADR-0095), through the same cursor at the same places. A source that ends therefore
+gives the run a backtest of its records gives, in another mode. One that does not end
+hears each input when its instant comes, as the records around it do.
+
 This module is not deprecated and is not a lesser one: a paper session is a real
 environment and this is its driver. What it is not is a live loop. Until v2.15
 there was no live loop to point at, and until v2.16 there was none in this
@@ -87,8 +96,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from contextlib import AbstractContextManager
 from dataclasses import replace
+from typing import Any
 
 from alphalab.common.ids import id_scope
+from alphalab.execution.queue import QueueBook
 from alphalab.market.exceptions import MarketValidationError
 from alphalab.market.record import MarketRecord
 from alphalab.market.source import MarketDataSource, OrderingGuarantee
@@ -97,8 +108,11 @@ from alphalab.market.source import MarketDataSource, OrderingGuarantee
 # it, and re-exported here unchanged -- the pattern ``backtesting.dataset`` uses
 # for ``MarketRecord`` and ``backtesting.engine`` for ``id_scope``. Defining it
 # here instead would close an import cycle: this module imports ``RunEngine``.
+from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.runtime.execution_pipeline import ContextFactory, ExecutionPipelineResult
+from alphalab.runtime.inputs import TimedInputs
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
+from alphalab.runtime.schedule_check import NO_SCHEDULE, ScheduleRecording
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = ["ExecutionMode", "TradingSession"]
@@ -136,6 +150,9 @@ class TradingSession:
         record: MarketRecord,
         context_factory: ContextFactory,
         now: float | None = None,
+        rates: FxRates = NO_RATES,
+        *,
+        queue: QueueBook | None = None,
     ) -> tuple[RunState, ExecutionPipelineResult | None]:
         """Move one record through the execution path, unless it is too old.
 
@@ -143,11 +160,16 @@ class TradingSession:
         timestamp, under which no record is ever stale -- the right answer for a
         historical run. A live session passes its real clock.
 
+        ``rates`` and ``queue`` (v4.4, ADR-0095) are
+        :meth:`~alphalab.runtime.run.RunEngine.advance`'s: the exchange rates a book
+        in several currencies is valued at, and the queue book a paper session's
+        resting orders keep their places in, whose next is on the result.
+
         See :meth:`~alphalab.runtime.run.RunEngine.advance` for the gates and
         their order.
         """
 
-        return RunEngine.advance(state, record, context_factory, now)
+        return RunEngine.advance(state, record, context_factory, now, rates, queue=queue)
 
     @staticmethod
     def run(
@@ -156,12 +178,24 @@ class TradingSession:
         strategy_state: StrategyRuntimeState,
         context_factory: ContextFactory,
         clock: Iterable[float] | None = None,
+        *,
+        schedule: TimedInputs[Any] | None = None,
     ) -> RunState:
         """Read ``source`` to exhaustion through the execution path.
 
         ``clock`` supplies one reading per record for the staleness gate. Omit
         it and each record is judged against its own timestamp, which is what a
         historical source wants.
+
+        ``schedule`` (v4.4, ADR-0095) is what the run is told between its records --
+        a :class:`~alphalab.backtesting.schedule.RunSchedule` -- each input applied in
+        its place, and its rates converting every step, as
+        :meth:`BacktestEngine.run <alphalab.backtesting.engine.BacktestEngine.run>`
+        does. One dated after the source's last record is not applied. A record the
+        run skips is time passing all the same: what was due before it is applied. A
+        configuration that records its schedule
+        (:attr:`~alphalab.runtime.schedule_check.ScheduleRecording.IN_RECORD`) records
+        this one, or that there was none.
 
         Raises:
             MarketValidationError: If the source declares ``UNORDERED`` and the
@@ -187,16 +221,32 @@ class TradingSession:
             )
 
         readings = iter(clock) if clock is not None else None
+        inputs = None if schedule is None else schedule.cursor_for(config)
+        recorded = None
+        if config.schedule_recording is ScheduleRecording.IN_RECORD:
+            recorded = NO_SCHEDULE if schedule is None else schedule.binding
+        rates, last = NO_RATES, None
         with id_scope(config.seed):
             # The source is in scope exactly here, and nowhere later: `advance`
             # takes one record at a time and never sees the stream it came from.
             state = replace(
-                RunEngine.initialize(config, strategy_state), source_id=source.source_id
+                RunEngine.initialize(config, strategy_state),
+                source_id=source.source_id,
+                schedule_binding=recorded,
             )
             for record in source.records():
                 now = next(readings, None) if readings is not None else None
+                if inputs is not None:
+                    inputs, state = inputs.before(state, record.timestamp, context_factory)
+                    rates = inputs.rates
                 # The first record of an instant completes the one before it
                 # (ledger EXE-004); a regressing record completes nothing.
-                state = RunEngine.close_slice(state, context_factory, before=record.timestamp)
-                state, _ = RunEngine.advance(state, record, context_factory, now)
-            return RunEngine.close_slice(state, context_factory)
+                state = RunEngine.close_slice(
+                    state, context_factory, rates, before=record.timestamp
+                )
+                state, _ = RunEngine.advance(state, record, context_factory, now, rates)
+                last = record.timestamp if last is None else max(last, record.timestamp)
+            if inputs is not None and last is not None:
+                inputs, state = inputs.through(state, last, context_factory)
+                rates = inputs.rates
+            return RunEngine.close_slice(state, context_factory, rates)

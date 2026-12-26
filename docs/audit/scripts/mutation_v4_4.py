@@ -54,7 +54,7 @@ An instant may be a count of nanoseconds since W31, so what reads one, writes on
 asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, **EP09**,
 **EP88**).
 
-v4.4's own series (``V44``, VF01-VF1084) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1129) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -91,8 +91,9 @@ traced record's fields are asked (LIM-013, VF786-VF787), what a rates document
 states with a linker's floor (W29, VF788-VF835), the currencies a live
 session is held to and its fills are in (W30, VF836-VF844), time counted in whole
 nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
-(W32, VF956-VF1018), and identifiers across a restart, at a venue and in a manifest
-(W33, VF1019-VF1084). Run them with ``--only VF01,...``.
+(W32, VF956-VF1018), identifiers across a restart, at a venue and in a manifest
+(W33, VF1019-VF1084), and what a run is told between its records on every driver (W34,
+VF1085-VF1129). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -7671,9 +7672,8 @@ V44: tuple[Any, ...] = (
         "VF945",
         "a live session's counted requests are written as before",
         _LIVE_SNAPSHOT,
-        "            LIVE_SNAPSHOT_SCHEMA if holds_whole_nanoseconds(requests) else "
-        "_DECIMAL_SECONDS\n",
-        "            _DECIMAL_SECONDS\n",
+        "    if inputs_reached is not None or holds_whole_nanoseconds(requests):\n",
+        "    if inputs_reached is not None:\n",
     ),
     Mutation(
         "VF946",
@@ -8701,6 +8701,345 @@ V44: tuple[Any, ...] = (
         _EPISODES,
         "        with id_scope(spec.config.seed):\n",
         "        if True:\n",
+    ),
+    # --- V44 W34: what a run is told between its records, on every driver (ADR-0095) -----
+    Mutation(
+        "VF1085",
+        "A run does not settle through what its registry's delistings state.",
+        _SCHEDULE,
+        "        effective = self.with_delistings(config.pipeline.instruments)\n",
+        "        effective = self\n",
+    ),
+    Mutation(
+        "VF1086",
+        "A run taken up after a quiet market is told its last inputs again.",
+        _SCHEDULE,
+        "            position = effective._position_through(reached.at)\n",
+        "            position = effective.position_after(reached.at)\n",
+    ),
+    Mutation(
+        "VF1087",
+        "A run taken up at a record is not told what comes after its instant's records.",
+        _SCHEDULE,
+        "        else:\n            position = effective.position_after(reached.at)\n",
+        "        else:\n            position = effective._position_through(reached.at)\n",
+    ),
+    Mutation(
+        "VF1088",
+        "What is dated at the instant itself is not due by it.",
+        _SCHEDULE,
+        "            if self.entries[middle].at <= instant:\n",
+        "            if self.entries[middle].at < instant:\n",
+    ),
+    Mutation(
+        "VF1089",
+        "A run taken up again has forgotten its exchange rates.",
+        _SCHEDULE,
+        "        return ScheduleCursor(effective, position, effective.rates_through(position))\n",
+        "        return ScheduleCursor(effective, position, effective.rates_through(0))\n",
+    ),
+    Mutation(
+        "VF1090",
+        "A record no order places beside an input is taken.",
+        _SCHEDULE,
+        "        self._require_placed(timestamp)\n        return _before(",
+        "        return _before(",
+    ),
+    Mutation(
+        "VF1091",
+        "An instant no order places beside an input is taken.",
+        _SCHEDULE,
+        "        self._require_placed(instant)\n        return _finish(",
+        "        return _finish(",
+    ),
+    Mutation(
+        "VF1092",
+        "What arrives late is told the run in the past.",
+        _SCHEDULE,
+        "        if applied and arrived.entries[0].key < applied[-1].key:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1093",
+        "What arrives twice is told twice.",
+        _SCHEDULE,
+        "        for previous, current in pairwise((*applied[-1:], *merged)):\n"
+        "            if previous.key == current.key:\n",
+        "        for previous, current in pairwise((*applied[-1:], *merged)):\n"
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1094",
+        "What arrives again after it was applied is told twice.",
+        _SCHEDULE,
+        "pairwise((*applied[-1:], *merged)):",
+        "pairwise(merged):",
+    ),
+    Mutation(
+        "VF1095",
+        "What arrives with another tolerance for a rate's age is taken without it.",
+        _SCHEDULE,
+        "        if arrived.rate_max_age_seconds not in (None, held.rate_max_age_seconds):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1096",
+        "What arrives on another clock is taken.",
+        _SCHEDULE,
+        "        require_one_clock(held, (entry.at for entry in arrived.entries))\n",
+        "",
+    ),
+    Mutation(
+        "VF1097",
+        "What arrived starts the run's inputs again.",
+        _SCHEDULE,
+        "        return ScheduleCursor(schedule, self.position, self.rates)\n",
+        "        return ScheduleCursor(schedule, 0, self.rates)\n",
+    ),
+    Mutation(
+        "VF1098",
+        "A paper session is told nothing before a record.",
+        _SESSION,
+        "                    inputs, state = inputs.before(state, record.timestamp, "
+        "context_factory)\n",
+        "                    inputs, state = inputs, state\n",
+    ),
+    Mutation(
+        "VF1099",
+        "A paper session steps without its schedule's rates.",
+        _SESSION,
+        "                state, _ = RunEngine.advance(state, record, "
+        "context_factory, now, rates)\n",
+        "                state, _ = RunEngine.advance(state, record, context_factory, now)\n",
+    ),
+    Mutation(
+        "VF1100",
+        "A paper session closes a slice without its schedule's rates.",
+        _SESSION,
+        "                state = RunEngine.close_slice(\n"
+        "                    state, context_factory, rates, before=record.timestamp\n"
+        "                )\n",
+        "                state = RunEngine.close_slice(state, context_factory, "
+        "before=record.timestamp)\n",
+    ),
+    Mutation(
+        "VF1101",
+        "A paper session is not told what comes with its last record.",
+        _SESSION,
+        "                inputs, state = inputs.through(state, last, context_factory)\n",
+        "                inputs, state = inputs, state\n",
+    ),
+    Mutation(
+        "VF1102",
+        "A paper session's record does not name its schedule.",
+        _SESSION,
+        "            recorded = NO_SCHEDULE if schedule is None else schedule.binding\n",
+        "            recorded = NO_SCHEDULE\n",
+    ),
+    Mutation(
+        "VF1103",
+        "A paper session records a schedule nobody asked it to.",
+        _SESSION,
+        "        if config.schedule_recording is ScheduleRecording.IN_RECORD:\n"
+        "            recorded =",
+        "        if True:\n            recorded =",
+    ),
+    Mutation(
+        "VF1104",
+        "A hand-stepped session drops its rates.",
+        _SESSION,
+        "        return RunEngine.advance(state, record, context_factory, now, "
+        "rates, queue=queue)\n",
+        "        return RunEngine.advance(state, record, context_factory, now, queue=queue)\n",
+    ),
+    Mutation(
+        "VF1105",
+        "A hand-stepped session drops its queue.",
+        _SESSION,
+        "        return RunEngine.advance(state, record, context_factory, now, "
+        "rates, queue=queue)\n",
+        "        return RunEngine.advance(state, record, context_factory, now, rates)\n",
+    ),
+    Mutation(
+        "VF1106",
+        "A hand-stepped backtest drops its rates.",
+        _BACKTEST,
+        "    return RunEngine.advance(state, record, context_factory, rates=rates, queue=queue)\n",
+        "    return RunEngine.advance(state, record, context_factory, queue=queue)\n",
+    ),
+    Mutation(
+        "VF1107",
+        "A hand-stepped backtest drops its queue.",
+        _BACKTEST,
+        "    return RunEngine.advance(state, record, context_factory, rates=rates, queue=queue)\n",
+        "    return RunEngine.advance(state, record, context_factory, rates=rates)\n",
+    ),
+    Mutation(
+        "VF1108",
+        "A hand-stepped backtest closes a slice without rates.",
+        _BACKTEST,
+        "    return RunEngine.close_slice(state, context_factory, rates, before=before)\n",
+        "    return RunEngine.close_slice(state, context_factory, before=before)\n",
+    ),
+    Mutation(
+        "VF1109",
+        "A live step takes two answers to a currency's rate.",
+        _LIVE,
+        "            if rates is not NO_RATES:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1110",
+        "A live step is told nothing before its record.",
+        _LIVE,
+        "            inputs, told = inputs.before(current.run, record.timestamp, "
+        "context_factory)\n",
+        "            told = current.run\n",
+    ),
+    Mutation(
+        "VF1111",
+        "A live step converts at the rates before its record's.",
+        _LIVE,
+        "            inputs, told = inputs.before(current.run, record.timestamp, "
+        "context_factory)\n"
+        "            rates = inputs.rates\n",
+        "            inputs, told = inputs.before(current.run, record.timestamp, "
+        "context_factory)\n",
+    ),
+    Mutation(
+        "VF1112",
+        "A live step settles a fill without rates.",
+        _LIVE,
+        "            rates = inputs.rates\n"
+        "\n"
+        "        current, settled = LiveSession.settle(state, executions, rates)\n",
+        "            rates = inputs.rates\n"
+        "\n"
+        "        current, settled = LiveSession.settle(state, executions)\n",
+    ),
+    Mutation(
+        "VF1113",
+        "A live step does not give its place back.",
+        _LIVE,
+        "        return current, LiveStep(settled, routed, result, events, inputs)\n",
+        "        return current, LiveStep(settled, routed, result, events)\n",
+    ),
+    Mutation(
+        "VF1114",
+        "A live step left unrouted does not give its place back.",
+        _LIVE,
+        "            return current, LiveStep(settled=settled, result=result, inputs=inputs)\n",
+        "            return current, LiveStep(settled=settled, result=result)\n",
+    ),
+    Mutation(
+        "VF1115",
+        "A restarted session is told its inputs from the start.",
+        _LIVE,
+        "        return schedule.cursor_for(state.run.config, reached=state.inputs_reached)\n",
+        "        return schedule.cursor_for(state.run.config)\n",
+    ),
+    Mutation(
+        "VF1116",
+        "A quiet session forgets what fell due.",
+        _LIVE,
+        "        current = evolve(state, run=told, inputs_reached=_furthest(state, now, True))\n",
+        "        current = evolve(state, run=told)\n",
+    ),
+    Mutation(
+        "VF1117",
+        "What falls due in a quiet market is not sent.",
+        _LIVE,
+        "        if not route:\n            return current, inputs, (), ()\n",
+        "        if True:\n            return current, inputs, (), ()\n",
+    ),
+    Mutation(
+        "VF1118",
+        "What falls due is sent though the caller holds it.",
+        _LIVE,
+        "        if not route:\n            return current, inputs, (), ()\n",
+        "",
+    ),
+    Mutation(
+        "VF1119",
+        "A session goes back to an instant it has passed.",
+        _LIVE,
+        "    if known is not None and (known.at, known.through) >= (at, through):\n"
+        "        return known\n",
+        "",
+    ),
+    Mutation(
+        "VF1120",
+        "An envelope does not say how far its session was told.",
+        _LIVE_SNAPSHOT,
+        "        inputs_reached=state.inputs_reached,\n",
+        "        inputs_reached=None,\n",
+    ),
+    Mutation(
+        "VF1121",
+        "A restore forgets how far its session was told.",
+        _LIVE_SNAPSHOT,
+        "        inputs_reached=snapshot.inputs_reached,\n",
+        "        inputs_reached=None,\n",
+    ),
+    Mutation(
+        "VF1122",
+        "An envelope says at a version that knew it not how far its session was told.",
+        _LIVE_SNAPSHOT,
+        "    if inputs_reached is not None or holds_whole_nanoseconds(requests):\n",
+        "    if holds_whole_nanoseconds(requests):\n",
+    ),
+    Mutation(
+        "VF1123",
+        "Every envelope says it was told nothing.",
+        _LIVE_SNAPSHOT,
+        '        if self.inputs_reached is None:\n            del written["inputs_reached"]\n',
+        "",
+    ),
+    Mutation(
+        "VF1124",
+        "What came after the instant's records is read from any value.",
+        _LIVE_SNAPSHOT,
+        "    if not isinstance(through, bool):\n"
+        "        raise StateDecodeError(\n"
+        '            f"live run snapshot inputs_reached.through',
+        "    if False:\n"
+        "        raise StateDecodeError(\n"
+        '            f"live run snapshot inputs_reached.through',
+    ),
+    Mutation(
+        "VF1125",
+        "An episode is told nothing before a record.",
+        _EPISODES,
+        "            inputs, state = inputs.before(state, record.timestamp, idle)\n",
+        "",
+    ),
+    Mutation(
+        "VF1126",
+        "An episode is not told what comes with a decision's instant.",
+        _EPISODES,
+        "        return inputs.through(state, instant, idle)\n",
+        "        return inputs, state\n",
+    ),
+    Mutation(
+        "VF1127",
+        "An episode's step starts its inputs again.",
+        _EPISODES,
+        "            episode.inputs, state = self._advance(\n",
+        "            _, state = self._advance(\n",
+    ),
+    Mutation(
+        "VF1128",
+        "An environment told something keeps the name of one told nothing.",
+        _EPISODES,
+        '            **({"schedule": self.schedule.digest} if self.schedule else {}),\n',
+        "",
+    ),
+    Mutation(
+        "VF1129",
+        "An environment told nothing changes its name.",
+        _EPISODES,
+        '            **({"schedule": self.schedule.digest} if self.schedule else {}),\n',
+        '            "schedule": self.schedule.digest,\n',
     ),
 )
 

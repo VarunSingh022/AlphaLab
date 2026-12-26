@@ -42,10 +42,12 @@ from alphalab.instrument.membership import (
 )
 from alphalab.instrument.registry import InstrumentRegistry, register_universe
 from alphalab.instrument.snapshot import registry_digest
+from alphalab.market.source import SequenceSource
 from alphalab.portfolio.amounts import CurrencyAmounts
 from alphalab.portfolio.corporate_actions import HoldingExchange
 from alphalab.portfolio.events import PositionExchanged
-from alphalab.runtime.run import RunConfig
+from alphalab.runtime.run import ExecutionMode, RunConfig
+from alphalab.runtime.session import TradingSession
 from alphalab.strategy.context import StrategyContext
 from alphalab.strategy.events import Intent
 from alphalab.strategy.protocol import BaseStrategy
@@ -234,6 +236,24 @@ def test_a_replay_and_a_paused_replay_settle_as_the_backtest_does() -> None:
         assert portfolio.cash.balances == backtest.run.pipeline.portfolio.cash.balances
         assert portfolio.realized_pnl == CurrencyAmounts({"USD": Decimal("95.00")})
         assert set(portfolio.positions) == {KEPT.asset_id}
+
+
+def test_a_paper_session_settles_as_the_backtest_does() -> None:
+    """Though it is given a schedule that says nothing of it: the registry does (ADR-0095)."""
+
+    registry = _registry()
+    backtest = _backtest(registry)
+    dataset = _dataset()
+    source = SequenceSource.from_records(dataset.dataset_id, dataset.records)
+    session = TradingSession.run(
+        replace(_config(registry), mode=ExecutionMode.PAPER),
+        source,
+        running_strategy_state("S", _Opener()),
+        context_factory,
+        schedule=RunSchedule(),
+    )
+    assert _exchanged(BacktestResult(session)) == _exchanged(backtest) != {}
+    assert session.pipeline.portfolio.cash == backtest.run.pipeline.portfolio.cash
 
 
 def test_the_settlement_survives_the_registrys_snapshot_and_moves_no_older_digest() -> None:

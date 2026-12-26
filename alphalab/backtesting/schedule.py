@@ -17,6 +17,10 @@ A :class:`RunSchedule` holds them all, in one order, and a
 :meth:`BacktestEngine.run <alphalab.backtesting.engine.BacktestEngine.run>`,
 :meth:`ReplayBacktest.run <alphalab.backtesting.replay.ReplayBacktest.run>` and
 a loop a caller writes by hand, so all three apply every input at the same step.
+Since v4.4 a paper session takes it too, and a live one as its instants come
+(ADR-0095): :meth:`TradingSession.run <alphalab.runtime.session.TradingSession.run>`,
+:meth:`LiveSession.advance <alphalab.runtime.live.LiveSession.advance>` and
+:meth:`LiveSession.deliver_due <alphalab.runtime.live.LiveSession.deliver_due>`.
 
 When each input is applied
 --------------------------
@@ -109,8 +113,13 @@ from alphalab.portfolio.fx import FxRate, FxRates
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime.execution_pipeline import ContextFactory
-from alphalab.runtime.run import RunEngine, RunState
-from alphalab.runtime.schedule_check import ScheduleBinding, verify_schedule_binding
+from alphalab.runtime.inputs import InputsReached
+from alphalab.runtime.run import RunConfig, RunEngine, RunState
+from alphalab.runtime.schedule_check import (
+    RUN_SCHEDULE_DIGEST_SCHEME,
+    ScheduleBinding,
+    verify_schedule_binding,
+)
 from alphalab.strategy.events import ElectionMade, HoldersRecorded, TimerEvent, UnitsElected
 
 __all__ = [
@@ -149,15 +158,6 @@ __all__ = [
     "ScheduledSplit",
     "TermsCorrection",
 ]
-
-#: The formula of :attr:`RunSchedule.digest`, named (ADR-0053, R53-6): SHA-256 over
-#: ``repr`` of the rate table's maximum age, then one line per entry, ``kind|repr(at)|``
-#: and the entry's canonical JSON. The name is never part of the digest, so every
-#: digest a paused replay or a manifest recorded before it was named stays valid; a
-#: change to the formula, to an entry kind's persisted value or to an item's encoded
-#: fields is a new scheme, and ``tests/regression/test_schedule_digest_pins.py``
-#: holds this one to the digests v4.2.1 computed.
-RUN_SCHEDULE_DIGEST_SCHEME: Final = "alphalab.run_schedule.v1"
 
 
 class ScheduleValidationError(BacktestError):
@@ -1535,6 +1535,40 @@ class RunSchedule:
                 high = middle
         return low
 
+    def _position_through(self, instant: float) -> int:
+        """How many entries are dated at or before ``instant``."""
+
+        low, high = 0, len(self.entries)
+        while low < high:
+            middle = (low + high) // 2
+            if self.entries[middle].at <= instant:
+                low = middle + 1
+            else:
+                high = middle
+        return low
+
+    def cursor_for(
+        self, config: RunConfig, *, reached: InputsReached | None = None
+    ) -> ScheduleCursor:
+        """The cursor a run of ``config`` starts with, or goes on with (v4.4, ADR-0095).
+
+        Over this schedule and what the run's own instrument registry adds to it: the
+        settlements its delistings state (:meth:`with_delistings`). Every driver
+        starts here, so all of them settle through a delisting alike. ``reached`` is
+        how far a run that is taken up again had been told
+        (:class:`~alphalab.runtime.inputs.InputsReached`): the cursor stands there,
+        with the rates its entries make.
+        """
+
+        effective = self.with_delistings(config.pipeline.instruments)
+        if reached is None:
+            position = 0
+        elif reached.through:
+            position = effective._position_through(reached.at)
+        else:
+            position = effective.position_after(reached.at)
+        return ScheduleCursor(effective, position, effective.rates_through(position))
+
     def rates_through(self, position: int) -> FxRates:
         """The rate table the first ``position`` entries make: rates, curves and factors."""
 
@@ -1675,9 +1709,80 @@ class ScheduleCursor:
         """Apply, in order, every entry ordered before the records of ``timestamp``.
 
         Called with the timestamp of the record about to be handed to the run.
+
+        Raises:
+            ScheduleValidationError: If no order places the record among the entries
+                (v4.4, ADR-0092): it counts nanoseconds and one beside it is a
+                rounded number of seconds, or the reverse. A backtest asks this of
+                its whole dataset before it starts; a session learns its records one
+                at a time.
         """
 
+        self._require_placed(timestamp)
         return _before(self, state, timestamp, context_factory, None)
+
+    def through(
+        self, state: RunState, instant: float, context_factory: ContextFactory
+    ) -> tuple[ScheduleCursor, RunState]:
+        """Apply, in order, every entry dated at or before ``instant`` (v4.4, ADR-0095).
+
+        For a run whose market is quiet: a session's timer is due when its clock says
+        so, record or none. :meth:`finish` is this at the data's last record.
+
+        Raises:
+            ScheduleValidationError: As :meth:`before`.
+        """
+
+        self._require_placed(instant)
+        return _finish(self, state, context_factory, instant, None)
+
+    def joined(self, arrived: RunSchedule) -> ScheduleCursor:
+        """This cursor with ``arrived``'s entries among those still to come (v4.4, ADR-0095).
+
+        For what a session hears as it goes: a dividend declared today, a release, a
+        rate. Entries already applied stay applied, and an ``arrived`` one that
+        belongs before them is refused, since the run has gone on without it: what
+        arrives late is dated when it arrives.
+
+        Raises:
+            ScheduleValidationError: If an entry comes before the last one applied,
+                is one already held, or no order places it among the others; or if
+                ``arrived`` states another tolerance for a rate's age.
+        """
+
+        if not arrived:
+            return self
+        held = self.schedule
+        if arrived.rate_max_age_seconds not in (None, held.rate_max_age_seconds):
+            raise ScheduleValidationError(
+                f"The schedule holds a rate to {held.rate_max_age_seconds!r} seconds of age, and "
+                f"what arrived holds one to {arrived.rate_max_age_seconds!r}."
+            )
+        require_one_clock(held, (entry.at for entry in arrived.entries))
+        applied, pending = held.entries[: self.position], self.pending
+        if applied and arrived.entries[0].key < applied[-1].key:
+            late, last = arrived.entries[0], applied[-1]
+            raise ScheduleValidationError(
+                f"The {late.kind.value} of {late.identity!r} is dated {late.at!r}, before the "
+                f"{last.kind.value} at {last.at!r} the run has already been told. Date it when "
+                "it arrived."
+            )
+        merged = sorted((*pending, *arrived.entries), key=lambda entry: entry.key)
+        for previous, current in pairwise((*applied[-1:], *merged)):
+            if previous.key == current.key:
+                raise ScheduleValidationError(
+                    f"The {current.kind.value} of {current.identity!r} at {current.at!r} is "
+                    "already on the schedule."
+                )
+        schedule = RunSchedule((*applied, *merged), held.rate_max_age_seconds)
+        return ScheduleCursor(schedule, self.position, self.rates)
+
+    def _require_placed(self, instant: float) -> None:
+        entries = self.schedule.entries
+        at = self.schedule.position_after(instant)
+        beside = [entry.at for entry in entries[max(at - 1, 0) : at + 1]]
+        if beside and rounded_beside_counted((*beside, instant)) is not None:
+            require_one_clock(self.schedule, (instant,))
 
     def finish(
         self, state: RunState, context_factory: ContextFactory, last: float | None = None

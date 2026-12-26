@@ -86,6 +86,26 @@ They share one rule. **A delivery is known when it arrives.**
 A halt stated as starting before it was heard stops trading from when it was
 heard, since what traded before it was announced has traded.
 
+**What is known ahead goes on a schedule** (v4.4, ADR-0095): exchange rates, timers,
+dividends, interest, borrow fees, splits, expiries, everything a backtest takes as
+one. The session takes the same `RunSchedule`:
+
+```text
+inputs = LiveSession.inputs_for(state, schedule)
+state, step = LiveSession.advance(state, record, contexts, adapter, inputs=inputs)
+inputs = step.inputs
+```
+
+- **With each record**, what comes before its instant is applied first, and the step
+  converts at those rates.
+- **While the market is quiet**, `deliver_due(state, inputs, adapter, contexts, now)`
+  applies what is dated at or before `now` and sends what the strategies asked for. A
+  timer fires when the session's clock says so, record or none.
+- **What arrives during the session** joins it: `inputs.joined(RunSchedule.of(...))`.
+  An entry that belongs before one already applied is refused; date it when it came.
+- **After a restart**, `inputs_for` with the same schedule goes on from where the
+  envelope says the session had got to. Nothing is applied twice.
+
 **Venue controls in particular** (FUT-044):
 - **Provenance.** Each delivery carries its source, its notice and its version.
   A later version of the same notice replaces it: a halt's end, or a band

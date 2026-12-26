@@ -41,12 +41,7 @@ from alphalab.backtesting.algorithmic import _work as work_children
 from alphalab.backtesting.algorithmic import finish as finish_children
 from alphalab.backtesting.dataset import MarketDataset, MarketRecord
 from alphalab.backtesting.queueing import _planned_result, queued_result, queued_run
-from alphalab.backtesting.schedule import (
-    EMPTY_SCHEDULE,
-    RunSchedule,
-    ScheduleCursor,
-    require_one_clock,
-)
+from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule, require_one_clock
 from alphalab.backtesting.schedule import _before as schedule_before
 from alphalab.backtesting.schedule import _finish as schedule_finish
 from alphalab.backtesting.state import (
@@ -57,9 +52,9 @@ from alphalab.backtesting.state import (
 )
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import id_scope, id_source
-from alphalab.execution.queue import QueueModel
+from alphalab.execution.queue import QueueBook, QueueModel
 from alphalab.market.state import MarketState
-from alphalab.portfolio.fx import FxRates
+from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.runtime.execution_pipeline import ContextFactory, ExecutionPipelineResult
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState, _nothing_to_close
 from alphalab.runtime.schedule_check import ScheduleRecording
@@ -106,20 +101,25 @@ def advance(
     state: RunState,
     record: MarketRecord,
     context_factory: ContextFactory,
+    rates: FxRates = NO_RATES,
+    *,
+    queue: QueueBook | None = None,
 ) -> tuple[RunState, ExecutionPipelineResult | None]:
     """Move one dataset record through the whole execution path.
 
-    See :meth:`~alphalab.runtime.run.RunEngine.advance`. A dataset is validated
+    See :meth:`~alphalab.runtime.run.RunEngine.advance`, whose ``rates`` and
+    ``queue`` these are (v4.4, ADR-0095). A dataset is validated
     chronological on construction and carries no wall clock, so no reading is
     passed and no record is ever stale.
     """
 
-    return RunEngine.advance(state, record, context_factory)
+    return RunEngine.advance(state, record, context_factory, rates=rates, queue=queue)
 
 
 def close_slice(
     state: RunState,
     context_factory: ContextFactory,
+    rates: FxRates = NO_RATES,
     *,
     before: float | None = None,
 ) -> RunState:
@@ -131,7 +131,7 @@ def close_slice(
     :meth:`BacktestEngine.run` does.
     """
 
-    return RunEngine.close_slice(state, context_factory, before=before)
+    return RunEngine.close_slice(state, context_factory, rates, before=before)
 
 
 def finalize(state: RunState) -> BacktestResult:
@@ -174,21 +174,25 @@ class BacktestEngine:
         state: RunState,
         record: MarketRecord,
         context_factory: ContextFactory,
+        rates: FxRates = NO_RATES,
+        *,
+        queue: QueueBook | None = None,
     ) -> tuple[RunState, ExecutionPipelineResult | None]:
         """Move one record through the path. See :func:`advance`."""
 
-        return advance(state, record, context_factory)
+        return advance(state, record, context_factory, rates, queue=queue)
 
     @staticmethod
     def close_slice(
         state: RunState,
         context_factory: ContextFactory,
+        rates: FxRates = NO_RATES,
         *,
         before: float | None = None,
     ) -> RunState:
         """Close the last record's instant when complete. See :func:`close_slice`."""
 
-        return close_slice(state, context_factory, before=before)
+        return close_slice(state, context_factory, rates, before=before)
 
     @staticmethod
     def finalize(state: RunState) -> BacktestResult:
@@ -374,7 +378,7 @@ def _drive(
     # (v4.4, FUT-050): the registry's, merged into the cursor's schedule.
     given = schedule.with_observations(observations)
     require_one_clock(given, (record.timestamp for record in dataset.records))
-    cursor = ScheduleCursor.start(given.with_delistings(config.pipeline.instruments))
+    cursor = given.cursor_for(config)
     with id_scope(config.seed):
         state = evolve(
             initialize(evolve(config, mode=ExecutionMode.BACKTEST), strategy_state),

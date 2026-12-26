@@ -363,8 +363,10 @@ def test_the_live_state_holds_no_accounting_of_its_own() -> None:
     names = {f.name for f in fields(LiveRunState)}
     # v3.11 added the algorithm bindings and the request ledger (BRK-003), and
     # the orders held for an algorithm (LIV-001): identities and what was asked
-    # or decided, not amounts.
+    # or decided, not amounts. v4.4 added how far the session has been told its
+    # timed inputs (ADR-0095): an instant.
     assert names == {
+        "inputs_reached",
         "run",
         "broker",
         "mapping",

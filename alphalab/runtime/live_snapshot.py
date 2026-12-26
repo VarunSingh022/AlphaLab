@@ -45,6 +45,11 @@ Version   Release  What changed
 2         v3.11    ``requests``: every cancel and amendment issued (ledger
                    BRK-003). Version 1 kept its ledger outside the envelope and
                    recorded none, so the upgrade records none.
+3         v4.2     ``instruments_digest``: the registry the run held (FUT-041).
+4         v4.4     A request's instant may count whole nanoseconds (ADR-0092), and
+                   ``inputs_reached`` says how far a session that takes timed
+                   inputs has been told them (ADR-0095). Written by a session that
+                   needs either; every other is written at version 3.
 ========  =======  ==============================================================
 
 What a restore does not do
@@ -61,7 +66,7 @@ connection this process never opened.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final, Literal
 
@@ -90,6 +95,7 @@ from alphalab.persistence.upgrade import (
     whole_nanoseconds_step,
 )
 from alphalab.runtime.broker_routing import ChildOrderBindings, RoutingConfig
+from alphalab.runtime.inputs import InputsReached
 from alphalab.runtime.live import LiveRunState
 from alphalab.runtime.run_snapshot import (
     RunObjects,
@@ -118,14 +124,15 @@ __all__ = [
 #: Schema version of the *pairing*. The two halves carry their own; see the
 #: module docstring for why they are nested rather than merged. Version 2
 #: (v3.11) carries the request ledger. Version 3 (phase 6, ledger FUT-041)
-#: records the digest of the instrument registry the run held. Version 4 (v4.4,
-#: ADR-0092) may state when a request was issued as a count of whole nanoseconds,
-#: and is written only for a ledger holding one: every other pairing is written at
-#: version 3, byte for byte (:data:`_DECIMAL_SECONDS`), whatever its halves are.
+#: records the digest of the instrument registry the run held. Version 4 (v4.4)
+#: may state when a request was issued as a count of whole nanoseconds (ADR-0092),
+#: and says how far a session that takes timed inputs has been told them
+#: (ADR-0095). It is written only for a pairing holding either: every other is
+#: written at version 3, byte for byte (:data:`_NEITHER`), whatever its halves are.
 LIVE_SNAPSHOT_SCHEMA: Final = 4
 
-#: The version a pairing whose requests were issued at decimal seconds is written at.
-_DECIMAL_SECONDS: Final = 3
+#: The version a pairing that needs nothing version 4 records is written at.
+_NEITHER: Final = 3
 
 _SUBSYSTEM: Final = "live run"
 
@@ -166,7 +173,26 @@ class LiveRunSnapshot:
     #: run that held none, or a payload of schema 2, which recorded none (phase
     #: 6, ledger FUT-041). Not part of any ``result_id``.
     instruments_digest: str | None = None
-    schema_version: int = _DECIMAL_SECONDS
+    schema_version: int = _NEITHER
+    #: How far the session had been told its timed inputs (v4.4, ADR-0095), or ``None``
+    #: for one that takes none, which writes no such key.
+    inputs_reached: InputsReached | None = None
+
+    def __serializable__(self) -> dict[str, Any]:
+        """Every field, ``inputs_reached`` only when the session takes timed inputs."""
+
+        written = {item.name: getattr(self, item.name) for item in fields(self)}
+        if self.inputs_reached is None:
+            del written["inputs_reached"]
+        return written
+
+
+def _version(requests: Any, inputs_reached: InputsReached | None) -> int:
+    """The version a pairing is written at: the earliest that can say what it holds (ADR-0060)."""
+
+    if inputs_reached is not None or holds_whole_nanoseconds(requests):
+        return LIVE_SNAPSHOT_SCHEMA
+    return _NEITHER
 
 
 def _record(request: CancelRequest | ModifyRequest) -> IssuedRequestRecord:
@@ -193,9 +219,8 @@ def capture(state: LiveRunState) -> LiveRunSnapshot:
         requests=requests,
         held=tuple(sorted(state.held)),
         instruments_digest=_held_digest(state.run),
-        schema_version=(
-            LIVE_SNAPSHOT_SCHEMA if holds_whole_nanoseconds(requests) else _DECIMAL_SECONDS
-        ),
+        schema_version=_version(requests, state.inputs_reached),
+        inputs_reached=state.inputs_reached,
     )
 
 
@@ -298,6 +323,7 @@ def restore(
         children=ChildOrderBindings.from_mirror(broker_state),
         requests=_ledger(snapshot.requests),
         held=frozenset(snapshot.held),
+        inputs_reached=snapshot.inputs_reached,
     )
 
 
@@ -449,15 +475,15 @@ def from_primitives(payload: Mapping[str, Any]) -> LiveRunSnapshot:
     payload = as_mapping(payload, _SUBSYSTEM)
     payload, version = LIVE_SCHEMA_HISTORY.read(payload)
     requests = _requests(payload)
-    counted = holds_whole_nanoseconds(requests)
-    written = LIVE_SNAPSHOT_SCHEMA if counted else _DECIMAL_SECONDS
+    reached = _inputs_reached(payload["inputs_reached"]) if "inputs_reached" in payload else None
+    written = _version(requests, reached)
     require_written_version(
         _SUBSYSTEM,
         version,
         written,
         current=LIVE_SNAPSHOT_SCHEMA,
-        earliest=_DECIMAL_SECONDS,
-        counted=counted,
+        earliest=_NEITHER,
+        counted=holds_whole_nanoseconds((requests, reached)),
     )
 
     return LiveRunSnapshot(
@@ -470,7 +496,20 @@ def from_primitives(payload: Mapping[str, Any]) -> LiveRunSnapshot:
         held=_held(payload),
         instruments_digest=_optional_digest(require(payload, "instruments_digest")),
         schema_version=written,
+        inputs_reached=reached,
     )
+
+
+def _inputs_reached(value: Any) -> InputsReached:
+    """How far the session was told its inputs; one that takes none does not say."""
+
+    record = as_mapping(value, "inputs_reached")
+    through = require(record, "through")
+    if not isinstance(through, bool):
+        raise StateDecodeError(
+            f"live run snapshot inputs_reached.through is not true or false: {through!r}"
+        )
+    return InputsReached(_instant(require(record, "at"), "inputs_reached.at"), through)
 
 
 def _optional_digest(value: Any) -> str | None:

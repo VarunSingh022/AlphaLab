@@ -49,6 +49,13 @@ its base currency: an episode's rewards sum to the run's P&L over it, costs
 included. A step that leaves the net asset value not positive ends the episode,
 its observation the last the account could be observed at.
 
+What a run is told between its records -- dividends, financing, fees, rates, a
+split -- the episode is told too, when ``schedule`` states it (v4.4, ADR-0095), each
+in the place a backtest gives it: what is dated at a decision's instant is in the
+account the agent observes, and what falls due before the next is in its reward. An
+agent trained without a book's dividends and borrow fees has learnt another book's
+rewards.
+
 What it is not
 --------------
 The environment draws no identifiers of its own (AC-05): the run's come from its
@@ -75,6 +82,12 @@ from typing import Any, Final
 from alphalab.backtesting.dataset import MarketDataset, MarketRecord
 from alphalab.backtesting.exceptions import EpisodeError
 from alphalab.backtesting.replay_snapshot import dataset_digest
+from alphalab.backtesting.schedule import (
+    EMPTY_SCHEDULE,
+    RunSchedule,
+    ScheduleCursor,
+    require_one_clock,
+)
 from alphalab.common.append_log import _since
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.ids import id_scope, id_source, use_id_source
@@ -147,6 +160,10 @@ class EpisodeSpec:
         length: Decisions an episode makes.
         warm_up: Instants run before the first decision, the agent asking for
             nothing: what fills the observed features' windows.
+        schedule: What the run is told between its records (v4.4, ADR-0095), as
+            :meth:`BacktestEngine.run
+            <alphalab.backtesting.engine.BacktestEngine.run>` takes it; empty by
+            default, as every environment's was.
     """
 
     dataset: MarketDataset
@@ -158,6 +175,7 @@ class EpisodeSpec:
     period: tuple[float, float]
     length: int
     warm_up: int
+    schedule: RunSchedule = EMPTY_SCHEDULE
 
     def __post_init__(self) -> None:
         if not isinstance(self.dataset, MarketDataset):
@@ -214,6 +232,9 @@ class EpisodeSpec:
             raise EpisodeError(f"The period's first instant {first!r} is after its last {last!r}.")
         _count(self.length, "EpisodeSpec.length", 1)
         _count(self.warm_up, "EpisodeSpec.warm_up", 0)
+        if not isinstance(self.schedule, RunSchedule):
+            raise EpisodeError(f"EpisodeSpec.schedule is a RunSchedule, got {self.schedule!r}.")
+        require_one_clock(self.schedule, (record.timestamp for record in self.dataset.records))
 
     def key(self, configuration_id: str) -> dict[str, Any]:
         """The canonical description an environment's identity covers."""
@@ -240,6 +261,8 @@ class EpisodeSpec:
             "length": self.length,
             "observation": self.observation.key(),
             "period": [kept_instant(self.period[0]), kept_instant(self.period[1])],
+            # Named only when there is one, so every other environment keeps its name.
+            **({"schedule": self.schedule.digest} if self.schedule else {}),
             "scheme": ENVIRONMENT_SCHEME,
             "strategy_id": self.strategy_id,
             "warm_up": self.warm_up,
@@ -316,6 +339,7 @@ class _Episode:
         "done",
         "identifiers",
         "index",
+        "inputs",
         "nav",
         "observation",
         "seed",
@@ -333,8 +357,10 @@ class _Episode:
         nav: Decimal,
         observation: Observation,
         identifiers: Callable[[], str] | None,
+        inputs: ScheduleCursor,
     ) -> None:
         self.identifiers = identifiers
+        self.inputs = inputs
         self.seed = seed
         self.window = window
         self.index = index
@@ -442,16 +468,22 @@ class EpisodeEnvironment:
         records: tuple[MarketRecord, ...],
         builder: ObservationBuilder,
         instant: float,
-    ) -> RunState:
-        """Advance ``records``, closing each completed slice as a backtest does, reading each."""
+        inputs: ScheduleCursor,
+    ) -> tuple[ScheduleCursor, RunState]:
+        """Advance ``records``, closing each completed slice as a backtest does, reading each.
+
+        What the schedule places before each is applied first, and what it places after
+        the instant's own records last: the instant is then whole, its slice open.
+        """
 
         idle = _contexts(None, instant)
         for record in records:
+            inputs, state = inputs.before(state, record.timestamp, idle)
             if not _nothing_to_close(state, record.timestamp):
-                state = RunEngine.close_slice(state, idle, before=record.timestamp)
-            state, _ = RunEngine.advance(state, record, idle)
+                state = RunEngine.close_slice(state, idle, inputs.rates, before=record.timestamp)
+            state, _ = RunEngine.advance(state, record, idle, rates=inputs.rates)
             builder.read(record.payload)
-        return state
+        return inputs.through(state, instant, idle)
 
     def _observe(self, state: RunState, builder: ObservationBuilder, instant: float) -> Observation:
         portfolio = state.pipeline.portfolio
@@ -477,15 +509,16 @@ class EpisodeEnvironment:
         window = self._slices[start : start + span]
         builder = ObservationBuilder(spec.observation, spec.assets)
         identifiers = id_source(spec.config.seed)
+        inputs = spec.schedule.cursor_for(spec.config)
         with use_id_source(identifiers):
             state = self._initialized()
             for instant, records in window[: spec.warm_up + 1]:
-                state = self._advance(state, records, builder, instant)
+                inputs, state = self._advance(state, records, builder, instant, inputs)
         decision = window[spec.warm_up][0]
         observation = self._observe(state, builder, decision)
         nav = state.pipeline.risk.current_nav
         self._episode = _Episode(
-            seed, window, spec.warm_up, state, builder, nav, observation, identifiers
+            seed, window, spec.warm_up, state, builder, nav, observation, identifiers, inputs
         )
         return observation
 
@@ -510,9 +543,12 @@ class EpisodeEnvironment:
             state = RunEngine.close_slice(
                 episode.state,
                 _contexts(_Decision(weights), episode.window[episode.index][0]),
+                episode.inputs.rates,
                 before=records[0].timestamp,
             )
-            state = self._advance(state, records, episode.builder, instant)
+            episode.inputs, state = self._advance(
+                state, records, episode.builder, instant, episode.inputs
+            )
         judged, _, _ = _since(state.pipeline.risk.history, decisions)
         fills = len(state.pipeline.fills) + state.pipeline.fills.dropped - filled
         refused = sum(1 for decision in judged if not decision.approved)

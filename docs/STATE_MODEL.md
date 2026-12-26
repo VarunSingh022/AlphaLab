@@ -261,6 +261,12 @@ restore holds the registry supplied back to it. A payload of schema 2 reads as
 recording none, and a registry it held is checked by type alone. Neither the run
 snapshot nor any `result_id` carries it.
 
+`LiveRunState` schema 4 (v4.4) may state when a request was issued as a count of
+whole nanoseconds (ADR-0092), and holds `inputs_reached` when the session takes timed
+inputs (ADR-0095): the instant it has been told them to, and whether what comes after
+that instant's records was applied too. A session that needs neither is written at
+version 3, byte for byte.
+
 `PausedReplay` (v4.1, ledger FUT-001) is a replay stopped between two records:
 its envelope nests the run snapshot unchanged and adds the replay cursor and the
 position of the cursor's own identifier stream. Its `restore` also takes the

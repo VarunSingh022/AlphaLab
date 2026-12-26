@@ -573,7 +573,7 @@
       "id": "W33",
       "title": "Identifiers and events: the five research records evaluated together, and what is safe built",
       "obligations": [],
-      "status": "Implemented locally",
+      "status": "Pushed",
       "evidence": [
         "docs/ADR/0094-one-identifier-algorithm-one-stream-and-a-branch-for-a-continuation-that-is-not-a-repeat.md: HIS-012.47, .48, .49, .51 and .53 decided together; ADR-0022 amended",
         "alphalab/common/ids.py: IdStreamBranch, IdStreamPosition.branched, id_position_after, minted_before, and the interpreter held to the algorithm; branch on RunEngine.resume, LiveSession.resume, TradingSession.resume and BacktestEngine.resume; id_position.branches at pipeline version 10",
@@ -583,15 +583,21 @@
         "tests/regression/test_a_stream_behind_its_run_is_refused.py; tests/regression/test_an_interpreter_that_draws_other_bits_is_refused.py; tests/regression/test_every_transition_records_its_names.py",
         "tests/integration/test_a_live_session_is_restarted.py; tests/integration/test_a_manifest_holds_what_its_seed_minted.py; tests/integration/test_episodes_over_datasets.py: V44-F48 to V44-F51",
         "examples/103_restart_a_live_session.py; docs/LIVE_SESSIONS.md, What an order is called and Restarting",
-        "docs/audit/scripts/mutation_v4_4.py VF1019-VF1084: 66 of 66 caught, each by a test whose first failure was read"
+        "docs/audit/scripts/mutation_v4_4.py VF1019-VF1084: 66 of 66 caught, each by a test whose first failure was read",
+        "Pushed as d4bab21; the full local gate passed there: 20,499 tests, 2,097 mutations each applying once, 103 of 103 examples"
       ]
     },
     {
       "id": "W34",
       "title": "The universal-engine review, over the repository's 52 strategy families",
       "obligations": [],
-      "status": "Not started",
-      "evidence": []
+      "status": "In progress",
+      "evidence": [
+        "docs/ADR/0095-timed-inputs-on-every-driver.md: a paper session, a live one, an episode and a hand-stepped backtest take the schedule a backtest takes",
+        "alphalab/runtime/inputs.py: TimedInputs, InputCursor, InputsReached; TradingSession.run(schedule=); LiveSession.advance(inputs=), deliver_due, inputs_for; EpisodeSpec.schedule; inputs_reached at live version 4",
+        "tests/integration/test_timed_inputs_on_every_driver.py: the 18 frozen workloads a session can run, each its backtest's record, ten of them with schedules no session took before; a live session restarted at every record, books what its backtest does",
+        "docs/audit/scripts/mutation_v4_4.py VF1085-VF1129: 45 of 45 caught, each by a test whose first failure was read; VF945 re-aimed and caught again"
+      ]
     },
     {
       "id": "W35",
@@ -1640,6 +1646,12 @@
       "kind": "additive, with refusals where one identifier would name two facts",
       "moves": "No identity of a run that takes no branch: its stream, payload, version and digests are what they were. A run saved after a deposit, a conversion or an accrual, and a live session at a venue that names events from its stream, are continued as they would have run (V44-F48). An episode's identifiers are its configuration's (V44-F51). A run that takes a branch is written at pipeline version 10, which v4.3.0 refuses.",
       "migration": "None needed. An envelope saved short by an earlier release is read as it says; taken up on a branch it repeats nothing."
+    },
+    {
+      "change": "ADR-0095: schedule on TradingSession.run and EpisodeSpec; rates and queue on the hand-stepped calls; inputs on LiveSession.advance, with deliver_due and inputs_for; RunSchedule.cursor_for, ScheduleCursor.through and joined; TimedInputs, InputCursor and InputsReached in alphalab.runtime; inputs_reached in the live envelope at version 4",
+      "kind": "additive",
+      "moves": "Nothing: a driver given no schedule does what it did, and every frozen workload reproduces byte for byte. An environment told something has an environment_id of its own.",
+      "migration": "None needed."
     }
   ],
   "benchmarks": [
@@ -2341,6 +2353,10 @@
     {
       "date": "2026-12-26",
       "entry": "W33: the five identifier questions decided together (ADR-0094): one algorithm, one stream a run, the source ambient, a place and not the generator's state; and a branch, built, for a continuation that is not a repeat. Four defects found on the way, three of them in v4.2.1 and v4.3.0 and one in v4.3.0: V44-F48 to V44-F51. W31 and W32 passed hosted CI in all nine cells."
+    },
+    {
+      "date": "2026-12-26",
+      "entry": "W34 begun: the engine reviewed against its 52 strategy families. The first gap built (ADR-0095): what a run is told between its records reached a backtest and a replay alone, and now reaches a paper session, a live one and an episode. W33 pushed as d4bab21."
     }
   ]
 }

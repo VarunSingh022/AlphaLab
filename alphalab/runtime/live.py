@@ -149,6 +149,7 @@ from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import current_id_position
+from alphalab.common.instant import kept_instant
 from alphalab.common.packed import Form, packed_log, packed_map, packing_due
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.capabilities import CompatibilityReport
@@ -184,6 +185,7 @@ from alphalab.runtime.execution_pipeline import (
     ExecutionPipelineConfig,
     ExecutionPipelineResult,
 )
+from alphalab.runtime.inputs import InputCursor, InputsReached, TimedInputs
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
@@ -258,6 +260,9 @@ class LiveStep:
     routed: tuple[RoutedOrder, ...] = ()
     result: ExecutionPipelineResult | None = None
     events: tuple[BrokerEvent, ...] = ()
+    #: The session's place among its timed inputs after the step, when it was given one
+    #: (v4.4, ADR-0095): what the next step is given.
+    inputs: InputCursor | None = None
 
     @property
     def breaks(self) -> tuple[SettledExecution, ...]:
@@ -300,6 +305,10 @@ class LiveRunState:
             never routed whole, only ever through their children. Since v3.11,
             and persisted: a restarted run that forgot a hold would send the
             parent whole on its next step.
+        inputs_reached: How far the session has been told its timed inputs, when it
+            takes any (v4.4, ADR-0095), and persisted: a timer that fired while the
+            market was quiet would otherwise fire again after a restart, since no
+            record says that its instant had passed.
     """
 
     run: RunState
@@ -312,6 +321,7 @@ class LiveRunState:
     children: ChildOrderBindings = field(default_factory=ChildOrderBindings)
     requests: RequestLedger = field(default_factory=RequestLedger)
     held: frozenset[str] = frozenset()
+    inputs_reached: InputsReached | None = None
 
     @property
     def connected(self) -> bool:
@@ -547,6 +557,15 @@ def _require_settled_account(config: ExecutionPipelineConfig, broker: BrokerStat
             "account's balance in a currency the run settles, or add "
             f"{account.currency!r} to ExecutionPipelineConfig.also_settles."
         )
+
+
+def _furthest(state: LiveRunState, at: float, through: bool) -> InputsReached:
+    """How far the session has been told its inputs once it is told them to ``at``."""
+
+    known = state.inputs_reached
+    if known is not None and (known.at, known.through) >= (at, through):
+        return known
+    return InputsReached(kept_instant(at), through)
 
 
 def _with_names_drawn(state: LiveRunState) -> LiveRunState:
@@ -786,6 +805,7 @@ class LiveSession:
         rates: FxRates = NO_RATES,
         *,
         route: bool = True,
+        inputs: InputCursor | None = None,
     ) -> tuple[LiveRunState, LiveStep]:
         """One whole live step: settle what came back, advance, route what is new.
 
@@ -802,14 +822,38 @@ class LiveSession:
         Until v3.11 there was no such pause: the step that created an order sent
         it whole, before any algorithm could be bound to it (ledger LIV-001).
 
+        ``inputs`` (v4.4, ADR-0095) is the session's place among what it is told
+        between records (:meth:`inputs_for`). Each that comes before the records of
+        ``record``'s instant is applied first, in order and at its own date, exactly as
+        a backtest applies it; the step's rates are then theirs, and ``rates`` is not
+        given. The place after the step is :attr:`LiveStep.inputs`. While the market is
+        quiet, :meth:`deliver_due` applies what falls due.
+
         The order is the contract, and it is the same one the execution step
         keeps: what is already known is applied before anything is dispatched.
         See the module docstring.
+
+        Raises:
+            RuntimeValidationError: If both ``rates`` and ``inputs`` are given: they
+                would be two answers to what a currency was worth.
         """
 
         clock = now if now is not None else record.timestamp
+        if inputs is not None:
+            if rates is not NO_RATES:
+                raise RuntimeValidationError(
+                    "This step is given exchange rates, and timed inputs that carry their own: "
+                    "two answers to what a currency was worth. Put the rates on the schedule."
+                )
+            rates = inputs.rates
 
         current, settled = LiveSession.settle(state, executions, rates)
+        if inputs is not None:
+            inputs, told = inputs.before(current.run, record.timestamp, context_factory)
+            rates = inputs.rates
+            current = evolve(
+                current, run=told, inputs_reached=_furthest(current, record.timestamp, False)
+            )
         run_state, result = RunEngine.advance(current.run, record, context_factory, now, rates)
         packed_before = packed_so_far(current.run.pipeline)
         current = evolve(current, run=run_state)
@@ -818,10 +862,62 @@ class LiveSession:
             # part of them goes with them (ADR-0089).
             current = _packed(current)
         if not route:
-            return current, LiveStep(settled=settled, routed=(), result=result, events=())
+            return current, LiveStep(settled=settled, result=result, inputs=inputs)
         current, routed, events = LiveSession.route_working_orders(current, broker, clock)
 
-        return current, LiveStep(settled=settled, routed=routed, result=result, events=events)
+        return current, LiveStep(settled, routed, result, events, inputs)
+
+    @staticmethod
+    @in_accounting_context
+    def inputs_for[C: InputCursor](state: LiveRunState, schedule: TimedInputs[C]) -> C:
+        """``schedule``, at the place this session has reached among it (v4.4, ADR-0095).
+
+        ``schedule`` is what the session is told between its records: a
+        :class:`~alphalab.backtesting.schedule.RunSchedule` of timers, rates, dividends,
+        interest and the rest. The start of it for a session told nothing yet, and for
+        a restored one the place it was saved at, so nothing is applied a second time.
+        What arrives during the session joins the cursor
+        (:meth:`~alphalab.backtesting.schedule.ScheduleCursor.joined`), and is on the
+        schedule a restart is given.
+        """
+
+        return schedule.cursor_for(state.run.config, reached=state.inputs_reached)
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_due[C: InputCursor](
+        state: LiveRunState,
+        inputs: C,
+        broker: BrokerProtocol,
+        context_factory: ContextFactory,
+        now: float,
+        *,
+        route: bool = True,
+    ) -> tuple[LiveRunState, C, tuple[RoutedOrder, ...], tuple[BrokerEvent, ...]]:
+        """Apply every timed input dated at or before ``now``, and send what comes of it (v4.4).
+
+        For a market that is quiet: a timer fires and a dividend is paid when the
+        session's clock says so, whether or not a record has come since. Each is
+        applied at its own date, in order, by the run's own operation for it. Then
+        :meth:`route_working_orders` at ``now``, as :meth:`close_slice` does;
+        ``route=False`` leaves the routing to the caller. Returns the session, its place
+        after it, and what was routed.
+
+        ``now`` is the time the session's feeds have reached. A record that comes later
+        stamped before an input already applied is processed after it, and an exchange
+        rate so applied is refused to it, as one from its future.
+
+        Until v4.4 a live session had no call for a timer or a cash flow: a host
+        reached into ``state.run`` for one, and nothing remembered across a restart
+        that it had fired (ADR-0095).
+        """
+
+        inputs, told = inputs.through(state.run, now, context_factory)
+        current = evolve(state, run=told, inputs_reached=_furthest(state, now, True))
+        if not route:
+            return current, inputs, (), ()
+        current, routed, events = LiveSession.route_working_orders(current, broker, now)
+        return current, inputs, routed, events
 
     @staticmethod
     @in_accounting_context

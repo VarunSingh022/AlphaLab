@@ -290,6 +290,12 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0094", "A fill of a lost order in the same instrument is not told apart"): "LIV-001",
     ("0094", "Two sessions started from one seed name their orders alike"): "DET-003",
     ("0094", "What a caller mints is recorded at the run's next step"): "DET-003",
+    # ADR-0095, v4.4 (W34): what a run is told between its records, on every driver.
+    ("0095", "A live session's schedule is not in its record"): "FUT-047",
+    (
+        "0095",
+        "A plan's children and a queue's book are still the historical drivers' and the host's",
+    ): "FUT-011",
 }
 
 

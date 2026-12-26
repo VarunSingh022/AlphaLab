@@ -28,6 +28,24 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **What a run is told between its records, on every driver** (ADR-0095, W34). A
+  backtest and a replay took exchange rates, timers, dividends, interest, borrow fees,
+  splits, releases and expiries as one `RunSchedule`. A paper session took none of them,
+  and a live one had no call for a timer or a payment. Now `TradingSession.run` takes
+  `schedule=`, and each of v4.3.0's eighteen frozen workloads a session can run gives its
+  backtest's record; ten of them could not be run as one before.
+  - *A live session*: `LiveSession.advance` takes `inputs=` and `LiveSession.deliver_due`
+    applies what falls due while the market is quiet, each sending what the strategies
+    asked for. `ScheduleCursor.joined` adds what arrives during the session. How far it
+    was told is on `LiveRunState` and in its envelope (`LiveRunSnapshot`), as
+    `inputs_reached` at live version 4, so a restart fires no timer twice; `LiveStep`
+    carries the place the next step goes on from.
+  - *An episode*: `EpisodeSpec` takes `schedule=`, so an agent is trained on its book's
+    dividends and financing. An environment told nothing keeps its `environment_id`.
+  - *By hand*: `BacktestEngine.advance`, `BacktestEngine.close_slice` and
+    `TradingSession.advance` take exchange rates.
+  - `alphalab.runtime` exports `TimedInputs`, `InputCursor` and `InputsReached`.
+    `RunSchedule.cursor_for` and `ScheduleCursor.through` are what answer to them.
 - **A branch of a run's identifiers, for a continuation that is not a repeat** (ADR-0094,
   W33; HIS-012.47, .48, .49, .51 and .53 decided). A run taken up from its saved place
   mints the identifiers it would have minted. That names two facts alike when the save

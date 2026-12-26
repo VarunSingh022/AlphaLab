@@ -119,7 +119,6 @@ from alphalab.backtesting.queueing import _planned_result, queued_result, queued
 from alphalab.backtesting.schedule import (
     EMPTY_SCHEDULE,
     RunSchedule,
-    ScheduleCursor,
     require_one_clock,
 )
 from alphalab.backtesting.schedule import _before as schedule_before
@@ -132,6 +131,7 @@ from alphalab.replay.exceptions import InvalidReplayStateError
 from alphalab.replay.session import ReplaySession
 from alphalab.replay.state import ReplayState, ReplayStatus
 from alphalab.runtime.execution_pipeline import ContextFactory
+from alphalab.runtime.inputs import InputsReached
 from alphalab.runtime.retention import trimmed
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState, _nothing_to_close
 from alphalab.runtime.schedule_check import ScheduleRecording, verify_schedule_binding
@@ -618,9 +618,9 @@ def _drive(
     # The registry's delisting settlements (v4.4, FUT-050) join the cursor's schedule
     # only: the paused replay keeps the schedule it was given, and a resume merges
     # them again from the same registry.
-    inputs = ScheduleCursor.start(
-        schedule.with_delistings(state.config.pipeline.instruments),
-        None if last is None else last.timestamp,
+    inputs = schedule.cursor_for(
+        state.config,
+        reached=None if last is None else InputsReached(last.timestamp, through=False),
     )
     ask = not resumed
     if observer is not None and not resumed:

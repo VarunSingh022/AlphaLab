@@ -79,6 +79,15 @@ a stream position, now `RunEngine.id_source_at`, through which both the run's
 stream and the replay cursor's continue. A declared retention bounds the
 cursor's lifecycle log as it bounds every audit trail (PER-010).
 
+**v4.4 (ADR-0095)** gives every driver what a run is told between its records.
+`alphalab.runtime.inputs` states what a driver asks, `TimedInputs` and `InputCursor`,
+and `RunSchedule` and `ScheduleCursor` answer: a backtest, a replay, a paper session
+(`TradingSession.run(schedule=)`), a live one (`LiveSession.advance(inputs=)` and
+`deliver_due`) and an episode (`EpisodeSpec.schedule`) all apply one schedule at the same
+places. The runtime imports no schedule; the backtesting package owns it and depends on
+the runtime, as before. A live session saves how far it was told, so a restart repeats
+nothing.
+
 **v3.1 (ADR-0036)** added the universal data-ingestion path inside
 `alphalab.data` — source provenance, CSV reading, schema detection, structured
 validation, cleaning under an explicit policy, quality reporting, market
