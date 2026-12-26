@@ -1440,6 +1440,17 @@
       "fix": "Each episode mints from the start of its configuration's seed and leaves the caller's stream alone. Observations, rewards and environment_id are what they were.",
       "tests": "tests/integration/test_episodes_over_datasets.py",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F52",
+      "date": "2026-12-26",
+      "workstream": "W34",
+      "kind": "defect (an instruction dropped without a record; shipped in v4.2.1 and v4.3.0)",
+      "what": "A holder's election returned from on_slice, on_timer, on_observation or on_shutdown was not recorded, and the elective exchange gave the holder its default. The same election from on_quote, on_fill or on_order counted.",
+      "cause": "Each step that asks a strategy anything carried out its instructions by itself; three of them called the step for exercises and not the one for elections. Found while adding an instruction of its own to every step.",
+      "fix": "One function carries out what a step's strategies instruct for its end, exercises then elections, and every step calls it.",
+      "tests": "tests/integration/test_every_instruction_is_heard_from_every_hook.py (five instructions from seven hooks, and a guard over every function that dispatches); tests/integration/test_elective_exchanges.py",
+      "status": "Fixed"
     }
   ],
   "compatibility": [

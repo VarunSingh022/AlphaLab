@@ -38,6 +38,25 @@ from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.events import ElectionMade, ExerciseRefused, Intent, IntentKind, UnitsElected
 
 
+def _instructed_at_the_end(
+    state: ExecutionPipelineState,
+    intents: tuple[Intent, ...],
+    timestamp: float,
+    rates: FxRates,
+) -> ExecutionPipelineState:
+    """Carry out what a step's strategies instruct for its end: exercises, then elections.
+
+    One function for every step a strategy answers in -- a market event, a
+    slice, a timer, an observation, a child's fill, its own shutdown -- so none
+    carries out the one and not the other. Until v4.4.0 an election returned
+    from a slice, a timer, an observation or a shutdown was dropped without a
+    record, and its holder was given the action's default (V44-F52).
+    """
+
+    current = _exercises_requested(state, intents, timestamp, rates)
+    return _elections_requested(current, intents, timestamp)
+
+
 def _exercises_requested(
     state: ExecutionPipelineState,
     intents: tuple[Intent, ...],

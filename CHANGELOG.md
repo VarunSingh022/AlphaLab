@@ -579,6 +579,11 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **An election made between events was dropped** (V44-F52). A holder's `ELECT` counted
+  when it was returned from a market event, a fill or an order event. Returned from
+  `on_slice`, `on_timer`, `on_observation` or `on_shutdown` it left no record and the
+  holder was given the action's default: stock, to one who had asked for cash. Every step
+  that asks a strategy anything now carries out all it instructs.
 - **A venue's fill could be booked on another order** (V44-F49, ADR-0094). A seeded live
   session restored from an envelope older than its last sent order gave its next order the
   lost one's identifier, and so its handle at the venue. The venue's fill of the lost

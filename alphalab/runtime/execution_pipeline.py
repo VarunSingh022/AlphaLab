@@ -131,8 +131,7 @@ from alphalab.runtime._pipeline.exchange import (
     _require_exchange_adjusted,
 )
 from alphalab.runtime._pipeline.exercises import (
-    _elections_requested,
-    _exercises_requested,
+    _instructed_at_the_end,
     _resolve_option,
 )
 from alphalab.runtime._pipeline.feedback import (
@@ -910,10 +909,9 @@ class ExecutionPipeline:
         asked = (*intents, *feedback_intents)
         if asked:
             # A strategy's exercise instructions take effect at the end of the step
-            # that asked for them, at its instant (FUT-014).
-            current = _exercises_requested(current, asked, event.timestamp, rates)
-            # A holder's elections are recorded for their actions (FUT-024).
-            current = _elections_requested(current, asked, event.timestamp)
+            # that asked for them, at its instant (FUT-014), and a holder's elections
+            # are recorded for their actions (FUT-024).
+            current = _instructed_at_the_end(current, asked, event.timestamp, rates)
         # Nothing asked, nothing is exercised or elected: both leave the state as
         # it was for an empty batch (v4.3, WS-15).
         # A recalled short past its buy-in deadline is covered (FUT-022), what
@@ -1380,8 +1378,7 @@ class ExecutionPipeline:
             current, _ = _route_requests(
                 current, event, ordered, requests, fill_policy, rates, rest=True, at=instant
             )
-        current = _exercises_requested(current, intents, instant, rates)
-        current = _elections_requested(current, intents, instant)
+        current = _instructed_at_the_end(current, intents, instant, rates)
         return evolve(current, id_position=id_position_after(current.id_position)), intents
 
     @staticmethod
@@ -1535,8 +1532,7 @@ class ExecutionPipeline:
                 records_before=records_before,
                 at=at,
             )
-            current = _exercises_requested(current, intents, at, rates)
-            current = _elections_requested(current, intents, at)
+            current = _instructed_at_the_end(current, intents, at, rates)
             orders = (*worked.orders, *answered.orders)
         if not wants_slices(current.strategy):
             return current, intents, orders
@@ -1597,7 +1593,9 @@ class ExecutionPipeline:
             as_of=timestamp,
         )
         strategy, intents = StrategyEngine.stop(state.strategy, populated, timestamp, strategy_ids)
-        current = _exercises_requested(evolve(state, strategy=strategy), intents, timestamp, rates)
+        current = _instructed_at_the_end(
+            evolve(state, strategy=strategy), intents, timestamp, rates
+        )
         current, ordered, amended = _instructions_requested(
             current,
             intents,

@@ -27,7 +27,7 @@ from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.amendments import _instructions_requested
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING, _PACKAGE, _Routed
 from alphalab.runtime._pipeline.context import _populate_context
-from alphalab.runtime._pipeline.exercises import _exercises_requested
+from alphalab.runtime._pipeline.exercises import _instructed_at_the_end
 from alphalab.runtime._pipeline.model import ContextFactory, ExecutionPipelineState
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
 from alphalab.strategy.engine import StrategyEngine
@@ -87,7 +87,7 @@ def _deliver_instant(
         rest=True,
     )
     if not ordered or last is None:
-        current = _exercises_requested(current, intents, at, rates)
+        current = _instructed_at_the_end(current, intents, at, rates)
         return evolve(current, id_position=id_position_after(current.id_position)), intents, ()
 
     contributions_before = current.allocation.contributions
@@ -112,7 +112,7 @@ def _deliver_instant(
         records_before=records_before,
         at=at,
     )
-    current = _exercises_requested(current, (*intents, *feedback_intents), at, rates)
+    current = _instructed_at_the_end(current, (*intents, *feedback_intents), at, rates)
     return (
         evolve(current, id_position=id_position_after(current.id_position)),
         (*intents, *feedback_intents),

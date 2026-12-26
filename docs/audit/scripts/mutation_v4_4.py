@@ -54,7 +54,7 @@ An instant may be a count of nanoseconds since W31, so what reads one, writes on
 asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, **EP09**,
 **EP88**).
 
-v4.4's own series (``V44``, VF01-VF1129) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1134) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -92,8 +92,8 @@ states with a linker's floor (W29, VF788-VF835), the currencies a live
 session is held to and its fills are in (W30, VF836-VF844), time counted in whole
 nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
 (W32, VF956-VF1018), identifiers across a restart, at a venue and in a manifest
-(W33, VF1019-VF1084), and what a run is told between its records on every driver (W34,
-VF1085-VF1129). Run them with ``--only VF01,...``.
+(W33, VF1019-VF1084), and what a run is told between its records on every driver and
+every instruction from every hook (W34, VF1085-VF1134). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -602,6 +602,8 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_EXERCISES = "alphalab/runtime/_pipeline/exercises.py"
+_FEEDBACK = "alphalab/runtime/_pipeline/feedback.py"
 _SESSION = "alphalab/runtime/session.py"
 _RECONCILIATION = "alphalab/broker/reconciliation.py"
 _MANIFEST = "alphalab/lifecycle/reproducibility.py"
@@ -9040,6 +9042,46 @@ V44: tuple[Any, ...] = (
         _EPISODES,
         '            **({"schedule": self.schedule.digest} if self.schedule else {}),\n',
         '            "schedule": self.schedule.digest,\n',
+    ),
+    # --- V44 W34: every instruction carried out from every hook (V44-F52) -----
+    Mutation(
+        "VF1130",
+        "What a step instructs for its end leaves its elections out.",
+        _EXERCISES,
+        "    current = _exercises_requested(state, intents, timestamp, rates)\n"
+        "    return _elections_requested(current, intents, timestamp)\n",
+        "    return _exercises_requested(state, intents, timestamp, rates)\n",
+    ),
+    Mutation(
+        "VF1131",
+        "What a step instructs for its end leaves its exercises out.",
+        _EXERCISES,
+        "    current = _exercises_requested(state, intents, timestamp, rates)\n"
+        "    return _elections_requested(current, intents, timestamp)\n",
+        "    return _elections_requested(state, intents, timestamp)\n",
+    ),
+    Mutation(
+        "VF1132",
+        "What an instant's strategies instruct is lost when they order nothing.",
+        _FEEDBACK,
+        "        current = _instructed_at_the_end(current, intents, at, rates)\n",
+        "",
+    ),
+    Mutation(
+        "VF1133",
+        "What an instant's strategies instruct is lost when they order something.",
+        _FEEDBACK,
+        "    current = _instructed_at_the_end(current, (*intents, *feedback_intents), at, rates)\n",
+        "",
+    ),
+    Mutation(
+        "VF1134",
+        "What a strategy instructs as it stops is lost.",
+        _PIPELINE,
+        "        current = _instructed_at_the_end(\n"
+        "            evolve(state, strategy=strategy), intents, timestamp, rates\n"
+        "        )\n",
+        "        current = evolve(state, strategy=strategy)\n",
     ),
 )
 
