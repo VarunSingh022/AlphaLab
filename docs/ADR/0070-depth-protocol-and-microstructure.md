@@ -207,6 +207,10 @@ peg to the best price, a peg to the mid, one order cancelling another (OCO) and
 a bracket -- each held by a test. Native pegged orders remain the per-venue
 models' (WS-26).
 
+**Amended in v4.4.0 (ADR-0099).** One order cancelling another, and so a bracket, is
+the run's to keep: a strategy is told of a fill after the bar, and a bar that reached
+both filled both. A peg and a trailing stop are still a strategy's own.
+
 ## 10. Performance
 
 `benchmarks/benchmark_depth.py` replays L2 updates and L3 events through the

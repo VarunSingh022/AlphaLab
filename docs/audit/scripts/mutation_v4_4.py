@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1383) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1525) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -98,7 +98,8 @@ nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
 every instruction from every hook, capital moved between a run's strategies, a series
 read at a calendar's sessions, and what an account on margin must trade, may borrow and is
 told, and what a limit order sent through the market pays, what a
-venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF1383).
+venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF1383),
+and orders of which one trades (W34, VF1384-VF1525).
 Run them with ``--only VF01,...``.
 """
 
@@ -149,6 +150,17 @@ _QUEUES = "alphalab/runtime/_pipeline/queues.py"
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
+    "XR26": Mutation(
+        "XR26",
+        "a leg takes a turn alone at its asset's event",
+        "alphalab/runtime/_pipeline/auctions.py",
+        "        if _PACKAGE in order.metadata or order.is_closed:\n"
+        "            # A leg is worked with its package, at a slice close "
+        "(ADR-0062), and one that\n",
+        "        if order.is_closed:\n"
+        "            # A leg is worked with its package, at a slice close "
+        "(ADR-0062), and one that\n",
+    ),
     "XR18": Mutation(
         "XR18",
         "each contributor hears a child's whole fill as its share",
@@ -659,6 +671,12 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_ALTERNATIVES = "alphalab/allocation/alternatives.py"
+_PIPE_ALTERNATIVES = "alphalab/runtime/_pipeline/alternatives.py"
+_ORDER_TERMS = "alphalab/common/order_terms.py"
+_BROKER_ORDER = "alphalab/broker/order.py"
+_BROKER_ADAPTER = "alphalab/broker/adapter.py"
+_PIPE_RESIZED = "alphalab/runtime/_pipeline/resized.py"
 _PIPE_FEEDBACK = "alphalab/runtime/_pipeline/feedback.py"
 _PIPE_AMENDMENTS = "alphalab/runtime/_pipeline/amendments.py"
 _PIPE_PACKAGES = "alphalab/runtime/_pipeline/packages.py"
@@ -2473,17 +2491,29 @@ V44: tuple[Any, ...] = (
         "VF235",
         "a purchase takes the cash a call may need",
         _RUN_CASH,
-        "    available = ctx.subtract(available, _working_payments(state, currency, owed=False))\n"
+        "        state, currency, owed=False, asset_id=asset_id, aside=_aside(state, "
+        "request)\n"
+        "    )\n"
+        "    available = ctx.subtract(available, others)\n"
         "    available = ctx.subtract(available, held)\n",
-        "    available = ctx.subtract(available, _working_payments(state, currency, owed=False))\n",
+        "        state, currency, owed=False, asset_id=asset_id, aside=_aside(state, "
+        "request)\n"
+        "    )\n"
+        "    available = ctx.subtract(available, others)\n",
     ),
     Mutation(
         "VF236",
         "a funded FX deal takes the cash a call may need",
         _RUN_CASH,
-        "    available = ctx.subtract(available, _working_payments(state, currency, owed=True))\n"
+        "        state, currency, owed=True, asset_id=request.asset_id, "
+        "aside=_aside(state, request)\n"
+        "    )\n"
+        "    available = ctx.subtract(available, others)\n"
         "    available = ctx.subtract(available, held)\n",
-        "    available = ctx.subtract(available, _working_payments(state, currency, owed=True))\n",
+        "        state, currency, owed=True, asset_id=request.asset_id, "
+        "aside=_aside(state, request)\n"
+        "    )\n"
+        "    available = ctx.subtract(available, others)\n",
     ),
     Mutation(
         "VF237",
@@ -2837,8 +2867,8 @@ V44: tuple[Any, ...] = (
         "VF285",
         "what the purchases working pay is left to be spent twice",
         _RUN_RISK,
-        "        payable = ctx.subtract(payable, _paid_by(state, order, pending, rates, at))\n",
-        "        payable = +payable\n",
+        "    for amount in _most_of_each(pays):\n        payable = ctx.subtract(payable, amount)\n",
+        "    for amount in _most_of_each(pays):\n        payable = +payable\n",
     ),
     Mutation(
         "VF286",
@@ -4410,10 +4440,9 @@ V44: tuple[Any, ...] = (
         "VF495",
         "an order's first turn at an event with no price is not its first",
         _RUN_AUCTIONS,
-        "        current, order = _first_turn(current, current.oms.orders.find(order_id), "
-        "event.timestamp)\n"
+        "        current, order = _first_turn(current, order, event.timestamp)\n"
         "        if turn.reach is None:\n",
-        "        order = current.oms.orders.find(order_id)\n        if turn.reach is None:\n",
+        "        if turn.reach is None:\n",
     ),
     Mutation(
         "VF496",
@@ -5429,8 +5458,8 @@ V44: tuple[Any, ...] = (
         "VF633",
         "a strategy is shown an order that has closed",
         _CONTEXT_VIEWS,
-        "        if order.is_open:\n            for contribution in asked:\n",
-        "        if order:\n            for contribution in asked:\n",
+        "        if order.is_open:\n            left = order.remaining_quantity\n",
+        "        if order:\n            left = order.remaining_quantity\n",
     ),
     # --- V44-F37: a child's fill is its parent's, in a live session too -----
     Mutation(
@@ -5943,22 +5972,22 @@ V44: tuple[Any, ...] = (
         "VF700",
         "another configuration's commitments are read",
         _COMMITMENTS,
-        "        (state.config, state.portfolio.account, limits),\n",
-        "        (state.portfolio.account, limits),\n",
+        "(state.config, state.portfolio.account, limits), read, rate)",
+        "(state.portfolio.account, limits), read, rate)",
     ),
     Mutation(
         "VF701",
         "another account's commitments are read",
         _COMMITMENTS,
-        "        (state.config, state.portfolio.account, limits),\n",
-        "        (state.config, limits),\n",
+        "(state.config, state.portfolio.account, limits), read, rate)",
+        "(state.config, limits), read, rate)",
     ),
     Mutation(
         "VF702",
         "another limit's buckets are read",
         _COMMITMENTS,
-        "        (state.config, state.portfolio.account, limits),\n",
-        "        (state.config, state.portfolio.account),\n",
+        "(state.config, state.portfolio.account, limits), read, rate)",
+        "(state.config, state.portfolio.account), read, rate)",
     ),
     Mutation(
         "VF703",
@@ -6040,8 +6069,8 @@ V44: tuple[Any, ...] = (
         _COMMITMENTS,
         "            if not _financed(state, asset_id, order.remaining_quantity, "
         "pending.position):\n"
-        "                drawn.append(pays)\n",
-        "            drawn.append(pays)\n",
+        "                drawn.append((order, pays))\n",
+        "            drawn.append((order, pays))\n",
     ),
     Mutation(
         "VF714",
@@ -6411,9 +6440,8 @@ V44: tuple[Any, ...] = (
         "VF763",
         "growth in another currency stays at the rate it was read at",
         _MARGIN,
-        "        len(orders), ((_INITIAL, tuple(grown)),), _foreign(state, "
-        "record.currency, priced_in)\n",
-        "        len(orders), ((_INITIAL, tuple(grown)),)\n",
+        "tuple(grown)),), _foreign(state, record.currency, priced_in))\n",
+        "tuple(grown)),))\n",
     ),
     Mutation(
         "VF764",
@@ -9704,22 +9732,25 @@ V44: tuple[Any, ...] = (
         "VF1206",
         "the oldest order makes way first",
         _FORCED,
-        "    for order in reversed(resting):\n",
-        "    for order in resting:\n",
+        "resting.pop()):\n",
+        "resting.pop(0)):\n",
     ),
     Mutation(
         "VF1207",
         "every order on its side makes way",
         _FORCED,
-        "        if left <= room:\n            break\n",
-        "",
+        "    while resting and sum((each.remaining_quantity for each in "
+        "_counted(resting)), _ZERO) > room:\n",
+        "    while resting:\n",
     ),
     Mutation(
         "VF1208",
         "an order the position has just room for is withdrawn",
         _FORCED,
-        "        if left <= room:\n",
-        "        if left < room:\n",
+        "    while resting and sum((each.remaining_quantity for each in "
+        "_counted(resting)), _ZERO) > room:\n",
+        "    while resting and sum((each.remaining_quantity for each in "
+        "_counted(resting)), _ZERO) >= room:\n",
     ),
     Mutation(
         "VF1209",
@@ -10676,8 +10707,10 @@ V44: tuple[Any, ...] = (
         "VF1335",
         "A child's fill at a venue would be told as its parent's own.",
         _PIPELINE,
-        "            child_id=child_id,\n        )\n        return evolve(applied, id_position",
-        "        )\n        return evolve(applied, id_position",
+        "            child_id=child_id,\n"
+        "        )\n"
+        "        if state.config.routing is ExecutionRouting.EXTERNAL:\n",
+        "        )\n        if state.config.routing is ExecutionRouting.EXTERNAL:\n",
     ),
     Mutation(
         "VF1336",
@@ -10775,8 +10808,9 @@ V44: tuple[Any, ...] = (
         "A strategy's cancel would end an order its venue still works.",
         _PIPE_AMENDMENTS,
         "            elif current.config.routing is ExecutionRouting.EXTERNAL:\n"
-        "                current = _asked(current, VenueAsk(str(order_id.value), "
-        "sid, timestamp))\n"
+        "                ask = VenueAsk(order_text(order_id), intent.strategy_id, "
+        "timestamp)\n"
+        "                current = _asked(current, ask)\n"
         "                continue\n",
         "",
     ),
@@ -10881,21 +10915,21 @@ V44: tuple[Any, ...] = (
     Mutation(
         "VF1362",
         "An amended order would hold the capital it held.",
-        _PIPE_AMENDMENTS,
+        _PIPE_RESIZED,
         "            reservations=allocation.reservations.set(order_id, kept),\n",
         "            reservations=allocation.reservations,\n",
     ),
     Mutation(
         "VF1363",
         "What each strategy asked of an amended order would stay as it was.",
-        _PIPE_AMENDMENTS,
+        _PIPE_RESIZED,
         "    if asked:\n        contributions = contributions.set(\n",
         "    if False:\n        contributions = contributions.set(\n",
     ),
     Mutation(
         "VF1364",
         "An order that held nothing and now adds would hold nothing still.",
-        _PIPE_AMENDMENTS,
+        _PIPE_RESIZED,
         "    if unit is not None and reserved == 0 and added == 0:\n",
         "    if False:\n",
     ),
@@ -10938,8 +10972,8 @@ V44: tuple[Any, ...] = (
         "VF1370",
         "A run with a cancel to send would be written at a version that cannot hold it.",
         _RUNTIME_SNAPSHOT,
-        "        or snapshot.execution.unsent\n    ):\n",
-        "    ):\n",
+        "        or snapshot.execution.unsent\n        or _any_alternative_works(snapshot.oms)\n",
+        "        or _any_alternative_works(snapshot.oms)\n",
     ),
     Mutation(
         "VF1371",
@@ -11063,6 +11097,1110 @@ V44: tuple[Any, ...] = (
         "                if decision.applied:\n"
         "                    current = _cancel_refused(current, event)\n",
         "                current = _cancel_refused(current, event)\n",
+    ),
+    # --- ADR-0099 / V44-F61 to V44-F63: orders of which one trades, and one named -----
+    Mutation(
+        "VF1384",
+        "A set would count its smallest purchase.",
+        _ALTERNATIVES,
+        "            found = max((_ZERO, *signed)), min((_ZERO, *signed))\n",
+        "            found = min((_ZERO, *signed)), min((_ZERO, *signed))\n",
+    ),
+    Mutation(
+        "VF1385",
+        "An alternative would be judged beside the others of its set.",
+        _ALTERNATIVES,
+        "        return ACCOUNTING_CONTEXT.subtract(position, "
+        "ACCOUNTING_CONTEXT.add(*self.counted(of)))\n",
+        "        return position\n",
+    ),
+    Mutation(
+        "VF1386",
+        "An alternative would be judged beside those of its set on the other side.",
+        _ALTERNATIVES,
+        "        return ACCOUNTING_CONTEXT.subtract(position, "
+        "ACCOUNTING_CONTEXT.add(*self.counted(of)))\n",
+        "        return ACCOUNTING_CONTEXT.subtract(position, min(self.counted(of), key=abs))\n",
+    ),
+    Mutation(
+        "VF1387",
+        "A set would count for the last placed of it.",
+        _ALTERNATIVES,
+        "        now = (max(bought, signed), sold) if signed > 0 else (bought, "
+        "min(sold, signed))\n",
+        "        now = (signed, sold) if signed > 0 else (bought, signed)\n",
+    ),
+    Mutation(
+        "VF1388",
+        "Each alternative of a batch would count beside the others.",
+        _ALTERNATIVES,
+        "        moved = ctx.subtract(ctx.add(*now), ctx.add(bought, sold))\n",
+        "        moved = signed\n",
+    ),
+    Mutation(
+        "VF1389",
+        "A batch would forget what its set counts for already.",
+        _ALTERNATIVES,
+        "        self._counted[of] = now\n",
+        "",
+    ),
+    Mutation(
+        "VF1390",
+        "A target would be measured against the other alternatives too.",
+        _ALTERNATIVES,
+        "        others = ctx.subtract(share, ctx.add(*self.counted(of)))\n",
+        "        others = share\n",
+    ),
+    Mutation(
+        "VF1391",
+        "A target restated would ask for the order that works again.",
+        _ALTERNATIVES,
+        "            if each.is_at(terms):\n"
+        "                others = ctx.add(others, each.quantity)\n",
+        "",
+    ),
+    Mutation(
+        "VF1392",
+        "An order at another limit would be taken for the same one.",
+        _ALTERNATIVES,
+        "            and mine.limit_price == terms.limit_price\n",
+        "",
+    ),
+    Mutation(
+        "VF1393",
+        "A stop at another price would be taken for the same one.",
+        _ALTERNATIVES,
+        "            and mine.stop_price == terms.stop_price\n",
+        "",
+    ),
+    Mutation(
+        "VF1394",
+        "An order that lives otherwise would be taken for the same one.",
+        _ALTERNATIVES,
+        "            and mine.time_in_force is terms.time_in_force\n",
+        "",
+    ),
+    Mutation(
+        "VF1395",
+        "Long-only would judge an alternative beside its set.",
+        _ALLOCATION_ENGINE,
+        "                    held = sets.beside(of, held)\n",
+        "",
+    ),
+    Mutation(
+        "VF1396",
+        "What a batch has asked for would count each alternative.",
+        _ALLOCATION_ENGINE,
+        "                    if of is None\n"
+        "                    else sets.with_one_more(of, projected.get(asset_id, "
+        "_ZERO), net_qty)\n",
+        "                    if True\n"
+        "                    else sets.with_one_more(of, projected.get(asset_id, "
+        "_ZERO), net_qty)\n",
+    ),
+    Mutation(
+        "VF1397",
+        "A ceiling would judge an alternative beside its set.",
+        _ALLOCATION_ENGINE,
+        "        before = held if of is None or sets is None else sets.beside(of, held)\n",
+        "        before = held\n",
+    ),
+    Mutation(
+        "VF1398",
+        "A ceiling would count each alternative.",
+        _ALLOCATION_ENGINE,
+        "            if of is None or sets is None\n"
+        "            else sets.with_one_more(of, held, quantity)\n",
+        "            if True\n            else sets.with_one_more(of, held, quantity)\n",
+    ),
+    Mutation(
+        "VF1399",
+        "A target quantity would count the other alternatives as working toward it.",
+        _ALLOCATION_ENGINE,
+        "        share = sets.already(of, share, intent.terms)\n",
+        "",
+    ),
+    Mutation(
+        "VF1400",
+        "Two strategies' alternatives of one name and price would be one order.",
+        _NETTING,
+        '        apart = "" if terms.one_of is None else strategy_id\n',
+        '        apart = ""\n',
+    ),
+    Mutation(
+        "VF1401",
+        "Plain orders beside an alternative would not net across strategies.",
+        _NETTING,
+        '        apart = "" if terms.one_of is None else strategy_id\n',
+        "        apart = strategy_id\n",
+    ),
+    Mutation(
+        "VF1402",
+        "Two sets of one name in two instruments would be one.",
+        _PIPE_ALTERNATIVES,
+        "    return None if name is None else (order.metadata[_ONE_OF_BY], order.asset_id, name)\n",
+        '    return None if name is None else (order.metadata[_ONE_OF_BY], "", name)\n',
+    ),
+    Mutation(
+        "VF1403",
+        "Two strategies' sets of one name would be one.",
+        _PIPE_ALTERNATIVES,
+        "    return None if name is None else (order.metadata[_ONE_OF_BY], order.asset_id, name)\n",
+        '    return None if name is None else ("", order.asset_id, name)\n',
+    ),
+    Mutation(
+        "VF1404",
+        "A set would count its smallest order.",
+        _PIPE_ALTERNATIVES,
+        "        if before is None or order.remaining_quantity > before.remaining_quantity:\n",
+        "        if before is None or order.remaining_quantity < before.remaining_quantity:\n",
+    ),
+    Mutation(
+        "VF1405",
+        "A set would count one order and not one a side.",
+        _PIPE_ALTERNATIVES,
+        "        before = largest.get((of, order.side))\n"
+        "        if before is None or order.remaining_quantity > before.remaining_quantity:\n"
+        "            largest[of, order.side] = order\n",
+        "        before = largest.get((of, OMSSide.BUY))\n"
+        "        if before is None or order.remaining_quantity > before.remaining_quantity:\n"
+        "            largest[of, OMSSide.BUY] = order\n",
+    ),
+    Mutation(
+        "VF1406",
+        "Every alternative working would count.",
+        _PIPE_ALTERNATIVES,
+        "    return [order for order in orders if order.order_id in chosen]\n",
+        "    return orders\n",
+    ),
+    Mutation(
+        "VF1407",
+        "An auction would count every alternative that crosses.",
+        _PIPE_ALTERNATIVES,
+        "            if of in seen:\n                continue\n",
+        "",
+    ),
+    Mutation(
+        "VF1408",
+        "Orders set aside would be counted.",
+        _PIPE_ALTERNATIVES,
+        "        orders = [order for order in orders if order.order_id not in aside]\n"
+        "    return _counted(orders)\n",
+        "        orders = list(orders)\n    return _counted(orders)\n",
+    ),
+    Mutation(
+        "VF1409",
+        "An order would be judged beside its alternatives.",
+        _PIPE_ALTERNATIVES,
+        "    return _ALL if of is None else _of_the_set(state, of)\n",
+        "    return _ALL\n",
+    ),
+    Mutation(
+        "VF1410",
+        "Of a set the first placed would pay, and not the dearest.",
+        _PIPE_ALTERNATIVES,
+        "        if before is None or amount > before:\n            most[of] = amount\n",
+        "        if before is None:\n            most[of] = amount\n",
+    ),
+    Mutation(
+        "VF1411",
+        "Every alternative would pay.",
+        _PIPE_ALTERNATIVES,
+        "        of = _set_of(order) or order.order_id\n",
+        "        of = order.order_id\n",
+    ),
+    Mutation(
+        "VF1412",
+        "Allocation would read a sale at work as a purchase.",
+        _PIPE_ALTERNATIVES,
+        "                order.remaining_quantity\n"
+        "                if order.side is CoreSide.BUY\n"
+        "                else -order.remaining_quantity,\n",
+        "                order.remaining_quantity,\n",
+    ),
+    Mutation(
+        "VF1413",
+        "Allocation would read another set's orders as this one's.",
+        _PIPE_ALTERNATIVES,
+        "            for order in _working_in(state, intent.instrument)\n"
+        "            if _set_of(order) == of\n",
+        "            for order in _working_in(state, intent.instrument)\n"
+        "            if _set_of(order) is not None\n",
+    ),
+    Mutation(
+        "VF1414",
+        "What works would be read of one intent's set alone.",
+        _PIPE_ALTERNATIVES,
+        "        if name is None or (intent.strategy_id, intent.instrument, name) in found:\n",
+        "        if name is None or found:\n",
+    ),
+    Mutation(
+        "VF1415",
+        "Alternatives would have their turns as they were placed, whatever the bar.",
+        _RUN_AUCTIONS,
+        "    if not _any_set(orders):\n        return placed\n",
+        "    return placed\n",
+    ),
+    Mutation(
+        "VF1416",
+        "Of two inside a bar the better would trade.",
+        _RUN_AUCTIONS,
+        "    return inside, worth if order.side is OMSSide.BUY else -worth\n",
+        "    return inside, -worth if order.side is OMSSide.BUY else worth\n",
+    ),
+    Mutation(
+        "VF1417",
+        "One the bar opened at or beyond would wait for the other.",
+        _RUN_AUCTIONS,
+        "    if price == bar.open:\n"
+        "        return first, nothing  # what the bar opened beyond trades there too\n",
+        "",
+    ),
+    Mutation(
+        "VF1418",
+        "What the account holds for one made smaller would forget where the fill "
+        "moved the position.",
+        _PIPE_RESIZED,
+        "        kept = _still_added(reserved, judged, was, stands, now, _adds_to_account, unit)\n",
+        "        kept = _still_added(reserved, before, was, stands, now, _adds_to_account, unit)\n",
+    ),
+    Mutation(
+        "VF1419",
+        "One the bar never reached would have a place in it.",
+        _RUN_AUCTIONS,
+        "    if price is None:\n        return nowhere, nothing\n",
+        "    if price is None:\n        return first, nothing\n",
+    ),
+    Mutation(
+        "VF1420",
+        "A sale at the close would come before the day.",
+        _RUN_AUCTIONS,
+        "    if order.time_in_force is TimeInForce.CLS:\n        return last, nothing\n",
+        "    if order.time_in_force is TimeInForce.CLS:\n        return first, nothing\n",
+    ),
+    Mutation(
+        "VF1421",
+        "An order for the open would come after the day.",
+        _RUN_AUCTIONS,
+        "    if order.time_in_force is TimeInForce.OPG:\n        return first, nothing\n",
+        "    if order.time_in_force is TimeInForce.OPG:\n        return last, nothing\n",
+    ),
+    Mutation(
+        "VF1422",
+        "One that came as the bar closed would have traded within it.",
+        _RUN_AUCTIONS,
+        "    if late:\n        return last, nothing\n",
+        "",
+    ),
+    Mutation(
+        "VF1423",
+        "A market order at the close would come before the day.",
+        _RUN_AUCTIONS,
+        "        return (last if _opening(state, order, event) is None else first), nothing\n",
+        "        return first, nothing\n",
+    ),
+    Mutation(
+        "VF1424",
+        "One that has made way would still have its turn at a bar.",
+        _RUN_AUCTIONS,
+        "        if _PACKAGE in order.metadata or order.is_closed:\n"
+        "            # A leg is worked with its package, at a slice close "
+        "(ADR-0062), and one that\n",
+        "        if _PACKAGE in order.metadata:\n"
+        "            # A leg is worked with its package, at a slice close "
+        "(ADR-0062), and one that\n",
+    ),
+    Mutation(
+        "VF1425",
+        "One that has made way would still cross in an auction.",
+        _RUN_AUCTIONS,
+        "        if _PACKAGE in order.metadata or order.is_closed:\n"
+        "            # A leg trades with its package, never in an auction alone "
+        "(ADR-0062), and one\n",
+        "        if _PACKAGE in order.metadata:\n"
+        "            # A leg trades with its package, never in an auction alone "
+        "(ADR-0062), and one\n",
+    ),
+    Mutation(
+        "VF1426",
+        "What crosses in an auction would take nothing from its alternatives.",
+        _RUN_AUCTIONS,
+        "            trades.extend(new_trades)\n"
+        "            current, queue, gave = _alternatives_after(current, order, "
+        "new_reports, event, queue)\n"
+        "            orders.extend(gave)\n"
+        "            continue\n",
+        "            trades.extend(new_trades)\n            continue\n",
+    ),
+    Mutation(
+        "VF1427",
+        "What fills at a turn would take nothing from its alternatives.",
+        _RUN_AUCTIONS,
+        "        current, queue, gave = _alternatives_after(current, order, "
+        "new_reports, event, queue)\n"
+        "        orders.extend(gave)\n"
+        "    routed = _Routed(\n"
+        "        orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), "
+        "trades=tuple(trades)\n"
+        "    )\n"
+        "    return current, routed, queue\n",
+        "    routed = _Routed(\n"
+        "        orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), "
+        "trades=tuple(trades)\n"
+        "    )\n"
+        "    return current, routed, queue\n",
+    ),
+    Mutation(
+        "VF1428",
+        "What fills as recorded orders trade would take nothing from its alternatives.",
+        _RUN_AUCTIONS,
+        "        current, held, gave = _alternatives_after(current, order, "
+        "new_reports, event, held)\n"
+        "        orders.extend(gave)\n",
+        "",
+    ),
+    Mutation(
+        "VF1429",
+        "One that made way would be told of to nobody.",
+        _RUN_AUCTIONS,
+        "        current, queue, gave = _alternatives_after(current, order, "
+        "new_reports, event, queue)\n"
+        "        orders.extend(gave)\n"
+        "    routed = _Routed(\n"
+        "        orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), "
+        "trades=tuple(trades)\n"
+        "    )\n"
+        "    return current, routed, queue\n",
+        "        current, queue, gave = _alternatives_after(current, order, "
+        "new_reports, event, queue)\n"
+        "    routed = _Routed(\n"
+        "        orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), "
+        "trades=tuple(trades)\n"
+        "    )\n"
+        "    return current, routed, queue\n",
+    ),
+    Mutation(
+        "VF1430",
+        "One withdrawn would keep its place in the queue.",
+        _RUN_AUCTIONS,
+        "            if other.is_closed:\n"
+        "                queue = queue.without(order_text(other.order_id))\n",
+        "",
+    ),
+    Mutation(
+        "VF1431",
+        "One made smaller would lose its place in the queue.",
+        _RUN_AUCTIONS,
+        "            if other.is_closed:\n"
+        "                queue = queue.without(order_text(other.order_id))\n",
+        "            queue = queue.without(order_text(other.order_id))\n",
+    ),
+    Mutation(
+        "VF1432",
+        "An auction would count what every alternative would trade.",
+        _RUN_AUCTIONS,
+        "    own = _first_of_each_set(\n",
+        "    own = list(\n",
+    ),
+    Mutation(
+        "VF1433",
+        "A fill would be taken from every order in the instrument.",
+        _PIPE_RESIZED,
+        "        if other.order_id != order.order_id and _set_of(other) == of:\n",
+        "        if other.order_id != order.order_id:\n",
+    ),
+    Mutation(
+        "VF1434",
+        "Only the last part of a fill would be taken.",
+        _PIPE_RESIZED,
+        "        filled = ACCOUNTING_CONTEXT.add(filled, report.fill_quantity)\n",
+        "        filled = report.fill_quantity\n",
+    ),
+    Mutation(
+        "VF1435",
+        "Any fill would withdraw the alternatives whole.",
+        _PIPE_RESIZED,
+        "    if filled < order.remaining_quantity:\n        left =",
+        "    if False:\n        left =",
+    ),
+    Mutation(
+        "VF1436",
+        "One left with nothing would work on for nothing.",
+        _PIPE_RESIZED,
+        "    if filled < order.remaining_quantity:\n        left =",
+        "    if filled <= order.remaining_quantity:\n        left =",
+    ),
+    Mutation(
+        "VF1437",
+        "One made smaller would forget what had filled of it.",
+        _PIPE_RESIZED,
+        "        left = ACCOUNTING_CONTEXT.subtract(order.quantity, filled)\n",
+        "        left = ACCOUNTING_CONTEXT.subtract(order.remaining_quantity, filled)\n",
+    ),
+    Mutation(
+        "VF1438",
+        "One withdrawn would not say for which it made way.",
+        _PIPE_RESIZED,
+        "        noted = OMSEngine.annotate(state.oms, order.order_id, {_GAVE_WAY: "
+        "order_text(to)})\n"
+        "        current = _end_unfilled(evolve(state, oms=noted), order, timestamp)\n",
+        "        current = _end_unfilled(state, order, timestamp)\n",
+    ),
+    Mutation(
+        "VF1439",
+        "A smaller alternative's reservation would be judged beside its set.",
+        _PIPE_RESIZED,
+        "        if beside is None:\n            probe = (_probe(order),)\n",
+        "        if True:\n            probe = (_probe(order),)\n",
+    ),
+    Mutation(
+        "VF1440",
+        "A smaller alternative would leave the strategy's ceiling judged beside its set.",
+        _PIPE_RESIZED,
+        "        if beside is None:\n"
+        "            working = _working_shares(state, (_probe(order, strategy_id),)).get(\n",
+        "        if True:\n"
+        "            working = _working_shares(state, (_probe(order, strategy_id),)).get(\n",
+    ),
+    Mutation(
+        "VF1441",
+        "An alternative asked for with one that filled would be placed whole.",
+        _ROUTING,
+        "        if of is not None and of in spent:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1442",
+        "An alternative with nothing left would be worked.",
+        _ROUTING,
+        "            if order.is_closed:\n"
+        "                orders.append(order)\n"
+        "                continue\n"
+        "        if (\n"
+        "            current.config.routing is ExecutionRouting.SIMULATED\n"
+        "            and _fund_record",
+        "        if (\n"
+        "            current.config.routing is ExecutionRouting.SIMULATED\n"
+        "            and _fund_record",
+    ),
+    Mutation(
+        "VF1443",
+        "What fills where it is placed would take nothing from what works.",
+        _ROUTING,
+        "            current, gave = _gave_way(current, order, new_reports, instant)\n"
+        "            orders.extend(gave)\n",
+        "",
+    ),
+    Mutation(
+        "VF1444",
+        "Only the last fill of a batch would be taken from the next of its set.",
+        _ROUTING,
+        "            taken = ACCOUNTING_CONTEXT.add(taken, filled)\n",
+        "            taken = filled\n",
+    ),
+    Mutation(
+        "VF1445",
+        "Why one was withdrawn would not be told.",
+        _FEEDBACK,
+        "        deliveries.extend(_order_told(order, contributions, instant, _made_way(order)))\n",
+        "        deliveries.extend(_order_told(order, contributions, instant))\n",
+    ),
+    Mutation(
+        "VF1446",
+        "An order would not say what it is one of.",
+        _REPORTS,
+        "        metadata[_ONE_OF_BY], _, metadata[_ONE_OF] = of\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF1447",
+        "Units working to be redeemed would count every alternative.",
+        _LIFECYCLE,
+        "                for order in _counting(state, request.asset_id, _aside(state, request))\n",
+        "                for order in _counting(state, request.asset_id)\n",
+    ),
+    Mutation(
+        "VF1448",
+        "What is undelivered would be sold twice by a set.",
+        _RECORDS,
+        "    for order in _counting(state, request.asset_id, _aside(state, request)):\n",
+        "    for order in _counting(state, request.asset_id):\n",
+    ),
+    Mutation(
+        "VF1449",
+        "A borrow would be judged beside the set.",
+        _MARGIN,
+        "    for order in _counting(state, request.asset_id, _aside(state, request)):\n",
+        "    for order in _counting(state, request.asset_id):\n",
+    ),
+    Mutation(
+        "VF1450",
+        "A locate would be judged beside the set.",
+        _MARGIN,
+        "    held = _strategy_shorts(state, request.asset_id, _aside(state, request))\n",
+        "    held = _strategy_shorts(state, request.asset_id)\n",
+    ),
+    Mutation(
+        "VF1451",
+        "A margin model would be shown the set beside the order.",
+        _MARGIN,
+        "        for order in _counting(state, asset_id, aside):\n"
+        "            remaining = order.remaining_quantity\n"
+        "            signed = remaining if order.side is OMSSide.BUY else -remaining\n"
+        "            if _growth_of(state, asset_id, signed):\n",
+        "        for order in _counting(state, asset_id):\n"
+        "            remaining = order.remaining_quantity\n"
+        "            signed = remaining if order.side is OMSSide.BUY else -remaining\n"
+        "            if _growth_of(state, asset_id, signed):\n",
+    ),
+    Mutation(
+        "VF1452",
+        "An initial margin would be asked for beside the set's.",
+        _MARGIN,
+        "        asset_id=request.asset_id,\n"
+        "        aside=_aside(state, request),\n"
+        "    )\n"
+        "    value = _value_of_one",
+        "        asset_id=request.asset_id,\n        aside=_ALL,\n    )\n    value = _value_of_one",
+    ),
+    Mutation(
+        "VF1453",
+        "What was kept of the initial margin would count the set still.",
+        _MARGIN,
+        "            if kept is not None and aside:\n"
+        "                kept = _in_place_of(kept, asset_id, partial(whole, "
+        "aside=aside), rate)\n",
+        "",
+    ),
+    Mutation(
+        "VF1454",
+        "What grows a position would count every alternative.",
+        _MARGIN,
+        "    for order in _counting(state, asset_id, aside):\n"
+        "        remaining = order.remaining_quantity\n"
+        "        growth = _growth_of",
+        "    for order in map(state.oms.orders.find, "
+        "state.oms.working_orders_for(asset_id)):\n"
+        "        remaining = order.remaining_quantity\n"
+        "        growth = _growth_of",
+    ),
+    Mutation(
+        "VF1455",
+        "An amended alternative would be sized beside its set.",
+        _MARGIN,
+        "    if terms.one_of is not None:\n        sets = _Sets(",
+        "    if False:\n        sets = _Sets(",
+    ),
+    Mutation(
+        "VF1456",
+        "What an asset's orders commit would count every alternative.",
+        _COMMITMENTS,
+        "    for order in _counted(orders):\n",
+        "    for order in orders:\n",
+    ),
+    Mutation(
+        "VF1457",
+        "What is worked out afresh would count those set aside.",
+        _COMMITMENTS,
+        "        if aside:\n"
+        "            orders = [order for order in orders if order.order_id not in aside]\n"
+        "        exposure = _exposure_in(",
+        "        exposure = _exposure_in(",
+    ),
+    Mutation(
+        "VF1458",
+        "What is kept would count those set aside.",
+        _COMMITMENTS,
+        "    if kept is None or not aside:\n"
+        "        return kept\n"
+        "    return _in_place_of(kept, asset_id, partial(read, aside=aside), rate)\n",
+        "    return kept\n",
+    ),
+    Mutation(
+        "VF1459",
+        "What a set pays would be kept as the sum of it.",
+        _COMMITMENTS,
+        "            added.append((name, tuple(most.copy_negate() for most in "
+        "_most_of_each(each))))\n",
+        "            added.append((name, tuple(pays.copy_negate() for _, pays in each)))\n",
+    ),
+    Mutation(
+        "VF1460",
+        "What a set pays would be summed.",
+        _RUN_PAYMENTS,
+        "    for amount in _most_of_each(paid):\n",
+        "    for _, amount in paid:\n",
+    ),
+    Mutation(
+        "VF1461",
+        "What an asset's set pays would be kept as the sum of it.",
+        _RUN_PAYMENTS,
+        "        len(orders), tuple((name, tuple(_most_of_each(each))) for name, "
+        "each in paid.items())\n",
+        "        len(orders), tuple((name, tuple(pays for _, pays in each)) for "
+        "name, each in paid.items())\n",
+    ),
+    Mutation(
+        "VF1462",
+        "What those set aside pay would be counted.",
+        _RUN_PAYMENTS,
+        "        if order_id in aside:\n            continue\n",
+        "",
+    ),
+    Mutation(
+        "VF1463",
+        "What those set aside pay would be kept in the count.",
+        _RUN_PAYMENTS,
+        "            if kept is not None and aside:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1464",
+        "The gate would take what those set aside pay.",
+        _RUN_RISK,
+        "        if order_id not in aside:\n            pays.append(",
+        "        if True:\n            pays.append(",
+    ),
+    Mutation(
+        "VF1465",
+        "The gate would take what each of a set pays.",
+        _RUN_RISK,
+        "    for amount in _most_of_each(pays):\n",
+        "    for _, amount in pays:\n",
+    ),
+    Mutation(
+        "VF1466",
+        "The gate would judge an order beside its alternatives.",
+        _RUN_RISK,
+        "    aside = _aside(state, request)\n    working = _working(",
+        "    aside = frozenset()\n    working = _working(",
+    ),
+    Mutation(
+        "VF1467",
+        "What works in the account would count every alternative.",
+        _RUN_RISK,
+        "        for order in _counting(state, asset_id):\n",
+        "        for order in map(state.oms.orders.find, "
+        "state.oms.working_orders_for(asset_id)):\n",
+    ),
+    Mutation(
+        "VF1468",
+        "A deal under a dealer's margin would be judged beside its set.",
+        _RUN_CASH,
+        "    aside = _aside(state, deals[0]) if len(deals) == 1 else _ALL\n",
+        "    aside = _ALL\n",
+    ),
+    Mutation(
+        "VF1469",
+        "What works under a dealer's margin would count every alternative.",
+        _RUN_FX_MARGIN,
+        "        for order in _counting(state, asset_id, aside):\n",
+        "        for order in map(state.oms.orders.find, "
+        "state.oms.working_orders_for(asset_id)):\n",
+    ),
+    Mutation(
+        "VF1470",
+        "A foreign purchase would be judged beside its set.",
+        _RUN_CASH,
+        "        state, currency, owed=False, asset_id=asset_id, aside=_aside(state, request)\n",
+        "        state, currency, owed=False, asset_id=asset_id\n",
+    ),
+    Mutation(
+        "VF1471",
+        "A currency deal would be judged beside its set.",
+        _RUN_CASH,
+        "        state, currency, owed=True, asset_id=request.asset_id, "
+        "aside=_aside(state, request)\n",
+        "        state, currency, owed=True, asset_id=request.asset_id\n",
+    ),
+    Mutation(
+        "VF1472",
+        "Every alternative would be in a forced trade's way.",
+        _FORCED,
+        "for each in _counted(resting)), _ZERO)",
+        "for each in resting), _ZERO)",
+    ),
+    Mutation(
+        "VF1473",
+        "An execution plan would work an alternative.",
+        _RUN_SETTLEMENT,
+        "    if terms.one_of is not None:\n        return (\n",
+        "    if False:\n        return (\n",
+    ),
+    Mutation(
+        "VF1474",
+        "A package would be placed as an alternative.",
+        _PIPE_PACKAGES,
+        "    if terms.one_of is not None:\n        return (\n",
+        "    if False:\n        return (\n",
+    ),
+    Mutation(
+        "VF1475",
+        "An amended alternative would leave its set.",
+        _AMENDMENTS,
+        "    terms = replace(intent.terms, one_of=order.metadata.get(_ONE_OF))\n",
+        "    terms = replace(intent.terms, one_of=None)\n",
+    ),
+    Mutation(
+        "VF1476",
+        "An amendment would not ask which set.",
+        _AMENDMENTS,
+        "    if terms.one_of is not None:\n        found =",
+        "    if False:\n        found =",
+    ),
+    Mutation(
+        "VF1477",
+        "Of several orders an amendment would find none of its type.",
+        _AMENDMENTS,
+        "    if len(found) > 1:\n        # Of several",
+        "    if False:\n        # Of several",
+    ),
+    Mutation(
+        "VF1478",
+        "Of several orders one of another type would be amended.",
+        _AMENDMENTS,
+        "            if order.order_type is terms.order_type and order.time_in_force "
+        "is terms.time_in_force\n",
+        "            if order.time_in_force is terms.time_in_force\n",
+    ),
+    Mutation(
+        "VF1479",
+        "Of several orders one that lives otherwise would be amended.",
+        _AMENDMENTS,
+        "            if order.order_type is terms.order_type and order.time_in_force "
+        "is terms.time_in_force\n",
+        "            if order.order_type is terms.order_type\n",
+    ),
+    Mutation(
+        "VF1480",
+        "A name would withdraw every order the strategy has.",
+        _AMENDMENTS,
+        "        if named is not None and order_text(order_id) != named:\n            continue\n",
+        "",
+    ),
+    Mutation(
+        "VF1481",
+        "A name that is not working would be refused in silence.",
+        _AMENDMENTS,
+        "        if not asked and _NAMED in intent.metadata:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1482",
+        "An amendment of an order that is not working would say something else.",
+        _AMENDMENTS,
+        "    if not own and _NAMED in intent.metadata:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1483",
+        "Of an order that is not working the strategy would be told where it stands.",
+        _AMENDMENTS,
+        "        if works\n        else OrderNews(",
+        "        if True\n        else OrderNews(",
+    ),
+    Mutation(
+        "VF1484",
+        "An order could be named by nothing.",
+        _INTENT_SHAPE,
+        "        if not isinstance(named, str) or not named:\n",
+        "        if not isinstance(named, str):\n",
+    ),
+    Mutation(
+        "VF1485",
+        "An order could be named by a number.",
+        _INTENT_SHAPE,
+        "        if not isinstance(named, str) or not named:\n",
+        '        if named == "":\n',
+    ),
+    Mutation(
+        "VF1486",
+        "A share would name its order in other words.",
+        _CONTEXT_VIEWS,
+        "        return order_text(self.order.order_id)\n",
+        "        return repr(self.order.order_id)\n",
+    ),
+    Mutation(
+        "VF1487",
+        "What a venue fills would take nothing from the alternatives there.",
+        _PIPELINE,
+        "            applied = _alternatives_asked(applied, order, "
+        "report.fill_quantity, report.timestamp)\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "VF1488",
+        "The next fill would be taken from what the order was, and not from what was asked.",
+        _PIPE_AMENDMENTS,
+        "        whole = Decimal(notes[_ASKED_FOR]) if _ASKED_FOR in notes else other.quantity\n",
+        "        whole = other.quantity\n",
+    ),
+    Mutation(
+        "VF1489",
+        "One left with nothing at a venue would be asked for whole.",
+        _AMENDMENTS,
+        "        if left <= other.filled_quantity:\n",
+        "        if left < other.filled_quantity:\n",
+    ),
+    Mutation(
+        "VF1490",
+        "A limit asked for and not yet sent would be lost.",
+        _AMENDMENTS,
+        "            limit = waiting[0].limit_price if waiting else None\n",
+        "            limit = None\n",
+    ),
+    Mutation(
+        "VF1491",
+        "What was last asked of a venue would not be noted.",
+        _AMENDMENTS,
+        "        state = evolve(state, oms=OMSEngine.annotate(state.oms, order_id, entry))\n",
+        "        pass\n",
+    ),
+    Mutation(
+        "VF1492",
+        "An order that is one of nothing would carry a note of what was asked.",
+        _AMENDMENTS,
+        "    if ask.quantity is not None and _ONE_OF in "
+        "state.oms.orders.find(order_id).metadata:\n",
+        "    if ask.quantity is not None:\n",
+    ),
+    Mutation(
+        "VF1493",
+        "A venue would not be told of the set.",
+        _BROKER_ROUTING,
+        '        one_of="/".join(_set_of(oms_order) or ()),\n',
+        "",
+    ),
+    Mutation(
+        "VF1494",
+        "A venue would be told a name another strategy's set may have.",
+        _BROKER_ROUTING,
+        '        one_of="/".join(_set_of(oms_order) or ()),\n',
+        '        one_of=(_set_of(oms_order) or ("", "", ""))[2],\n',
+    ),
+    Mutation(
+        "VF1495",
+        "The adapter would drop the set's name.",
+        _BROKER_ADAPTER,
+        "            one_of=one_of,\n",
+        "",
+    ),
+    Mutation(
+        "VF1496",
+        "A strategy would read a half-filled order as whole.",
+        _CONTEXT_VIEWS,
+        "            left = share.quantity if share.remaining is None else share.remaining\n",
+        "            left = share.quantity\n",
+    ),
+    Mutation(
+        "VF1497",
+        "A strategy would read every alternative.",
+        _CONTEXT_VIEWS,
+        "            if name is None:\n                total += left\n                continue\n",
+        "            total += left\n            continue\n",
+    ),
+    Mutation(
+        "VF1498",
+        "A strategy would read the smallest of a set.",
+        _CONTEXT_VIEWS,
+        "            sets[name] = max(bought, left), min(sold, left)\n",
+        "            sets[name] = left, Decimal(0)\n",
+    ),
+    Mutation(
+        "VF1499",
+        "A sale would be read as a purchase.",
+        _CONTEXT_VIEWS,
+        "            signed = left if order.side is OMSSide.BUY else -left\n            parts = (",
+        "            signed = left\n            parts = (",
+    ),
+    Mutation(
+        "VF1500",
+        "A run with an alternative working would be written for a release that would fill both.",
+        _RUNTIME_SNAPSHOT,
+        "        or _any_alternative_works(snapshot.oms)\n",
+        "",
+    ),
+    Mutation(
+        "VF1501",
+        "One that worked once would hold the run at the later version for good.",
+        _RUNTIME_SNAPSHOT,
+        "        _ONE_OF in order.metadata and order.is_open for order in oms.orders\n",
+        "        _ONE_OF in order.metadata for order in oms.orders\n",
+    ),
+    Mutation(
+        "VF1502",
+        "A damaged note of a set would be read.",
+        _RUNTIME_SNAPSHOT,
+        "            _require_alternative(order.order_id, metadata)\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "VF1503",
+        "A quantity asked for that is none would be read.",
+        _RUNTIME_SNAPSHOT,
+        "        if quantity < least or (key == _ASKED_FOR and not quantity):\n",
+        "        if quantity < least:\n",
+    ),
+    Mutation(
+        "VF1504",
+        "A venue's order would be written without its set.",
+        _BROKER_ORDER,
+        '        if not self.one_of:\n            del written["one_of"]\n',
+        '        del written["one_of"]\n',
+    ),
+    Mutation(
+        "VF1505",
+        "Every venue order would be written with a set.",
+        _BROKER_ORDER,
+        '        if not self.one_of:\n            del written["one_of"]\n',
+        "",
+    ),
+    Mutation(
+        "VF1506",
+        "A mirror with a set would be written at the earlier version.",
+        _BROKER_SNAPSHOT,
+        "    if counted or any(order.one_of for order in snapshot.orders):\n",
+        "    if counted:\n",
+    ),
+    Mutation(
+        "VF1507",
+        "A set with no name would be read.",
+        _BROKER_SNAPSHOT,
+        "    if not isinstance(name, str) or not name:\n"
+        '        raise BrokerSnapshotDecodeError(f"order.one_of',
+        '    if not isinstance(name, str):\n        raise BrokerSnapshotDecodeError(f"order.one_of',
+    ),
+    Mutation(
+        "VF1508",
+        "Terms would be written without their set.",
+        _ORDER_TERMS,
+        '            **({"one_of": self.one_of} if self.one_of is not None else {}),\n',
+        "",
+    ),
+    Mutation(
+        "VF1509",
+        "Terms would be read without their set.",
+        _DECODE,
+        "            one_of=None\n"
+        '            if payload.get("one_of") is None\n'
+        '            else as_str(payload["one_of"], f"{field}.one_of"),\n',
+        "",
+    ),
+    Mutation(
+        "VF1510",
+        "A set could have a blank name.",
+        _ORDER_TERMS,
+        "        if self.one_of is not None and not (isinstance(self.one_of, str) "
+        "and self.one_of.strip()):\n",
+        "        if self.one_of is not None and not isinstance(self.one_of, str):\n",
+    ),
+    Mutation(
+        "VF1511",
+        "Terms would not say what they are one of.",
+        _ORDER_TERMS,
+        '            parts.append(f"one_of={self.one_of}")\n',
+        "            pass\n",
+    ),
+    # --- ADR-0099: what one made smaller holds, and a venue that links orders itself -----
+    Mutation(
+        "VF1512",
+        "What a strategy holds for one made smaller would forget where the fill "
+        "moved the position.",
+        _PIPE_RESIZED,
+        "            ctx.subtract(before, moved),\n            had[strategy_id],\n",
+        "            before,\n            had[strategy_id],\n",
+    ),
+    Mutation(
+        "VF1513",
+        "A smaller order could hold more than it did.",
+        _PIPE_RESIZED,
+        "    return kept if abs(now) > abs(was) else min(reserved, kept)\n",
+        "    return kept\n",
+    ),
+    Mutation(
+        "VF1514",
+        "At a venue, where its set's fills moved the position would be forgotten.",
+        _PIPE_RESIZED,
+        "        moved = Decimal(order.metadata[_SET_FILLED])\n",
+        "        moved = _ZERO\n",
+    ),
+    Mutation(
+        "VF1515",
+        "Where a fill moved the position would be counted at every answer.",
+        _PIPE_RESIZED,
+        "        oms = OMSEngine.annotate(oms, order.order_id, {_SET_FILLED: str(later)})\n",
+        "",
+    ),
+    Mutation(
+        "VF1516",
+        "Of two fills, one the venue has not taken in would be judged with the first.",
+        _PIPE_RESIZED,
+        "        later = min(abs(moved), max(_ZERO, due)).copy_sign(moved)\n",
+        "",
+    ),
+    Mutation(
+        "VF1517",
+        "A sale would be taken to have moved the position up.",
+        _PIPE_RESIZED,
+        "    return filled if order.side is OMSSide.BUY else -filled\n",
+        "    return filled\n",
+    ),
+    Mutation(
+        "VF1518",
+        "What follows a fill in one batch would forget where it moved the position.",
+        _ROUTING,
+        "            moved = ACCOUNTING_CONTEXT.add(moved, _signed(order, filled))\n",
+        "",
+    ),
+    Mutation(
+        "VF1519",
+        "Of two fills only the last would have moved the position.",
+        _PIPE_AMENDMENTS,
+        '        moved = ctx.add(Decimal(notes.get(_SET_FILLED, "0")), _signed(order, filled))\n',
+        "        moved = _signed(order, filled)\n",
+    ),
+    Mutation(
+        "VF1520",
+        "A fill a venue has taken from the others already would be taken again.",
+        _PIPE_AMENDMENTS,
+        '        due = max(Decimal("0"), ctx.subtract(filled, there))\n',
+        "        due = filled\n",
+    ),
+    Mutation(
+        "VF1521",
+        "What a venue took once would answer for every fill after.",
+        _PIPE_AMENDMENTS,
+        '            entries[_TAKEN_THERE] = str(max(Decimal("0"), ctx.subtract(there, filled)))\n',
+        "            pass\n",
+    ),
+    Mutation(
+        "VF1522",
+        "What a venue did because it was asked would be taken for its own doing.",
+        _PIPE_AMENDMENTS,
+        "    less = ctx.subtract(min(asked, order.quantity), total)\n",
+        "    less = ctx.subtract(order.quantity, total)\n",
+    ),
+    Mutation(
+        "VF1523",
+        "What is asked for next would forget that the venue had made it smaller.",
+        _PIPE_AMENDMENTS,
+        "    entries = {_TAKEN_THERE: str(there), _ASKED_FOR: str(total)}\n",
+        "    entries = {_TAKEN_THERE: str(there)}\n",
+    ),
+    Mutation(
+        "VF1524",
+        "One order's change at a venue would not be known for the venue's own.",
+        _PIPELINE,
+        "            _made_there(state, order, quantity), order, quantity, "
+        "timestamp, moved, unit\n",
+        "            state, order, quantity, timestamp, moved, unit\n",
+    ),
+    Mutation(
+        "VF1525",
+        "What a venue is said to have taken could be less than nothing.",
+        _RUNTIME_SNAPSHOT,
+        "        least = quantity if key == _SET_FILLED else Decimal(0)\n",
+        "        least = quantity if key != _ASKED_FOR else Decimal(0)\n",
     ),
 )
 

@@ -97,6 +97,12 @@ was always the second: V44-F58.) With a trading calendar declared for the listin
 post-market bar -- though what is due still expires -- so an order decided after a
 session's last bar fills at the next session's first open.
 
+**Of two alternatives a bar reaches, the worse is taken to have come first** (v4.4,
+ADR-0099). A bar that went through a target and a stop does not say in which order. Orders
+that are `one_of` the same thing have their turns so: one the bar opened at or beyond, then
+the one that leaves the strategy worse off at the close, the stop, and one for the closing
+auction last. Two orders that name nothing are two orders, and both fill.
+
 **No order is filled from the part of a bar before it was placed**, under any
 timing. A bar arrives when it closes, and shows its open, high and low only to
 an order that was in the market as it opened. One placed later -- at a quote, by a

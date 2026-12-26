@@ -10,8 +10,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from decimal import ROUND_FLOOR, Decimal
 
+from alphalab.allocation.alternatives import SetOfAlternatives
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
+from alphalab.common.order_terms import TimeInForce
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.trade import Trade as CoreTrade
 from alphalab.execution.auction import AuctionReopening
@@ -31,10 +33,17 @@ from alphalab.market.depth import DepthOrderEvent
 from alphalab.market.events import BarClosed, MarketEvent
 from alphalab.market.state import MarketState
 from alphalab.oms.engine import OMSEngine
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
+from alphalab.runtime._pipeline.alternatives import (
+    _any_set,
+    _first_of_each_set,
+    _set_of,
+    _working_in,
+)
 from alphalab.runtime._pipeline.common import (
     _DEALT_IN_FULL,
     _MISSED_OPEN,
@@ -63,6 +72,7 @@ from alphalab.runtime._pipeline.queues import (
     _Sight,
 )
 from alphalab.runtime._pipeline.records import _market_price
+from alphalab.runtime._pipeline.resized import _gave_way
 from alphalab.runtime._pipeline.venues import (
     _arrived_at,
     _arrives_late,
@@ -73,6 +83,8 @@ from alphalab.runtime._pipeline.venues import (
     _opening,
     _outside_session,
     _ready,
+    _resting_fill_price,
+    _stop_price_reached,
     _within_limit,
 )
 from alphalab.runtime._pipeline.working import _end_unfilled, _expire, _work_order, _work_resting
@@ -276,13 +288,14 @@ def _computed_uncross(
     )
     if book is None:
         return None, None, None, {}, "The venue published no auction book for the halt."
-    own = [
+    # Of a set of alternatives one trades: the first placed of those that wait (ADR-0099).
+    own = _first_of_each_set(
         order
-        for order in (state.oms.orders.find(i) for i in state.oms.working_orders_for(asset_id))
+        for order in _working_in(state, asset_id)
         if _arrived_at(order) < ended
         and order.order_type in (OrderType.MARKET, OrderType.LIMIT)
         and _PACKAGE not in order.metadata
-    ]
+    )
     zero = Decimal("0")
 
     def interest(price: Decimal) -> tuple[Decimal, Decimal]:
@@ -417,8 +430,10 @@ def _uncross(
     trades: list[CoreTrade] = []
     for order_id in state.oms.working_orders_for(asset_id):
         order = current.oms.orders.find(order_id)
-        if _PACKAGE in order.metadata:
-            continue  # a leg trades with its package, never in an auction alone (ADR-0062)
+        if _PACKAGE in order.metadata or order.is_closed:
+            # A leg trades with its package, never in an auction alone (ADR-0062), and one
+            # that has made way for its alternative not at all (ADR-0099).
+            continue
         if not _ready(order, event.timestamp) or _decided_at_close(state, order, event):
             # Still on its way to the market (ADR-0060), or decided as this bar
             # closed (V44-F27): it takes no part -- but one whose life ends
@@ -450,6 +465,8 @@ def _uncross(
             reports.extend(new_reports)
             fills.extend(new_fills)
             trades.extend(new_trades)
+            current, queue, gave = _alternatives_after(current, order, new_reports, event, queue)
+            orders.extend(gave)
             continue
         # It was in the market when the auction was held, and rests with what is left of it.
         current, order = _has_met(current, order)
@@ -480,6 +497,8 @@ def _uncross(
         reports.extend(new_reports)
         fills.extend(new_fills)
         trades.extend(new_trades)
+        current, queue, gave = _alternatives_after(current, order, new_reports, event, queue)
+        orders.extend(gave)
     routed = _Routed(
         orders=tuple(orders),
         reports=tuple(reports),
@@ -551,10 +570,11 @@ def _fill_working_orders(
     reports: list[ExecutionReport] = []
     fills: list[CoreFill] = []
     trades: list[CoreTrade] = []
-    for order_id in state.oms.working_orders_for(asset_id):
+    for order_id in _in_turn(state, event, asset_id, before):
         order = current.oms.orders.find(order_id)
-        if _PACKAGE in order.metadata:
-            # A leg is worked with its package, at a slice close (ADR-0062).
+        if _PACKAGE in order.metadata or order.is_closed:
+            # A leg is worked with its package, at a slice close (ADR-0062), and one that
+            # has made way for its alternative above has no turn left (ADR-0099).
             continue
         if not _ready(order, event.timestamp) or _decided_at_close(state, order, event):
             # Still on its way to the market (ADR-0060), or decided as this bar
@@ -596,10 +616,101 @@ def _fill_working_orders(
         reports.extend(new_reports)
         fills.extend(new_fills)
         trades.extend(new_trades)
+        current, queue, gave = _alternatives_after(current, order, new_reports, event, queue)
+        orders.extend(gave)
     routed = _Routed(
         orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), trades=tuple(trades)
     )
     return current, routed, queue
+
+
+def _alternatives_after(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    reports: tuple[ExecutionReport, ...],
+    event: MarketEvent,
+    queue: QueueBook | None,
+) -> tuple[ExecutionPipelineState, QueueBook | None, tuple[OMSOrder, ...]]:
+    """What ``order``'s turn at ``event`` filled taken from its alternatives (ADR-0099).
+
+    One withdrawn leaves its queue. One made smaller keeps its place in it.
+    """
+
+    if not reports:
+        return state, queue, ()
+    current, gave = _gave_way(state, order, reports, event.timestamp)
+    if queue is not None:
+        for other in gave:
+            if other.is_closed:
+                queue = queue.without(order_text(other.order_id))
+    return current, queue, gave
+
+
+def _in_turn(
+    state: ExecutionPipelineState, event: MarketEvent, asset_id: str, before: MarketState
+) -> tuple[OrderId, ...]:
+    """The orders working in ``asset_id``, in the order each has its turn at ``event``.
+
+    As they were placed, but for the alternatives of one set at a bar that reaches more
+    than one of them. One trades, and a bar does not say which price came first
+    (ADR-0099). What it opened at or beyond came first, and what trades at its close came
+    last. Between two it went through, the one that leaves the strategy worse off at the
+    close has its turn first: the stop, and not the target.
+    """
+
+    placed = state.oms.working_orders_for(asset_id)
+    if len(placed) < 2 or not isinstance(event, BarClosed):
+        return placed
+    orders = _working_in(state, asset_id)
+    if not _any_set(orders):
+        return placed
+    sets: dict[SetOfAlternatives, list[OMSOrder]] = {}
+    for order in orders:
+        of = _set_of(order)
+        if of is not None:
+            sets.setdefault(of, []).append(order)
+    turns = {
+        of: iter(sorted(members, key=lambda each: _place_in_bar(state, each, event, before)))
+        for of, members in sets.items()
+    }
+    return tuple(
+        order.order_id if (of := _set_of(order)) is None else next(turns[of]).order_id
+        for order in orders
+    )
+
+
+def _place_in_bar(
+    state: ExecutionPipelineState, order: OMSOrder, event: BarClosed, before: MarketState
+) -> tuple[int, Decimal]:
+    """Where in the bar ``order`` would trade, and how it would leave its strategy at the close.
+
+    At the open, inside, at the close, or nowhere; and, inside, what one unit traded there
+    is worth at the close, which is less the worse it is.
+    """
+
+    bar, nothing = event.bar, Decimal("0")
+    late = _arrives_late(state, order, event, before)
+    first, inside, last, nowhere = range(4)
+    if order.time_in_force is TimeInForce.CLS:
+        return last, nothing
+    if order.time_in_force is TimeInForce.OPG:
+        return first, nothing
+    if late:
+        return last, nothing
+    if order.order_type is OrderType.MARKET or (
+        order.order_type is OrderType.STOP and order.triggered_at is not None
+    ):
+        return (last if _opening(state, order, event) is None else first), nothing
+    if order.triggered_at is None and order.stop_price is not None:
+        price = _stop_price_reached(order, event, bar.close, price_alone=False)
+    else:
+        price = _resting_fill_price(order, event)
+    if price is None:
+        return nowhere, nothing
+    if price == bar.open:
+        return first, nothing  # what the bar opened beyond trades there too
+    worth = ACCOUNTING_CONTEXT.subtract(bar.close, price)
+    return inside, worth if order.side is OMSSide.BUY else -worth
 
 
 def _fill_met_orders(
@@ -632,7 +743,10 @@ def _fill_met_orders(
     fills: list[CoreFill] = []
     trades: list[CoreTrade] = []
     for order_id, turn in (sight.turns or {}).items():
-        current, order = _first_turn(current, current.oms.orders.find(order_id), event.timestamp)
+        order = current.oms.orders.find(order_id)
+        if order.is_closed:
+            continue  # it has made way for its alternative (ADR-0099)
+        current, order = _first_turn(current, order, event.timestamp)
         if turn.reach is None:
             continue
         current, held, after, new_reports, new_fills, new_trades = _continuous_turn(
@@ -642,6 +756,8 @@ def _fill_met_orders(
         reports.extend(new_reports)
         fills.extend(new_fills)
         trades.extend(new_trades)
+        current, held, gave = _alternatives_after(current, order, new_reports, event, held)
+        orders.extend(gave)
     assert held is not None  # it was one
     routed = _Routed(
         orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), trades=tuple(trades)

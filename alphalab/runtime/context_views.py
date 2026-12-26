@@ -64,8 +64,10 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final, Protocol
 
+from alphalab.allocation.alternatives import _ONE_OF
 from alphalab.allocation.state import AllocationState
 from alphalab.common.evolve import slot_init
+from alphalab.core.contribution import split_by_contribution
 from alphalab.execution.auction import AuctionReopening
 from alphalab.instrument.borrow import BorrowAvailability, BorrowTerms
 from alphalab.instrument.controls import (
@@ -93,9 +95,10 @@ from alphalab.market.quote import Quote
 from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.state import MarketState
 from alphalab.market.tick import Tick
-from alphalab.oms.ids import OrderId
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.state import OMSState
+from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.fx_margin import FxMarginPosition
@@ -105,6 +108,7 @@ from alphalab.risk.limits import RiskLimits
 from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
 from alphalab.risk.surfaces import ObservedSurface, select
+from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM
 from alphalab.runtime.exceptions import HistoryNotRetainedError, RuntimeValidationError
 from alphalab.strategy.context import HoldingsProtocol, NoHoldings
 
@@ -326,10 +330,14 @@ class OrderShare:
     Attributes:
         order: The OMS order, frozen and canonical.
         quantity: This strategy's signed contribution, in the asset's units.
+        remaining: Its share of what the order has left to trade, signed, divided as the
+            order's fills are (v4.4): what allocation counts toward its targets.
+            ``None`` for a share built without it.
     """
 
     order: OMSOrder
     quantity: Decimal
+    remaining: Decimal | None = None
 
     @property
     def asset_id(self) -> str:
@@ -345,6 +353,18 @@ class OrderShare:
         """
 
         return self.quantity == self.order.quantity
+
+    @property
+    def order_id(self) -> str:
+        """The order's id, as ``on_order`` gives it and a cancel or an amend names it (v4.4)."""
+
+        return order_text(self.order.order_id)
+
+    @property
+    def one_of(self) -> str | None:
+        """What the order is one of several alternatives for, as its terms named it (ADR-0099)."""
+
+        return self.order.metadata.get(_ONE_OF)
 
 
 class _WorkingOrders:
@@ -458,10 +478,26 @@ class OrderView(_ReadWhenAsked):
 
         The number a strategy needs to answer "have I already asked for this?"
         without keeping its own copy -- which is the copy most likely to desync
-        across a restore (ADR-0026 decision 9).
+        across a restore (ADR-0026 decision 9). What is left of each order: what has
+        filled is in its position. Until v4.4 the whole of a half-filled order was
+        counted, and a strategy that added its holdings to this had the filled part
+        twice (V44-F62). Of a set of alternatives only the largest purchase and the
+        largest sale are counted, as one at most trades (ADR-0099).
         """
 
-        return sum((share.quantity for share in self.for_asset(asset_id)), Decimal("0"))
+        total = Decimal("0")
+        sets: dict[str, tuple[Decimal, Decimal]] = {}
+        for share in self.for_asset(asset_id):
+            left = share.quantity if share.remaining is None else share.remaining
+            name = share.one_of
+            if name is None:
+                total += left
+                continue
+            bought, sold = sets.get(name, (Decimal("0"), Decimal("0")))
+            sets[name] = max(bought, left), min(sold, left)
+        for bought, sold in sets.values():
+            total += bought + sold
+        return total
 
 
 _new: Final = object.__new__
@@ -489,8 +525,18 @@ def _shares_of(
             continue
         order = book.find(order_id)
         if order.is_open:
+            left = order.remaining_quantity
+            signed = left if order.side is OMSSide.BUY else -left
+            parts = (
+                {asked[0].strategy_id: signed}
+                if len(asked) == 1
+                else dict(split_by_contribution(signed, asked, _ATTRIBUTION_QUANTUM))
+            )
             for contribution in asked:
-                yield contribution.strategy_id, OrderShare(order, contribution.quantity)
+                yield (
+                    contribution.strategy_id,
+                    OrderShare(order, contribution.quantity, parts[contribution.strategy_id]),
+                )
 
 
 def order_shares_by_strategy(

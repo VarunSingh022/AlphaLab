@@ -65,8 +65,9 @@ Version   Release  What changed
                    (ledger BRK-002). A version-1 mirror applied no numbered
                    report, so the upgrade records none.
 3         v4.4     May state an instant as a count of whole nanoseconds
-                   (ADR-0092), and is written only for a mirror that holds one:
-                   every other is written at version 2, byte for byte.
+                   (ADR-0092), and an order's ``one_of``, what it is one of several
+                   alternatives for (ADR-0099). Written only for a mirror that holds
+                   either: every other is written at version 2, byte for byte.
 ========  =======  ==============================================================
 """
 
@@ -130,8 +131,9 @@ class BrokerSnapshotDecodeError(BrokerError):
 
 
 #: Schema version this module reads and writes. New in v2.16; see ADR-0033.
-#: Version 2 (v3.11) carries the venue sequences. Version 3 (v4.4, ADR-0092) may
-#: state an instant as a count of whole nanoseconds, and is written only then.
+#: Version 2 (v3.11) carries the venue sequences. Version 3 (v4.4) may state an instant
+#: as a count of whole nanoseconds (ADR-0092) and what an order is one of several
+#: alternatives for (ADR-0099), and is written only then.
 BROKER_SNAPSHOT_SCHEMA: Final = 3
 
 #: The version a mirror whose every instant is decimal seconds is written at.
@@ -248,9 +250,15 @@ def capture(
         duplicates=reconciliation.duplicates.to_tuple(),
         venue_sequences=dict(state.venue_sequences),
     )
-    if _counted(snapshot):
-        return replace(snapshot, schema_version=BROKER_SNAPSHOT_SCHEMA)
-    return snapshot
+    return replace(snapshot, schema_version=_written_version(snapshot, _counted(snapshot)))
+
+
+def _written_version(snapshot: BrokerSnapshot, counted: bool) -> int:
+    """The earliest version that can say what ``snapshot`` does; see the module docstring."""
+
+    if counted or any(order.one_of for order in snapshot.orders):
+        return BROKER_SNAPSHOT_SCHEMA
+    return _DECIMAL_SECONDS
 
 
 # ---------------------------------------------------------------------------
@@ -476,7 +484,19 @@ def _order(payload: Any) -> BrokerOrder:
         account_id=str(data.get("account_id", "")),
         tif=_enum(TimeInForce, data.get("tif", "DAY"), "order.tif"),
         stop_price=_decimal(data.get("stop_price", "0"), "order.stop_price"),
+        one_of=_alternatives(data),
     )
+
+
+def _alternatives(order: Mapping[str, Any]) -> str:
+    """What ``order`` is one of, written only for one that is an alternative to others."""
+
+    if "one_of" not in order:
+        return ""
+    name = order["one_of"]
+    if not isinstance(name, str) or not name:
+        raise BrokerSnapshotDecodeError(f"order.one_of is written with a name, got {name!r}")
+    return name
 
 
 def _execution(payload: Any) -> BrokerExecution:
@@ -601,7 +621,7 @@ def from_primitives(payload: Mapping[str, Any]) -> BrokerSnapshot:
         },
     )
     counted = _counted(snapshot)
-    written = BROKER_SNAPSHOT_SCHEMA if counted else _DECIMAL_SECONDS
+    written = _written_version(snapshot, counted)
     require_written_version(
         _SUBSYSTEM,
         version,

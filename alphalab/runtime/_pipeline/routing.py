@@ -14,6 +14,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Final, NamedTuple
 
+from alphalab.allocation.alternatives import SetOfAlternatives
 from alphalab.allocation.engine import AllocationEngine, DeclinedIntent
 from alphalab.allocation.sizing import SizingModel
 from alphalab.allocation.state import AllocationState
@@ -31,10 +32,12 @@ from alphalab.execution.queue import QueueBook
 from alphalab.execution.report import ExecutionReport
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.market.events import MarketEvent
+from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.portfolio.valuation import PortfolioValuation
 from alphalab.risk.decision import RiskDecision
+from alphalab.runtime._pipeline.alternatives import _alternatives_working, _set_asked
 from alphalab.runtime._pipeline.cash import _currency_cash_refusal
 from alphalab.runtime._pipeline.common import (
     _HELD_TIMINGS,
@@ -72,6 +75,7 @@ from alphalab.runtime._pipeline.records import (
     _undelivered_refusal,
 )
 from alphalab.runtime._pipeline.reports import _accepted, _record_venue, _venue_for
+from alphalab.runtime._pipeline.resized import _filled_by, _gave_way, _signed, _yielded
 from alphalab.runtime._pipeline.risk_checks import (
     _committed_positions,
     _record_unpriced,
@@ -224,6 +228,10 @@ def _route_requests(
     unpriced: list[OrderRequest] = []
     refusals: list[SettlementRefusal] = []
     dropped: list[tuple[OrderRequest, str]] = []
+    # What has filled, in this batch, of each set of alternatives, where it moved the
+    # position, and by which order: an alternative asked for with it is placed with that
+    # much less (ADR-0099).
+    spent: dict[SetOfAlternatives, tuple[Decimal, Decimal, OrderId]] = {}
     current = state
     # An intent for an asset the run never priced can end before it is a
     # request: a sizing model that needs a price refuses it (ledger ALC-003), so
@@ -376,6 +384,12 @@ def _route_requests(
         current = evolve(current, risk=risk, oms=oms)
         if venue is not None:
             current, order = _record_venue(current, order, venue, instant)
+        of = _set_asked(request)
+        if of is not None and of in spent:
+            current, order = _yielded(current, order, *spent[of], instant)
+            if order.is_closed:
+                orders.append(order)
+                continue
         if (
             current.config.routing is ExecutionRouting.SIMULATED
             and _fund_record(current, order.asset_id) is not None
@@ -430,6 +444,14 @@ def _route_requests(
         reports.extend(new_reports)
         fills.extend(new_fills)
         trades.extend(new_trades)
+        if of is not None and new_reports:
+            current, gave = _gave_way(current, order, new_reports, instant)
+            orders.extend(gave)
+            nothing, filled = Decimal("0"), _filled_by(new_reports)
+            taken, moved, _ = spent.get(of, (nothing, nothing, order.order_id))
+            taken = ACCOUNTING_CONTEXT.add(taken, filled)
+            moved = ACCOUNTING_CONTEXT.add(moved, _signed(order, filled))
+            spent[of] = taken, moved, order.order_id
 
     return current, _Routed(
         tuple(decisions),
@@ -554,6 +576,7 @@ def _allocate(
         minimum_notionals=minimums,
         multipliers=multipliers,
         declined=declined,
+        alternatives=_alternatives_working(state, intents),
     )
     return allocation, requests, tuple(
         OrderNews(

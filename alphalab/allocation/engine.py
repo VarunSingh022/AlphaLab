@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Final
 
 from alphalab.allocation.allocator import IntentAllocator
+from alphalab.allocation.alternatives import Alternative, SetOfAlternatives, _Sets
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.ceilings import StrategyCapital, adding_exposure
 from alphalab.allocation.constraints import AllocationConstraints
@@ -95,6 +96,7 @@ class AllocationEngine:
         minimum_notionals: Mapping[str, Decimal] = MappingProxyType({}),
         multipliers: Mapping[str, Decimal] = MappingProxyType({}),
         declined: list[DeclinedIntent] | None = None,
+        alternatives: Mapping[SetOfAlternatives, tuple[Alternative, ...]] = MappingProxyType({}),
     ) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
         """
                 Processes a batch of intents, sizes them, applies cross-strategy netting,
@@ -177,6 +179,14 @@ class AllocationEngine:
                 intent that comes to nothing -- its target is held already, or it rounds
                 to no unit -- is not refused, and nor is one stated twice, which is
                 counted once.
+
+        ``alternatives`` is what already works of each set an intent adds to: orders
+                whose terms name the same ``one_of`` (v4.4, ADR-0099), each of which
+                ``positions`` and ``working`` count once. An intent is judged in place
+                of the others of its set, so a stop beside a target adds nothing to
+                what they close, and a target quantity is measured without them. It
+                nets with no other strategy's. Each order still reserves what it alone
+                would add.
         """
         started = AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
         if not intents:
@@ -293,6 +303,7 @@ class AllocationEngine:
         # 2. Sizing, one intent at a time: a refusal names its intent and the
         # rest of the batch is sized. A model that sizes by value reads what one
         # unit is worth, which the multiplier scales.
+        sets = _Sets(alternatives)
         unit_prices = _per_unit(market_prices, multipliers, valid_intents)
         unit_budget_prices = _per_unit(budget_prices, multipliers, valid_intents)
         sized_deltas: list[tuple[str, str, OrderTerms, Decimal]] = []
@@ -312,6 +323,7 @@ class AllocationEngine:
                         lots.get(intent.instrument),
                         minimum_notionals.get(intent.instrument),
                         whole_units=constraints.enforce_integer_quantities,
+                        sets=sets,
                     )
             except SizingRefusedError as refusal:
                 _decline(
@@ -330,7 +342,7 @@ class AllocationEngine:
         if state.budget.enforce_strategy_budgets and sized_deltas:
             sized_deltas, strategy_commitments = _within_ceilings(
                 state, sized_deltas, unit_prices, unit_budget_prices, working, timestamp, events,
-                declined,
+                declined, _Sets(alternatives),
             )  # fmt: skip
 
         # 3. Netting, per asset and terms: only equal terms net (EXE-003).
@@ -364,6 +376,12 @@ class AllocationEngine:
                         "refused rather than rounded to an order nobody asked for."
                     )
                 held = None if projected is None else projected.get(asset_id, _ZERO)
+                of: SetOfAlternatives | None = None
+                if terms.one_of is not None and held is not None:
+                    # Judged in place of the others of its set, which it nets with no
+                    # other strategy's of (ADR-0099).
+                    of = (asked[0].strategy_id, asset_id, terms.one_of)
+                    held = sets.beside(of, held)
                 if not constraints.allow_shorting:
                     if held is None:
                         validate_net_quantity(net_qty, enforce_long_only=True)
@@ -373,7 +391,11 @@ class AllocationEngine:
                 _decline(events, declined, timestamp, str(e), asset_id, _askers(asked))
                 continue
             if projected is not None and held is not None:
-                projected[asset_id] = held + net_qty
+                projected[asset_id] = (
+                    held + net_qty
+                    if of is None
+                    else sets.with_one_more(of, projected.get(asset_id, _ZERO), net_qty)
+                )
 
             side = Side.BUY if net_qty > _ZERO else Side.SELL
             abs_qty = abs(net_qty)
@@ -963,6 +985,7 @@ def _within_ceilings(
     timestamp: float,
     events: list[AllocationEvent],
     declined: list[DeclinedIntent] | None = None,
+    sets: _Sets | None = None,
 ) -> tuple[
     list[tuple[str, str, OrderTerms, Decimal]],
     Mapping[tuple[str, str, OrderTerms], Decimal],
@@ -974,7 +997,8 @@ def _within_ceilings(
     Judged in batch order, one delta at a time, against the strategy's committed
     capital plus what its earlier admitted deltas commit; a refused delta is not
     counted toward its strategy's position, so a later reduction is judged
-    against what was admitted. A strategy with no ceiling commits nothing here.
+    against what was admitted. A strategy with no ceiling commits nothing here. An
+    alternative is judged in place of the others of its set (ADR-0099).
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -998,7 +1022,9 @@ def _within_ceilings(
                 else positions.get(strategy_id, PersistentMap()).get(asset_id, Decimal("0"))
             )
             held = ctx.add(own, working.get(key, Decimal("0")))
-        added = adding_exposure(held, quantity)
+        of = None if terms.one_of is None or sets is None else (*key, terms.one_of)
+        before = held if of is None or sets is None else sets.beside(of, held)
+        added = adding_exposure(before, quantity)
         unit = unit_budget_prices.get(asset_id, unit_prices.get(asset_id, Decimal("0")))
         commitment = ctx.multiply(added, unit.copy_abs())
         if commitment > 0:
@@ -1020,7 +1046,11 @@ def _within_ceilings(
                 _decline(events, declined, timestamp, refusal, asset_id, (strategy_id,))
                 continue
             running[strategy_id] = ctx.add(running.get(strategy_id, Decimal("0")), commitment)
-        projected[key] = ctx.add(held, quantity)
+        projected[key] = (
+            ctx.add(held, quantity)
+            if of is None or sets is None
+            else sets.with_one_more(of, held, quantity)
+        )
         commitments[(strategy_id, asset_id, terms)] = ctx.add(
             commitments.get((strategy_id, asset_id, terms), Decimal("0")), commitment
         )
@@ -1062,6 +1092,7 @@ def _target_delta(
     minimum_notional: Decimal | None,
     *,
     whole_units: bool,
+    sets: _Sets,
 ) -> Decimal:
     """The signed quantity that takes a strategy from what it has to its target.
 
@@ -1101,7 +1132,11 @@ def _target_delta(
         target = ctx.divide(
             ctx.multiply(capital, scale), budget_prices.get(intent.instrument, price)
         )
-    committed = ctx.add(held, working.get((intent.strategy_id, intent.instrument), Decimal("0")))
+    share = working.get((intent.strategy_id, intent.instrument), Decimal("0"))
+    if intent.terms.one_of is not None:
+        of = (intent.strategy_id, intent.instrument, intent.terms.one_of)
+        share = sets.already(of, share, intent.terms)
+    committed = ctx.add(held, share)
     # Toward zero: a target is approached, never overshot by rounding.
     delta = ctx.subtract(target, committed).quantize(
         QUANTITY_QUANTUM, rounding=ROUND_DOWN, context=ctx

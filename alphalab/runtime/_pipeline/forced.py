@@ -43,6 +43,7 @@ from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
+from alphalab.runtime._pipeline.alternatives import _counted, _working_in
 from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, _PACKAGE_LEGS, _Routed
 from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
 from alphalab.runtime._pipeline.instruments import _strategy_parts
@@ -249,22 +250,15 @@ def _made_way(
         return state, ()
     ctx = ACCOUNTING_CONTEXT
     side = OMSSide.SELL if trade < 0 else OMSSide.BUY
-    resting = [
-        order
-        for order in map(state.oms.orders.find, state.oms.working_orders_for(asset_id))
-        if order.side is side
-    ]
-    left = sum((order.remaining_quantity for order in resting), _ZERO)
+    resting = [order for order in _working_in(state, asset_id) if order.side is side]
     room = ctx.subtract(held.copy_abs(), trade.copy_abs())
     current = state
     withdrawn: list[OMSOrder] = []
-    for order in reversed(resting):
-        if left <= room:
-            break
-        for leg in _with_its_legs(current, order):
+    # Of a set of alternatives one trades at most, so it is in the way once (ADR-0099).
+    while resting and sum((each.remaining_quantity for each in _counted(resting)), _ZERO) > room:
+        for leg in _with_its_legs(current, resting.pop()):
             current = _end_unfilled(current, leg, at)
             withdrawn.append(current.oms.orders.find(leg.order_id))
-        left = ctx.subtract(left, order.remaining_quantity)
     return current, tuple(withdrawn)
 
 

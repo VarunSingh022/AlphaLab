@@ -18,6 +18,7 @@ from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
 from alphalab.core.contribution import split_by_contribution
 from alphalab.core.enums import AssetType
 from alphalab.oms.status import Side as OMSSide
+from alphalab.runtime._pipeline.alternatives import _counting
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.strategy.events import Intent, IntentKind
@@ -76,7 +77,7 @@ def _working_shares(
     by contribution, as its fills are. Computed only when a target is asked for
     -- or, when the budget enforces per-strategy ceilings, for every intent of a
     ceilinged strategy, whose order commits only the exposure it adds to that
-    same position (OFE-003).
+    same position (OFE-003). A set of alternatives counts once (ADR-0099).
     """
 
     budget = state.allocation.budget
@@ -90,9 +91,8 @@ def _working_shares(
         return _NO_WORKING
     shares: dict[tuple[str, str], Decimal] = {}
     for asset_id in {asset for _, asset in wanted}:
-        for order_id in state.oms.working_orders_for(asset_id):
-            order = state.oms.orders.find(order_id)
-            contributions = state.allocation.contributions.get(str(order_id.value), ())
+        for order in _counting(state, asset_id):
+            contributions = state.allocation.contributions.get(str(order.order_id.value), ())
             remaining = order.remaining_quantity
             signed = remaining if order.side is OMSSide.BUY else -remaining
             for strategy_id, share in split_by_contribution(

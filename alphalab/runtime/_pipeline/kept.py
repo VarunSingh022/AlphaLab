@@ -265,6 +265,24 @@ def _kept_sums(
     return kept
 
 
+def _in_place_of(
+    kept: _Kept,
+    asset_id: str,
+    read: Callable[[str], _Terms | None],
+    rate: Callable[[str], Hashable],
+) -> _Kept:
+    """``kept`` with ``asset_id`` as ``read`` finds it, for one judgement and not to be kept.
+
+    For an order judged in place of its alternatives (ADR-0099): the rest of the book is
+    what it was.
+
+    Raises:
+        What :func:`_kept_sums` does.
+    """
+
+    return _read(kept, (asset_id,), read, rate, dict(kept.rates))
+
+
 def _to_read_again(
     held: _Kept,
     written: Iterable[str],

@@ -28,6 +28,30 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **Orders that are alternatives: a target and a stop of which one trades** (ADR-0099, W34).
+  `OrderTerms.limit(target, one_of="exit")` and `OrderTerms.stop(guard, one_of="exit")`:
+  what one of a strategy's orders in an instrument fills is taken from the others that name
+  the same, and one left with nothing is withdrawn, with the reason told in `on_order`.
+  - *Within a bar* that reaches both, the one it opened at or beyond came first, and between
+    two prices inside it the worse for the strategy: the stop. In a queue, a walked book, an
+    auction or filled in parts, no more trades than one of them would.
+  - *They count once* wherever what is working is counted: a long-only book, a target, a
+    ceiling, the risk gate, margin, borrow, cash at the dearest, and `context.orders`. So a
+    long-only account takes both exits of a bracket, which it declined.
+  - *At a venue* the session asks for what a fill takes from the others, and
+    `BrokerOrder.one_of` names the set for an adapter whose venue links orders itself. What
+    such a venue has taken is not asked for again, whichever it tells of first.
+  - *A cancel or an amendment may name one order* of several, by its id:
+    `metadata={"order": share.order_id}`. A maker moves one bid of a ladder and the others
+    keep their places in the queue; an entry is given up and the stop under what is held
+    stays. A cancel withdrew every order a strategy had in the instrument, and an amendment
+    was refused if there were two. One that names none is now of the order of its type and
+    time in force: a stop is raised while its target stands.
+  - `OrderTerms` has the field, and so do the default terms in the signatures of `Intent` and
+    `OrderRequest`; `AllocationEngine.allocate` takes `alternatives` (`Alternative`,
+    `SetOfAlternatives`). An execution plan and a package refuse one. A run that names none is
+    unchanged to the byte; one is written at pipeline version 10 while an alternative works.
+    Example 107.
 - **A live session hears its venue, and a strategy what becomes of all it asks for**
   (ADR-0098, W34). A bracket, one order cancelling another and a quote moved after each
   trade ran in a backtest and not at a venue, where a strategy heard that its order was
@@ -664,6 +688,17 @@ v4.3 identity is reproduced without it.
   - while a halt held the position that comes first, which kept every other from being
     sold; and while a package that would have closed it waited for a halted leg. What can
     trade is now sold before what cannot, and a package puts a call off for one instant.
+- **A bracket over a bar that reached both its exits sold twice** (V44-F61, ADR-0099; since
+  v3.11). The recipe in `docs/MICROSTRUCTURE.md` withdrew the stop when the target filled,
+  from `on_fill`, which comes after the bar: a strategy that had sold its position was short
+  as much again. Nothing could tell the run that the two were one decision. `one_of` does,
+  and the recipe now uses it. Two orders that name nothing fill as they did.
+- **A strategy read the whole of a half-filled order as still working** (V44-F62; since v2.10).
+  `context.orders.net_quantity` summed what each order had asked for and not what it had
+  left, so forty bought of a hundred read as forty held and a hundred to come. A strategy
+  that adds the two, as `RebalancingStrategy` does, took its position for larger than
+  allocation measured it. It is now what is left, divided among strategies as the order's
+  fills are (`OrderShare.remaining`).
 - **A strategy was not told what became of its orders** (V44-F60, ADR-0098; since v3.11).
   `on_order` told of an order a step touched, and of a request risk refused at once.
   Silent, in a backtest as anywhere:

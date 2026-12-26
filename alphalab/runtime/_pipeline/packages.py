@@ -485,6 +485,11 @@ def _package_refusal(state: ExecutionPipelineState, intent: Intent) -> str | Non
             f"A package is a market order, good for the day or until cancelled; this one is "
             f"{terms.order_type.name}, {terms.time_in_force.name}."
         )
+    if terms.one_of is not None:
+        return (
+            f"A package's legs trade together or not at all, and are alternatives to nothing; "
+            f"this one names {terms.one_of!r}."
+        )
     return None
 
 

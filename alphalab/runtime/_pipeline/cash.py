@@ -27,6 +27,7 @@ from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.fx import FxRates
 from alphalab.portfolio.fx_margin import NettedPair, collateral_transfer, fx_margin_position
 from alphalab.portfolio.settlement import PendingSettlement, _Unsettled
+from alphalab.runtime._pipeline.alternatives import _ALL, _aside
 from alphalab.runtime._pipeline.calendars import _fx_value_date
 from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
 from alphalab.runtime._pipeline.fx_margin import (
@@ -100,7 +101,10 @@ def _currency_cash_refusal(
     if isinstance(held, str):
         return held
     available = _payable(state.portfolio, state.config.instruments, currency, at, at)
-    available = ctx.subtract(available, _working_payments(state, currency, owed=False))
+    others = _working_payments(
+        state, currency, owed=False, asset_id=asset_id, aside=_aside(state, request)
+    )
+    available = ctx.subtract(available, others)
     available = ctx.subtract(available, held)
     if cost <= available:
         return None
@@ -172,6 +176,9 @@ def _fx_margin_refusal(
     adding: dict[str, dict[NettedPair, Decimal]] = {}
     under: dict[str, FxMarginAgreement] = {}
     paid: dict[str, Decimal] = {}
+    # A package's legs are alternatives to nothing: only an order alone is judged in
+    # place of others (ADR-0099).
+    aside = _aside(state, deals[0]) if len(deals) == 1 else _ALL
     for deal in deals:
         covered = _margined_forward(state, deal.asset_id)
         if covered is None:
@@ -192,7 +199,7 @@ def _fx_margin_refusal(
     for dealer, agreement in under.items():
         try:
             position = fx_margin_position(state.portfolio, agreement, rates, at)
-            working = _working_under(state, agreement, at)
+            working = _working_under(state, agreement, at, aside)
             before = _initial_with(state, position, working, rates, at)
             after = _initial_with(state, position, working, rates, at, adding[dealer])
         except PortfolioError as missing:
@@ -311,7 +318,10 @@ def _fx_cash_refusal(
         return held
     # Paid at its value date: what the pending entries take of the cash from then on.
     available = _payable(state.portfolio, state.config.instruments, currency, at, settles_at)
-    available = ctx.subtract(available, _working_payments(state, currency, owed=True))
+    others = _working_payments(
+        state, currency, owed=True, asset_id=request.asset_id, aside=_aside(state, request)
+    )
+    available = ctx.subtract(available, others)
     available = ctx.subtract(available, held)
     for sibling in siblings:
         moved = _fx_flows(state, sibling, at)

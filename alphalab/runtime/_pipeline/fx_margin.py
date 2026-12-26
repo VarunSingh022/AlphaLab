@@ -11,13 +11,14 @@ only the run sees (v4.4, ADR-0085).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from decimal import Decimal
 from typing import Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import FxKind, FxTerms
+from alphalab.oms.ids import OrderId
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.agreements import FxCloseOut, FxMarginAgreement, FxNetting
 from alphalab.portfolio.exceptions import PortfolioError
@@ -31,6 +32,7 @@ from alphalab.portfolio.fx_margin import (
     netted_notionals,
     required,
 )
+from alphalab.runtime._pipeline.alternatives import _ALL, _counting
 from alphalab.runtime._pipeline.calendars import _fx_value_date
 from alphalab.runtime._pipeline.instruments import _fx_record
 from alphalab.runtime._pipeline.model import ExecutionPipelineConfig, ExecutionPipelineState
@@ -83,10 +85,14 @@ def _exposure_of(
 
 
 def _working_under(
-    state: ExecutionPipelineState, agreement: FxMarginAgreement, at: float
+    state: ExecutionPipelineState,
+    agreement: FxMarginAgreement,
+    at: float,
+    aside: Collection[OrderId] = _ALL,
 ) -> dict[NettedPair, tuple[Decimal, Decimal]]:
     """What the orders working under ``agreement`` would buy and sell, dealt now, by exposure.
 
+    Those ``aside`` are left out, for a deal judged in their place (ADR-0099).
     Found by the pairs the registry declares, not by every order the book has working:
     a deal cost the more the more shares waited beside it (v4.4, V44-F38).
     """
@@ -105,8 +111,7 @@ def _working_under(
         if pair is None:
             continue
         bought, sold = working.get(pair, (_ZERO, _ZERO))
-        for order_id in state.oms.working_orders_for(asset_id):
-            order = state.oms.orders.find(order_id)
+        for order in _counting(state, asset_id, aside):
             if order.side is OMSSide.BUY:
                 bought = ACCOUNTING_CONTEXT.add(bought, order.remaining_quantity)
             else:

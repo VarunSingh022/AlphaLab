@@ -22,6 +22,7 @@ from alphalab.core.order_request import OrderRequest
 from alphalab.execution.policy import LatencyPricing
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.oms.ids import OrderId, order_text
+from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.state import OMSState
 from alphalab.portfolio.book import BookGroups, BookMarketValues
 from alphalab.portfolio.engine import PortfolioState
@@ -31,6 +32,7 @@ from alphalab.risk.decision import RiskDecision
 from alphalab.risk.engine import RiskEngine
 from alphalab.risk.projection import BucketExposure, WorkingExposure
 from alphalab.risk.state import RiskState
+from alphalab.runtime._pipeline.alternatives import _aside, _counting, _most_of_each
 from alphalab.runtime._pipeline.commitments import (
     _financed,
     _gross_in_base,
@@ -116,18 +118,17 @@ def _committed_positions(
     sale that reduces it commits nothing (ledger ALC-007). Plain numbers, so
     ``alphalab.allocation`` goes on knowing nothing of the portfolio or the
     OMS. Read only for the assets the strategies named, through the OMS's
-    per-asset working index rather than every working order (PRF-001).
+    per-asset working index rather than every working order (PRF-001). A set of
+    alternatives counts once (ADR-0099).
     """
 
     committed: dict[str, Decimal] = {}
     if not intents:
         return committed
-    oms = state.oms
     for asset_id in {intent.instrument for intent in intents}:
         held = state.portfolio.positions.get(asset_id)
         total = _ZERO if held is None else held.quantity
-        for order_id in oms.working_orders_for(asset_id):
-            order = oms.orders.find(order_id)
+        for order in _counting(state, asset_id):
             remaining = order.remaining_quantity
             total = ACCOUNTING_CONTEXT.add(
                 total, remaining if order.side is CoreSide.BUY else -remaining
@@ -196,7 +197,9 @@ def _risk_decision(
         request.asset_id,
         _price_in_base(state, request.asset_id, request.price, rates, timestamp),
     ).copy_abs()
-    working = _working(state, rates, timestamp)
+    # What it is an alternative to is not beside it: it would trade in its place.
+    aside = _aside(state, request)
+    working = _working(state, rates, timestamp, asset_id=request.asset_id, aside=aside)
     buying = request.side is CoreSide.BUY
     charge = _buying_power_charge(state, request.asset_id, price, rates, timestamp, buying)
     lent = None
@@ -224,7 +227,7 @@ def _risk_decision(
         buckets=_bucket_exposures(state, request, price, working),
         charge=charge,
         margin=_gate_margin(state, request, rates, timestamp),
-        payment=_payment(state, request, price, held, working, rates, timestamp),
+        payment=_payment(state, request, price, held, working, rates, timestamp, aside),
         lent=lent,
     )
 
@@ -237,6 +240,7 @@ def _payment(
     working: Mapping[str, WorkingExposure],
     rates: FxRates,
     at: float,
+    aside: frozenset[OrderId],
 ) -> tuple[Decimal, Decimal] | None:
     """What ``request`` pays in cash when it fills and the cash there is for it (V44-F23).
 
@@ -246,7 +250,8 @@ def _payment(
 
     The cash is buying power less what the purchases already working pay. An
     order that fills at once is ahead of them, so only those that need the cash
-    themselves are counted against it.
+    themselves are counted against it. Of a set of alternatives the dearest is, and
+    ``aside``, those ``request`` is one of, are not (ADR-0099).
     """
 
     active = state.oms.active_orders
@@ -263,6 +268,7 @@ def _payment(
     summed = working.payable(payable, first) if isinstance(working, _KeptExposures) else None
     if summed is not None:
         return payment, summed
+    pays: list[tuple[OMSOrder, Decimal]] = []
     for order_id in active:
         order = state.oms.orders.find(order_id)
         bought = order.asset_id
@@ -271,7 +277,10 @@ def _payment(
         pending = working[bought]
         if first and _financed(state, bought, order.remaining_quantity, pending.position):
             continue
-        payable = ctx.subtract(payable, _paid_by(state, order, pending, rates, at))
+        if order_id not in aside:
+            pays.append((order, _paid_by(state, order, pending, rates, at)))
+    for amount in _most_of_each(pays):
+        payable = ctx.subtract(payable, amount)
     return payment, payable
 
 

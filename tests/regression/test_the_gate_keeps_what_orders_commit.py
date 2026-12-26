@@ -13,7 +13,8 @@ The oracle is the pass, which is still made below a few working orders. Every or
 a random book -- two currencies whose rate moves, purchases on margin, a margined
 future quoted in the other currency, limits on sectors, orders that rest, fill, are
 cancelled or are withdrawn by a split -- is judged both ways, and every figure must
-be the same number written the same way.
+be the same number written the same way. So it must where some are alternatives to each
+other (v4.4, ADR-0099): each set counts once, and an order is judged without its own.
 """
 
 from __future__ import annotations
@@ -113,10 +114,13 @@ def _rates(rate: str, as_of: float) -> FxRates:
 
 
 class _Random(BaseStrategy):
-    """On each quote a random order, most of them limits that rest; or one cancelled."""
+    """On each quote a random order, most of them limits that rest; or one cancelled.
 
-    def __init__(self, seed: int) -> None:
-        self.seed = seed
+    With ``named``, many of them alternatives to each other, in one of two sets.
+    """
+
+    def __init__(self, seed: int, named: bool = False) -> None:
+        self.seed, self.named = seed, named
 
     def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
         observed = event.quote
@@ -129,7 +133,8 @@ class _Random(BaseStrategy):
             terms = OrderTerms.market()
         else:
             away = D(rng.choice(["-9", "-4.5", "-1", "0", "1.25", "6"]))
-            terms = OrderTerms.limit(mid + away, GTC)
+            name = random.Random(f"{self.seed}:{observed.timestamp}").choice(["x", "x", "y", None])
+            terms = OrderTerms.limit(mid + away, GTC, one_of=name if self.named else None)
         target = D(rng.choice([-25, -10, -5, -1, 1, 5, 10, 25]))
         return (Intent("R", observed.asset_id, target, terms=terms, **given),)
 
@@ -180,18 +185,43 @@ def _summed_by_a_pass(
     return gross, net, growth
 
 
+def _named(order: Any) -> tuple[Any, ...]:
+    """What tells an order's set from every other: itself, for one that is in none."""
+
+    name = order.metadata.get("one_of")
+    return (order.order_id,) if name is None else (order.asset_id, name)
+
+
+def _worked_by_hand(state: ExecutionPipelineState, aside: Iterable[OrderId]) -> dict[str, Decimal]:
+    """What is working in each asset, signed: of each set its most either way, and no more."""
+
+    most: dict[tuple[Any, ...], Decimal] = {}
+    for order_id in state.oms.active_orders:
+        order = state.oms.orders.find(order_id)
+        if order_id not in aside:
+            key = (order.asset_id, order.side, *_named(order))
+            most[key] = max(most.get(key, ZERO), order.remaining_quantity)
+    total: dict[str, Decimal] = {}
+    for (asset_id, side, *_), left in most.items():
+        total[asset_id] = total.get(asset_id, ZERO) + (left if side is Side.BUY else -left)
+    return total
+
+
 def _paid_by_a_pass(
     state: ExecutionPipelineState,
     working: Mapping[str, WorkingExposure],
     rates: FxRates,
     at: float,
     first: bool,
+    aside: Iterable[OrderId] = (),
 ) -> Decimal:
     """The cash the working purchases leave, one by one, as the gate reads it."""
 
-    payable = state.risk.buying_power
+    paid: dict[tuple[Any, ...], Decimal] = {}
     for order_id in state.oms.active_orders:
         order = state.oms.orders.find(order_id)
+        if order_id in aside:
+            continue
         asset_id = order.asset_id
         if order.side is not Side.BUY or asset_id not in working:
             continue
@@ -202,6 +232,9 @@ def _paid_by_a_pass(
         if first and commitments._financed(state, asset_id, left, pending.position):
             continue
         pays = commitments._paid_by(state, order, pending, rates, at)
+        paid[_named(order)] = max(paid.get(_named(order), pays), pays)
+    payable = state.risk.buying_power
+    for pays in paid.values():
         payable = ACCOUNTING_CONTEXT.subtract(payable, pays)
     return payable
 
@@ -237,9 +270,20 @@ class _Compared:
         return self.read(held, again, read, *rest)
 
     def __call__(
-        self, state: ExecutionPipelineState, rates: FxRates, at: float
+        self,
+        state: ExecutionPipelineState,
+        rates: FxRates,
+        at: float,
+        *,
+        asset_id: str = "",
+        aside: frozenset[OrderId] = frozenset(),
     ) -> Mapping[str, WorkingExposure]:
-        found = self.working(state, rates, at)
+        found = self.working(state, rates, at, asset_id=asset_id, aside=aside)
+        self.counted["judged without its own set"] += bool(aside)
+        by_hand = _worked_by_hand(state, aside)
+        assert {key: each.quantity for key, each in found.items() if each.quantity} == {
+            key: each for key, each in by_hand.items() if each and key in found
+        }
         self._buckets(state, found)
         if not isinstance(found, _KeptExposures):
             self.counted["a pass"] += 1
@@ -247,7 +291,7 @@ class _Compared:
         self.counted["kept"] += 1
         self.counted["orders"] += len(state.oms.active_orders)
 
-        passed = commitments._working_exposure(state, rates, at)
+        passed = commitments._working_exposure(state, rates, at, aside)
         assert [(key, repr(each)) for key, each in found.items()] == [
             (key, repr(each)) for key, each in passed.items()
         ]
@@ -257,7 +301,8 @@ class _Compared:
         assert repr(summed) == repr(_summed_by_a_pass(state, passed))
         for first in (True, False):
             payable = found.payable(state.risk.buying_power, first)
-            assert repr(payable) == repr(_paid_by_a_pass(state, passed, rates, at, first))
+            by_a_pass = _paid_by_a_pass(state, passed, rates, at, first, aside)
+            assert repr(payable) == repr(by_a_pass)
         return found
 
     def _buckets(
@@ -306,16 +351,17 @@ def _play(
     return state
 
 
+@pytest.mark.parametrize("named", [False, True], ids=["each alone", "some alternatives"])
 @pytest.mark.parametrize("euros", ["400000", None], ids=["in two currencies", "in one"])
 @pytest.mark.parametrize("seed", range(3))
 def test_every_order_is_judged_as_a_pass_judges_it(
-    seed: int, euros: str | None, monkeypatch: pytest.MonkeyPatch
+    seed: int, euros: str | None, named: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """At the threshold the gate uses, through a restore and with closed orders packed."""
 
     compared, seen = _Compared(monkeypatch), Counter[str]()
     monkeypatch.setattr(packing, "_PACK_AFTER", 25)
-    strategy, rng = _Random(seed), random.Random(seed)
+    strategy, rng = _Random(seed, named), random.Random(seed)
     state = _started(strategy, euros)
     traded = RECORDS if euros else tuple(each for each in RECORDS if each.currency == "USD")
     for leg in range(8):
@@ -336,22 +382,26 @@ def test_every_order_is_judged_as_a_pass_judges_it(
 
     counted = compared.counted
     assert packing.packed_so_far(state)[0] > 200
-    assert counted["kept"] > 150 and counted["orders"] > 10 * counted["kept"]
+    assert counted["kept"] > 150 and counted["orders"] > (8 if named else 10) * counted["kept"]
     assert counted["some read again"] > 10 * counted["everything read"] > 0
     # In two currencies a sector is added up again whenever the rate has moved.
     assert counted["buckets"] > 5 * counted["buckets by a pass"]
     assert (counted["buckets by a pass"] > 20) is bool(euros)
-    assert seen["filled"] > 200 and seen["withdrawn by a split"] > 5
+    assert seen["filled"] > 200 and seen["withdrawn by a split"] > (2 if named else 5)
+    assert (counted["judged without its own set"] > 25) is named
 
 
-def test_judging_by_a_pass_leaves_the_same_run(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("named", [False, True], ids=["each alone", "some alternatives"])
+def test_judging_by_a_pass_leaves_the_same_run(
+    named: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Every decision, identifier and event of the run, with nothing kept and with it."""
 
     captured = []
     for kept_from in (1, 10**9):
         monkeypatch.setattr(commitments, "_KEPT_FROM", kept_from)
         with id_scope(38):
-            state = _play(_started(_Random(9)), random.Random(9), 10.0, 200, Counter())
+            state = _play(_started(_Random(9, named)), random.Random(9), 10.0, 200, Counter())
         assert (_kept(state.market_prices, commitments._KEPT) is not None) is (kept_from == 1)
         captured.append(serialize(capture(state)))
     assert captured[0] == captured[1]

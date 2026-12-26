@@ -29,11 +29,11 @@ rather than one per package.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from decimal import Decimal
 from enum import Enum, auto
 from types import MappingProxyType
-from typing import Final
+from typing import Any, Final
 
 from alphalab.core.enums import OrderStatus as CoreOrderStatus
 from alphalab.core.enums import OrderType as CoreOrderType
@@ -148,6 +148,10 @@ class BrokerOrder:
             a single implicit account.
         tif: Order lifetime policy. Defaults to ``DAY``.
         stop_price: Stop trigger price; ``0`` when the order has no stop.
+        one_of: What it is one of several alternatives for, by a name no other set of
+            the run's has (v4.4, ADR-0099); empty for an order that is no alternative
+            to another. A venue that links orders itself may be told so by its adapter;
+            for any other the session asks for what a fill takes from the rest.
     """
 
     broker_order_id: str
@@ -166,6 +170,15 @@ class BrokerOrder:
     account_id: str = ""
     tif: CoreTimeInForce = CoreTimeInForce.DAY
     stop_price: Decimal = field(default=Decimal("0"))
+    one_of: str = ""
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The order's fields, ``one_of`` only for one that is an alternative to others."""
+
+        written = {each.name: getattr(self, each.name) for each in fields(self)}
+        if not self.one_of:
+            del written["one_of"]
+        return written
 
     @property
     def remaining_quantity(self) -> Decimal:

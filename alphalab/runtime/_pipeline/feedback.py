@@ -28,6 +28,7 @@ from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderStatus
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
+from alphalab.runtime._pipeline.alternatives import _GAVE_WAY
 from alphalab.runtime._pipeline.amendments import _instructions_requested
 from alphalab.runtime._pipeline.capital import _asked_in_turn
 from alphalab.runtime._pipeline.common import (
@@ -326,6 +327,14 @@ def _order_told(
     ]
 
 
+def _made_way(order: OMSOrder) -> str:
+    """Why ``order`` was withdrawn, when it was for its alternative's sake; else nothing."""
+
+    if order.is_open or _GAVE_WAY not in order.metadata:
+        return ""
+    return "An alternative to it filled."
+
+
 def _refusal_told(
     order_id: str,
     asset_id: str,
@@ -546,7 +555,7 @@ def _feedback_events(
                     order, report, fill_contributors.get(report.execution_id) or contributions
                 )
             )
-        deliveries.extend(_order_told(order, contributions, instant))
+        deliveries.extend(_order_told(order, contributions, instant, _made_way(order)))
 
     for request, reason in routed.dropped:
         deliveries.extend(

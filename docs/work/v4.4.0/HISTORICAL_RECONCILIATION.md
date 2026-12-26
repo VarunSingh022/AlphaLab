@@ -12,11 +12,11 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**816 items.**
+**817 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 637 |
+| 1. Completed and verified | 638 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 1 |
 | 4. To be implemented in v4.4 | 0 |
@@ -74,7 +74,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | RSK-004 | Pre-trade checks ignore working orders: under EXTERNAL routing several working orders can jointly breach position, exposure and buying-power limits. | v3.10.0 | implemented (v3.10.0) | tests/regression/test_risk_projection.py | 1. Completed and verified |  |
 | RSK-005 | No test pins the order-size limit boundary: mutating `quantity > max_quantity` to `>=` is not detected by the 7,387-test suite. | v3.10.0 | implemented (v3.10.0) | tests/regression/test_risk_projection.py; tests/regression/test_mutation_pins.py | 1. Completed and verified |  |
 | RSK-006 | RiskViolation.severity is a free string; the margin model is 'full notional requires margin' against cash with utilization computed only when available margin > 0 (vacuous pass at zero cash). | v3.10.0 | implemented (v3.10.0) | tests/regression/test_risk_projection.py | 1. Completed and verified |  |
-| ALC-001 | AllocationConstraints(allow_shorting=False) refuses any negative net delta, including a sale that closes an existing long, because allocation nets deltas without seeing positions. | v3.10.0 | implemented (v3.10.0) | tests/regression/test_allocation_semantics.py | 1. Completed and verified |  |
+| ALC-001 | AllocationConstraints(allow_shorting=False) refuses any negative net delta, including a sale that closes an existing long, because allocation nets deltas without seeing positions. | v3.10.0 | implemented (v3.10.0) | tests/regression/test_allocation_semantics.py; tests/integration/test_orders_that_are_alternatives.py; tests/unit/allocation/test_alternatives.py | 1. Completed and verified |  |
 | ALC-002 | Intent is documented as a 'target position/weight' but allocation treats Intent.target as a signed order DELTA; TargetWeightSizing re-buys on every emission. | v3.10.0 | implemented (v3.10.0) | tests/regression/test_allocation_semantics.py | 1. Completed and verified |  |
 | ALC-003 | A missing volatility silently defaults to 1% (vols.get(asset, 0.01)) and a non-positive one is replaced by 1%, producing oversized positions; FixedDollar/TargetWeight/EqualWeight sizing return 0 for a non-positive pri... | v3.10.0 | implemented (v3.10.0) | tests/regression/test_allocation_semantics.py | 1. Completed and verified |  |
 | ALC-004 | Exact-duplicate intents are silently dropped with an O(n^2) membership test and no event; programming errors inside validation are caught by `except Exception` and recorded as rejections. | v3.12.0 | implemented (v3.12.0) | tests/unit/allocation/test_intent_intake.py | 1. Completed and verified |  |
@@ -187,7 +187,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | OFE-024 | Optional future evolution: optimal split (v3.9) | v3.13.0 | implemented (v3.13.0) | tests/unit/execution/test_optimal_split.py | 1. Completed and verified |  |
 | OFE-025 | Optional future evolution: estimated urgency and randomized iceberg tranches (v3.9) | v3.13.0 | implemented (v3.13.0) | tests/unit/execution/test_urgency_estimate_and_randomized_icebergs.py | 1. Completed and verified |  |
 | OFE-026 | Optional future evolution: hook timeout, plugin static analysis, independently versioned strategy-api, hot reload, threading model (docs/architecture/strategy) | v3.13.0 | kept as a boundary (v3.13.0) | n/a (boundary) | 6. Deliberately excluded |  |
-| FEA-001 | Target-position and target-weight intents with a deterministic rebalancer | v3.11.0 | implemented (v3.11.0) | tests/integration/test_target_intents.py; tests/unit/allocation/test_budget_commitment.py | 1. Completed and verified |  |
+| FEA-001 | Target-position and target-weight intents with a deterministic rebalancer | v3.11.0 | implemented (v3.11.0) | tests/integration/test_target_intents.py; tests/unit/allocation/test_budget_commitment.py; tests/regression/test_what_is_working_is_what_is_left.py | 1. Completed and verified |  |
 | FEA-002 | Benchmark-relative performance statistics | v3.11.0 | implemented (v3.11.0) | tests/unit/analytics/test_benchmark_statistics.py | 1. Completed and verified |  |
 | FEA-003 | Walk-forward optimization harness | v3.11.0 | implemented (v3.11.0) | tests/unit/research/test_walk_forward_optimization.py | 1. Completed and verified |  |
 | FEA-004 | Trade-print ingestion from flat files | v3.12.0 | implemented (v3.12.0) | tests/integration/test_trade_prints.py | 1. Completed and verified |  |
@@ -355,7 +355,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FUT-026 | A scenario margin model revalues each covered instrument by its own declared move: an option is not repriced from its underlying's move, its volatility or time, so a delta-hedged option book is margined only as well a... | v4.2.0 | implemented (phase 3, on the v4.2.0 candidate branch after its validation at 350f3f7; assigned to v4.2.0 by the maint... | tests/integration/test_margin_option_repricing.py; tests/integration/test_margin_option_repricing.py | 1. Completed and verified |  |
 | FUT-027 | No reopening auction is modelled: orders held through a halt trade at the first event after it, at that event's price, not at a single uncrossing price; and the opening and closing auctions are their prints -- an on-o... | v4.2.0 | implemented (phase 3, on the v4.2.0 candidate branch after its validation at 350f3f7; assigned to v4.2.0 by the maint... | tests/integration/test_reopening_auctions.py; tests/integration/test_reopening_auctions.py | 1. Completed and verified |  |
 | FUT-028 | Price bands are dated absolute limits: a rule stated against a reference price -- a percentage of the previous close, a dynamic collar around the last trade -- is turned into bands by the caller before the run. | v4.2.0 | implemented (phase 3, on the v4.2.0 candidate branch after its validation at 350f3f7; assigned to v4.2.0 by the maint... | tests/integration/test_reference_bands.py; tests/integration/test_reference_bands.py | 1. Completed and verified |  |
-| FUT-029 | A strategy changes a working order, and a historical run simulates the change, only by cancelling it and placing another (IntentKind.CANCEL, EXE-012): a quantity reduction a venue would let keep its queue priority los... | v4.2.0 | implemented (phase 3, on the v4.2.0 candidate branch after its validation at 350f3f7; assigned to v4.2.0 by the maint... | tests/integration/test_strategy_amends.py; tests/integration/test_strategy_amends.py; tests/integration/test_a_session_hears_its_venue.py | 1. Completed and verified |  |
+| FUT-029 | A strategy changes a working order, and a historical run simulates the change, only by cancelling it and placing another (IntentKind.CANCEL, EXE-012): a quantity reduction a venue would let keep its queue priority los... | v4.2.0 | implemented (phase 3, on the v4.2.0 candidate branch after its validation at 350f3f7; assigned to v4.2.0 by the maint... | tests/integration/test_strategy_amends.py; tests/integration/test_strategy_amends.py; tests/integration/test_a_session_hears_its_venue.py; tests/integration/... | 1. Completed and verified |  |
 | FUT-030 | An elective corporate action applies one alternative to the book's one holding: strategies holding it that elect differently receive the default, and an oversubscribed alternative is not prorated. | v4.2.0 | implemented (phase 4, on the v4.2.0 candidate branch after its phase 3 checkpoint at bbc4085; assigned to v4.2.0 by t... | tests/integration/test_split_elections.py; tests/integration/test_split_elections.py; tests/integration/test_split_elections.py; tests/integration/test_split... | 1. Completed and verified |  |
 | FUT-031 | An amend that grows an order or changes its price withdraws the order and places a replacement: when risk refuses the replacement, the original is gone. | v4.2.0 | implemented (phase 4, on the v4.2.0 candidate branch after its phase 3 checkpoint at bbc4085; assigned to v4.2.0 by t... | tests/integration/test_strategy_amends.py; tests/integration/test_strategy_amends.py; tests/integration/test_strategy_amends.py; tests/integration/test_strat... | 1. Completed and verified |  |
 | FUT-032 | A repriced option is valued at one volatility declared for the margin model and instantaneously: no dated implied-volatility surface, and no time decay over a scenario horizon. | v4.2.0 | implemented (phase 4, on the v4.2.0 candidate branch after its phase 3 checkpoint at bbc4085; assigned to v4.2.0 by t... | tests/integration/test_volatility_surfaces.py; tests/integration/test_volatility_surfaces.py; tests/integration/test_volatility_surfaces.py; tests/integratio... | 1. Completed and verified |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-98 items: completed and verified 94, superseded or reclassified 3, deliberately excluded 1.
+99 items: completed and verified 95, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -617,6 +617,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0096 | capital moved between a runs strategies |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0096-capital-moved-between-a-runs-strategies.md | 1. Completed and verified |  |
 | ADR-0097 | an account on margin |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0097-an-account-on-margin.md | 1. Completed and verified |  |
 | ADR-0098 | what a strategy hears of its orders and may ask of a venue |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0098-what-a-strategy-hears-of-its-orders-and-may-ask-of-a-venue.md | 1. Completed and verified |  |
+| ADR-0099 | orders that are alternatives |  | **Accepted** (2026-12-27), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0099-orders-that-are-alternatives.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 

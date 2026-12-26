@@ -59,17 +59,16 @@ cancel, an amendment or a package so refused is told to its strategy too, in `on
 | Kind | Asks for | Refused as |
 | --- | --- | --- |
 | `EXERCISE` | an exercise of the strategy's own option contracts (FUT-014) | `ExerciseRefused` |
-| `CANCEL` | what the strategy alone has working in an instrument, withdrawn | `CancelRefused` |
-| `AMEND` | the one order the strategy alone has working in an instrument, changed | `AmendRefused` |
+| `CANCEL` | what the strategy alone has working in an instrument, or one order it names, withdrawn | `CancelRefused` |
+| `AMEND` | one order the strategy alone has working in an instrument, changed | `AmendRefused` |
 | `PACKAGE` | several instruments traded together, all or none (ADR-0062) | `PackageRefused` |
 | `ELECT` | an alternative a corporate action offers (FUT-024) | the action counts it or does not |
 | `CAPITAL` | what one strategy of the run has as its capital, below | `CapitalRefused` |
 
 `CANCEL` (target 0) takes effect at once,
 after the event's fills and before the batch's orders are placed -- so a cancel
-and a new limit in one return replace a quote, and a bracket, a one-cancels-other
-pair or a trailing stop is the strategy's own logic over `on_fill`, `on_order`
-and `on_quote`. An order netted with another strategy's, or worked by an
+and a new limit in one return replace a quote, and a trailing stop is the strategy's
+own logic over `on_quote`. An order netted with another strategy's, or worked by an
 execution plan, is left working and recorded as a `CancelRefused`. At a venue the session
 sends the cancel, and the order works, and may fill, until the venue has confirmed it:
 `on_order` says `"cancelled"` then (v4.4, ADR-0098). Without a
@@ -83,6 +82,16 @@ placed. If any of them refuses it, the original keeps working with its
 reservations held, and an `AmendRefused` records why (FUT-031). At a venue what they
 accept is asked for, and the order is as it was until the venue has changed it.
 
+**One of several orders is named by its id** (v4.4, ADR-0099): `metadata={"order": order_id}`
+on a cancel or an amendment, with the id `on_order` gave or `share.order_id` for a share in
+`context.orders.for_asset(asset_id)`. The others work on, in their places in the queue. So a
+maker moves one rung of a ladder, and an entry is given up without the stop under what is held:
+
+- `for share in context.orders.for_asset(asset_id) if share.one_of == "entry"` is each order of
+  one set;
+- a name that is not working, or is another strategy's, is refused and told, and nothing else is
+  withdrawn in its place.
+
 **What became of a request is always said** (v4.4, ADR-0098). An order's end reaches
 `on_order` whoever ended it: `"filled"`, `"cancelled"`, `"expired"`, or `"rejected"` with the
 reason, which may be the venue's own words. A request refused before it was an order is
@@ -91,8 +100,14 @@ lots, or short in a long-only book. One asked for from `on_fill` or `on_order` i
 the end of the next step. Only what comes to nothing goes unsaid: a target held already, or
 a size less than a unit.
 
-**A bracket's two exits are two orders.** Working together they could sell twice what is
-held, so a long-only book takes the first and declines the second, and says so.
+**A bracket's two exits are one decision** (v4.4, ADR-0099). Give both one name,
+`OrderTerms.limit(target, one_of="exit")` and `OrderTerms.stop(guard, one_of="exit")`, and
+what either fills is taken from the other, in a backtest and at a venue. They count once
+wherever what is working is counted. Two orders that name nothing are two orders: over a bar
+that reaches both prices both fill, and a long-only book takes the first and declines the
+second, and says so. An `AMEND` that names no order is of the only one a strategy has working
+in an instrument or, of several, of the one of its type and time in force, so a stop is raised
+while its target stands. Example 107.
 
 **Capital that moves during a run** (v4.4, ADR-0096). A run's budget states each
 strategy's amount, which its target weights are fractions of and, where the budget

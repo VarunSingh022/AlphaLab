@@ -97,10 +97,11 @@ from alphalab.portfolio.settlement import (
 from alphalab.risk.engine import RiskEngine
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime._pipeline.amendments import (
+    _alternatives_asked,
     _ask_refused,
     _instructions_requested,
     _instructs,
-    _resized,
+    _made_there,
 )
 from alphalab.runtime._pipeline.auctions import (
     _auctions_declared,
@@ -233,6 +234,7 @@ from alphalab.runtime._pipeline.reports import _instruction as _instruction
 from alphalab.runtime._pipeline.reports import (
     _require_settlement_currency as _require_settlement_currency,
 )
+from alphalab.runtime._pipeline.resized import _resized
 from alphalab.runtime._pipeline.retention import retained as retained
 from alphalab.runtime._pipeline.risk_checks import _bucket_exposures as _bucket_exposures
 from alphalab.runtime._pipeline.risk_checks import _grouped_book as _grouped_book
@@ -1087,6 +1089,10 @@ class ExecutionPipeline:
             execution_id=report.execution_id,
             child_id=child_id,
         )
+        if state.config.routing is ExecutionRouting.EXTERNAL:
+            # What it is an alternative to is at the venue too: it is asked for that
+            # much less of each (ADR-0099).
+            applied = _alternatives_asked(applied, order, report.fill_quantity, report.timestamp)
         return evolve(applied, id_position=id_position_after(applied.id_position)), fills, trades
 
     @staticmethod
@@ -1583,7 +1589,9 @@ class ExecutionPipeline:
                 rates,
                 timestamp,
             )
-        amended = _resized(state, order, quantity, timestamp, moved, unit)
+        amended = _resized(
+            _made_there(state, order, quantity), order, quantity, timestamp, moved, unit
+        )
         amended = _heard(amended, named, asked, reason=reason)
         return evolve(amended, id_position=id_position_after(amended.id_position))
 

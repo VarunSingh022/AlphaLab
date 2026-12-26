@@ -105,6 +105,7 @@ from alphalab.execution.fill import FillStatus
 from alphalab.execution.report import ExecutionReport
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.portfolio.fx import NO_RATES, FxRates
+from alphalab.runtime._pipeline.alternatives import _set_of
 from alphalab.runtime._pipeline.values import _traded_currency
 from alphalab.runtime.execution_pipeline import ExecutionPipeline, ExecutionPipelineState
 
@@ -340,6 +341,7 @@ def route_order(
         timestamp,
         stop_price=oms_order.stop_price,
         time_in_force=oms_order.time_in_force,
+        one_of="/".join(_set_of(oms_order) or ()),
     )
     new_state, events = broker.submit_order(broker_state, broker_order, timestamp)
 

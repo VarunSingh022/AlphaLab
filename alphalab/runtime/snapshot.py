@@ -84,6 +84,7 @@ from datetime import time
 from decimal import Decimal
 from typing import Any, Final
 
+from alphalab.allocation.alternatives import _ONE_OF
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.constraints import AllocationConstraints
 from alphalab.allocation.snapshot import AllocationSnapshot
@@ -158,6 +159,7 @@ from alphalab.market.quote import Quote
 from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.state import MarketState
 from alphalab.market.tick import Tick
+from alphalab.oms.ids import OrderId
 from alphalab.oms.snapshot import OMSSnapshot
 from alphalab.oms.snapshot import _decoded as oms_decoded
 from alphalab.oms.snapshot import capture as capture_oms
@@ -231,6 +233,12 @@ from alphalab.risk.surfaces import (
     ObservedSurface,
     observed_from_primitives,
     observed_to_primitives,
+)
+from alphalab.runtime._pipeline.alternatives import (
+    _ASKED_FOR,
+    _ONE_OF_BY,
+    _SET_FILLED,
+    _TAKEN_THERE,
 )
 from alphalab.runtime._pipeline.common import (
     _DUE,
@@ -386,7 +394,8 @@ __all__ = [
 #: names the strategy that divides the budget's capital, when one does (ADR-0096). And
 #: its execution holds what became of orders and the strategies have still to be told
 #: (``untold``), and what they asked of orders at a venue and is still to be sent
-#: (``unsent``), when there is any (ADR-0098).
+#: (``unsent``), when there is any (ADR-0098). And it is what a run writes while an order
+#: works as an alternative to others, whose metadata names the set (ADR-0099).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
 #: The version a run declaring one of M8's execution options writes that needs
@@ -1632,6 +1641,14 @@ def _counted(snapshot: PipelineSnapshot) -> bool:
     )
 
 
+def _any_alternative_works(oms: OMSSnapshot) -> bool:
+    """Whether an order still working is an alternative to others (ADR-0099)."""
+
+    return bool(oms.active_orders) and any(
+        _ONE_OF in order.metadata and order.is_open for order in oms.orders
+    )
+
+
 def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     """The schema version ``snapshot`` is written at (ADR-0060).
 
@@ -1640,8 +1657,9 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
     strategy's settings are kept with their types (ADR-0093), its identifiers are
     minted on a branch of their stream (ADR-0094), a strategy divides its budget
-    (ADR-0096) or there is news of an order still to tell, or a strategy's request
-    still to send to a venue (ADR-0098);
+    (ADR-0096), there is news of an order still to tell, or a strategy's request
+    still to send to a venue (ADR-0098), or an order works as an alternative to others,
+    which an earlier release would leave working beside the one that filled (ADR-0099);
     version 9 when the run declares one of M8's execution options -- a
     ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
     latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
@@ -1660,6 +1678,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or config.budget.allocator
         or snapshot.execution.untold
         or snapshot.execution.unsent
+        or _any_alternative_works(snapshot.oms)
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     if (
@@ -3207,8 +3226,33 @@ def _annotated(oms: OMSSnapshot) -> OMSSnapshot:
                 raise StateDecodeError(
                     f"oms order {order.order_id}'s {key} is neither due nor over: {text!r}"
                 )
+        if any(key in metadata for key in _OF_A_SET):
+            _require_alternative(order.order_id, metadata)
         orders.append(replace(order, metadata=metadata) if restated() else order)
     return replace(oms, orders=tuple(orders)) if restated() else oms
+
+
+#: An order's notes of the set of alternatives it is one of.
+_OF_A_SET: Final = (_ONE_OF, _ONE_OF_BY, _ASKED_FOR, _SET_FILLED, _TAKEN_THERE)
+
+
+def _require_alternative(order_id: OrderId, metadata: Mapping[str, Any]) -> None:
+    """Hold an order's notes of its set of alternatives to ones the run can read (ADR-0099)."""
+
+    named = (metadata.get(_ONE_OF), metadata.get(_ONE_OF_BY))
+    if not all(isinstance(each, str) and each for each in named):
+        raise StateDecodeError(
+            f"oms order {order_id} is one of {named[0]!r} for strategy {named[1]!r}: a set of "
+            "alternatives has a name and a strategy."
+        )
+    for key in (_ASKED_FOR, _TAKEN_THERE, _SET_FILLED):
+        if key not in metadata:
+            continue
+        quantity = as_decimal(metadata[key], f"oms order {order_id}'s {key}")
+        # How far the position moved has a sign. What a venue is asked for is something.
+        least = quantity if key == _SET_FILLED else Decimal(0)
+        if quantity < least or (key == _ASKED_FOR and not quantity):
+            raise StateDecodeError(f"oms order {order_id}'s {key} cannot be {metadata[key]!r}.")
 
 
 def _number_text(value: Any, field: str, read: Callable[[str], float]) -> None:

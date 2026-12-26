@@ -31,6 +31,7 @@ from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.engine import PortfolioEngine
 from alphalab.portfolio.events import PositionClosed, PositionReduced
 from alphalab.portfolio.fx import FxRates
+from alphalab.runtime._pipeline.alternatives import _aside, _counting
 from alphalab.runtime._pipeline.calendars import _settles_at
 from alphalab.runtime._pipeline.cash import _spendable
 from alphalab.runtime._pipeline.common import _READY_AT
@@ -91,8 +92,7 @@ def _fund_refusal(
         redeeming = sum(
             (
                 order.remaining_quantity
-                for order_id in state.oms.working_orders_for(request.asset_id)
-                for order in (state.oms.orders.find(order_id),)
+                for order in _counting(state, request.asset_id, _aside(state, request))
                 if order.side is OMSSide.SELL
             ),
             Decimal("0"),

@@ -40,12 +40,14 @@ class BrokerAdapter:
         *,
         stop_price: Decimal | None = None,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        one_of: str = "",
     ) -> BrokerOrder:
         """Converts an OMS order request into an immutable BrokerOrder.
 
         ``stop_price`` and ``time_in_force`` carry a stop or a lifetime other than
         the day to the venue (ledger EXE-003); a venue order with no stop records
-        ``0``, as it always has.
+        ``0``, as it always has. ``one_of`` names the set of alternatives it is one of
+        (v4.4, ADR-0099).
         """
 
         side = CoreSide.BUY if str(oms_order.side).upper() == "BUY" else CoreSide.SELL
@@ -65,4 +67,5 @@ class BrokerAdapter:
             updated_at=timestamp,
             tif=time_in_force,
             stop_price=Decimal("0") if stop_price is None else stop_price,
+            one_of=one_of,
         )

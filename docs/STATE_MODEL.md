@@ -240,6 +240,16 @@ venue and no session has sent. Neither is written when there is none, which is n
 always, so a run saved between two such moments is written at version 8 or 9, byte for
 byte. News of an order the run does not hold is refused when it is read.
 
+And it is what a run writes while an order works as an alternative to others (v4.4,
+ADR-0099). The order's metadata names the set, `one_of`, and the strategy whose it is,
+`one_of_by`; one that made way for another says for which, `gave_way_to`; and one at a venue
+the quantity it was last asked to be, `asked_quantity`, how much smaller than that its venue
+has made it, `taken_there`, and how far its set's fills have moved the position since what it
+holds was judged, `set_filled`. An earlier release would leave the
+stop working beside the target that filled, so it is not given one to read. Once none of
+them works the run is written at version 8 or 9, as it was. A broker mirror that holds one
+is written at version 3 of its own.
+
 And it is what a run writes that was taken up on a branch of its identifier stream
 (v4.4, ADR-0094). `id_position` then holds `branches`: for each, how many identifiers
 the run had drawn from the stream it left, and the name it was taken up under;

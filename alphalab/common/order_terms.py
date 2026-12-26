@@ -121,12 +121,18 @@ class OrderTerms:
             declares it under (v4.3, ADR-0061), or ``None`` for the run's
             router or the instrument's listing venue to choose. Written only
             when set, so every earlier order's terms keep their form.
+        one_of: What the order is one of several alternatives for, by any name (v4.4,
+            ADR-0099): a target and a stop on one position, both ``"exit"``. Among
+            one strategy's orders in one instrument that name the same, what one
+            fills is taken from the others, and one left with nothing is withdrawn.
+            ``None`` for an order that is no alternative to another. Written only
+            when set.
 
     Raises:
         AlphaLabValidationError: If a price is missing for the type or given
             for a type that has none, a price is not finite, ``expire_at`` is
-            missing for ``GTD`` or given for a lifetime that has none, or an
-            auction order is a stop.
+            missing for ``GTD`` or given for a lifetime that has none, an
+            auction order is a stop, or a venue or a name is blank.
     """
 
     order_type: OrderType = OrderType.MARKET
@@ -135,9 +141,10 @@ class OrderTerms:
     time_in_force: TimeInForce = TimeInForce.DAY
     expire_at: float | None = None
     venue: str | None = None
+    one_of: str | None = None
 
     def __serializable__(self) -> dict[str, Any]:
-        """The terms' fields, ``venue`` among them only when the order names one."""
+        """The terms' fields, ``venue`` and ``one_of`` only when the order names them."""
 
         return {
             "order_type": self.order_type,
@@ -146,11 +153,16 @@ class OrderTerms:
             "time_in_force": self.time_in_force,
             "expire_at": self.expire_at,
             **({"venue": self.venue} if self.venue is not None else {}),
+            **({"one_of": self.one_of} if self.one_of is not None else {}),
         }
 
     def __post_init__(self) -> None:
         if self.venue is not None and (not isinstance(self.venue, str) or not self.venue.strip()):
             raise AlphaLabValidationError(f"A venue is named by its code, got {self.venue!r}.")
+        if self.one_of is not None and not (isinstance(self.one_of, str) and self.one_of.strip()):
+            raise AlphaLabValidationError(
+                f"Orders that are alternatives share a name, got {self.one_of!r}."
+            )
         _price(self.limit_price, "limit price")
         _price(self.stop_price, "stop price")
         needs_limit = self.order_type in (OrderType.LIMIT, OrderType.STOP_LIMIT)
@@ -188,10 +200,12 @@ class OrderTerms:
     # --- the usual ones -------------------------------------------------------
 
     @classmethod
-    def market(cls, time_in_force: TimeInForce = TimeInForce.DAY) -> OrderTerms:
+    def market(
+        cls, time_in_force: TimeInForce = TimeInForce.DAY, *, one_of: str | None = None
+    ) -> OrderTerms:
         """A market order."""
 
-        return cls(OrderType.MARKET, time_in_force=time_in_force)
+        return cls(OrderType.MARKET, time_in_force=time_in_force, one_of=one_of)
 
     @classmethod
     def limit(
@@ -199,10 +213,12 @@ class OrderTerms:
         price: Decimal,
         time_in_force: TimeInForce = TimeInForce.GTC,
         expire_at: float | None = None,
+        *,
+        one_of: str | None = None,
     ) -> OrderTerms:
         """A limit order at ``price``, good until cancelled unless told otherwise."""
 
-        return cls(OrderType.LIMIT, price, None, time_in_force, expire_at)
+        return cls(OrderType.LIMIT, price, None, time_in_force, expire_at, one_of=one_of)
 
     @classmethod
     def stop(
@@ -210,10 +226,12 @@ class OrderTerms:
         price: Decimal,
         time_in_force: TimeInForce = TimeInForce.GTC,
         expire_at: float | None = None,
+        *,
+        one_of: str | None = None,
     ) -> OrderTerms:
         """A stop order: a market order once the market trades through ``price``."""
 
-        return cls(OrderType.STOP, None, price, time_in_force, expire_at)
+        return cls(OrderType.STOP, None, price, time_in_force, expire_at, one_of=one_of)
 
     @classmethod
     def stop_limit(
@@ -222,26 +240,26 @@ class OrderTerms:
         limit: Decimal,
         time_in_force: TimeInForce = TimeInForce.GTC,
         expire_at: float | None = None,
+        *,
+        one_of: str | None = None,
     ) -> OrderTerms:
         """A stop-limit order: a limit order at ``limit`` once triggered at ``stop``."""
 
-        return cls(OrderType.STOP_LIMIT, limit, stop, time_in_force, expire_at)
+        return cls(OrderType.STOP_LIMIT, limit, stop, time_in_force, expire_at, one_of=one_of)
 
     @classmethod
-    def at_open(cls, limit: Decimal | None = None) -> OrderTerms:
+    def at_open(cls, limit: Decimal | None = None, *, one_of: str | None = None) -> OrderTerms:
         """An order for the opening auction; a limit-on-open when ``limit`` is given."""
 
-        if limit is None:
-            return cls(OrderType.MARKET, time_in_force=TimeInForce.OPG)
-        return cls(OrderType.LIMIT, limit, time_in_force=TimeInForce.OPG)
+        kind = OrderType.MARKET if limit is None else OrderType.LIMIT
+        return cls(kind, limit, time_in_force=TimeInForce.OPG, one_of=one_of)
 
     @classmethod
-    def at_close(cls, limit: Decimal | None = None) -> OrderTerms:
+    def at_close(cls, limit: Decimal | None = None, *, one_of: str | None = None) -> OrderTerms:
         """An order for the closing auction; a limit-on-close when ``limit`` is given."""
 
-        if limit is None:
-            return cls(OrderType.MARKET, time_in_force=TimeInForce.CLS)
-        return cls(OrderType.LIMIT, limit, time_in_force=TimeInForce.CLS)
+        kind = OrderType.MARKET if limit is None else OrderType.LIMIT
+        return cls(kind, limit, time_in_force=TimeInForce.CLS, one_of=one_of)
 
     # --- what they mean -------------------------------------------------------
 
@@ -280,6 +298,8 @@ class OrderTerms:
             parts.append(f"stop={canonical_text(self.stop_price)}")
         if self.expire_at is not None:
             parts.append(f"expires={self.expire_at!r}")
+        if self.one_of is not None:
+            parts.append(f"one_of={self.one_of}")
         return " ".join(parts)
 
 

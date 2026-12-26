@@ -117,6 +117,9 @@ class IntentKind(StrEnum):
     #: by an execution plan or held at a venue; each is recorded as a
     #: :class:`CancelRefused`. With nothing working it asks for nothing.
     #: ``target`` must be zero, ``strength`` one and ``terms`` the default.
+    #: ``metadata["order"]`` names one order, by the id ``on_order`` and
+    #: ``context.orders`` give it, and the rest work on (v4.4, ADR-0099); one that is
+    #: not working is recorded as a :class:`CancelRefused`.
     CANCEL = "cancel"
     #: A holder's election in a corporate action offering alternatives
     #: (phase 3, ledger FUT-024): ``target`` is the alternative's index, and
@@ -132,7 +135,9 @@ class IntentKind(StrEnum):
     #: and keeps the order's queue priority; any other amend withdraws it and
     #: places its replacement through allocation, risk and the OMS, at the back
     #: of its queue. One the run cannot make is recorded as an
-    #: :class:`AmendRefused`. ``strength`` must be one.
+    #: :class:`AmendRefused`. ``strength`` must be one. Of several orders it is the
+    #: one ``metadata["order"]`` names by its id, or else the one of the terms' own
+    #: type, time in force and set of alternatives (v4.4, ADR-0099).
     AMEND = "amend"
     #: A package (v4.3, ADR-0062): several instruments traded together, all or
     #: none at one instant. :attr:`Intent.legs` names them, each with its signed
@@ -371,7 +376,8 @@ class CancelRefused(StrategyRuntimeEvent):
     Attributes:
         strategy_id: The strategy that asked.
         asset_id: The instrument it asked to cancel in.
-        order_id: The order left working.
+        order_id: The order left working, or the one asked for by name that is not
+            (v4.4).
         reason: Why, in a sentence.
     """
 

@@ -288,8 +288,16 @@ def _algorithmic_terms_refusal(terms: OrderTerms) -> str | None:
     a stop has no trigger to slice, an auction is one price at one instant, and an
     immediate order ends at its first attempt, which a window contradicts.
     Refused before an order exists, so nothing is held and nothing is filled
-    whole in its place.
+    whole in its place. Nor can it work one of a set of alternatives: each would be
+    sliced over its own window, and what one's children filled not taken from what the
+    other's had released (ADR-0099).
     """
+
+    if terms.one_of is not None:
+        return (
+            f"An execution plan works each order in children of its own, and an alternative "
+            f"gives way whole: {terms.one_of!r} names a set of orders the run itself must work."
+        )
 
     if terms.order_type not in (OrderType.MARKET, OrderType.LIMIT):
         return (

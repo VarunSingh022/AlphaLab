@@ -317,6 +317,10 @@ def as_order_terms(value: Any, field: str) -> OrderTerms:
             venue=None
             if payload.get("venue") is None
             else as_str(payload["venue"], f"{field}.venue"),
+            # Written only when an order is an alternative to others (v4.4, ADR-0099).
+            one_of=None
+            if payload.get("one_of") is None
+            else as_str(payload["one_of"], f"{field}.one_of"),
         )
     except AlphaLabValidationError as exc:
         raise StateDecodeError(f"{field} are not valid order terms: {exc}") from exc

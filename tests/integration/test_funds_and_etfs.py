@@ -91,7 +91,11 @@ def asks(asset: InstrumentRecord, quantity: str, at: float, terms: OrderTerms = 
     return Intent("S", asset.asset_id, D(quantity), terms=terms, timestamp=at)
 
 
-def run(plan: dict[float, tuple[Intent, ...]], calendars: VenueCalendars | None = None) -> Any:
+def run(
+    plan: dict[float, tuple[Intent, ...]],
+    calendars: VenueCalendars | None = None,
+    also: tuple[tuple[InstrumentRecord, float, str], ...] = (),
+) -> Any:
     base = backtest_config("S")
     pipeline = replace(
         base.pipeline,
@@ -105,7 +109,9 @@ def run(plan: dict[float, tuple[Intent, ...]], calendars: VenueCalendars | None 
         (FUND, MON_NAV, "10.20"),
         (ETF, TUE_10, "502.00"),
         (FUND, TUE_NAV, "10.30"),
+        *also,
     ]
+    marks.sort(key=lambda mark: mark[1])
     investor = Investor(plan)
     result = BacktestEngine.run(
         replace(base, pipeline=pipeline),

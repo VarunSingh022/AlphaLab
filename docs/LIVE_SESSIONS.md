@@ -85,6 +85,13 @@ What was settled and not yet told, and what was asked and not yet sent, is in th
 and is told and sent once after a restart. Example 106 runs one strategy in a backtest and at
 a stand-in venue, and restarts it between a fill and its telling.
 
+**Orders that are alternatives** (`OrderTerms.one_of`, ADR-0099) are two orders to a venue
+that is told nothing more. When one fills, the session asks for that much less of the
+others, with the next orders it sends. Either may fill before then, and both fills are
+booked. `BrokerOrder.one_of` names the set, for an adapter whose venue links orders itself:
+it withdraws the other sooner than anybody can ask, and says so as it says anything else. It
+may say so before it tells of the fill: what it has taken is not asked for a second time.
+
 An order worked in children is told of by `on_child_fill`. When its algorithm is done with
 less than all of it, end the parent with `ExecutionPipeline.apply_terminal_outcome`: its
 strategy is told at the next step.

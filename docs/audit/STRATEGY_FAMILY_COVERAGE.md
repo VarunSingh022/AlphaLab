@@ -138,3 +138,6 @@ Written for v4.4 (workstream W34), family by family, against the list as it stoo
 | A limit order sent through the market was filled as if it had been waiting, at its own limit or at the open and free of costs | Fixed (V44-F58) |
 | A live session stopped at a trade its cash did not cover, or that came after an order's end | Fixed (V44-F59) |
 | A strategy at a venue heard that its order was accepted and nothing after, and could withdraw nothing there. In a backtest it was not told of a plan's end, of what a split withdrew, or of what allocation declined | Built (ADR-0098, V44-F60) |
+| A target and a stop on one position both filled over a bar that reached both, and a long-only book declined the second: every family that protects its positions by both | Built: `OrderTerms.one_of` (ADR-0099, V44-F61) |
+| After a partial fill a strategy read the whole of its order as still working, and a rebalancer counted what had filled twice | Fixed (V44-F62) |
+| A strategy with several orders in one instrument could withdraw only all of them, and amend none: a maker with a ladder of quotes, or an entry beside the exits of what is held | Built: a cancel or an amendment names one (ADR-0099, V44-F63) |

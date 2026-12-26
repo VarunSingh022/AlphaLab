@@ -17,7 +17,7 @@ limit converted and added up every position in its bucket.
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from decimal import Decimal
 from functools import partial
 from typing import Final, NamedTuple
@@ -25,6 +25,7 @@ from typing import Final, NamedTuple
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.persistent_map import keep, kept_since, marked
 from alphalab.core.enums import Side as CoreSide
+from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.state import OMSState
 from alphalab.portfolio.book import BookGroups, BookMarketValues
@@ -35,12 +36,14 @@ from alphalab.risk.projection import (
     WorkingExposure,
     committed_by,
 )
+from alphalab.runtime._pipeline.alternatives import _ALL, _counted, _most_of_each, _working_in
 from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record
 from alphalab.runtime._pipeline.kept import (
     _KEPT_FROM,
     _NOT_KEPT,
     _NOTHING,
+    _in_place_of,
     _Kept,
     _of_the_orders,
     _Sum,
@@ -65,7 +68,7 @@ _BUCKETS: Final = "what the positions in each bucket come to"
 def _exposure_in(
     state: ExecutionPipelineState,
     asset_id: str,
-    orders: Iterable[OMSOrder],
+    orders: Sequence[OMSOrder],
     rates: FxRates,
     as_of: float,
 ) -> WorkingExposure | None:
@@ -73,13 +76,14 @@ def _exposure_in(
 
     An order that has not filled commits its remaining quantity, valued at the
     asset's market price, or at the first reference price among the orders when the
-    asset has not been priced since. ``None`` when there is neither.
+    asset has not been priced since. ``None`` when there is neither. A set of
+    alternatives counts once (ADR-0099).
     """
 
     mark = state.market_prices.get(asset_id)
     priced = mark is not None
     quantity = _ZERO
-    for order in orders:
+    for order in _counted(orders):
         remaining = order.remaining_quantity
         signed = remaining if order.side is CoreSide.BUY else -remaining
         quantity = ACCOUNTING_CONTEXT.add(quantity, signed)
@@ -102,13 +106,16 @@ def _exposure_in(
 
 
 def _working_exposure(
-    state: ExecutionPipelineState, rates: FxRates, as_of: float
+    state: ExecutionPipelineState,
+    rates: FxRates,
+    as_of: float,
+    aside: Collection[OrderId] = _ALL,
 ) -> Mapping[str, WorkingExposure]:
     """What the OMS's working orders commit, per asset, in the base currency.
 
     Read from the active-order set, so the cost follows the orders that are
     working rather than every order ever placed: each asset at its first order's
-    place, which is the order a sum over them is taken in.
+    place, which is the order a sum over them is taken in. Those ``aside`` are left out.
     """
 
     oms = state.oms
@@ -116,6 +123,8 @@ def _working_exposure(
         return NO_WORKING_ORDERS
     working: dict[str, WorkingExposure] = {}
     for asset_id, orders in _active_by_asset(oms).items():
+        if aside:
+            orders = [order for order in orders if order.order_id not in aside]
         exposure = _exposure_in(state, asset_id, orders, rates, as_of)
         if exposure is not None:
             working[asset_id] = exposure
@@ -259,13 +268,19 @@ class _KeptExposures(SummedExposures):
 
 
 def _working(
-    state: ExecutionPipelineState, rates: FxRates, as_of: float
+    state: ExecutionPipelineState,
+    rates: FxRates,
+    as_of: float,
+    *,
+    asset_id: str = "",
+    aside: Collection[OrderId] = _ALL,
 ) -> Mapping[str, WorkingExposure]:
     """What every working order commits, per asset, in the base currency.
 
     :func:`_working_exposure`, unless enough orders are working for it to be worth
     keeping and it can be: then as the last judgement left it, with the assets read
-    again that something was written for since.
+    again that something was written for since. ``aside`` are orders in ``asset_id`` left
+    out, for one judged in their place (ADR-0099).
     """
 
     orders = len(state.oms.active_orders)
@@ -273,15 +288,21 @@ def _working(
         return NO_WORKING_ORDERS
     if orders >= _KEPT_FROM:
         try:
-            kept = _commitments(state, rates, as_of)
+            kept = _commitments(state, rates, as_of, asset_id, aside)
         except _NOT_KEPT:
             kept = None
         if kept is not None:
             return _KeptExposures(kept, state.oms)
-    return _working_exposure(state, rates, as_of)
+    return _working_exposure(state, rates, as_of, aside)
 
 
-def _commitments(state: ExecutionPipelineState, rates: FxRates, as_of: float) -> _Kept | None:
+def _commitments(
+    state: ExecutionPipelineState,
+    rates: FxRates,
+    as_of: float,
+    asset_id: str,
+    aside: Collection[OrderId],
+) -> _Kept | None:
     """What the working orders commit now, or ``None`` when only a pass can say."""
 
     values = state.risk.exposure.asset_exposure
@@ -291,13 +312,12 @@ def _commitments(state: ExecutionPipelineState, rates: FxRates, as_of: float) ->
         return None
     limits = state.risk.active_limits
     dimensions = sorted({limit.dimension for limit in limits.classification})
-    return _of_the_orders(
-        state,
-        _KEPT,
-        (state.config, state.portfolio.account, limits),
-        partial(_committed_in, state, values, dimensions, rates, as_of),
-        partial(_rates_in_force, state, values, rates, as_of),
-    )
+    read = partial(_committed_in, state, values, dimensions, rates, as_of)
+    rate = partial(_rates_in_force, state, values, rates, as_of)
+    kept = _of_the_orders(state, _KEPT, (state.config, state.portfolio.account, limits), read, rate)
+    if kept is None or not aside:
+        return kept
+    return _in_place_of(kept, asset_id, partial(read, aside=aside), rate)
 
 
 def _rates_in_force(
@@ -339,15 +359,19 @@ def _committed_in(
     rates: FxRates,
     as_of: float,
     asset_id: str,
+    aside: Collection[OrderId] = _ALL,
 ) -> _Terms | None:
     """What the orders working in ``asset_id`` commit; ``None`` when there are none."""
 
-    orders = [state.oms.orders.find(each) for each in state.oms.working_orders_for(asset_id)]
+    orders = _working_in(state, asset_id)
     if not orders:
         return None
+    working = len(orders)
+    if aside:
+        orders = [order for order in orders if order.order_id not in aside]
     pending = _exposure_in(state, asset_id, orders, rates, as_of)
     if pending is None:
-        return _Terms(len(orders), ())
+        return _Terms(working, ())
     filled = values.get(asset_id, _ZERO)
     gross, net, growth = committed_by(filled, pending)
     added: list[tuple[Hashable, tuple[Decimal, ...]]] = [
@@ -356,17 +380,17 @@ def _committed_in(
         (_GROWTH, (growth,)),
     ]
     if _pays_cash(state, asset_id):
-        paid: list[Decimal] = []
-        drawn: list[Decimal] = []
+        paid: list[tuple[OMSOrder, Decimal]] = []
+        drawn: list[tuple[OMSOrder, Decimal]] = []
         for order in orders:
             if order.side is not CoreSide.BUY:
                 continue
-            pays = _paid_by(state, order, pending, rates, as_of).copy_negate()
-            paid.append(pays)
+            pays = _paid_by(state, order, pending, rates, as_of)
+            paid.append((order, pays))
             if not _financed(state, asset_id, order.remaining_quantity, pending.position):
-                drawn.append(pays)
-        if paid:
-            added += [(_PAID, tuple(paid)), (_DRAWN, tuple(drawn))]
+                drawn.append((order, pays))
+        for name, each in ((_PAID, paid), (_DRAWN, drawn)) if paid else ():
+            added.append((name, tuple(most.copy_negate() for most in _most_of_each(each))))
     instruments = state.config.instruments
     if dimensions and instruments is not None:
         committed = ACCOUNTING_CONTEXT.add(filled, net)
@@ -375,7 +399,7 @@ def _committed_in(
             if label is not None:
                 terms = filled.copy_abs().copy_negate(), committed.copy_abs()
                 added.append(((dimension, label), terms))
-    return _Terms(len(orders), tuple(added), _currencies_in(state, asset_id), pending)
+    return _Terms(working, tuple(added), _currencies_in(state, asset_id), pending)
 
 
 def _currencies_in(state: ExecutionPipelineState, asset_id: str) -> frozenset[str]:

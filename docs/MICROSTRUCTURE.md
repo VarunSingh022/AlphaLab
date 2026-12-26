@@ -5,10 +5,10 @@ snapshots and level updates, or L3 order events. They replay into the run's
 book, a strategy that asks for it reads it, and passive orders queue behind
 what it displays. This guide shows each part as code that runs -- every block
 below runs, in order, in `tests/regression/test_microstructure_guide_runs.py` --
-with the recipes for pegged, trailing and contingent orders, which AlphaLab
-keeps as strategy logic (GAP-52), an order that takes one displayed price after
-another (section 6, v4.4), and a place in the queue kept order by order (section
-7, v4.4).
+with the recipes for pegged and trailing orders, which AlphaLab keeps as strategy
+logic (GAP-52), a bracket, whose two exits are alternatives (section 5, v4.4), an
+order that takes one displayed price after another (section 6, v4.4), and a place in
+the queue kept order by order (section 7, v4.4).
 
 What is not here: native pegged orders, and any venue's matching rules -- each
 named in ADR-0070's known limitations.
@@ -305,15 +305,17 @@ Example 94 runs a passive market maker on a replayed L2 feed under all five
 answers -- none, price-time, pro rata, hidden liquidity and a fill
 probability -- and shows how much each says filled.
 
-## 5. Recipes: pegged, trailing and contingent orders (GAP-52)
+## 5. Recipes: pegged and trailing orders, and a bracket (GAP-52)
 
 AlphaLab has no native pegged or trailing order: a peg follows a price the
 venue holds, and re-pricing it is the venue's model, which per-venue models
 (WS-26) would hold. Each is a few lines of strategy logic over the book a
 strategy reads and the orders the OMS already has: `IntentKind.AMEND`, which
-re-prices the one order a strategy has working in an instrument -- in place
+re-prices an order a strategy has working in an instrument -- in place
 for a smaller size at the same prices, at the back of the queue otherwise --
-and `IntentKind.CANCEL`, which withdraws what it has working there.
+and `IntentKind.CANCEL`, which withdraws what it has working there. With several
+working, `metadata={"order": order_id}` says which (v4.4, ADR-0099): a maker with
+three bids moves one, and the other two keep their places.
 
 **A peg to the best bid.** Re-price a resting bid whenever the best bid moves.
 
@@ -418,9 +420,10 @@ assert len(sells) == 1 and sells[0].filled_at == 5.0, "the stop sold when the bi
 ```
 
 **One order cancels the other (OCO)** and **a bracket.** A bracket is an
-entry, then a take-profit and a stop placed when the entry fills; when either
-of the two fills, the strategy cancels the other -- `IntentKind.CANCEL`
-withdraws what it still has working in the instrument.
+entry, then a take-profit and a stop placed when the entry fills. The two are
+`one_of` the same thing, so what either fills is taken from the other, and one
+left with nothing is withdrawn (v4.4, ADR-0099). There is nothing for the
+strategy to cancel.
 
 ```python
 class Bracket(BaseStrategy):
@@ -435,27 +438,17 @@ class Bracket(BaseStrategy):
         return ()
 
     def on_fill(self, context, event):
-        now = event.timestamp
-        if event.side == "buy":  # the entry filled: place the pair
-            price = event.fill_price
-            return (
-                Intent(
-                    "S",
-                    ACME.asset_id,
-                    D(-100),
-                    timestamp=now,
-                    terms=OrderTerms.limit(price + D("1.00")),
-                ),
-                Intent(
-                    "S",
-                    ACME.asset_id,
-                    D(-100),
-                    timestamp=now,
-                    terms=OrderTerms.stop(price - D("1.00")),
-                ),
+        if event.side == "sell":
+            self.exits.append(event.fill_price)
+            return ()
+        price = event.fill_price  # the entry filled: place the pair
+        return tuple(
+            Intent("S", ACME.asset_id, D(-100), timestamp=event.timestamp, terms=terms)
+            for terms in (
+                OrderTerms.limit(price + D("1.00"), one_of="exit"),
+                OrderTerms.stop(price - D("1.00"), one_of="exit"),
             )
-        self.exits.append(event.fill_price)  # one exit filled: the other is cancelled
-        return (Intent("S", ACME.asset_id, D(0), timestamp=now, kind=IntentKind.CANCEL),)
+        )
 
 
 bracket = Bracket()
@@ -467,6 +460,13 @@ bracketed = backtest(
 assert len(bracket.exits) == 1, "the take-profit filled and the stop never did"
 assert bracketed.run.pipeline.oms.working_orders_for(ACME.asset_id) == ()
 ```
+
+Two orders that name nothing are two orders. Over a bar that reaches both prices each
+fills, and the cancel a strategy sends from `on_fill` comes after the bar. Of a set, the
+stop is taken to have come first, since a bar does not say, unless the bar opened beyond
+one of them. A long-only book takes both exits of a set and one of two orders. For a
+position scaled out of, give each part a name, a target and a stop of its own. Example 107
+runs each.
 
 ## 6. An order larger than the best price shows
 

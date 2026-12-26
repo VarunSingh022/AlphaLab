@@ -11,16 +11,18 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from decimal import Decimal
 from functools import partial
 from typing import Final, NamedTuple
 
+from alphalab.allocation.alternatives import _Sets
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.instant import read_instant
+from alphalab.common.order_terms import MARKET, OrderTerms
 from alphalab.conventions.tick import RoundingDirection, is_on_tick, round_to_tick
 from alphalab.core.contribution import split_by_contribution
 from alphalab.core.enums import Side as CoreSide
@@ -38,6 +40,7 @@ from alphalab.instrument.margin import (
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.instrument.terms import OptionTerms
+from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.corporate_actions import CashFlow, CashFlowKind
@@ -48,6 +51,12 @@ from alphalab.portfolio.money import to_money
 from alphalab.portfolio.nav import NAVCalculator
 from alphalab.portfolio.settlement import _indexed
 from alphalab.risk.surfaces import select
+from alphalab.runtime._pipeline.alternatives import (
+    _ALL,
+    _alternatives_working,
+    _aside,
+    _counting,
+)
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, BUY_IN
 from alphalab.runtime._pipeline.economics import _economics_of, _unit_value, _working_shares
 from alphalab.runtime._pipeline.fx_margin import _margined_forward, _raises_exposure
@@ -56,6 +65,7 @@ from alphalab.runtime._pipeline.kept import (
     _KEPT_FROM,
     _NOT_KEPT,
     _NOTHING,
+    _in_place_of,
     _Kept,
     _kept_sums,
     _of_the_orders,
@@ -602,8 +612,7 @@ def _borrow_refusal(state: ExecutionPipelineState, request: OrderRequest, at: fl
     terms = record.borrow
     position = state.portfolio.positions.get(request.asset_id)
     committed = Decimal("0") if position is None else position.quantity
-    for order_id in state.oms.working_orders_for(request.asset_id):
-        order = state.oms.orders.find(order_id)
+    for order in _counting(state, request.asset_id, _aside(state, request)):
         remaining = order.remaining_quantity
         committed = ACCOUNTING_CONTEXT.add(
             committed, remaining if order.side is OMSSide.BUY else -remaining
@@ -627,13 +636,14 @@ def _borrow_refusal(state: ExecutionPipelineState, request: OrderRequest, at: fl
     return None
 
 
-def _strategy_shorts(state: ExecutionPipelineState, asset_id: str) -> dict[str, Decimal]:
+def _strategy_shorts(
+    state: ExecutionPipelineState, asset_id: str, aside: Collection[OrderId] = _ALL
+) -> dict[str, Decimal]:
     """Each strategy's own holding of ``asset_id``: its share, and its share of what is working."""
 
     held = dict(AllocationEngine.shares_of(state.allocation, asset_id))
-    for order_id in state.oms.working_orders_for(asset_id):
-        order = state.oms.orders.find(order_id)
-        contributions = state.allocation.contributions.get(str(order_id.value), ())
+    for order in _counting(state, asset_id, aside):
+        contributions = state.allocation.contributions.get(str(order.order_id.value), ())
         signed = (
             order.remaining_quantity if order.side is OMSSide.BUY else -order.remaining_quantity
         )
@@ -665,7 +675,7 @@ def _located_refusal(
     already held keeps its draw, and a unit is never claimed twice.
     """
 
-    held = _strategy_shorts(state, request.asset_id)
+    held = _strategy_shorts(state, request.asset_id, _aside(state, request))
     before = _drawn(held, entry)
     for contribution in request.contributions:
         held[contribution.strategy_id] = ACCOUNTING_CONTEXT.add(
@@ -717,7 +727,14 @@ def _initial_margin_refusal(
         initial = Decimal("0")
     else:
         equity, initial = margin.equity, margin.initial
-    committed = _growth_required(state, registry.margined, rates, at)
+    committed = _growth_required(
+        state,
+        registry.margined,
+        rates,
+        at,
+        asset_id=request.asset_id,
+        aside=_aside(state, request),
+    )
     value = _value_of_one(state, request.asset_id, rates, at)
     if value is None:
         return None  # refused as unpriced, after this
@@ -757,29 +774,39 @@ def _value_of_one(
 
 
 def _growth_required(
-    state: ExecutionPipelineState, margined: Iterable[str], rates: FxRates, at: float
+    state: ExecutionPipelineState,
+    margined: Iterable[str],
+    rates: FxRates,
+    at: float,
+    *,
+    asset_id: str,
+    aside: Collection[OrderId],
 ) -> Decimal:
     """What every working order growing one of the positions ``margined`` requires at first.
 
     Kept, as :mod:`~alphalab.runtime._pipeline.kept` says, once enough are working.
+    ``aside`` are orders in ``asset_id`` left out, for one judged in their place
+    (ADR-0099).
     """
 
     working = state.oms.working_by_asset
     if not working:
         return Decimal("0")
-    each_in = partial(_growth_in, state, rates, at)
+    whole, rate = partial(_growth_in, state, rates, at), partial(_rate_into_base, state, rates, at)
+
+    def each_in(named: str) -> _Terms | None:
+        return _growth_in(state, rates, at, named, aside=aside if named == asset_id else _ALL)
+
     try:
         if len(state.oms.active_orders) >= _KEPT_FROM:
             kept = _of_the_orders(
-                state,
-                _GROWN,
-                (state.config, state.portfolio.account),
-                each_in,
-                partial(_rate_into_base, state, rates, at),
+                state, _GROWN, (state.config, state.portfolio.account), whole, rate
             )
+            if kept is not None and aside:
+                kept = _in_place_of(kept, asset_id, partial(whole, aside=aside), rate)
             summed = None if kept is None else kept.total(_INITIAL)
         else:
-            found = [each_in(asset_id) for asset_id in working]
+            found = [each_in(each) for each in working]
             grown = [one for each in found if each for _, terms in each.added for one in terms]
             summed = _NOTHING.moved((), grown).added_to(Decimal("0"))
     except _NOT_KEPT:
@@ -787,8 +814,8 @@ def _growth_required(
     if summed is not None:
         return summed
     committed = Decimal("0")
-    for asset_id in margined:
-        each = each_in(asset_id)
+    for named in margined:
+        each = each_in(named)
         if each is not None:
             for _, terms in each.added:
                 for one in terms:
@@ -797,36 +824,43 @@ def _growth_required(
 
 
 def _growth_in(
-    state: ExecutionPipelineState, rates: FxRates, at: float, asset_id: str
+    state: ExecutionPipelineState,
+    rates: FxRates,
+    at: float,
+    asset_id: str,
+    aside: Collection[OrderId] = _ALL,
 ) -> _Terms | None:
     """What the orders working in ``asset_id`` require at the initial rate by growing it.
 
     ``None`` when there are none.
     """
 
-    orders = [state.oms.orders.find(each) for each in state.oms.working_orders_for(asset_id)]
-    if not orders:
+    working = len(state.oms.working_orders_for(asset_id))
+    if not working:
         return None
     record = _declared(state, asset_id)
     terms = None if record is None else record.margin
     value = None if terms is None else _value_of_one(state, asset_id, rates, at)
     if record is None or terms is None or value is None:
-        return _Terms(len(orders), ())
+        return _Terms(working, ())
     grown: list[Decimal] = []
-    for order in orders:
+    for order in _counting(state, asset_id, aside):
         remaining = order.remaining_quantity
         growth = _growth_of(state, asset_id, remaining if order.side is OMSSide.BUY else -remaining)
         if growth:
             required = _unit_margin(state, asset_id, terms, value, rates, at)
             grown.append(ACCOUNTING_CONTEXT.multiply(growth, required))
     priced_in = _settlement_currency_for(state, asset_id)
-    return _Terms(
-        len(orders), ((_INITIAL, tuple(grown)),), _foreign(state, record.currency, priced_in)
-    )
+    return _Terms(working, ((_INITIAL, tuple(grown)),), _foreign(state, record.currency, priced_in))
 
 
 def _forced_target(
-    state: ExecutionPipelineState, strategy_id: str, asset_id: str, share: Decimal, trade: Decimal
+    state: ExecutionPipelineState,
+    strategy_id: str,
+    asset_id: str,
+    share: Decimal,
+    trade: Decimal,
+    terms: OrderTerms = MARKET,
 ) -> Decimal:
     """The target that makes allocation trade exactly ``trade`` for a forced reduction.
 
@@ -834,11 +868,18 @@ def _forced_target(
     strategy has resting: allocation measures a target against the position and
     the strategy's working orders, so the target names both, and the order is
     ``trade`` -- never absorbed by a resting order, and never read through the
-    run's sizing model, as a delta would be (ACC-016).
+    run's sizing model, as a delta would be (ACC-016). On ``terms`` that name a set of
+    alternatives it is measured without the others of the set, as allocation will
+    (ADR-0099).
     """
 
-    probe = Intent(strategy_id, asset_id, Decimal("0"), kind=IntentKind.TARGET_QUANTITY)
+    probe = Intent(
+        strategy_id, asset_id, Decimal("0"), kind=IntentKind.TARGET_QUANTITY, terms=terms
+    )
     working = _working_shares(state, (probe,)).get((strategy_id, asset_id), Decimal("0"))
+    if terms.one_of is not None:
+        sets = _Sets(_alternatives_working(state, (probe,)))
+        working = sets.already((strategy_id, asset_id, terms.one_of), working, terms)
     return ACCOUNTING_CONTEXT.add(ACCOUNTING_CONTEXT.add(share, working), trade)
 
 
@@ -1090,12 +1131,12 @@ def _projected_margin(
         quantities[asset_id] = ctx.add(quantities.get(asset_id, base), signed)
         return True
 
+    aside = _aside(state, request)
     for asset_id in registry.margined or ():
         margined = _declared(state, asset_id)
         if margined is None or margined.margin is None:
             continue
-        for order_id in state.oms.working_orders_for(asset_id):
-            order = state.oms.orders.find(order_id)
+        for order in _counting(state, asset_id, aside):
             remaining = order.remaining_quantity
             signed = remaining if order.side is OMSSide.BUY else -remaining
             if _growth_of(state, asset_id, signed):

@@ -135,6 +135,7 @@ def _require_amend(intent: Intent) -> None:
         )
     if intent.strength != _ONE:
         raise InvalidIntentError(f"An amend's strength must be 1, got {intent.strength}.")
+    _require_named(intent)
 
 
 def _require_election(intent: Intent) -> None:
@@ -183,6 +184,18 @@ def _require_cancel(intent: Intent) -> None:
         raise InvalidIntentError(
             "A cancel intent is not an order and states no order terms; leave terms at the default."
         )
+    _require_named(intent)
+
+
+def _require_named(intent: Intent) -> None:
+    """The one order a cancel or an amend names, when it names one, it names by its id."""
+
+    if "order" in intent.metadata:
+        named = intent.metadata["order"]
+        if not isinstance(named, str) or not named:
+            raise InvalidIntentError(
+                f"The order metadata['order'] names is named by its id, got {named!r}."
+            )
 
 
 def _require_exercise(intent: Intent) -> None:

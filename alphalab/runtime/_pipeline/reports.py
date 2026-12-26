@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Final
 from uuid import UUID
 
+from alphalab.allocation.alternatives import _ONE_OF
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.allocation.state import AllocationState
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, unpinned
@@ -34,6 +35,7 @@ from alphalab.oms.status import OrderStatus
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.engine import PortfolioEngine
 from alphalab.portfolio.fx import NO_RATES, FxRates
+from alphalab.runtime._pipeline.alternatives import _ONE_OF_BY, _set_asked
 from alphalab.runtime._pipeline.calendars import _settles_at
 from alphalab.runtime._pipeline.cash import _purchase_cost, _spends_owed_cash
 from alphalab.runtime._pipeline.common import _NO_LATENCY, BUY_IN
@@ -571,6 +573,11 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
     """
 
     terms = request.terms
+    metadata = {"reference_price": str(request.price)}
+    of = _set_asked(request)
+    if of is not None:
+        # One of a set of alternatives: the set is its strategy's (ADR-0099).
+        metadata[_ONE_OF_BY], _, metadata[_ONE_OF] = of
     return OMSOrder(
         OrderId(UUID(request.order_id)),
         request.strategy_id,
@@ -586,7 +593,7 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
         _ZERO,
         request.timestamp,
         request.timestamp,
-        {"reference_price": str(request.price)},
+        metadata,
         terms.time_in_force,
         expire_at,
     )

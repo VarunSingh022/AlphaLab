@@ -333,6 +333,11 @@ withdraw, and the refusal is recorded. A bracket, a one-cancels-other pair and a
 trailing stop are the strategy's logic over its hooks, so no new order type is
 needed.
 
+*Amended in v4.4.0 (ADR-0099).* A strategy hears of a fill after the bar, so a bar that
+reached both exits of a bracket filled both: orders of which one trades now name what they
+are one of, and the run keeps them. A trailing stop is still the strategy's own. A cancel or
+an amendment may name one order, by its id.
+
 **22. A broker's financing and a lender's borrow are declared with their dates,
 and charged on what the book holds (FUT-018).** A rate is never the engine's: a
 period's interest states the broker's tiers, credit rate and day count on the

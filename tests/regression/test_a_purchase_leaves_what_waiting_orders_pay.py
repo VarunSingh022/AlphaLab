@@ -235,7 +235,13 @@ def test_an_order_filled_or_cancelled_is_left_nothing() -> None:
 
 
 class _Anything(BaseStrategy):
-    """On each quote, an order either way: at the market, near it or far; or one cancelled."""
+    """On each quote, an order either way: at the market, near it or far; or one cancelled.
+
+    With ``named``, many of them alternatives to each other (ADR-0099).
+    """
+
+    def __init__(self, named: bool = False) -> None:
+        self.named = named
 
     def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
         observed = event.quote
@@ -244,7 +250,8 @@ class _Anything(BaseStrategy):
         if rng.random() < 0.1:
             return (Intent("S", observed.asset_id, ZERO, kind=IntentKind.CANCEL, **given),)
         away = 1 + D(rng.choice([-20, -10, -5, 0, 5, 10])) / 100
-        terms = OrderTerms.limit((observed.bid * away).quantize(D("0.0001")), GTC)
+        name = random.Random(observed.timestamp).choice(["x", "x", None]) if self.named else None
+        terms = OrderTerms.limit((observed.bid * away).quantize(D("0.0001")), GTC, one_of=name)
         quantity = D(rng.choice([-40, -15, -1, 1, 15, 40]))
         return (Intent("S", observed.asset_id, quantity, terms=terms, **given),)
 
@@ -271,10 +278,18 @@ def _written_out(state: ExecutionPipelineState, order: Order) -> dict[tuple[str,
     return dict.fromkeys(((pays_in, False), (pays_in, True)), left * limit * unit[asset_id])
 
 
-@pytest.mark.parametrize("seed", range(3))
-def test_what_is_kept_is_what_every_order_pays(seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(payments, "_KEPT_FROM", 1)
-    rng, state, counted = random.Random(seed), _started(_Anything(), euros="450000"), Counter[str]()
+@pytest.mark.parametrize(
+    ("seed", "named", "kept_from"),
+    [(seed, named, 1) for named in (False, True) for seed in range(3)] + [(3, True, 10**9)],
+)
+def test_what_is_kept_is_what_every_order_pays(
+    seed: int, named: bool, kept_from: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """And of a set of alternatives, what the dearest of them pays; and by a pass alike."""
+
+    monkeypatch.setattr(payments, "_KEPT_FROM", kept_from)
+    rng, counted = random.Random(seed), Counter[str]()
+    state = _started(_Anything(named), euros="450000")
     mids = {record.asset_id: 1.1 if "EURUSD" in record.symbol else 20.0 for record in EVERY}
     for step in range(260):
         record = rng.choice(EVERY)
@@ -284,17 +299,35 @@ def test_what_is_kept_is_what_every_order_pays(seed: int, monkeypatch: pytest.Mo
         counted["filled"] += len(result.fills)
         orders = [state.oms.orders.find(each) for each in state.oms.active_orders]
         counted["working"] += len(orders)
+        sets: dict[tuple[str, Any], set[Any]] = {}
+        for order in orders:
+            if "one_of" in order.metadata:
+                of = (order.asset_id, order.metadata["one_of"])
+                sets.setdefault(of, set()).add(order.order_id)
+        one_set = max(sets.values(), key=len, default=set())
+        counted["sets"] += len(one_set) > 1
         for currency in ("EUR", "USD"):
             for owed in (True, False):
-                total = ZERO
-                for order in orders:
-                    pays = _written_out(state, order).get((currency, owed))
-                    if pays is not None:
+                for aside in (frozenset[Any](), frozenset(one_set)):
+                    paid: dict[Any, Decimal] = {}
+                    for order in orders:
+                        pays = _written_out(state, order).get((currency, owed))
+                        if pays is not None and order.order_id not in aside:
+                            name = order.metadata.get("one_of")
+                            whose: Any = order.order_id if name is None else name
+                            of = (order.asset_id, whose)
+                            paid[of] = max(paid.get(of, ZERO), pays)
+                    total = ZERO
+                    for pays in paid.values():
                         total = ACCOUNTING_CONTEXT.add(total, pays)
-                found = _working_payments(state, currency, owed=owed)
-                assert found == total, (currency, owed)
+                    where = next((asset for asset, _ in sets if sets[asset, _] == one_set), "")
+                    found = _working_payments(
+                        state, currency, owed=owed, asset_id=where, aside=aside
+                    )
+                    assert found == total, (currency, owed, aside)
                 counted[f"{currency} {owed}"] += total > 0
-    assert counted["filled"] > 40 and counted["working"] > 3000
+    assert (counted["sets"] > 100) is named
+    assert counted["filled"] > 40 and counted["working"] > (1000 if named else 3000)
     assert min(counted[f"{c} {o}"] for c in ("EUR", "USD") for o in (True, False)) > 100
 
 

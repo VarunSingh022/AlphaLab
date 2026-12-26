@@ -7,30 +7,36 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
+from typing import Final
 from uuid import UUID
 
-from alphalab.allocation.ceilings import adding_exposure
+from alphalab.allocation.alternatives import _ONE_OF
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.allocation.events import AllocationEvent, AllocationRejected, BudgetExceeded
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
-from alphalab.core.contribution import StrategyContribution, split_by_contribution
 from alphalab.execution.feedback import OrderNews, VenueAsk
 from alphalab.execution.policy import FillPolicy
 from alphalab.market.events import MarketEvent
 from alphalab.oms.engine import OMSEngine
-from alphalab.oms.ids import OrderId
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
+from alphalab.runtime._pipeline.alternatives import (
+    _ASKED_FOR,
+    _SET_FILLED,
+    _TAKEN_THERE,
+    _set_of,
+    _working_in,
+)
 from alphalab.runtime._pipeline.capital import _capital_requested
 from alphalab.runtime._pipeline.common import (
-    _ATTRIBUTION_QUANTUM,
     _NO_ROUTING,
     _NOT_ORDERS,
     _PACKAGE,
@@ -38,14 +44,17 @@ from alphalab.runtime._pipeline.common import (
     _Routed,
     _with_unsent,
 )
-from alphalab.runtime._pipeline.economics import _working_shares
 from alphalab.runtime._pipeline.margin import _forced_target
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
 from alphalab.runtime._pipeline.packages import _for_orders, _packages_requested
-from alphalab.runtime._pipeline.risk_checks import _committed_positions
+from alphalab.runtime._pipeline.resized import _resized, _signed
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
 from alphalab.runtime._pipeline.working import _end_unfilled
 from alphalab.strategy.events import AmendRefused, CancelRefused, Intent, IntentKind
+
+#: Where a cancel or an amend names the one order it is for, in its metadata (ADR-0099).
+_NAMED: Final = "order"
+_NO_SUCH_ORDER: Final = "The strategy has no order of that name working in the instrument."
 
 
 def _cancels_requested(
@@ -55,7 +64,8 @@ def _cancels_requested(
 
     A cancel withdraws every order working in its instrument that the asking
     strategy alone contributed to -- read off the OMS's working orders and the
-    allocation's contributions -- and frees what each held. An order netted
+    allocation's contributions -- or the one it names (ADR-0099), and frees what each
+    held. An order netted
     with another strategy's, and one an execution plan works, are left working,
     each recorded as a :class:`~alphalab.strategy.events.CancelRefused` and told to
     the strategy that asked. One held at a venue is asked for (v4.4, ADR-0098): the
@@ -75,16 +85,15 @@ def _cancels_requested(
     for intent in intents:
         if intent.kind is not IntentKind.CANCEL:
             continue
-        sid, asset_id = intent.strategy_id, intent.instrument
-        for order_id in tuple(current.oms.working_orders_for(asset_id)):
-            contributions = AllocationEngine.contributions_for(
-                current.allocation, str(order_id.value)
+        asked = _asked_for(current, intent)
+        if not asked and _NAMED in intent.metadata:
+            current, said = _refuse_cancel(
+                current, intent, intent.metadata[_NAMED], timestamp, _NO_SUCH_ORDER, works=False
             )
-            ours = bool(contributions) and all(c.strategy_id == sid for c in contributions)
+            refused.append(said)
+        for order_id, alone in asked:
             why = ""
-            if not ours:
-                if not any(c.strategy_id == sid for c in contributions):
-                    continue
+            if not alone:
                 why = (
                     "The order is netted with another strategy's, and withdrawing it would "
                     "withdraw theirs."
@@ -95,18 +104,39 @@ def _cancels_requested(
                     "together (ADR-0062)."
                 )
             elif current.config.routing is ExecutionRouting.EXTERNAL:
-                current = _asked(current, VenueAsk(str(order_id.value), sid, timestamp))
+                ask = VenueAsk(order_text(order_id), intent.strategy_id, timestamp)
+                current = _asked(current, ask)
                 continue
             elif current.config.routing is ExecutionRouting.ALGORITHMIC:
                 why = (
                     "The order is a parent an execution plan works; withdrawing it is not modelled."
                 )
             if why:
-                current, kept = _refuse_cancel(current, intent, order_id, timestamp, why)
+                current, kept = _refuse_cancel(
+                    current, intent, order_text(order_id), timestamp, why
+                )
                 refused.append(kept)
                 continue
             current = _end_unfilled(current, current.oms.orders.find(order_id), timestamp)
     return current, _Routed(refused=tuple(refused)) if refused else _NO_ROUTING
+
+
+def _asked_for(state: ExecutionPipelineState, intent: Intent) -> list[tuple[OrderId, bool]]:
+    """The orders working in ``intent``'s instrument that its strategy asked for, and if alone.
+
+    Only the one it names, when it names one: a strategy may have several there, a
+    ladder of bids or one pair of alternatives beside another (ADR-0099).
+    """
+
+    sid, named = intent.strategy_id, intent.metadata.get(_NAMED)
+    found: list[tuple[OrderId, bool]] = []
+    for order_id in state.oms.working_orders_for(intent.instrument):
+        if named is not None and order_text(order_id) != named:
+            continue
+        contributions = AllocationEngine.contributions_for(state.allocation, order_text(order_id))
+        if any(c.strategy_id == sid for c in contributions):
+            found.append((order_id, all(c.strategy_id == sid for c in contributions)))
+    return found
 
 
 def _asked(state: ExecutionPipelineState, ask: VenueAsk) -> ExecutionPipelineState:
@@ -120,7 +150,69 @@ def _asked(state: ExecutionPipelineState, ask: VenueAsk) -> ExecutionPipelineSta
     waiting = next((each for each in unsent if each.order_id == ask.order_id), None)
     if waiting is not None and waiting.cancels:
         return state
+    order_id = OrderId(UUID(ask.order_id))
+    if ask.quantity is not None and _ONE_OF in state.oms.orders.find(order_id).metadata:
+        entry = {_ASKED_FOR: str(ask.quantity)}
+        state = evolve(state, oms=OMSEngine.annotate(state.oms, order_id, entry))
     return _with_unsent(state, (*(each for each in unsent if each is not waiting), ask))
+
+
+def _alternatives_asked(
+    state: ExecutionPipelineState, order: OMSOrder, filled: Decimal, timestamp: float
+) -> ExecutionPipelineState:
+    """What a venue filled of ``order`` to be taken from its alternatives there (ADR-0099).
+
+    Each is asked to be made that much smaller, or withdrawn when that leaves nothing of it:
+    of what its venue was last asked for, since two fills may come before one answer, and
+    less what the venue has taken of its own accord. The book moves when the venue says that
+    it did it, and either may fill before then.
+    """
+
+    of = _set_of(order)
+    if of is None:
+        return state
+    ctx = ACCOUNTING_CONTEXT
+    current = state
+    for other in _working_in(state, order.asset_id):
+        if other.order_id == order.order_id or _set_of(other) != of:
+            continue
+        named, notes = order_text(other.order_id), other.metadata
+        moved = ctx.add(Decimal(notes.get(_SET_FILLED, "0")), _signed(order, filled))
+        entries = {_SET_FILLED: str(moved)}
+        there = Decimal(notes.get(_TAKEN_THERE, "0"))
+        due = max(Decimal("0"), ctx.subtract(filled, there))
+        if there:
+            entries[_TAKEN_THERE] = str(max(Decimal("0"), ctx.subtract(there, filled)))
+        current = evolve(current, oms=OMSEngine.annotate(current.oms, other.order_id, entries))
+        if not due:
+            continue
+        whole = Decimal(notes[_ASKED_FOR]) if _ASKED_FOR in notes else other.quantity
+        left = ctx.subtract(whole, due)
+        if left <= other.filled_quantity:
+            ask = VenueAsk(named, of[0], timestamp)
+        else:
+            waiting = [each for each in current.execution.unsent if each.order_id == named]
+            limit = waiting[0].limit_price if waiting else None
+            ask = VenueAsk(named, of[0], timestamp, left, limit)
+        current = _asked(current, ask)
+    return current
+
+
+def _made_there(
+    state: ExecutionPipelineState, order: OMSOrder, total: Decimal
+) -> ExecutionPipelineState:
+    """Note how much smaller than it was asked to be its venue has made one of a set (ADR-0099)."""
+
+    if _ONE_OF not in order.metadata:
+        return state
+    ctx, notes = ACCOUNTING_CONTEXT, order.metadata
+    asked = Decimal(notes[_ASKED_FOR]) if _ASKED_FOR in notes else order.quantity
+    less = ctx.subtract(min(asked, order.quantity), total)
+    if less <= 0:
+        return state
+    there = ctx.add(Decimal(notes.get(_TAKEN_THERE, "0")), less)
+    entries = {_TAKEN_THERE: str(there), _ASKED_FOR: str(total)}
+    return evolve(state, oms=OMSEngine.annotate(state.oms, order.order_id, entries))
 
 
 def _instructs(intents: tuple[Intent, ...]) -> bool:
@@ -189,8 +281,10 @@ def _amends_requested(
     """Amend what each amend instruction names (FUT-029), each atomically (FUT-031).
 
     An amend applies to the one order working in its instrument that the asking
-    strategy alone contributed to, under simulated routing; it keeps the order's
-    type and time in force. A reduction at the same prices is made in place --
+    strategy alone contributed to, under simulated routing, or, of several, to the one of
+    its own type and time in force (v4.4, ADR-0099): a stop is moved while the target
+    beside it stands. It keeps the order's type and time in force, and what it is an
+    alternative to. A reduction at the same prices is made in place --
     the OMS replaces the order's quantity, its contribution and its reservations
     shrink, and it keeps its id and so its queue priority. Any other amend --
     more quantity, another limit or stop -- is prepared and committed: its
@@ -277,6 +371,7 @@ def _replace_atomically(
     mark = len(trial.allocation.events)
     sign = Decimal("1") if order.side is OMSSide.BUY else Decimal("-1")
     share = AllocationEngine.strategy_position(trial.allocation, intent.strategy_id, order.asset_id)
+    terms = replace(intent.terms, one_of=order.metadata.get(_ONE_OF))
     replacement = Intent(
         intent.strategy_id,
         intent.instrument,
@@ -289,10 +384,11 @@ def _replace_atomically(
             order.asset_id,
             share,
             ACCOUNTING_CONTEXT.multiply(sign, intent.target),
+            terms,
         ),
         timestamp=timestamp,
         kind=IntentKind.TARGET_QUANTITY,
-        terms=intent.terms,
+        terms=terms,
         metadata={"amends": str(order.order_id.value)},
     )
     allocation, requests, _ = _allocate(
@@ -369,11 +465,8 @@ def _amendable(state: ExecutionPipelineState, intent: Intent) -> tuple[str | Non
     if state.config.routing is ExecutionRouting.ALGORITHMIC:
         return "The order is a parent an execution plan works; amending it is not modelled.", None
     own: list[OMSOrder] = []
-    for order_id in state.oms.working_orders_for(intent.instrument):
-        contributions = AllocationEngine.contributions_for(state.allocation, str(order_id.value))
-        if not any(c.strategy_id == intent.strategy_id for c in contributions):
-            continue
-        if not all(c.strategy_id == intent.strategy_id for c in contributions):
+    for order_id, alone in _asked_for(state, intent):
+        if not alone:
             return (
                 "The order is netted with another strategy's, and amending it would amend theirs.",
                 None,
@@ -385,14 +478,29 @@ def _amendable(state: ExecutionPipelineState, intent: Intent) -> tuple[str | Non
                 None,
             )
         own.append(state.oms.orders.find(order_id))
-    if len(own) != 1:
+    if not own and _NAMED in intent.metadata:
+        return _NO_SUCH_ORDER, None
+    terms = intent.terms
+    found = own
+    if terms.one_of is not None:
+        found = [order for order in own if order.metadata.get(_ONE_OF) == terms.one_of]
+    if len(found) > 1:
+        # Of several, the one it can be: a stop is moved while the target beside it stands.
+        found = [
+            order
+            for order in found
+            if order.order_type is terms.order_type and order.time_in_force is terms.time_in_force
+        ]
+    if len(found) != 1:
+        kind = f"{terms.order_type.name}, {terms.time_in_force.name}"
+        named = "" if terms.one_of is None else f" one of {terms.one_of!r}"
+        among = f": {len(found)} of them {kind}{named}" if own else ""
         return (
             f"An amend names the one order the strategy has working in the instrument, and it "
-            f"has {len(own)}.",
+            f"has {len(own)}{among}.",
             None,
         )
-    (order,) = own
-    terms = intent.terms
+    (order,) = found
     if terms.order_type is not order.order_type or terms.time_in_force is not order.time_in_force:
         return (
             f"An amend keeps the order's type and time in force ({order.order_type.name}, "
@@ -413,131 +521,6 @@ def _reduce_in_place(
     return _resized(state, order, total, timestamp)
 
 
-def _resized(
-    state: ExecutionPipelineState,
-    order: OMSOrder,
-    total: Decimal,
-    timestamp: float,
-    limit_price: Decimal | None = None,
-    unit: Decimal | None = None,
-) -> ExecutionPipelineState:
-    """``order`` for ``total`` in all, what has filled included, its id and its place kept.
-
-    What it holds moves with what it may still add (FUT-036): the account's
-    reservation by the exposure the order adds to the account's committed
-    position, and a ceilinged strategy's by what it adds to the strategy's --
-    each the share of what it held that the order still adds, so one that only
-    reduces a position holds nothing, and the reservations are the ones its
-    allocation would have made for the order it now is. A smaller order reserves
-    nothing anew, and nothing is released twice: what is released is freed now,
-    and what is kept is released at the order's end as before.
-
-    A larger one is only ever its venue's doing (ADR-0098), and holds the same share
-    of more: at ``unit``, what one is worth in the budget's currency, where it held
-    nothing and now adds.
-    """
-
-    ctx = ACCOUNTING_CONTEXT
-    order_id = str(order.order_id.value)
-    oms = OMSEngine.replace(state.oms, order.order_id, total, timestamp, limit_price)
-    allocation = state.allocation
-    asked = AllocationEngine.contributions_for(allocation, order_id)
-    sign = Decimal("1") if order.side is OMSSide.BUY else Decimal("-1")
-    was = ctx.multiply(sign, order.remaining_quantity)
-    now = ctx.multiply(sign, ctx.subtract(total, order.filled_quantity))
-    whole = ctx.multiply(sign, total)
-    parts = _shares(whole, asked)
-    contributions = allocation.contributions
-    if asked:
-        contributions = contributions.set(
-            order_id, tuple(replace(c, quantity=parts[c.strategy_id]) for c in asked)
-        )
-    reserved = allocation.reservations.get(order_id)
-    if reserved is not None and order.remaining_quantity:
-        # The account's committed position without this order, as allocation
-        # judged it: filled, and every other order working.
-        committed = _committed_positions(state, (_probe(order),)).get(order.asset_id, Decimal("0"))
-        kept = _still_added(
-            reserved, ctx.subtract(committed, was), was, now, _adds_to_account, unit
-        )
-        allocation = evolve(
-            allocation,
-            reservations=allocation.reservations.set(order_id, kept),
-            notional_allocated=ctx.subtract(
-                allocation.notional_allocated, ctx.subtract(reserved, kept)
-            ),
-        )
-    had, has = _shares(was, asked), _shares(now, asked)
-    for contribution in asked:
-        strategy_id = contribution.strategy_id
-        capital = allocation.strategy_capital.get(strategy_id)
-        held_back = None if capital is None else capital.reserved.get(order_id)
-        if capital is None or held_back is None:
-            continue
-        # The strategy's position and its share of its other working orders.
-        own = AllocationEngine.strategy_position(allocation, strategy_id, order.asset_id)
-        working = _working_shares(state, (_probe(order, strategy_id),)).get(
-            (strategy_id, order.asset_id), Decimal("0")
-        )
-        before = ctx.subtract(ctx.add(own, working), had[strategy_id])
-        kept = _still_added(
-            held_back, before, had[strategy_id], has[strategy_id], adding_exposure, unit
-        )
-        allocation = evolve(
-            allocation,
-            strategy_capital=allocation.strategy_capital.set(
-                strategy_id, capital.reduce(order_id, kept)
-            ),
-        )
-    return evolve(state, oms=oms, allocation=evolve(allocation, contributions=contributions))
-
-
-def _shares(amount: Decimal, asked: tuple[StrategyContribution, ...]) -> dict[str, Decimal]:
-    """``amount`` divided among the strategies that asked for an order, as its fills are."""
-
-    if len(asked) == 1:
-        return {asked[0].strategy_id: amount}
-    return dict(split_by_contribution(amount, asked, _ATTRIBUTION_QUANTUM))
-
-
-def _probe(order: OMSOrder, strategy_id: str = "") -> Intent:
-    """A target intent naming ``order``'s asset: what the position readers are asked by."""
-
-    return Intent(strategy_id, order.asset_id, Decimal("0"), kind=IntentKind.TARGET_QUANTITY)
-
-
-def _adds_to_account(held: Decimal, delta: Decimal) -> Decimal:
-    """What ``delta`` adds to the account's committed position ``held``, as allocation reads it."""
-
-    after = ACCOUNTING_CONTEXT.add(held, delta)
-    return max(Decimal("0"), ACCOUNTING_CONTEXT.subtract(abs(after), abs(held)))
-
-
-def _still_added(
-    reserved: Decimal,
-    before: Decimal,
-    was: Decimal,
-    now: Decimal,
-    adds: Callable[[Decimal, Decimal], Decimal],
-    unit: Decimal | None = None,
-) -> Decimal:
-    """The share of ``reserved`` an order moved from ``was`` to ``now`` adds to ``before``.
-
-    One that held nothing, adding nothing, and now adds holds what it adds at ``unit``.
-    """
-
-    ctx = ACCOUNTING_CONTEXT
-    added = adds(before, was)
-    if unit is not None and reserved == 0 and added == 0:
-        return ctx.multiply(adds(before, now), unit)
-    if added == 0:
-        # It adds nothing to the book as it stands, though it held something
-        # when allocated: the book may yet change back, so it keeps the same
-        # share of it as of its quantity -- never less than it may need.
-        return ctx.divide(ctx.multiply(reserved, abs(now)), abs(was))
-    return ctx.divide(ctx.multiply(reserved, adds(before, now)), added)
-
-
 def _ask_refused(
     state: ExecutionPipelineState, ask: VenueAsk, reason: str, timestamp: float
 ) -> tuple[ExecutionPipelineState, tuple[OrderNews, ...]]:
@@ -546,7 +529,7 @@ def _ask_refused(
     order = state.oms.orders.find(OrderId(UUID(ask.order_id)))
     intent = Intent(ask.strategy_id, order.asset_id, Decimal("0"), timestamp=timestamp)
     if ask.cancels:
-        refused, kept = _refuse_cancel(state, intent, order.order_id, timestamp, reason)
+        refused, kept = _refuse_cancel(state, intent, ask.order_id, timestamp, reason)
         return refused, (kept,)
     refused, said = _refuse_amend(state, intent, timestamp, reason)
     return refused, said.refused
@@ -570,20 +553,27 @@ def _refuse_amend(
 def _refuse_cancel(
     state: ExecutionPipelineState,
     intent: Intent,
-    order_id: OrderId,
+    named: str,
     timestamp: float,
     reason: str,
+    *,
+    works: bool = True,
 ) -> tuple[ExecutionPipelineState, OrderNews]:
-    """Record that ``intent`` left ``order_id`` working, in the strategy runtime's log, and tell it.
+    """Record that ``intent`` did not withdraw the order ``named``, and tell its strategy.
 
-    What it is told is where the order stands, as when a venue will not withdraw one.
+    What it is told is where the order stands, as when a venue will not withdraw one. Of
+    one that no longer ``works`` it has been told already, so that goes by the refusal's
+    own name, as an amend that could not be made does.
     """
 
-    named = str(order_id.value)
-    refused = CancelRefused(
-        str(new_id()), timestamp, intent.strategy_id, intent.instrument, named, reason
-    )
+    sid, asset_id = intent.strategy_id, intent.instrument
+    refused = CancelRefused(str(new_id()), timestamp, sid, asset_id, named, reason)
     strategy = state.strategy
+    said = (
+        OrderNews(named, _asked_by(sid), reason=reason)
+        if works
+        else OrderNews(refused.event_id, _asked_by(sid), reason=reason, refused=asset_id)
+    )
     return evolve(
         state, strategy=strategy.evolved(strategy.strategies, (*strategy.events, refused), ())
-    ), OrderNews(named, _asked_by(intent.strategy_id), reason=reason)
+    ), said

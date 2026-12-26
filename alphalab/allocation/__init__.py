@@ -14,6 +14,7 @@ reaches the package through a structural protocol rather than an import of
 """
 
 from alphalab.allocation.allocator import IntentAllocator
+from alphalab.allocation.alternatives import Alternative, SetOfAlternatives
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.capital import (
     CAPITAL_ALLOCATION_SCHEME,
@@ -98,6 +99,7 @@ __all__ = [
     "AllocationStarted",
     "AllocationState",
     "AllocationValidationError",
+    "Alternative",
     "BudgetExceeded",
     "BudgetExceededError",
     "CapitalAccount",
@@ -127,6 +129,7 @@ __all__ = [
     "PlacementAllocation",
     "PlacementWeights",
     "RateRecord",
+    "SetOfAlternatives",
     "SizingModel",
     "SizingRefusedError",
     "StrategyCapitalSet",

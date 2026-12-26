@@ -309,6 +309,11 @@ CLASSIFIED: dict[tuple[str, str], str] = {
         "An exercise, an election or a member's capital the run cannot carry out is recorded and "
         "not told",
     ): "EXE-005",
+    # ADR-0099, v4.4 (W34): orders of which one trades.
+    ("0099", "A venue that is not told of a set may fill two of it"): "EXE-003",
+    ("0099", "Each way into a position holds its own capital"): "ALC-001",
+    ("0099", "A bracket's exits work from the event after its entry fills"): "EXE-005",
+    ("0099", "An execution plan and a package keep no sets"): "FUT-009",
 }
 
 

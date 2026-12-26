@@ -119,10 +119,13 @@ def _way(asset_id: str) -> int:
 
 
 class _Levered(BaseStrategy):
-    """On most quotes an order either way, some resting; larger the way it already leans."""
+    """On most quotes an order either way, some resting; larger the way it already leans.
 
-    def __init__(self, seed: int) -> None:
-        self.seed = seed
+    With ``named``, those that rest are alternatives to each other.
+    """
+
+    def __init__(self, seed: int, named: bool = False) -> None:
+        self.seed, self.named = seed, named
 
     def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
         observed = event.quote
@@ -133,7 +136,8 @@ class _Levered(BaseStrategy):
             return (Intent("S", observed.asset_id, ZERO, kind=IntentKind.CANCEL, **given),)
         if choice < 0.5:
             away = D(rng.choice(["-8", "-3.5", "3.25", "7"]))
-            given["terms"] = OrderTerms.limit(observed.bid + away, TimeInForce.GTC)
+            name = "x" if self.named else None
+            given["terms"] = OrderTerms.limit(observed.bid + away, TimeInForce.GTC, one_of=name)
         elif choice > 0.9:
             return ()
         size = D(rng.choice([10, 25, 60, -10, -20]) * _way(observed.asset_id))
@@ -173,8 +177,14 @@ def _started(
     return state
 
 
-def _grown_by_a_pass(state: ExecutionPipelineState, rates: FxRates, at: float) -> Decimal:
-    """The initial requirement of what the working orders add, order by order, written out."""
+def _grown_by_a_pass(
+    state: ExecutionPipelineState, rates: FxRates, at: float, aside: Any
+) -> Decimal:
+    """The initial requirement of what the working orders add, order by order, written out.
+
+    Those ``aside`` are left out, and of a set of alternatives the largest each way is
+    counted (ADR-0099).
+    """
 
     total = ZERO
     for record in RECORDS:
@@ -184,10 +194,15 @@ def _grown_by_a_pass(state: ExecutionPipelineState, rates: FxRates, at: float) -
         rate = D(1) if record.currency == "USD" else rates.rate_at("EUR", "USD", at).rate
         position = state.portfolio.positions.get(record.asset_id)
         held = ZERO if position is None else position.quantity
+        most: dict[Any, tuple[Side, Decimal]] = {}
         for order_id in state.oms.working_orders_for(record.asset_id):
             order = state.oms.orders.find(order_id)
-            left = order.remaining_quantity
-            after = held + (left if order.side is Side.BUY else -left)
+            name = order.metadata.get("one_of")
+            key = order_id if name is None else (name, order.side)
+            if order_id not in aside and order.remaining_quantity > most.get(key, (0, ZERO))[1]:
+                most[key] = (order.side, order.remaining_quantity)
+        for side, left in most.values():
+            after = held + (left if side is Side.BUY else -left)
             grown = abs(after) if held * after < 0 else max(ZERO, abs(after) - abs(held))
             if not grown:
                 continue
@@ -220,18 +235,23 @@ class _Compared:
         self.counted["below"] += found.equity < found.maintenance
         return found
 
-    def _grown(self, state: ExecutionPipelineState, *rest: Any) -> Decimal:
-        found = self.grown(state, *rest)
-        assert found == _grown_by_a_pass(state, *rest[-2:])
+    def _grown(self, state: ExecutionPipelineState, *rest: Any, **request: Any) -> Decimal:
+        found = self.grown(state, *rest, **request)
+        rates, at = rest[-2:]
+        assert found == _grown_by_a_pass(state, rates, at, request["aside"])
+        self.counted["judged without its own set"] += bool(request["aside"])
         self.counted["growth"] += 1
         self.counted["growth of something"] += found > 0
         return found
 
 
-def _play(seed: int, against: float, records: int = 300) -> tuple[Any, Counter[str]]:
+def _play(
+    seed: int, against: float, records: int = 300, named: bool = False
+) -> tuple[Any, Counter[str]]:
     """Quotes at random and a rate that moves now and then, the prices going ``against`` it."""
 
-    state, rng = _started(_Levered(seed), cash="30000", euros="9000"), random.Random(seed)
+    state = _started(_Levered(seed, named), cash="30000", euros="9000")
+    rng = random.Random(seed)
 
     mids, rate, seen = dict.fromkeys(CURRENCY, 100.0), "1.1", Counter[str]()
     for step in range(records):
@@ -256,13 +276,15 @@ def _play(seed: int, against: float, records: int = 300) -> tuple[Any, Counter[s
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.parametrize("named", [False, True], ids=["each alone", "alternatives"])
 @pytest.mark.parametrize("seed", range(5))
 def test_a_margined_book_is_asked_what_a_pass_over_it_says(
-    seed: int, monkeypatch: pytest.MonkeyPatch
+    seed: int, named: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     compared = _Compared(monkeypatch)
-    _, seen = _play(seed, against=0.0)
+    _, seen = _play(seed, against=0.0, named=named)
     counted = compared.counted
+    assert (counted["judged without its own set"] > 10) is named
     assert counted["kept"] > 300 and counted["growth of something"] > 20
     assert counted["MarginPosition"] == 0 and counted["NoneType"] < 30
     assert seen["filled"] > 60 and seen["held"] > 6

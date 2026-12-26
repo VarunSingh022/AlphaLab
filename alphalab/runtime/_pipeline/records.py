@@ -52,6 +52,7 @@ from alphalab.portfolio.money import to_money
 from alphalab.portfolio.position import Position
 from alphalab.portfolio.settlement import _indexed
 from alphalab.portfolio.valuation import PortfolioValuation, PortfolioValuationSnapshot
+from alphalab.runtime._pipeline.alternatives import _aside, _counting
 from alphalab.runtime._pipeline.economics import _economics_of
 from alphalab.runtime._pipeline.instruments import _expired_at
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, SettlementRefusal
@@ -544,8 +545,7 @@ def _undelivered_refusal(
         return None
     position = state.portfolio.positions.get(request.asset_id)
     held = Decimal("0") if position is None else position.quantity
-    for order_id in state.oms.working_orders_for(request.asset_id):
-        order = state.oms.orders.find(order_id)
+    for order in _counting(state, request.asset_id, _aside(state, request)):
         if order.side is OMSSide.SELL:
             held = ACCOUNTING_CONTEXT.subtract(held, order.remaining_quantity)
     after = ACCOUNTING_CONTEXT.subtract(held, request.quantity)

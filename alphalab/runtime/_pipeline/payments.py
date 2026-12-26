@@ -13,7 +13,7 @@ asset's orders pay is now kept, as :mod:`~alphalab.runtime._pipeline.kept` says.
 
 from __future__ import annotations
 
-from collections.abc import Hashable
+from collections.abc import Collection, Hashable
 from decimal import Decimal
 from functools import partial
 from typing import Final, NamedTuple
@@ -22,12 +22,20 @@ from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.instrument.margin import MarginBasis
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import FxKind, FxTerms
+from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import Side as OMSSide
+from alphalab.runtime._pipeline.alternatives import _ALL, _most_of_each, _working_in
 from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
 from alphalab.runtime._pipeline.fx_margin import _margined_forward
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record
-from alphalab.runtime._pipeline.kept import _KEPT_FROM, _NOT_KEPT, _of_the_orders, _Terms
+from alphalab.runtime._pipeline.kept import (
+    _KEPT_FROM,
+    _NOT_KEPT,
+    _in_place_of,
+    _of_the_orders,
+    _Terms,
+)
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.values import _settlement_currency_for
 
@@ -135,7 +143,13 @@ def _not_lent_again(
 
 
 def _working_payments(
-    state: ExecutionPipelineState, currency: str, *, owed: bool, whole: bool = False
+    state: ExecutionPipelineState,
+    currency: str,
+    *,
+    owed: bool,
+    whole: bool = False,
+    asset_id: str = "",
+    aside: Collection[OrderId] = _ALL,
 ) -> Decimal:
     """What the orders working would take of ``currency``, each at its limit or the market.
 
@@ -143,6 +157,8 @@ def _working_payments(
     a payment made at another deal's value date may follow it, and one made now
     does not (ADR-0077). ``whole`` counts a purchase on margin at all it pays: what
     leaves the cash, for what may be paid from nothing else, as a dealer's margin is.
+    Of a set of alternatives the dearest counts, and ``aside``, orders in ``asset_id``
+    that a request is judged in place of, do not (ADR-0099).
     """
 
     if len(state.oms.active_orders) >= _KEPT_FROM:
@@ -154,33 +170,47 @@ def _working_payments(
                 partial(_payments_in, state),
                 _at_no_rate,
             )
+            if kept is not None and aside:
+                kept = _in_place_of(
+                    kept, asset_id, partial(_payments_in, state, aside=aside), _at_no_rate
+                )
         except _NOT_KEPT:
             kept = None
         summed = None if kept is None else kept.total((currency, owed, whole))
         if summed is not None:
             return summed
-    total = _ZERO
+    paid: list[tuple[OMSOrder, Decimal]] = []
     for order_id in state.oms.active_orders:
-        pays = _payment_of(state, state.oms.orders.find(order_id))
+        if order_id in aside:
+            continue
+        order = state.oms.orders.find(order_id)
+        pays = _payment_of(state, order)
         if pays is not None and pays.currency == currency and (owed or not pays.on_line):
-            total = ACCOUNTING_CONTEXT.add(total, pays.amount if whole else pays.taken)
+            paid.append((order, pays.amount if whole else pays.taken))
+    total = _ZERO
+    for amount in _most_of_each(paid):
+        total = ACCOUNTING_CONTEXT.add(total, amount)
     return total
 
 
-def _payments_in(state: ExecutionPipelineState, asset_id: str) -> _Terms | None:
+def _payments_in(
+    state: ExecutionPipelineState, asset_id: str, aside: Collection[OrderId] = _ALL
+) -> _Terms | None:
     """What the orders working in ``asset_id`` pay; ``None`` when there are none."""
 
-    orders = [state.oms.orders.find(each) for each in state.oms.working_orders_for(asset_id)]
+    orders = _working_in(state, asset_id)
     if not orders:
         return None
-    paid: dict[Hashable, list[Decimal]] = {}
+    paid: dict[Hashable, list[tuple[OMSOrder, Decimal]]] = {}
     for order in orders:
-        pays = _payment_of(state, order)
+        pays = None if order.order_id in aside else _payment_of(state, order)
         if pays is not None:
             for owed in (True,) if pays.on_line else (True, False):
-                paid.setdefault((pays.currency, owed, True), []).append(pays.amount)
-                paid.setdefault((pays.currency, owed, False), []).append(pays.taken)
-    return _Terms(len(orders), tuple((name, tuple(each)) for name, each in paid.items()))
+                paid.setdefault((pays.currency, owed, True), []).append((order, pays.amount))
+                paid.setdefault((pays.currency, owed, False), []).append((order, pays.taken))
+    return _Terms(
+        len(orders), tuple((name, tuple(_most_of_each(each))) for name, each in paid.items())
+    )
 
 
 def _at_no_rate(currency: str) -> Hashable:
