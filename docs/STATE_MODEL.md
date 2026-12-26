@@ -225,6 +225,11 @@ stands. Its presence is what says that the run walks. A limit order still to mee
 a displayed book says so in its metadata (`book_arrival`). A run whose policy
 does not walk is written at version 8 or 9, byte for byte.
 
+And it is what a run writes one of whose strategies is configured with a
+`TypedConfiguration` (v4.4, ADR-0093): that strategy's record holds
+`typed_config`, each setting with its type, in place of `config`. A run with none
+is written at version 8 or 9, byte for byte.
+
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 `FutureTerms`, enum members by name and amounts as text -- read back through
@@ -421,7 +426,9 @@ record (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 2`, v4.3; 2 since v4.4,
 for a record whose `produced_at` counts nanoseconds, and 1 for any other) names its
 subject -- a result by its `result_id`, a payload by the digest of its text --
 and the schedule and registry the run was given; it is evidence, filed in the
-evidence store, and is not part of any run's record or identity.
+evidence store, and is not part of any run's record or identity. The typed form of a
+strategy's settings versions itself inside the pipeline's payload
+(`strategy.configuration.TYPED_CONFIGURATION_SCHEMA = 1`, v4.4).
 `tests/regression/test_documented_schemas_are_current.py` holds this table to
 the constants.
 
@@ -489,17 +496,29 @@ serializable projection, `from_primitives(payload)` → typed snapshot,
   | `StrEnum` member / plain `Enum` member | its value / `"ClassName.MEMBER"` |
   | `UUID` | its text |
   | an `Instant` (v4.4) | the text of its count, `"1700000000000000100ns"`, which `read_instant(text)` rebuilds exactly |
+  | a `date`; a `time` with no zone | its ISO text, `"2026-01-05"`; `"09:30:00"`, its `fold` left out |
   | dataclass | a mapping of its fields |
-  | `set`, `frozenset`, a `NaN` or infinite `float`, any other object | refused at capture: `SerializationError` naming the type |
+  | `set`, `frozenset`, a `NaN` or infinite `float`, a `datetime`, a `time` with a zone, any other object | refused at capture: `SerializationError` naming the type |
 
-  `restore(capture(s)) == s` therefore holds for a strategy configured with
-  values of the first row, and the run's identities are the same before and
-  after a restore either way. Since the v4.2.0 candidate (ledger FUT-002) it
-  holds for every row but the last when the strategy's class declares the
-  configuration's type (`configuration_type`; `alphalab.strategy.configuration`):
-  `configure` refuses a value not of that type, and restore reads the recorded
-  form back as it -- the payload is the one this table describes, so no schema
-  or identity moves (`tests/regression/test_typed_strategy_configuration.py`).
+  Through a payload, `restore(capture(s)) == s` therefore holds for a strategy
+  configured with values of the first row, and the run's identities are the same
+  before and after a restore either way. It holds for the other rows when somebody
+  says the types:
+
+  - **The strategy's class declares them** (since the v4.2.0 candidate, ledger
+    FUT-002): `configuration_type`, `alphalab.strategy.configuration`. `configure`
+    refuses a value not of that type, and restore reads the recorded form back as
+    it -- every row but the last. The payload is the one this table describes, so no
+    schema or identity moves (`tests/regression/test_typed_strategy_configuration.py`).
+    Since v4.4 a dataclass that makes something else of what was recorded is refused.
+  - **Whoever configures the strategy keeps them** (v4.4, ledger LIM-004, ADR-0093):
+    given `TypedConfiguration.of(settings)`, a strategy whose class declares nothing
+    reads back every row and more -- sets, infinite floats, a `datetime` or a `time`
+    in its zone, a `timedelta`, a named tuple -- as what was given. The payload names
+    each type, and the classes are supplied again as
+    `RuntimeObjects.configuration_types`. It is another record, so a run that uses it
+    has identities of its own, the same before and after a restore
+    (`tests/regression/test_settings_keep_their_types.py`).
 - **Derived indexes are rebuilt, not stored.** The order book's asset and strategy
   indexes and the instrument registry's provider index are reconstructed by
   replaying the records. One fact, one home.

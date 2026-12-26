@@ -198,8 +198,22 @@ its projection; a set, a non-finite float or any other object is refused at
 capture. A strategy whose class declares `configuration_type` -- a dataclass,
 say, with `Decimal`, tuple and enum fields -- is configured only with a value of
 that type and reads it back exactly, as that type (FUT-002,
-`alphalab.strategy.configuration`). Keep a strategy's durable memory in
-`StrategyStateProtocol` state, which round-trips exactly.
+`alphalab.strategy.configuration`). For a class that declares nothing, an application
+whose users compose the settings passes them as `TypedConfiguration.of(settings)`
+(v4.4, ADR-0093):
+
+- Every value reads back as what it was, a set or a time in its zone included, and
+  `TypedConfiguration.of` refuses at once, by name, what would not.
+- The payload names each enum, dataclass and named tuple in the settings and loads none.
+  Supply them again as `RuntimeObjects.configuration_types`; a missing one is refused.
+- A process that builds its strategy from the settings reads them first: the snapshot's
+  strategy record holds the `TypedConfiguration`, `names` lists the classes it needs, and
+  `resolved(classes).value` is the settings.
+- It is another record of the configuration, so runs started so have other identities
+  than runs given the same settings plainly. Choose one way for a strategy and keep it.
+
+Keep a strategy's durable memory in `StrategyStateProtocol` state, which round-trips
+exactly.
 
 **Instants, in seconds or in whole nanoseconds.** Every instant is a float of Unix
 seconds, or, since v4.4 (ADR-0092), an `Instant`: a whole count of nanoseconds that is
@@ -226,8 +240,7 @@ between threads -- but running several runs concurrently in one process is
 ## What this release does not provide
 
 A vendor adapter or credential of any kind, a running service, incremental
-checkpoints of a paused replay (each is a whole capture), a configuration that
-reads back typed without declaring its type (LIM-004), testing on any
+checkpoints of a paused replay (each is a whole capture), testing on any
 implementation but CPython, and concurrency within one process. `ROADMAP.md`
 lists each boundary and limitation with its reason.
 

@@ -1172,7 +1172,9 @@ the evidence store (`model_registry.evidence.EVIDENCE_SCHEMA = 1`, v3.12), and
 a run's provenance record (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 2`,
 v4.3; 2 since v4.4, for a record whose `produced_at` counts nanoseconds). A
 payload that states an instant in whole nanoseconds is written at the version that
-may, and any other at the version it always was (v4.4, ADR-0092). The
+may, and any other at the version it always was (v4.4, ADR-0092), and a strategy's
+typed settings version their own form
+(`strategy.configuration.TYPED_CONFIGURATION_SCHEMA = 1`, v4.4, ADR-0093). The
 values are v4.0's -- pipeline 8 and run 5 since v4.0 record how each live object
 was configured (PER-008) -- and `tests/regression/test_documented_schemas_are_current.py`
 keeps them so.

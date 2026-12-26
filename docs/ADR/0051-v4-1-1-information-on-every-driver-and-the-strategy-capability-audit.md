@@ -758,7 +758,9 @@ run will compute, are still never shown before.
   queued against the market's queue independently; no fill probability is drawn.
 - **An undeclared configuration reads back as JSON reads it**: the typed form is
   the declaration's, since reading a configuration typed without one would need
-  type tags in the payload, which moves every run's identity.
+  type tags in the payload, which moves every run's identity. (Settled in v4.4,
+  ADR-0093: one given as a `TypedConfiguration` carries its types, in a payload only
+  such a run writes.)
 
 Each is stated in the ledger entry it belongs to (FUT-010, FUT-006, FUT-005,
 FUT-009, FUT-011, FUT-002, FUT-014, FUT-015, FUT-016, FUT-017, FUT-018,
@@ -801,7 +803,8 @@ ROADMAP, each with its completion criteria.
   without the strategy's class -- and a change to every run's record and
   `result_id`, including runs whose configuration is JSON-native, which this
   release does not make (decision 16). The class that is handed back on restore
-  already knows the type.
+  already knows the type. (v4.4 records the types for a run whose caller asks, and
+  for no other: ADR-0093.)
 * **A fill probability drawn per event.** A seeded draw would be reproducible,
   but a probability is a calibration of a venue's flow the engine does not have;
   the shipped model is deterministic and conservative, and a probabilistic one

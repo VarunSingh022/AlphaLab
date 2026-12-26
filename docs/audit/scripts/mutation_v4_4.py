@@ -54,7 +54,7 @@ An instant may be a count of nanoseconds since W31, so what reads one, writes on
 asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, **EP09**,
 **EP88**).
 
-v4.4's own series (``V44``, VF01-VF955) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1018) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -89,8 +89,9 @@ of the NDFs not yet fixed (V44-F38, VF768-VF779), and what a run keeps of the bo
 it has been through (V44-F41, VF780-VF785), and what a
 traced record's fields are asked (LIM-013, VF786-VF787), what a rates document
 states with a linker's floor (W29, VF788-VF835), the currencies a live
-session is held to and its fills are in (W30, VF836-VF844), and time counted in
-whole nanoseconds (W31, VF845-VF955). Run them with ``--only VF01,...``.
+session is held to and its fills are in (W30, VF836-VF844), time counted in whole
+nanoseconds (W31, VF845-VF955), and a strategy's settings kept with their types
+(W32, VF956-VF1018). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -599,6 +600,9 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_TYPED_FORM = "alphalab/common/typed_form.py"
+_CONFIGURATION = "alphalab/strategy/configuration.py"
+_LAB_EXPERIMENT = "alphalab/lab/_experiment.py"
 _INSTANT = "alphalab/common/instant.py"
 _DATA_TIME = "alphalab/data/time.py"
 _DATA_SCHEMA = "alphalab/data/schema.py"
@@ -1823,10 +1827,10 @@ V44: tuple[Any, ...] = (
         "VF157",
         "the pipeline's version-9 step no longer says it modifies nothing",
         _RUNTIME_SNAPSHOT,
-        '            "it needs to; a version-9 payload needed none of it, which is what it already '
-        'meant",\n            upgrade=lambda payload: payload,\n            in_place=False,\n',
-        '            "it needs to; a version-9 payload needed none of it, which is what it already '
-        'meant",\n            upgrade=lambda payload: payload,\n',
+        '            "it, which is what it already meant",\n'
+        "            upgrade=lambda payload: payload,\n            in_place=False,\n",
+        '            "it, which is what it already meant",\n'
+        "            upgrade=lambda payload: payload,\n",
     ),
     Mutation(
         "VF158",
@@ -2232,8 +2236,8 @@ V44: tuple[Any, ...] = (
         "VF213",
         "a run whose account margins its forwards is written at an older version",
         _RUNTIME_SNAPSHOT,
-        "        or config.account.agreements\n        or execution.walked is not None\n",
-        "        or execution.walked is not None\n",
+        "        or config.account.agreements\n        or snapshot.execution.walked is not None\n",
+        "        or snapshot.execution.walked is not None\n",
     ),
     Mutation(
         "VF214",
@@ -3830,7 +3834,7 @@ V44: tuple[Any, ...] = (
         "VF430",
         "a run that walks is written at an older version",
         _RUNTIME_SNAPSHOT,
-        "        or config.account.agreements\n        or execution.walked is not None\n",
+        "        or config.account.agreements\n        or snapshot.execution.walked is not None\n",
         "        or config.account.agreements\n",
     ),
     Mutation(
@@ -7739,6 +7743,465 @@ V44: tuple[Any, ...] = (
         _PROVENANCE,
         "        counted = type(self.produced_at) is Instant\n",
         "        counted = False\n",
+    ),
+    # --- a strategy's settings kept with their types (W32, ADR-0093) -----
+    Mutation(
+        "VF956",
+        "a number that is not one is kept",
+        _TYPED_FORM,
+        "    if math.isnan(value):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF957",
+        "a zone's own name is written though its offset gives it",
+        _TYPED_FORM,
+        "    return [_write_span(offset), None if name == "
+        "timezone(offset).tzname(None) else name]\n",
+        "    return [_write_span(offset), name]\n",
+    ),
+    Mutation(
+        "VF958",
+        "a zone read from a file is written with no name",
+        _TYPED_FORM,
+        "    if value.key is None:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF959",
+        "a time in a zone of the caller's own is written with none",
+        _TYPED_FORM,
+        "    elif zone is not None:\n        raise ValueError(\n",
+        "    elif False:\n        raise ValueError(\n",
+    ),
+    Mutation(
+        "VF960",
+        "the second of two equal wall-clock times is written as the first",
+        _TYPED_FORM,
+        "    return [value.replace(tzinfo=None).isoformat(), form, value.fold]\n",
+        "    return [value.replace(tzinfo=None).isoformat(), form, 0]\n",
+    ),
+    Mutation(
+        "VF961",
+        "a time is read without its zone",
+        _TYPED_FORM,
+        "    return time.fromisoformat(text).replace(tzinfo=_read_zone(zone), fold=fold)\n",
+        "    return time.fromisoformat(text).replace(fold=fold)\n",
+    ),
+    Mutation(
+        "VF962",
+        "a dataclass that is a dict too is written without what it holds",
+        _TYPED_FORM,
+        '        return None if issubclass(cls, _CONTENTS) else "dataclass"\n',
+        '        return "dataclass"\n',
+    ),
+    Mutation(
+        "VF963",
+        "two classes of one name may both be supplied",
+        _TYPED_FORM,
+        "        if named.setdefault(cls.__qualname__, cls) is not cls:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF964",
+        "a class no value is written by the name of may be supplied",
+        _TYPED_FORM,
+        "        if _tag(cls) is None:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF965",
+        "a whole number no interpreter reads back is written",
+        _TYPED_FORM,
+        "            if not -_TOO_WIDE < value < _TOO_WIDE:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF966",
+        "a value that holds itself is followed to the depth limit",
+        _TYPED_FORM,
+        "        if id(value) in self._inside:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF967",
+        "a value one container too deep is written",
+        _TYPED_FORM,
+        "        if len(self._inside) == DEEPEST:\n",
+        "        if len(self._inside) > DEEPEST:\n",
+    ),
+    Mutation(
+        "VF968",
+        "a value held twice is taken for one that holds itself",
+        _TYPED_FORM,
+        "            self._inside.pop()\n",
+        "            pass\n",
+    ),
+    Mutation(
+        "VF969",
+        "a set is written in the order it iterates",
+        _TYPED_FORM,
+        "            return {kind.__name__: sorted(members, key=form_text)}\n",
+        "            return {kind.__name__: members}\n",
+    ),
+    Mutation(
+        "VF970",
+        "a view of another mapping is written as a view of a dict",
+        _TYPED_FORM,
+        "            if behind is not dict:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF971",
+        "a mapping's keys are written as text",
+        _TYPED_FORM,
+        '            [self.write(key, f"{where} key"), self.write(item, '
+        'f"{where}[{_shown(key)}]")]\n',
+        '            [str(key), self.write(item, f"{where}[{_shown(key)}]")]\n',
+    ),
+    Mutation(
+        "VF972",
+        "a field a dataclass computes is not written",
+        _TYPED_FORM,
+        "            [item.name for item in fields(value) if item.init or item.compare]\n",
+        "            [item.name for item in fields(value) if item.init]\n",
+    ),
+    Mutation(
+        "VF973",
+        "an index a dataclass keeps for itself is written",
+        _TYPED_FORM,
+        "            [item.name for item in fields(value) if item.init or item.compare]\n",
+        "            [item.name for item in fields(value)]\n",
+    ),
+    Mutation(
+        "VF974",
+        "a field never set stops a write with a bare error",
+        _TYPED_FORM,
+        "            if not hasattr(value, name):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF975",
+        "two classes of one name are written as one",
+        _TYPED_FORM,
+        "        if held is not cls:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF976",
+        "a flag naming bits no single member does is not written by it",
+        _TYPED_FORM,
+        "    names = {str(item.name) for item in held if item.value in single or "
+        "item.value & ~named}\n",
+        "    names = {str(item.name) for item in held if item.value in single}\n",
+    ),
+    Mutation(
+        "VF977",
+        "a flag's bit with no name is left out",
+        _TYPED_FORM,
+        "    if _combined(cls, names) != value:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF978",
+        "any spelling of a value is read",
+        _TYPED_FORM,
+        "        if written != form_text(content):\n",
+        "        if not written:\n",
+    ),
+    Mutation(
+        "VF979",
+        "a zone this host does not have is called misspelt",
+        _TYPED_FORM,
+        "        except ZoneInfoNotFoundError:\n"
+        "            if self._classes is None:\n"
+        "                return None\n",
+        "        except ZoneInfoNotFoundError:\n"
+        "            if True:\n"
+        "                return None\n",
+    ),
+    Mutation(
+        "VF980",
+        "a list one container too deep is read",
+        _TYPED_FORM,
+        '            _refuse(where, f"expected a list of what it holds, found '
+        '{_shown(content)}")\n'
+        "        if depth == DEEPEST:\n",
+        '            _refuse(where, f"expected a list of what it holds, found '
+        '{_shown(content)}")\n'
+        "        if depth > DEEPEST:\n",
+    ),
+    Mutation(
+        "VF981",
+        "a set's members are read in any order",
+        _TYPED_FORM,
+        "        if texts != sorted(set(texts)):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF982",
+        "two equal members are read as one",
+        _TYPED_FORM,
+        "        if len(made) != len(members):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF983",
+        "a key given twice is read as its last",
+        _TYPED_FORM,
+        "        if len(made) != len(keys):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF984",
+        "a read-only view is read back as a dict",
+        _TYPED_FORM,
+        '        return made if tag == "dict" else MappingProxyType(made)\n',
+        "        return made\n",
+    ),
+    Mutation(
+        "VF985",
+        "a member's names are read in any order",
+        _TYPED_FORM,
+        "        if members != sorted(set(members)):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF986",
+        "a member that is gone stops a read with a bare error",
+        _TYPED_FORM,
+        "        if absent is not None:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF987",
+        "the first of two members is read",
+        _TYPED_FORM,
+        "            if len(members) != 1:\n",
+        "            if not members:\n",
+    ),
+    Mutation(
+        "VF988",
+        "a record one container too deep is read",
+        _TYPED_FORM,
+        "            _refuse(where, f\"{_shown(content)} is not a class's name and "
+        'its fields")\n'
+        "        if depth == DEEPEST:\n",
+        "            _refuse(where, f\"{_shown(content)} is not a class's name and "
+        'its fields")\n'
+        "        if depth > DEEPEST:\n",
+    ),
+    Mutation(
+        "VF989",
+        "a field a class no longer has is dropped",
+        _TYPED_FORM,
+        "        if unknown is not None:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF990",
+        "what a class makes of a record is not compared with it",
+        _TYPED_FORM,
+        "            if not same_typed(kept, value):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF991",
+        "a value a class made of another type passes for the one recorded",
+        _TYPED_FORM,
+        "            if not same_typed(kept, value):\n",
+        "            if kept != value:\n",
+    ),
+    Mutation(
+        "VF992",
+        "a class is written as two kinds at once",
+        _TYPED_FORM,
+        "        if self.named.setdefault(name, tag) != tag:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF993",
+        "a class of another kind is read into",
+        _TYPED_FORM,
+        "        if _tag(cls) != tag:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF994",
+        "a form JSON cannot say is read",
+        _TYPED_FORM,
+        "        form_text(form)\n    except (RecursionError, TypeError, ValueError) as refused:\n",
+        "        pass\n    except (RecursionError, TypeError, ValueError) as refused:\n",
+    ),
+    Mutation(
+        "VF995",
+        "values Python calls equal are taken for one",
+        _TYPED_FORM,
+        "        return form_text(typed_form(left)[0]) == form_text(typed_form(right)[0])\n",
+        "        return bool(left == right)\n",
+    ),
+    Mutation(
+        "VF996",
+        "a typed configuration of another version is read",
+        _CONFIGURATION,
+        "        if type(version) is not int or version != TYPED_CONFIGURATION_SCHEMA:\n",
+        "        if version != TYPED_CONFIGURATION_SCHEMA:\n",
+    ),
+    Mutation(
+        "VF997",
+        "a typed configuration has many texts",
+        _CONFIGURATION,
+        "        if form_text(payload) != self.text:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF998",
+        "settings their class does not rebuild start a run",
+        _CONFIGURATION,
+        "        made._read()\n",
+        "",
+    ),
+    Mutation(
+        "VF999",
+        "the classes a configuration has are forgotten when more are given",
+        _CONFIGURATION,
+        "            known = classes_by_name(self.classes) | classes_by_name(classes)\n",
+        "            known = classes_by_name(classes)\n",
+    ),
+    Mutation(
+        "VF1000",
+        "settings a class refuses are restored",
+        _CONFIGURATION,
+        "        resolved._read()\n",
+        "",
+    ),
+    Mutation(
+        "VF1001",
+        "a class that asks for typed settings takes any",
+        _CONFIGURATION,
+        "        if type(value) is not TypedConfiguration:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1002",
+        "a class that declares its type is not told to take the value itself",
+        _CONFIGURATION,
+        "    if type(value) is TypedConfiguration:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1003",
+        "a record of another type than was declared is read (V44-F47)",
+        _CONFIGURATION,
+        "    if recorded:\n        _require(decoded, declared, where)\n",
+        "",
+    ),
+    Mutation(
+        "VF1004",
+        "a dataclass that changes what was recorded is read (V44-F47)",
+        _CONFIGURATION,
+        "            if _recorded_text(kept) != _recorded_text(given):\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1005",
+        "a time's zone or fold is dropped",
+        _CONFIGURATION,
+        "    if declared is time and (value.tzinfo is not None or value.fold):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1006",
+        "a date is read from any text of it",
+        _CONFIGURATION,
+        "    if write(decoded) != value:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1007",
+        "a run that keeps its settings' types is written at an older version",
+        _RUNTIME_SNAPSHOT,
+        "        or any(isinstance(record.config, TypedConfiguration) for record in "
+        "snapshot.strategy)\n",
+        "",
+    ),
+    Mutation(
+        "VF1008",
+        "typed settings are written where plain ones are",
+        _RUNTIME_SNAPSHOT,
+        '        return {_TYPED_CONFIG if typed else "config": self.config}\n',
+        '        return {"config": self.config}\n',
+    ),
+    Mutation(
+        "VF1009",
+        "typed settings are read from a payload of an older version",
+        _RUNTIME_SNAPSHOT,
+        "    if version < _TYPED_CONFIGURATION_INTRODUCED_AT:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1010",
+        "a strategy may be recorded with two configurations",
+        _RUNTIME_SNAPSHOT,
+        '    if "config" in payload:\n        raise StateDecodeError(\n',
+        "    if False:\n        raise StateDecodeError(\n",
+    ),
+    Mutation(
+        "VF1011",
+        "typed settings are restored without their classes",
+        _RUNTIME_SNAPSHOT,
+        "            settings = recorded.resolved(classes)\n",
+        "            settings = recorded\n",
+    ),
+    Mutation(
+        "VF1012",
+        "typed settings are not held to the type a class declares",
+        _RUNTIME_SNAPSHOT,
+        "            if declared is not None and declared is not TypedConfiguration:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1013",
+        "types never recorded are looked for in what was",
+        _RUNTIME_SNAPSHOT,
+        "    if declared is TypedConfiguration:\n        raise StateDecodeError(\n",
+        "    if False:\n        raise StateDecodeError(\n",
+    ),
+    Mutation(
+        "VF1014",
+        "a snapshot never written out is refused its configuration (V44-F46)",
+        _RUNTIME_SNAPSHOT,
+        "        if _is_configured(recorded, declared):\n            return recorded\n",
+        "",
+    ),
+    Mutation(
+        "VF1015",
+        "a restore reads what was recorded as what one is made from (V44-F47)",
+        _RUNTIME_SNAPSHOT,
+        "        return decode_configuration(recorded, declared, where, recorded=True)\n",
+        "        return decode_configuration(recorded, declared, where)\n",
+    ),
+    Mutation(
+        "VF1016",
+        "the classes supplied for a strategy are not used",
+        _RUNTIME_SNAPSHOT,
+        "                record, instance, "
+        "objects.configuration_types.get(record.strategy_id, ())\n",
+        "                record, instance, ()\n",
+    ),
+    Mutation(
+        "VF1017",
+        "a run's identity does not say its settings are typed",
+        _RUN_SNAPSHOT,
+        "                **record.configured,\n",
+        '                "config": record.config,\n',
+    ),
+    Mutation(
+        "VF1018",
+        "a strategy that asks for typed settings is given its candidate plainly",
+        _LAB_EXPERIMENT,
+        "        typed = declared_configuration(strategy) is TypedConfiguration\n",
+        "        typed = False\n",
     ),
 )
 

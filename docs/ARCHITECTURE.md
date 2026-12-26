@@ -760,7 +760,9 @@ provenance record, filed in that store, versions its own fields
 (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 2`, v4.3; 2 since v4.4, for a
 record whose `produced_at` counts whole nanoseconds, and 1 for any other). Since
 v4.4 a payload that states an instant in whole nanoseconds is written at a version
-that says so, and any other at the version it always was (ADR-0092).
+that says so, and any other at the version it always was (ADR-0092). A strategy's
+settings kept with their types version their own form inside the pipeline's payload
+(`strategy.configuration.TYPED_CONFIGURATION_SCHEMA = 1`, v4.4, ADR-0093).
 `tests/regression/test_documented_schemas_are_current.py` reads this table, and
 the two like it in `STATE_MODEL.md` and `nowandfuture.md`, against the
 constants: until v3.13 nothing did, and all three had drifted by several

@@ -33,39 +33,79 @@ before.
 What may be declared
 --------------------
 ``None``, ``bool``, ``int``, ``float`` (finite), ``str``, ``Decimal`` (finite),
-``UUID``; an ``Enum`` subclass (a ``StrEnum`` or ``IntEnum`` written by value, a
-plain ``Enum`` by ``Class.MEMBER``); ``Literal`` of those; ``list[T]``,
-``tuple[T, ...]`` and ``tuple[A, B, ...]``; ``dict[K, V]`` and ``Mapping[K, V]``
-with ``K`` one of ``str``, ``int``, ``bool``, ``float`` or a string or integer
-enum -- what JSON can key by; ``T | None``; ``Annotated[T, ...]``; a dataclass
-whose fields are declared with such types; and ``Any``, for a value that is
-JSON-native already (``None``, ``bool``, ``int``, ``str``, a finite ``float``,
-and lists and string-keyed mappings of them), which reads back exact without a
-type. Anything else -- a ``set``, a ``datetime``, a union of two non-``None``
-types (its JSON form would not say which), a class that is not a dataclass -- is
-refused when the strategy is configured, never coerced.
+``UUID``, and since v4.4 an ``Instant``, a ``date`` and a ``time`` of no zone; an
+``Enum`` subclass (a ``StrEnum`` or ``IntEnum`` written by value, a plain ``Enum``
+by ``Class.MEMBER``); ``Literal`` of those; ``list[T]``, ``tuple[T, ...]`` and
+``tuple[A, B, ...]``; ``dict[K, V]`` and ``Mapping[K, V]`` with ``K`` one of
+``str``, ``int``, ``bool``, ``float``, ``Instant`` or a string or integer enum --
+what JSON can key by; ``T | None``; ``Annotated[T, ...]``; a dataclass whose fields
+are declared with such types; and ``Any``, for a value that is JSON-native already
+(``None``, ``bool``, ``int``, ``str``, a finite ``float``, and lists and
+string-keyed mappings of them), which reads back exact without a type. Anything
+else -- a ``set``, a ``datetime``, a union of two non-``None`` types (its JSON form
+would not say which), a class that is not a dataclass -- is refused when the
+strategy is configured, never coerced.
 
 Checks are strict: an ``int`` is not a ``float``, a ``bool`` not an ``int``, a
 ``str`` subclass not a ``str``, because each would read back as the other type.
+
+A configuration nobody declared
+-------------------------------
+A declaration is its author's, and lists every type. A strategy whose settings are
+its user's to choose has none to write, and one somebody else wrote may lack it.
+Whoever configures such a strategy keeps the types by saying so (v4.4, LIM-004,
+ADR-0093)::
+
+    start_strategy(
+        runtime,
+        "MEAN",
+        strategy,
+        config=TypedConfiguration.of({"width": Decimal("2.50"), "windows": (5, 20)}),
+        subscriptions={"bars"},
+        at=start,
+    )
+
+The run then records the type of every value beside it, and a restore gives back a
+:class:`TypedConfiguration` whose :attr:`~TypedConfiguration.value` is what was
+given: sets, dates and what a declaration refuses among them. That is another
+payload and another configuration, so such a run has a ``configuration_id`` and a
+``result_id`` of its own; every other run keeps the ones it had. An author who
+wants every user of a strategy to say so declares ``configuration_type =
+TypedConfiguration``.
 """
 
 from __future__ import annotations
 
+import json
 import math
 import types
 import typing
-from collections.abc import Mapping
-from dataclasses import MISSING, fields, is_dataclass
+from collections.abc import Callable, Generator, Iterable, Mapping
+from contextlib import contextmanager
+from dataclasses import MISSING, dataclass, field, fields, is_dataclass
+from datetime import date, time
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Any, Final, Literal, Union, get_args, get_origin
 from uuid import UUID
 
+from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.instant import Instant
+from alphalab.common.serialization import to_serializable
+from alphalab.common.typed_form import (
+    classes_by_name,
+    form_text,
+    named_classes,
+    typed_form,
+    typed_value,
+)
 from alphalab.strategy.exceptions import StrategyValidationError
 
 __all__ = [
     "CONFIGURATION_ATTRIBUTE",
+    "TYPED_CONFIGURATION_SCHEMA",
     "StrategyConfigurationError",
+    "TypedConfiguration",
     "declared_configuration",
     "decode_configuration",
     "require_configuration",
@@ -74,13 +114,159 @@ __all__ = [
 #: The class attribute a strategy declares its configuration's type by.
 CONFIGURATION_ATTRIBUTE: Final = "configuration_type"
 
+#: The version of the form a :class:`TypedConfiguration` is recorded in.
+TYPED_CONFIGURATION_SCHEMA: Final = 1
+
 _NONE_TYPE: Final = type(None)
-_SCALARS: Final = (bool, int, float, str, Decimal, UUID)
-_KEY_SCALARS: Final = (str, int, bool, float)
+#: The types the encoder writes as one text, and what writes and reads it. A ``time``
+#: is written without its zone or fold, so only one with neither is of its type here.
+_TEXTS: Final[Mapping[type, tuple[Callable[[Any], str], Callable[[str], Any]]]] = (
+    types.MappingProxyType(
+        {
+            Instant: (repr, Instant.parse),
+            date: (date.isoformat, date.fromisoformat),
+            time: (time.isoformat, time.fromisoformat),
+        }
+    )
+)
+_SCALARS: Final = (bool, int, float, str, Decimal, UUID, *_TEXTS)
+_KEY_SCALARS: Final = (str, int, bool, float, Instant)
 
 
 class StrategyConfigurationError(StrategyValidationError):
-    """A configuration that is not of its declared type, or a type that cannot be declared."""
+    """A configuration that would not read back as itself, or a type that cannot be declared."""
+
+
+@dataclass(frozen=True, slots=True)
+class TypedConfiguration:
+    """A strategy's settings, kept with the type of every value in them (v4.4, ADR-0093).
+
+    Made by :meth:`of` from the settings and given to a strategy in their place. What
+    it keeps is their typed form (:mod:`alphalab.common.typed_form`), read back once
+    before it is accepted, so nothing done later to the value it was made from
+    changes it. Two are equal when their texts are: the same settings, of the same
+    types, their mappings in the same order.
+
+    Attributes:
+        text: The version and the typed form, as the one JSON text they have.
+        classes: The enums, dataclasses and named tuples :attr:`value` is rebuilt
+            with. They are the program's and are never recorded: a configuration
+            read from a payload knows them by name until :meth:`resolved` is given
+            them.
+    """
+
+    text: str
+    classes: tuple[type, ...] = field(default=(), repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        payload = _json(self.text)
+        if type(payload) is not dict or set(payload) != {"value", "version"}:
+            raise _refuse("config", "a typed configuration states its version and its value")
+        version = payload["version"]
+        if type(version) is not int or version != TYPED_CONFIGURATION_SCHEMA:
+            raise _refuse(
+                "config",
+                f"a typed configuration of version {version!r}; this release reads version "
+                f"{TYPED_CONFIGURATION_SCHEMA}",
+            )
+        with _as_configuration():
+            named_classes(payload["value"], "config")
+        if form_text(payload) != self.text:
+            raise _refuse("config", "is not the one text of the typed configuration it states")
+
+    @classmethod
+    def of(cls, value: Any) -> TypedConfiguration:
+        """``value``'s, once it is known to read back as itself.
+
+        Raises:
+            StrategyConfigurationError: Naming the first part of ``value`` that has
+                no typed form, or that its own class does not rebuild.
+        """
+
+        if isinstance(value, TypedConfiguration):
+            raise _refuse("config", "is a TypedConfiguration already")
+        with _as_configuration():
+            form, classes = typed_form(value, "config")
+        made = cls(form_text({"value": form, "version": TYPED_CONFIGURATION_SCHEMA}), classes)
+        made._read()
+        return made
+
+    @classmethod
+    def from_primitives(cls, payload: Any) -> TypedConfiguration:
+        """The one a payload records, its classes not yet known.
+
+        Raises:
+            StrategyConfigurationError: If ``payload`` is not what a typed
+                configuration is recorded as, or is of a version this release does
+                not read.
+        """
+
+        try:
+            return cls(form_text(payload))
+        except (RecursionError, TypeError, ValueError) as refused:
+            raise _refuse("config", f"is not JSON: {refused}") from refused
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """The name of each class these settings need, in the order they are met."""
+
+        return named_classes(_json(self.text)["value"])
+
+    @property
+    def value(self) -> Any:
+        """The settings: equal to what was given and of its types, and a copy of its own each time.
+
+        Raises:
+            StrategyConfigurationError: If a class they need is not among
+                :attr:`classes`.
+        """
+
+        return self._read()
+
+    def resolved(self, classes: Iterable[type]) -> TypedConfiguration:
+        """These settings, able to give their value: each class they need is in ``classes``.
+
+        Raises:
+            StrategyConfigurationError: Naming each class they need that is not, or
+                the first part of them its class refuses or changes.
+        """
+
+        with _as_configuration():
+            known = classes_by_name(self.classes) | classes_by_name(classes)
+        missing = [name for name in self.names if name not in known]
+        if missing:
+            raise _refuse(
+                "config", f"needs the class {', '.join(missing)}, and none of that name was given"
+            )
+        resolved = TypedConfiguration(self.text, tuple(known[name] for name in self.names))
+        resolved._read()
+        return resolved
+
+    def __serializable__(self) -> Any:
+        """What a payload records: the version and the typed form."""
+
+        return _json(self.text)
+
+    def _read(self) -> Any:
+        with _as_configuration():
+            return typed_value(_json(self.text)["value"], self.classes, "config")
+
+
+@contextmanager
+def _as_configuration() -> Generator[None]:
+    """What a typed form refuses within, refused as a configuration."""
+
+    try:
+        yield
+    except AlphaLabValidationError as refused:
+        raise StrategyConfigurationError(str(refused)) from refused
+
+
+def _json(text: Any) -> Any:
+    try:
+        return json.loads(text)
+    except (RecursionError, TypeError, ValueError) as refused:
+        raise _refuse("config", f"is not JSON text: {refused}") from refused
 
 
 def declared_configuration(instance: object) -> Any | None:
@@ -92,29 +278,64 @@ def declared_configuration(instance: object) -> Any | None:
 def require_configuration(value: Any, declared: Any, where: str = "config") -> None:
     """Refuse ``value`` unless it is of the ``declared`` type, exactly enough to read back as it.
 
+    A class that declares :class:`TypedConfiguration` is configured with one, and
+    one that declares any other type with a value of it. A dataclass that makes
+    something else of what it is given is admitted, as it always was, and refused
+    when what is recorded of it is restored (:func:`decode_configuration`).
+
     Raises:
         StrategyConfigurationError: Naming the first field that is not, or the
             first part of ``declared`` that cannot be declared.
     """
 
+    if declared is TypedConfiguration:
+        if type(value) is not TypedConfiguration:
+            raise _refuse(
+                where,
+                f"expected a TypedConfiguration, found {_found(value)}: TypedConfiguration.of "
+                "keeps the type of every setting it is given",
+            )
+        return
     _require_declarable(declared, where, set())
+    if type(value) is TypedConfiguration:
+        raise _refuse(
+            where,
+            "is a TypedConfiguration, and the class declares the type of its configuration, "
+            "which reads back exactly without one: give it the value itself",
+        )
     _require(value, declared, where)
 
 
-def decode_configuration(value: Any, declared: Any, where: str = "config") -> Any:
+def decode_configuration(
+    value: Any, declared: Any, where: str = "config", *, recorded: bool = False
+) -> Any:
     """Read the encoder's form of a configuration back as its ``declared`` type.
 
-    The inverse of what the encoder writes for every value
-    :func:`require_configuration` admits: ``decode(json(encode(v))) == v``, and
-    of the same types, for each.
+    The inverse of what the encoder writes for a value :func:`require_configuration`
+    admits: ``decode(json(encode(v))) == v``, and of the same types. A dataclass
+    that makes something else of what it is given -- basis points held as a
+    fraction -- has no such inverse, since what was written is what it holds.
+
+    Args:
+        value: The encoder's form of a configuration.
+        declared: Its type.
+        where: What a refusal names.
+        recorded: Whether ``value`` was written of a configuration, not composed as
+            what one is made from. A dataclass that changes it is then refused:
+            until v4.4 a restore read it back as another value (V44-F47).
 
     Raises:
         StrategyConfigurationError: If ``value`` is not the encoder's form of a
             value of that type, naming the field.
     """
 
+    if declared is TypedConfiguration:
+        return TypedConfiguration.from_primitives(value)
     _require_declarable(declared, where, set())
-    return _decode(value, declared, where)
+    decoded = _decode(value, declared, where, recorded)
+    if recorded:
+        _require(decoded, declared, where)
+    return decoded
 
 
 # --------------------------------------------------------------------------- #
@@ -194,7 +415,7 @@ def _require_declarable(declared: Any, where: str, seen: set[int]) -> None:
             raise _refuse(
                 where,
                 f"a mapping keyed by {key} cannot be recorded: JSON keys a mapping by "
-                "str, int, bool, float or a string or integer enum.",
+                "str, int, bool, float, Instant or a string or integer enum.",
             )
         _require_declarable(item, f"{where}[]", seen)
         return
@@ -308,6 +529,8 @@ def _require(value: Any, declared: Any, where: str) -> None:
         declared is Decimal and not value.is_finite()
     ):
         raise _refuse(where, f"{value!r} is not finite, and has no recorded form")
+    if declared is time and (value.tzinfo is not None or value.fold):
+        raise _refuse(where, f"{value!r} has a zone or a fold, which its recorded text would drop")
 
 
 def _require_native(value: Any, where: str) -> None:
@@ -340,7 +563,7 @@ def _require_native(value: Any, where: str) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _decode(value: Any, declared: Any, where: str) -> Any:
+def _decode(value: Any, declared: Any, where: str, recorded: bool) -> Any:
     declared = _unwrap(declared)
     if declared is Any:
         return value
@@ -350,7 +573,7 @@ def _decode(value: Any, declared: Any, where: str) -> Any:
         return None
     inner = _optional(declared)
     if inner is not None:
-        return None if value is None else _decode(value, inner, where)
+        return None if value is None else _decode(value, inner, where, recorded)
     origin = get_origin(declared)
     if origin is Literal:
         for member in get_args(declared):
@@ -363,15 +586,19 @@ def _decode(value: Any, declared: Any, where: str) -> Any:
         args = get_args(declared)
         if origin is list:
             (item,) = args or (Any,)
-            return [_decode(entry, item, f"{where}[{index}]") for index, entry in enumerate(value)]
+            return [
+                _decode(entry, item, f"{where}[{index}]", recorded)
+                for index, entry in enumerate(value)
+            ]
         if len(args) == 2 and args[1] is Ellipsis:
             return tuple(
-                _decode(entry, args[0], f"{where}[{index}]") for index, entry in enumerate(value)
+                _decode(entry, args[0], f"{where}[{index}]", recorded)
+                for index, entry in enumerate(value)
             )
         if len(value) != len(args):
             raise _refuse(where, f"expected {len(args)} items, found {len(value)}")
         return tuple(
-            _decode(entry, item, f"{where}[{index}]")
+            _decode(entry, item, f"{where}[{index}]", recorded)
             for index, (entry, item) in enumerate(zip(value, args, strict=True))
         )
     if origin in (dict, Mapping):
@@ -380,19 +607,19 @@ def _decode(value: Any, declared: Any, where: str) -> Any:
         key, item = get_args(declared) or (str, Any)
         decoded = {
             _decode_key(entry_key, key, f"{where} key"): _decode(
-                entry, item, f"{where}[{entry_key!r}]"
+                entry, item, f"{where}[{entry_key!r}]", recorded
             )
             for entry_key, entry in value.items()
         }
         return decoded if origin is dict else types.MappingProxyType(decoded)
     if isinstance(declared, type) and is_dataclass(declared):
-        return _decode_dataclass(value, declared, where)
+        return _decode_dataclass(value, declared, where, recorded)
     if isinstance(declared, type) and issubclass(declared, Enum):
         return _decode_enum(value, declared, where)
     return _decode_scalar(value, declared, where)
 
 
-def _decode_dataclass(value: Any, declared: type, where: str) -> Any:
+def _decode_dataclass(value: Any, declared: type, where: str, recorded: bool) -> Any:
     if type(value) is not dict:
         raise _refuse(where, f"expected an object of {declared.__name__}, found {_found(value)}")
     hints = typing.get_type_hints(declared, include_extras=True)
@@ -404,7 +631,7 @@ def _decode_dataclass(value: Any, declared: type, where: str) -> Any:
     for item in fields(declared):
         if item.name in value:
             arguments[item.name] = _decode(
-                value[item.name], hints[item.name], f"{where}.{item.name}"
+                value[item.name], hints[item.name], f"{where}.{item.name}", recorded
             )
         elif item.default is MISSING and item.default_factory is MISSING:
             raise _refuse(
@@ -413,13 +640,29 @@ def _decode_dataclass(value: Any, declared: type, where: str) -> Any:
         # Absent with a default: the dataclass supplies it -- a field added since
         # the payload was written reads back at its declared default.
     try:
-        return declared(**arguments)
+        made = declared(**arguments)
     except StrategyConfigurationError:
         raise
     except Exception as refused:  # the dataclass's own constraints refused it
         raise _refuse(
             where, f"{declared.__name__} refused the recorded value: {refused}"
         ) from refused
+    if recorded:
+        for name, given in arguments.items():
+            kept = getattr(made, name)
+            if _recorded_text(kept) != _recorded_text(given):
+                raise _refuse(
+                    f"{where}.{name}",
+                    f"{declared.__name__} makes {kept!r} of the {given!r} recorded, so what was "
+                    "configured cannot be rebuilt from it",
+                )
+    return made
+
+
+def _recorded_text(value: Any) -> str:
+    """What the encoder writes for a value of a declared type: no mapping's order is in it."""
+
+    return json.dumps(to_serializable(value), sort_keys=True, default=str)
 
 
 def _decode_enum(value: Any, declared: type[Enum], where: str) -> Enum:
@@ -469,7 +712,26 @@ def _decode_scalar(value: Any, declared: type, where: str) -> Any:
         if str(decoded_id) != value:
             raise _refuse(where, f"{value!r} is not a UUID's canonical text")
         return decoded_id
+    if declared in _TEXTS:
+        return _decode_text(value, declared, where)
     raise _refuse(where, f"{declared!r} cannot be declared")  # pragma: no cover - refused earlier
+
+
+def _decode_text(value: Any, declared: type, where: str) -> Any:
+    """An instant's count, a date or a time of day, from the one text each is written as."""
+
+    write, read = _TEXTS[declared]
+    one = f"{'an' if declared is Instant else 'a'} {declared.__name__}"
+    if type(value) is not str:
+        raise _refuse(where, f"expected the text of {one}, found {_found(value)}")
+    try:
+        decoded = read(value)
+    except ValueError as refused:
+        raise _refuse(where, f"{value!r} is not the text of {one}") from refused
+    if write(decoded) != value:
+        raise _refuse(where, f"{value!r} is not the text {one} is written as")
+    _require(decoded, declared, where)
+    return decoded
 
 
 def _decode_key(value: Any, declared: Any, where: str) -> Any:
@@ -480,6 +742,8 @@ def _decode_key(value: Any, declared: Any, where: str) -> Any:
         raise _refuse(where, f"expected a key's text, found {_found(value)}")
     if declared is str:
         return value
+    if declared is Instant:
+        return _decode_text(value, declared, where)
     if declared is bool:
         if value not in ("true", "false"):
             raise _refuse(where, f"{value!r} is not a bool key")

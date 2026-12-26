@@ -28,6 +28,28 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **A strategy's settings, kept with their types** (ledger LIM-004, ADR-0093, W32). What
+  a strategy is configured with is recorded as JSON, so after a restore a `Decimal` was
+  its text, a tuple a list and a set refused, unless the strategy's class declared the
+  type (FUT-002). Settings given as `alphalab.strategy.TypedConfiguration.of(settings)`
+  now read back as what they were, though the class declares nothing: decimals, tuples,
+  sets, mappings keyed by anything, dates, times in their zones, enum members,
+  dataclasses and named tuples, at any depth. What would not read back is refused there
+  and then, by where it is. **A run given its settings plainly is unchanged to the
+  byte**, its identities included; one that keeps the types is written at pipeline
+  version 10, which v4.3.0 refuses, and has identities of its own.
+  - *Restoring*: a payload names each class and loads none. `RuntimeObjects` gains
+    `configuration_types`, the enums, dataclasses and named tuples each strategy's
+    settings hold, and a missing one is refused by name. A `StrategyRecord` read from a
+    payload holds the `TypedConfiguration`, so a process that builds its strategy from
+    the settings reads them first: `names`, `resolved(classes)`, `value`.
+  - *Asking for it*: a class that declares `configuration_type = TypedConfiguration` is
+    configured with nothing else, and `alphalab.lab.experiment` gives it its candidates
+    so.
+  - *Declaring a type* (FUT-002): an `Instant`, a `date`, and a `time` with no zone can
+    now be declared.
+  - `examples/102_keep_a_strategys_settings_with_their_types.py`.
+
 - **Time in whole nanoseconds** (ledger DAT-008, ADR-0070 limitation 3, ADR-0092,
   W31). `alphalab.common.Instant` counts nanoseconds since the Unix epoch, exactly, and
   is still a `float` of seconds to whatever takes one, so it goes wherever an instant
@@ -513,6 +535,19 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **A declared configuration could read back as another value** (V44-F47, FUT-002). A
+  restore rebuilds a strategy's declared dataclass from what it held. One that changes
+  what it is given, such as basis points held as a fraction, changed it a second time: a
+  limit of `0.0005` came back as `0.00000005`, and the restored run's record, and so its
+  identity, was of a configuration it was never given. No trade was affected: nothing on
+  the execution path reads the record. A restore now compares each field with what was
+  recorded and refuses one that differs, naming it; `decode_configuration` takes
+  `recorded=True` for the same check. A payload so refused still reads, as JSON reads it
+  and with its identity, under the class without its declaration.
+- **A snapshot never written out was refused its own configuration** (V44-F46, FUT-002).
+  `restore(capture(state), objects)` raised `StateDecodeError` for a declared `Decimal`,
+  tuple, enum, `UUID` or dataclass, whose text it expected and whose value it was given.
+  The value is held to the declared type and restored as it is.
 - **A damaged instrument registry could stop with a bare Python error** (V44-F45). A
   payload whose margin scenarios, lot sizes, lags or carry yields were damaged raised
   `AttributeError`, `TypeError`, `KeyError`, `OverflowError` or `decimal.InvalidOperation`

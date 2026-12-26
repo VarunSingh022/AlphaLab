@@ -276,6 +276,16 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     # Whole nanoseconds, built in v4.4 (W31): what a float lost, and what counting costs.
     ("0092", "A float's rounding is not undone"): "DAT-008",
     ("0092", "Counting costs a little"): "DAT-008",
+    # ADR-0093, v4.4 (W32): a strategy's settings kept with their types.
+    ("0093", "A mapping's order is part of a typed configuration"): "LIM-004",
+    ("0093", "A zone is recorded by name"): "LIM-004",
+    ("0093", "What settings hold twice comes back as two objects"): "LIM-004",
+    (
+        "0093",
+        "At most 100 containers one within another, and whole numbers of at most 4,300 digits",
+    ): "LIM-004",
+    ("0093", "A class that is no enum, dataclass or named tuple is refused"): "LIM-004",
+    ("0093", "An experiment's record keeps a candidate as it was authored"): "LIM-004",
 }
 
 

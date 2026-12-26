@@ -348,7 +348,8 @@ names what the release established and the ADR that records the decision.
   -- `Decimal`, tuples, enums, `UUID`, typed mapping keys, dataclasses rebuilt
   through their constructors with their defaults and constraints -- with the
   payload, and so every run's identity, unchanged. An undeclared configuration
-  reads back as JSON reads it (LIM-004), as before.
+  reads back as JSON reads it (LIM-004), as before; since v4.4 one given as a
+  `TypedConfiguration` keeps its types (ADR-0093).
 
 ## v4.2.0, phase 5
 
@@ -890,8 +891,10 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   execution path reads the value, and a run's identities are the same before and
   after a restore; durable strategy state goes through `StrategyStateProtocol`,
   which round-trips exactly. Since the v4.2.0 candidate a strategy that declares
-  its configuration's type reads it back typed (FUT-002, above); one that
-  declares nothing reads back as stated here.
+  its configuration's type reads it back typed (FUT-002, above), and since v4.4 so
+  does one that declares nothing, given its settings as a `TypedConfiguration`
+  (ADR-0093). Settings given plainly read back as stated here, because writing them
+  another way would move the identity of every run already recorded.
 - **A capture's trace costs more than the plan's budget** (LIM-013, profiled and
   made cheaper twice in v4.4): series and trace together cost 6.8 to 8.2 percent
   of a run whose strategy does no work of its own on the reference machine, and

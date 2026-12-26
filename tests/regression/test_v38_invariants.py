@@ -1112,7 +1112,8 @@ def test_v38_added_no_snapshot_owner_and_no_schema_constant() -> None:
     # carried in a paused replay and stored beside a continued backtest's run
     # (ledger FUT-009), and a queue model's book on the same terms (ledger FUT-011).
     # v4.3 added a run's provenance record, filed as evidence beside a run and part
-    # of no run's record (ADR-0053, ledger FUT-046).
+    # of no run's record (ADR-0053, ledger FUT-046). v4.4 added a strategy's settings
+    # kept with their types, carried inside a run's payload (ADR-0093, ledger LIM-004).
     assert constants == [
         "ALGORITHM_BOOK_SCHEMA",
         "ALLOCATION_SNAPSHOT_SCHEMA",
@@ -1131,6 +1132,7 @@ def test_v38_added_no_snapshot_owner_and_no_schema_constant() -> None:
         "RUN_PROVENANCE_SCHEMA",
         "RUN_SNAPSHOT_SCHEMA",
         "RUN_STATE_ENVELOPE_SCHEMA",
+        "TYPED_CONFIGURATION_SCHEMA",
     ]
     for name, source in _v38_sources():
         assert "SNAPSHOT_SCHEMA" not in source, name

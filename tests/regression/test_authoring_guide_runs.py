@@ -22,7 +22,7 @@ BLOCK = re.compile(r"^```python\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 
 def test_every_code_block_of_the_guide_runs_in_order(tmp_path: Path) -> None:
     blocks = BLOCK.findall(GUIDE.read_text(encoding="utf-8"))
-    assert len(blocks) == 6
+    assert len(blocks) == 7
     script = tmp_path / "authoring_guide.py"
     script.write_text("\n".join(blocks), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("authoring_guide", script)

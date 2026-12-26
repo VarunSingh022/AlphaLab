@@ -539,7 +539,9 @@ The one behavioural change is intended and is the point: a strategy that reads
 - **Runtime unification.** `SessionState` and `BacktestState` are untouched.
 - **`config` semantics**, in either sense: `StrategyContext.config` stays
   caller-supplied, and `StrategyRecord.config` stays exactly as ADR-0025
-  decision 4 left it.
+  decision 4 left it. (In v4.4 ADR-0093 took the decision ADR-0025 asked for: a
+  record may keep its settings' types. `StrategyContext.config` is still the
+  caller's.)
 - **Reopening ADR-0025.** Decision 9 is about how much state a strategy should
   choose to declare, not about the contract for declaring it.
 - **Context pooling or arena allocation.**

@@ -13,7 +13,7 @@ and still-open sections from v2.0.0 to v3.13.0, and the open questions of
 `nowandfuture.md` and the strategy-runtime design. Each section is one `HIS-xxx`
 ledger entry; each item its own row below.
 
-**257 items in 39 sections:** DELIVERED 122, FIXED-v4 1, BOUNDARY 78, LIMITATION 5, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
+**257 items in 39 sections:** DELIVERED 124, FIXED-v4 1, BOUNDARY 78, LIMITATION 3, EXTERNAL 9, REMOVED 14, EXPIRED 17, SUPERSEDED 9, FUTURE 2 -- 257 in all. Every one is history the pre-v4 inventory
 had not read; what v4.0 itself wrote about them is prose beside the lists, not
 an item in them.
 
@@ -207,7 +207,7 @@ Source: `docs/ADR/0025-strategy-state-ownership-and-capture-contract.md`.
 | Reviving on_fill, on_order, on_timer, on_start, on_stop or on_shutdown. FillEvent and OrderEvent are never ... | DELIVERED | OFE-014; EXE-005 (v3.11) | Pipeline-driven hooks since v3.11. |
 | Runtime unification. SessionState and BacktestState stay as they are; decision 8 depends on their constants... | DELIVERED | ADR-0030 | One RunState since v2.14. |
 | Unifying SnapshotDecodeError with StateDecodeError. Decision 12. | BOUNDARY | tests/regression/test_durable_run_continuation.py::test_a_nested_oms_failure_keeps_its_own_error_type | Each decoder keeps its own error type. |
-| Redefining StrategyRecord.config semantics, or fixing its round-trip lossiness. Decision 4. The behaviour i... | LIMITATION | LIM-004 | Kept: a configuration holding a Decimal or a tuple reads back as a string or a list; nothing on the execution path reads it, and a run's identity is unaffected. |
+| Redefining StrategyRecord.config semantics, or fixing its round-trip lossiness. Decision 4. The behaviour i... | DELIVERED | ADR-0093 | Built in v4.4.0 (W32, LIM-004): settings given as a TypedConfiguration read back as what they were. Any other configuration is recorded as before, and no run's identity moves; tests/regression/test_settings_keep_their_types.py. |
 | A capture cadence, a scheduler, or automatic snapshotting. This decides what a capture contains, not when a... | BOUNDARY | ADR-0025 | When to snapshot is the caller's; checkpoints since v3.12 are taken when the caller asks. |
 | Cross-strategy state, shared state, or any state keyed by anything but strategy_id. | BOUNDARY | ADR-0025 | Unchanged. |
 
@@ -223,7 +223,7 @@ Source: `docs/ADR/0026-strategy-context-population-and-visibility-boundary.md`.
 | Mutable runtime services, in any field, permanently. | BOUNDARY | ADR-0026 | Permanent. |
 | Reviving on_fill, on_order, on_timer, on_start, on_stop or on_shutdown. FillEvent and OrderEvent are still ... | DELIVERED | OFE-014; EXE-005 (v3.11) | As HIS-015. |
 | Runtime unification. SessionState and BacktestState are untouched. | DELIVERED | ADR-0030 | As HIS-015. |
-| config semantics, in either sense: StrategyContext.config stays caller-supplied, and StrategyRecord.config ... | LIMITATION | LIM-004 | As HIS-015. |
+| config semantics, in either sense: StrategyContext.config stays caller-supplied, and StrategyRecord.config ... | DELIVERED | ADR-0093 | As HIS-015, for what a strategy's record holds (v4.4.0, W32). StrategyContext.config is still the caller's to supply. |
 | Reopening ADR-0025. Decision 9 is about how much state a strategy should choose to declare, not about the c... | EXPIRED | ADR-0026 | A v2.10 scope fence. |
 | Context pooling or arena allocation. | BOUNDARY | ADR-0026 | Not needed: the routing index (PRF-010) bounds per-event work. |
 | Changing ContextFactory's signature. | BOUNDARY | alphalab/runtime/execution_pipeline.py:ContextFactory | Unchanged. |

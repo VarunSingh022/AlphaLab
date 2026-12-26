@@ -12,16 +12,16 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**810 items.**
+**811 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 628 |
+| 1. Completed and verified | 632 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 1 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 131 |
+| 6. Deliberately excluded | 128 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 353, partially implemented 1, superseded or reclassified 1, deliberately excluded 32, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 354, partially implemented 1, superseded or reclassified 1, deliberately excluded 31, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -286,7 +286,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | PER-008 | A pipeline or run snapshot recorded the sizing model, the simulator and the fill policy by type name alone, and restore checked only the type: an ExecutionSimulator charging $5.00 a share was accepted in place of the ... | v4.0.0 | implemented (v4.0.0) | tests/regression/test_restore_requires_the_captured_configuration.py; tests/regression/test_restore_requires_the_captured_configuration.py; tests/regression/... | 1. Completed and verified |  |
 | DAT-010 | A row that could not become a record -- a required value empty, a price that is NaN, inf or not a number, an unreadable timestamp, a malformed row, an undeclared trade code -- was dropped whatever the cleaning policy ... | v4.0.0 | implemented (v4.0.0) | tests/regression/test_data_quality_contracts.py; tests/regression/test_data_quality_contracts.py; tests/regression/test_data_quality_contracts.py; tests/regr... | 1. Completed and verified |  |
 | NUM-015 | The Black-Scholes-Merton closed form compared volatility <= 0 and nothing else: a NaN volatility is not less than zero, so a NaN or infinite volatility, or any non-finite rate (which nothing checked), came back as a D... | v4.0.0 | implemented (v4.0.0) | tests/unit/options/test_non_finite_inputs.py; tests/unit/options/test_non_finite_inputs.py; tests/unit/options/test_non_finite_inputs.py | 1. Completed and verified |  |
-| LIM-004 | A strategy's configuration (RuntimeSupervisor.configure's value) is persisted through the shared JSON encoder and read back as JSON decodes it: a Decimal returns as a string and a tuple as a list, so restore(capture(s... | v4.1.0 | kept as a stated limitation (v4.1.0): the conversion is a stated, tested contract; a lossless typed form is FUT-002 | tests/regression/test_strategy_configuration_contract.py; tests/regression/test_strategy_configuration_contract.py; tests/regression/test_strategy_configurat... | 6. Deliberately excluded |  |
+| LIM-004 | A strategy's configuration (RuntimeSupervisor.configure's value) is persisted through the shared JSON encoder and read back as JSON decodes it: a Decimal returns as a string and a tuple as a list, so restore(capture(s... | v4.4.0 | implemented (v4.4.0) | tests/unit/common/test_typed_form.py; tests/regression/test_settings_keep_their_types.py; tests/regression/test_typed_strategy_configuration.py; tests/regres... | 1. Completed and verified |  |
 | LIM-005 | Certified identities are SHA-256 digests of what the engine writes, and an analytics figure is a float computed through the host's libm: a host whose exp or log rounds differently in the last bit can produce another f... | v4.1.0 | implemented (v4.1.0): a run's record is host-independent; the standalone engines' transcendental functions are kept a... | tests/regression/test_run_record_is_host_independent.py; tests/regression/test_run_record_is_host_independent.py; tests/regression/test_release_certification.py | 1. Completed and verified |  |
 | LIM-006 | nowandfuture.md's open questions record two scale unknowns no ledger entry held: whether linear scaling holds far beyond the measured workloads, and whether the single-threaded model suffices for many strategies at hi... | v4.4.0 | implemented (v4.4.0) | tests/regression/test_pending_entries_are_read_by_date.py; tests/regression/test_the_gate_keeps_what_orders_commit.py; tests/regression/test_a_purchase_leave... | 1. Completed and verified |  |
 | FUT-001 | A replay cannot be snapshotted and resumed: ReplayBacktest drives the replay cursor (ReplayState) and a second identifier stream at seed + REPLAY_CURSOR_SEED_OFFSET, and neither has a snapshot. ADR-0029 and ADR-0030 d... | v4.1.0 | implemented (v4.1.0) | tests/regression/test_replay_pause_and_resume.py; tests/regression/test_replay_pause_and_resume.py; tests/regression/test_replay_pause_and_resume.py; tests/r... | 1. Completed and verified |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-92 items: completed and verified 88, superseded or reclassified 3, deliberately excluded 1.
+93 items: completed and verified 89, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -611,10 +611,11 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0090 | the conventions an overnight rate a payment and a term index state |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and del... | 0090-the-conventions-an-overnight-rate-a-payment-and-a-term-index-state.md | 1. Completed and verified |  |
 | ADR-0091 | a linkers deflation floor valued by a stated model |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0091-a-linkers-deflation-floor-valued-by-a-stated-model.md | 1. Completed and verified |  |
 | ADR-0092 | time counted in whole nanoseconds |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0092-time-counted-in-whole-nanoseconds.md | 1. Completed and verified |  |
+| ADR-0093 | a strategys settings kept with their types |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0093-a-strategys-settings-kept-with-their-types.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
-257 items: completed and verified 125, superseded or reclassified 40, deliberately excluded 92.
+257 items: completed and verified 127, superseded or reclassified 40, deliberately excluded 90.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -692,7 +693,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-015.72 | Reviving on_fill, on_order, on_timer, on_start, on_stop or on_shutdown. FillEvent and OrderEvent are never ... |  | DELIVERED | OFE-014; EXE-005 (v3.11) | 1. Completed and verified |  |
 | HIS-015.73 | Runtime unification. SessionState and BacktestState stay as they are; decision 8 depends on their constants... |  | DELIVERED | ADR-0030 | 1. Completed and verified |  |
 | HIS-015.74 | Unifying SnapshotDecodeError with StateDecodeError. Decision 12. |  | BOUNDARY | tests/regression/test_durable_run_continuation.py::test_a_nested_oms_failure_keeps_its_own_error_type | 6. Deliberately excluded |  |
-| HIS-015.75 | Redefining StrategyRecord.config semantics, or fixing its round-trip lossiness. Decision 4. The behaviour i... |  | LIMITATION | LIM-004 | 6. Deliberately excluded |  |
+| HIS-015.75 | Redefining StrategyRecord.config semantics, or fixing its round-trip lossiness. Decision 4. The behaviour i... |  | DELIVERED | ADR-0093 | 1. Completed and verified |  |
 | HIS-015.76 | A capture cadence, a scheduler, or automatic snapshotting. This decides what a capture contains, not when a... |  | BOUNDARY | ADR-0025 | 6. Deliberately excluded |  |
 | HIS-015.77 | Cross-strategy state, shared state, or any state keyed by anything but strategy_id. |  | BOUNDARY | ADR-0025 | 6. Deliberately excluded |  |
 | HIS-016.78 | Historical data access. Deferred with its look-ahead bound (decision 2). |  | DELIVERED | ADR-0026; tests/regression/test_strategy_context_visibility.py | 1. Completed and verified |  |
@@ -701,7 +702,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-016.81 | Mutable runtime services, in any field, permanently. |  | BOUNDARY | ADR-0026 | 6. Deliberately excluded |  |
 | HIS-016.82 | Reviving on_fill, on_order, on_timer, on_start, on_stop or on_shutdown. FillEvent and OrderEvent are still ... |  | DELIVERED | OFE-014; EXE-005 (v3.11) | 1. Completed and verified |  |
 | HIS-016.83 | Runtime unification. SessionState and BacktestState are untouched. |  | DELIVERED | ADR-0030 | 1. Completed and verified |  |
-| HIS-016.84 | config semantics, in either sense: StrategyContext.config stays caller-supplied, and StrategyRecord.config ... |  | LIMITATION | LIM-004 | 6. Deliberately excluded |  |
+| HIS-016.84 | config semantics, in either sense: StrategyContext.config stays caller-supplied, and StrategyRecord.config ... |  | DELIVERED | ADR-0093 | 1. Completed and verified |  |
 | HIS-016.85 | Reopening ADR-0025. Decision 9 is about how much state a strategy should choose to declare, not about the c... |  | EXPIRED | ADR-0026 | 5. Superseded or reclassified |  |
 | HIS-016.86 | Context pooling or arena allocation. |  | BOUNDARY | ADR-0026 | 6. Deliberately excluded |  |
 | HIS-016.87 | Changing ContextFactory's signature. |  | BOUNDARY | alphalab/runtime/execution_pipeline.py:ContextFactory | 6. Deliberately excluded |  |

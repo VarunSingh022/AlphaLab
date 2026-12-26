@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-One hundred and one runnable scripts, each demonstrating one part of AlphaLab against
+One hundred and two runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all one hundred and one are
+paths far more thoroughly under `tests/` — but all one hundred and two are
 executed as a release gate, and a change that breaks one is a change that breaks
 a documented API.
 
@@ -119,6 +119,7 @@ a documented API.
 | 99 | `99_construct_within_limits_on_size.py` | **Construct within limits on size** (v4.4, ADR-0088): the most diversified book within turnover limits of 60%, 30% and 15% and under a volatility cap; one sector held to a risk budget on its own volatility, which its contribution never passes; equal risk from eight names with three short; the dollar-neutral book nearest those budgets, with how far it is; and a book nothing bounds, refused |
 | 100 | `100_read_rates_as_their_documents_write_them.py` | **Read rates as their documents write them** (v4.4, ADR-0090, ADR-0091): three sets of par swaps, an overnight index paid late, one averaged and a term index on its own dates, each solved as a plain quote and as the swap it is, and what a swap booked on its own terms is worth on either curve; a payment-delay note held to maturity, its four coupons worked out one calendar day at a time and agreed to the cent, and what each of its conventions is worth; and an inflation-linked bond's deflation floor at three stated volatilities, left out when none is |
 | 101 | `101_trade_on_a_feed_stamped_in_nanoseconds.py` | **Trade on a feed stamped in nanoseconds** (v4.4, ADR-0092): two venues' files read to the nanosecond and merged into one order; a share bought each time a future rises, by an order that takes 600 to 1,200 nanoseconds, against a venue that raises its offer half a microsecond to a microsecond and a half after; every purchase worked out from the stamps, met by the run that counts them and missed by the one on decimal seconds in up to 33 of 120; a run saved and finished from its file; and an older run in decimal seconds migrated and carried on |
+| 102 | `102_keep_a_strategys_settings_with_their_types.py` | **Keep a strategy's settings with their types** (v4.4, ADR-0093): a strategy whose class declares no type for its settings, given decimals, a table keyed by whole numbers, a set of dates, an enum member and a dataclass; what a saved run makes of them given plainly, down to a quiet day that no longer is one; the same given as a `TypedConfiguration`, saved part way and finished by a process that has only the file, builds the strategy from the settings in it and comes to the same `result_id`; and what is refused |
 
 ## Reading order
 

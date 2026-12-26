@@ -353,7 +353,7 @@ def _recorded_configuration(snapshot: RunSnapshot) -> dict[str, Any]:
             {
                 "strategy_id": record.strategy_id,
                 "instance_type": record.instance_type,
-                "config": record.config,
+                **record.configured,
                 "subscriptions": list(record.subscriptions),
             }
             for record in strategies

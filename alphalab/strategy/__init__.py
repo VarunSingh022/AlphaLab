@@ -64,6 +64,7 @@ from alphalab.strategy.compose import (
 from alphalab.strategy.configuration import (
     CONFIGURATION_ATTRIBUTE,
     StrategyConfigurationError,
+    TypedConfiguration,
     declared_configuration,
     decode_configuration,
     require_configuration,
@@ -249,6 +250,7 @@ __all__ = [
     "Topic",
     "TrailingZScoreRule",
     "TransitionKind",
+    "TypedConfiguration",
     "UnitsElected",
     "UniverseProtocol",
     "UnknownStrategyError",

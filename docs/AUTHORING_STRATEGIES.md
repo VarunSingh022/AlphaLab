@@ -128,6 +128,31 @@ class Window:
 assert Window(5, Decimal("0.5")).days == 5
 ```
 
+What a strategy was configured with is recorded with its run, as JSON, and JSON has
+no `Decimal`, no tuple and no `Window`. Say the types, and a saved run gives them back:
+
+- **You wrote the strategy: declare them.** A class with `configuration_type = Window`
+  is configured only with a `Window` and reads one back.
+- **You only use it: keep them.** Give a strategy whose class declares nothing a
+  `TypedConfiguration` of your settings, whatever they are made of.
+
+```python
+from datetime import date
+
+from alphalab.strategy import TypedConfiguration
+
+settings = {"windows": (5, 20), "weight": Decimal("0.50"), "quiet": {date(2021, 1, 4)}}
+state = start_strategy(create_runtime(), "FIRST", BuyTheFirstRise(),
+                       config=TypedConfiguration.of(settings), subscriptions={"bars"},
+                       at=START - 1.0)  # fmt: skip
+assert state.strategies["FIRST"].config.value == settings
+```
+
+`examples/102_keep_a_strategys_settings_with_their_types.py` saves a run started so,
+builds its strategy again from the file alone, and finishes it. Restoring asks for the
+classes your settings are made of (`RuntimeObjects.configuration_types`), and a setting
+that could not be read back is refused before the run starts.
+
 ## 3. Composed from a signal, a construction and an expression
 
 Many strategies are a score, a rule from scores to weights, and a way of asking

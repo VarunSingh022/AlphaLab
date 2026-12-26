@@ -870,12 +870,12 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         ),
         (
             "Redefining StrategyRecord.config semantics",
-            "LIMITATION",
-            "LIM-004",
+            "DELIVERED",
+            "ADR-0093",
             (
-                "Kept: a configuration holding a Decimal or a tuple reads back as a string or a "
-                "list; nothing on the execution path reads it, and a run's identity is "
-                "unaffected."
+                "Built in v4.4.0 (W32, LIM-004): settings given as a TypedConfiguration read back "
+                "as what they were. Any other configuration is recorded as before, and no run's "
+                "identity moves; tests/regression/test_settings_keep_their_types.py."
             ),
         ),
         (
@@ -933,9 +933,12 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         ),
         (
             "config semantics, in either sense",
-            "LIMITATION",
-            "LIM-004",
-            "As HIS-015.",
+            "DELIVERED",
+            "ADR-0093",
+            (
+                "As HIS-015, for what a strategy's record holds (v4.4.0, W32). "
+                "StrategyContext.config is still the caller's to supply."
+            ),
         ),
         (
             "Reopening ADR-0025.",

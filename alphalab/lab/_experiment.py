@@ -31,6 +31,7 @@ from alphalab.research.walk_forward_optimization import ParameterSpace
 from alphalab.runtime.assumptions import execution_assumptions
 from alphalab.runtime.retention import RetentionPolicy
 from alphalab.runtime.run import RunConfig
+from alphalab.strategy.configuration import TypedConfiguration, declared_configuration
 from alphalab.strategy.context import DiscardingLogger, FixedClock, context_factory
 from alphalab.strategy.protocol import StrategyProtocol
 from alphalab.strategy.runtime import create_runtime, start_strategy
@@ -99,7 +100,10 @@ def experiment(
     the session's hypothesis. Its identities are the ones the layers below
     derive from the same objects -- the dataset's identity, the schedule's
     binding, the instrument registry's digest, the execution assumptions -- so
-    it is the experiment written by hand, with the same ``experiment_id``.
+    it is the experiment written by hand, with the same ``experiment_id``. A
+    strategy whose class asks for a
+    :class:`~alphalab.strategy.configuration.TypedConfiguration` is given its
+    candidate as one (v4.4).
 
     Raises:
         LabError: If the fingerprint is not ``name@digest``, or ``config``
@@ -125,11 +129,13 @@ def experiment(
     contexts = context_factory(FixedClock(start), DiscardingLogger())
 
     def build(trial: TrialSpec) -> TrialInputs:
+        strategy = idea(trial.configuration)
+        typed = declared_configuration(strategy) is TypedConfiguration
         state = start_strategy(
             create_runtime(),
             strategy_id,
-            idea(trial.configuration),
-            config=trial.configuration,
+            strategy,
+            config=TypedConfiguration.of(trial.configuration) if typed else trial.configuration,
             subscriptions=topics,
             at=start,
         )

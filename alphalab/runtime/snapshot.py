@@ -253,8 +253,10 @@ from alphalab.runtime.registry_check import verify_registry
 from alphalab.runtime.retention import RetentionPolicy
 from alphalab.strategy.configuration import (
     StrategyConfigurationError,
+    TypedConfiguration,
     declared_configuration,
     decode_configuration,
+    require_configuration,
 )
 from alphalab.strategy.events import (
     AmendRefused,
@@ -373,7 +375,9 @@ __all__ = [
 #: run writes it for that; and it may state an instant as a count of whole
 #: nanoseconds (ADR-0092), and is written by a run that holds one of its own.
 #: What the allocation, the orders and the portfolio hold, their own payloads
-#: declare.
+#: declare. And it records the settings of a strategy configured with a
+#: :class:`~alphalab.strategy.configuration.TypedConfiguration` with their types,
+#: under ``typed_config`` in place of ``config`` (ADR-0093).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
 #: The version a run declaring one of M8's execution options writes that needs
@@ -850,9 +854,10 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
         SchemaStep(
             9,
             "version 10 records how the account values its forwards before they settle, the "
-            "margin agreements it deals them under and what a walking fill policy knows of each "
-            "book, and may state an instant as a count of whole nanoseconds, written only when "
-            "it needs to; a version-9 payload needed none of it, which is what it already meant",
+            "margin agreements it deals them under, what a walking fill policy knows of each "
+            "book and the types of a strategy's settings, and may state an instant as a count of "
+            "whole nanoseconds, written only when it needs to; a version-9 payload needed none of "
+            "it, which is what it already meant",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -864,6 +869,9 @@ READABLE_PIPELINE_SCHEMAS: Final = PIPELINE_SCHEMA_HISTORY.readable
 
 #: The version whose strategy records first carried ``state`` (v2.10).
 _STATE_INTRODUCED_AT: Final = 2
+
+#: The version whose strategy records may keep their settings' types (v4.4).
+_TYPED_CONFIGURATION_INTRODUCED_AT: Final = 10
 
 
 class _NotAsked:
@@ -1134,6 +1142,10 @@ class StrategyStateRecord:
     version: int
 
 
+#: Where a strategy record keeps a configuration written with its types.
+_TYPED_CONFIG: Final = "typed_config"
+
+
 @dataclass(frozen=True, slots=True)
 class StrategyRecord:
     """One registered strategy's durable metadata, without its instance.
@@ -1143,7 +1155,10 @@ class StrategyRecord:
     ``frozenset`` has no deterministic JSON form. ``config`` is carried as the
     value the encoder wrote: a configuration the encoder cannot write is refused
     at capture, by the encoder, as it is for every other state in the repository.
-    Its semantics are unchanged by schema 2 (ADR-0025 decision 4).
+    Its semantics are unchanged by schema 2 (ADR-0025 decision 4). A
+    :class:`~alphalab.strategy.configuration.TypedConfiguration` is written with the
+    type of every setting, under ``typed_config`` in place of ``config``, so that
+    neither is ever read as the other (schema 10, ADR-0093).
 
     ``state`` is the schema-2 addition and is three-valued -- see
     :data:`NOT_ASKED`. It defaults to :data:`NOT_ASKED` so that a record built
@@ -1161,6 +1176,27 @@ class StrategyRecord:
     #: Whether the strategy is owed no ``on_start`` (schema 5). See
     #: :attr:`~alphalab.strategy.state.StrategyState.started`.
     started: bool = False
+
+    @property
+    def configured(self) -> dict[str, Any]:
+        """The configuration under the one key that says how it is written."""
+
+        typed = isinstance(self.config, TypedConfiguration)
+        return {_TYPED_CONFIG if typed else "config": self.config}
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The record's fields, its configuration as :attr:`configured` names it."""
+
+        return {
+            "strategy_id": self.strategy_id,
+            "status": self.status,
+            "subscriptions": self.subscriptions,
+            "last_error": self.last_error,
+            "instance_type": self.instance_type,
+            "state": self.state,
+            "started": self.started,
+            **self.configured,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -1347,6 +1383,9 @@ class RuntimeObjects:
         venues: Each declared venue's model, by code, when the run declared
             venues (v4.3, ADR-0061); held to what the snapshot recorded of each.
         router: The venue router, when the run declared one.
+        configuration_types: The enums, dataclasses and named tuples each strategy's
+            typed configuration holds, by ``strategy_id`` (v4.4, ADR-0093). A payload
+            names them and does not carry them, so one that is missing is refused.
     """
 
     sizing_model: object
@@ -1355,6 +1394,7 @@ class RuntimeObjects:
     instruments: InstrumentRegistry | None = None
     venues: Mapping[str, VenueExecution] = field(default_factory=dict)
     router: object | None = None
+    configuration_types: Mapping[str, tuple[type, ...]] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -1572,12 +1612,13 @@ def _counted(snapshot: PipelineSnapshot) -> bool:
     )
 
 
-def _written_version(config: ConfigRecord, execution: ExecutionRecord, counted: bool) -> int:
-    """The schema version a pipeline of ``config`` and ``execution`` is written at (ADR-0060).
+def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
+    """The schema version ``snapshot`` is written at (ADR-0060).
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
-    (ADR-0086) or an instant of its own is ``counted`` in nanoseconds (ADR-0092);
+    (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092) or a
+    strategy's settings are kept with their types (ADR-0093);
     version 9 when the run declares one of M8's execution options -- a
     ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
     latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
@@ -1585,11 +1626,13 @@ def _written_version(config: ConfigRecord, execution: ExecutionRecord, counted: 
     declaring none of it as it was before any of it existed.
     """
 
+    config = snapshot.config
     if (
         config.account.forwards is not None
         or config.account.agreements
-        or execution.walked is not None
+        or snapshot.execution.walked is not None
         or counted
+        or any(isinstance(record.config, TypedConfiguration) for record in snapshot.strategy)
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     if (
@@ -1670,7 +1713,7 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
         id_position=state.id_position,
         dropped=_dropped_counts(state),
     )
-    return replace(snapshot, schema_version=_written_version(config, execution, _counted(snapshot)))
+    return replace(snapshot, schema_version=_written_version(snapshot, _counted(snapshot)))
 
 
 # ---------------------------------------------------------------------------
@@ -1864,25 +1907,61 @@ def _restore_state(record: StrategyRecord, instance: object) -> None:
         ) from exc
 
 
-def _restore_configuration(record: StrategyRecord, instance: object) -> Any:
-    """The strategy's configuration, as its declared type when it declares one (FUT-002).
+def _restore_configuration(
+    record: StrategyRecord, instance: object, classes: tuple[type, ...]
+) -> Any:
+    """The strategy's configuration, read back as the payload and its class say.
 
-    The payload holds what the encoder wrote, as it always has; a strategy whose
-    class declares ``configuration_type`` reads it back as that type -- see
-    :mod:`alphalab.strategy.configuration` -- and one that declares nothing
-    reads it back as JSON reads it (LIM-004).
+    One recorded with its types stays the :class:`TypedConfiguration` it was, so the
+    run keeps its identity, and its value is held to the type the class declares, when
+    it declares one (v4.4, ADR-0093). For any other the payload holds what the encoder
+    wrote, as it always has: a strategy whose class declares ``configuration_type``
+    reads it back as that type (FUT-002) -- see :mod:`alphalab.strategy.configuration`
+    -- and one that declares nothing reads it back as JSON reads it (LIM-004).
     """
 
     declared = declared_configuration(instance)
+    where = f"{record.strategy_id} config"
+    recorded = record.config
+    if isinstance(recorded, TypedConfiguration):
+        try:
+            settings = recorded.resolved(classes)
+            if declared is not None and declared is not TypedConfiguration:
+                require_configuration(settings.value, declared, where)
+        except StrategyConfigurationError as refused:
+            raise StateDecodeError(
+                f"The typed configuration recorded for strategy {record.strategy_id!r} cannot "
+                f"be read back: {refused}. The classes it holds are supplied as "
+                "RuntimeObjects.configuration_types."
+            ) from refused
+        return settings
     if declared is None:
-        return record.config
+        return recorded
+    if declared is TypedConfiguration:
+        raise StateDecodeError(
+            f"Strategy {record.strategy_id!r} declares a TypedConfiguration, and the payload "
+            "recorded its configuration without its types. They cannot be known from it; supply "
+            "a strategy that declares the type, or none, to read it as it was written."
+        )
     try:
-        return decode_configuration(record.config, declared, f"{record.strategy_id} config")
+        return decode_configuration(recorded, declared, where, recorded=True)
     except StrategyConfigurationError as refused:
+        if _is_configured(recorded, declared):
+            return recorded
         raise StateDecodeError(
             f"The configuration recorded for strategy {record.strategy_id!r} is not of the "
             f"type its class declares: {refused}"
         ) from refused
+
+
+def _is_configured(value: Any, declared: Any) -> bool:
+    """Whether ``value`` is the configuration itself, as a snapshot never written out holds it."""
+
+    try:
+        require_configuration(value, declared)
+    except StrategyConfigurationError:
+        return False
+    return True
 
 
 def _restore_strategies(
@@ -1904,7 +1983,9 @@ def _restore_strategies(
             strategy_id=record.strategy_id,
             status=record.status,
             instance=instance,
-            config=_restore_configuration(record, instance),
+            config=_restore_configuration(
+                record, instance, objects.configuration_types.get(record.strategy_id, ())
+            ),
             subscriptions=frozenset(record.subscriptions),
             last_error=record.last_error,
             started=record.started,
@@ -2842,6 +2923,27 @@ def _strategy_state_record(value: Any, where: str) -> StrategyStateRecord:
     )
 
 
+def _recorded_config(payload: Mapping[str, Any], where: str, version: int) -> Any:
+    """A strategy's configuration: with its types, or as JSON reads it."""
+
+    if _TYPED_CONFIG not in payload:
+        return require(payload, "config")
+    if version < _TYPED_CONFIGURATION_INTRODUCED_AT:
+        raise StateDecodeError(
+            f"{where} declares schema version {version} and carries {_TYPED_CONFIG!r}, which was "
+            f"introduced at version {_TYPED_CONFIGURATION_INTRODUCED_AT}."
+        )
+    if "config" in payload:
+        raise StateDecodeError(
+            f"{where} carries both 'config' and {_TYPED_CONFIG!r}; a strategy has one "
+            "configuration, and which is it cannot be told."
+        )
+    try:
+        return TypedConfiguration.from_primitives(payload[_TYPED_CONFIG])
+    except StrategyConfigurationError as refused:
+        raise StateDecodeError(f"{where}.{_TYPED_CONFIG}: {refused}") from refused
+
+
 def _strategy_record(value: Any, where: str, version: int) -> StrategyRecord:
     """Decode one strategy record, at the envelope version that carried it.
 
@@ -2874,7 +2976,7 @@ def _strategy_record(value: Any, where: str, version: int) -> StrategyRecord:
     return StrategyRecord(
         strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
         status=as_named_enum(StrategyStatus, require(payload, "status"), f"{where}.status"),
-        config=require(payload, "config"),
+        config=_recorded_config(payload, where, version),
         subscriptions=tuple(
             as_str(item, f"{where}.subscriptions[{index}]")
             for index, item in enumerate(
@@ -3228,12 +3330,12 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSna
         dropped=_dropped(require(payload, "dropped")),
     )
     counted = _counted(snapshot)
-    written = _written_version(config, execution, counted)
+    written = _written_version(snapshot, counted)
     # One state has one payload: version 9 is written when, and only when, the run
     # declares one of M8's execution options (ADR-0060), and version 10 when its
     # account states how its forwards are valued or margined (ADR-0084, ADR-0085),
-    # its fill policy walks the book (ADR-0086) or an instant of its own is counted
-    # in nanoseconds (ADR-0092).
+    # its fill policy walks the book (ADR-0086), an instant of its own is counted in
+    # nanoseconds (ADR-0092) or a strategy's settings keep their types (ADR-0093).
     require_written_version(
         _SUBSYSTEM,
         version,
