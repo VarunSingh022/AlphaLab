@@ -54,7 +54,7 @@ An instant may be a count of nanoseconds since W31, so what reads one, writes on
 asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, **EP09**,
 **EP88**).
 
-v4.4's own series (``V44``, VF01-VF1018) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1084) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -90,8 +90,9 @@ it has been through (V44-F41, VF780-VF785), and what a
 traced record's fields are asked (LIM-013, VF786-VF787), what a rates document
 states with a linker's floor (W29, VF788-VF835), the currencies a live
 session is held to and its fills are in (W30, VF836-VF844), time counted in whole
-nanoseconds (W31, VF845-VF955), and a strategy's settings kept with their types
-(W32, VF956-VF1018). Run them with ``--only VF01,...``.
+nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
+(W32, VF956-VF1018), and identifiers across a restart, at a venue and in a manifest
+(W33, VF1019-VF1084). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -600,6 +601,10 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_SESSION = "alphalab/runtime/session.py"
+_RECONCILIATION = "alphalab/broker/reconciliation.py"
+_MANIFEST = "alphalab/lifecycle/reproducibility.py"
+_EPISODES = "alphalab/backtesting/episodes.py"
 _TYPED_FORM = "alphalab/common/typed_form.py"
 _CONFIGURATION = "alphalab/strategy/configuration.py"
 _LAB_EXPERIMENT = "alphalab/lab/_experiment.py"
@@ -8202,6 +8207,500 @@ V44: tuple[Any, ...] = (
         _LAB_EXPERIMENT,
         "        typed = declared_configuration(strategy) is TypedConfiguration\n",
         "        typed = False\n",
+    ),
+    # --- V44 W33: identifiers and a branch of them (ADR-0094, V44-F48 to V44-F51) -----
+    Mutation(
+        "VF1019",
+        "A branch does not say where it left.",
+        _IDS,
+        "IdStreamBranch(self.draws, name)))",
+        "IdStreamBranch(0, name)))",
+    ),
+    Mutation(
+        "VF1020",
+        "A branch goes on counting from the stream it left.",
+        _IDS,
+        "return IdStreamPosition(self.seed, 0, (*self.branches,",
+        "return IdStreamPosition(self.seed, self.draws, (*self.branches,",
+    ),
+    Mutation(
+        "VF1021",
+        "A branch of a branch forgets the first.",
+        _IDS,
+        "(*self.branches, IdStreamBranch(self.draws, name)))",
+        "(IdStreamBranch(self.draws, name),))",
+    ),
+    Mutation(
+        "VF1022",
+        "A branch may have no name.",
+        _IDS,
+        "if not isinstance(name, str) or not name:",
+        "if not isinstance(name, str):",
+    ),
+    Mutation(
+        "VF1023",
+        "An unseeded run is given a branch.",
+        _IDS,
+        "        if self.seed is None:\n"
+        "            return self\n"
+        "        return IdStreamPosition(self.seed, 0,",
+        "        return IdStreamPosition(self.seed, 0,",
+    ),
+    Mutation(
+        "VF1024",
+        "A run that left a stream is taken to have minted from it what it minted since.",
+        _IDS,
+        "return self.branches[depth].draws if len(self.branches) > depth else self.draws",
+        "return self.draws",
+    ),
+    Mutation(
+        "VF1025",
+        "A run is taken to have minted from another seed's stream.",
+        _IDS,
+        "if self.seed != stream.seed or self.branches[:depth] != stream.branches:",
+        "if self.branches[:depth] != stream.branches:",
+    ),
+    Mutation(
+        "VF1026",
+        "A run is taken to have minted from a branch it never took.",
+        _IDS,
+        "if self.seed != stream.seed or self.branches[:depth] != stream.branches:",
+        "if self.seed != stream.seed:",
+    ),
+    Mutation(
+        "VF1027",
+        "A position does not record its branches.",
+        _IDS,
+        '        if self.branches:\n            recorded["branches"]',
+        '        if False:\n            recorded["branches"]',
+    ),
+    Mutation(
+        "VF1028",
+        "Two branches from one place mint one stream.",
+        _IDS,
+        "path = [[branch.draws, branch.name] for branch in branches]",
+        "path = [[branch.draws] for branch in branches]",
+    ),
+    Mutation(
+        "VF1029",
+        "A branch's stream does not depend on where it left.",
+        _IDS,
+        "path = [[branch.draws, branch.name] for branch in branches]",
+        "path = [[branch.name] for branch in branches]",
+    ),
+    Mutation(
+        "VF1030",
+        "A branch's stream does not depend on the seed.",
+        _IDS,
+        "json.dumps([_BRANCH_SCHEME, seed, path]",
+        "json.dumps([_BRANCH_SCHEME, path]",
+    ),
+    Mutation(
+        "VF1031",
+        "The interpreter's generator is never asked.",
+        _IDS,
+        "        if not _known_generator:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1032",
+        "What the generator draws at once is not held to what it draws one at a time.",
+        _IDS,
+        "if one_at_a_time != _KNOWN_DRAWS or at_once != first | second << 128 | third << 256:",
+        "if one_at_a_time != _KNOWN_DRAWS:",
+    ),
+    Mutation(
+        "VF1033",
+        "What the generator draws is not held to the known answer.",
+        _IDS,
+        "if one_at_a_time != _KNOWN_DRAWS or at_once != first | second << 128 | third << 256:",
+        "if at_once != sum(d << 128 * n for n, d in enumerate(one_at_a_time)):",
+    ),
+    Mutation(
+        "VF1034",
+        "The generator is asked for every source built.",
+        _IDS,
+        "    _known_generator = True\n",
+        "    _known_generator = False\n",
+    ),
+    Mutation(
+        "VF1035",
+        "A stream taken up part-way passes over whole blocks alone.",
+        _IDS,
+        "        if rest:\n            draw(128 * rest)\n",
+        "",
+    ),
+    Mutation(
+        "VF1036",
+        "A stream taken up part-way passes over less than a block alone.",
+        _IDS,
+        "        for _ in range(whole):\n            draw(128 * _PASSED)\n",
+        "",
+    ),
+    Mutation(
+        "VF1037",
+        "A stream taken up part-way counts from none.",
+        _IDS,
+        "        self._draws = position.draws\n",
+        "        self._draws = 0\n",
+    ),
+    Mutation(
+        "VF1038",
+        "A stream taken up part-way serves no run past its first identifier.",
+        _IDS,
+        "        self._told = position\n\n",
+        "\n",
+    ),
+    Mutation(
+        "VF1039",
+        "A branch is taken up on the stream it left.",
+        _IDS,
+        "            self._random = Random(_branch_seed(self._seed, position.branches))\n",
+        "",
+    ),
+    Mutation(
+        "VF1040",
+        "A stream behind its run at the step's start serves it if it is ahead by the end.",
+        _IDS,
+        "        if minted > self._told.draws:\n",
+        "        if minted > self._draws:\n",
+    ),
+    Mutation(
+        "VF1041",
+        "A stream behind its run serves it.",
+        _IDS,
+        "        if reached is not source._told:\n"
+        "            source._require_not_behind(reached)\n",
+        "",
+    ),
+    Mutation(
+        "VF1042",
+        "A position read from the stream does not count as told.",
+        _IDS,
+        "        told = source._told = source.position\n"
+        "        return told\n"
+        "    return IdStreamPosition()\n"
+        "\n"
+        "\n"
+        "def id_position_after",
+        "        return source.position\n    return IdStreamPosition()\n\n\ndef id_position_after",
+    ),
+    Mutation(
+        "VF1043",
+        "A stream may have minted fewer than none.",
+        _IDS,
+        "    if position.draws < 0:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1044",
+        "What a branch minted is read from the stream it left.",
+        _IDS,
+        "source = id_source_for(IdStreamPosition(position.seed, 0, position.branches))",
+        "source = id_source_for(IdStreamPosition(position.seed, 0))",
+    ),
+    Mutation(
+        "VF1045",
+        "A run is taken up without the branch named for it.",
+        _RUN,
+        "        if branch is not None:\n            position = position.branched(branch)\n",
+        "",
+    ),
+    Mutation(
+        "VF1046",
+        "A session is taken up without the branch named for it.",
+        _SESSION,
+        "return RunEngine.resume(state, branch=branch)",
+        "return RunEngine.resume(state)",
+    ),
+    Mutation(
+        "VF1047",
+        "A backtest is taken up without the branch named for it.",
+        _BACKTEST,
+        "return RunEngine.resume(state, branch=branch)",
+        "return RunEngine.resume(state)",
+    ),
+    Mutation(
+        "VF1048",
+        "A live session is taken up without the branch named for it.",
+        _LIVE,
+        "return RunEngine.resume(state.run, branch=branch)",
+        "return RunEngine.resume(state.run)",
+    ),
+    Mutation(
+        "VF1049",
+        "What the adapter named as it connected is not recorded.",
+        _LIVE,
+        "        broker_state, events = broker.connect(state.broker, timestamp)\n"
+        "        return _with_names_drawn(evolve(state, broker=broker_state)), events",
+        "        broker_state, events = broker.connect(state.broker, timestamp)\n"
+        "        return evolve(state, broker=broker_state), events",
+    ),
+    Mutation(
+        "VF1050",
+        "What the adapter named as it disconnected is not recorded.",
+        _LIVE,
+        "        broker_state, events = broker.disconnect(state.broker, reason, timestamp)\n"
+        "        return _with_names_drawn(evolve(state, broker=broker_state)), events",
+        "        broker_state, events = broker.disconnect(state.broker, reason, timestamp)\n"
+        "        return evolve(state, broker=broker_state), events",
+    ),
+    Mutation(
+        "VF1051",
+        "What the adapter named as it took an order is not recorded.",
+        _LIVE,
+        "_with_names_drawn(evolve(current, routed=current.routed.extend(routed)))",
+        "evolve(current, routed=current.routed.extend(routed))",
+    ),
+    Mutation(
+        "VF1052",
+        "What the adapter named as it took a child is not recorded.",
+        _LIVE,
+        "        return _with_names_drawn(sent), result\n",
+        "        return sent, result\n",
+    ),
+    Mutation(
+        "VF1053",
+        "What another run's stream drew is recorded as this one's.",
+        _LIVE,
+        "        or reached.seed not in (known.seed, run.config.seed)\n",
+        "",
+    ),
+    Mutation(
+        "VF1054",
+        "A call in a scope opened again moves the run back.",
+        _LIVE,
+        "        or known.minted_on(reached) > reached.draws\n",
+        "",
+    ),
+    Mutation(
+        "VF1055",
+        "A call outside the session's scope unseats its stream.",
+        _LIVE,
+        "        reached.seed is None\n"
+        "        or reached == known\n"
+        "        or reached.seed not in (known.seed, run.config.seed)\n",
+        "        reached == known\n"
+        "        or reached.seed not in (known.seed, run.config.seed, None)\n",
+    ),
+    Mutation(
+        "VF1056",
+        "A session begun outside its scope never joins its stream.",
+        _LIVE,
+        "        or reached.seed not in (known.seed, run.config.seed)\n",
+        "        or reached.seed not in (known.seed,)\n",
+    ),
+    Mutation(
+        "VF1057",
+        "A deposit's identifiers are not recorded.",
+        _PIPELINE,
+        "        return evolve(\n"
+        "            state,\n"
+        "            portfolio=portfolio,\n"
+        "            risk=risk,\n"
+        "            id_position=id_position_after(state.id_position),\n"
+        "        )\n",
+        "        return evolve(state, portfolio=portfolio, risk=risk)\n",
+    ),
+    Mutation(
+        "VF1058",
+        "A conversion's identifiers are not recorded.",
+        _PIPELINE,
+        "        converted = evolve(\n"
+        "            state,\n"
+        "            portfolio=portfolio,\n"
+        "            risk=risk,\n"
+        "            id_position=id_position_after(state.id_position),\n"
+        "        )\n",
+        "        converted = evolve(state, portfolio=portfolio, risk=risk)\n",
+    ),
+    Mutation(
+        "VF1059",
+        "An accrual's identifiers are not recorded.",
+        _PIPELINE,
+        "        return evolve(state, portfolio=portfolio, "
+        "id_position=id_position_after(state.id_position))\n",
+        "        return evolve(state, portfolio=portfolio)\n",
+    ),
+    Mutation(
+        "VF1060",
+        "The identifiers of an accrual that closes on nothing are not recorded.",
+        _PIPELINE,
+        "        current = evolve(\n"
+        "            state, portfolio=portfolio, "
+        "id_position=id_position_after(state.id_position)\n"
+        "        )\n",
+        "        current = evolve(state, portfolio=portfolio)\n",
+    ),
+    Mutation(
+        "VF1061",
+        "A venue's fill of another instrument is the order's.",
+        _RECONCILIATION,
+        "    if _of_another_instrument(order.symbol, execution.symbol):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1062",
+        "A venue's order is read as an AlphaLab instrument.",
+        _RECONCILIATION,
+        "    if ordered == filled or not is_uuid(ordered) or not is_uuid(filled):\n",
+        "    if ordered == filled or not is_uuid(filled):\n",
+    ),
+    Mutation(
+        "VF1063",
+        "A venue's ticker is read as an AlphaLab instrument.",
+        _RECONCILIATION,
+        "    if ordered == filled or not is_uuid(ordered) or not is_uuid(filled):\n",
+        "    if ordered == filled or not is_uuid(ordered):\n",
+    ),
+    Mutation(
+        "VF1064",
+        "One instrument written two ways is two.",
+        _RECONCILIATION,
+        "    return UUID(ordered) != UUID(filled)\n",
+        "    return True\n",
+    ),
+    Mutation(
+        "VF1065",
+        "What a position states and this build does not know is passed over.",
+        _RUNTIME_SNAPSHOT,
+        "    unknown = sorted(str(key) for key in payload.keys() - _POSITION_KEYS)\n",
+        "    unknown: list[str] = []\n",
+    ),
+    Mutation(
+        "VF1066",
+        "A count below zero is read.",
+        _RUNTIME_SNAPSHOT,
+        '    if count < 0:\n        raise StateDecodeError(f"{where} is below zero: {count}")\n',
+        "",
+    ),
+    Mutation(
+        "VF1067",
+        "A place in a stream with no seed is read.",
+        _RUNTIME_SNAPSHOT,
+        "        if draws or branches:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1068",
+        "An empty list of branches is read.",
+        _RUNTIME_SNAPSHOT,
+        '    if not branches:\n        raise StateDecodeError(f"{where} is empty;',
+        '    if False:\n        raise StateDecodeError(f"{where} is empty;',
+    ),
+    Mutation(
+        "VF1069",
+        "A branch with no name is read.",
+        _RUNTIME_SNAPSHOT,
+        '        if not name:\n            raise StateDecodeError(f"{at}.name is empty:',
+        '        if False:\n            raise StateDecodeError(f"{at}.name is empty:',
+    ),
+    Mutation(
+        "VF1070",
+        "A branched run is written at a version that knows no branches.",
+        _RUNTIME_SNAPSHOT,
+        "        or snapshot.id_position.branches\n",
+        "",
+    ),
+    Mutation(
+        "VF1071",
+        "A replay's cursor is taken up on a branch.",
+        _REPLAY_SNAPSHOT,
+        "    if position.branches:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1072",
+        "A manifest is not held to the run's identifiers.",
+        _MANIFEST,
+        "    _require_named_by_its_seed(result, digest.seed)\n",
+        "",
+    ),
+    Mutation(
+        "VF1073",
+        "A manifest is migrated for a run its seed did not name.",
+        _MANIFEST,
+        "    if manifest.seed is not None:\n"
+        "        _require_named_by_its_seed(result, manifest.seed)\n",
+        "",
+    ),
+    Mutation(
+        "VF1074",
+        "A run that ended off its stream is vouched for if nothing was named since.",
+        _MANIFEST,
+        "    if position.seed != seed:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1075",
+        "A run continued on a branch is vouched for by its seed.",
+        _MANIFEST,
+        "    if position.branches:\n        left =",
+        "    if False:\n        left =",
+    ),
+    Mutation(
+        "VF1076",
+        "A name on two facts is vouched for.",
+        _MANIFEST,
+        "    if len(others) != len(named):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1077",
+        "A name the seed did not mint is vouched for.",
+        _MANIFEST,
+        "    if others:\n        raise LifecycleInputError(\n",
+        "    if False:\n        raise LifecycleInputError(\n",
+    ),
+    Mutation(
+        "VF1078",
+        "A live run's reports are held to its seed.",
+        _MANIFEST,
+        "    if result.run.config.mode is not ExecutionMode.LIVE:\n        named.extend",
+        "    if True:\n        named.extend",
+    ),
+    Mutation(
+        "VF1079",
+        "A simulated run's reports are not held to its seed.",
+        _MANIFEST,
+        "    if result.run.config.mode is not ExecutionMode.LIVE:\n        named.extend",
+        "    if False:\n        named.extend",
+    ),
+    Mutation(
+        "VF1080",
+        "A run's transactions are not held to its seed.",
+        _MANIFEST,
+        "        *(str(entry.transaction_id) for entry in "
+        "pipeline.portfolio.ledger.transactions),\n",
+        "",
+    ),
+    Mutation(
+        "VF1081",
+        "A run's orders are not held to its seed.",
+        _MANIFEST,
+        "        *(str(order.order_id.value) for order in pipeline.oms.orders.orders()),\n",
+        "",
+    ),
+    Mutation(
+        "VF1082",
+        "An episode begins on the caller's stream.",
+        _EPISODES,
+        "        with use_id_source(identifiers):\n            state = self._initialized()\n",
+        "        if True:\n            state = self._initialized()\n",
+    ),
+    Mutation(
+        "VF1083",
+        "An episode's steps are named by the caller's stream.",
+        _EPISODES,
+        "        with use_id_source(episode.identifiers):\n",
+        "        if True:\n",
+    ),
+    Mutation(
+        "VF1084",
+        "Building an environment moves the caller's stream.",
+        _EPISODES,
+        "        with id_scope(spec.config.seed):\n",
+        "        if True:\n",
     ),
 )
 

@@ -159,14 +159,15 @@ class BacktestEngine:
         return initialize(config, strategy_state)
 
     @staticmethod
-    def resume(state: RunState) -> AbstractContextManager[None]:
+    def resume(state: RunState, *, branch: str | None = None) -> AbstractContextManager[None]:
         """The scope a restored run continues in.
 
         See :meth:`~alphalab.runtime.run.RunEngine.resume`, which is the only
-        implementation of this contract in AlphaLab.
+        implementation of this contract in AlphaLab, and says when a continuation
+        is given a ``branch`` of its own.
         """
 
-        return RunEngine.resume(state)
+        return RunEngine.resume(state, branch=branch)
 
     @staticmethod
     def advance(

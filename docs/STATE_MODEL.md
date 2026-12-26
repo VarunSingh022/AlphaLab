@@ -230,6 +230,13 @@ And it is what a run writes one of whose strategies is configured with a
 `typed_config`, each setting with its type, in place of `config`. A run with none
 is written at version 8 or 9, byte for byte.
 
+And it is what a run writes that was taken up on a branch of its identifier stream
+(v4.4, ADR-0094). `id_position` then holds `branches`: for each, how many identifiers
+the run had drawn from the stream it left, and the name it was taken up under;
+`draws` counts from the last. A run that never took one writes `seed` and `draws`
+alone, as it always has. A position is read whole: one that states anything else, a
+count below zero, or a place with no seed is refused.
+
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 `FutureTerms`, enum members by name and amounts as text -- read back through

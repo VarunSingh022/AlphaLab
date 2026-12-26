@@ -286,6 +286,10 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ): "LIM-004",
     ("0093", "A class that is no enum, dataclass or named tuple is refused"): "LIM-004",
     ("0093", "An experiment's record keeps a candidate as it was authored"): "LIM-004",
+    # ADR-0094, v4.4 (W33): identifiers across a restart and at a venue.
+    ("0094", "A fill of a lost order in the same instrument is not told apart"): "LIV-001",
+    ("0094", "Two sessions started from one seed name their orders alike"): "DET-003",
+    ("0094", "What a caller mints is recorded at the run's next step"): "DET-003",
 }
 
 

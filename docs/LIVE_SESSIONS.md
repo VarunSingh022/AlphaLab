@@ -5,7 +5,7 @@ execution pipeline as a backtest. The difference is that orders go to a venue
 through a broker adapter, and the world arrives as the host hears it. This
 guide covers how a session is driven, what a host delivers to it as data, how
 it restarts, and how what it heard is replayed. Example 93 is a session told of
-a halt and a band, replayed to the same decisions.
+a halt and a band, replayed to the same decisions; example 103 restarts one.
 
 A live session is AlphaLab's half of live trading. The venue adapter, the
 credentials and the supervision are the host's (`docs/INTEGRATION.md`,
@@ -30,10 +30,38 @@ credentials and the supervision are the host's (`docs/INTEGRATION.md`,
   is routed to the venue. `close_slice` and `deliver_observation` do the same
   for a completed instant and an arriving record of external data.
 - **Fills and corrections** come back through the adapter and are reconciled
-  against the request ledger, so a restart never sends an order twice. A venue's
-  fill does not say what currency it is in. It is booked in the one the run's
-  instrument registry says its instrument trades in, and in `routing`'s where no
-  registry describes the instrument.
+  against the request ledger, so a cancel or an amendment asked twice is sent
+  once, before and after a restart. A venue's fill does not say what currency it
+  is in. It is booked in the one the run's instrument registry says its
+  instrument trades in, and in `routing`'s where no registry describes the
+  instrument. A fill that names another of AlphaLab's instruments than its order
+  is for is a break, and is not booked (v4.4).
+
+## What an order is called
+
+An order goes to its venue under a handle derived from its identifier:
+`ALB-<order id>`. Sending it again therefore addresses the same order, which is
+what makes a retry after a lost answer safe. It is safe only while no other order
+is ever called that, so where identifiers come from matters here as it does not in
+a backtest.
+
+- **Leave `RunConfig.seed` unset**, its default, unless a session's identifiers
+  have to repeat. They are then random, and no two sessions, days or restarts
+  share one. A configuration built for a backtest usually has one: pass
+  `replace(config, seed=None)`, as example 93 does.
+- **A seed names the orders of every session started from it alike.** Two running at
+  once, or the same one started again tomorrow, send different orders under one
+  handle. Start each on a branch of its own:
+
+```text
+state = LiveSession.initialize(config, strategies, broker, routing)   # in id_scope(seed)
+with LiveSession.resume(state, branch="2026-12-26 session 1"):
+    ...
+```
+
+- **Run the whole session inside its scope.** A seeded session called with no scope
+  open is named at random, which is safe and is not what its seed says; a
+  reproducibility manifest refuses it.
 
 ## What the host delivers, and the rule they share
 
@@ -87,6 +115,44 @@ registry and the fill policy. A registry whose terms changed between sessions
 is refused, unless `registry_changed=True` states that the host updated its
 reference data (FUT-041). A run delivered no controls writes the same payload
 it always has.
+
+**Save before you send.** An order sent after the last save is one the venue holds
+and the envelope does not. `advance` with `route=False` stops before the venue:
+
+```text
+state, step = LiveSession.advance(state, record, contexts, adapter, route=False)
+store(capture(state))                                     # it holds every order decided
+state, routed, events = LiveSession.route_working_orders(state, adapter, now)
+```
+
+Restored from that, a session sends the order again under the same handle, and the
+venue recognises it. A venue that does not refuse a repeated client order
+identifier has to be asked what it holds first.
+
+**Then take the session up**, in the scope `LiveSession.resume(state)` opens. How
+depends on what may have happened since the save:
+
+| The envelope was saved | Take it up with | The next order is called |
+| --- | --- | --- |
+| before each sending, or after the last order was sent | `resume(state)` | what it would have been |
+| and an order may have been sent since | `resume(state, branch=name)` | something no order was ever called |
+| by a session with no seed | either | something random |
+
+`name` is one no other restart has: the instant it is made, or a count kept outside
+the envelope. It is recorded in every envelope saved after the next step, and a
+session restored from one of those continues on it. Taken up without a branch from
+an envelope that is behind, a seeded session calls its next order what it called the
+lost one. A fill of the lost one is then a break when it is in another instrument,
+and cannot be told apart when it is in the same (V44-F49, ADR-0094).
+
+**Ask the venue what it holds** either way
+(`alphalab.broker.reconciliation.reconcile_snapshot`). An order it has and the
+session does not is reported as unknown here: decide whether to cancel it before the
+session goes on.
+
+What an adapter names from the run's own stream is in the envelope too, since v4.4: a
+seeded paper session saved anywhere continues as the uninterrupted one. An adapter
+the host writes names its events itself, or with `new_id` inside the session's scope.
 
 ## Replaying what was heard
 

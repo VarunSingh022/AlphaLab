@@ -29,9 +29,17 @@ from typing import Any
 
 import pytest
 
-from alphalab.backtesting import BacktestEngine, EpisodeError, ExecutionMode, MarketDataset
+from alphalab.backtesting import (
+    BacktestEngine,
+    BacktestResult,
+    EpisodeError,
+    ExecutionMode,
+    MarketDataset,
+)
 from alphalab.backtesting.episodes import EpisodeEnvironment, EpisodeSpec
+from alphalab.common.ids import IdStreamPosition, current_id_position, id_scope, new_id
 from alphalab.factor_library import FeatureDefinition, FeatureField, FeatureKind
+from alphalab.lifecycle import digest_run
 from alphalab.market.bar import Bar, TimeFrame
 from alphalab.portfolio.nav import NAVCalculator
 from alphalab.reinforcement_learning import (
@@ -45,6 +53,7 @@ from alphalab.reinforcement_learning import (
     Transition,
 )
 from alphalab.reinforcement_learning.environment import TradingEnvConfig
+from alphalab.runtime.run import RunEngine
 from alphalab.strategy.state import RuntimeState, StrategyState, StrategyStatus
 from tests.integration.harness import (
     backtest_config,
@@ -176,6 +185,64 @@ def test_an_episode_is_reproduced_by_its_seed() -> None:
         first.reset(seed)
         starts.add(first.first_instant)
     assert len(starts) > 1, "seeds draw different windows"
+
+
+def _record_of(environment: EpisodeEnvironment, seed: int) -> str:
+    _play(environment, _Leaning(WEIGHTS), seed)
+    return digest_run(BacktestResult(environment.state)).result_id
+
+
+def test_an_episodes_identifiers_come_from_its_configurations_seed() -> None:
+    """As the module says, and as they did not until v4.4 (V44-F51)."""
+
+    spec = _spec(config=replace(CONFIG, seed=7))
+    environment = EpisodeEnvironment(spec)
+    record = _record_of(environment, 23)
+    position = environment.state.pipeline.id_position
+    assert position.seed == 7 and position.draws > 500 and position.branches == ()
+
+    # Played again, after another, and by another environment, it is the same record.
+    _record_of(environment, 5)
+    assert _record_of(environment, 23) == record
+    assert _record_of(EpisodeEnvironment(spec), 23) == record
+    # Whatever stream the caller has open, which it does not move.
+    with id_scope(99):
+        new_id()
+        assert _record_of(EpisodeEnvironment(spec), 23) == record
+        assert current_id_position() == IdStreamPosition(99, 1)
+
+
+def test_an_unseeded_episode_draws_from_no_stream_around_it() -> None:
+    spec = _spec(config=replace(CONFIG, seed=None))
+    with id_scope(99):
+        environment = EpisodeEnvironment(spec)
+        first, second = _record_of(environment, 23), _record_of(environment, 23)
+        assert first != second
+        assert environment.state.pipeline.id_position == IdStreamPosition()
+        assert current_id_position() == IdStreamPosition(99, 0)
+
+
+def test_an_episodes_run_is_taken_up_where_it_stands() -> None:
+    environment = EpisodeEnvironment(_spec(config=replace(CONFIG, seed=7)))
+    environment.reset(3)
+    environment.step((0.45, 0.45))
+    state = environment.state
+    with RunEngine.resume(state):
+        assert current_id_position() == state.pipeline.id_position
+    environment.step((0.1, 0.1))
+    assert environment.state.pipeline.id_position.draws > state.pipeline.id_position.draws
+
+
+def test_an_environments_name_owes_nothing_to_its_seed_or_the_stream_around_it() -> None:
+    """The identifiers are not its configuration: v4.3.0 gave each of these the same name."""
+
+    named = {
+        EpisodeEnvironment(_spec(config=replace(CONFIG, seed=seed))).environment_id
+        for seed in (7, 8, None)
+    }
+    with id_scope(99):
+        named.add(EpisodeEnvironment(_spec(config=replace(CONFIG, seed=7))).environment_id)
+    assert len(named) == 1
 
 
 def test_rewards_are_the_change_in_the_accounts_net_asset_value() -> None:

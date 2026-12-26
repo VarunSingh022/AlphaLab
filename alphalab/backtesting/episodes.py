@@ -52,7 +52,11 @@ its observation the last the account could be observed at.
 What it is not
 --------------
 The environment draws no identifiers of its own (AC-05): the run's come from its
-configuration's seed. It never adjusts the caller's configuration: its
+configuration's seed, each episode's from the start of that seed's stream, so an
+episode begun again is the same record and one configured without a seed draws
+from no stream around it -- as every driver's run does (ADR-0094). Until v4.4 they
+came from whatever stream the caller had open, or from none (V44-F51). It never
+adjusts the caller's configuration: its
 ``start_timestamp`` must precede the period, since every episode is funded there.
 It refuses anything that is not a declared ``RunConfig`` (GAP-46): no limit is
 invented here, as ``reinforcement_learning``'s teaching environment invents them.
@@ -63,6 +67,7 @@ from __future__ import annotations
 import hashlib
 import math
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
@@ -72,6 +77,7 @@ from alphalab.backtesting.exceptions import EpisodeError
 from alphalab.backtesting.replay_snapshot import dataset_digest
 from alphalab.common.append_log import _since
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.ids import id_scope, id_source, use_id_source
 from alphalab.common.instant import kept_instant
 from alphalab.persistence.serializer import serialize
 from alphalab.reinforcement_learning.observing import ObservationBuilder, ObservationSpec
@@ -303,11 +309,12 @@ def _slices(
 
 
 class _Episode:
-    """The episode under way: its window, the run, the builder, where it stands."""
+    """The episode under way: its window, the run and its identifiers, the builder, its place."""
 
     __slots__ = (
         "builder",
         "done",
+        "identifiers",
         "index",
         "nav",
         "observation",
@@ -325,7 +332,9 @@ class _Episode:
         builder: ObservationBuilder,
         nav: Decimal,
         observation: Observation,
+        identifiers: Callable[[], str] | None,
     ) -> None:
+        self.identifiers = identifiers
         self.seed = seed
         self.window = window
         self.index = index
@@ -366,7 +375,8 @@ class EpisodeEnvironment:
             )
         self._spec = spec
         self._slices = slices
-        recorded = _recorded_configuration(capture_run(self._initialized()))
+        with id_scope(spec.config.seed):
+            recorded = _recorded_configuration(capture_run(self._initialized()))
         configuration_id = hashlib.sha256(serialize(recorded).encode("utf-8")).hexdigest()
         text = serialize(spec.key(configuration_id))
         self._environment_id = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -465,14 +475,17 @@ class EpisodeEnvironment:
         span = spec.warm_up + spec.length + 1
         start = random.Random(seed).randrange(self.episodes)
         window = self._slices[start : start + span]
-        state = self._initialized()
         builder = ObservationBuilder(spec.observation, spec.assets)
-        for instant, records in window[: spec.warm_up + 1]:
-            state = self._advance(state, records, builder, instant)
+        identifiers = id_source(spec.config.seed)
+        with use_id_source(identifiers):
+            state = self._initialized()
+            for instant, records in window[: spec.warm_up + 1]:
+                state = self._advance(state, records, builder, instant)
         decision = window[spec.warm_up][0]
         observation = self._observe(state, builder, decision)
+        nav = state.pipeline.risk.current_nav
         self._episode = _Episode(
-            seed, window, spec.warm_up, state, builder, state.pipeline.risk.current_nav, observation
+            seed, window, spec.warm_up, state, builder, nav, observation, identifiers
         )
         return observation
 
@@ -493,12 +506,13 @@ class EpisodeEnvironment:
         decided = episode.state.pipeline
         decisions = len(decided.risk.history) + decided.risk.history.dropped
         filled = len(decided.fills) + decided.fills.dropped
-        state = RunEngine.close_slice(
-            episode.state,
-            _contexts(_Decision(weights), episode.window[episode.index][0]),
-            before=records[0].timestamp,
-        )
-        state = self._advance(state, records, episode.builder, instant)
+        with use_id_source(episode.identifiers):
+            state = RunEngine.close_slice(
+                episode.state,
+                _contexts(_Decision(weights), episode.window[episode.index][0]),
+                before=records[0].timestamp,
+            )
+            state = self._advance(state, records, episode.builder, instant)
         judged, _, _ = _since(state.pipeline.risk.history, decisions)
         fills = len(state.pipeline.fills) + state.pipeline.fills.dropped - filled
         refused = sum(1 for decision in judged if not decision.approved)

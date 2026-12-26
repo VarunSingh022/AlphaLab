@@ -12,7 +12,7 @@ from decimal import Decimal
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position
+from alphalab.common.ids import id_position_after
 from alphalab.common.instant import instant_key
 from alphalab.core.contribution import StrategyContribution, split_by_contribution
 from alphalab.core.order_request import OrderRequest
@@ -88,7 +88,7 @@ def _deliver_instant(
     )
     if not ordered or last is None:
         current = _exercises_requested(current, intents, at, rates)
-        return evolve(current, id_position=current_id_position()), intents, ()
+        return evolve(current, id_position=id_position_after(current.id_position)), intents, ()
 
     contributions_before = current.allocation.contributions
     records_before = len(current.trade_records)
@@ -114,7 +114,7 @@ def _deliver_instant(
     )
     current = _exercises_requested(current, (*intents, *feedback_intents), at, rates)
     return (
-        evolve(current, id_position=current_id_position()),
+        evolve(current, id_position=id_position_after(current.id_position)),
         (*intents, *feedback_intents),
         routed.then(feedback).orders,
     )

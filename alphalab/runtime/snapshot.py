@@ -101,7 +101,7 @@ from alphalab.analytics.summary import TradeMetrics
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
 from alphalab.common.exceptions import AlphaLabError
-from alphalab.common.ids import IdStreamPosition
+from alphalab.common.ids import IdStreamBranch, IdStreamPosition
 from alphalab.common.instant import holds_whole_nanoseconds, read_instant, restated, stated_instant
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.common.serialization import to_serializable
@@ -377,7 +377,8 @@ __all__ = [
 #: What the allocation, the orders and the portfolio hold, their own payloads
 #: declare. And it records the settings of a strategy configured with a
 #: :class:`~alphalab.strategy.configuration.TypedConfiguration` with their types,
-#: under ``typed_config`` in place of ``config`` (ADR-0093).
+#: under ``typed_config`` in place of ``config`` (ADR-0093), and the branches a run's
+#: identifier stream was taken up on, when it was continued on one (ADR-0094).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 10
 
 #: The version a run declaring one of M8's execution options writes that needs
@@ -1617,8 +1618,9 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
-    (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092) or a
-    strategy's settings are kept with their types (ADR-0093);
+    (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
+    strategy's settings are kept with their types (ADR-0093) or its identifiers are
+    minted on a branch of their stream (ADR-0094);
     version 9 when the run declares one of M8's execution options -- a
     ``NEXT_OPEN`` fill timing, a resting remainder, ``POST_LATENCY_EVENT``
     latency pricing, venues or a router (ADR-0061) -- and version 8 otherwise. So
@@ -1633,6 +1635,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or snapshot.execution.walked is not None
         or counted
         or any(isinstance(record.config, TypedConfiguration) for record in snapshot.strategy)
+        or snapshot.id_position.branches
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     if (
@@ -2653,13 +2656,53 @@ def _reopening(value: Any, where: str) -> AuctionReopening:
     )
 
 
+#: Everything a position states. A key this build does not know would say how the
+#: identifiers after it are minted, so none is passed over (ADR-0094).
+_POSITION_KEYS: Final = frozenset({"seed", "draws", "branches"})
+
+
+def _count(value: Any, where: str) -> int:
+    count = as_int(value, where)
+    if count < 0:
+        raise StateDecodeError(f"{where} is below zero: {count}")
+    return count
+
+
 def _id_position(value: Any, where: str = "id_position") -> IdStreamPosition:
     payload = as_mapping(value, where)
+    unknown = sorted(str(key) for key in payload.keys() - _POSITION_KEYS)
+    if unknown:
+        raise StateDecodeError(
+            f"{where} states {', '.join(map(repr, unknown))}, which this build does not know: "
+            "the identifiers minted after it could not be the ones the run would have minted."
+        )
     seed = require(payload, "seed")
-    return IdStreamPosition(
-        seed=None if seed is None else as_int(seed, f"{where}.seed"),
-        draws=as_int(require(payload, "draws"), f"{where}.draws"),
-    )
+    draws = _count(require(payload, "draws"), f"{where}.draws")
+    branches = _id_branches(payload["branches"], where) if "branches" in payload else ()
+    if seed is None:
+        if draws or branches:
+            raise StateDecodeError(
+                f"{where} names no seed and a place in a stream: without a seed there is none."
+            )
+        return IdStreamPosition()
+    return IdStreamPosition(_count(seed, f"{where}.seed"), draws, branches)
+
+
+def _id_branches(value: Any, position: str) -> tuple[IdStreamBranch, ...]:
+    """The branches a position is reached by, in order; one with none does not state them."""
+
+    where = f"{position}.branches"
+    branches = []
+    for index, item in enumerate(as_sequence(value, where)):
+        at = f"{where}[{index}]"
+        payload = as_mapping(item, at)
+        name = as_str(require(payload, "name"), f"{at}.name")
+        if not name:
+            raise StateDecodeError(f"{at}.name is empty: a branch is told apart by its name.")
+        branches.append(IdStreamBranch(_count(require(payload, "draws"), f"{at}.draws"), name))
+    if not branches:
+        raise StateDecodeError(f"{where} is empty; a position on its seed's own stream has none.")
+    return tuple(branches)
 
 
 # --- event field decoders, per subsystem ------------------------------------
@@ -3335,7 +3378,8 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSna
     # declares one of M8's execution options (ADR-0060), and version 10 when its
     # account states how its forwards are valued or margined (ADR-0084, ADR-0085),
     # its fill policy walks the book (ADR-0086), an instant of its own is counted in
-    # nanoseconds (ADR-0092) or a strategy's settings keep their types (ADR-0093).
+    # nanoseconds (ADR-0092), a strategy's settings keep their types (ADR-0093) or its
+    # identifiers are minted on a branch of their stream (ADR-0094).
     require_written_version(
         _SUBSYSTEM,
         version,

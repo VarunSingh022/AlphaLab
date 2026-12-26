@@ -18,7 +18,7 @@ from alphalab.allocation.sizing import SizingModel
 from alphalab.allocation.state import AllocationState
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, unpinned
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position
+from alphalab.common.ids import id_position_after
 from alphalab.common.persistent_map import PersistentMap, keep, kept_since
 from alphalab.conventions.lot import LotSpecification
 from alphalab.core.fill import Fill as CoreFill
@@ -467,7 +467,7 @@ def _step_result(
         portfolio_snapshots=current.portfolio_snapshots.append(
             _analytics_snapshot(valuation, event.timestamp)
         ),
-        id_position=current_id_position(),
+        id_position=id_position_after(current.id_position),
     )
 
     return ExecutionPipelineResult(

@@ -19,7 +19,7 @@ from alphalab.analytics.engine import AnalyticsEngine
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position, new_id
+from alphalab.common.ids import current_id_position, id_position_after, new_id
 from alphalab.common.instant import instant_key, seconds_between
 from alphalab.common.order_terms import TimeInForce
 from alphalab.core.contribution import split_by_contribution
@@ -503,7 +503,12 @@ class ExecutionPipeline:
         risk = _sync_risk_from_portfolio(
             state.risk, portfolio, state.config.instruments, rates, as_of=timestamp
         )
-        return evolve(state, portfolio=portfolio, risk=risk)
+        return evolve(
+            state,
+            portfolio=portfolio,
+            risk=risk,
+            id_position=id_position_after(state.id_position),
+        )
 
     @staticmethod
     @in_accounting_context
@@ -565,7 +570,13 @@ class ExecutionPipeline:
         risk = _sync_risk_from_portfolio(
             state.risk, portfolio, state.config.instruments, rates, as_of=timestamp
         )
-        return evolve(state, portfolio=portfolio, risk=risk), conversion
+        converted = evolve(
+            state,
+            portfolio=portfolio,
+            risk=risk,
+            id_position=id_position_after(state.id_position),
+        )
+        return converted, conversion
 
     @staticmethod
     @in_accounting_context
@@ -990,7 +1001,7 @@ class ExecutionPipeline:
         applied, fills, trades = _apply_reports(
             _record_venue_execution(state, order, report), order, (report,), rates
         )
-        return evolve(applied, id_position=current_id_position()), fills, trades
+        return evolve(applied, id_position=id_position_after(applied.id_position)), fills, trades
 
     @staticmethod
     @in_accounting_context
@@ -1080,7 +1091,7 @@ class ExecutionPipeline:
             state, oms=_terminate_order(state.oms, order, outcome, reason, timestamp)
         )
         released = _release_if_terminal(terminated, order.order_id, timestamp)
-        return evolve(released, id_position=current_id_position())
+        return evolve(released, id_position=id_position_after(released.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1265,7 +1276,7 @@ class ExecutionPipeline:
             current, fills, trades = _apply_reports(current, parent, reports, rates)
         outcome = OrderStatus.FILLED if quantity == working else unfilled
         return ChildTurn(
-            evolve(current, id_position=current_id_position()),
+            evolve(current, id_position=id_position_after(current.id_position)),
             reports,
             fills,
             trades,
@@ -1371,7 +1382,7 @@ class ExecutionPipeline:
             )
         current = _exercises_requested(current, intents, instant, rates)
         current = _elections_requested(current, intents, instant)
-        return evolve(current, id_position=current_id_position()), intents
+        return evolve(current, id_position=id_position_after(current.id_position)), intents
 
     @staticmethod
     @in_accounting_context
@@ -1599,7 +1610,11 @@ class ExecutionPipeline:
         if not ordered or last is None:
             # With no event processed there is no price to size or judge an
             # order by; the intents are reported and nothing is placed.
-            return evolve(current, id_position=current_id_position()), intents, amended.orders
+            return (
+                evolve(current, id_position=id_position_after(current.id_position)),
+                intents,
+                amended.orders,
+            )
 
         allocation, requests = _allocate(current, ordered, current.market_prices, rates, timestamp)
         current = evolve(current, allocation=allocation)
@@ -1614,7 +1629,7 @@ class ExecutionPipeline:
             at=timestamp,
         )
         return (
-            evolve(current, id_position=current_id_position()),
+            evolve(current, id_position=id_position_after(current.id_position)),
             intents,
             (*amended.orders, *routed.orders),
         )
@@ -1682,7 +1697,7 @@ class ExecutionPipeline:
         risk = evolve(
             state.risk, surfaces=state.risk.surfaces.set(underlying, (*earlier, observed))
         )
-        return evolve(state, risk=risk, id_position=current_id_position())
+        return evolve(state, risk=risk, id_position=id_position_after(state.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1713,7 +1728,7 @@ class ExecutionPipeline:
         market = evolve(
             state.market, auctions=state.market.auctions.set(asset, (*earlier, delivered))
         )
-        return evolve(state, market=market, id_position=current_id_position())
+        return evolve(state, market=market, id_position=id_position_after(state.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1741,7 +1756,7 @@ class ExecutionPipeline:
                 "was delivered already; a correction is a version of its own."
             )
         market = evolve(state.market, controls=(*earlier, delivered))
-        return evolve(state, market=market, id_position=current_id_position())
+        return evolve(state, market=market, id_position=id_position_after(state.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1763,7 +1778,7 @@ class ExecutionPipeline:
         return evolve(
             state,
             strategy=strategy.evolved(strategy.strategies, (*strategy.events, announced), ()),
-            id_position=current_id_position(),
+            id_position=id_position_after(state.id_position),
         )
 
     @staticmethod
@@ -1792,7 +1807,7 @@ class ExecutionPipeline:
         return evolve(
             state,
             strategy=strategy.evolved(strategy.strategies, (*strategy.events, recorded), ()),
-            id_position=current_id_position(),
+            id_position=id_position_after(state.id_position),
         )
 
     @staticmethod
@@ -1922,7 +1937,7 @@ class ExecutionPipeline:
         portfolio = PortfolioEngine.record_accrual(
             state.portfolio, key, amount, currency, timestamp
         )
-        return evolve(state, portfolio=portfolio)
+        return evolve(state, portfolio=portfolio, id_position=id_position_after(state.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1950,7 +1965,9 @@ class ExecutionPipeline:
         portfolio = PortfolioEngine.close_accrual(
             state.portfolio, key, open_amount, currency, timestamp
         )
-        current = evolve(state, portfolio=portfolio)
+        current = evolve(
+            state, portfolio=portfolio, id_position=id_position_after(state.id_position)
+        )
         posted = to_money(open_amount, currency, portfolio.account.currency_units)
         if posted == 0:
             return current
@@ -2678,7 +2695,7 @@ class ExecutionPipeline:
             risk_free_rate,
             periods_per_year,
         )
-        return evolve(state, analytics=analytics, id_position=current_id_position())
+        return evolve(state, analytics=analytics, id_position=id_position_after(state.id_position))
 
 
 #: The event step and the step's marking without their own switch of decimal

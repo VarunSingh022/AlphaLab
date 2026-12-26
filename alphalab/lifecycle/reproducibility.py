@@ -51,6 +51,13 @@ That makes the seed load-bearing. An unseeded run mints its identifiers from
 economics are; :func:`manifest_for_run` therefore refuses one rather than
 recording a reproducibility the result cannot have.
 
+So it does a run that declares a seed and was not named by it (v4.4, V44-F50).
+A driver's ``run`` opens the scope a run mints in; a caller who steps one by hand
+opens it, and one who did not, or opened it after the run was funded, has a record
+with ``uuid4``'s identifiers in it beside a configuration that names a seed. The
+manifest is therefore held to the record itself: every order, fill, trade, report
+and transaction in it is named by the seed's own stream, once.
+
 Four questions, kept apart
 --------------------------
 
@@ -83,6 +90,7 @@ from alphalab.backtesting.algorithmic import ExecutionPlan
 from alphalab.backtesting.provenance import RunProvenance, SubjectKind, delivery_disagreement
 from alphalab.backtesting.schedule import RunSchedule
 from alphalab.backtesting.state import AlgorithmicResult, BacktestResult
+from alphalab.common.ids import minted_before
 from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.lifecycle.fingerprint import (
     EngineBuild,
@@ -755,6 +763,60 @@ def _identifying(dataset: VersionedDataset) -> DatasetProvenanceView:
     return provenance
 
 
+def _require_named_by_its_seed(result: BacktestResult, seed: int) -> None:
+    """Refuse a run whose record holds an identifier a rerun from ``seed`` would not mint (V44-F50).
+
+    Its position first, which says whether it ended on its seed's own stream; then
+    every name it kept, against what that stream minted on the way there. A live
+    run's reports are named by its venue, and are not its seed's to name.
+    """
+
+    pipeline = result.run.pipeline
+    position = pipeline.id_position
+    if position.seed != seed:
+        minted = (
+            "from uuid4, or from a source of the caller's own"
+            if position.seed is None
+            else f"from a stream seeded {position.seed}"
+        )
+        raise LifecycleInputError(
+            f"The run declares seed {seed} and ended minting its identifiers {minted}, so no "
+            "rerun from its seed reproduces its record. BacktestEngine.run opens the scope a "
+            "run mints in; a run stepped by hand is initialized, advanced and finalized inside "
+            "id_scope(config.seed), or RunEngine.resume(state)."
+        )
+    if position.branches:
+        left = ", then ".join(f"{each.name!r} after {each.draws}" for each in position.branches)
+        raise LifecycleInputError(
+            f"The run was continued on a branch of its identifier stream ({left}), so its seed "
+            "alone does not reproduce its record: a rerun mints from the seed's own stream."
+        )
+    named = [
+        *(str(order.order_id.value) for order in pipeline.oms.orders.orders()),
+        *(str(fill.fill_id) for fill in pipeline.fills),
+        *(str(trade.trade_id) for trade in pipeline.trades),
+        *(str(entry.transaction_id) for entry in pipeline.portfolio.ledger.transactions),
+    ]
+    if result.run.config.mode is not ExecutionMode.LIVE:
+        named.extend(str(report.execution_id) for report in pipeline.execution.history)
+    others = set(named)
+    if len(others) != len(named):
+        raise LifecycleInputError(
+            f"{len(named) - len(others)} identifiers of the run name more than one fact: its "
+            "steps were not all taken on one stream, and a rerun from its seed would mint each "
+            "once. Continue a run with RunEngine.resume(state), not a scope opened again."
+        )
+    for name in minted_before(position):
+        others.discard(name)
+    if others:
+        raise LifecycleInputError(
+            f"{len(others)} of the run's {len(named)} orders, fills, trades, reports and "
+            f"transactions are named by something other than its seed {seed} -- "
+            f"{min(others)!r}, for one -- so no rerun from that seed reproduces its record. A run "
+            "stepped by hand is initialized, advanced and finalized inside id_scope(config.seed)."
+        )
+
+
 def _require_verified(fingerprint: StrategyFingerprint) -> None:
     if not verify_fingerprint(fingerprint):
         raise LifecycleInputError(
@@ -826,7 +888,8 @@ def manifest_for_run(
         LifecycleInputError: If the dataset's provenance records an empty source
             payload -- its version then identifies no content -- or if the run
             names no dataset or a different one, is
-            unseeded, executed no strategy the fingerprint names, or the
+            unseeded, holds an identifier its seed did not mint (v4.4), executed
+            no strategy the fingerprint names, or the
             fingerprint does not verify; if ``schedule`` holds fewer
             observations than the run delivered, or not its last delivery; or
             if ``execution`` is given for a run that filled its orders whole, is
@@ -861,6 +924,7 @@ def manifest_for_run(
             "(RunConfig.seed) to make its result reproducible; recording one as reproducible "
             "without a seed would be a claim it cannot keep."
         )
+    _require_named_by_its_seed(result, digest.seed)
     _require_verified(fingerprint)
     _require_schedule_of(result, schedule)
     _require_plan_of(result, execution)
@@ -942,7 +1006,9 @@ def migrate_manifest(
     Raises:
         LifecycleInputError: If ``manifest`` does not verify, is not a run's,
             is already of identity version 2, or names another result than
-            ``result``; if ``schedule`` is not the one the manifest named; or if
+            ``result``; if the run holds an identifier its seed did not mint, so
+            that the manifest vouched for what no rerun gives (V44-F50); if
+            ``schedule`` is not the one the manifest named; or if
             ``provenance`` is of another run or binds another schedule or
             registry.
     """
@@ -968,6 +1034,8 @@ def migrate_manifest(
             f"Manifest {manifest.manifest_id} names result {manifest.result_id} and the run "
             f"supplied is {result_id}: the migration reads the registry off the run it names."
         )
+    if manifest.seed is not None:
+        _require_named_by_its_seed(result, manifest.seed)
     named = None if schedule is None or not schedule else schedule.digest
     if named != manifest.schedule_digest:
         raise LifecycleInputError(

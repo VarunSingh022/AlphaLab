@@ -42,9 +42,29 @@ Continuation is guaranteed relative to the identifier algorithm this build mints
 with. Changing that algorithm changes the identifiers a position replays, and is
 therefore a compatibility event to be versioned and decided rather than a free
 one. See ADR-0022.
+
+There is one algorithm, and a recorded position that states none was minted by it
+(v4.4, ADR-0094): ``random.Random`` over the seed, 128 bits an identifier, written
+as a version-4 UUID. Python does not document that every version draws the same
+bits, so the first seeded source a process builds asks its own Python for an
+answer known in advance, and an interpreter that gives another is refused: it
+would continue every recorded run on another stream.
+
+A continuation that is not a repeat
+-----------------------------------
+Continued from its position, a run mints what it would have minted. That is what
+a run stopped and taken up again needs, and it is wrong for one taken up from a
+save that is behind what happened -- a live session whose last order went to its
+venue after it was last saved -- or taken up twice, two ways. Both would give one
+identifier to two facts. :meth:`IdStreamPosition.branched` is the position such a
+continuation starts from: a stream of its own, derived from the seed, the place it
+left and a name the caller gives it, and recorded, so it is as reproducible as the
+one it left (v4.4, ADR-0094).
 """
 
 import binascii
+import hashlib
+import json
 import os
 import threading
 from collections.abc import Callable, Iterator
@@ -56,7 +76,7 @@ from typing import Final, NewType
 from uuid import UUID
 
 from alphalab.common.evolve import slot_init
-from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.exceptions import AlphaLabError, AlphaLabValidationError
 
 Identifier = NewType("Identifier", str)
 
@@ -82,6 +102,22 @@ def require_seed(seed: object, where: str = "An identifier seed") -> int:
 
 @slot_init
 @dataclass(frozen=True, slots=True)
+class IdStreamBranch:
+    """Where a continuation left its stream for one of its own, and under what name (v4.4).
+
+    Attributes:
+        draws: Identifiers minted from the stream it left, when it left it.
+        name: What the caller called it. The same name at the same place is the
+            same branch, so two continuations that are to differ are named
+            differently.
+    """
+
+    draws: int
+    name: str
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
 class IdStreamPosition:
     """How far a run's identifier stream has advanced.
 
@@ -98,11 +134,110 @@ class IdStreamPosition:
 
     Attributes:
         seed: The seed the stream was built from, or ``None`` when unseeded.
-        draws: Identifiers minted from that seed so far.
+        draws: Identifiers minted from that stream so far.
+        branches: Each branch taken on the way to this stream, in order (v4.4,
+            ADR-0094); empty for the seed's own stream, as every run's is that
+            was never continued under a name of its own. ``draws`` counts from
+            the last of them. Written only when there is one, so every other
+            position is recorded as it always was.
     """
 
     seed: int | None = None
     draws: int = 0
+    branches: tuple[IdStreamBranch, ...] = ()
+
+    def branched(self, name: str) -> "IdStreamPosition":
+        """Where a continuation that is not a repeat of this stream starts: a branch of it.
+
+        What it mints is a function of the seed, this place and ``name``, and
+        shares nothing with what the stream it leaves mints next, or with another
+        name's branch. An unseeded position is returned as it is: ``uuid4`` gives
+        no identifier twice.
+
+        Raises:
+            AlphaLabValidationError: If ``name`` is empty, or not text.
+        """
+
+        if not isinstance(name, str) or not name:
+            raise AlphaLabValidationError(
+                f"A branch of an identifier stream is told apart by its name, got {name!r}. Use "
+                "one no other continuation of the same save has: the instant it is made, say."
+            )
+        if self.seed is None:
+            return self
+        return IdStreamPosition(self.seed, 0, (*self.branches, IdStreamBranch(self.draws, name)))
+
+    def minted_on(self, stream: "IdStreamPosition") -> int:
+        """How many identifiers a run that has got here minted from the stream ``stream`` is on.
+
+        Its own ``draws`` when that is the stream it is on; up to where it left,
+        when it has since left that one for a branch; and none otherwise.
+        """
+
+        depth = len(stream.branches)
+        if self.seed != stream.seed or self.branches[:depth] != stream.branches:
+            return 0
+        return self.branches[depth].draws if len(self.branches) > depth else self.draws
+
+    def __serializable__(self) -> dict[str, object]:
+        """``seed`` and ``draws``, and ``branches`` only when the stream has one."""
+
+        recorded: dict[str, object] = {"seed": self.seed, "draws": self.draws}
+        if self.branches:
+            recorded["branches"] = self.branches
+        return recorded
+
+
+#: The rule a branch's generator is seeded by, and what it hashes first.
+_BRANCH_SCHEME: Final = "alphalab-identifier-branch-v1"
+
+
+def _branch_seed(seed: int, branches: tuple[IdStreamBranch, ...]) -> int:
+    """What the generator of the last of ``branches`` is seeded with: 128 bits of a SHA-256.
+
+    Of the seed and every branch on the way, written as JSON, in which no two
+    paths are the same text whatever the names hold.
+    """
+
+    path = [[branch.draws, branch.name] for branch in branches]
+    text = json.dumps([_BRANCH_SCHEME, seed, path], ensure_ascii=True, separators=(",", ":"))
+    return int.from_bytes(hashlib.sha256(text.encode("ascii")).digest()[:16], "big")
+
+
+#: A seed, and the first three draws of 128 bits :class:`random.Random` makes from
+#: it in every Python this build supports: what a process's own is held to before it
+#: mints from any seed (v4.4, ADR-0094).
+_KNOWN_SEED: Final = 0xA1FA1AB0_00000001_20261226_00940001
+_KNOWN_DRAWS: Final = (
+    0x82ABF5F9_4C7E95AA_7D0818BF_E2775F08,
+    0xA6A53D9A_47C61E40_DB786783_0878E0C3,
+    0x1D051C95_ECAFE056_75AF5DF8_E7FE70BF,
+)
+_known_generator = False
+
+
+def _require_known_generator() -> None:
+    """Refuse a Python whose generator does not mint the streams this build records.
+
+    Asked once a process, of the calls a source makes: 128 bits at a time, and
+    several identifiers' at once, which must be the same bits.
+
+    Raises:
+        AlphaLabError: If the interpreter's generator draws other bits.
+    """
+
+    global _known_generator
+    source, (first, second, third) = Random(_KNOWN_SEED), _KNOWN_DRAWS
+    one_at_a_time = tuple(source.getrandbits(128) for _ in _KNOWN_DRAWS)
+    at_once = Random(_KNOWN_SEED).getrandbits(3 * 128)
+    if one_at_a_time != _KNOWN_DRAWS or at_once != first | second << 128 | third << 256:
+        raise AlphaLabError(
+            "This Python's random.Random does not draw the bits AlphaLab's seeded identifiers "
+            "are written from, so a seed would mint other identifiers here than everywhere else, "
+            "and a run restored here would continue on another stream. Run it on a Python "
+            "AlphaLab supports, or without a seed. See ADR-0094."
+        )
+    _known_generator = True
 
 
 class DeterministicIdSource:
@@ -130,15 +265,21 @@ class DeterministicIdSource:
         AlphaLabValidationError: If ``seed`` is negative, or not an integer.
     """
 
-    __slots__ = ("_draws", "_minted", "_random", "_seed")
+    __slots__ = ("_branches", "_draws", "_minted", "_random", "_seed", "_told")
 
     def __init__(self, seed: int) -> None:
         require_seed(seed)
+        if not _known_generator:
+            _require_known_generator()
         self._seed = seed
+        self._branches: tuple[IdStreamBranch, ...] = ()
         self._random = Random(seed)
         self._draws = 0
         #: Identifiers drawn and not yet handed out, the next last (v4.3, WS-15).
         self._minted: list[str] = []
+        #: The last position a run was told this stream had reached, or the one it
+        #: was taken up at: no run it has served has minted past it (v4.4).
+        self._told = IdStreamPosition(seed)
 
     @property
     def seed(self) -> int:
@@ -156,7 +297,40 @@ class DeterministicIdSource:
     def position(self) -> IdStreamPosition:
         """Where this source's stream has reached."""
 
-        return IdStreamPosition(self._seed, self._draws)
+        return IdStreamPosition(self._seed, self._draws, self._branches)
+
+    def _taken_up_at(self, position: IdStreamPosition) -> None:
+        """Put a source just built from ``position``'s seed where ``position`` is.
+
+        On its branch, and past what was minted from it. The bits of an identifier
+        already minted are drawn and dropped, :data:`_PASSED` identifiers' at a
+        time, and not written out again: writing was most of what passing one cost.
+        """
+
+        if position.branches:
+            self._branches = position.branches
+            self._random = Random(_branch_seed(self._seed, position.branches))
+        whole, rest = divmod(position.draws, _PASSED)
+        draw = self._random.getrandbits
+        for _ in range(whole):
+            draw(128 * _PASSED)
+        if rest:
+            draw(128 * rest)
+        self._draws = position.draws
+        self._told = position
+
+    def _require_not_behind(self, reached: IdStreamPosition) -> None:
+        """Refuse to serve a run that has minted, from this very stream, past what it was told."""
+
+        minted = reached.minted_on(self._told)
+        if minted > self._told.draws:
+            raise AlphaLabValidationError(
+                f"The run has minted {minted} identifiers from the stream seeded "
+                f"{self._seed}, and the one open here had given {self._told.draws} when the "
+                "step began: it would name new facts what the run has already named others. A "
+                "scope opened from the seed starts its stream again. Take a run up where it "
+                "stands with RunEngine.resume(state)."
+            )
 
     def __call__(self) -> str:
         """The stream's next identifier: its next 128 bits, as a version-4 UUID's text.
@@ -214,6 +388,9 @@ def _version_4_text(bits: int) -> str:
 #: mints a handful never pays (v4.3, WS-15).
 _BATCH: Final = 256
 _ONE_AT_A_TIME: Final = 16
+#: How many identifiers a source taken up part-way passes over in one draw: the
+#: bits of all of them, 64 KiB, are held until the next.
+_PASSED: Final = 4096
 #: Each of a hexadecimal identifier's 32 digits' column in its text, which is 36
 #: characters and a line break: 8-4-4-4-12, dashes between.
 _COLUMNS: Final = (*range(0, 8), *range(9, 13), *range(14, 18), *range(19, 23), *range(24, 36))
@@ -372,13 +549,39 @@ def current_id_position() -> IdStreamPosition:
     invent. In both cases the honest answer is that there is no deterministic
     position, which is what :class:`IdStreamPosition` with ``seed=None`` says.
 
-    This is an ambient read, and the only one: a state that stores its result
-    afterwards can be captured as a pure function of itself, which is the point.
+    This is an ambient read, and with :func:`id_position_after` the only one: a
+    state that stores its result afterwards can be captured as a pure function of
+    itself, which is the point.
     """
 
     source = _ID_SOURCE.get()
     if isinstance(source, DeterministicIdSource):
-        return source.position
+        told = source._told = source.position
+        return told
+    return IdStreamPosition()
+
+
+def id_position_after(reached: IdStreamPosition) -> IdStreamPosition:
+    """Where the stream stands after a step from a state that had ``reached`` a position.
+
+    What every engine transition that mints records on the state it returns (v4.4,
+    ADR-0094): :func:`current_id_position`, once it is known that the stream which
+    served the step is not behind the run. A run stepped inside a scope opened
+    afresh from its seed was given its own first identifiers a second time, one
+    identifier for two facts, and nothing said so.
+
+    Raises:
+        AlphaLabValidationError: If the open stream is the one ``reached`` was
+            minted from, and had given fewer identifiers when the step began. The
+            step's state is not returned.
+    """
+
+    source = _ID_SOURCE.get()
+    if isinstance(source, DeterministicIdSource):
+        if reached is not source._told:
+            source._require_not_behind(reached)
+        told = source._told = source.position
+        return told
     return IdStreamPosition()
 
 
@@ -388,20 +591,40 @@ def id_source_for(position: IdStreamPosition) -> Callable[[], str] | None:
     Built from the seed and advanced by ``draws``, so the next identifier it
     mints is the one the original source would have minted next. Advancing by
     replaying draws is deliberate: it uses the generator's own sequence rather
-    than a jump-ahead of our own, so there is nothing to get subtly wrong, and it
-    costs about 79 ns per draw -- roughly half a second for a run that minted a
-    million identifiers, paid once on resume.
+    than a jump-ahead of our own, so there is nothing to get subtly wrong. Since
+    v4.4 the identifiers passed over are drawn and not written, which is what
+    makes a long run's position cheap to take up (ADR-0094).
 
     Returns ``None`` for an unseeded position, matching :func:`id_source`, so the
     result can be handed to :func:`use_id_source` either way.
+
+    Raises:
+        AlphaLabValidationError: If the position's seed is not one, or it counts
+            fewer than no identifiers.
     """
 
     if position.seed is None:
         return None
+    if position.draws < 0:
+        raise AlphaLabValidationError(
+            f"An identifier stream cannot have minted {position.draws} identifiers."
+        )
     source = DeterministicIdSource(position.seed)
-    for _ in range(position.draws):
-        source()
+    source._taken_up_at(position)
     return source
+
+
+def minted_before(position: IdStreamPosition) -> Iterator[str]:
+    """Every identifier minted from the stream ``position`` is on before it got there, in order.
+
+    What a run that is all its seed's holds, and nothing else does (v4.4,
+    ADR-0094). None for an unseeded position, which has no stream to mint again.
+    """
+
+    source = id_source_for(IdStreamPosition(position.seed, 0, position.branches))
+    if source is not None:
+        for _ in range(position.draws):
+            yield source()
 
 
 def id_scope(seed: int | None) -> AbstractContextManager[None]:

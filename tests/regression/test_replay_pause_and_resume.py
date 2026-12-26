@@ -711,6 +711,7 @@ def _set(path: str, value: object) -> Callable[[dict[str, Any]], None]:
         (_set("next_event_id", "FUT001-REPLAY-00000011"), "'FUT001-REPLAY-00000011' next"),
         (_set("cursor_position.seed", workload.SEED), "seeded"),
         (_set("cursor_position.draws", 3), "drawn 3 identifiers"),
+        (_set("cursor_position.branches", [{"draws": 0, "name": "a"}]), "stream is on a branch"),
         (_set("events.3.event_type", "ReplayResumed"), "missing .session_id."),
         (_events_without("ReplayPaused"), "not ReplayPaused"),
         (_events_without("ReplayAdvanced"), "advanced 8 times"),

@@ -45,7 +45,11 @@ UNKNOWN_ORDER        References an order this state has never seen. Never
 TERMINAL_ORDER       The order can never fill again. Recorded as a break,
                      not applied -- see the cancel/fill race below.
 OVERFILL             Would fill more than was ordered. Never applied.
-INVALID              Non-positive quantity, or negative price/commission.
+INVALID              Non-positive quantity, or a price or commission that is no
+                     number -- or, since v4.4, a fill of another instrument
+                     than its order's. A venue may name an instrument in its own
+                     words, which are not compared; two AlphaLab identifiers
+                     are, and a fill of one of them is not the other's.
 ==================== =====================================================
 
 Out-of-order fills
@@ -84,6 +88,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from enum import Enum, StrEnum, auto, unique
 from typing import Final
+from uuid import UUID
 
 from alphalab.broker.account import BrokerAccount
 from alphalab.broker.exceptions import BrokerValidationError
@@ -98,6 +103,7 @@ from alphalab.broker.position import BrokerPosition
 from alphalab.broker.state import BrokerState
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, canonical_text, plain
+from alphalab.common.ids import is_uuid
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.enums import OrderStatus as CoreOrderStatus
 
@@ -257,6 +263,20 @@ class ExternalOrderMap:
         return self.to_oms.get(broker_order_id)
 
 
+def _of_another_instrument(ordered: str, filled: str) -> bool:
+    """Whether both are AlphaLab's identifiers of instruments, and not the same one's.
+
+    An order carries the ``asset_id`` it was sent for. What a venue reports a fill
+    of is the venue's to word -- a ticker says nothing against an ``asset_id``, and
+    only a declared mapping joins the two (ADR-0040) -- so nothing is concluded
+    from any other pair.
+    """
+
+    if ordered == filled or not is_uuid(ordered) or not is_uuid(filled):
+        return False
+    return UUID(ordered) != UUID(filled)
+
+
 def classify_execution(state: BrokerState, execution: BrokerExecution) -> ExecutionDecision:
     """Decide what a reported fill is, without changing anything.
 
@@ -299,6 +319,15 @@ def classify_execution(state: BrokerState, execution: BrokerExecution) -> Execut
             execution,
             f"Execution {execution.execution_id} references unknown broker order "
             f"{execution.broker_order_id}.",
+        )
+
+    if _of_another_instrument(order.symbol, execution.symbol):
+        return ExecutionDecision(
+            ExecutionOutcome.INVALID,
+            execution,
+            f"Execution {execution.execution_id} is a fill of {execution.symbol}, and order "
+            f"{order.broker_order_id} is for {order.symbol}: the venue holds another order "
+            "under that handle than this state does.",
         )
 
     if order.is_terminal:

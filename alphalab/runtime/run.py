@@ -665,7 +665,7 @@ class RunEngine:
         return _retained(advanced), result
 
     @staticmethod
-    def resume(state: RunState) -> AbstractContextManager[None]:
+    def resume(state: RunState, *, branch: str | None = None) -> AbstractContextManager[None]:
         """The scope a restored run continues in.
 
         **The only definition in AlphaLab that derives an identifier source from
@@ -691,9 +691,27 @@ class RunEngine:
 
         The boundary is between :meth:`advance` calls. A run that processed N
         records resumes at record N+1; nothing is replayed.
+
+        ``branch`` (v4.4, ADR-0094) is for a continuation that is not that one:
+        the state is behind what the run went on to do -- a live session saved
+        before its last order went to the venue -- or is being continued a second
+        time, another way. Minting what the run would have minted would then give
+        one identifier to two facts. Named, the continuation mints from a stream
+        of its own (:meth:`IdStreamPosition.branched
+        <alphalab.common.ids.IdStreamPosition.branched>`), as reproducible as the
+        one it leaves, and every state after its first step records where it left
+        and under what name. Give each such continuation a name no other has. An
+        unseeded run needs none, and is resumed on ``uuid4`` either way.
+
+        Raises:
+            AlphaLabValidationError: If ``branch`` is given and is empty, or not
+                text.
         """
 
-        return use_id_source(RunEngine.id_source_at(state.pipeline.id_position))
+        position = state.pipeline.id_position
+        if branch is not None:
+            position = position.branched(branch)
+        return use_id_source(RunEngine.id_source_at(position))
 
     @staticmethod
     def id_source_at(position: IdStreamPosition) -> Callable[[], str] | None:

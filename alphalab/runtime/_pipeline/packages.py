@@ -18,7 +18,7 @@ from alphalab.allocation.sizing import FixedQuantitySizing
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position, new_id
+from alphalab.common.ids import id_position_after, new_id
 from alphalab.common.instant import read_instant
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.conventions.economics import InstrumentEconomics
@@ -525,7 +525,7 @@ def _place_package(
         refused = state
         for intent in group:
             refused = _refuse_package(refused, intent, timestamp, reason)
-        return evolve(refused, id_position=current_id_position()), _NO_ROUTING
+        return evolve(refused, id_position=id_position_after(refused.id_position)), _NO_ROUTING
 
     if whole:
         for leg in legs:
@@ -612,7 +612,7 @@ def _place_package(
             current, current.oms.orders.find(order.order_id), timestamp, timestamp
         )
     held = tuple(current.oms.orders.find(order.order_id) for order in orders)
-    return evolve(current, id_position=current_id_position()), _Routed(
+    return evolve(current, id_position=id_position_after(current.id_position)), _Routed(
         decisions=tuple(decisions), orders=held
     )
 
@@ -705,7 +705,7 @@ def _work_packages(
             )
             current, turned = _package_turn(current, legs, at, assets, policy, rates)
             routed = routed.then(turned)
-    return evolve(current, id_position=current_id_position()), routed
+    return evolve(current, id_position=id_position_after(current.id_position)), routed
 
 
 def _package_turn(

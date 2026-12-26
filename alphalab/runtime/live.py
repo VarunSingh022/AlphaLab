@@ -93,12 +93,24 @@ Nothing in this module reads a wall clock. ``now`` is a parameter, as ADR-0030
 decision 4 requires, and every timestamp written comes from a record, a report
 or a caller-supplied reading. A live run draws identifiers from the same
 ``id_scope`` a backtest does, so :mod:`alphalab.runtime.run_snapshot` continues
-it unchanged.
+it unchanged -- with what its venue's adapter drew from it too, since v4.4: an
+adapter that names its events from the run's stream did so after the step had
+recorded where the stream stood, and a session saved then went on to give those
+names again (V44-F48).
+
+An order's name reaches the venue: its handle is derived from it
+(:func:`~alphalab.runtime.broker_routing.broker_order_id_for`), so that sending
+it again addresses the same order. A seed therefore names a session's orders for
+the venue too. Two sessions started from one seed, or one restored from a save
+older than the last order it sent, would send different orders under one handle.
+:meth:`LiveSession.resume` takes the name of a ``branch`` for that (v4.4,
+ADR-0094); ``RunConfig.seed`` left ``None``, its default, has no such question.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
 from uuid import UUID
@@ -136,6 +148,7 @@ from alphalab.broker.state import BrokerState, ConnectionStatus
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.evolve import evolve
+from alphalab.common.ids import current_id_position
 from alphalab.common.packed import Form, packed_log, packed_map, packing_due
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.capabilities import CompatibilityReport
@@ -536,6 +549,28 @@ def _require_settled_account(config: ExecutionPipelineConfig, broker: BrokerStat
         )
 
 
+def _with_names_drawn(state: LiveRunState) -> LiveRunState:
+    """``state`` with its run where its identifier stream stands, the adapter having drawn from it.
+
+    A run's step records where the stream had got to; what an adapter mints comes
+    after it (:class:`~alphalab.broker.paper.PaperBroker` names four things a
+    market order). Read only from the run's own stream -- the one its position or
+    its configuration names -- and never back: a call made outside the session's
+    scope, or in one opened afresh, leaves the run where it was.
+    """
+
+    run = state.run
+    known, reached = run.pipeline.id_position, current_id_position()
+    if (
+        reached.seed is None
+        or reached == known
+        or reached.seed not in (known.seed, run.config.seed)
+        or known.minted_on(reached) > reached.draws
+    ):
+        return state
+    return evolve(state, run=evolve(run, pipeline=evolve(run.pipeline, id_position=reached)))
+
+
 class LiveSession:
     """Drives a live run: settle, advance, route.
 
@@ -602,7 +637,7 @@ class LiveSession:
 
         _require_settled_routing(state.run.pipeline.config, state.routing)
         broker_state, events = broker.connect(state.broker, timestamp)
-        return evolve(state, broker=broker_state), events
+        return _with_names_drawn(evolve(state, broker=broker_state)), events
 
     @staticmethod
     @in_accounting_context
@@ -617,7 +652,7 @@ class LiveSession:
         """
 
         broker_state, events = broker.disconnect(state.broker, reason, timestamp)
-        return evolve(state, broker=broker_state), events
+        return _with_names_drawn(evolve(state, broker=broker_state)), events
 
     @staticmethod
     @in_accounting_context
@@ -734,7 +769,7 @@ class LiveSession:
 
         routed = tuple(attempts)
         return (
-            evolve(current, routed=current.routed.extend(routed)),
+            _with_names_drawn(evolve(current, routed=current.routed.extend(routed))),
             routed,
             tuple(events),
         )
@@ -1107,7 +1142,8 @@ class LiveSession:
             config=state.routing,
             capability=capability,
         )
-        return evolve(state, broker=result.broker_state, children=result.children), result
+        sent = evolve(state, broker=result.broker_state, children=result.children)
+        return _with_names_drawn(sent), result
 
     @staticmethod
     @in_accounting_context
@@ -1128,7 +1164,8 @@ class LiveSession:
             broker_state, events = broker.cancel_order(
                 broker_state, request.broker_order_id, request.requested_at
             )
-        return evolve(state, broker=broker_state, requests=ledger), decision, events
+        asked = evolve(state, broker=broker_state, requests=ledger)
+        return _with_names_drawn(asked), decision, events
 
     @staticmethod
     @in_accounting_context
@@ -1153,19 +1190,29 @@ class LiveSession:
                 request.price,
                 request.requested_at,
             )
-        return evolve(state, broker=broker_state, requests=ledger), decision, events
+        asked = evolve(state, broker=broker_state, requests=ledger)
+        return _with_names_drawn(asked), decision, events
 
     @staticmethod
-    def resume(state: LiveRunState) -> object:
+    def resume(state: LiveRunState, *, branch: str | None = None) -> AbstractContextManager[None]:
         """The scope a restored live run continues in.
 
         Delegates to :meth:`~alphalab.runtime.run.RunEngine.resume`, which is the
         only implementation of this contract in AlphaLab. A live run's
         identifier stream is the run's, and restoring the venue binding does not
         touch it.
+
+        **A restart of a seeded session names a ``branch`` unless its envelope was
+        saved after the last order was sent** (v4.4, ADR-0094). An order the
+        venue holds and the envelope does not was named from the stream this
+        would continue, and its handle with it: the next order would go out under
+        the same one, and the venue's fill of the first would be taken for the
+        second's. A session that saves before it sends -- :meth:`advance` with
+        ``route=False``, save, :meth:`route_working_orders` -- has no such order.
+        Use a name no other restart has, such as the instant it is made.
         """
 
-        return RunEngine.resume(state.run)
+        return RunEngine.resume(state.run, branch=branch)
 
     @staticmethod
     @in_accounting_context

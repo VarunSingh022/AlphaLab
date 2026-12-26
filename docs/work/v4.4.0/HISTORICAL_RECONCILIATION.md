@@ -12,11 +12,11 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**811 items.**
+**812 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 632 |
+| 1. Completed and verified | 633 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 1 |
 | 4. To be implemented in v4.4 | 0 |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-93 items: completed and verified 89, superseded or reclassified 3, deliberately excluded 1.
+94 items: completed and verified 90, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -612,6 +612,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0091 | a linkers deflation floor valued by a stated model |  | **Accepted** (2026-12-24), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0091-a-linkers-deflation-floor-valued-by-a-stated-model.md | 1. Completed and verified |  |
 | ADR-0092 | time counted in whole nanoseconds |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0092-time-counted-in-whole-nanoseconds.md | 1. Completed and verified |  |
 | ADR-0093 | a strategys settings kept with their types |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), which brings this work into v4.4.0 and say... | 0093-a-strategys-settings-kept-with-their-types.md | 1. Completed and verified |  |
+| ADR-0094 | one identifier algorithm one stream and a branch for a continuation that is not a repeat |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose sixth phase asks that the five open ... | 0094-one-identifier-algorithm-one-stream-and-a-branch-for-a-continuation-that-is-not-a-repeat.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
@@ -665,13 +666,13 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-011.44 | Persisting AllocationState (ADR-0023). |  | DELIVERED | ADR-0023 | 1. Completed and verified |  |
 | HIS-011.45 | Changing how attribution is computed or what a contribution records. |  | EXPIRED | ADR-0021 | 5. Superseded or reclassified |  |
 | HIS-011.46 | Changing the budget pre-check or making CapitalBudget consumable. |  | EXPIRED | ALC-007 (v3.11); OFE-003 (v3.12) | 5. Superseded or reclassified |  |
-| HIS-012.47 | A PRNG registry, generator abstraction, or pluggable ID algorithm. |  | BOUNDARY | ADR-0022 | 6. Deliberately excluded |  |
-| HIS-012.48 | A generator-version field separate from the snapshot schema version. |  | BOUNDARY | ADR-0022 | 6. Deliberately excluded |  |
-| HIS-012.49 | Serializing generator internal state. |  | BOUNDARY | ADR-0022; tests/regression/test_id_stream_continuation.py | 6. Deliberately excluded |  |
+| HIS-012.47 | A PRNG registry, generator abstraction, or pluggable ID algorithm. (Decided in v4.4, ADR-0094 section 2: on... |  | BOUNDARY | ADR-0022; ADR-0094 | 6. Deliberately excluded |  |
+| HIS-012.48 | A generator-version field separate from the snapshot schema version. (Decided in v4.4, ADR-0094 section 2: ... |  | BOUNDARY | ADR-0022; ADR-0094 | 6. Deliberately excluded |  |
+| HIS-012.49 | Serializing generator internal state. (Decided in v4.4, ADR-0094 section 3: a place in the stream, taken up... |  | BOUNDARY | ADR-0022; ADR-0094; tests/regression/test_id_stream_continuation.py | 6. Deliberately excluded |  |
 | HIS-012.50 | Removing or replacing the ContextVar. |  | BOUNDARY | alphalab/common/ids.py | 6. Deliberately excluded |  |
-| HIS-012.51 | Threading an id source through engine signatures. |  | BOUNDARY | ADR-0022 | 6. Deliberately excluded |  |
+| HIS-012.51 | Threading an id source through engine signatures. (Decided in v4.4, ADR-0094 section 1: the source stays am... |  | BOUNDARY | ADR-0022; ADR-0094 | 6. Deliberately excluded |  |
 | HIS-012.52 | Any change to asset_id derivation, its four inputs, or the instrument namespace. |  | BOUNDARY | tests/regression/test_instrument_identity_reaches_a_fill.py | 6. Deliberately excluded |  |
-| HIS-012.53 | Per-category or per-engine identifier streams. |  | BOUNDARY | ADR-0022 | 6. Deliberately excluded |  |
+| HIS-012.53 | Per-category or per-engine identifier streams. (Decided in v4.4, ADR-0094 sections 4 and 5: one stream a ru... |  | BOUNDARY | ADR-0022; ADR-0094 | 6. Deliberately excluded |  |
 | HIS-013.54 | A migration framework or version-translation layer. |  | DELIVERED | PER-001; BDY-007 (v3.10) | 1. Completed and verified |  |
 | HIS-013.55 | Schema constants for Market, Risk, Execution, Analytics or Strategy. |  | SUPERSEDED | ADR-0023 | 5. Superseded or reclassified |  |
 | HIS-013.56 | Persisting BrokerState or ExternalOrderMap (ADR-0024). |  | DELIVERED | ADR-0024; alphalab/broker/snapshot.py | 1. Completed and verified |  |

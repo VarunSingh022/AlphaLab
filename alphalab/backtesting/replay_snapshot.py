@@ -440,6 +440,11 @@ def _check_cursor(snapshot: ReplaySnapshot) -> None:
             f"its cursor's identifier stream is seeded {position.seed!r}, and a run seeded "
             f"{run.seed!r} replays with {expected_seed!r}."
         )
+    if position.branches:
+        raise _refuse(
+            "its cursor's identifier stream is on a branch: a cursor is only ever taken up "
+            "where it stood."
+        )
     events, dropped = snapshot.events, snapshot.events_dropped
     if dropped < 0:
         raise _refuse(f"its cursor's log dropped {dropped} events.")

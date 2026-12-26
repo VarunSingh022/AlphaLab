@@ -30,6 +30,7 @@ import pytest
 
 from alphalab.common.ids import (
     DeterministicIdSource,
+    IdStreamBranch,
     IdStreamPosition,
     current_id_position,
     id_scope,
@@ -186,7 +187,7 @@ def test_an_unseeded_position_rebuilds_to_the_uuid4_default() -> None:
 
 
 def test_a_large_position_remains_practical() -> None:
-    """Advancing replays the generator's own sequence; ~1 us per draw."""
+    """Advancing draws the generator's own sequence, and writes none of it (v4.4)."""
 
     resumed = id_source_for(IdStreamPosition(SEED, 100_000))
 
@@ -539,11 +540,17 @@ def test_no_second_owner_of_the_stream_position() -> None:
 
 
 def test_the_generator_state_is_not_the_persistence_contract() -> None:
-    """Two integers, not a dump of generator words."""
+    """Two integers, not a dump of generator words -- and, since v4.4, each branch by name.
+
+    ``branches`` is as a person would say it, where the stream was left and what
+    for, and is not written for a run that took none (ADR-0094).
+    """
 
     import dataclasses
 
     names = {field.name for field in dataclasses.fields(IdStreamPosition)}
 
-    assert names == {"seed", "draws"}
+    assert names == {"seed", "draws", "branches"}
+    assert {field.name for field in dataclasses.fields(IdStreamBranch)} == {"draws", "name"}
+    assert IdStreamPosition(SEED, 3).__serializable__() == {"seed": SEED, "draws": 3}
     assert not hasattr(IdStreamPosition, "getstate")

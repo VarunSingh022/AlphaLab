@@ -350,6 +350,25 @@ parameter through every engine method would put a reproducibility argument on
 APIs that have nothing to do with reproducibility. The scope is explicit,
 nests, and is restored on exit.
 
+**One algorithm, one stream a run, one place in it** (ADR-0022, decided for good in
+v4.4 by ADR-0094). The place is the seed and how many identifiers were drawn,
+recorded on the pipeline's state by every transition that draws one; a restored run
+mints the next. No decision a run takes depends on its seed. Four rules keep one
+identifier to one fact:
+
+- **A continuation that is not a repeat takes a branch**: `resume(state, branch=name)`
+  opens a stream of its own, a function of the seed, the place and the name, and the
+  position records it. A save behind what a live session went on to send, or one
+  continued two ways, needs one. An unseeded run does not.
+- **A step on a stream behind its run is refused.** A scope opened again from the seed
+  starts its stream again.
+- **A venue's fill of another AlphaLab instrument than its order's is a break.**
+- **A reproducibility manifest is held to the record**: every name in it is one the
+  seed's own stream minted, once.
+
+The interpreter's generator is held to the algorithm before the first seeded
+identifier is minted, and one that draws other bits is refused.
+
 The replay cursor mints its own lifecycle event ids from a *separate* stream
 (`seed + REPLAY_CURSOR_SEED_OFFSET`). Drawing them from the execution path's
 stream would shift the identity of every order and fill in a replay, and parity

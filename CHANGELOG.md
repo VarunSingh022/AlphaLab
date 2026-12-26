@@ -28,6 +28,24 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **A branch of a run's identifiers, for a continuation that is not a repeat** (ADR-0094,
+  W33; HIS-012.47, .48, .49, .51 and .53 decided). A run taken up from its saved place
+  mints the identifiers it would have minted. That names two facts alike when the save
+  is behind what happened, or is continued twice, two ways. `RunEngine.resume`,
+  `LiveSession.resume`, `TradingSession.resume` and `BacktestEngine.resume` take
+  `branch="..."`, a name for the continuation: it then mints from a stream of its own, a
+  function of the seed, the place and the name, and every state after its next step
+  records it. A run that takes none is unchanged to the byte; one that does is written at
+  pipeline version 10. An unseeded run needs none.
+  - *Decided with it*: one identifier algorithm and one stream a run. A test of v4.3.0's
+    twenty frozen workloads finds nothing that a run decides to depend on its seed.
+  - *The interpreter is held to the algorithm*: the first seeded source a process builds
+    asks Python's generator for a known answer, and one that draws other bits is refused.
+    Python documents only `random()` to be the same in every version.
+  - *Taking a long run up* no longer writes out every identifier it passes over.
+  - `docs/LIVE_SESSIONS.md` says what an order is called at its venue and how a session is
+    saved and restarted; `examples/103_restart_a_live_session.py` does it.
+
 - **A strategy's settings, kept with their types** (ledger LIM-004, ADR-0093, W32). What
   a strategy is configured with is recorded as JSON, so after a restore a `Decimal` was
   its text, a tuple a list and a set refused, unless the strategy's class declared the
@@ -419,6 +437,14 @@ v4.3 identity is reproduced without it.
 
 ## Changed
 
+- A step on a stream that is behind its run is refused (ADR-0094). A scope opened again
+  from a run's seed starts that seed's identifiers again, and gave the run its own first
+  names a second time. `RunEngine.resume(state)` takes a run up where it stands.
+- A recorded identifier position is read whole: a key this build does not know, a count
+  or a seed below zero, or a place in a stream with no seed, is refused (ADR-0094). No
+  release wrote one.
+- `LiveSession.resume` is annotated as the context manager it returns, where it said
+  `object`.
 - `RunProvenance.schema_version` is what the record's own `produced_at` needs -- 2 when
   it counts nanoseconds, 1 otherwise -- whatever is passed, and is left out of equality,
   as `produced_at` is (ADR-0092). It was always 1.
@@ -535,6 +561,34 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **A venue's fill could be booked on another order** (V44-F49, ADR-0094). A seeded live
+  session restored from an envelope older than its last sent order gave its next order the
+  lost one's identifier, and so its handle at the venue. The venue's fill of the lost
+  order -- ten of one share at 100 -- was booked as ten of whatever the next was for. A
+  fill of another AlphaLab instrument than its order's is now a break, `INVALID`, and
+  booked nowhere. Two orders in one instrument cannot be told apart so: restart such a
+  session on a branch, save before sending, or leave its seed unset, which is the default
+  and never had the defect.
+- **A saved run could use its identifiers twice** (V44-F48, ADR-0022). Four transitions
+  between a run's records drew identifiers and did not record how many: a deposit
+  (`fund`), a conversion of cash (`convert_cash`), a day's accrual, and the close of an
+  accrual that rounds to nothing. So did every `LiveSession` call whose adapter names its
+  events from the run's stream, as `PaperBroker` does. A seeded run saved right after one
+  gave the same names out again when it was restored. Each now records its place, and a
+  test holds every transition to it. An envelope saved short by an earlier release is
+  continued as it would have been there; a `branch` repeats nothing.
+- **A manifest vouched for a run its seed did not name** (V44-F50). `manifest_for_run`
+  refuses an unseeded run, since no rerun reproduces its record, and asked only the
+  configuration. A run that declares a seed and is stepped by hand with no
+  `id_scope(seed)` open, or was funded before it was opened, was vouched for with no gap,
+  and an identical rerun had another result. It is refused, as `migrate_manifest` refuses
+  such a manifest: every order, fill, trade, report and transaction a run kept is held to
+  what its seed's stream minted.
+- **An episode's identifiers were not its configuration's** (V44-F51, ADR-0069).
+  `EpisodeEnvironment` said they came from its configuration's seed. They came from
+  whatever stream the caller had open, which it moved, or from none. Each episode now
+  mints from the start of its configuration's seed and leaves the caller's stream alone;
+  observations, rewards and `environment_id` are what they were.
 - **A declared configuration could read back as another value** (V44-F47, FUT-002). A
   restore rebuilds a strategy's declared dataclass from what it held. One that changes
   what it is given, such as basis points held as a fraction, changed it a second time: a

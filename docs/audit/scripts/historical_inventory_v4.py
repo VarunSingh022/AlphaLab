@@ -692,20 +692,24 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         (
             "A PRNG registry",
             "BOUNDARY",
-            "ADR-0022",
-            "One seeded stream per run.",
+            "ADR-0022; ADR-0094",
+            "Decided in v4.4 (W33): one algorithm, measured against two others, either of which "
+            "would give every seeded run new identities.",
         ),
         (
             "A generator-version field",
             "BOUNDARY",
-            "ADR-0022",
-            "Versioned by the snapshot schema.",
+            "ADR-0022; ADR-0094",
+            "Decided in v4.4 (W33): a position that states no algorithm was minted by the one "
+            "there is; a second would be stated, and a statement a build does not know is "
+            "refused. The interpreter is held to the one there is.",
         ),
         (
             "Serializing generator internal state",
             "BOUNDARY",
-            "ADR-0022; tests/regression/test_id_stream_continuation.py",
-            "A position, not generator state, is persisted.",
+            "ADR-0022; ADR-0094; tests/regression/test_id_stream_continuation.py",
+            "A position, not generator state, is persisted. Decided in v4.4 (W33): what was "
+            "minted is passed over without writing it, which was most of what a restore cost.",
         ),
         (
             "Removing or replacing the ContextVar",
@@ -716,8 +720,9 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         (
             "Threading an id source through engine signatures",
             "BOUNDARY",
-            "ADR-0022",
-            "Unchanged.",
+            "ADR-0022; ADR-0094",
+            "Decided in v4.4 (W33): the source stays ambient. None of the four defects found in "
+            "how a stream is continued is one a parameter would have prevented.",
         ),
         (
             "Any change to asset_id derivation",
@@ -728,8 +733,10 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         (
             "Per-category or per-engine identifier streams",
             "BOUNDARY",
-            "ADR-0022",
-            "Unchanged; replay's second stream is FUT-001's concern.",
+            "ADR-0022; ADR-0094",
+            "Decided in v4.4 (W33): one stream a run, whose decisions do not depend on its seed; "
+            "and, built, a branch for the one case that needs another stream, a continuation "
+            "that is not a repeat. Replay's second stream is FUT-001's concern.",
         ),
     ),
     "HIS-013": (

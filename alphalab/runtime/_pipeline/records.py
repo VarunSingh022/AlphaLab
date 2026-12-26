@@ -15,7 +15,7 @@ from alphalab.analytics.attribution import TradeRecord
 from alphalab.analytics.engine import PortfolioSnapshot
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position
+from alphalab.common.ids import id_position_after
 from alphalab.common.instant import seconds_between
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.contribution import StrategyContribution
@@ -593,7 +593,7 @@ def _after_book_change(
         portfolio=portfolio,
         risk=risk,
         portfolio_snapshots=state.portfolio_snapshots.append(snapshot),
-        id_position=current_id_position(),
+        id_position=id_position_after(state.id_position),
     )
 
 
