@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1286) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1293) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -97,8 +97,8 @@ nanoseconds (W31, VF845-VF955), a strategy's settings kept with their types
 (W33, VF1019-VF1084), and what a run is told between its records on every driver and
 every instruction from every hook, capital moved between a run's strategies, a series
 read at a calendar's sessions, and what an account on margin must trade, may borrow and is
-told, and what a limit order sent through the market pays (W34, VF1085-VF1286). Run them
-with ``--only VF01,...``.
+told, and what a limit order sent through the market pays and what a
+venue's fill may cost (W34, VF1085-VF1293). Run them with ``--only VF01,...``.
 """
 
 from __future__ import annotations
@@ -148,6 +148,13 @@ _QUEUES = "alphalab/runtime/_pipeline/queues.py"
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
+    "SP137": Mutation(
+        "SP137",
+        "a report's fill left out of the OMS the state takes in",
+        "alphalab/runtime/_pipeline/reports.py",
+        "            current, report, order.side, rates, oms=oms, reported=reported\n",
+        "            current, report, order.side, rates, reported=reported\n",
+    ),
     "T10": Mutation(
         "T10",
         "a fixed grid instant reads the point before one exactly on it",
@@ -10266,6 +10273,63 @@ V44: tuple[Any, ...] = (
         _ALGORITHMIC,
         "    if turn.waits and not modelled and _queued_child(child):\n",
         "    if turn.waits and _queued_child(child):\n",
+    ),
+    # --- V44-F59: a session books what its venue reports -----
+    Mutation(
+        "VF1287",
+        "A venue's purchase its cash does not cover would stop the session.",
+        _REPORTS,
+        "            financed=reported\n            or _purchased_on_margin(",
+        "            financed=_purchased_on_margin(",
+    ),
+    Mutation(
+        "VF1288",
+        "A run's own model would fill what its cash cannot pay.",
+        _REPORTS,
+        "    *,\n"
+        "    reported: bool = False,\n"
+        ") -> tuple[ExecutionPipelineState, tuple[CoreFill, ...], tuple[CoreTrade, ...]]:\n",
+        "    *,\n"
+        "    reported: bool = True,\n"
+        ") -> tuple[ExecutionPipelineState, tuple[CoreFill, ...], tuple[CoreTrade, ...]]:\n",
+    ),
+    Mutation(
+        "VF1289",
+        "A venue's report would be booked as a model's fill.",
+        _PIPELINE,
+        "            _record_venue_execution(state, order, report), order, "
+        "(report,), rates, reported=True\n",
+        "            _record_venue_execution(state, order, report), order, (report,), rates\n",
+    ),
+    Mutation(
+        "VF1290",
+        "A venue's currency deal its cash does not cover would stop the session.",
+        _RUN_SETTLEMENT,
+        "                else _fx_cost(terms, report, signed_quantity)[0]\n"
+        "                if reported\n",
+        "",
+    ),
+    Mutation(
+        "VF1291",
+        "A fill of an order the run had ended would stop the session, and the fills with it.",
+        _LIVE,
+        "            if not oms_order.is_open and execution.execution_id not in booked:\n",
+        "            if False:\n",
+    ),
+    Mutation(
+        "VF1292",
+        "A fill delivered again of an order it completed would be a break.",
+        _LIVE,
+        "            if not oms_order.is_open and execution.execution_id not in booked:\n",
+        "            if not oms_order.is_open:\n",
+    ),
+    Mutation(
+        "VF1293",
+        "A fill of an order the run had ended would be passed over, and no break kept of it.",
+        _LIVE,
+        "                current = evolve(current, "
+        "reconciliation=current.reconciliation.record(decision))\n",
+        "",
     ),
 )
 

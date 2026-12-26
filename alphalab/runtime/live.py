@@ -132,6 +132,7 @@ from alphalab.broker.order import BrokerOrder
 from alphalab.broker.protocol import BrokerProtocol
 from alphalab.broker.reconciliation import (
     ExecutionDecision,
+    ExecutionOutcome,
     ExternalOrderMap,
     ReconciliationLog,
     apply_execution,
@@ -716,6 +717,12 @@ class LiveSession:
         nothing. It is not an error to raise on -- a venue reporting a fill for
         an order AlphaLab has forgotten is precisely what reconciliation is for,
         and raising here would stop a live run over a bookkeeping disagreement.
+
+        Nor is a fill of an order the run has ended and the venue had not (v4.4,
+        V44-F59): a cancel and a fill that crossed, seen from the book. It is a
+        ``TERMINAL_ORDER`` break, as it is when the venue-side ledger holds the
+        order ended: recorded, not booked, and for a reconcile to settle. Until
+        v4.4 it raised, and the fills reported with it were not booked either.
         """
 
         current = state
@@ -735,6 +742,18 @@ class LiveSession:
             if oms_order is None:
                 # The venue-side ledger accepted it, but the run holds no order
                 # under that handle. Recorded, not raised: see the docstring.
+                outcomes.append(SettledExecution(execution, decision))
+                continue
+
+            booked = current.run.pipeline.execution.reports
+            if not oms_order.is_open and execution.execution_id not in booked:
+                decision = ExecutionDecision(
+                    ExecutionOutcome.TERMINAL_ORDER,
+                    execution,
+                    f"This run ended order {oms_order.order_id.value} ({oms_order.status}), and "
+                    f"the venue reports a fill of it: nothing is booked until they agree.",
+                )
+                current = evolve(current, reconciliation=current.reconciliation.record(decision))
                 outcomes.append(SettledExecution(execution, decision))
                 continue
 

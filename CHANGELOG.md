@@ -640,6 +640,14 @@ v4.3 identity is reproduced without it.
   - while a halt held the position that comes first, which kept every other from being
     sold; and while a package that would have closed it waited for a halted leg. What can
     trade is now sold before what cannot, and a package puts a call off for one instant.
+- **A live session could not book a trade its venue had made** (V44-F59, ADR-0033 amended;
+  since v2.16). An order sent for all the cash and filled a cent higher, or charged a
+  dollar of commission, raised `InsufficientFundsError` out of `LiveSession.settle` and
+  `advance`, and the session went no further. A venue's fill is now booked whatever the
+  cash, and what the cash does not cover is a debit. A fill of an order the run had ended
+  raised too, and took every fill reported with it: it is now the `TERMINAL_ORDER` break
+  the broker layer already called it. A fill a run's own model makes is paid from cash the
+  account holds, as before.
 - **A limit order sent through the market was filled as if it had been waiting** (V44-F58,
   ADR-0060 amended; since v3.11). Held to a later event -- by `NEXT_EVENT` or `NEXT_OPEN`,
   by a latency or a halt, or sent from a slice, a timer or a fill -- it paid its own limit at a quote

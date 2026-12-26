@@ -254,7 +254,8 @@ date are all wrong, or absent.
          neither holds back anything here. Each was counted at its whole value.
      - A venue's fill the cash cannot pay stops the run with
        `InsufficientFundsError`, since a fill that happened cannot be
-       declined.
+       declined. *Amended in v4.4.0 (V44-F59): for that very reason it is
+       booked, and the leg it pays is owed (ADR-0033).*
      - A record declaring `FxTerms` may state a lot or a minimum notional. A
        settlement rule, margin terms or borrow terms beside its FX terms are
        refused: a deal settles by its own rule, and it leaves no position for

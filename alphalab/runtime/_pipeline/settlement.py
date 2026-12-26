@@ -75,6 +75,8 @@ def _book_fx_deal(
     signed_quantity: Decimal,
     contributions: tuple[StrategyContribution, ...],
     rates: FxRates,
+    *,
+    reported: bool = False,
 ) -> PortfolioState:
     """An FX fill, booked as the two currencies it exchanges (ADR-0067).
 
@@ -84,7 +86,8 @@ def _book_fx_deal(
 
     A forward under one of the account's margin agreements (v4.4, ADR-0085) is
     booked as owed, with each contributing strategy's part of it, and what it
-    raises the initial requirement by is posted with it.
+    raises the initial requirement by is posted with it. One a venue ``reported``
+    happened, so the leg it pays is owed whatever the cash (V44-F59).
     """
 
     refusal = _fx_refusal(state, record)
@@ -134,6 +137,8 @@ def _book_fx_deal(
             financed=(
                 None
                 if agreement is not None
+                else _fx_cost(terms, report, signed_quantity)[0]
+                if reported
                 else _left_owing(state, terms, report, signed_quantity, instant, rates)
             ),
             forward=terms.kind is FxKind.FORWARD,

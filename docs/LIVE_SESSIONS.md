@@ -36,6 +36,12 @@ credentials and the supervision are the host's (`docs/INTEGRATION.md`,
   instrument trades in, and in `routing`'s where no registry describes the
   instrument. A fill that names another of AlphaLab's instruments than its order
   is for is a break, and is not booked (v4.4).
+- **A fill is booked whatever the cash** (v4.4). It happened. What the cash does not
+  cover, a cent of slippage or a commission on an order sent for all of it, is a debit
+  in the book, and leaves nothing to buy with until a sale or a deposit makes it good.
+- **A fill of an order the session had ended is a break** (v4.4): a cancel and a fill
+  that crossed. It is in `state.open_breaks`, nothing is booked, and the fills reported
+  with it are. Reconcile with the venue to settle it.
 
 ## What an order is called
 

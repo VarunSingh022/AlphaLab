@@ -154,7 +154,15 @@ def _apply_reports(
     order: OMSOrder,
     reports: tuple[ExecutionReport, ...],
     rates: FxRates = NO_RATES,
+    *,
+    reported: bool = False,
 ) -> tuple[ExecutionPipelineState, tuple[CoreFill, ...], tuple[CoreTrade, ...]]:
+    """``order``'s ``reports`` booked: in the OMS, the portfolio, the allocation and the record.
+
+    ``reported`` says a venue reported them, and no model of this run's filled them: they
+    happened, so what they cost is owed whatever the cash (V44-F59).
+    """
+
     current = state
     fills: list[CoreFill] = []
     trades: list[CoreTrade] = []
@@ -171,7 +179,9 @@ def _apply_reports(
         # booking reads nothing of the OMS (TD-145).
         oms = _oms_after(current.oms, order.order_id, report)
         fill, trade = _canonical_execution(report, order.side)
-        current = _apply_report_to_portfolio(current, report, order.side, rates, oms=oms)
+        current = _apply_report_to_portfolio(
+            current, report, order.side, rates, oms=oms, reported=reported
+        )
         if BUY_IN in before.metadata:
             current = _buy_in_charges(current, before, report)
         # Reconcile allocation budgets with executed notional, expressed in the
@@ -401,6 +411,7 @@ def _apply_report_to_portfolio(
     rates: FxRates = NO_RATES,
     *,
     oms: OMSState | None = None,
+    reported: bool = False,
 ) -> ExecutionPipelineState:
     # Seam 2 of ADR-0028, before anything is read or applied, on the one path a
     # simulated fill and a venue fill both take -- the site ADR-0027 decision 6
@@ -422,7 +433,7 @@ def _apply_report_to_portfolio(
         # ADR-0067: an FX deal books the two currencies it exchanges, and no position.
         assert isinstance(fx.terms, FxTerms)  # the registry's fx_pairs says so
         portfolio = _book_fx_deal(
-            state, report, fx, fx.terms, signed_quantity, contributions, rates
+            state, report, fx, fx.terms, signed_quantity, contributions, rates, reported=reported
         )
     else:
         portfolio = PortfolioEngine.apply_fill(
@@ -435,7 +446,8 @@ def _apply_report_to_portfolio(
             report.currency,
             economics=_economics_of(state, report.asset_id),
             settles_at=_settles_at(state, report.asset_id, report.timestamp),
-            financed=_purchased_on_margin(state, report.asset_id, signed_quantity)
+            financed=reported
+            or _purchased_on_margin(state, report.asset_id, signed_quantity)
             or _spends_owed_cash(state, report, signed_quantity)
             or _spends_what_is_lent(state, report, signed_quantity, rates),
         )

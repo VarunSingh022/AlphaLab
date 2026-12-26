@@ -800,7 +800,7 @@ findings:
     rationale: "Parity between live and backtest."
     release: "v3.11.0"
     implementation_status: "implemented (v3.11.0)"
-    test_status: "tests/integration/test_live_requests_and_children.py"
+    test_status: "tests/integration/test_live_requests_and_children.py; tests/integration/test_a_session_books_what_its_venue_reports.py"
     benchmark_status: "n/a"
     documentation_status: "CHANGELOG 3.11.0; ADR-0046"
     api_impact: "additive"
@@ -810,6 +810,7 @@ findings:
     v4_disposition: "FIX"
     verified: "code review"
     v311_outcome: "LiveSession.settle and advance take FxRates; a foreign fill converts at the declared rate or raises MissingRateError."
+    v440_outcome: "Corrected further (W34, V44-F59, ADR-0033 amended), as found in v2.16.0 to v4.3.0: a venue's fill its cash did not cover, by a cent or by its commission, and one of an order the run had ended, each raised out of settle and stopped the session. The first is booked, and the shortfall is a debit; the second is a TERMINAL_ORDER break that holds up no other fill."
 
   - id: "PRF-001"
     category: "performance"

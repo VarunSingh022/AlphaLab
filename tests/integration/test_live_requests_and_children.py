@@ -57,7 +57,6 @@ from alphalab.execution.policy import ImmediateFill
 from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.market.record import MarketRecord
-from alphalab.oms.exceptions import InvalidTransitionError
 from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.persistence import deserialize, serialize
@@ -602,10 +601,10 @@ def test_a_child_of_an_order_the_run_does_not_hold_is_not_sent() -> None:
 
 
 @pytest.mark.parametrize("in_children", [False, True])
-def test_a_fill_of_an_order_ended_in_the_book_alone_is_refused_either_way(
+def test_a_fill_of_an_order_ended_in_the_book_alone_is_a_break_either_way(
     in_children: bool,
 ) -> None:
-    """The venue traded an order the caller had ended without it: said, and nothing half applied."""
+    """The venue traded an order the caller had ended without it: said, and nothing booked."""
 
     venue = _Venue()
     if in_children:
@@ -620,8 +619,11 @@ def test_a_fill_of_an_order_ended_in_the_book_alone_is_refused_either_way(
     )
     state = replace(state, run=replace(state.run, pipeline=pipeline))
 
-    with pytest.raises(InvalidTransitionError, match="Cannot partially fill order in status"):
-        LiveSession.settle(state, [fill])
+    after, (settled,) = LiveSession.settle(state, [fill])
+
+    assert settled.decision.outcome is ExecutionOutcome.TERMINAL_ORDER and not settled.booked
+    assert after.open_breaks == (settled.decision,)
+    assert after.run.pipeline == state.run.pipeline
 
 
 def test_the_bindings_are_not_carried_twice() -> None:

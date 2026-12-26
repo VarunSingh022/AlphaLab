@@ -1026,6 +1026,15 @@ class ExecutionPipeline:
         before the economics are applied, and the simulator mints a fresh
         execution id per event, so it cannot redeliver.
 
+        **What it cost is booked whatever the cash** (v4.4, V44-F59). A venue fills at
+        its price and charges its commission, and an order sent for all the cash can
+        come to more than it. The trade happened, so the difference is a debit, which
+        lending or a deposit makes good and which leaves nothing to buy with until then.
+        Until v4.4 it raised ``InsufficientFundsError``: the book could not record a
+        trade its own venue had done, and a session delivered the fill went no further.
+        A fill the run's own model makes is still paid from cash the account holds, and
+        stops the run when it cannot be.
+
         Returns:
             The next state and the fills and trades this report produced. A
             report whose ``execution_id`` has already been applied returns the
@@ -1043,7 +1052,7 @@ class ExecutionPipeline:
         _require_traded_currency(state, report)
 
         applied, fills, trades = _apply_reports(
-            _record_venue_execution(state, order, report), order, (report,), rates
+            _record_venue_execution(state, order, report), order, (report,), rates, reported=True
         )
         return evolve(applied, id_position=id_position_after(applied.id_position)), fills, trades
 
