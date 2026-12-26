@@ -44,6 +44,7 @@ change to its own.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from decimal import (
@@ -198,6 +199,41 @@ def canonical_text(value: Decimal) -> str:
     # zeros and never rounds a digit away.
     exact = Context(prec=len(value.as_tuple().digits), Emin=-999999, Emax=999999)
     return format(value.normalize(exact), "f")
+
+
+def finite_decimal(value: object, field_name: str) -> Decimal:
+    """``Decimal(value)`` for a persisted decimal, refused unless it is finite.
+
+    For the decoders of persisted state that parse their own decimals (v4.4,
+    programme finding V44-F09): no state this library persists holds ``NaN``
+    or ``Infinity``, so one in a payload is corruption, refused as a
+    ``ValueError`` -- an :class:`AlphaLabValidationError` -- that each such
+    decoder already turns into its own refusal.
+
+    Raises:
+        AlphaLabValidationError: If ``value`` is not finite.
+        decimal.InvalidOperation: If ``value`` is not a decimal at all.
+        TypeError: If ``value`` is of a type ``Decimal`` does not read.
+    """
+
+    return require_finite(Decimal(value), field_name)  # type: ignore[arg-type]
+
+
+def finite_float(value: object, field_name: str) -> float:
+    """``float(value)`` for a persisted ratio, refused unless it is finite.
+
+    An instant is read by :func:`~alphalab.common.instant.finite_instant`, which
+    keeps one that counts nanoseconds.
+
+    Raises:
+        AlphaLabValidationError: If ``value`` is not finite.
+        ValueError, TypeError: If ``value`` is not a number ``float`` reads.
+    """
+
+    number = float(value)  # type: ignore[arg-type]
+    if not math.isfinite(number):
+        raise AlphaLabValidationError(f"{field_name} must be finite, got {value!r}")
+    return number
 
 
 def require_finite(

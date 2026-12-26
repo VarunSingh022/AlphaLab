@@ -178,6 +178,9 @@ Building M6 settled these points, each held by a test
   `GaussianHMM` over several series at once, with a covariance matrix per
   state, is ledger FUT-052. A researcher with several series either models
   one at a time, or regresses one on the others with switching coefficients.
+  **Settled in v4.4 (FUT-052).** `fit_multivariate_gaussian_hmm` fits the
+  `GaussianHMM` over several series, each state with a full covariance,
+  refusing a singular covariance as it refuses a collapsing variance.
 
 # Consequences
 

@@ -159,13 +159,13 @@ def contract_notional(
 ) -> ContractNotional:
     """The notional of ``quantity`` contracts marked at ``price``.
 
-    This is the one place in AlphaLab that multiplies a contract count by a
-    multiplier. :class:`alphalab.portfolio.position.Position` deliberately has
-    no multiplier -- ``market_value`` is ``quantity * market_price`` and means
-    *shares* -- so every futures, option and perpetual bridge in the repository
-    tells its caller to apply the multiplier themselves. Doing it here, once,
-    against a declared convention, is what stops it being done twice or not at
-    all.
+    This is the one place in AlphaLab that applies a declared convention's
+    multiplier. It starts from the count and the price, never from a market
+    value: a :class:`alphalab.portfolio.position.Position` that states its
+    ``economics`` (ledger ACC-005) has already scaled its ``market_value`` by
+    that multiplier, and one that states none is one fully paid unit and has
+    not. Doing it here, once, against a declared convention, is what stops it
+    being done twice or not at all.
 
     Args:
         convention: The instrument's declared conventions.

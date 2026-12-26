@@ -32,11 +32,14 @@ them, which is where the errors the v3.4 brief names actually live: a multiplier
 applied twice, a notional attributed to the wrong currency, a session read in
 the wrong timezone.
 
-`Position` has no multiplier and never will -- `market_value` is
-`quantity * market_price`, which is exactly right for a share and a thousand
-times wrong for a contract on a thousand barrels. `ContractHolding` pairs a
-position with the convention that says what its numbers mean, and every figure
-goes through the one site that multiplies.
+These positions are made by hand and state no `economics`, so each is one fully
+paid unit: `Position.market_value` is `quantity * market_price`, which is exactly
+right for a share and a thousand times wrong for a contract on a thousand
+barrels. (A position a run books from a registered instrument carries its
+multiplier, and its market value is already scaled.) `ContractHolding` pairs a
+position with the convention that says what its numbers mean, and every figure is
+computed from the count and the price at the one site that applies a
+convention's multiplier.
 
 Run
 
@@ -251,11 +254,11 @@ def main() -> None:
         )
     print()
     print(
-        f"  ExposureEngine.gross_exposure (no multiplier) : {ExposureEngine.gross_exposure(plain)}"
+        f"  ExposureEngine.gross_exposure (no economics)  : {ExposureEngine.gross_exposure(plain)}"
     )
-    print("  That figure mixes four currencies and ignores every multiplier. It")
-    print("  is not wrong for shares -- it is the right answer to a different")
-    print("  question, and `Position` carries no multiplier to tell them apart.")
+    print("  That figure mixes four currencies, and these positions state no")
+    print("  economics, so it reads every contract as one unit. It is not wrong for")
+    print("  shares -- it is the right answer to a different question.")
 
     # ----------------------------------------------------------------- #
     rule("Exposure per currency: net offsets, gross does not")

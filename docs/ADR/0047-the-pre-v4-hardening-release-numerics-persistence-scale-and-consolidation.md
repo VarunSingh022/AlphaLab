@@ -85,7 +85,9 @@ event asked every strategy whether it subscribed; shipped since v3.11).
   `common.time.instant_resolution(instant)` is the spacing of representable
   instants (2⁻²² s between 2004 and 2038). A nanosecond feed is not
   representable exactly; the limitation is documented where instants are
-  defined rather than hidden.
+  defined rather than hidden. **Amended in v4.4.0 (ADR-0092):** a float's
+  resolution is as stated, and an instant may instead be an `Instant`, an exact
+  count of nanoseconds, where its source states one.
 
 ## 2. Durable means durable, and a restore is what was captured
 

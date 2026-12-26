@@ -263,7 +263,9 @@ class ExecutionPipelineConfig:
     def is_multi_currency(self) -> bool:
         """Whether this pipeline may produce a book holding two currencies."""
 
-        return len(self.settlement_currencies) > 1
+        # Without a second currency declared there is one; asked on every order, so the
+        # set is built only when one is (v4.4, FUT-054).
+        return bool(self.also_settles) and len(self.settlement_currencies) > 1
 
 
 class UnpricedReason(Enum):
@@ -377,6 +379,9 @@ class ChildTurn:
             in full; ``CANCELLED`` for a market child's unfilled remainder, which
             is withdrawn after its one attempt, as a market order's is;
             ``REJECTED`` or ``EXPIRED`` when the fill policy decided so.
+        waits: Whether the child has still to take from a book: the run's fill
+            policy walks one and none stood at this event, so a child that takes
+            had no turn (v4.4, ADR-0086).
     """
 
     state: ExecutionPipelineState
@@ -385,6 +390,7 @@ class ChildTurn:
     trades: tuple[CoreTrade, ...]
     filled: Decimal
     outcome: OrderStatus | None
+    waits: bool = False
 
 
 @clonable

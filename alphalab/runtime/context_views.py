@@ -47,16 +47,22 @@ Two consequences, both stated rather than worked around:
 * The view covers **live** orders only. ADR-0021 retires a contribution when its
   order reaches a terminal state, so a filled or cancelled order leaves the view
   and its history is not available here.
+
+The orders are shown in the order they were placed, which is the OMS's to say
+(v4.4, V44-F35): the ledger is written as a JSON object, whose keys are sorted,
+so a restored run read from it saw its orders in another order than the run it
+was captured from. And a view is read from the run's state when a strategy first
+asks it something, so a record costs nothing for the orders nobody asks about.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from types import MappingProxyType
-from uuid import UUID
+from typing import TYPE_CHECKING, Any, Final
 
 from alphalab.allocation.state import AllocationState
 from alphalab.common.evolve import slot_init
@@ -99,8 +105,10 @@ from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
 from alphalab.risk.surfaces import ObservedSurface, select
 from alphalab.runtime.exceptions import HistoryNotRetainedError, RuntimeValidationError
+from alphalab.strategy.context import HoldingsProtocol, NoHoldings
 
 __all__ = [
+    "CapitalView",
     "HistoryView",
     "HoldingsView",
     "MarketView",
@@ -154,6 +162,58 @@ class HoldingsView:
         if self._positions is None:
             return ()
         return tuple(sorted((asset, held) for asset, held in self._positions.items() if held))
+
+
+# ---------------------------------------------------------------------------
+# Capital
+# ---------------------------------------------------------------------------
+
+_HOLDS_NOTHING: Mapping[str, Decimal] = MappingProxyType({})
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class CapitalView:
+    """One strategy's capital, and each member's for the strategy that divides it (v4.4, ADR-0096).
+
+    Read from ``AllocationState.budget`` as it stands: the amount
+    :meth:`~alphalab.allocation.budget.CapitalBudget.available_strategy_capital`
+    sizes the strategy's target weights against. Its members are the strategies the
+    budget states an amount for, in the order of their ids, and only the budget's
+    allocator is told of them.
+    """
+
+    _allocation: AllocationState
+    _strategy_id: str
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def amount(self) -> Decimal:
+        return self._allocation.budget.available_strategy_capital(self._strategy_id)
+
+    @property
+    def members(self) -> tuple[str, ...]:
+        budget = self._allocation.budget
+        if budget.allocator != self._strategy_id:
+            return ()
+        return tuple(sorted(budget.strategy_budgets))
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        budget = self._allocation.budget
+        if budget.allocator != self._strategy_id:
+            return None
+        return budget.strategy_budgets.get(strategy_id)
+
+    def holdings(self, strategy_id: str) -> HoldingsProtocol:
+        if self.of(strategy_id) is None:
+            return NoHoldings()
+        positions = self._allocation.strategy_positions
+        return HoldingsView(
+            None if positions is None else positions.get(strategy_id, _HOLDS_NOTHING)
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -283,10 +343,55 @@ class OrderShare:
         return self.quantity == self.order.quantity
 
 
+class _WorkingOrders:
+    """The orders one event finds working, and which strategies asked for each.
+
+    What every context built for the event reads its strategy's orders from, when
+    the strategy asks: a run with thousands of orders resting reads the ones a
+    strategy looks at, not all of them on every record.
+    """
+
+    __slots__ = ("_allocation", "_oms", "_shares", "any")
+
+    def __init__(self, oms: OMSState, allocation: AllocationState) -> None:
+        self._oms = oms
+        self._allocation = allocation
+        self._shares: Mapping[str, tuple[OrderShare, ...]] | None = None
+        #: Whether any order is working for a strategy. None is, on most records of
+        #: a run whose orders fill in the step that places them.
+        self.any = bool(allocation.contributions)
+
+    def shares(self, strategy_id: str) -> tuple[OrderShare, ...]:
+        """``strategy_id``'s share of every order, indexed once for all who ask."""
+
+        if self._shares is None:
+            self._shares = order_shares_by_strategy(self._oms, self._allocation)
+        return self._shares.get(strategy_id, ())
+
+    def shares_in(self, strategy_id: str, asset_id: str) -> tuple[OrderShare, ...]:
+        """``strategy_id``'s share of the orders in one asset, read from those alone."""
+
+        working = self._oms.working_orders_for(asset_id)
+        return tuple(
+            share
+            for owner, share in _shares_of(self._oms, self._allocation, working)
+            if owner == strategy_id
+        )
+
+
+class _ReadWhenAsked:
+    """The slots of a view over a run's state: whose orders, among which."""
+
+    __slots__ = ("_strategy_id", "_working")
+
+    _strategy_id: str
+    _working: _WorkingOrders
+
+
 @slot_init
 @dataclass(frozen=True, slots=True)
-class OrderView:
-    """This strategy's live working orders, and nothing else.
+class OrderView(_ReadWhenAsked):
+    """This strategy's live working orders, in the order they were placed, and nothing else.
 
     A query surface only. There is no ``submit``, ``cancel``, ``replace`` or
     ``modify`` here and there must never be: the only way an effect leaves a
@@ -294,11 +399,38 @@ class OrderView:
     one audited channel for "a strategy wants something to happen" (ADR-0026
     decision 5).
 
-    Contains no reference reachable to another strategy's orders, so isolation
-    is structural rather than a rule callers are trusted to follow.
+    Shows no other strategy's orders, so isolation is structural rather than a
+    rule callers are trusted to follow.
+
+    The view a run hands its strategy reads the run's state as the event left it,
+    when first asked, and answers :meth:`for_asset` and :meth:`net_quantity` from
+    the orders in that asset alone (v4.4). It says what a view built from the
+    same shares does, however long it is kept.
     """
 
     shares: tuple[OrderShare, ...] = ()
+
+    @staticmethod
+    def _over(working: _WorkingOrders, strategy_id: str) -> OrderView:
+        """The view of ``strategy_id``'s orders among ``working``, read when asked."""
+
+        if not working.any:
+            return _NO_ORDERS
+        view = _new(OrderView)
+        _set_working(view, working)
+        _set_strategy_id(view, strategy_id)
+        return view
+
+    if not TYPE_CHECKING:  # hidden from a type checker, which a misspelt name should fail
+
+        def __getattr__(self, name: str) -> Any:
+            # Asked only for a slot not yet written: the shares of a view over a
+            # run's state, read from it once and then kept.
+            if name != "shares":
+                raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+            shares = self._working.shares(self._strategy_id)
+            object.__setattr__(self, "shares", shares)
+            return shares
 
     def __iter__(self) -> Iterator[OrderShare]:
         return iter(self.shares)
@@ -312,6 +444,9 @@ class OrderView:
     def for_asset(self, asset_id: str) -> tuple[OrderShare, ...]:
         """This strategy's live shares in one asset."""
 
+        working: _WorkingOrders | None = getattr(self, "_working", None)
+        if working is not None:
+            return working.shares_in(self._strategy_id, asset_id)
         return tuple(share for share in self.shares if share.order.asset_id == asset_id)
 
     def net_quantity(self, asset_id: str) -> Decimal:
@@ -322,79 +457,72 @@ class OrderView:
         across a restore (ADR-0026 decision 9).
         """
 
-        return sum(
-            (share.quantity for share in self.shares if share.order.asset_id == asset_id),
-            Decimal("0"),
-        )
+        return sum((share.quantity for share in self.for_asset(asset_id)), Decimal("0"))
+
+
+_new: Final = object.__new__
+_set_working: Final = _ReadWhenAsked.__dict__["_working"].__set__
+_set_strategy_id: Final = _ReadWhenAsked.__dict__["_strategy_id"].__set__
+
+#: What a strategy sees when no order is working for anybody.
+_NO_ORDERS: Final = OrderView()
+
+
+def _shares_of(
+    oms: OMSState, allocation: AllocationState, orders: Iterable[OrderId]
+) -> Iterator[tuple[str, OrderShare]]:
+    """Every strategy's share of each of ``orders``, working ones, order by order.
+
+    One that no strategy asked for -- a margin call's, a buy-in's -- is nobody's
+    to see. One the book does not hold open is skipped, whatever names it, so a
+    view cannot outlive the order it describes.
+    """
+
+    book, ledger = oms.orders, allocation.contributions
+    for order_id in orders:
+        asked = ledger.get(str(order_id.value))
+        if not asked or not book.contains(order_id):
+            continue
+        order = book.find(order_id)
+        if order.is_open:
+            for contribution in asked:
+                yield contribution.strategy_id, OrderShare(order, contribution.quantity)
 
 
 def order_shares_by_strategy(
     oms: OMSState, allocation: AllocationState
 ) -> Mapping[str, tuple[OrderShare, ...]]:
-    """Index this event's live orders by the strategies that contributed to them.
+    """Index the live orders by the strategies that contributed to them.
 
-    Built **once per event** and sliced per strategy, so each context costs a
-    reference assignment rather than a scan (ADR-0026 decision 7).
+    Each strategy's shares are in the order their orders were placed: the order
+    of ``OMSState.active_orders``, which a capture keeps. Until v4.4 it was the
+    contribution ledger's, which a capture writes as a JSON object, its keys
+    sorted -- so a restored run showed a strategy its orders sorted by identifier,
+    and one that took its first order to be its oldest acted differently from the
+    run it was captured from (V44-F35).
 
-    **The iteration runs over the contribution ledger, not over the order
-    book**, and that is a performance requirement rather than a stylistic
-    choice. ADR-0021 retires a contribution when its order reaches a terminal
-    state, so the ledger is bounded by *live* orders; ``OrderBook.open_orders``
-    is bounded by every order the run has ever placed, because it filters the
-    whole book on ``is_open``. Driving this loop from the book made a 4,000-event
-    benchmark quadratic -- 3,770 events/sec fell to 721, and 4x the work cost
-    10.63x the time instead of 4.31x. Each order here is fetched by key from the
-    book's :class:`PersistentMap`, which is O(1).
+    **The iteration runs over the working orders, never over the order book**,
+    and that is a performance requirement rather than a stylistic choice:
+    ``OrderBook.open_orders`` is bounded by every order the run has ever placed,
+    because it filters the whole book on ``is_open``. Driving this loop from the
+    book made a 4,000-event benchmark quadratic -- 3,770 events/sec fell to 721,
+    and 4x the work cost 10.63x the time instead of 4.31x. Each order here is
+    fetched by key from the book's :class:`PersistentMap`, which is O(1).
 
-    Orders the OMS no longer holds open are skipped even when a contribution
-    survives for them, so the view cannot outlive the order it describes.
+    A run does not call this for every event: what it hands a strategy is read
+    when the strategy asks (:class:`OrderView`).
     """
 
     if not allocation.contributions:
-        # An empty ledger is the common case and must cost nothing to notice.
-        # ``PersistentMap.__iter__`` walks every key the map has *ever* held and
-        # probes each one, so iterating a ledger emptied by retirement costs
-        # O(orders the run has placed) rather than O(0) -- 19us after 200
-        # events, growing without bound. ``__len__`` reads a stored size and is
-        # O(1), so the check in front of the loop is what keeps a backtest,
-        # where every order fills and retires at once, from paying per event.
+        # ``__len__`` reads a stored size, where iterating the ledger would walk
+        # every key it has held since it was last compacted.
         return _NO_SHARES
-
-    book = oms.orders
     collected: dict[str, list[OrderShare]] = {}
-
-    for order_id, contributions in allocation.contributions.items():
-        key = _order_key(order_id)
-        if key is None or not book.contains(key):
-            continue
-        order = book.find(key)
-        if not order.is_open:
-            continue
-        for contribution in contributions:
-            collected.setdefault(contribution.strategy_id, []).append(
-                OrderShare(order=order, quantity=contribution.quantity)
-            )
-
+    for strategy_id, share in _shares_of(oms, allocation, oms.active_orders):
+        collected.setdefault(strategy_id, []).append(share)
     return MappingProxyType(
         {strategy_id: tuple(shares) for strategy_id, shares in collected.items()}
     )
-
-
-def _order_key(order_id: str) -> OrderId | None:
-    """The book's typed key for a contribution's string order id, or ``None``.
-
-    ``AllocationState.contributions`` is keyed by ``OrderRequest.order_id``, a
-    string, while :class:`~alphalab.oms.book.OrderBook` keys by
-    :class:`~alphalab.oms.ids.OrderId`. ``None`` for an id that is not
-    UUID-shaped: a ledger entry the book could not possibly hold is skipped
-    rather than raised on, because this is a read of state the run already
-    accepted and a view is not the place to discover it.
-    """
-
-    try:
-        return OrderId(UUID(order_id))
-    except ValueError:
-        return None
 
 
 # ---------------------------------------------------------------------------

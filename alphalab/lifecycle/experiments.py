@@ -89,6 +89,7 @@ from alphalab.cloud_research.cluster import (
 )
 from alphalab.common.exceptions import AlphaLabError
 from alphalab.common.ids import id_scope
+from alphalab.common.instant import kept_instant, stated_instant, with_instants_written
 from alphalab.common.registry import RunnerRegistry
 from alphalab.distributed.job import JobType
 from alphalab.experiment_tracking.tracker import ExperimentRun, ExperimentTracker
@@ -252,7 +253,7 @@ class DatasetIdentity:
 def dataset_identity(dataset: MarketDataset) -> DatasetIdentity:
     """``dataset``'s identity: its id, the digest of its records, and its instants."""
 
-    instants = tuple(sorted({float(record.timestamp) for record in dataset.records}))
+    instants = tuple(sorted({kept_instant(record.timestamp) for record in dataset.records}))
     return DatasetIdentity(dataset.dataset_id, dataset_digest(dataset), instants)
 
 
@@ -956,6 +957,8 @@ class ExperimentDefinition:
 
 
 def _ran_to_payload(ran: _Ran) -> dict[str, Any]:
+    """What a trial left as the line of JSON its worker answers with."""
+
     capture = ran.capture
     return {
         "capture": None
@@ -963,8 +966,8 @@ def _ran_to_payload(ran: _Ran) -> dict[str, Any]:
         else {
             "configuration_id": capture.configuration_id,
             "extractor_id": capture.extractor_id,
-            "insolvent_at": capture.insolvent_at,
-            "instants": list(capture.instants),
+            "insolvent_at": with_instants_written(capture.insolvent_at),
+            "instants": with_instants_written(list(capture.instants)),
             "returns": list(capture.returns),
             "series_id": capture.series_id,
             "steps": capture.steps,
@@ -989,10 +992,10 @@ def _ran_from_payload(payload: Mapping[str, Any]) -> _Ran:
         traced = held["traced"]
         capture = CaptureRecord(
             extractor_id=held["extractor_id"],
-            instants=tuple(held["instants"]),
+            instants=tuple(map(stated_instant, held["instants"])),
             returns=tuple(held["returns"]),
             series_id=held["series_id"],
-            insolvent_at=held["insolvent_at"],
+            insolvent_at=stated_instant(held["insolvent_at"]),
             steps=held["steps"],
             configuration_id=held["configuration_id"],
             trace_id=held["trace_id"],
@@ -1342,7 +1345,7 @@ class ClusterExecutor:
                     _CLUSTER_TASK,
                     {"trial_id": trial.trial_id},
                     0,
-                    float(self.timestamp),
+                    kept_instant(self.timestamp),
                 )
                 pending.append(job_id)
         capacity = sum(worker.capacity for worker in state.distributed.workers.values())
@@ -1351,7 +1354,11 @@ class ClusterExecutor:
                 waiting = len(pending)
                 with id_scope(None):
                     state = run_cluster_cycle(
-                        state, pool, float(self.timestamp), registry=tasks, assign=self.assign
+                        state,
+                        pool,
+                        kept_instant(self.timestamp),
+                        registry=tasks,
+                        assign=self.assign,
                     )
                 if raised:
                     raise raised[0]
@@ -1449,7 +1456,7 @@ class TrialLedger:
         if ref is None:
             raise ExperimentError(f"The ledger holds no series {series_id}.")
         value = self._store.get(ref).value
-        return tuple(value["instants"]), tuple(value["returns"])
+        return tuple(map(stated_instant, value["instants"])), tuple(value["returns"])
 
     def lockbox_reads(self, lockbox_id: str) -> int:
         """How many times the lockbox ``lockbox_id`` has been read."""

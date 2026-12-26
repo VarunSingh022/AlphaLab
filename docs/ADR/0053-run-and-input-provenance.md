@@ -109,7 +109,8 @@ not repeat them. `produced_at` is kept but is never part of the identity.
 `provenance_id` hashes a pinned canonical key under `RUN_PROVENANCE_SCHEME`. The
 record files in an `EvidenceStore` as kind `run_provenance` and versions its
 fields with `RUN_PROVENANCE_SCHEMA = 1`. `provenance_from_primitives` reads it
-back.
+back. **Amended in v4.4.0 (ADR-0092):** version 2 is written for a record whose
+`produced_at` counts whole nanoseconds, and for no other.
 
 Three functions issue and check it:
 
@@ -200,6 +201,31 @@ identity, given as `transforms=`.
   `RUN_PROVENANCE_SCHEMA` stays 1.
 - A transform is cited once.
 
+## 10. The binding in the run's own record, chosen by the run (settled in v4.4, 2026-12-20; FUT-047)
+
+Option B, kept here for 5.0, is delivered in v4.4 as a choice the run states,
+so no run that does not choose it moves (the v4.4 brief, D-01):
+
+- `RunConfig.schedule_recording`: `ScheduleRecording.BESIDE`, the default and
+  every run's before v4.4, or `IN_RECORD`.
+- An `IN_RECORD` run's driver -- the backtest's or the replay's, or a host's
+  hand loop -- sets `RunState.schedule_binding` to the binding of the schedule
+  it was given (its observations merged; a registry's delisting settlements,
+  FUT-050, are the registry's and not part of it).
+- The run snapshot records it as version 6, written only for such a run: a
+  run recording none is written at version 5, byte for byte as before, and a
+  payload whose version contradicts its content is refused. Its `result_id` and
+  `configuration_id` are therefore those of a run that recorded the binding --
+  the identity reset, stated once, which only runs choosing it take.
+- Every continuation is then held by the record itself:
+  `ScheduleCursor.continuing(state, schedule)` for a hand loop, a checkpoint
+  chain whose envelope recorded nothing, a paused replay handed another
+  schedule beside it, and `run_provenance`, which never records a schedule the
+  record refutes.
+
+Making `IN_RECORD` the default would move every scheduled run's identity, and
+remains 5.0's decision.
+
 # Departures from the plan's text, and why
 
 - **No `schedule_digest` on `run_snapshot.restore`.** R53-1 named both restores.
@@ -239,7 +265,9 @@ identity, given as `transforms=`.
   the run's own record has been read.
 - **Only a run given its provenance is held to its schedule.** A result,
   snapshot or chain without provenance or a recorded binding keeps v4.2's
-  guarantee, and is reported `UNRECORDED`. Putting the binding into the hashed
+  guarantee, and is reported `UNRECORDED`. (Settled in v4.4 as a stated
+  choice, FUT-047: `RunConfig.schedule_recording = ScheduleRecording.IN_RECORD`
+  puts the binding into the run's record, run snapshot version 6.) Putting the binding into the hashed
   record would hold every run by default, and moves every scheduled run's
   identity, which only a major release may do.
 - **A default manifest still names the registry by type.** Identity version 2

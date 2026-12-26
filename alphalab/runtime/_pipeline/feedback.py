@@ -12,7 +12,8 @@ from decimal import Decimal
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position
+from alphalab.common.ids import id_position_after
+from alphalab.common.instant import instant_key
 from alphalab.core.contribution import StrategyContribution, split_by_contribution
 from alphalab.core.order_request import OrderRequest
 from alphalab.execution.fill import FillStatus
@@ -24,12 +25,12 @@ from alphalab.oms.status import OrderStatus
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.amendments import _instructions_requested
+from alphalab.runtime._pipeline.capital import _asked_in_turn
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING, _PACKAGE, _Routed
 from alphalab.runtime._pipeline.context import _populate_context
-from alphalab.runtime._pipeline.exercises import _exercises_requested
+from alphalab.runtime._pipeline.exercises import _instructed_at_the_end
 from alphalab.runtime._pipeline.model import ContextFactory, ExecutionPipelineState
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
-from alphalab.runtime.context_views import order_shares_by_strategy
 from alphalab.strategy.engine import StrategyEngine
 from alphalab.strategy.events import (
     FillEvent,
@@ -69,17 +70,21 @@ def _deliver_instant(
         risk=state.risk,
         market=state.market,
         market_prices=state.market_prices,
-        shares=order_shares_by_strategy(state.oms, state.allocation),
-        holdings=state.allocation.strategy_positions,
+        oms=state.oms,
+        allocation=state.allocation,
         instruments=state.config.instruments,
         reopened=state.execution.reopened,
         window=state.config.retention.market_history,
         as_of=at,
     )
-    strategy, intents = StrategyEngine.process_event(state.strategy, event, populated, at)
+    if state.allocation.budget.allocator:
+        current, intents, pending = _asked_in_turn(state, event, populated, at)
+    else:
+        strategy, intents = StrategyEngine.process_event(state.strategy, event, populated, at)
+        current, pending = evolve(state, strategy=strategy), intents
     current, ordered, amended = _instructions_requested(
-        evolve(state, strategy=strategy),
-        intents,
+        current,
+        pending,
         at,
         event=last,
         policy=StaticFill(FillStatus.FULL_FILL, None),
@@ -87,8 +92,8 @@ def _deliver_instant(
         rest=True,
     )
     if not ordered or last is None:
-        current = _exercises_requested(current, intents, at, rates)
-        return evolve(current, id_position=current_id_position()), intents, ()
+        current = _instructed_at_the_end(current, intents, at, rates)
+        return evolve(current, id_position=id_position_after(current.id_position)), intents, ()
 
     contributions_before = current.allocation.contributions
     records_before = len(current.trade_records)
@@ -112,9 +117,9 @@ def _deliver_instant(
         records_before=records_before,
         at=at,
     )
-    current = _exercises_requested(current, (*intents, *feedback_intents), at, rates)
+    current = _instructed_at_the_end(current, (*intents, *feedback_intents), at, rates)
     return (
-        evolve(current, id_position=current_id_position()),
+        evolve(current, id_position=id_position_after(current.id_position)),
         (*intents, *feedback_intents),
         routed.then(feedback).orders,
     )
@@ -272,7 +277,7 @@ def _feedback_events(
                 (
                     contribution.strategy_id,
                     OrderEvent(
-                        f"order:{order_id}:{instant!r}:{contribution.strategy_id}",
+                        f"order:{order_id}:{instant_key(instant)}:{contribution.strategy_id}",
                         instant,
                         order_id,
                         order.asset_id,
@@ -290,7 +295,7 @@ def _feedback_events(
                 (
                     contribution.strategy_id,
                     OrderEvent(
-                        f"order:{request.order_id}:{instant!r}:{contribution.strategy_id}",
+                        f"order:{request.order_id}:{instant_key(instant)}:{contribution.strategy_id}",
                         instant,
                         request.order_id,
                         request.asset_id,
@@ -342,8 +347,8 @@ def _deliver_feedback(
         risk=state.risk,
         market=state.market,
         market_prices=market_prices,
-        shares=order_shares_by_strategy(state.oms, state.allocation),
-        holdings=state.allocation.strategy_positions,
+        oms=state.oms,
+        allocation=state.allocation,
         instruments=state.config.instruments,
         reopened=state.execution.reopened,
         window=state.config.retention.market_history,

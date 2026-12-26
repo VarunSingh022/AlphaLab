@@ -5,13 +5,12 @@ snapshots and level updates, or L3 order events. They replay into the run's
 book, a strategy that asks for it reads it, and passive orders queue behind
 what it displays. This guide shows each part as code that runs -- every block
 below runs, in order, in `tests/regression/test_microstructure_guide_runs.py` --
-and ends with the recipes for pegged, trailing and contingent orders, which
-AlphaLab keeps as strategy logic (GAP-52).
+with the recipes for pegged, trailing and contingent orders, which AlphaLab
+keeps as strategy logic (GAP-52), an order that takes one displayed price after
+another (section 6, v4.4), and a place in the queue kept order by order (section
+7, v4.4).
 
-What is not here: integer-nanosecond time (instants stay float seconds,
-DAT-008, 5.0), walking the book for a marketable order (it takes the best
-level's size), a queue position exact by L3 order id (the queue models read the
-L2 aggregate), native pegged orders, and any venue's matching rules -- each
+What is not here: native pegged orders, and any venue's matching rules -- each
 named in ADR-0070's known limitations.
 
 ## 1. Depth records and the book they build
@@ -128,6 +127,39 @@ assert [(u.sequence, len(u.changes)) for u in updates] == [(1, 2), (2, 1)]
 
 `OrderEventColumns` and `read_depth_order_events` read an L3 table alike.
 
+**A feed stamped to the nanosecond** (v4.4, ADR-0092). A float of Unix seconds tells
+moments apart when they are about 240 nanoseconds from each other today, so a run of
+faster stamps would come out at one instant. An exact format reads each stamp as an
+`Instant`: a whole count of nanoseconds, which is still a number of seconds to
+everything that takes one.
+
+```python
+stamped = read_delimited(
+    "time,seq,side,price,size\n"
+    "1700000000000000040,1,B,99.9,500\n"
+    "1700000000000000090,2,S,100.1,400\n",
+    None,
+)
+exact = read_depth_updates(
+    stamped,
+    columns,
+    asset_id="ACME",
+    venue="XSYN",
+    currency="USD",
+    timestamp_format=TimestampFormat.EPOCH_NANOSECONDS,
+)
+first, second = (update.timestamp for update in exact)
+assert (str(first), str(second)) == ("1700000000000000040ns", "1700000000000000090ns")
+assert first < second and float(first) == float(second)  # two instants, one float
+```
+
+Every instant the run derives from them is counted too: an order's, a fill's, a latency's
+arrival, a place in the queue. Nothing is counted that was not supplied so, and a table
+read with `EPOCH_SECONDS` is the table it always was. `merge_records` puts several
+feeds in one order by time, and refuses a float that was rounded beside instants that
+count: which came first would be an accident. `restamp_records` restates records already
+held as floats, by a rule you state.
+
 ## 3. A strategy that reads the book
 
 A strategy subscribes to `depth` and defines `on_depth`
@@ -154,7 +186,7 @@ REGISTRY = register_instruments(InstrumentRegistry(), (ACME,))
 CASH = D("100000.00")
 
 
-def backtest(strategy, inputs, subscriptions, queue=None):
+def backtest(strategy, inputs, subscriptions, queue=None, policy=None):
     """One strategy over ``inputs``, every fill at the event that allows it."""
 
     config = run_config(
@@ -169,7 +201,7 @@ def backtest(strategy, inputs, subscriptions, queue=None):
         commission=PerShareCommission(D(0)),
         instruments=REGISTRY,
         fill_timing=FillTiming.SAME_EVENT,
-        fill_policy=ImmediateFill(),
+        fill_policy=ImmediateFill() if policy is None else policy,
         seed=1,
         start=0.0,
     )
@@ -230,6 +262,8 @@ execution assumptions, so it is part of the run's identity.
 * `FillProbability(inner, probability, seed)` -- a fill the inner model allows
   at the level happens with a declared probability, drawn by the order and the
   instant from the seed.
+* `MarketByOrderQueue(otherwise)` -- the orders of an L3 feed, by id: who was
+  ahead, who left and who came after (section 7).
 
 ```python
 from alphalab.core.enums import Side
@@ -433,3 +467,156 @@ bracketed = backtest(
 assert len(bracket.exits) == 1, "the take-profit filled and the stop never did"
 assert bracketed.run.pipeline.oms.working_orders_for(ACME.asset_id) == ()
 ```
+
+## 6. An order larger than the best price shows
+
+A fill policy sizes an order's fill at one price. `BookWalkFill` (v4.4, ADR-0086)
+has an order that takes liquidity take what the book displays instead: the best
+price, then the next, an execution at each. A quote is a book of one price a
+side.
+
+```python
+from alphalab.execution.policy import BookWalkFill
+
+
+class Buys(BaseStrategy):
+    """Buys the next of ``sizes`` at each book."""
+
+    def __init__(self, *sizes):
+        self.sizes = list(sizes)
+
+    def on_depth(self, context, event):
+        size = D(self.sizes.pop(0)) if self.sizes else D(0)
+        return (Intent("S", ACME.asset_id, size, timestamp=event.timestamp),) if size else ()
+
+
+def offered(at, sequence):
+    """ACME bid at 99.9, and offered at 100.1 x 40, 100.2 x 60 and 100.4 x 90."""
+
+    asks = (("100.1", 40), ("100.2", 60), ("100.4", 90))
+    return DepthSnapshot(
+        ACME.asset_id,
+        at,
+        sequence,
+        (OrderBookLevel(D("99.9"), D(500), 1),),
+        tuple(OrderBookLevel(D(price), D(size), 1) for price, size in asks),
+        "XSYN",
+        "USD",
+    )
+
+
+def fills(run):
+    return [(f.price, f.quantity) for f in run.run.pipeline.fills]
+
+
+walked = backtest(Buys(120), [offered(1.0, 1)], {"depth"}, policy=BookWalkFill())
+assert fills(walked) == [(D("100.1"), D(40)), (D("100.2"), D(60)), (D("100.4"), D(20))]
+
+# The feed displays the same book again. What the first order took is not there.
+twice = backtest(
+    Buys(100, 10), [offered(1.0, 1), offered(2.0, 2)], {"depth"}, policy=BookWalkFill()
+)
+assert fills(twice)[-1] == (D("100.4"), D(10))
+```
+
+The replayed book never met the run's orders, so the run keeps what it took of
+each price and gives the next order what is left. A price displayed with less
+than was taken there has been taken by others too, and what comes back is new.
+
+A book stands until the instrument trades at its best prices or beyond them, a
+bar closes beyond them, or it splits. An order that would take then waits for the
+next book or quote. A limit order takes the prices within its limit and rests
+with what is left, joining its level's queue there when the run has a queue model.
+An instrument that never displays a book or a quote is refused, unless
+`BookWalkFill(otherwise=...)` names what fills it.
+
+Example 97 buys through a book, whole and in slices, and works out the impact
+coefficient that book implies for orders of five sizes.
+
+## 7. A place in the queue, order by order
+
+Displayed sizes bound a queue: when 500 becomes 300, they do not say whether the
+200 that left were ahead of a resting order or behind it. An L3 feed names the
+order. `MarketByOrderQueue` (v4.4, ADR-0087) reads it.
+
+```python
+from alphalab.execution.queue import MarketByOrderQueue
+
+
+class BidsOnce(BaseStrategy):
+    """Bids 100 at 99.9 at second 3."""
+
+    def on_depth(self, context, event):
+        if event.timestamp != 3.0:
+            return ()
+        terms = OrderTerms.limit(D("99.9"))
+        return (Intent("S", ACME.asset_id, D(100), timestamp=3.0, terms=terms),)
+
+
+def orders(*lines):
+    """An L3 feed, a second apart: ``"add b1 bid 99.9 300"``."""
+
+    feed = []
+    for sequence, line in enumerate(lines, start=1):
+        action, order_id, side, price, size = line.split()
+        feed.append(
+            DepthOrderEvent(
+                ACME.asset_id,
+                float(sequence),
+                sequence,
+                DepthAction(action),
+                order_id,
+                BookSide(side),
+                D(price),
+                D(size),
+                "XSYN",
+                "USD",
+            )
+        )
+    return feed
+
+
+day = orders(
+    "add b1 bid 99.9 300",
+    "add b2 bid 99.9 200",
+    "add s1 ask 100.1 400",  # the run's bid joins here, behind b1 and b2
+    "add b3 bid 99.9 200",  # behind it
+    "cancel b2 bid 99.9 200",  # b2 was ahead: 300 are left
+    "cancel b3 bid 99.9 50",  # b3 is behind: nothing moves
+    "execute b1 bid 99.9 300",  # what traded was ahead of the bid
+    "execute b3 bid 99.9 60",  # behind it: that seller would have met the bid first
+    "cancel b3 bid 99.9 90",  # no recorded bid is left
+    "add s2 ask 99.9 25",  # and an offer comes to the bid's price
+)
+queued = backtest(BidsOnce(), day, {"depth"}, queue=MarketByOrderQueue())
+assert fills(queued) == [(D("99.9"), D(60)), (D("99.9"), D(25))]
+assert [f.filled_at for f in queued.run.pipeline.fills] == [8.0, 10.0]
+```
+
+**Its place.** An order joins behind what rests at its price. From then every
+cancellation, execution or reduction of an order ahead brings it forward, and
+what comes to its price later is behind it. A recorded order made larger, or
+moved, goes to the back, as the run's own does when it is changed in any way but
+made smaller.
+
+**Its fills.** Nothing fills it while anything is ahead. Then it fills at its own
+limit, as a maker, by what met it: a trade with an order behind it or at a worse
+price, or an order coming to the other side within its limit. The fill policy
+still sizes each fill, and two of the run's orders share what an event offers,
+best limit first and then the first to arrive.
+
+**What it does not say.** The recorded orders do what they did, whatever the run
+bought. An order the feed does not show is not counted. An instrument without
+recorded orders has no exact place to give, so an order resting there is refused
+unless `MarketByOrderQueue(otherwise=PriceTimeQueue())` names the model for it;
+so is one that was resting before its feed began. A feed that opens by adding
+everything already in the book needs that done before the first order is placed.
+
+`BookWalkFill` beside it keeps what an order takes as it arrives off the same
+book. A caller of `ExecutionPipeline.process_market_event` passes the feed's event
+as `change` and the market before it as `before`: a published book does not say
+which order changed.
+
+Example 98 has a small matching engine work one script of messages with a buyer
+in it and without. The backtest on the feed without the buyer gives every fill the
+engine gave.

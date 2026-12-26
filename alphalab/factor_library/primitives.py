@@ -42,9 +42,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from datetime import datetime
 
 from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.instant import datetime_at
 from alphalab.common.statistics import mean, ranks, sample_variance, standardize
 from alphalab.data.time import resolve_zone
 from alphalab.factor_library.definition import (
@@ -116,7 +116,7 @@ def compute_time_series(
     if kind in (FeatureKind.TIME_OF_DAY, FeatureKind.DAY_OF_WEEK):
         zone = resolve_zone(timezone_name)
         for index, stamp in enumerate(timestamps):
-            local = datetime.fromtimestamp(stamp, zone)
+            local = datetime_at(stamp, zone)
             if kind is FeatureKind.TIME_OF_DAY:
                 out[index] = float(local.hour * 3600 + local.minute * 60 + local.second)
             else:

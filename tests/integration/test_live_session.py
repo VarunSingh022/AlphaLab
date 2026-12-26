@@ -363,8 +363,10 @@ def test_the_live_state_holds_no_accounting_of_its_own() -> None:
     names = {f.name for f in fields(LiveRunState)}
     # v3.11 added the algorithm bindings and the request ledger (BRK-003), and
     # the orders held for an algorithm (LIV-001): identities and what was asked
-    # or decided, not amounts.
+    # or decided, not amounts. v4.4 added how far the session has been told its
+    # timed inputs (ADR-0095): an instant.
     assert names == {
+        "inputs_reached",
         "run",
         "broker",
         "mapping",
@@ -387,7 +389,9 @@ def test_the_run_state_gained_no_broker_fields() -> None:
     The slice cursor (ledger EXE-004) is continuation state, as the record cursor
     is, and ADR-0030's own performance budget is why it is here and not on the
     pipeline state. v3.12 adds the observation cursor (OFE-009) on the same
-    terms: how many were delivered and the last one's place. Pinned."""
+    terms: how many were delivered and the last one's place. v4.4 adds the
+    binding of the schedule a run was given, for a run that records it in its
+    record (FUT-047), beside ``source_id``: the identity of an input. Pinned."""
 
     from dataclasses import fields
 
@@ -405,6 +409,7 @@ def test_the_run_state_gained_no_broker_fields() -> None:
         "last_slice_at",
         "observations_delivered",
         "last_observation",
+        "schedule_binding",
     }
 
 
@@ -416,7 +421,7 @@ def test_the_run_snapshot_schema_did_not_move() -> None:
     # Moved to 2 by v3.10's analytics basis, to 3 by v3.11's order terms, to 4
     # by v3.12's observation cursor and to 5 by v4.0's described fill policy
     # (PER-008), not by the live driver.
-    assert RUN_SNAPSHOT_SCHEMA == 5
+    assert RUN_SNAPSHOT_SCHEMA == 6  # v4.4: a recorded schedule binding (FUT-047)
 
 
 # ---------------------------------------------------------------------------
@@ -527,7 +532,8 @@ def test_a_live_run_captures_and_restores_as_one_envelope() -> None:
         state, step = LiveSession.advance(state, record, context_factory, broker)
 
         snapshot = capture(state)
-        assert snapshot.schema_version == LIVE_SNAPSHOT_SCHEMA
+        # Its requests were issued at decimal seconds: version 3, as v4.3 wrote it.
+        assert snapshot.schema_version == 3 == LIVE_SNAPSHOT_SCHEMA - 1
         assert snapshot.venue == "TESTVENUE"
 
         decoded = from_primitives(json.loads(serialize(snapshot)))

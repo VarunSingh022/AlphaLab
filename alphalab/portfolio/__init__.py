@@ -10,6 +10,10 @@ ledger.
 """
 
 from .account import Account as Account
+from .agreements import FxCloseOut as FxCloseOut
+from .agreements import FxMarginAgreement as FxMarginAgreement
+from .agreements import FxMarginRate as FxMarginRate
+from .agreements import FxNetting as FxNetting
 from .amounts import CurrencyAmounts as CurrencyAmounts
 from .cash import CashLedger as CashLedger
 from .contracts import ContractExposure as ContractExposure
@@ -69,6 +73,16 @@ from .exceptions import (
 from .exposure import ExposureEngine as ExposureEngine
 from .financing import BalanceBasis as BalanceBasis
 from .financing import FinancingTier as FinancingTier
+from .forwards import DiscountPoint as DiscountPoint
+from .forwards import ForwardInterpolation as ForwardInterpolation
+from .forwards import ForwardMark as ForwardMark
+from .forwards import ForwardRate as ForwardRate
+from .forwards import ForwardValuationPolicy as ForwardValuationPolicy
+from .forwards import FxForwardCurve as FxForwardCurve
+from .forwards import FxForwardPoint as FxForwardPoint
+from .forwards import MissingForwardError as MissingForwardError
+from .forwards import SettlementDiscounts as SettlementDiscounts
+from .forwards import UnsettledForward as UnsettledForward
 from .fx import NO_RATES as NO_RATES
 from .fx import FutureDatedRateError as FutureDatedRateError
 from .fx import FxConversion as FxConversion
@@ -78,6 +92,7 @@ from .fx import MissingRateError as MissingRateError
 from .fx import StaleRateError as StaleRateError
 from .fx_feed import FX_FEED_SNAPSHOT_SCHEMA as FX_FEED_SNAPSHOT_SCHEMA
 from .fx_feed import ConflictingQuoteError as ConflictingQuoteError
+from .fx_feed import FxCurveDecision as FxCurveDecision
 from .fx_feed import FxFeed as FxFeed
 from .fx_feed import FxFeedDecision as FxFeedDecision
 from .fx_feed import FxFeedOutcome as FxFeedOutcome
@@ -86,6 +101,9 @@ from .fx_feed import FxFeedState as FxFeedState
 from .fx_feed import FxQuote as FxQuote
 from .fx_feed import FxRateSource as FxRateSource
 from .fx_feed import SequenceFxSource as SequenceFxSource
+from .fx_margin import FxMarginExposure as FxMarginExposure
+from .fx_margin import FxMarginPosition as FxMarginPosition
+from .fx_margin import fx_margin_positions as fx_margin_positions
 from .fx_research import CurrencyAttribution as CurrencyAttribution
 from .fx_research import CurrencyAttributionReport as CurrencyAttributionReport
 from .fx_research import ForwardTerms as ForwardTerms
@@ -156,6 +174,7 @@ __all__ = [
     "CurrencyAttribution",
     "CurrencyAttributionReport",
     "DeliveryConvention",
+    "DiscountPoint",
     "Entitlement",
     "EntitlementStatus",
     "ExchangeLeg",
@@ -163,9 +182,21 @@ __all__ = [
     "ExposureEngine",
     "FinancingTier",
     "ForwardDelivery",
+    "ForwardInterpolation",
+    "ForwardMark",
+    "ForwardRate",
     "ForwardTerms",
+    "ForwardValuationPolicy",
     "FutureDatedRateError",
+    "FxCloseOut",
     "FxConversion",
+    "FxForwardCurve",
+    "FxForwardPoint",
+    "FxMarginAgreement",
+    "FxMarginExposure",
+    "FxMarginPosition",
+    "FxMarginRate",
+    "FxNetting",
     "FxRate",
     "FxRates",
     "HoldingExchange",
@@ -180,6 +211,7 @@ __all__ = [
     "LotReport",
     "MarginEngine",
     "MarketValueUpdated",
+    "MissingForwardError",
     "MissingRateError",
     "MixedCurrencyValuationError",
     "MultiStrategyBook",
@@ -200,6 +232,7 @@ __all__ = [
     "PositionReduced",
     "PositionSide",
     "PositionSplit",
+    "SettlementDiscounts",
     "SettlementExposure",
     "Split",
     "StaleRateError",
@@ -208,6 +241,7 @@ __all__ = [
     "Transaction",
     "TransactionLedger",
     "TransactionType",
+    "UnsettledForward",
     "VariationSettled",
     "carry_rate",
     "cash_in",
@@ -217,6 +251,7 @@ __all__ = [
     "currency_exposures",
     "foreign_currencies",
     "forward_points",
+    "fx_margin_positions",
     "hedge_notional",
     "holding_notional",
     "relieve_lots",

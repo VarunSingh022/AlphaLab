@@ -51,6 +51,7 @@ from typing import Final
 from uuid import UUID, uuid5
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import kept_instant, with_instants_written
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.common.types import ParamValue
 from alphalab.experiment_tracking.exceptions import ExperimentTrackingInputError
@@ -161,7 +162,9 @@ _RUN_KEY_SCHEME: Final = "alphalab.experiment_run.v1"
 def _canonical(value: object) -> str:
     """JSON with sorted keys and no whitespace: one text for one value."""
 
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(
+        with_instants_written(value), sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    )
 
 
 def _run_id(
@@ -187,7 +190,7 @@ def _run_id(
             f"sequence={len(tracker.runs)}",
             f"name={_canonical(name)}",
             f"parameters={_canonical(dict(parameters))}",
-            f"timestamp={float(timestamp)!r}",
+            f"timestamp={kept_instant(timestamp)!r}",
             f"parent_run_id={_canonical(parent_run_id)}",
             f"tags={_canonical(dict(tags) if tags else {})}",
         )

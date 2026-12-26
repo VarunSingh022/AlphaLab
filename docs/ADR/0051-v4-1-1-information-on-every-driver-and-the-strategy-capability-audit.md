@@ -229,6 +229,17 @@ allocates pro rata is another model of the protocol, not a parameter of this
 one; refused beside an execution plan, whose children it would not see, and on
 a run that routes to a venue.
 
+**Amended in v4.4.0 (V44-F30, V44-F31).** "Each resting limit order" was stated
+and not kept for two. A step told the orders it had placed by counting how many
+were working before and after it, so one placed at an event that also ended
+another in its instrument -- a cancel and a new order, an amend that replaces --
+joined no queue there, and began at its next event from an unknown one. They are
+told now by which orders were working when the step began placing. And an order
+that reached the market after a halt had ended, which waits for no auction, was
+worked at the reopening's event with no queue: a touch of its limit filled it.
+Every turn in continuous trading is one function now, at that event as at any
+other.
+
 **16. A strategy declares its configuration's type, and reads it back as that
 type (FUT-002).** ADR-0050 decision 6 left a typed configuration to 5.0 because
 a typed *payload* moves every `result_id`. The type need not be in the payload:
@@ -443,7 +454,11 @@ Whether a venue reopens by auction is its rule, declared on the halt; the price
 is the first event's opening print, the venue's own figure, not an uncross the
 engine would compute from orders it cannot see. Only the orders that waited
 through the halt take part, by time, and each keeps what continuous trading
-would give it afterwards.
+would give it afterwards. *Amended in v4.4.0 (V44-F27):* a bar's open is that
+print only when the bar opened within the halt. One that opened before it, the
+halt lying inside it, printed its open before the halt and before any order placed
+in it, so the auction is recorded with no print seen and the orders have their
+turns at that bar, each from what it was in the market for (ADR-0060 section 1).
 
 **34. An amend keeps priority only where a venue would (FUT-029, phase 3).**
 The price-time rule is the one most venues publish: a reduction keeps the
@@ -743,7 +758,9 @@ run will compute, are still never shown before.
   queued against the market's queue independently; no fill probability is drawn.
 - **An undeclared configuration reads back as JSON reads it**: the typed form is
   the declaration's, since reading a configuration typed without one would need
-  type tags in the payload, which moves every run's identity.
+  type tags in the payload, which moves every run's identity. (Settled in v4.4,
+  ADR-0093: one given as a `TypedConfiguration` carries its types, in a payload only
+  such a run writes.)
 
 Each is stated in the ledger entry it belongs to (FUT-010, FUT-006, FUT-005,
 FUT-009, FUT-011, FUT-002, FUT-014, FUT-015, FUT-016, FUT-017, FUT-018,
@@ -786,7 +803,8 @@ ROADMAP, each with its completion criteria.
   without the strategy's class -- and a change to every run's record and
   `result_id`, including runs whose configuration is JSON-native, which this
   release does not make (decision 16). The class that is handed back on restore
-  already knows the type.
+  already knows the type. (v4.4 records the types for a run whose caller asks, and
+  for no other: ADR-0093.)
 * **A fill probability drawn per event.** A seeded draw would be reproducible,
   but a probability is a calibration of a venue's flow the engine does not have;
   the shipped model is deterministic and conservative, and a probabilistic one

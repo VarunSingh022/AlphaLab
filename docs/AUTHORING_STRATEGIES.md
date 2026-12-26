@@ -93,8 +93,12 @@ class BuyTheFirstRise(BaseStrategy):
 state = start_strategy(create_runtime(), "FIRST", BuyTheFirstRise(), config={},
                        subscriptions={"bars"}, at=START - 1.0)  # fmt: skip
 result = BacktestEngine.run(config_for("FIRST"), DATA, state, CONTEXTS)
+assert result.strategy_failures == ()
 assert result.state.portfolio.positions[ONE].quantity == 100
 ```
+
+A hook that raises stops its strategy and not the run, which goes on without it. Read
+`result.strategy_failures` before anything else: it says which strategy, where and why.
 
 `start_strategy` takes a strategy through its four lifecycle transitions,
 subscribed to the topics it is called for. With `NEXT_EVENT`, the order decided
@@ -127,6 +131,31 @@ class Window:
 
 assert Window(5, Decimal("0.5")).days == 5
 ```
+
+What a strategy was configured with is recorded with its run, as JSON, and JSON has
+no `Decimal`, no tuple and no `Window`. Say the types, and a saved run gives them back:
+
+- **You wrote the strategy: declare them.** A class with `configuration_type = Window`
+  is configured only with a `Window` and reads one back.
+- **You only use it: keep them.** Give a strategy whose class declares nothing a
+  `TypedConfiguration` of your settings, whatever they are made of.
+
+```python
+from datetime import date
+
+from alphalab.strategy import TypedConfiguration
+
+settings = {"windows": (5, 20), "weight": Decimal("0.50"), "quiet": {date(2021, 1, 4)}}
+state = start_strategy(create_runtime(), "FIRST", BuyTheFirstRise(),
+                       config=TypedConfiguration.of(settings), subscriptions={"bars"},
+                       at=START - 1.0)  # fmt: skip
+assert state.strategies["FIRST"].config.value == settings
+```
+
+`examples/102_keep_a_strategys_settings_with_their_types.py` saves a run started so,
+builds its strategy again from the file alone, and finishes it. Restoring asks for the
+classes your settings are made of (`RuntimeObjects.configuration_types`), and a setting
+that could not be read back is refused before the run starts.
 
 ## 3. Composed from a signal, a construction and an expression
 
@@ -259,6 +288,49 @@ assert sorted((c.strategy_id, c.quantity) for c in trade.contributions) == [
 assert result.state.allocation.strategy_positions["B"][SIX] == 20
 ```
 
+One of them may move the capital between the others while the run goes on (v4.4,
+ADR-0096). The configuration names it, and it answers an event with what each
+member has from then on. Here `META` halves the capital of `HALF`, which holds
+half of whatever it has.
+
+```python
+from alphalab.lab import with_allocator
+
+
+class HoldsHalf(BaseStrategy):
+    """Holds half its capital in TWO, at each close's price."""
+
+    def on_slice(self, context, event):
+        return (Intent("HALF", TWO, Decimal("0.5"), timestamp=event.timestamp,
+                       kind=IntentKind.TARGET_WEIGHT),)  # fmt: skip
+
+
+class Meta(BaseStrategy):
+    """Gives HALF 25,000 from the third day on."""
+
+    def on_slice(self, context, event):
+        if event.timestamp < START + 2 * 86400.0:
+            return ()
+        assert context.capital.members == ("HALF", "META")
+        return (Intent("META", "HALF", Decimal(25000), timestamp=event.timestamp,
+                       kind=IntentKind.CAPITAL),)  # fmt: skip
+
+
+members = [
+    Member(s, strategy, {}, frozenset({"bars", "slices"}))
+    for s, strategy in (("HALF", HoldsHalf()), ("META", Meta()))
+]
+divided = with_allocator(config_for("HALF", "META"), "META")
+result = BacktestEngine.run(
+    divided, DATA, start_ensemble(create_runtime(), members, at=START - 1.0), CONTEXTS
+)
+assert result.strategy_failures == ()
+assert divided.pipeline.budget.strategy_budgets["HALF"] == 50000
+assert result.state.allocation.budget.strategy_budgets["HALF"] == 25000
+fills = [(fill.side.value, int(fill.quantity)) for fill in result.state.fills]
+assert fills[:3] == [("buy", 1250), ("buy", 65), ("sell", 719)]
+```
+
 ## 6. State that survives a checkpoint
 
 A strategy that keeps state declares a version, captures its state as plain
@@ -292,7 +364,8 @@ strategy opts in by defining the hook and subscribing to its topic.
 ## 8. Toward an institutional book
 
 The same pieces carry a multi-strategy book:
-- **Each strategy's capital** is its budget (`run_config(strategies=...)`).
+- **Each strategy's capital** is its budget (`run_config(strategies=...)`), which one
+  of them may divide again as the run goes on (`with_allocator`, section 5).
 - **Its fills** are attributed by contribution.
 - **A rebalancing rule** is a strategy too (`docs/REBALANCING.md`).
 - **Orders can be worked** by execution algorithms across venues, a strategy

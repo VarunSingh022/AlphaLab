@@ -348,7 +348,8 @@ names what the release established and the ADR that records the decision.
   -- `Decimal`, tuples, enums, `UUID`, typed mapping keys, dataclasses rebuilt
   through their constructors with their defaults and constraints -- with the
   payload, and so every run's identity, unchanged. An undeclared configuration
-  reads back as JSON reads it (LIM-004), as before.
+  reads back as JSON reads it (LIM-004), as before; since v4.4 one given as a
+  `TypedConfiguration` keeps its types (ADR-0093).
 
 ## v4.2.0, phase 5
 
@@ -508,16 +509,21 @@ have a regression test that a future "simplification" would have to break first 
   contributions are *post*-intent facts. Showing a strategy the capital its own
   intent will later reserve invites it to pre-size, duplicating the allocation
   engine's authority (ADR-0015). The contribution ledger is read for attribution
-  only.
+  only. What a strategy is shown, since v4.4, is the amount it was given
+  (`context.capital`, ADR-0096): it comes before any intent, and a run may now move
+  it. What has been reserved or committed against it, by whom, and what is left, it
+  is not shown.
 - **Depth reaches one optional hook, and never `StrategyProtocol`'s.** Since
   v4.3 (ADR-0070, BDY-003 reopened) depth records replay into the run's book and
   a `DepthReceived` or `BookUpdated` reaches `on_depth`, for a strategy that
   subscribes to `depth` and defines it (`DepthStrategyProtocol`), and no other
   hook: delivering a book to `on_quote` would hand existing strategies a payload
   they were never written for. `SnapshotCreated` reaches none. Pinned by the
-  routing test (ADR-0032, AC-31 extended). What stays outside: integer
-  nanoseconds (5.0), walking the book for a marketable order, a queue position
-  exact by L3 order id, native pegged orders, and any venue's matching rules.
+  routing test (ADR-0032, AC-31 extended). What stays outside: native pegged
+  orders, and any venue's matching rules. (Since v4.4 a run may state a fill
+  policy that walks the book, ADR-0086, and a queue model that keeps a place by L3
+  order id, ADR-0087; and a depth record may state its instant in whole
+  nanoseconds, ADR-0092.)
 - **No per-environment promotion policy.** A strategy version has one stage
   across all environments and `PRODUCTION` means "live somewhere". A policy that
   differs between `paper` and `live-eu` is not expressible, and making it so
@@ -548,9 +554,11 @@ have a regression test that a future "simplification" would have to break first 
   making the book mixed, which the next valuation refuses without rates — or
   convert, which is FX and is a deliberate act with a recorded rate (ADR-0028,
   ADR-0035).
-- **No triangulation, no implicit inversion, no default rate.** A configured rate
-  is an invented one. `with_inverses()` will mint the opposite direction, and
-  marks what it mints as `derived` (ADR-0020, ADR-0035).
+- **No triangulation unasked, no implicit inversion, no default rate.** A
+  configured rate is an invented one. `with_inverses()` will mint the opposite
+  direction, and `cross_rate(base, quote, via)` a cross rate through a third
+  currency the caller names; each marks what it mints as `derived` (ADR-0020,
+  ADR-0035).
 - ~~**No migration framework.**~~ **Replaced in v3.10** (BDY-007, PER-001): every
   snapshot subsystem declares its schema history and upgrades an older payload
   through explicit, pure steps that refuse rather than invent (ADR-0045).
@@ -595,17 +603,30 @@ have a regression test that a future "simplification" would have to break first 
     researcher supplies, and refuses a quote it cannot meet.
 
   `YieldCurve` and `discount_factor_at` are unchanged (ADR-0039 decision 11).
-- **No fixed-income engine.** `alphalab.macro.bond` covers what a fixed-rate
-  bond with known coupon dates admits exactly. Credit spreads and default,
-  embedded calls and puts, and floating and inflation-linked coupons are each
-  absent because each needs a model whose choice is the researcher's. The
-  module, the example and this line all say *foundation*. Since v4.3 the day
-  counts of the world's bond and swap markets are in `conventions.daycount`
-  (N21): 30E/360, 30E/360 (ISDA), ACT/ACT (ISDA), ACT/ACT (ICMA), ACT/365L,
-  NL/365 and BUS/252. A basis that needs an instrument's own terms -- its coupon
-  period, termination date or business calendar -- takes them explicitly and
-  never infers them. ICMA's notional periods for an irregular coupon stay the
-  schedule's own. The rest of this boundary is ADR-0065's, at M10.
+- ~~**No fixed-income engine.**~~ **Reopened in v4.3 on its own reason**
+  (ADR-0065, BDY-014). Floating and inflation-linked coupons, swaps, credit and
+  default were absent because each needs a model whose choice is the
+  researcher's. `alphalab.rates` keeps the choice the researcher's:
+  - swaps, floaters and inflation-linked bonds book by their declared terms and
+    are valued on a curve the researcher bootstrapped (ADR-0065);
+  - since v4.4 so do credit default swaps, total return swaps, securities loans
+    and structured notes, from inputs the researcher states (ADR-0079), and
+    credit indices, resetting swaps, loans marked each day, and notes on several
+    underlyings or with a watched barrier (ADR-0083);
+  - since v4.4 an overnight rate, a payment and a term index follow the conventions
+    their document states (ADR-0080, ADR-0090), and a linker's deflation floor is
+    valued by the inflation model and volatility the researcher states, with none
+    assumed (ADR-0091);
+  - the day counts of the world's bond and swap markets are in
+    `conventions.daycount` (N21): 30E/360, 30E/360 (ISDA), ACT/ACT (ISDA),
+    ACT/ACT (ICMA), ACT/365L, NL/365 and BUS/252. A basis that needs an
+    instrument's own terms -- its coupon period, termination date or business
+    calendar -- takes them explicitly and never infers them. ICMA's notional
+    periods for an irregular coupon stay the schedule's own.
+
+  `alphalab.macro.bond` is unchanged: it covers what a fixed-rate bond with known
+  coupon dates admits exactly. What stays out: a bond's embedded calls and puts,
+  exotic rates options, CVA and XVA, and default simulation.
 - **No volatility-surface fit; between expiries, only by name — since v3.13.**
   A `VolatilitySurface` interpolates along strikes at a matching expiry. Between
   two quoted expiries it interpolates only when asked to by name
@@ -622,7 +643,12 @@ have a regression test that a future "simplification" would have to break first 
   read only from a checked surface, Heston is priced in semi-closed form and
   fitted across expiries, and a seeded Monte Carlo pricer gives the same bits
   on every host (TD-96, TD-97; `docs/VOLATILITY.md`). Exotics beyond the
-  vanillas and barriers it prices, and structured products, stay out.
+  vanillas and barriers it prices stay out. **Since v4.4 structured notes are
+  in** (ADR-0079, ADR-0083, FUT-055, LIM-014): a note on one underlying or
+  several, with conditional coupons, early redemptions, a piecewise-linear
+  redemption and a barrier watched on closes or continuously, books by its
+  declared terms and is valued in closed form or by seeded Monte Carlo, under
+  one stated volatility an underlying.
 - ~~**No American option pricing.**~~ **Implemented in v3.13** (NUM-006,
   BDY-016): a Cox–Ross–Rubinstein lattice prices early exercise and discrete
   cash dividends, its step count part of the model's stated assumptions, and an
@@ -727,16 +753,20 @@ have a regression test that a future "simplification" would have to break first 
 
 Real, and not AlphaLab's engineering to complete.
 
-- **Verification against a commercial venue.** The venue transport and the
-  WebSocket client are written to protocol and exercised end to end over real
-  sockets against local servers that verify signatures, timestamp windows,
-  idempotency keys and accept tokens. They have never been pointed at a
-  commercial venue: this environment has no network egress and holds no vendor
-  credentials. Both transports say so in their own docstrings.
+- **Verification against a commercial venue.** The market-data WebSocket client
+  is the library's. The signed venue transport is not: it left in v3.11 with the
+  credentials it held (BRK-007), and is the reference adapter in the test tree
+  (`tests/reference_adapter/transport.py`). Both are written to protocol and
+  exercised end to end over real sockets against local servers that verify
+  signatures, timestamp windows, idempotency keys and accept tokens. Neither has
+  been pointed at a commercial venue: this environment has no network egress and
+  holds no vendor credentials. Both say so in their own docstrings.
 - **Named vendor request shapes.** Pointing a transport at a named venue needs
   that venue's request shapes, which differ per venue and belong to an adapter.
 - **FX data.** v2.17 adds the rate-feed *boundary* — ordering, deduplication,
-  conflict refusal, provenance and staleness — and **not a single rate**.
+  conflict refusal, provenance and staleness — and **not a single rate**. Since
+  v4.4 the same boundary takes forward curves and discount factors, which an
+  account may value its unsettled forwards at (ADR-0084), and holds none.
 - **Market calendars and corporate actions.** v3.1 adds the calendar
   abstraction and the split/dividend arithmetic, and **not one holiday and not
   one action**. Both are vendor- or exchange-supplied and change on their own
@@ -745,9 +775,10 @@ Real, and not AlphaLab's engineering to complete.
   schedule, the lot specification, the settlement rule, the multiplier — and
   **not one venue's values**. An exchange publishes them and revises them.
 - **Deposit and discount curves.** `covered_forward_rate` requires both deposit
-  rates and the day-count basis as arguments; AlphaLab holds no curve and
-  bootstraps none. A computed parity forward is arbitrage-free and is not a
-  price anyone traded.
+  rates and the day-count basis as arguments, and AlphaLab ships no curve and no
+  quote. Since v4.3 `alphalab.rates` bootstraps a curve from the quotes a caller
+  supplies, under an interpolation the caller names (ADR-0065). A computed parity
+  forward is arbitrage-free and is not a price anyone traded.
 - **Futures margin figures.** A clearing house sets initial and maintenance
   margin per contract and revises them without notice. `ContractMarginSpec`
   carries what was published, and `position_margin` refuses a specification
@@ -804,7 +835,10 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   order, and a live session's routed and settled orders hold an entry for every
   order a run places -- exactly-once handling of a venue's late or repeated
   report needs the order it names. Retention bounds the logs, not these;
-  checkpoints carry only what changed.
+  checkpoints carry only what changed. Since v4.4 a run that bounds its histories
+  keeps the closed ones as bytes (ADR-0089): about 430 bytes an order where it
+  took 2,573, and about 1,050 in a live session where it took 5,668. It still
+  grows with every order.
 - **One-asset path cost** (PRF-006, PRF-012): against v3.9 on one machine (five
   interleaved rounds, measured for v3.13.0) the portfolio-engine micro-benchmark
   runs at 1.61x v3.9's time (exact per-currency totals and instrument economics
@@ -816,9 +850,19 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   and 4.0 on one machine): portfolio engine 1.33x, backtest 1.10x, replay 1.07x,
   pipeline 1.10x and OMS 0.70x of 3.9.0, inside the budget in every round, and
   every median within 0.99x-1.00x of 3.13.0 (`docs/audit/V4_RELEASE_AUDIT.md`).
-- **The measured operating envelope** (LIM-006): 10,000 assets, 1,000
-  strategies, 100 venues, 20,000-record checkpoint chains and construction at
-  10,000 assets are measured (`docs/audit/V4_RELEASE_AUDIT.md`), and since v4.1
+  Against v3.11.0, whose paths v3.12 and v3.13 cost more than, v4.4.0 is faster:
+  a backtest, a replay and the pipeline take 0.52x to 0.61x of its time under
+  Python 3.12, 3.13 and 3.14 on one machine, with identical totals
+  (`docs/audit/scripts/one_asset_against_v3_11.py`; PRF-012, closed).
+- **The measured operating envelope** (LIM-006, delivered in v4.4): one run grown
+  along twelve axes, to 40,000 assets, 8,000 strategies, 800 venues, two million
+  records and a million orders, its next record costing what it did at the
+  smallest size, and how many events a second one process takes in for up to a
+  thousand strategies: `docs/SCALE.md`, with what still grows and why, and the
+  benchmarks that measure both again (`benchmarks/benchmark_scale_envelope.py`,
+  `benchmarks/benchmark_event_rates.py`). They are benchmarks of the library, not
+  of a deployment or a venue. Also measured: 20,000-record checkpoint chains and
+  construction at 10,000 assets (`docs/audit/V4_RELEASE_AUDIT.md`), and since v4.1
   a paused replay's checkpoint: a flat 3.2 KB and about 0.15 ms of capture a
   record replayed with every history kept, and falling to under 300 bytes a
   record at 32,000 records with a retention policy (`docs/audit/V4_1_RELEASE_AUDIT.md`).
@@ -833,11 +877,15 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   each of the spine set's four run paths -- the execution pipeline, a backtest,
   its replay and marks -- to run at least 1.50 times as fast as at M11's start,
   side by side on one runner in every authoritative hosted Linux cell
-  (`benchmarks/benchmark_spine_set.py`; the owner's revision of 2026-12-06);
-  twice is v4.4's objective (FUT-054, below). The engine stays pure Python: a
-  native-compilation spike was evaluated and not adopted. Beyond the measured
-  sizes is extrapolation. A run is single-threaded by design; parallelism is
-  one run per process, which the host owns.
+  (`benchmarks/benchmark_spine_set.py`; the owner's revision of 2026-12-06).
+  Since v4.4 they read 1.783 to 2.334 times there, in four runs, above the
+  owner's revised minimum of 1.70 (D-16). The original objective, twice
+  (FUT-054), was not achieved and is retired by the owner's decision (D-17,
+  `docs/work/v4.4.0/FUT-054-CLOSURE.md`): what limits a record now is the
+  step's intermediate states and the identifiers and events a run records. The
+  engine stays pure Python: a native-compilation spike was evaluated and not
+  adopted. Beyond the measured sizes is extrapolation. A run is single-threaded
+  by design; parallelism is one run per process, which the host owns.
 - **A strategy's configuration is read back as JSON reads it** (LIM-004): a
   `Decimal` in `configure`'s value reads back as its exact text, a tuple as a
   list, a non-string mapping key as its text, an enum, `UUID` or dataclass as its
@@ -846,23 +894,23 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   execution path reads the value, and a run's identities are the same before and
   after a restore; durable strategy state goes through `StrategyStateProtocol`,
   which round-trips exactly. Since the v4.2.0 candidate a strategy that declares
-  its configuration's type reads it back typed (FUT-002, above); one that
-  declares nothing reads back as stated here.
-- **A captured series is in the run's base currency** (LIM-012): converting it
-  needs a rate source the researcher states; capture records the base
-  currency's series exactly (ADR-0055).
-- **A capture's trace costs more than the plan's budget** (LIM-013): series and
-  trace together cost 7.6 to 8.9 percent of a run whose strategy does no work
-  of its own on the reference machine. Shared hosted runners read more: up to
-  16.8 percent on CPython 3.12 before the chain was batched (v4.3 M6). The plan
-  budgeted 10 percent. The series alone costs 1 to 4 percent
-  (`benchmarks/benchmark_capture.py`). The owner approved 15 percent as the
+  its configuration's type reads it back typed (FUT-002, above), and since v4.4 so
+  does one that declares nothing, given its settings as a `TypedConfiguration`
+  (ADR-0093). Settings given plainly read back as stated here, because writing them
+  another way would move the identity of every run already recorded.
+- **A capture's trace costs more than the plan's budget** (LIM-013, profiled and
+  made cheaper twice in v4.4): series and trace together cost 6.8 to 8.2 percent
+  of a run whose strategy does no work of its own on the reference machine, and
+  6.82 to 12.82 on hosted Linux before the second. The plan budgeted 10 percent.
+  The series alone costs 0.8 to 2.7 percent on that machine and 0.34 to 6.29 on
+  hosted Linux (`benchmarks/benchmark_capture.py`). The owner approved 15 percent as the
   ceiling (PC-07): the benchmark enforces it, and a result above it is a failed
-  gate. PC-07 is judged on hosted Linux under CPython 3.12, 3.13 and 3.14, and
-  passed there at 7.41 to 9.92 percent. A fixed reference machine monitors
-  regressions, and hosted macOS timing is diagnostic only (the owner's decision,
-  2026-11-16). The trace is opt-in, and its cost is a fixed amount of work per
-  step.
+  gate. PC-07 is judged on hosted Linux under CPython 3.12, 3.13 and 3.14. A
+  fixed reference machine monitors regressions, and hosted macOS timing is
+  diagnostic only (the owner's decision, 2026-11-16). The trace is opt-in, and
+  its cost is a fixed amount of work per step, so a faster run raises its
+  share: v4.4's faster step brought it to 15.59 in one hosted cell, until the
+  capture was made cheaper (D-16).
 - **Selection statistics assume stationarity** (LIM-011): CSCV, the Reality
   Check and SPA treat a sample as stationary; a regime change inside it violates
   them, and the result states the assumption rather than testing it (ADR-0054).
@@ -889,8 +937,10 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   `pow`), which may round differently in the last bit on another host; their
   figures enter no run record, and the certificate records them rounded.
 - **Time** (DAT-007, DAT-008): local-time computation depends on the host's IANA
-  time-zone database, and instants are float Unix seconds (about 0.24
-  microseconds of resolution today).
+  time-zone database. An instant given as a float of Unix seconds resolves about
+  0.24 microseconds today, and what a finer source stamped is lost from it; since
+  v4.4 a source can be read as `Instant`s, whole counts of nanoseconds, which lose
+  nothing (ADR-0092).
 - **Persisted enum names** (PER-004): a plain enum persists by its class and
   member names, which are therefore part of the format, pinned by a test.
 - **Linux, macOS and Windows** (BDY-027): the supported systems, each a required
@@ -900,10 +950,13 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   runtime dependency, so a caller there installs `tzdata`; without it a time
   zone is refused with that advice (`data.time.resolve_zone`). Until v4.3
   Windows had never run a gate and was not claimed.
-- **The release ADRs' limitations** (LIM-001, LIM-002, LIM-003): each re-read
-  against the code and kept with its reason -- among them maximum diversification
-  without a turnover limit, risk parity's exact long-only budgets, and a VWAP's
-  profile resolution.
+- **The release ADRs' limitations** (LIM-001, LIM-003, and what is left of
+  LIM-002): each re-read against the code and kept with its reason -- among them
+  a cap on a group's exact contribution to risk, which is not convex, and a
+  VWAP's profile resolution. LIM-002's limits on construction were lifted in
+  v4.4: maximum diversification takes a turnover limit and a volatility cap, a
+  group takes a risk budget inside another objective, and risk parity may short
+  or be asked for the nearest book its constraints allow (ADR-0088).
 
 ---
 
@@ -938,16 +991,7 @@ Every horizon is a proposal for the maintainer to confirm.
 
 | ID | What it is not yet | Meanwhile | Horizon | Builds on (delivered unless new) |
 |---|---|---|---|---|
-| FUT-042 | **A default manifest that names the registry** (the default flip; ADR-0052's option C is adopted, opt-in) | `manifest_for_run(identity_version=2)` or `instruments=True`; run provenance records the registry; the assessment's finding | v5.0 | REP-006, REP-007, ADR-0053 |
-| FUT-047 | **Every run held to its schedule by its own record** (option B of ADR-0053; an identity reset) | `run_provenance` beside each result; checkpoints written with `schedule=` | v5.0 | run provenance (ADR-0053, delivered in v4.3) |
-| FUT-048 | **Equal TWAP slices tying exactly** (an identity change) | the 34-digit allocation, the same for every caller | v5.0 | EXE-015 |
-| FUT-049 | **Capturing a paused replay** | capture the run end to end; a paused replay is digested | v4.4 | streaming capture (ADR-0055, delivered in v4.3) |
-| FUT-050 | **A delisting settling the positions held through it** | membership ends at the delisting; the caller schedules the settlement | v4.4 | dated membership (ADR-0059, delivered in v4.3); scheduled settlements |
-| FUT-051 | **The deflated Sharpe ratio in promotion evidence** | the assessment reports it; a policy thresholds the exact statistics | v4.4 | a class-2 normal CDF and quantile (ADR-0058); selection-aware evidence (ADR-0073, delivered in v4.3) |
-| FUT-052 | **A hidden Markov model over several series** | model one series at a time, or a switching regression of one on the others | v4.4 | statistical regime models (ADR-0075, delivered in v4.3); the Cholesky factor |
-| FUT-053 | **A small-sample correction for Johansen's tests** | read the asymptotic tables, knowing a small sample over-rejects; or test on more data | v4.4 | Johansen's tests (ADR-0074, delivered in v4.3); MacKinnon, Haug and Michelis's finite-sample response surfaces |
-| FUT-054 | **Twice the speed of M11's start on every run path** (WS-15's original objective; the owner moved it from M11 to v4.4 on 2026-12-06) | M11's requirement: the pipeline, a backtest, its replay and marks each at least 1.50 times M11's start, side by side, in every authoritative hosted Linux cell | v4.4 | M11's speed-ups and the side-by-side method; the structural items of `docs/work/v4.4.0/PERFORMANCE_BACKLOG.md`, in pure Python |
-| FUT-055 | **CDS, TRS, securities lending as an instrument, and structured products** (GAP-51's remainder; GAP-51 accepted as narrowed at M10, the rest moved to v4.4 by the owner on 2026-12-19) | interest-rate swaps and FRAs, floaters, inflation-linked bonds and repos (ADR-0065), non-FX forwards (ADR-0066) and funds and ETFs (ADR-0076) book by declared terms; credit is read through spread and hazard curves (ADR-0065 section 5); a borrow is the financing of a short, not an instrument | v4.4 | the declared-terms booking of ADR-0065, ADR-0066 and ADR-0076; credit curves; a short's borrow and financing; an `AssetType` addition by ADR for each class |
+| FUT-042 | **A default manifest that names the registry** (the default flip; ADR-0052's option C is adopted, opt-in) | `manifest_for_run(identity_version=2)` or `instruments=True`; run provenance records the registry; the assessment's finding; since v4.4 `migrate_manifest` re-keys a store ahead of the flip (ADR-0052) | v5.0 | REP-006, REP-007, ADR-0053 |
 
 ---
 

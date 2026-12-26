@@ -65,6 +65,20 @@ more object the cyclic garbage collector walks for as long as the store lives,
 and a rebase of a large map promotes its copy into the oldest generation at
 once -- which is what had the OMS benchmark's accept-and-fill stage spend
 nearly half its time in the collector.
+
+What was written since (v4.4)
+-----------------------------
+A reader that keeps something it worked out from a map -- the risk gate, which
+keeps what each asset's working orders commit -- needs to know which keys to
+read again. :func:`marked` says where a map stands, and from then on the store
+notes each key it writes; :func:`written_since` gives the keys written between
+that place and a later view of the same line. A rebase takes the notes along. A
+map nobody has marked notes nothing, and a branch from an older view starts a
+line of its own, of which nothing is known.
+
+What the reader worked out can stay with the notes (:func:`keep`), and is given
+back with the keys written since (:func:`kept_since`). It is no part of the map: no
+state carries it, and no copy, snapshot or comparison of one sees it.
 """
 
 from __future__ import annotations
@@ -72,7 +86,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Hashable, ItemsView, Iterable, Iterator, Mapping, ValuesView
 from collections.abc import Set as AbstractSet
-from typing import Any, Final, TypeVar, overload
+from typing import Any, Final, Self, TypeVar, overload
 
 K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
@@ -81,15 +95,24 @@ D = TypeVar("D")
 
 
 class _Missing:
-    """Tombstone marking a key as absent from some version onwards."""
+    """Tombstone marking a key as absent from some version onwards.
+
+    There is one, :data:`_MISSING`, so a read tells it by identity, at a third of
+    ``isinstance``'s cost (v4.4, FUT-054). Making another answers that one, which
+    is how a copied or an unpickled store comes to hold it too.
+    """
 
     __slots__ = ()
+
+    def __new__(cls) -> Self:
+        return _MISSING  # type: ignore[return-value]
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return "<missing>"
 
 
-_MISSING: Final = _Missing()
+_new: Final = object.__new__
+_MISSING: Final = _new(_Missing)
 
 
 #: A newest-version write rebases onto a fresh store once the store holds more
@@ -97,11 +120,51 @@ _MISSING: Final = _Missing()
 _REBASE_FACTOR: Final = 2
 _REBASE_SLACK: Final = 64
 
+#: The fewest keys a rebase leaves noted: a reader further behind reads the map again.
+_NOTED: Final = 4096
+
+
+class _Journal:
+    """The keys written to one line of newest views since it was first marked, in order."""
+
+    __slots__ = ("kept", "keys", "offset", "start")
+
+    keys: list[Any]
+    #: By reader, what it worked out from the line and the place it worked it out at.
+    kept: dict[str, tuple[int, Any]]
+    #: The place in the line of the first of :attr:`keys`.
+    start: int
+    #: The place in the line of version 0 of the store that has this.
+    offset: int
+
+    def __init__(self, start: int) -> None:
+        self.keys = []
+        self.kept = {}
+        self.start = start
+        self.offset = 0
+
+    def __reduce__(self) -> tuple[type[None], tuple[()]]:
+        """``None`` once copied or pickled: the copy is of a line of its own."""
+
+        return type(None), ()
+
+
+#: Where a map stood: the line it is of, and its place there.
+type Mark = tuple[_Journal, int]
+
 
 class _Store[K: Hashable, V]:
     """Append-only backing storage shared by every view of one lineage."""
 
-    __slots__ = ("chains", "entries", "inserted_at", "keys", "live_version", "reinsertions")
+    __slots__ = (
+        "chains",
+        "entries",
+        "inserted_at",
+        "journal",
+        "keys",
+        "live_version",
+        "reinsertions",
+    )
 
     #: Per key, the writes to it in ascending version order, flat: the version of
     #: write ``i`` at index ``2 * i`` and its value at ``2 * i + 1``.
@@ -121,6 +184,8 @@ class _Store[K: Hashable, V]:
     live_version: int
     #: Total chain entries, which is what a rebase is triggered by.
     entries: int
+    #: The keys written since the newest view was first marked; ``None`` until it is.
+    journal: _Journal | None
 
     def __init__(
         self,
@@ -136,6 +201,7 @@ class _Store[K: Hashable, V]:
         self.reinsertions = {}
         self.live_version = live_version
         self.entries = entries
+        self.journal = None
 
 
 class PersistentMap(Mapping[K, V]):
@@ -193,11 +259,22 @@ class PersistentMap(Mapping[K, V]):
             if history is not None and history[-1] != inserted_at:
                 continue
             value = chains[key][-1]
-            if isinstance(value, _Missing):
+            if value is _MISSING:
                 continue
             fresh[key] = [0, value]
             keys.append(key)
         rebased: _Store[K, V] = _Store(fresh, keys, [0] * len(keys), 0, len(keys))
+        journal = store.journal
+        if journal is not None:
+            # The line goes on in the store built here. This one's newest view may
+            # be written again, and that is a branch.
+            store.journal = None
+            journal.offset += store.live_version
+            surplus = len(journal.keys) - max(len(keys), _NOTED)
+            if surplus > 0:
+                del journal.keys[:surplus]
+                journal.start += surplus
+            rebased.journal = journal
         return PersistentMap._view(rebased, 0, len(keys))
 
     # -- reads --------------------------------------------------------------
@@ -237,12 +314,13 @@ class PersistentMap(Mapping[K, V]):
         # here rather than through _lookup: the common case, without the frame
         # (v4.3, TD-113).
         chain = self._store.chains.get(key)
-        value: V | _Missing = (
-            chain[-1] if chain is not None and chain[-2] <= self._version else self._lookup(key)
-        )
-        if isinstance(value, _Missing):
+        if chain is None:
             raise KeyError(key)
-        return value
+        value: Any = chain[-1] if chain[-2] <= self._version else self._lookup(key)
+        if value is _MISSING:
+            raise KeyError(key)
+        found: V = value
+        return found
 
     @overload
     def get(self, key: K, /) -> V | None: ...
@@ -263,8 +341,10 @@ class PersistentMap(Mapping[K, V]):
         """
 
         chain = self._store.chains.get(key)
-        value = chain[-1] if chain is not None and chain[-2] <= self._version else self._lookup(key)
-        return default if isinstance(value, _Missing) else value
+        if chain is None:
+            return default
+        value = chain[-1] if chain[-2] <= self._version else self._lookup(key)
+        return default if value is _MISSING else value
 
     def __contains__(self, key: object) -> bool:
         # An annotated local, not ``cast``, which is a call (v4.3, TD-116).
@@ -277,8 +357,8 @@ class PersistentMap(Mapping[K, V]):
             # Never written: absent from every version.
             return False
         if chain[-2] <= self._version:
-            return not isinstance(chain[-1], _Missing)
-        return not isinstance(self._lookup(probe), _Missing)
+            return chain[-1] is not _MISSING
+        return self._lookup(probe) is not _MISSING
 
     def __len__(self) -> int:
         return self._size
@@ -315,7 +395,7 @@ class PersistentMap(Mapping[K, V]):
 
     def __iter__(self) -> Iterator[K]:
         for key, value in self._live():
-            if not isinstance(value, _Missing):
+            if value is not _MISSING:
                 yield key
 
     def _iter_items(self) -> Iterator[tuple[K, V]]:
@@ -331,8 +411,8 @@ class PersistentMap(Mapping[K, V]):
         """
 
         for key, value in self._live():
-            if not isinstance(value, _Missing):
-                yield key, value
+            if value is not _MISSING:
+                yield key, value  # type: ignore[misc]
 
     def items(self) -> ItemsView[K, V]:
         """A view of the map's items, iterating with one lookup per entry."""
@@ -367,7 +447,7 @@ class PersistentMap(Mapping[K, V]):
             store.inserted_at.append(version)
             size += 1
         else:
-            if isinstance(chain[-1], _Missing):
+            if chain[-1] is _MISSING:
                 # A re-insert: the key moves to the end, as it would in a dict.
                 store.keys.append(key)
                 store.inserted_at.append(version)
@@ -382,8 +462,10 @@ class PersistentMap(Mapping[K, V]):
             chain.append(value)
         store.entries += 1
         store.live_version = version
+        if store.journal is not None:
+            store.journal.keys.append(key)
         # The new view, built inline rather than through _view.
-        view: PersistentMap[K, V] = PersistentMap.__new__(PersistentMap)
+        view: PersistentMap[K, V] = _new(PersistentMap)
         view._store = store
         view._version = version
         view._size = size
@@ -392,8 +474,16 @@ class PersistentMap(Mapping[K, V]):
     def delete(self, key: K) -> PersistentMap[K, V]:
         """Return a new map without ``key``. Raises ``KeyError`` if absent."""
 
-        if isinstance(self._lookup(key), _Missing):
+        # Read as __getitem__ reads, the chain kept for the write (v4.4, FUT-054).
+        chain = self._store.chains.get(key)
+        if chain is None:
             raise KeyError(key)
+        if (chain[-1] if chain[-2] <= self._version else self._lookup(key)) is _MISSING:
+            raise KeyError(key)
+        return self._without(key, chain)
+
+    def _without(self, key: K, chain: list[Any]) -> PersistentMap[K, V]:
+        """This map without ``key``, which it holds, written in ``chain``."""
 
         store = self._store
         if (
@@ -403,12 +493,13 @@ class PersistentMap(Mapping[K, V]):
             return self._branch().delete(key)
 
         version = self._version + 1
-        chain = store.chains[key]
         chain.append(version)
         chain.append(_MISSING)
         store.entries += 1
         store.live_version = version
-        view: PersistentMap[K, V] = PersistentMap.__new__(PersistentMap)
+        if store.journal is not None:
+            store.journal.keys.append(key)
+        view: PersistentMap[K, V] = _new(PersistentMap)
         view._store = store
         view._version = version
         view._size = self._size - 1
@@ -433,6 +524,68 @@ class PersistentMap(Mapping[K, V]):
 
     def __repr__(self) -> str:
         return f"PersistentMap({self.to_dict()!r})"
+
+
+def marked(entries: PersistentMap[Any, Any]) -> Mark | None:
+    """Where ``entries`` stands, for :func:`written_since` to be asked about later.
+
+    ``None`` for a view that is not the newest of its store: what is written after
+    it is written to another line.
+    """
+
+    store = entries._store
+    if entries._version != store.live_version:
+        return None
+    journal = store.journal
+    if journal is None:
+        journal = store.journal = _Journal(entries._version)
+    return journal, journal.offset + entries._version
+
+
+def written_since[Key: Hashable](mark: Mark, now: PersistentMap[Key, Any]) -> list[Key] | None:
+    """The keys written after ``mark`` was taken, up to ``now``: each as often as it was.
+
+    ``None`` when that cannot be told: ``now`` is no later view of the line marked,
+    or more has been written since than is noted.
+    """
+
+    journal, place = mark
+    if now._store.journal is not journal:
+        return None
+    start = journal.start
+    reached = journal.offset + now._version
+    if not start <= place <= reached:
+        return None
+    return journal.keys[place - start : reached - start]
+
+
+def keep(entries: PersistentMap[Any, Any], reader: str, value: object) -> None:
+    """Keep ``value``, worked out from ``entries``, for ``reader`` to be given back.
+
+    In the place of what it kept before. Not kept when :func:`marked` has no answer:
+    nothing could be told of it later.
+    """
+
+    mark = marked(entries)
+    if mark is not None:
+        journal, place = mark
+        journal.kept[reader] = place, value
+
+
+def kept_since[Key: Hashable](
+    entries: PersistentMap[Key, Any], reader: str
+) -> tuple[Any, list[Key]] | None:
+    """What ``reader`` last kept of the line ``entries`` is of, and the keys written since.
+
+    ``None`` when it kept nothing, or :func:`written_since` cannot tell.
+    """
+
+    journal = entries._store.journal
+    if journal is None or reader not in journal.kept:
+        return None
+    place, value = journal.kept[reader]
+    written = written_since((journal, place), entries)
+    return None if written is None else (value, written)
 
 
 class _PersistentItemsView(ItemsView[K, V]):
@@ -479,7 +632,7 @@ class PersistentSet(AbstractSet[T]):
 
     @classmethod
     def _wrap(cls, members: PersistentMap[T, None]) -> PersistentSet[T]:
-        wrapped: PersistentSet[T] = cls.__new__(cls)
+        wrapped: PersistentSet[T] = _new(cls)
         wrapped._members = members
         return wrapped
 
@@ -493,7 +646,7 @@ class PersistentSet(AbstractSet[T]):
         placed in an asset with none working (v4.3, WS-15, TD-139).
         """
 
-        members: PersistentMap[T, None] = PersistentMap.__new__(PersistentMap)
+        members: PersistentMap[T, None] = _new(PersistentMap)
         members._store = _Store({member: [0, None]}, [member], [0], 0, 1)
         members._version = 0
         members._size = 1
@@ -504,14 +657,26 @@ class PersistentSet(AbstractSet[T]):
 
         if member in self._members:
             return self
-        return PersistentSet._wrap(self._members.set(member, None))
+        wrapped: PersistentSet[T] = _new(PersistentSet)
+        wrapped._members = self._members.set(member, None)
+        return wrapped
 
     def discard(self, member: T) -> PersistentSet[T]:
         """Return a new set without ``member``; a no-op if it is absent."""
 
-        if member not in self._members:
+        members = self._members
+        try:
+            chain = members._store.chains.get(member)
+        except TypeError:  # an unhashable member is in no set
             return self
-        return PersistentSet._wrap(self._members.delete(member))
+        if chain is None:
+            return self
+        newest = chain[-1] if chain[-2] <= members._version else members._lookup(member)
+        if newest is _MISSING:
+            return self
+        wrapped: PersistentSet[T] = _new(PersistentSet)
+        wrapped._members = members._without(member, chain)
+        return wrapped
 
     def __contains__(self, member: object) -> bool:
         return member in self._members
@@ -520,7 +685,7 @@ class PersistentSet(AbstractSet[T]):
         return iter(self._members)
 
     def __len__(self) -> int:
-        return len(self._members)
+        return self._members._size
 
     def __serializable__(self) -> tuple[T, ...]:
         """Serialize as the ordered sequence of members.

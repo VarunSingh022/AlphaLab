@@ -288,21 +288,25 @@ def check_buying_power(
     A sale that reduces a long, or a purchase that covers a short, spends no
     buying power. Until v3.10 every order was charged its full notional, so a
     fully invested account could not sell (ledger RSK-001).
+
+    A purchase that goes past the short it covers pays for all it buys, though,
+    and where the caller states what that is, the cash there is must cover it
+    (v4.4, V44-F23).
     """
 
-    required = projection.increasing_notional
-    if required <= _ZERO:
+    required, available = projection.increasing_notional, projection.available_buying_power
+    if projection.payment is not None and (required <= _ZERO or required <= available):
+        assert projection.payable is not None  # stated with it
+        required, available = projection.payment, projection.payable
+    if required <= _ZERO or required <= available:
         return None
-    available = projection.available_buying_power
-    if required > available:
-        return RiskViolation(
-            rule="BuyingPowerLimit",
-            description="Insufficient buying power for order.",
-            severity=RiskSeverity.HIGH,
-            current_value=required,
-            allowed_value=available,
-        )
-    return None
+    return RiskViolation(
+        rule="BuyingPowerLimit",
+        description="Insufficient buying power for order.",
+        severity=RiskSeverity.HIGH,
+        current_value=required,
+        allowed_value=available,
+    )
 
 
 def check_daily_loss(state: RiskState, projection: RiskProjection) -> RiskViolation | None:

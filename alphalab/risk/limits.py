@@ -34,10 +34,11 @@ says the order's price.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, time, timedelta
 from decimal import Decimal
 from typing import Final
 
+from alphalab.common.instant import datetime_at
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
 from alphalab.instrument.classification import normalize_dimension
@@ -178,19 +179,22 @@ class DailyLossLimit:
 
         In a UTC zone, clear of a day's boundary, it is the day the timestamp's
         whole days since 1970 name, the day's start subtracted first: what the
-        conversion below gives there, without converting (v4.3, WS-15).
+        conversion below gives there, without converting (v4.3, WS-15). An instant
+        that counts nanoseconds is taken there to the nearest float, which a
+        boundary a millisecond away cannot tell from it (v4.4, ADR-0092).
         """
 
-        if self.zone in _UTC_ZONES and _ARITHMETIC_SPAN[0] <= timestamp < _ARITHMETIC_SPAN[1]:
+        seconds = float(timestamp)
+        if self.zone in _UTC_ZONES and _ARITHMETIC_SPAN[0] <= seconds < _ARITHMETIC_SPAN[1]:
             start = self.day_start
-            shifted = timestamp - (
+            shifted = seconds - (
                 start.hour * 3600 + start.minute * 60 + start.second + start.microsecond / 1_000_000
             )
             days = int(shifted // _SECONDS_A_DAY)
             into = shifted - days * _SECONDS_A_DAY
             if _CLEAR_OF_A_BOUNDARY <= into <= _SECONDS_A_DAY - _CLEAR_OF_A_BOUNDARY:
                 return date.fromordinal(_EPOCH_ORDINAL + days)
-        local = datetime.fromtimestamp(timestamp, tz=UTC).astimezone(resolve_zone(self.zone))
+        local = datetime_at(timestamp, UTC).astimezone(resolve_zone(self.zone))
         offset = timedelta(
             hours=self.day_start.hour,
             minutes=self.day_start.minute,

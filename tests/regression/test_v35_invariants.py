@@ -464,8 +464,9 @@ def test_the_lifecycle_state_and_its_snapshot_are_unchanged_by_v35() -> None:
         "releases",
         "approvals",
     }
-    # Unmoved from v3.4: no payload written before this release stopped reading.
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+    # Unmoved from v3.4: no payload written before this release stopped reading. v4.4
+    # moved it to 3, for an instant counted in nanoseconds (ADR-0092).
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
 
 
 # --------------------------------------------------------------------------- #

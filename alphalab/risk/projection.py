@@ -72,6 +72,43 @@ class WorkingExposure:
 NO_WORKING_ORDERS: Final[Mapping[str, WorkingExposure]] = MappingProxyType({})
 
 
+class SummedExposures(Mapping[str, WorkingExposure]):
+    """What working orders commit, by asset, from a caller that has kept what they sum to.
+
+    :func:`project` adds up every asset's for each order it judges. Among a thousand
+    orders that wait for the next open that is most of the work, and the caller knows
+    which few changed (v4.4, V44-F38).
+    """
+
+    __slots__ = ()
+
+    def committed(self, gross: Decimal, net: Decimal) -> tuple[Decimal, Decimal, Decimal] | None:
+        """``gross`` and ``net`` with every asset's orders counted, and what their growth spends.
+
+        What adding :func:`committed_by` of each asset in turn gives, digit for digit,
+        or ``None`` when only that can say.
+        """
+
+        raise NotImplementedError
+
+
+def committed_by(filled: Decimal, pending: WorkingExposure) -> tuple[Decimal, Decimal, Decimal]:
+    """What an asset's working orders add to gross and to net, and what their growth spends.
+
+    ``filled`` is the signed value of what the asset has filled, in the base currency.
+    """
+
+    ctx = ACCOUNTING_CONTEXT
+    value = ctx.multiply(pending.quantity, pending.price)
+    growth = _growth(pending.position, ctx.add(pending.position, pending.quantity))
+    spent = pending.price if pending.charge is None else pending.charge
+    return (
+        ctx.subtract(ctx.abs(ctx.add(filled, value)), ctx.abs(filled)),
+        value,
+        ctx.multiply(growth, spent),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class BucketExposure:
     """The bucket an order's instrument is in along one dimension, before and after it.
@@ -121,6 +158,10 @@ class RiskProjection:
             requirement after the order, when one is declared, which the margin
             limit reads in place of gross exposure (FUT-019); ``None`` otherwise.
         margin_equity: The margin equity it is taken over.
+        payment: What the order pays in cash when it fills, where the caller
+            states it (v4.4, V44-F23): a purchase past a short is charged for the
+            long it opens, and pays for the cover with it. ``None`` otherwise.
+        payable: The cash there is to pay it.
     """
 
     asset_id: str
@@ -137,6 +178,8 @@ class RiskProjection:
     nav: Decimal
     margin_requirement: Decimal | None = None
     margin_equity: Decimal | None = None
+    payment: Decimal | None = None
+    payable: Decimal | None = None
 
     @property
     def increases_exposure(self) -> bool:
@@ -166,6 +209,7 @@ def project(
     working: Mapping[str, WorkingExposure] = NO_WORKING_ORDERS,
     charge: Decimal | None = None,
     margin: tuple[Decimal, Decimal] | None = None,
+    payment: tuple[Decimal, Decimal] | None = None,
 ) -> RiskProjection:
     """Project the book after ``request``, counting ``working`` orders.
 
@@ -180,6 +224,9 @@ def project(
             that is not ``price`` -- see :attr:`WorkingExposure.charge`.
         margin: The declared margin model's initial requirement and margin
             equity after the order, when the account declares one (FUT-019).
+        payment: What the order pays in cash when it fills, and the cash there is
+            to pay it, when that may be more than its growth is charged (v4.4,
+            V44-F23).
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -189,17 +236,19 @@ def project(
     committed_gross = exposure.gross_exposure
     committed_net = exposure.net_exposure
     working_growth = _ZERO
-    for asset_id, pending in working.items():
-        filled_value = exposure.asset_exposure.get(asset_id, _ZERO)
-        pending_value = ctx.multiply(pending.quantity, pending.price)
-        committed_value = ctx.add(filled_value, pending_value)
-        committed_gross = ctx.add(
-            committed_gross, ctx.subtract(abs(committed_value), abs(filled_value))
-        )
-        committed_net = ctx.add(committed_net, pending_value)
-        growth = _growth(pending.position, ctx.add(pending.position, pending.quantity))
-        spent = pending.price if pending.charge is None else pending.charge
-        working_growth = ctx.add(working_growth, ctx.multiply(growth, spent))
+    summed = (
+        working.committed(committed_gross, committed_net)
+        if isinstance(working, SummedExposures)
+        else None
+    )
+    if summed is not None:
+        committed_gross, committed_net, working_growth = summed
+    else:
+        for asset_id, pending in working.items():
+            gross, net, growth = committed_by(exposure.asset_exposure.get(asset_id, _ZERO), pending)
+            committed_gross = ctx.add(committed_gross, gross)
+            committed_net = ctx.add(committed_net, net)
+            working_growth = ctx.add(working_growth, growth)
 
     pending_here = working.get(request.asset_id)
     committed_position = (
@@ -225,20 +274,22 @@ def project(
     )
 
     return RiskProjection(
-        asset_id=request.asset_id,
-        order_quantity=signed,
-        price=price,
-        committed_position=committed_position,
-        projected_position=projected_position,
-        committed_gross=committed_gross,
-        projected_gross=projected_gross,
-        committed_net=committed_net,
-        projected_net=projected_net,
-        increasing_notional=increasing,
-        available_buying_power=ctx.subtract(state.buying_power, working_growth),
-        nav=state.current_nav,
-        margin_requirement=None if margin is None else margin[0],
-        margin_equity=None if margin is None else margin[1],
+        request.asset_id,
+        signed,  # order_quantity
+        price,
+        committed_position,
+        projected_position,
+        committed_gross,
+        projected_gross,
+        committed_net,
+        projected_net,
+        increasing,  # increasing_notional
+        ctx.subtract(state.buying_power, working_growth),  # available_buying_power
+        state.current_nav,  # nav
+        None if margin is None else margin[0],  # margin_requirement
+        None if margin is None else margin[1],  # margin_equity
+        None if payment is None else payment[0],  # payment
+        None if payment is None else payment[1],  # payable
     )
 
 

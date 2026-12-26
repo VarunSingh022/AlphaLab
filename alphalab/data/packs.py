@@ -48,11 +48,18 @@ import json
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, time, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
 
+from alphalab.common.instant import (
+    Instant,
+    datetime_at,
+    kept_instant,
+    stated_instant,
+    with_instants_written,
+)
 from alphalab.data.calendar import MarketCalendar, SessionWindow
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
@@ -167,7 +174,7 @@ class PackCitation:
 def _instant(value: Any, where: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise DataValidationError(f"{where} must be a finite instant, got {value!r}.")
-    return float(value)
+    return kept_instant(value)
 
 
 def _entry(value: Any, index: int) -> Mapping[str, Any]:
@@ -216,7 +223,8 @@ def reference_pack_digest(entries: tuple[Mapping[str, Any], ...]) -> str:
     """SHA-256 of ``entries``' canonical text under :data:`REFERENCE_PACK_SCHEME`.
 
     The text is canonical JSON -- sorted keys, no whitespace, no non-finite
-    numbers -- the form AlphaLab's serializer writes these values in. The entries
+    numbers -- the form AlphaLab's serializer writes these values in, an instant
+    counted in nanoseconds as its count and unit among them. The entries
     are written in one order whatever order they were given in, so two packs
     holding the same entries state one digest.
 
@@ -226,7 +234,7 @@ def reference_pack_digest(entries: tuple[Mapping[str, Any], ...]) -> str:
 
     text = json.dumps(
         {
-            "entries": [dict(entry) for entry in _canonical(entries)],
+            "entries": with_instants_written([dict(entry) for entry in _canonical(entries)]),
             "scheme": REFERENCE_PACK_SCHEME,
         },
         sort_keys=True,
@@ -361,11 +369,11 @@ def pack_to_primitives(pack: ReferencePack) -> dict[str, Any]:
         "pack_id": pack.pack_id,
         "version": pack.version,
         "source": {"publisher": pack.source.publisher, "document": pack.source.document},
-        "as_of": pack.as_of,
-        "valid_from": pack.valid_from,
-        "valid_to": pack.valid_to,
+        "as_of": with_instants_written(pack.as_of),
+        "valid_from": with_instants_written(pack.valid_from),
+        "valid_to": with_instants_written(pack.valid_to),
         "licence": pack.licence,
-        "entries": [dict(entry) for entry in pack.entries],
+        "entries": [with_instants_written(dict(entry)) for entry in pack.entries],
         "digest": pack.digest,
     }
 
@@ -408,13 +416,23 @@ def pack_from_primitives(payload: Any) -> ReferencePack:
         pack_id=payload["pack_id"],
         version=payload["version"],
         source=PackSource(source["publisher"], source["document"]),
-        as_of=payload["as_of"],
-        valid_from=payload["valid_from"],
-        valid_to=payload["valid_to"],
+        as_of=stated_instant(payload["as_of"]),
+        valid_from=stated_instant(payload["valid_from"]),
+        valid_to=stated_instant(payload["valid_to"]),
         licence=payload["licence"],
-        entries=tuple(entries),
+        entries=tuple(map(_read_entry, entries)),
         digest=payload["digest"],
     )
+
+
+def _read_entry(entry: Any) -> Any:
+    """An entry as it was written, its instants read; :func:`_entry` holds it to its shape."""
+
+    if not isinstance(entry, Mapping):
+        return entry
+    return {
+        name: stated_instant(item) if name in _INSTANTS else item for name, item in entry.items()
+    }
 
 
 def load_pack(path: str | Path) -> ReferencePack:
@@ -445,9 +463,13 @@ def _no_constant(name: str) -> Any:
 def _local_days(pack: ReferencePack, zone: str) -> tuple[date, date]:
     """The local dates the pack's range holds whole, ``[first, last)``, in ``zone``."""
 
-    starts = datetime.fromtimestamp(pack.valid_from, resolve_zone(zone))
-    first = starts.date() if starts.time() == time(0) else starts.date() + timedelta(days=1)
-    return first, datetime.fromtimestamp(pack.valid_to, resolve_zone(zone)).date()
+    starts = datetime_at(pack.valid_from, resolve_zone(zone))
+    whole = starts.time() == time(0)
+    if type(pack.valid_from) is Instant:
+        # The clock reads midnight through the first microsecond of the day.
+        whole = whole and pack.valid_from == starts.timestamp()
+    first = starts.date() if whole else starts.date() + timedelta(days=1)
+    return first, datetime_at(pack.valid_to, resolve_zone(zone)).date()
 
 
 def _clock(text: str, where: str) -> time:

@@ -375,7 +375,9 @@ def test_capture_is_pure_and_repeatable() -> None:
     assert first == second and serialize(first) == serialize(second)
     # v4.1.1 moved it to 2: the schedule's digest (ledger FUT-003); phase 6 to
     # 3: the registry's digest (ledger FUT-041).
-    assert first.schema_version == REPLAY_SNAPSHOT_SCHEMA == 3
+    # Written at the lowest version that holds it: a replay without a capture is
+    # version 3, as v4.3 wrote it; version 4 is a captured replay's (FUT-049).
+    assert first.schema_version == 3 and REPLAY_SNAPSHOT_SCHEMA == 4
 
 
 def test_restoring_one_payload_twice_gives_two_equal_continuations() -> None:
@@ -627,7 +629,7 @@ def test_a_truncated_payload_is_refused_as_json() -> None:
     [
         (None, "missing 'schema_version'"),
         (0, "declares schema version 0"),
-        (4, "declares schema version 4"),
+        (5, "declares schema version 5"),
         ("1", "not an integer"),
         (True, "not an integer"),
     ],
@@ -709,6 +711,7 @@ def _set(path: str, value: object) -> Callable[[dict[str, Any]], None]:
         (_set("next_event_id", "FUT001-REPLAY-00000011"), "'FUT001-REPLAY-00000011' next"),
         (_set("cursor_position.seed", workload.SEED), "seeded"),
         (_set("cursor_position.draws", 3), "drawn 3 identifiers"),
+        (_set("cursor_position.branches", [{"draws": 0, "name": "a"}]), "stream is on a branch"),
         (_set("events.3.event_type", "ReplayResumed"), "missing .session_id."),
         (_events_without("ReplayPaused"), "not ReplayPaused"),
         (_events_without("ReplayAdvanced"), "advanced 8 times"),
@@ -873,7 +876,9 @@ def test_the_run_is_nested_exactly_as_the_run_snapshot_writes_it() -> None:
     paused = _paused(9)
 
     assert serialize(_payload(paused)["run"]) == serialize(capture_run(paused.run))
-    assert _payload(paused)["run"]["schema_version"] == RUN_SNAPSHOT_SCHEMA == 5
+    # Written at the lowest version that holds it: a run recording no schedule
+    # binding is version 5; version 6 is one that records it (FUT-047).
+    assert _payload(paused)["run"]["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6
 
 
 def test_a_nested_older_run_payload_is_upgraded_by_the_run_history() -> None:
@@ -890,7 +895,7 @@ def test_a_nested_older_run_payload_is_upgraded_by_the_run_history() -> None:
 
     snapshot = from_primitives(payload)
 
-    assert snapshot.run.schema_version == RUN_SNAPSHOT_SCHEMA
+    assert snapshot.run.schema_version == 5  # a run recording no schedule binding (FUT-047)
     assert snapshot.run.fill_policy_description is None, "v3.13 did not record it (PER-008)"
     with pytest.raises(StateDecodeError, match="BACKTEST run, not a REPLAY run"):
         restore(snapshot, workload.objects(), workload.dataset())
@@ -918,7 +923,8 @@ def test_the_frozen_payload_is_what_this_build_writes() -> None:
     """Byte for byte, but for the steps schemas 2 and 3 declare (v4.1.1, ledgers FUT-003,
     FUT-009 and FUT-011; phase 6, FUT-041): the version, the digest of a schedule, the
     algorithm book of an execution plan, the queue book of a queue model and the digest
-    of an instrument registry, none of which this v4.1.0 replay had."""
+    of an instrument registry, none of which this v4.1.0 replay had. Schema 4 (v4.4,
+    FUT-049) is a captured replay's alone: this one is written at 3."""
 
     frozen = json.loads(FIXTURE.read_text(encoding="utf-8"))
     upgraded = {
@@ -957,6 +963,9 @@ def test_the_snapshot_covers_every_cursor_field() -> None:
         # to it (ledger FUT-011; test_queue_model.py
         # ::test_a_replay_paused_anywhere_resumes_to_the_same_queue_and_result).
         "queue",
+        # v4.4: carried whole (schema 4), a captured replay's capture state
+        # (ledger FUT-049; test_capturing_a_paused_replay.py).
+        "capture",
     }
 
 

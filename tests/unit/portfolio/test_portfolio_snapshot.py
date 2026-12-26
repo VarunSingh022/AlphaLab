@@ -319,8 +319,9 @@ def test_a_payload_that_is_not_an_object_is_refused() -> None:
 
 
 def test_the_snapshot_declares_its_schema_version() -> None:
-    assert capture(_state()).schema_version == PORTFOLIO_SNAPSHOT_SCHEMA
-    assert _payload()["schema_version"] == PORTFOLIO_SNAPSHOT_SCHEMA
+    # Version 5: the account states nothing about its forwards (v4.4, ADR-0084).
+    assert capture(_state()).schema_version == 5 == PORTFOLIO_SNAPSHOT_SCHEMA - 1
+    assert _payload()["schema_version"] == 5
 
 
 def test_an_unknown_schema_version_is_refused() -> None:

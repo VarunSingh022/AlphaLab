@@ -29,6 +29,7 @@ from typing import Any, get_type_hints
 import pytest
 
 from alphalab.runtime.context_views import (
+    CapitalView,
     HistoryView,
     HoldingsView,
     MarketView,
@@ -38,10 +39,12 @@ from alphalab.runtime.context_views import (
     UniverseView,
 )
 from alphalab.strategy.context import (
+    CapitalProtocol,
     DepthViewProtocol,
     HistoryAccessorProtocol,
     HoldingsProtocol,
     MarketViewProtocol,
+    NoCapital,
     NoHistory,
     NoHoldings,
     NoMarket,
@@ -75,6 +78,7 @@ SURFACES: tuple[tuple[str, type, type, type], ...] = (
     ("history", HistoryAccessorProtocol, HistoryView, NoHistory),
     ("universe", UniverseProtocol, UniverseView, NoUniverse),
     ("holdings", HoldingsProtocol, HoldingsView, NoHoldings),
+    ("capital", CapitalProtocol, CapitalView, NoCapital),
 )
 
 
@@ -226,7 +230,12 @@ def test_the_context_still_refuses_to_grow_an_allocation_surface() -> None:
     as the ADR allows; ``holdings`` (v4.3, TD-153) is the same kind of
     attribution: the strategy's share of its own fills, which it could rebuild
     from its fill events, restated by the splits and exchanges no fill reports.
-    No reservation, budget or allocation decision is reachable.
+
+    ``capital`` (v4.4, ADR-0096) is the amount the budget gives the strategy, which
+    comes before its intents and which a run may move, and, for the one strategy a
+    budget names to divide it, each member's amount and holdings. What has been reserved,
+    committed or contributed against an amount, and what is left of it, is on no
+    member of it.
     """
 
     hints = get_type_hints(StrategyContext)
@@ -242,9 +251,12 @@ def test_the_context_still_refuses_to_grow_an_allocation_surface() -> None:
         "history",
         "universe",
         "holdings",
+        "capital",
     }
     exposed = {name for name in dir(HoldingsProtocol) if not name.startswith("_")}
     assert exposed == {"available", "quantity", "items"}, "a position, nothing allocation decides"
+    exposed = {name for name in dir(CapitalProtocol) if not name.startswith("_")}
+    assert exposed == {"available", "amount", "members", "of", "holdings"}, "given, not used"
 
 
 def test_the_protocols_are_protocols_and_not_base_classes() -> None:
@@ -318,8 +330,13 @@ def test_the_table_names_the_views_the_pipeline_actually_overlays() -> None:
             # Built once, above the closure, and referenced by name.
             built = locals_to_class.get(value.id)
         elif isinstance(value, ast.Call) and isinstance(value.func, ast.Name):
-            # Built per strategy, inline -- ``orders`` is the one such field.
+            # Built per strategy, inline -- ``holdings`` is the one such field.
             built = value.func.id
+        elif isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute):
+            # Built per strategy by the view's own ``_over`` -- ``orders``, which is
+            # read when the strategy asks (v4.4).
+            assert value.func.attr == "_over" and isinstance(value.func.value, ast.Name)
+            built = value.func.value.id
         else:  # pragma: no cover - a shape this assertion does not understand
             raise AssertionError(f"{field} is overlaid from an unrecognised expression")
 

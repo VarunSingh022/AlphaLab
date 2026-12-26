@@ -86,6 +86,7 @@ from itertools import pairwise
 from types import MappingProxyType
 from typing import Any, Final, Protocol
 
+from alphalab.common.instant import kept_instant, stated_instant
 from alphalab.strategy.exceptions import AdaptiveOrderingError, AdaptiveStateError
 
 __all__ = [
@@ -933,11 +934,12 @@ def checkpoint(state: AdaptiveState) -> dict[str, Any]:
     }
 
 
-def _optional_number(value: Any, what: str) -> float | None:
+def _optional_instant(value: Any, what: str) -> float | None:
     if value is None:
         return None
-    _require_number(value, what)
-    return float(value)
+    instant = stated_instant(value)
+    _require_number(instant, what)
+    return kept_instant(instant)
 
 
 def _restore_value(key: str, value: Any) -> StateValue:
@@ -1002,9 +1004,9 @@ def restore(
         version=payload["version"],
         observations=payload["observations"],
         payload={str(key): _restore_value(str(key), value) for key, value in learned.items()},
-        last_timestamp=_optional_number(payload["last_timestamp"], "last_timestamp"),
+        last_timestamp=_optional_instant(payload["last_timestamp"], "last_timestamp"),
         last_sequence=sequence,
-        last_adapted_at=_optional_number(payload["last_adapted_at"], "last_adapted_at"),
+        last_adapted_at=_optional_instant(payload["last_adapted_at"], "last_adapted_at"),
         lineage=lineage,
     )
     if state.state_id != payload["state_id"]:

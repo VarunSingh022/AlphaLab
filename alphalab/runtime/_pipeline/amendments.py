@@ -25,6 +25,7 @@ from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
+from alphalab.runtime._pipeline.capital import _capital_requested
 from alphalab.runtime._pipeline.common import _NO_ROUTING, _NOT_ORDERS, _PACKAGE, _Routed
 from alphalab.runtime._pipeline.economics import _working_shares
 from alphalab.runtime._pipeline.margin import _forced_target
@@ -103,8 +104,8 @@ def _cancels_requested(
 def _instructs(intents: tuple[Intent, ...]) -> bool:
     """Whether any of ``intents`` is an instruction rather than an order.
 
-    A cancel, an amend, a package, an exercise or an election: what
-    :func:`_instructions_requested` carries out or sets aside. For a batch with
+    A cancel, an amend, a package, a member's capital, an exercise or an election:
+    what :func:`_instructions_requested` carries out or sets aside. For a batch with
     none it cancels, amends and packages nothing and passes the batch on, so a
     caller may skip it (v4.3, WS-15, TD-145). Asked with a loop that stops at
     the first, in order.
@@ -128,14 +129,16 @@ def _instructions_requested(
     rates: FxRates,
     rest: bool = False,
 ) -> tuple[ExecutionPipelineState, tuple[Intent, ...], _Routed]:
-    """Carry out the batch's cancels, amends and packages: the intents left to size, and routing.
+    """Carry out the batch's instructions before its orders: the intents left to size, and routing.
 
-    Cancels first, then amends -- each replacement placed atomically, before
-    the batch's own orders (FUT-031) -- then packages, each placed whole or
-    refused whole (ADR-0062).
+    Capital first, so everything after is sized at what it sets (ADR-0096); then
+    cancels, then amends -- each replacement placed atomically, before the
+    batch's own orders (FUT-031) -- then packages, each placed whole or refused
+    whole (ADR-0062).
     """
 
-    current = _cancels_requested(state, intents, timestamp)
+    current = _capital_requested(state, intents, timestamp)
+    current = _cancels_requested(current, intents, timestamp)
     current, routed = _amends_requested(
         current, intents, timestamp, event=event, policy=policy, rates=rates, rest=rest
     )
@@ -143,7 +146,7 @@ def _instructions_requested(
         if intent.kind is IntentKind.PACKAGE:
             # Only a batch holding a package pays for the packages' intake.
             current, packaged = _packages_requested(
-                current, intents, timestamp, event=event, rest=rest
+                current, intents, timestamp, event=event, rest=rest, rates=rates
             )
             routed = routed.then(packaged)
             break

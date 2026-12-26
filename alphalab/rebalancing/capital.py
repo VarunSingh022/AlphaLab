@@ -7,7 +7,9 @@ weight is a fraction of is stated, never assumed (AC-12):
   the run's allocation gives the strategy;
 * :class:`AccountEquity` -- the account's cash in a currency and its positions
   in the strategy's assets, marked at the slice: capital that grows and
-  shrinks with the strategy, for a strategy that trades the account alone.
+  shrinks with the strategy, for a strategy that trades the account alone;
+* :class:`AllocatedCapital` -- what the run's budget gives the strategy now, for one
+  whose capital another strategy sets during the run (v4.4, ADR-0096).
 
 A researcher's own rule satisfies :class:`CapitalRule`.
 """
@@ -22,7 +24,7 @@ from typing import Protocol, runtime_checkable
 from alphalab.rebalancing.exceptions import RebalancingInputError
 from alphalab.strategy.context import StrategyContext
 
-__all__ = ["AccountEquity", "CapitalRule", "FixedCapital"]
+__all__ = ["AccountEquity", "AllocatedCapital", "CapitalRule", "FixedCapital"]
 
 
 @runtime_checkable
@@ -112,3 +114,31 @@ class AccountEquity:
             if quantity:
                 total += quantity * prices[asset] * multipliers[asset]
         return total if total > 0 else None
+
+
+@dataclass(frozen=True, slots=True)
+class AllocatedCapital:
+    """What the run's budget gives the strategy now (v4.4, ADR-0096).
+
+    ``context.capital.amount``: the strategy's amount in
+    ``CapitalBudget.strategy_budgets``, as the run's allocator last set it, in the
+    budget's currency -- which the strategy's assets are priced in, or converted
+    into. The same strategy then runs alone on a stated amount or in a book whose
+    capital is moved between its strategies.
+
+    Zero is an answer here, not the absence of one: the allocator gives the
+    strategy nothing, and it closes what it holds. It builds its book again when
+    it is given capital and a trigger fires. A context that states no capital
+    (:class:`~alphalab.strategy.NoCapital`) is one it does not rebalance in.
+    """
+
+    def rendering(self) -> list[str]:
+        return ["capital=allocated"]
+
+    def amount(
+        self,
+        context: StrategyContext,
+        prices: Mapping[str, Decimal],
+        multipliers: Mapping[str, Decimal],
+    ) -> Decimal | None:
+        return context.capital.amount if context.capital.available else None

@@ -151,6 +151,10 @@ whole, as 3.12 did. The in-memory per-order state itself is kept, as an
 explicit limitation: exactly-once handling of a venue's late or repeated report
 needs the order it names.
 
+**Amended in v4.4.0 (ADR-0089).** It is still kept, every order of it. A run that
+bounds its histories keeps the closed ones as bytes, in about a sixth of the room,
+and a mark holds the maps themselves and not a list of their entries.
+
 ## 9. One name, one contract
 
 A public name bound to two different objects is renamed — without an alias, so
@@ -212,7 +216,8 @@ The limitations kept are kept for stated reasons: a maximum-diversification
 change of variables that a turnover limit or a volatility cap does not survive;
 risk parity's exact, long-only budgets, which define its one solution; an
 Euler-contribution cap that is not convex; a VWAP's profile resolution; and the
-conventions the ADRs state.
+conventions the ADRs state. (The first two were settled in v4.4 by other methods,
+and the third by a convex limit that bounds it: ADR-0088.)
 
 ## 16. A factor model is a covariance, stated by its structure
 

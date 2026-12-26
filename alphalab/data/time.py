@@ -2,10 +2,12 @@
 
 AlphaLab's canonical instant is a ``float`` of Unix seconds -- the execution
 path, the replay cursor and every snapshot agree on that, and
-``tests/regression/test_execution_timestamp_is_float.py`` pins it. Raw data does
-not arrive that way. It arrives as ISO-8601 with an offset, as ISO-8601 without
-one, as a bare date, or as a number that might be seconds or might be
-milliseconds.
+``tests/regression/test_execution_timestamp_is_float.py`` pins it -- or, for a
+source whose precision a float cannot hold, an
+:class:`~alphalab.common.instant.Instant`, which is one that also counts whole
+nanoseconds (v4.4). Raw data does not arrive that way. It arrives as ISO-8601
+with an offset, as ISO-8601 without one, as a bare date, or as a number that
+might be seconds or might be milliseconds.
 
 Turning those into canonical instants is where look-ahead bias and
 cross-market comparison errors are born, so every rule here is explicit and
@@ -37,10 +39,23 @@ and a convention stated once is not a guess. But a column whose values are all
 large enough to be milliseconds is genuinely ambiguous -- both readings produce
 a valid instant, centuries apart -- so :func:`detect_timestamp_format` reports
 that ambiguity and refuses to pick. The caller declares which it is.
+
+Nanoseconds
+-----------
+
+A float of seconds tells two moments apart, today, when they are about a quarter
+of a microsecond from each other. A source stamped more finely is read by one of
+the exact formats (v4.4, ADR-0092): every digit it states, to the nanosecond, as
+an :class:`~alphalab.common.instant.Instant`. They are never detected, only
+declared: a column that is read as floats today stays one, and whoever reads it
+says when its last digits matter. A digit past the nanosecond is refused unless
+it is zero, and so is an epoch written with an exponent, which is how a
+spreadsheet or a float column writes a number whose last digits it has dropped.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from enum import Enum, auto
@@ -48,6 +63,8 @@ from itertools import pairwise
 from typing import Final
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.instant import Instant, fraction_nanoseconds, iso_moment
 from alphalab.data.exceptions import DataValidationError
 
 __all__ = [
@@ -116,6 +133,59 @@ class TimestampFormat(Enum):
 
     #: A bare calendar date, needing both a zone and a time-of-day convention.
     DATE_ONLY = auto()
+
+    # The exact formats (v4.4, ADR-0092): never inferred, only declared, and read
+    # digit for digit as an Instant of whole nanoseconds.
+
+    #: Seconds since the Unix epoch, to nine places: ``1700000000.123456789``.
+    EPOCH_SECONDS_EXACT = auto()
+
+    #: Milliseconds since the Unix epoch, to six places.
+    EPOCH_MILLISECONDS_EXACT = auto()
+
+    #: Microseconds since the Unix epoch, to three places.
+    EPOCH_MICROSECONDS = auto()
+
+    #: Whole nanoseconds since the Unix epoch: ``1700000000123456789``.
+    EPOCH_NANOSECONDS = auto()
+
+    #: ISO-8601 with a UTC offset, its fraction of a second to nine places.
+    ISO_8601_AWARE_EXACT = auto()
+
+    #: ISO-8601 with no offset, its fraction of a second to nine places.
+    ISO_8601_NAIVE_EXACT = auto()
+
+    #: A bare calendar date, at the same instant ``DATE_ONLY`` names, counted:
+    #: for dated bars in one dataset with records that count nanoseconds.
+    DATE_ONLY_EXACT = auto()
+
+    @property
+    def names_a_day(self) -> bool:
+        """Whether a value is a bare date, whose instant a ``DateOnlyPolicy`` says."""
+
+        return self in _DAYS
+
+    @property
+    def needs_a_zone(self) -> bool:
+        """Whether a value is a wall clock or a date, which a zone must place."""
+
+        return self in _WALL_CLOCKS
+
+
+_DAYS: Final = frozenset({TimestampFormat.DATE_ONLY, TimestampFormat.DATE_ONLY_EXACT})
+_WALL_CLOCKS: Final = _DAYS | {TimestampFormat.ISO_8601_NAIVE, TimestampFormat.ISO_8601_NAIVE_EXACT}
+_EXACT_ISO: Final = frozenset(
+    {TimestampFormat.ISO_8601_AWARE_EXACT, TimestampFormat.ISO_8601_NAIVE_EXACT}
+)
+#: An exact epoch format's unit, as the power of ten of nanoseconds in one.
+_EPOCH_PLACES: Final[dict[TimestampFormat, int]] = {
+    TimestampFormat.EPOCH_SECONDS_EXACT: 9,
+    TimestampFormat.EPOCH_MILLISECONDS_EXACT: 6,
+    TimestampFormat.EPOCH_MICROSECONDS: 3,
+    TimestampFormat.EPOCH_NANOSECONDS: 0,
+}
+#: A number as its digits, with no exponent.
+_PLAIN: Final = re.compile(r"([+-]?)(\d+)(?:\.(\d*))?", re.ASCII)
 
 
 class DateOnlyPolicy(Enum):
@@ -238,8 +308,8 @@ def detect_timestamp_format(values: Sequence[str]) -> tuple[TimestampFormat | No
         if all(abs(float(value)) >= AMBIGUOUS_EPOCH_THRESHOLD for value in numeric):
             return None, (
                 f"every value is >= {AMBIGUOUS_EPOCH_THRESHOLD:.0e}, which reads as a valid "
-                "instant both as seconds and as milliseconds; declare which unit this column "
-                "uses rather than having one guessed"
+                "instant both as seconds and as milliseconds, or as a finer unit still; declare "
+                "which unit this column uses rather than having one guessed"
             )
         return TimestampFormat.EPOCH_SECONDS, (
             "all readable values are numeric and within the range where seconds is the only "
@@ -319,23 +389,22 @@ def parse_timestamp(
     if not text:
         raise DataValidationError("An empty string is not a timestamp.")
 
-    needs_zone = timestamp_format in (TimestampFormat.ISO_8601_NAIVE, TimestampFormat.DATE_ONLY)
-    if needs_zone and timezone_name is None:
+    if timestamp_format.needs_a_zone and timezone_name is None:
         raise DataValidationError(
             f"{timestamp_format.name} carries no offset, so {text!r} is a wall clock reading "
             "rather than an instant. Name the IANA timezone it was recorded in."
         )
-    if not needs_zone and timezone_name is not None:
+    if not timestamp_format.needs_a_zone and timezone_name is not None:
         raise DataValidationError(
             f"{timestamp_format.name} already names an instant, so a timezone would have no "
             f"effect on {text!r}; passing one suggests a conversion that will not happen."
         )
-    if timestamp_format is TimestampFormat.DATE_ONLY and date_policy is None:
+    if timestamp_format.names_a_day and date_policy is None:
         raise DataValidationError(
             f"{text!r} is a calendar date, not an instant. Name a DateOnlyPolicy so the "
             "time of day it is taken to mean is a decision rather than an assumption."
         )
-    if timestamp_format is not TimestampFormat.DATE_ONLY and date_policy is not None:
+    if not timestamp_format.names_a_day and date_policy is not None:
         raise DataValidationError(
             f"A DateOnlyPolicy has no meaning for {timestamp_format.name}; {text!r} already "
             "carries a time of day."
@@ -345,8 +414,11 @@ def parse_timestamp(
         return _as_float(text)
     if timestamp_format is TimestampFormat.EPOCH_MILLISECONDS:
         return _as_float(text) / 1000.0
+    places = _EPOCH_PLACES.get(timestamp_format)
+    if places is not None:
+        return _counted_epoch(text, timestamp_format, places)
 
-    if timestamp_format is TimestampFormat.DATE_ONLY:
+    if timestamp_format.names_a_day:
         if timezone_name is None or date_policy is None:  # pragma: no cover - guarded above
             raise DataValidationError(f"A date needs both a zone and a policy to read {text!r}.")
         zone = resolve_zone(timezone_name)
@@ -360,29 +432,55 @@ def parse_timestamp(
             moment = datetime.combine(day, time(0, 0), tzinfo=zone) + timedelta(
                 days=1, microseconds=-1
             )
+        if timestamp_format is TimestampFormat.DATE_ONLY_EXACT:
+            return Instant.from_datetime(moment)
         return moment.timestamp()
 
-    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
+    exact, nanoseconds = timestamp_format in _EXACT_ISO, 0
     try:
-        moment = datetime.fromisoformat(normalized)
+        if exact:
+            moment, nanoseconds = iso_moment(text)
+        else:
+            moment = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+    except AlphaLabValidationError as error:
+        raise DataValidationError(str(error)) from error
     except ValueError as error:
         raise DataValidationError(f"{text!r} is not an ISO-8601 datetime.") from error
 
-    if timestamp_format is TimestampFormat.ISO_8601_AWARE:
+    if not timestamp_format.needs_a_zone:
         if moment.tzinfo is None:
             raise DataValidationError(
-                f"{text!r} was declared ISO_8601_AWARE but carries no UTC offset."
+                f"{text!r} was declared {timestamp_format.name} but carries no UTC offset."
             )
-        return moment.astimezone(UTC).timestamp()
+        moment = moment.astimezone(UTC)
+    else:
+        if moment.tzinfo is not None:
+            raise DataValidationError(
+                f"{text!r} was declared {timestamp_format.name} but carries a UTC offset; "
+                f"reading it in {timezone_name} would discard the offset the source stated."
+            )
+        if timezone_name is None:  # pragma: no cover - guarded above
+            raise DataValidationError(f"A naive timestamp needs a zone to read {text!r}.")
+        moment = moment.replace(tzinfo=resolve_zone(timezone_name))
+    return Instant.from_datetime(moment, nanoseconds=nanoseconds) if exact else moment.timestamp()
 
-    if moment.tzinfo is not None:
+
+def _counted_epoch(text: str, timestamp_format: TimestampFormat, places: int) -> Instant:
+    """An epoch written in units of ``10**places`` nanoseconds, digit for digit."""
+
+    found = _PLAIN.fullmatch(text)
+    if found is None:
         raise DataValidationError(
-            f"{text!r} was declared ISO_8601_NAIVE but carries a UTC offset; reading it in "
-            f"{timezone_name} would discard the offset the source stated."
+            f"{text!r} is not a number written digit for digit, which {timestamp_format.name} "
+            "reads. An exponent is how a spreadsheet or a float column writes a number whose "
+            "last digits it has dropped."
         )
-    if timezone_name is None:  # pragma: no cover - guarded above
-        raise DataValidationError(f"A naive timestamp needs a zone to read {text!r}.")
-    return moment.replace(tzinfo=resolve_zone(timezone_name)).timestamp()
+    sign, whole, fraction = found.groups()
+    try:
+        count = int(whole) * 10**places + fraction_nanoseconds(fraction or "", text, places=places)
+        return Instant(nanoseconds=-count if sign == "-" else count)
+    except (AlphaLabValidationError, ValueError) as error:
+        raise DataValidationError(f"{text!r} names no moment: {error}") from error
 
 
 def _as_float(text: str) -> float:
@@ -416,8 +514,10 @@ def infer_frequency(timestamps: Sequence[float]) -> tuple[TimeFrequency | None, 
     if len(timestamps) < 2:
         return None, "fewer than two timestamps, so there is no interval to measure"
 
+    # As finely as the instants tell two apart: a float to about a microsecond.
+    places = 9 if any(type(instant) is Instant for instant in timestamps) else 6
     deltas = [
-        round(later - earlier, 6) for earlier, later in pairwise(timestamps) if later > earlier
+        round(later - earlier, places) for earlier, later in pairwise(timestamps) if later > earlier
     ]
     if not deltas:
         return None, "no strictly increasing pair of timestamps, so no interval to measure"

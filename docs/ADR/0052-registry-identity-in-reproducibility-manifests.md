@@ -169,6 +169,29 @@ the meaning of existing evidence without recording that it did.
    version 2, with the CHANGELOG stating that a default manifest of a
    registry-holding run gets a new `manifest_id`.
 
+**The migration, delivered in v4.4 (ledger FUT-042).** Steps 1 to 6 shipped in
+v4.3, opt-in. Step 7 moves what an existing call returns, so it is 5.0's by the
+stability policy (`docs/api/PUBLIC_API.md`). What a store keyed by manifest
+identity needs before it is in v4.4: `migrate_manifest(manifest, result, *,
+schedule=None, provenance=None)` takes a verified version-1 run manifest and the
+finished run it names -- its schedule and provenance where the original named
+them -- and returns a `ManifestMigration`: `old_id`, `new_id` and the version-2
+manifest, which is exactly what `manifest_for_run(identity_version=2)` makes
+for that run, nothing re-run. A store migrates by, for each version-1 run
+manifest it holds:
+
+1. loading the run the manifest names (or its stored record) and the schedule
+   and provenance the manifest named;
+2. calling `migrate_manifest`, which refuses a manifest that does not verify,
+   one of another run, another schedule or another provenance;
+3. filing the migrated manifest under `new_id` and keeping a map from `old_id`
+   to `new_id` -- a version-1 manifest still verifies and still reproduces, so
+   the old entry may stay as long as the store wants it.
+
+`assess_reproducibility(original, migrated)` reports the migrated manifest as
+reproducing the original, a version-2 rerun of a version-1 original being
+compared by version 1's rules (step 4).
+
 ---
 
 # The decision required

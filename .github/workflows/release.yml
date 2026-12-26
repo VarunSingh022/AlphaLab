@@ -1,10 +1,18 @@
 name: Release Validation
 
-# Runs only once a release is published, on its tag -- too late to stop a bad
+# Runs once a release is published, on its tag -- too late to stop a bad
 # one. The same checks, and the CI gates, run before publication in
 # .github/workflows/preflight.yml; this repeats the release-specific ones on
 # what was actually tagged, and (v4.1) refuses a tag whose source no passing
 # preflight validated.
+#
+# v4.4 (REL-V43-1): a release published by Release Publish was never validated.
+# Release Publish publishes with GITHUB_TOKEN, and an event a workflow's token
+# causes starts no workflow, so `release: published` never fired for v4.3.0;
+# its checks were run by hand. Release Publish now calls this workflow on the
+# tag it published (`workflow_call`), and it can be dispatched for a tag
+# (`workflow_dispatch`): for a release published before, or to re-run it. The
+# `release` event still runs it for a release anyone publishes another way.
 #
 # v4.0.0's run of this workflow failed after the tag existed: the verifier
 # handed pip a relative artifact path after moving into an isolated directory.
@@ -15,6 +23,18 @@ name: Release Validation
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        description: "The published release's tag, e.g. v4.4.0"
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published release's tag, e.g. v4.4.0"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -35,7 +55,7 @@ jobs:
       - name: Check out the tagged commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ inputs.tag || github.event.release.tag_name }}
           # Every branch's history, so a preflight run's commit can be found
           # and its tree compared with the tag's.
           fetch-depth: 0
@@ -50,24 +70,31 @@ jobs:
       - name: The tag names the package's version
         id: tag
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           python docs/audit/scripts/release_preflight.py version --tag "${TAG}"
           echo "version=${TAG#v}" >> "${GITHUB_OUTPUT}"
 
-      # One commit: the tag's, the checkout's and the event's.
+      # One commit: the tag's, the checkout's and -- for a release event -- the
+      # event's. A call or a dispatch runs on another ref's commit, so there the
+      # tag and the checkout are held to each other.
       - name: The commit checked out is the tagged one
         id: commit
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
           RUN_SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           tagged="$(git rev-parse --verify "refs/tags/${TAG}^{commit}")"
           head="$(git rev-parse --verify HEAD)"
-          if [ "${tagged}" != "${head}" ] || [ "${head}" != "${RUN_SHA}" ]; then
-            echo "::error::The tag ${TAG} is ${tagged}, the checkout is ${head} and the event's commit is ${RUN_SHA}; they must be one commit. Nothing was validated."
+          if [ "${tagged}" != "${head}" ]; then
+            echo "::error::The tag ${TAG} is ${tagged} and the checkout is ${head}; they must be one commit. Nothing was validated."
+            exit 1
+          fi
+          if [ "${EVENT}" = "release" ] && [ "${head}" != "${RUN_SHA}" ]; then
+            echo "::error::The tag ${TAG} is ${head} and the release event's commit is ${RUN_SHA}; they must be one commit. Nothing was validated."
             exit 1
           fi
           echo "sha=${head}" >> "${GITHUB_OUTPUT}"
@@ -163,7 +190,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           python docs/audit/scripts/release_preflight.py published-assets --tag "${TAG}" --repo "${REPO}"
@@ -175,7 +202,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
           VERSION: ${{ needs.approval.outputs.version }}
         run: |
           set -euo pipefail
@@ -193,7 +220,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           gh release verify "${TAG}" --repo "${REPO}"

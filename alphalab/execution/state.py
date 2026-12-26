@@ -3,11 +3,38 @@
 from dataclasses import dataclass, field
 
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.evolve import clonable
+from alphalab.common.evolve import clonable, slot_init
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.execution.auction import AuctionReopening
 from alphalab.execution.events import ExecutionEvent
+from alphalab.execution.policy import LevelFill
 from alphalab.execution.report import ExecutionReport
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class WalkedBook:
+    """What a run that walks the book knows of one instrument's beyond its feed (v4.4, ADR-0086).
+
+    The replayed book never met the run's orders and goes on displaying what they
+    took, so that is kept here and taken off what the next order finds: at each
+    price, as much of it as the book still displays there. A price the book shows
+    is gone is forgotten, and what it displays there later is new; one deeper than
+    the book reaches is kept, since nothing says it is gone. An order-by-order
+    feed's book reaches every price.
+
+    Attributes:
+        bids: What the run took at each displayed bid, best first.
+        asks: What the run took at each displayed ask, best first.
+        stands: Whether the book last displayed is still the one an order would
+            meet. ``False`` from the first trade at its best prices or beyond them,
+            the first bar that closed beyond them, or a split, until the book is
+            displayed again.
+    """
+
+    bids: tuple[LevelFill, ...] = ()
+    asks: tuple[LevelFill, ...] = ()
+    stands: bool = True
 
 
 @clonable
@@ -28,3 +55,7 @@ class ExecutionState:
     #: Each instrument's last reopening auction (FUT-033, phase 4), by
     #: ``asset_id``; empty for a run whose venues declare no auction.
     reopened: PersistentMap[str, AuctionReopening] = field(default_factory=PersistentMap)
+    #: What the run knows of each instrument's displayed book beyond its feed, by
+    #: ``asset_id``, when its fill policy walks the book (ADR-0086); ``None`` for a
+    #: run whose policy does not, which keeps no such record.
+    walked: PersistentMap[str, WalkedBook] | None = None

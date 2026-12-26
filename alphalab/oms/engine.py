@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text, new_id
 from alphalab.common.persistent_map import PersistentSet
 from alphalab.oms.events import (
     OMSEvent,
@@ -164,17 +164,13 @@ class OMSEngine:
             raise DuplicateOrderError(f"Order already exists: {order.order_id}")
         validate_order(order, timestamp)
         submitted = OrderSubmitted(
-            event_id=str(new_id()),
-            timestamp=timestamp,
-            order_id=order.order_id,
-            order=order,
+            _new_id_text(),  # event_id
+            timestamp,
+            order.order_id,
+            order,
         )
         accepted = order.accept(timestamp)
-        event = OrderAccepted(
-            event_id=str(new_id()),
-            timestamp=timestamp,
-            order_id=order.order_id,
-        )
+        event = OrderAccepted(_new_id_text(), timestamp, order.order_id)
         return OMSEngine._store(state, accepted, submitted, event, new=True), accepted
 
     # =====================================================
@@ -380,11 +376,11 @@ class OMSEngine:
         )
 
         event = OrderFilled(
-            event_id=str(new_id()),
-            timestamp=timestamp,
-            order_id=order_id,
-            fill_quantity=quantity,
-            fill_price=price,
+            _new_id_text(),  # event_id
+            timestamp,
+            order_id,
+            quantity,  # fill_quantity
+            price,  # fill_price
         )
 
         return OMSEngine._record(
@@ -412,12 +408,12 @@ class OMSEngine:
 
     @staticmethod
     def trigger(state: OMSState, order_id: OrderId, timestamp: float) -> OMSState:
-        """Record that a working stop-limit order's stop was reached at ``timestamp``.
+        """Record that a working stop or stop-limit order's stop was reached at ``timestamp``.
 
         Not a lifecycle transition -- the order's status does not move, and it
-        goes on working as a limit order -- so no event is logged; the fact lives
-        on the order, which a snapshot carries. A stop is reached once: an order
-        already triggered is returned unchanged.
+        goes on working as the market or limit order it became -- so no event is
+        logged; the fact lives on the order, which a snapshot carries. A stop is
+        reached once: an order already triggered is returned unchanged.
         """
 
         order = OMSEngine._get(state, order_id)

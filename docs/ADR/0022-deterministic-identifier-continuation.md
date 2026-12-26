@@ -15,6 +15,13 @@ round-trip contract this release finally applies to the execution path. Depends
 on ADR-0016 only to stay clear of it: instrument identity is derived, not
 minted, and nothing here touches it.
 
+**Amended in v4.4.0 (ADR-0094)**, which decides the five of these non-goals that asked
+a question: one algorithm, one stream a run, the source ambient and the position two
+integers, as here. It restates decision 6, whose schema number no longer names a build;
+adds a branch, for a continuation that is not a repeat; and corrects where decision 2
+was not kept -- four transitions between records, and what a venue's adapter draws after
+a live session's step (V44-F48).
+
 ---
 
 # Context
@@ -157,6 +164,13 @@ across a change of the underlying generator. It would not. `PIPELINE_SNAPSHOT_SC
 decision point if that algorithm ever changes. **No PRNG registry, algorithm
 abstraction, or generator-version field is introduced.**
 
+**Restated in v4.4.0 (ADR-0094).** Since ADR-0060 a payload is written at the earliest
+version that can say what it says, so its number does not say which build wrote it. A
+position that states no algorithm was minted by the one this ADR describes, in a payload
+of any version. A second algorithm would be stated in the position, at a version older
+builds refuse; a build refuses a statement it does not know; and since v4.4 it holds the
+interpreter to the algorithm before it mints from a seed.
+
 ## 7. An unseeded run has no continuation guarantee, and says so
 
 With `seed is None` there is no deterministic stream: identifiers come from
@@ -239,14 +253,19 @@ above.
 
 # Explicit non-goals
 
-- A PRNG registry, generator abstraction, or pluggable ID algorithm.
-- A generator-version field separate from the snapshot schema version.
-- Serializing generator internal state.
+- A PRNG registry, generator abstraction, or pluggable ID algorithm. (Decided in v4.4,
+  ADR-0094 section 2: one algorithm.)
+- A generator-version field separate from the snapshot schema version. (Decided in v4.4,
+  ADR-0094 section 2: none while there is one algorithm, and how a second would be said.)
+- Serializing generator internal state. (Decided in v4.4, ADR-0094 section 3: a place in
+  the stream, taken up without writing what is passed over.)
 - Removing or replacing the `ContextVar`.
-- Threading an id source through engine signatures.
+- Threading an id source through engine signatures. (Decided in v4.4, ADR-0094 section 1:
+  the source stays ambient.)
 - Any change to `asset_id` derivation, its four inputs, or the instrument
   namespace.
-- Per-category or per-engine identifier streams.
+- Per-category or per-engine identifier streams. (Decided in v4.4, ADR-0094 sections 4 and
+  5: one stream a run, and a branch for a continuation that is not a repeat.)
 
 ---
 

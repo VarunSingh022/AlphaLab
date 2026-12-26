@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from decimal import Decimal
+from typing import Final
 from uuid import UUID
 
 from alphalab.allocation.engine import AllocationEngine
@@ -36,11 +37,12 @@ from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.runtime._pipeline.calendars import _settles_at
 from alphalab.runtime._pipeline.cash import _purchased_on_margin, _spends_owed_cash
 from alphalab.runtime._pipeline.common import _NO_LATENCY, BUY_IN
+from alphalab.runtime._pipeline.displayed import _shown_book
 from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
 from alphalab.runtime._pipeline.instruments import _fx_record, _opened_at, _sector_for
 from alphalab.runtime._pipeline.margin import _buy_in_charges
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
-from alphalab.runtime._pipeline.records import _market_price, _trade_record
+from alphalab.runtime._pipeline.records import _own_market, _trade_record
 from alphalab.runtime._pipeline.risk_checks import _release_if_terminal, _released_allocation
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime._pipeline.settlement import _book_fx_deal
@@ -49,6 +51,7 @@ from alphalab.runtime._pipeline.values import (
     _available_quote,
     _in_budget_currency,
     _settlement_currency_for,
+    _traded_currency,
 )
 from alphalab.runtime._pipeline.venues import (
     _VENUE,
@@ -61,6 +64,9 @@ from alphalab.runtime._pipeline.venues import (
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.execution_adapters import canonical_execution_from_report
+
+#: Zero, one value rather than a literal parsed on every order (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
 
 
 def _submit_and_accept_order(
@@ -98,6 +104,7 @@ def _execute_order(
     price: Decimal | None = None,
     passive: bool = False,
     stamped_at_event: bool = False,
+    available: Decimal | None = None,
 ) -> tuple[ExecutionPipelineState, tuple[ExecutionReport, ...]]:
     """Simulate the decided fill, priced against what the event actually showed.
 
@@ -109,7 +116,8 @@ def _execute_order(
     resting order filled at it (see
     :meth:`~alphalab.execution.simulator.ExecutionSimulator.simulate_fill`).
     ``stamped_at_event`` stamps the fill at the event itself, the latency having
-    been spent waiting for it (``POST_LATENCY_EVENT``, ADR-0060).
+    been spent waiting for it (``POST_LATENCY_EVENT``, ADR-0060). ``available`` is
+    the liquidity it met when that is not what the event showed (ADR-0087).
     """
 
     before = len(state.execution.history)
@@ -119,6 +127,8 @@ def _execute_order(
     instruction = _instruction(order, state)
     quantity = decision.quantity if decision.quantity is not None else order.remaining_quantity
     bid, ask = _available_quote(event) if event is not None else (None, None)
+    if available is None and event is not None:
+        available = _available_quantity(event, order.side)
     execution = ExecutionEngine.simulate(
         state.execution,
         simulator,
@@ -132,7 +142,7 @@ def _execute_order(
         decision.status,
         bid=bid,
         ask=ask,
-        available_liquidity=None if event is None else _available_quantity(event, order.side),
+        available_liquidity=available,
         passive=passive,
     )
     return evolve(state, execution=execution), execution.history[before:]
@@ -302,7 +312,9 @@ def _require_settlement_currency(state: ExecutionPipelineState, report: Executio
     configuration. Neither subsumes the other -- with only this check a foreign
     instrument would still slip through, because its report carries the
     settlement currency; with only Seam 1 a venue fill would still slip through,
-    because it never passes through :func:`_route_requests`.
+    because it never passes through :func:`_route_requests`. Whether a report
+    from outside is in *its instrument's* currency, among several this run
+    settles, is :func:`_require_traded_currency`'s question.
 
     **This raises where Seam 1 drops**, and the asymmetry is the one
     :func:`_close_unfilled_order` and :func:`_terminate_order` already draw. The
@@ -330,11 +342,12 @@ def _require_settlement_currency(state: ExecutionPipelineState, report: Executio
             one -- gets one name.
     """
 
-    permitted = state.config.settlement_currencies
-    if report.currency in permitted:
+    config = state.config
+    if report.currency == config.currency or report.currency in config.also_settles:
+        # One of config.settlement_currencies, asked without building the set (v4.4, FUT-054).
         return
 
-    settles = ", ".join(repr(each) for each in sorted(permitted))
+    settles = ", ".join(repr(each) for each in sorted(config.settlement_currencies))
     raise RuntimeValidationError(
         f"Execution report {report.execution_id} for asset {report.asset_id} is "
         f"denominated in {report.currency!r}, and this pipeline settles in "
@@ -342,10 +355,41 @@ def _require_settlement_currency(state: ExecutionPipelineState, report: Executio
         f"{report.currency!r}, leaving a book holding a currency no valuation of it "
         "could express -- the next portfolio snapshot would raise. Nothing has been "
         "applied and the state you passed in is unchanged. A venue fill reaches this "
-        "path through RoutingConfig.currency, which defaults to 'USD' and is not the "
-        "pipeline's settlement currency unless it is set to it. Add "
+        "path through RoutingConfig.currency, which is the pipeline's settlement "
+        "currency only if it is set to it. Add "
         f"{report.currency!r} to ExecutionPipelineConfig.also_settles if this "
         "pipeline is meant to settle it."
+    )
+
+
+def _require_traded_currency(state: ExecutionPipelineState, report: ExecutionReport) -> None:
+    """Refuse a report from outside in another currency than its instrument trades in (V44-F44).
+
+    Asked of a run that settles several currencies, where
+    :func:`_require_settlement_currency` lets any of them through: a price in
+    euros under a report in dollars would be held, and paid for, as dollars. The
+    simulator's reports are in the instrument's own by construction
+    (:func:`_settlement_currency_for`), and
+    :func:`~alphalab.runtime.broker_routing.apply_broker_execution` puts a
+    venue's fill in it; this is the refusal for a report a caller builds.
+
+    Raises:
+        RuntimeValidationError: If the run's registry says the asset trades in
+            another currency this run settles than the report is denominated in.
+    """
+
+    if not state.config.also_settles:
+        return
+    traded_in = _traded_currency(state, report.asset_id)
+    if traded_in is None or traded_in == report.currency:
+        return
+    raise RuntimeValidationError(
+        f"Execution report {report.execution_id} for asset {report.asset_id} is "
+        f"denominated in {report.currency!r}, and the run's registry says the instrument "
+        f"trades in {traded_in!r}. Applying it would hold the position, and pay for it, in "
+        f"{report.currency!r} at a price stated in {traded_in!r}. Nothing has been applied and "
+        f"the state you passed in is unchanged. Denominate the report in {traded_in!r}, as "
+        "apply_broker_execution does with a venue's fill."
     )
 
 
@@ -376,7 +420,9 @@ def _apply_report_to_portfolio(
     if fx is not None:
         # ADR-0067: an FX deal books the two currencies it exchanges, and no position.
         assert isinstance(fx.terms, FxTerms)  # the registry's fx_pairs says so
-        portfolio = _book_fx_deal(state, report, fx, fx.terms, signed_quantity)
+        portfolio = _book_fx_deal(
+            state, report, fx, fx.terms, signed_quantity, contributions, rates
+        )
     else:
         portfolio = PortfolioEngine.apply_fill(
             state.portfolio,
@@ -391,10 +437,18 @@ def _apply_report_to_portfolio(
             financed=_purchased_on_margin(state, report.asset_id, signed_quantity)
             or _spends_owed_cash(state, report, signed_quantity),
         )
+    record = _trade_record(report, portfolio.events[before:], opened_at, contributions, sector)
+    if fx is None and state.execution.walked is not None:
+        # An order that walks a book pays the worst price last, and a position a fill
+        # priced is worth that price until its next mark: what the walk cost would
+        # read as profit, in the equity recorded here and in the peak a drawdown is
+        # measured from. A run that walks values it at its mark at once (ADR-0086).
+        portfolio = PortfolioEngine.mark_changed(
+            portfolio, state.market_prices, report.timestamp, report.asset_id
+        )
     risk = _sync_risk_from_portfolio(
         state.risk, portfolio, state.config.instruments, rates, as_of=report.timestamp
     )
-    record = _trade_record(report, portfolio.events[before:], opened_at, contributions, sector)
     trade_records = state.trade_records.append(record)
     if oms is None:
         return evolve(state, portfolio=portfolio, risk=risk, trade_records=trade_records)
@@ -492,16 +546,16 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
         terms.order_type,
         OrderStatus.NEW,
         request.quantity,
-        Decimal("0"),
+        _ZERO,
         request.quantity,
         terms.limit_price,
         terms.stop_price,
-        Decimal("0"),
+        _ZERO,
         request.timestamp,
         request.timestamp,
         {"reference_price": str(request.price)},
-        time_in_force=terms.time_in_force,
-        expire_at=expire_at,
+        terms.time_in_force,
+        expire_at,
     )
 
 
@@ -519,7 +573,7 @@ def _instruction(order: OMSOrder, state: ExecutionPipelineState) -> OrderInstruc
         currency,
         # The account's unit for the settlement currency, so a simulated fill's
         # cash costs are rounded where the portfolio will book them.
-        minor_units=state.config.account.currency_units.minor_units(currency),
+        state.config.account.currency_units.minor_units(currency),
     )
 
 
@@ -545,10 +599,24 @@ def _venue_for(
     router = state.config.router
     if router is not None:
         price = state.market_prices[request.asset_id]
-        priced = None if event is None else _market_price(event)
-        own = priced is not None and priced[0] == request.asset_id and event is not None
-        bid, ask = _available_quote(event) if own and event is not None else (None, None)
-        available = _available_quantity(event, request.side) if own and event is not None else None
+        # What it will be filled against: its own instrument's market (V44-F24).
+        met = None if event is None else _own_market(state, event, request.asset_id)
+        bid, ask = (None, None) if met is None else _available_quote(met)
+        available = None if met is None else _available_quantity(met, request.side)
+        level_price: Decimal | None = None
+        book = _shown_book(state, event, request.asset_id)
+        if book is not None:
+            # What is walked is the same at each venue: they are told apart by what
+            # each charges on the best price displayed. While no book stands there is
+            # none, and the mark is asked of: the order waits for a book, and pays no
+            # configured spread (ADR-0086).
+            against = book.against(request.side) if book.stands else ()
+            reference = book.reference
+            if against and reference is not None:
+                price, (bid, ask) = reference, book.best
+                level_price, available = against[0].price, against[0].size
+            else:
+                bid = ask = level_price = price
 
         def cost_at(code: str) -> Decimal:
             simulator = venues[code].simulator
@@ -560,8 +628,10 @@ def _venue_for(
                 bid,
                 ask,
                 available,
+                level_price,
             )
-            return simulator.costs.quote(context).total(request.quantity)
+            model = simulator.costs if level_price is None else simulator.book_costs
+            return model.quote(context).total(request.quantity)
 
         return router.choose(tuple(venues), cost_at), "router"
     listing = _listing_exchange(state, request.asset_id)

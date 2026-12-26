@@ -10,6 +10,7 @@ from enum import Enum
 from fractions import Fraction
 from typing import Any
 
+from alphalab.common.instant import kept_instant, with_instants_written
 from alphalab.lab._experiment import Experiment
 from alphalab.lab._session import LabError, Session
 from alphalab.lifecycle.assessment import (
@@ -42,7 +43,11 @@ EXPORT_SCHEME = "alphalab-lab-export-v1"
 
 def _digest(payload: Mapping[str, Any]) -> str:
     text = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+        with_instants_written(payload),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
     )
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
@@ -216,7 +221,9 @@ def export(
         trials.append(
             {
                 "trial_id": trial.trial_id,
-                "candidate": json.dumps(dict(trial.candidate), sort_keys=True),
+                "candidate": json.dumps(
+                    with_instants_written(dict(trial.candidate)), sort_keys=True
+                ),
                 "outcome": "not run" if held is None else held.outcome.value,
                 "series_id": "" if held is None or held.series_id is None else held.series_id,
             }
@@ -266,7 +273,7 @@ def export(
     report = Report(
         report_id=export_id,
         title=spec.name,
-        timestamp=float(at),
+        timestamp=kept_instant(at),
         report_type=ReportType.EXPERIMENT,
         sections=tuple(sections),
         summary=session.hypothesis,

@@ -19,8 +19,11 @@ A subsystem declares a :class:`SchemaHistory`: its current version and one
 
 * **explicit** -- one function per step, written and reviewed like any other
   code, with a sentence saying what changed;
-* **pure** -- a step receives a deep copy of plain JSON primitives and returns
-  new ones; it reads no clock, no registry and no global state;
+* **pure** -- a step receives plain JSON primitives and returns new ones; it
+  reads no clock, no registry and no global state. It is given a deep copy,
+  which it may edit in place, unless it declares that it modifies nothing it is
+  given (``in_place=False``): a chain of such steps reads a payload without
+  copying it whole;
 * **composable** -- a version-1 payload read by a version-4 build passes through
   steps 1->2, 2->3 and 3->4 in order, and nothing else;
 * **honest** -- a step supplies a value only when it is what the older payload
@@ -45,8 +48,9 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
+from alphalab.common.instant import restated
 from alphalab.persistence.exceptions import StateDecodeError
 
 __all__ = [
@@ -55,6 +59,8 @@ __all__ = [
     "SchemaUpgradeRefused",
     "SchemaUpgradeWarning",
     "declared_version",
+    "require_written_version",
+    "whole_nanoseconds_step",
 ]
 
 #: What an upgrade step does: a payload at version ``n`` in, version ``n + 1`` out.
@@ -99,12 +105,17 @@ class SchemaStep:
             honest upgrade exists.
         refusal: Why a payload at ``from_version`` cannot be upgraded. Required
             exactly when ``upgrade`` is ``None``.
+        in_place: Whether ``upgrade`` may modify the mapping it is given,
+            nested values included, and so must be given a deep copy -- as any
+            step could until v4.4. ``False`` declares a step that builds a new
+            mapping and modifies nothing it reads.
     """
 
     from_version: int
     change: str
     upgrade: Upgrade | None = None
     refusal: str | None = None
+    in_place: bool = True
 
     def __post_init__(self) -> None:
         if (self.upgrade is None) == (self.refusal is None):
@@ -120,6 +131,10 @@ class SchemaStep:
         """The version this step writes."""
 
         return self.from_version + 1
+
+
+#: What reading a field that is not there, or not what it was, raises.
+_MISSHAPEN: Final = (KeyError, TypeError, AttributeError, ValueError, IndexError)
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,12 +187,15 @@ class SchemaHistory:
         """``payload`` brought to :attr:`current`, or raise.
 
         A payload already at :attr:`current` is returned as it is. Anything
-        older is deep-copied and passed through each step in order; the input
-        is never modified.
+        older is passed through each step in order, and the input is never
+        modified: it is deep-copied first, unless every step on its way declares
+        that it modifies nothing it is given, when a copy of its top level takes
+        the versions each step stamps.
 
         Raises:
             StateDecodeError: If the payload declares no version, a non-integer
-                one, or one outside :attr:`readable`.
+                one, or one outside :attr:`readable`; or if it is not the shape
+                the version it declares was written in.
             SchemaUpgradeRefused: If a step on the way has no honest upgrade.
         """
 
@@ -193,13 +211,106 @@ class SchemaHistory:
                 "subsystem never existed."
             )
 
-        data: dict[str, Any] = copy.deepcopy(dict(payload))
-        for step in self.steps[version - self.first_version :]:
+        remaining = self.steps[version - self.first_version :]
+        # A payload written below the current version because nothing in it
+        # needs the current one (v4.4, D-01; a pipeline's since v4.3's M8) passes
+        # only through steps that copy what they change: copying it whole first
+        # cost more than decoding it (V44-F12).
+        data: dict[str, Any] = (
+            dict(payload)
+            if all(not step.in_place for step in remaining)
+            else copy.deepcopy(dict(payload))
+        )
+        for step in remaining:
             if step.upgrade is None:
                 raise SchemaUpgradeRefused(
                     f"{self.subsystem} snapshot schema version {step.from_version} cannot be "
                     f"upgraded to {step.to_version} ({step.change}): {step.refusal}"
                 )
-            data = step.upgrade(data)
+            try:
+                data = step.upgrade(data)
+            except _MISSHAPEN as error:
+                # A step reads what its version always wrote. A field that is
+                # not there, or not what it was, says the payload is damaged.
+                raise StateDecodeError(
+                    f"{self.subsystem} snapshot declares schema version {version} and is not a "
+                    f"payload of version {step.from_version}: {type(error).__name__}: {error}"
+                ) from error
             data["schema_version"] = step.to_version
         return data
+
+
+def whole_nanoseconds_step(from_version: int) -> SchemaStep:
+    """The step to the version that may state an instant in whole nanoseconds (v4.4, ADR-0092).
+
+    A subsystem writes that version when, and only when, an instant it holds
+    counts nanoseconds, so everything else is written as it was. Reading an older
+    payload changes nothing: its instants are decimal seconds and stay so. What
+    makes them anything else is
+    :func:`~alphalab.persistence.migrate.to_whole_nanoseconds`, which a caller
+    asks for by name.
+    """
+
+    return SchemaStep(
+        from_version,
+        f"version {from_version + 1} may state an instant as a count of whole nanoseconds, and is "
+        "written only when it holds one; every instant of an earlier payload is decimal seconds, "
+        "which is what it stays",
+        upgrade=lambda payload: payload,
+        in_place=False,
+    )
+
+
+def require_written_version(
+    subsystem: str,
+    declared: int | None,
+    written: int,
+    *,
+    current: int,
+    earliest: int,
+    counted: bool,
+    subject: str = "what it holds",
+    merged: bool = False,
+) -> None:
+    """Refuse a payload that declares a version other than the one it is written at.
+
+    One state has one payload: a subsystem writes its newest version when, and
+    only when, something it holds needs it, and a reader holds a payload to that
+    in both directions. No release wrote one that says otherwise, so one that
+    turns up was altered.
+
+    Args:
+        subsystem: What the message names.
+        declared: The version the payload declared; ``None`` if it declared none.
+        written: The version a capture of what was decoded is written at.
+        current: The subsystem's newest version, and the only one that states an
+            instant as a count of whole nanoseconds (v4.4, ADR-0092).
+        earliest: The oldest version a capture still writes. A payload older than
+            that was upgraded on its way here, and is held to the count rule alone.
+        counted: Whether an instant that was decoded counts nanoseconds.
+        subject: What decided ``written``, as the message says it.
+        merged: Whether the payload was put together from a chain of checkpoints.
+            It declares the highest version any of them did, and the entry that
+            needed it may since have been dropped: declaring more than the rest
+            needs is then no alteration.
+
+    Raises:
+        StateDecodeError: If the payload declares another version. A payload being
+            migrated is held to nothing here: it was, when it was read as written.
+    """
+
+    if restated():
+        return
+    if counted and (declared is None or declared < current):
+        said = "no schema version" if declared is None else f"schema version {declared}"
+        raise StateDecodeError(
+            f"{subsystem} snapshot declares {said} and holds an instant counted in whole "
+            f"nanoseconds, which only version {current} states."
+        )
+    if declared is None or declared < earliest or declared == written:
+        return
+    if not (merged and declared > written):
+        raise StateDecodeError(
+            f"{subsystem} snapshot declares schema version {declared}, and {subject} is written "
+            f"at version {written}."
+        )

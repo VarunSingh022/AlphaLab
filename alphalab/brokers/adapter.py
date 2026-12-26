@@ -5,6 +5,7 @@ from typing import Any
 
 from alphalab.broker.execution import BrokerExecution
 from alphalab.broker.order import BrokerOrder
+from alphalab.common.instant import read_instant
 from alphalab.core.enums import OrderStatus as CoreOrderStatus
 from alphalab.core.enums import OrderType as CoreOrderType
 from alphalab.core.enums import Side as CoreSide
@@ -38,8 +39,8 @@ class BrokerConnectorAdapter:
             filled_quantity=Decimal(str(payload.get("filled_quantity", "0.0"))),
             average_fill_price=Decimal(str(payload.get("average_fill_price", "0.0"))),
             status=CoreOrderStatus.PENDING,
-            created_at=float(payload["timestamp"]),
-            updated_at=float(payload["timestamp"]),
+            created_at=read_instant(payload["timestamp"]),
+            updated_at=read_instant(payload["timestamp"]),
             account_id=str(payload["account_id"]),
             tif=CoreTimeInForce[str(payload.get("tif", "DAY")).upper()],
             stop_price=Decimal(str(payload.get("stop_price", "0.0"))),

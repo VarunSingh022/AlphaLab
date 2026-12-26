@@ -25,10 +25,11 @@ open in. Nothing is read from a pair's name. Every calendar is the run's, from
 a pack (ADR-0059) or the researcher, and a calendar the rule names but the run
 does not declare is refused. None is assumed open.
 
-**Funded, not financed.** A deal is paid from the cash of the currency it pays,
-by its value date. A deal that cash cannot cover is refused before an order
-exists. Margin and borrow terms on a declared pair are refused (ADR-0067's
-known limitation 1).
+**Funded, unless its terms say otherwise.** A deal is paid from the cash of the
+currency it pays, by its value date. A deal that cash cannot cover is refused
+before an order exists. Two terms change that, and both are stated: a line on
+the pair (*On a line*, below), and a dealer's margin agreement on the account
+(*On margin*).
 
 ---
 
@@ -90,7 +91,8 @@ A pair's record is a `FOREX` record priced in its quote currency. Its
 
 None has a default, and a malformed deal is refused where it is declared. A
 pair may state a lot or a minimum notional in its economics. A settlement rule,
-margin terms or borrow terms beside its FX terms are refused.
+margin terms or borrow terms beside its FX terms are refused: what a dealer asks
+for against a forward is the account's agreement, not the pair's.
 
 ## Value dates
 
@@ -134,8 +136,9 @@ currency, at)` reports each currency's cash:
 * **trade-date**: the cash ledger's balance;
 * **unsettled credits**: the currency a deal will receive, not yet arrived;
 * **unsettled debits**: what a deal will pay, already out of trade-date cash;
-* **settled**: what the bank holds;
-* **available**: trade-date less what has not arrived.
+* **posted**: what the account's FX dealers hold as margin (v4.4);
+* **settled**: what the bank holds, less what is posted;
+* **available**: trade-date less what has not arrived and what is posted.
 
 A deal is paid from available cash, less working orders that pay in the
 currency. The one exception: a credit that arrives by the deal's own value date
@@ -166,13 +169,85 @@ A sale paying sterling is owed on the line, not paid from cash: it is refused
 only if what the pair's deals already owe in sterling, still pending, and the
 sale together exceed the line, naming it. The sterling it owes leaves
 trade-date cash at the deal, pending to the value date, but every other payment
-in sterling counts it back until then. So the sterling a book holds still buys
-its shares while the forward sells it for later, and a purchase that spends it
-is booked as the obligation it leaves. At the value date the leg settles from
+in sterling counts it back until then: a purchase, a funded deal, a conversion
+and a delivery (the last two since v4.4). So the sterling a book holds still
+buys its shares while the forward sells it for later, and a payment that spends
+it is booked as the obligation it leaves. At the value date the leg settles from
 the cash then, a shortfall owed. A deal paying the pair's other currency is
 funded as before: its debit is held back from the cash it is paid with, less
 what credits arriving by its date pay. A line is a limit, not a margin: nothing
 is required against it, and no interest is charged unless the run declares it.
+
+## On margin
+
+Most forwards are neither paid for at their deal nor owed on a line. The dealer
+asks for collateral, asks for more as the deal loses, and closes the book out
+when it is not posted. An account may state those terms (v4.4, ADR-0085), one
+`FxMarginAgreement` a dealer:
+
+```python
+from decimal import Decimal
+
+from alphalab.portfolio import (
+    Account,
+    FxCloseOut,
+    FxMarginAgreement,
+    FxMarginRate,
+    FxNetting,
+)
+
+agreement = FxMarginAgreement(
+    dealer="Example Dealer",
+    currency="USD",  # collateral is dollars, in cash
+    rates=(FxMarginRate("EUR", "USD", initial=Decimal("0.05"), maintenance=Decimal("0.03")),),
+    netting=FxNetting.PAIR,  # or VALUE_DATE: each date's deals apart
+    threshold=Decimal("10000"),  # what the dealer leaves uncollateralized
+    dealer_threshold=None,  # the dealer posts nothing when the deals have gained
+    minimum_transfer=Decimal("5000"),
+    rounding=Decimal("1000"),  # up when the account posts, down when it is returned
+    close_out=FxCloseOut.REDUCE,  # what follows a call the cash cannot pay
+)
+account = Account("acct", "USD", "a margined book", created_at, agreements=(agreement,))
+```
+
+No term has a default. It covers the account's **forwards** in the pairs it
+rates, deliverable or not; a spot deal stays funded.
+
+* **What is required** is the initial rate of what the pair's deals net to, plus
+  what they have lost, less the threshold, in the collateral currency at the
+  rates supplied. The loss is what the account's equity already holds, so an
+  account that values its forwards at forward rates (*Forwards, valued*) is
+  called at them. An NDF is covered only on such an account.
+* **At a deal** the initial requirement is posted. **At the end of every step**
+  the dealer calls when what it holds is below the maintenance requirement, for
+  enough to restore the initial one, and returns what is beyond the initial one.
+  Returns are made first, so what one dealer returns may pay another. A call may
+  also take the cash a working order was to pay with, and that order's fill then
+  stops the run.
+* **Posting is not spending.** Collateral leaves no balance and no equity. It is
+  reserved: it cannot be spent, and buying power is less by it.
+* **A covered deal is owed, not paid for.** Its currencies move at its value
+  date, and what holds it until then is its margin. An order that would raise
+  the requirement beyond the free cash is refused before it exists. One that
+  brings the pair's net nearer nothing never is.
+* **A call the cash cannot pay** is answered by `close_out`: `NONE` lets it
+  stand and calls again; `REDUCE` offsets the least that restores the
+  requirement; `ALL` offsets every covered pair. Each offset is an ordinary
+  order of the strategies whose deals it reduces, filled at its instrument's
+  next event.
+* **On the record.** Each transfer is a `COLLATERAL` ledger entry and a
+  `CollateralMoved` event. Each call is an `FxMarginCall` on the risk log: what
+  was required, posted, called and paid, and the orders placed.
+  `fx_margin_positions` reads what every agreement requires of a state.
+
+**Interest.** A dealer pays interest on what it holds, and a bank on what the
+account kept. `BalanceBasis.COLLATERAL` is the first and `BalanceBasis.SETTLED`
+the second. `TRADE_DATE` counts a covered deal's payment as a debit from the day
+it is dealt, so it charges interest on dollars not owed for three months.
+
+`examples/96_value_and_margin_forwards_before_they_settle.py` deals the same two
+forwards on two accounts, one with the cash for its calls and one without, and
+works each call out by hand.
 
 ## Pending cash, along its dates
 
@@ -182,15 +257,85 @@ cash settled then, and every credit that has arrived by then is part of that
 cash. So the dollars a hedge pays on the day its earlier sales bring more hold
 nothing back: a hedge cut back leaves the book what it had to buy with. A
 debit due before the credit that would pay it holds back the whole of what it
-pays. A credit pays nothing before it arrives. A deal reads the path from its
-own value date, a purchase from its own instant, and buying power reads it in
-the base currency.
+pays. A credit pays nothing before it arrives. A leg a line owes takes its
+date's cash too: what has arrived by then pays it before any later debit, and a
+deal paying on or after that date is paid from what it leaves (v4.4). A deal
+reads the path from its own value date, a purchase from its own instant, and
+buying power reads it in the base currency.
 
 ## Forwards, valued
 
 Before it settles, a forward is valued as its two pending amounts converted at
-the supplied rates, undiscounted: euros at the euro's rate, less the dollars
-owed. Discounting at a curve is ADR-0065's, declared when a run wants it.
+the supplied spot rates, undiscounted: euros at the euro's rate, less the
+dollars owed. An NDF, which has no pending amounts, is in the book at nothing
+until its fixing.
+
+An account may state instead that its forwards are valued at **forward rates**
+(v4.4, ADR-0084). Then a loss an NDF carries is in the equity curve, the
+returns, the drawdown and the margin equity on the day it is a loss, not a month
+later at the fixing.
+
+```python
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+
+from alphalab.backtesting import RunSchedule
+from alphalab.portfolio import (
+    Account,
+    ForwardInterpolation,
+    ForwardValuationPolicy,
+    FxForwardCurve,
+    SettlementDiscounts,
+)
+
+account = Account(
+    "acct",
+    "USD",
+    "an NDF book",
+    created_at,
+    forwards=ForwardValuationPolicy(
+        interpolation=ForwardInterpolation.LINEAR,  # between quoted value dates, by days
+        discounted=True,  # a value paid later is multiplied by its currency's factor
+        deliverable=True,  # deliverable forwards too, not NDFs alone
+        max_age_seconds=86_400.0,  # refuse a curve more than a day old
+    ),
+)
+schedule = RunSchedule.of(
+    rates=spot_rates,
+    forwards=[
+        FxForwardCurve.of(
+            "USD",
+            "INR",
+            {date(2025, 8, 7): Decimal("83.81"), date(2025, 9, 8): Decimal("84.02")},
+            as_of,
+            "a dealer's outrights",
+        )
+    ],
+    discounts=[
+        SettlementDiscounts.of("USD", {date(2025, 9, 8): Decimal("0.9923")}, as_of, "a desk")
+    ],
+)
+```
+
+* **Every rate is supplied.** Nothing is read inverted, crossed, extrapolated or
+  derived from interest rates. A curve computed from interest rates
+  (`covered_forward_rate`) is the researcher's, stated as `derived=True`.
+* **An NDF** dealt at `K` is worth what its fixing at the forward `F` would pay,
+  computed by the function the fixing uses. So the last mark before a fixing at
+  the same rate is exactly what the fixing books. It is unrealized P&L until
+  then.
+* **A deliverable forward** is worth `notional x F` less the quote it pays, in
+  place of its two amounts at spot.
+* **Each mark is on the valuation**: `PortfolioValuationSnapshot.forward_marks`
+  names the rate, the factor, the instant and the source, and `pending_value` is
+  what the marks add to equity.
+* **An order whose deal could not be valued is refused** before it exists. A
+  curve that goes missing or stale while a deal is held stops the run, as a
+  missing spot rate does.
+
+An account that states nothing is valued as it always was, and its results,
+identities and stored payloads are unchanged.
 
 ## A rollover, as a swap
 
@@ -243,8 +388,9 @@ business days before the value date, and the name of its fixing source.
 * **A deal that reaches its value date unfixed stops the run**, with the
   reason. Nothing settles at an invented rate.
 
-Before its fixing an NDF is in the book at nothing: its gain or loss enters at
-the fixing (ADR-0067's known limitation 2).
+Before its fixing an NDF is in the book at nothing, its gain or loss entering at
+the fixing, unless the account values its forwards at supplied forward rates
+(*Forwards, valued*, above).
 
 ## S-05, end to end
 
@@ -266,9 +412,8 @@ rules, the synthetic prices and the interest rates that set the forwards.
 
 ## Not here
 
-* **A financed FX deal.** A deal is paid from cash held: margin on FX exposure
-  by its pending legs is not built (ADR-0067's known limitation 1).
-* **An NDF's value before its fixing** (known limitation 2).
+* **Collateral other than cash in one currency**, and a margin rate that rises
+  with a forward's tenor (ADR-0085's known limitations).
 * **FX options** beyond the `options` engine, and vendor rate feeds.
 * **A strategy book in currencies.** The allocation records what each strategy
   dealt in each pair, so a sale in a pair a strategy has not bought is a short

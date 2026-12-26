@@ -609,8 +609,10 @@ def test_the_actor_and_the_approvals_survive_a_round_trip() -> None:
     assert governance_log(restored) == governance_log(state)
 
 
-def test_the_schema_moved_once_and_says_what_for() -> None:
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+def test_the_schema_moved_once_for_governance_and_says_what_for() -> None:
+    # To 2 for governance; to 3 in v4.4, for an instant counted in nanoseconds
+    # (ADR-0092), which a lifecycle holding none is not written at.
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
 
     snapshot = capture(LifecycleState())
     assert snapshot.schema_version == 2

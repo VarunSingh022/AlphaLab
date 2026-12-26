@@ -369,4 +369,6 @@ def test_the_run_state_still_carries_no_deployment_reference() -> None:
     names = {f.name for f in fields(RunState)}
     assert "deployment" not in names
     assert "environment" not in names
-    assert len(names) == 11  # the slice cursor (v3.11), the observation cursor (v3.12)
+    # the slice cursor (v3.11), the observation cursor (v3.12), and the binding
+    # of the schedule a run records in its record (v4.4, FUT-047)
+    assert len(names) == 12

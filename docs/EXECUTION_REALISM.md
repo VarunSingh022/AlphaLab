@@ -91,6 +91,38 @@ as it always has; a quote, trade or tick has no open, so its turn is
 post-market bar -- though what is due still expires -- so an order decided after a
 session's last bar fills at the next session's first open.
 
+**No order is filled from the part of a bar before it was placed**, under any
+timing. A bar arrives when it closes, and shows its open, high and low only to
+an order that was in the market as it opened. One placed later -- at a quote, by a
+timer, at a finer bar, at another instrument's event -- meets that bar's close
+alone: a market order fills there, a limit order when the close is at or through
+its limit, a stop when the close has reached it. Three things follow.
+
+- **Several instruments, one close.** A strategy that decides at one share's
+  close and trades another is given the other's *next* open under `NEXT_OPEN`,
+  though its bar of the same close arrives afterwards. Under `NEXT_EVENT` that
+  bar is the next event, so the order fills at a close of the very instant it was
+  decided at. Where that is too generous, choose `NEXT_OPEN`.
+- **A daily bar opens with its session.** Declare the venue's calendar
+  (`ExecutionPipelineConfig.calendars`) and an order decided before the bell -- by
+  a timer at 8:00, or in London for New York -- meets the day from its open.
+  Without one nothing says when the day opened, and an order decided inside a
+  daily bar's twenty-four hours meets its close.
+- **A halt inside a bar.** An auction reopening is read from the open of the
+  first bar after the halt. When that bar opened before the halt did, its open is
+  no reopening print, and its orders trade there as at any other bar.
+
+(Before v4.4 an order working when a bar arrived was given all of it: V44-F27. A
+run of one interval of bars that decides at an instrument's bar and trades that
+instrument is unchanged.)
+
+An order placed on another instrument's event -- a pair's second leg, a hedge --
+meets its own instrument's market whatever the timing. Under `SAME_EVENT` that is
+what the instrument last showed: the quote, print or bar its mark came from, with
+the spread, the size and the price a stop is reached by all read there. (Before
+v4.4 those three were read from the deciding event, the other instrument's:
+V44-F24.)
+
 ## How much fills, and what is left
 
 `RunConfig.fill_policy` decides each fill from what the event showed:
@@ -99,14 +131,44 @@ session's last bar fills at the next session's first open.
 - `LiquidityCappedFill(participation_rate)` -- at most that share of the size
   the event showed, the whole order when the event shows no size;
 - `StrictLiquidityCappedFill(participation_rate)` -- the same cap, refusing an
-  event that shows no size rather than filling in full.
+  event that shows no size rather than filling in full;
+- `BookWalkFill(participation_rate, otherwise=None)` -- what the book displays,
+  one price after another, an execution at each (v4.4, ADR-0086). The section
+  below says what it does.
 
 What a partial fill leaves is cancelled in the step, as before, unless
 `ExecutionPipelineConfig.remainder` is a `RestRemainder`: `RestRemainder(events=2)`
 keeps a market remainder trying at its asset's next two events,
 `RestRemainder(seconds=300.0)` for five minutes. A turn that fills nothing counts
 against the rest, and an immediate-or-cancel or fill-or-kill order is withdrawn
-after its first turn whatever the policy.
+after its first turn whatever the policy. What a partly filled stop leaves is
+worked wherever the price goes. (Before v4.4 it waited for the stop price to be
+reached again: V44-F29.)
+
+## An order larger than the best price shows
+
+The other policies trade an order at one price. `BookWalkFill` has it take what
+the book displays, price after price, so what its size costs is read from the
+data instead of a model:
+
+- **Where the prices come from.** The instrument's depth, or its quote as a book
+  of one price a side. Each price taken is an execution of its own. The spread
+  and the distance walked are the book's, so the configured spread and impact
+  models are not charged on them; slippage, commission, fees and tax are.
+- **A displayed share is sold once.** The replayed book never met the order and
+  goes on displaying what it took. The run remembers, and the next order finds
+  only what is left or was added.
+- **A book stands until something says it changed**: a trade at its best prices
+  or beyond, a bar closed beyond them, a split. An order that would take then
+  waits for the next book or quote. An instrument that never shows one is
+  refused, or filled by the policy named in `otherwise`.
+- **A limit order takes what is within its limit** and rests with the rest. What
+  trades at one price -- an auction, a bar's open, a stop reached inside a bar -- is
+  capped as `StrictLiquidityCappedFill` caps it.
+
+It cannot say how the market would have answered a large order, and hidden size is
+not in it. `examples/97_buy_through_the_displayed_book.py` fills one order four
+ways and works out the impact coefficient the book implies for five sizes.
 
 ## What latency costs
 
@@ -136,6 +198,11 @@ price level, from the quote, the signed prints and the bar's range, and fills
 only as far as the model says has reached the front; the result is a
 `QueuedResult`. An order placed where no queue is shown starts from an unknown
 one.
+
+On an order-by-order (L3) feed `queue=MarketByOrderQueue()` keeps the place
+exactly: the feed names who left and who came after (ADR-0087;
+`MICROSTRUCTURE.md`, section 7). It refuses an order that would rest where no
+orders are recorded, unless `otherwise=` names the model for those.
 
 Beside an execution plan the queue governs the plan's limit children instead:
 each joins its level from the event it was released at, and the result is an
@@ -229,10 +296,10 @@ declaring none reads as it always did:
 | `fill_policy` | the fill policy, described | `; remainder=...`, a resting remainder |
 | `costs` | the run's simulator's cost model, described | `; maker_commission=...`; `; venues=...` and `; router=...`, each venue's model and the router |
 | `latency` | the latency model, described | `; pricing=post_latency_event` |
-| `frictionless` | whether every cost role charges nothing -- every venue's, when venues are declared | -- |
+| `frictionless` | whether every cost role charges nothing -- every venue's, when venues are declared; never in a run that walks the book, whose orders cross its spread | -- |
 | `unlimited_liquidity` | whether the policy is `ImmediateFill` | -- |
 | `queue_model` | the queue model, described, or `None` | -- |
-| `venue_conditions` | what the instrument registry declared -- bands, halts, auctions, margin, borrow, tick and settlement terms -- a sentence each | -- |
+| `venue_conditions` | what the instrument registry declared -- bands, halts, auctions, margin, borrow, tick and settlement terms -- a sentence each | how forwards are valued and margined; that a fill policy walked the book |
 
 `optimistic` names each generous assumption in force: `SAME_EVENT`, a
 frictionless model, unlimited liquidity. `passive_fills` says how a resting
@@ -247,7 +314,8 @@ reaches a fingerprint through the description it extends.
 - **The snapshot.** The pipeline snapshot writes `NEXT_OPEN`, a remainder,
   latency pricing, venues and a router only when declared, at version 9; a
   restored run is given its venues' models and its router back and is held to
-  what was recorded of each.
+  what was recorded of each. A run that walks the book also writes what it took
+  of each displayed price and whether that book stands, at version 10.
 - **The orders.** A remainder's allowance, a latency's ready instant, a
   package's links and a venue's routing record live in each order's metadata,
   which every snapshot already carries.

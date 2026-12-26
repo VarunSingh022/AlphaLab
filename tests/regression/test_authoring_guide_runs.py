@@ -5,7 +5,7 @@ run. Its ``python`` blocks are written out as one script, as a reader writes
 them, and run: each asserts what its strategy did -- a position bought at the
 next bar, a typed configuration, a composed strategy holding the best-scoring
 asset, a model's predictions as its signal, an ensemble's netted order
-attributed by share, and a captured state restored.
+attributed by share, capital moved between strategies, and a captured state restored.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ BLOCK = re.compile(r"^```python\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 
 def test_every_code_block_of_the_guide_runs_in_order(tmp_path: Path) -> None:
     blocks = BLOCK.findall(GUIDE.read_text(encoding="utf-8"))
-    assert len(blocks) == 6
+    assert len(blocks) == 8
     script = tmp_path / "authoring_guide.py"
     script.write_text("\n".join(blocks), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("authoring_guide", script)

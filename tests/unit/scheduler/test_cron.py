@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from alphalab.common.instant import Instant
 from alphalab.scheduler import (
     CronSchedule,
     SchedulerEngine,
@@ -53,6 +54,17 @@ def test_a_schedule_fires_at_the_minutes_it_names_and_never_at_the_instant_given
         "2026-06-02T10:00:00-04:00",
         "2026-06-02T10:20:00-04:00",
     ]
+
+
+def test_a_minute_a_nanosecond_away_is_still_to_come() -> None:
+    """The nearest float to an instant just before a minute is the minute itself (ADR-0092)."""
+
+    nine = _instant("2026-06-02T09:00")
+    before = Instant(nanoseconds=int(nine) * 10**9 - 1)
+    assert float(before) == nine
+    hourly = CronSchedule("0 * * * *", NEW_YORK)
+    assert hourly.next_after(before) == nine
+    assert hourly.next_after(Instant.of(seconds=int(nine))) == nine + 3600
 
 
 def test_named_weekdays_skip_the_weekend() -> None:

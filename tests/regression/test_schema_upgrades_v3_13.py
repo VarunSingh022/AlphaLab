@@ -133,7 +133,7 @@ def test_a_v3_13_backtest_run_is_upgraded_restored_and_continues() -> None:
     )
     assert continued.processed == 7
     recaptured = deserialize(serialize(capture(continued)))
-    assert recaptured["schema_version"] == RUN_SNAPSHOT_SCHEMA == 5
+    assert recaptured["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6
     assert recaptured["pipeline"]["schema_version"] == 8
     # From the first capture this build makes, the run states how its objects
     # are configured: those it was restored with, which matched by type.

@@ -19,6 +19,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from alphalab.common.instant import read_instant
 from alphalab.options.volatility_surface import VolatilitySurface, VolPoint
 from alphalab.risk.exceptions import RiskError
 
@@ -114,10 +115,12 @@ def observed_from_primitives(value: Any) -> dict[str, tuple[ObservedSurface, ...
             ObservedSurface(
                 VolatilitySurface(
                     underlying,
-                    float(item["timestamp"]),
-                    tuple(VolPoint(float(k), float(e), float(v)) for k, e, v in item["points"]),
+                    read_instant(item["timestamp"]),
+                    tuple(
+                        VolPoint(float(k), read_instant(e), float(v)) for k, e, v in item["points"]
+                    ),
                 ),
-                float(item["known_at"]),
+                read_instant(item["known_at"]),
                 item["source"],
                 item["version"],
             )

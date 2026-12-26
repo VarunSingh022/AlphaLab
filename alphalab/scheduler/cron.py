@@ -58,6 +58,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Final
 
+from alphalab.common.instant import datetime_at
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
 from alphalab.scheduler.exceptions import SchedulerValidationError
@@ -269,7 +270,7 @@ class CronSchedule:
         zone = resolve_zone(self.zone)
         # No later instant falls on an earlier local date: a clock that falls
         # back shows the later date only once the repeated stretch is over.
-        start = datetime.fromtimestamp(after, tz=UTC).astimezone(zone).date()
+        start = datetime_at(after, UTC).astimezone(zone).date()
         hours, minutes = sorted(self.hours), sorted(self.minutes)
         for offset in range(CRON_SEARCH_DAYS + 1):
             day = start + timedelta(days=offset)

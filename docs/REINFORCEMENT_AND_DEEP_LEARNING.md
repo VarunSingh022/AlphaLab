@@ -98,6 +98,7 @@ holds it.
 | `strategy_id`, `assets` | The agent's strategy in the run, and the assets it trades in the order its actions and observations name them |
 | `observation`, `actions` | What it observes, and the space its actions are declared in |
 | `period`, `length`, `warm_up` | The instants an episode may run in, the decisions it makes, and the instants run first with the agent asking nothing, to fill its features' windows |
+| `schedule` | What the run is told between its records: dividends, financing, borrow fees, rates (v4.4, ADR-0095). Empty by default. An agent trained without a book's payments has learnt another book's rewards |
 
 `EpisodeEnvironment(spec)` steps it:
 - **`reset(seed)`** draws an episode's first instant from the seed, with
@@ -117,6 +118,8 @@ holds it.
   backtest.
 - **`environment_id`** digests the run's own configuration identity with the
   episode spec, so a policy's record names exactly what it learned in.
+- **Identifiers** are the configuration's seed's, from its first for every episode,
+  whatever stream the caller has open (v4.4, ADR-0094).
 
 ## Evaluating a policy: `PolicyStrategy`
 

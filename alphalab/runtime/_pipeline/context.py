@@ -12,22 +12,25 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Final
 
+from alphalab.allocation.state import AllocationState
 from alphalab.common.evolve import evolve
 from alphalab.execution.auction import AuctionReopening
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.market.state import MarketState
+from alphalab.oms.state import OMSState
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.risk.state import RiskState
 from alphalab.runtime._pipeline.model import ContextFactory
 from alphalab.runtime.context_views import (
+    CapitalView,
     HistoryView,
     HoldingsView,
     MarketView,
-    OrderShare,
     OrderView,
     PortfolioView,
     RiskView,
     UniverseView,
+    _WorkingOrders,
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.context import StrategyContext
@@ -46,37 +49,37 @@ def _populate_context(
     risk: RiskState,
     market: MarketState,
     market_prices: Mapping[str, Decimal],
-    shares: Mapping[str, tuple[OrderShare, ...]],
+    oms: OMSState,
+    allocation: AllocationState,
     instruments: InstrumentRegistry | None,
     as_of: float,
     window: int | None,
     reopened: Mapping[str, AuctionReopening] = _NO_REOPENINGS,
-    holdings: Mapping[str, Mapping[str, Decimal]] | None = None,
 ) -> ContextFactory:
     """Wrap a caller's factory so the pipeline owns what only it can know.
 
     The caller's :data:`ContextFactory` signature is unchanged and every
-    existing factory keeps working: this calls it, then overlays the seven fields
+    existing factory keeps working: this calls it, then overlays the eight fields
     the pipeline is authoritative for. ``clock``, ``logger`` and ``config`` are
     passed through exactly as supplied -- which is what keeps
     :mod:`alphalab.reinforcement_learning`'s ``_PendingDecision`` channel, which
     rides on ``config``, working untouched.
 
     ``history`` and ``universe`` joined the overlay in v2.15, completing the
-    boundary ADR-0026 deferred them from, and ``holdings`` -- the strategy's own
-    position as allocation measures it -- in v4.3. Both are references to state already in
-    scope -- the market engine's event log and the config's registry -- so
-    neither changes what this function costs.
+    boundary ADR-0026 deferred them from, ``holdings`` -- the strategy's own
+    position as allocation measures it -- in v4.3, and ``capital`` -- what its weights are
+    fractions of (ADR-0096) -- in v4.4. Each is a reference to state already in
+    scope -- the market engine's event log, the config's registry, the allocation --
+    so none changes what this function costs.
 
     **Pipeline-owned fields always win.** A caller that supplies a ``portfolio``
     has it replaced rather than merged, because a caller-installable portfolio
     is the second source of truth ADR-0026 decision 1 exists to prevent, and a
     test could otherwise pass against a fabricated book.
 
-    Each context costs a ``replace`` and four references. The per-strategy order
-    slice was computed once for the whole event by
-    :func:`~alphalab.runtime.context_views.order_shares_by_strategy`; nothing
-    here scans, copies or recomputes.
+    Each context costs a ``replace`` and its views, which are references: a
+    strategy's orders are read from ``oms`` and ``allocation`` when it asks for
+    them (v4.4), and nothing here scans, copies or recomputes.
 
     Raises:
         RuntimeValidationError: If the caller's factory does not return a
@@ -90,6 +93,8 @@ def _populate_context(
     market_view = MarketView(market, market_prices)
     history_view = HistoryView(market, as_of, window)
     universe_view = UniverseView(instruments, as_of, reopened, market.auctions, market.controls)
+    working = _WorkingOrders(oms, allocation)
+    holdings = allocation.strategy_positions
 
     def populate(strategy_id: str) -> StrategyContext:
         supplied = context_factory(strategy_id)
@@ -105,7 +110,7 @@ def _populate_context(
         return evolve(
             supplied,
             portfolio=portfolio_view,
-            orders=OrderView(shares.get(strategy_id, ())),
+            orders=OrderView._over(working, strategy_id),
             risk_view=risk_view,
             market=market_view,
             history=history_view,
@@ -113,6 +118,7 @@ def _populate_context(
             holdings=HoldingsView(
                 None if holdings is None else holdings.get(strategy_id, _NO_HOLDINGS)
             ),
+            capital=CapitalView(allocation, strategy_id),
         )
 
     return populate

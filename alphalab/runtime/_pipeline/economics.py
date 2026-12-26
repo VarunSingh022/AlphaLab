@@ -110,6 +110,19 @@ _EXPIRING: Final = frozenset({SettlementModel.FUTURES_VARIATION, SettlementModel
 #: What is closed at a final payment the caller states, whatever its economics: a
 #: bond at its redemption (v4.1.1, FUT-010) and, since v4.3.0 (ADR-0065), a swap,
 #: an FRA and a repo at the price their terms state (``backtesting.rates_payments``).
-_REDEEMED: Final = frozenset({AssetType.BOND, AssetType.SWAP, AssetType.FRA, AssetType.REPO})
+#: Since v4.4 (ADR-0079), a credit default swap, a total return swap, a securities
+#: loan and a structured note too (``backtesting.contract_payments``).
+_REDEEMED: Final = frozenset(
+    {
+        AssetType.BOND,
+        AssetType.SWAP,
+        AssetType.FRA,
+        AssetType.REPO,
+        AssetType.CREDIT_DEFAULT_SWAP,
+        AssetType.TOTAL_RETURN_SWAP,
+        AssetType.SECURITIES_LOAN,
+        AssetType.STRUCTURED_NOTE,
+    }
+)
 
 _NO_WORKING: Mapping[tuple[str, str], Decimal] = MappingProxyType({})

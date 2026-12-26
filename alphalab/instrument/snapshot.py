@@ -63,12 +63,13 @@ from __future__ import annotations
 import hashlib
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import Any, Final
 
+from alphalab.common.instant import holds_whole_nanoseconds, restated
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.conventions.economics import economics_from_primitives
-from alphalab.conventions.exceptions import ConventionInputError
+from alphalab.conventions.exceptions import ConventionError, ConventionInputError
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
 from alphalab.conventions.tick import TickSchedule, tick_from_primitives, tick_to_primitives
 from alphalab.core.enums import AssetType
@@ -110,7 +111,7 @@ from alphalab.instrument.registry import (
 )
 from alphalab.instrument.terms import ContractTerms, terms_from_primitives, terms_to_primitives
 from alphalab.persistence.decode import (
-    as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_optional_str,
@@ -122,7 +123,8 @@ from alphalab.persistence.decode import (
 )
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, require_written_version
+from alphalab.rates.terms import states_v44_terms
 
 __all__ = [
     "INSTRUMENT_SCHEMA_HISTORY",
@@ -151,8 +153,20 @@ __all__ = [
 #: (ledger OFE-001); the index of each dimension's buckets is rebuilt, not
 #: carried. Version 4 (v4.1.1) carries each instrument's last trading instant
 #: (ledger FUT-012) and its contract terms (FUT-013); every earlier record
-#: declared neither.
-INSTRUMENT_SNAPSHOT_SCHEMA: Final = 4
+#: declared neither. Version 5 (v4.4, ADR-0080, ADR-0090) carries terms whose
+#: legs pay on another day than their periods' ends, compound or average an
+#: overnight rate, or state a term index's own dates, and a linker's rounded
+#: index (ADR-0091). It is written only for a registry that holds such terms:
+#: every other is written at version 4, byte for byte as v4.3 wrote it
+#: (:data:`_BEFORE_OVERNIGHT`), so a reader that knows none of these
+#: conventions refuses the terms it would misread. Version 5 may also state an
+#: instant as a count of whole nanoseconds (ADR-0092), and is written for a
+#: registry that holds one.
+INSTRUMENT_SNAPSHOT_SCHEMA: Final = 5
+
+#: The version a registry is written at that needs nothing version 5 carries:
+#: one state, one payload.
+_BEFORE_OVERNIGHT: Final = 4
 
 _SUBSYSTEM: Final = "instrument"
 
@@ -250,7 +264,7 @@ class InstrumentRegistrySnapshot:
     """
 
     instruments: tuple[InstrumentRegistryRecord, ...]
-    schema_version: int = INSTRUMENT_SNAPSHOT_SCHEMA
+    schema_version: int = _BEFORE_OVERNIGHT
     #: The account's margin model, as
     #: :func:`~alphalab.instrument.margin.margin_model_to_primitives` writes it,
     #: or ``None`` (v4.2.0, ledger FUT-019).
@@ -358,9 +372,22 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
                 ),
             )
         )
+    late = any(states_v44_terms(record.terms) for record in registry.instruments.values())
+    # Asked of the registry's own values: a snapshot holds them as they are written.
+    counted = holds_whole_nanoseconds(
+        (
+            registry.instruments,
+            registry.classifications,
+            registry.dated,
+            registry.dimensions,
+            registry.margin_model,
+            registry.controls,
+            registry.universes,
+        )
+    )
     return InstrumentRegistrySnapshot(
         instruments=tuple(entries),
-        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA,
+        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late or counted else _BEFORE_OVERNIGHT,
         margin_model=margin_model_to_primitives(registry.margin_model),
         controls=controls_to_primitives(registry.controls),
         universes={
@@ -484,6 +511,13 @@ def restore(snapshot: InstrumentRegistrySnapshot) -> InstrumentRegistry:
     )
 
 
+def _universe(name: str, changes: Mapping[str, Any]) -> HistoricalUniverse:
+    try:
+        return universe_from_primitives(name, changes)
+    except InstrumentInputError as error:
+        raise StateDecodeError(f"universes.{name}: {error}") from None
+
+
 def _universes(
     value: Mapping[str, Mapping[str, Any]], instruments: Mapping[str, Any]
 ) -> PersistentMap[str, HistoricalUniverse]:
@@ -491,10 +525,7 @@ def _universes(
 
     universes: dict[str, HistoricalUniverse] = {}
     for name, changes in sorted(value.items()):
-        try:
-            universe = universe_from_primitives(name, changes)
-        except InstrumentInputError as error:
-            raise StateDecodeError(f"universes.{name}: {error}") from None
+        universe = _universe(name, changes)
         unknown = sorted(universe.assets - set(instruments))
         if unknown:
             raise StateDecodeError(
@@ -518,7 +549,7 @@ def _classification(value: Any, where: str) -> ClassificationRecord:
     return ClassificationRecord(
         sector=as_optional_str(payload.get("sector"), f"{where}.sector"),
         source=as_str(require(payload, "source"), f"{where}.source"),
-        as_of=None if raw_as_of is None else as_float(raw_as_of, f"{where}.as_of"),
+        as_of=None if raw_as_of is None else as_instant(raw_as_of, f"{where}.as_of"),
     )
 
 
@@ -528,7 +559,7 @@ def _dimension(value: Any, where: str) -> DimensionRecord:
     return DimensionRecord(
         label=as_optional_str(require(payload, "label"), f"{where}.label"),
         source=as_str(require(payload, "source"), f"{where}.source"),
-        as_of=None if raw_as_of is None else as_float(raw_as_of, f"{where}.as_of"),
+        as_of=None if raw_as_of is None else as_instant(raw_as_of, f"{where}.as_of"),
     )
 
 
@@ -558,8 +589,8 @@ def _dated_alias(value: Any, where: str) -> DatedAliasRecord:
     return DatedAliasRecord(
         provider=as_str(require(payload, "provider"), f"{where}.provider"),
         symbol=as_str(require(payload, "symbol"), f"{where}.symbol"),
-        valid_from=None if start is None else as_float(start, f"{where}.valid_from"),
-        valid_to=None if end is None else as_float(end, f"{where}.valid_to"),
+        valid_from=None if start is None else as_instant(start, f"{where}.valid_from"),
+        valid_to=None if end is None else as_instant(end, f"{where}.valid_to"),
     )
 
 
@@ -680,7 +711,7 @@ def _terms(value: Mapping[str, Any] | None, where: str) -> ContractTerms | None:
 
 
 def _optional_instant(value: Any, where: str) -> float | None:
-    return None if value is None else as_float(value, where)
+    return None if value is None else as_instant(value, where)
 
 
 def _economics(value: Any, where: str) -> InstrumentEconomics | None:
@@ -688,7 +719,9 @@ def _economics(value: Any, where: str) -> InstrumentEconomics | None:
         return None
     try:
         return economics_from_primitives(value, where)
-    except ConventionInputError as exc:
+    except ConventionError as exc:
+        # An input refusal or a violation -- a lot that is not one, say -- both
+        # say the payload holds no instrument's economics (V44-F09).
         raise StateDecodeError(f"{where} are not an instrument's economics: {exc}") from exc
 
 
@@ -756,6 +789,12 @@ def _v3_to_v4(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _v4_to_v5(payload: dict[str, Any]) -> dict[str, Any]:
+    """A version-4 registry's terms neither pay late nor compound: neither existed before v4.4."""
+
+    return dict(payload)
+
+
 INSTRUMENT_SCHEMA_HISTORY = SchemaHistory(
     _SUBSYSTEM,
     INSTRUMENT_SNAPSHOT_SCHEMA,
@@ -778,6 +817,15 @@ INSTRUMENT_SCHEMA_HISTORY = SchemaHistory(
             "no earlier registry declared either",
             upgrade=_v3_to_v4,
         ),
+        SchemaStep(
+            4,
+            "version 5 carries terms whose legs pay late or on other calendars, compound or "
+            "average an overnight rate, or state a term index's dates, a linker's rounded "
+            "index, and an instant counted in whole nanoseconds; no earlier registry declared "
+            "any, and version 4 is still written for one that declares none",
+            upgrade=_v4_to_v5,
+            in_place=False,
+        ),
     ),
 )
 
@@ -792,12 +840,11 @@ def from_primitives(payload: Mapping[str, Any]) -> InstrumentRegistrySnapshot:
     """
 
     payload = as_mapping(payload, "instrument registry snapshot")
-    payload = INSTRUMENT_SCHEMA_HISTORY.upgrade(payload)
+    payload, version = INSTRUMENT_SCHEMA_HISTORY.read(payload)
 
     records: Sequence[Any] = as_sequence(require(payload, "instruments"), "instruments")
-    return InstrumentRegistrySnapshot(
+    snapshot = InstrumentRegistrySnapshot(
         instruments=tuple(_record(item, index) for index, item in enumerate(records)),
-        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA,
         # Written since v4.2.0 (FUT-019); absent from every earlier payload.
         margin_model=_optional_mapping(payload.get("margin_model"), "margin_model"),
         # Written since v4.2.0 (FUT-020); absent from every earlier payload.
@@ -805,6 +852,50 @@ def from_primitives(payload: Mapping[str, Any]) -> InstrumentRegistrySnapshot:
         # Written since v4.3.0 (ADR-0059), and only when a universe is carried.
         universes=_universe_payloads(payload.get("universes")),
     )
+    terms = [
+        _terms(record.terms, f"instruments[{index}].terms")
+        for index, record in enumerate(snapshot.instruments)
+    ]
+    late = any(map(states_v44_terms, terms))
+    counted = holds_whole_nanoseconds((snapshot.instruments, terms, _instants_of(snapshot)))
+    written = INSTRUMENT_SNAPSHOT_SCHEMA if late or counted else _BEFORE_OVERNIGHT
+    # One state has one payload: version 5 is written when, and only when, a
+    # record's terms state a convention it carries (v4.4, ADR-0080) or an instant
+    # the registry holds counts nanoseconds (ADR-0092).
+    require_written_version(
+        "instrument registry",
+        version,
+        written,
+        current=INSTRUMENT_SNAPSHOT_SCHEMA,
+        earliest=_BEFORE_OVERNIGHT,
+        counted=counted,
+        subject=(
+            f"a registry {'with' if late else 'without'} terms stating a convention v4.4 added"
+        ),
+    )
+    if restated():
+        # Terms, controls and universes are held here as they were written, and
+        # restated only as they are read: of a registry being migrated, the
+        # snapshot is the one of what they read as.
+        return capture(restore(snapshot))
+    return replace(snapshot, schema_version=written)
+
+
+def _instants_of(snapshot: InstrumentRegistrySnapshot) -> list[object]:
+    """What a registry's payload holds as its own type writes it, and can hold an instant.
+
+    Read back as what each is: text there is an instant only where its type has one.
+    """
+
+    return [
+        *(
+            _borrow(record.borrow, f"instruments[{index}].borrow")
+            for index, record in enumerate(snapshot.instruments)
+        ),
+        _margin_model(snapshot.margin_model),
+        _controls(snapshot.controls),
+        *(_universe(name, record) for name, record in snapshot.universes.items()),
+    ]
 
 
 def _universe_payloads(value: Any) -> dict[str, Mapping[str, Any]]:

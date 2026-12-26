@@ -1,4 +1,4 @@
-"""Halts and auctions, the uncross, and queues after a step.
+"""Halts and auctions, the uncross, and every working order's turn at an event.
 
 Part of :mod:`alphalab.runtime.execution_pipeline`'s decomposition (v4.3, GAP-34):
 it imports only from the pipeline's lower modules, and the pipeline module
@@ -9,25 +9,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from decimal import ROUND_FLOOR, Decimal
-from typing import Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
-from alphalab.common.order_terms import TimeInForce
-from alphalab.core.enums import Side as CoreSide
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.trade import Trade as CoreTrade
-from alphalab.data.feed import TradeAggressor
 from alphalab.execution.auction import AuctionReopening
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import FillPolicy, FillTiming, StaticFill
-from alphalab.execution.queue import (
-    QueueBook,
-    QueueObservation,
-    QueuePosition,
-    advance_order,
-    join_order,
-)
+from alphalab.execution.queue import QueueBook
 from alphalab.execution.report import ExecutionReport
 from alphalab.instrument.controls import (
     AuctionInterest,
@@ -37,68 +27,47 @@ from alphalab.instrument.controls import (
     TradingHalt,
     published,
 )
-from alphalab.market.events import (
-    BarClosed,
-    DepthReceived,
-    MarketEvent,
-    QuoteReceived,
-    TickReceived,
-    TradeReceived,
-)
+from alphalab.market.depth import DepthOrderEvent
+from alphalab.market.events import BarClosed, MarketEvent
+from alphalab.market.state import MarketState
+from alphalab.oms.engine import OMSEngine
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.common import (
     _DEALT_IN_FULL,
+    _MISSED_OPEN,
     _NO_ROUTING,
     _PACKAGE,
-    _SESSION_UNITS,
     _Routed,
 )
+from alphalab.runtime._pipeline.displayed import _arrival, _Book, _book_for, _to_arrive
 from alphalab.runtime._pipeline.instruments import _declared, _fund_record
 from alphalab.runtime._pipeline.margin import _trading_step, _venue_blocks
-from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
+from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.queues import (
+    _close_alone,
+    _queue_joined,
+    _queue_sight,
+    _queue_turn,
+    _queued,
+    _Sight,
+)
 from alphalab.runtime._pipeline.records import _market_price
 from alphalab.runtime._pipeline.venues import (
     _arrived_at,
-    _arrives_within,
+    _arrives_late,
+    _decided_at_close,
     _first_turn,
-    _listing_exchange,
+    _missed_open,
+    _on_first_turn,
+    _opening,
+    _outside_session,
     _ready,
     _within_limit,
 )
 from alphalab.runtime._pipeline.working import _end_unfilled, _expire, _work_order, _work_resting
-
-
-def _outside_session(state: ExecutionPipelineState, event: MarketEvent, asset_id: str) -> bool:
-    """Whether ``event`` is an intraday bar outside its venue's sessions, under ``NEXT_OPEN``.
-
-    Only with a calendar declared for ``asset_id``'s listing venue, or a default
-    one: without it every bar is in session, as every run before ADR-0060
-    assumed. A daily, weekly or monthly bar is a session, and always in one. An
-    intraday bar is in session when one window of the trading day its interval
-    starts in holds the whole interval, from its start to its stamp
-    (ADR-0060 section 2).
-    """
-
-    if state.config.fill_timing is not FillTiming.NEXT_OPEN or not isinstance(event, BarClosed):
-        return False
-    bar = event.bar
-    seconds = bar.timeframe.seconds
-    if bar.timeframe.unit in _SESSION_UNITS or seconds is None:
-        return False
-    calendar = state.config.calendars.calendar_for(_listing_exchange(state, asset_id))
-    if calendar is None:
-        return False
-    start = bar.timestamp - seconds
-    day = calendar.trading_day_of(start)
-    if day is None:
-        return True
-    return not any(
-        opened <= start and bar.timestamp <= closed
-        for opened, closed in calendar.session_windows_on(day)
-    )
 
 
 def _expire_due(
@@ -160,6 +129,40 @@ def _auction_due(
     return None
 
 
+def _shows_no_reopening(
+    state: ExecutionPipelineState, event: MarketEvent, halt: TradingHalt, before: MarketState
+) -> bool:
+    """Whether ``event`` is a bar that opened before ``halt`` did, so its open is no auction's.
+
+    Nothing trades in a halt, so a bar that opened within one opens at the
+    reopening's print. One that opened earlier -- the halt lies inside it --
+    printed its open before the halt, and before any order placed in it
+    (V44-F27). A computed uncross reads the venue's book, never the bar.
+    """
+
+    return (
+        halt.uncross is None
+        and isinstance(event, BarClosed)
+        and _missed_open(state, event.bar, before, halt.start, halt.start)
+    )
+
+
+def _waited_until(
+    state: ExecutionPipelineState, asset_id: str, halt: TradingHalt
+) -> tuple[float, bool]:
+    """Until when an order there waits for ``halt``'s auction, and whether it was held over.
+
+    The orders that wait for it were there before the halt ended, or before the
+    end of the extension the auction was held over to (FUT-033).
+    """
+
+    assert halt.end is not None  # only an ended halt reopens
+    earlier = state.execution.reopened.get(asset_id)
+    if earlier is None or earlier.halt_end != halt.end or earlier.extended_to is None:
+        return halt.end, False
+    return earlier.extended_to, True
+
+
 def _reopen(
     state: ExecutionPipelineState,
     event: MarketEvent,
@@ -168,18 +171,13 @@ def _reopen(
     policy: FillPolicy,
     rates: FxRates,
     queue: QueueBook | None,
+    sight: _Sight | None,
+    before: MarketState,
 ) -> tuple[ExecutionPipelineState, _Routed, QueueBook | None]:
     """Hold ``halt``'s reopening auction at ``event``, and record it (FUT-027, FUT-033)."""
 
     assert halt.end is not None  # only an ended halt reopens
-    earlier = state.execution.reopened.get(asset_id)
-    extended = (
-        earlier is not None and earlier.halt_end == halt.end and earlier.extended_to is not None
-    )
-    # The orders that waited for this auction: placed before the halt ended, or
-    # before the extension it was held over to.
-    ended = earlier.extended_to if extended and earlier is not None else halt.end
-    assert ended is not None
+    ended, extended = _waited_until(state, asset_id, halt)
     if halt.uncross is None:
         price = event.bar.open if isinstance(event, BarClosed) else None
         if price is None:
@@ -189,7 +187,9 @@ def _reopen(
         current = _held_auction(state, asset_id, held)
         if price is None:
             return current, _NO_ROUTING, queue
-        return _uncross(current, event, asset_id, price, ended, None, policy, rates, queue)
+        return _uncross(
+            current, event, asset_id, price, ended, None, policy, rates, queue, sight, before
+        )
     outcome = _computed_uncross(state, event, asset_id, halt, ended)
     price, matched, imbalance, allotted, reason = outcome
     if price is not None and _venue_blocks(state, asset_id, event.timestamp, price):
@@ -218,7 +218,9 @@ def _reopen(
         # Nothing crossed: every order rests on into continuous trading, from
         # the next event, as it would after a halt with no auction.
         return current, _NO_ROUTING, queue
-    return _uncross(current, event, asset_id, price, ended, allotted, policy, rates, queue)
+    return _uncross(
+        current, event, asset_id, price, ended, allotted, policy, rates, queue, sight, before
+    )
 
 
 def _held_auction(
@@ -378,6 +380,8 @@ def _uncross(
     policy: FillPolicy,
     rates: FxRates,
     queue: QueueBook | None,
+    sight: _Sight | None,
+    before: MarketState,
 ) -> tuple[ExecutionPipelineState, _Routed, QueueBook | None]:
     """The reopening auction: every order that waited for it crosses at ``price``.
 
@@ -396,6 +400,7 @@ def _uncross(
     if _venue_blocks(state, asset_id, event.timestamp, price):
         return state, _NO_ROUTING, queue
     current = state
+    policy, book = _book_for(state, event, asset_id, policy)
     orders: list[OMSOrder] = []
     reports: list[ExecutionReport] = []
     fills: list[CoreFill] = []
@@ -404,23 +409,34 @@ def _uncross(
         order = current.oms.orders.find(order_id)
         if _PACKAGE in order.metadata:
             continue  # a leg trades with its package, never in an auction alone (ADR-0062)
-        if not _ready(order, event.timestamp):
-            # Still on its way to the market (ADR-0060): it takes no part -- but
-            # one whose life ends meanwhile expires, as at any event.
+        if not _ready(order, event.timestamp) or _decided_at_close(state, order, event):
+            # Still on its way to the market (ADR-0060), or decided as this bar
+            # closed (V44-F27): it takes no part -- but one whose life ends
+            # meanwhile expires, as at any event.
             if order.expire_at is not None and event.timestamp >= order.expire_at:
                 current = _expire(current, order, event.timestamp)
                 orders.append(current.oms.orders.find(order_id))
             continue
-        arriving = _arrives_within(order, event)
+        late = _arrives_late(state, order, event, before)
+        arriving = late and _on_first_turn(order)
         current, order = _first_turn(current, order, event.timestamp)
         if _arrived_at(order) >= ended:
             # Placed -- or, kept by its latency, arrived -- after the halt ended,
             # so it did not rest through it: its turn is continuous trading's, as
-            # at any other event.
-            current, new_reports, new_fills, new_trades = _work_order(
-                current, order, event, policy, rates, arriving=arriving
+            # at any other event, its queue's included (V44-F31).
+            current, queue, after, new_reports, new_fills, new_trades = _continuous_turn(
+                current,
+                order,
+                event,
+                policy,
+                rates,
+                queue,
+                sight,
+                book,
+                arriving=arriving,
+                late=late,
             )
-            orders.append(current.oms.orders.find(order_id))
+            orders.append(after)
             reports.extend(new_reports)
             fills.extend(new_fills)
             trades.extend(new_trades)
@@ -463,7 +479,9 @@ def _fill_working_orders(
     asset_id: str,
     policy: FillPolicy,
     rates: FxRates,
-    queue: QueueBook | None = None,
+    queue: QueueBook | None,
+    before: MarketState,
+    change: DepthOrderEvent | None = None,
 ) -> tuple[ExecutionPipelineState, _Routed, QueueBook | None]:
     """Work the simulated orders left working in ``asset_id``, at ``event``.
 
@@ -473,18 +491,46 @@ def _fill_working_orders(
     resting limit order's position is advanced by the event first, from where
     it stood -- or, for an order that has not joined, from an unknown queue --
     and its turn fills only what that allows (FUT-011).
+
+    ``before`` is the market as it stood before the event. At a bar that opened
+    before an order was in the market, the order meets the bar's close alone
+    (V44-F27, :func:`_missed_open`).
+
+    In a run that walks the book (ADR-0086) each order meets the one its
+    instrument displays, less what the orders before it took.
+
+    ``change`` is the order-by-order record the event was made from, for a queue
+    model that reads those orders: it moves every resting order's place, in a
+    halt and at an auction too, where none of them trades (ADR-0087).
     """
 
+    if state.config.fill_timing is FillTiming.NEXT_OPEN:
+        # A package's leg has its turn at the slice's close, when the market
+        # before this bar is no longer known (ADR-0062).
+        state = _note_late_legs(state, event, asset_id, before)
     halt = _auction_due(state, event, asset_id) if _auctions_declared(state) else None
+    if halt is not None and _shows_no_reopening(state, event, halt, before):
+        # Its orders have continuous trading's turn at this bar, as at any other.
+        assert halt.end is not None  # only an ended halt reopens
+        unseen = "The first bar after the halt opened before it, so it shows no reopening print."
+        reopening = AuctionReopening(halt.end, event.timestamp, reason=unseen)
+        state, halt = _held_auction(state, asset_id, reopening), None
+    sight = None
+    if queue is not None:
+        ended = None if halt is None else _waited_until(state, asset_id, halt)[0]
+        queue, sight = _queue_sight(queue, state, event, asset_id, before, change, ended)
     if halt is not None:
-        return _reopen(state, event, asset_id, halt, policy, rates, queue)
+        return _reopen(state, event, asset_id, halt, policy, rates, queue, sight, before)
     if _outside_session(state, event, asset_id):
         # A pre- or post-market bar under NEXT_OPEN: the venue's orders are not in
         # its market, so none has a turn and no queue moves -- but what is due to
         # expire expires, as it would at any event (ADR-0060 section 2).
         return _expire_due(state, asset_id, event.timestamp, queue)
     current = state
-    observation = None if queue is None else _queue_observation(event)
+    book = None
+    if state.execution.walked is not None:
+        policy, book = _book_for(state, event, asset_id, policy)
+    is_bar = isinstance(event, BarClosed)
     orders: list[OMSOrder] = []
     reports: list[ExecutionReport] = []
     fills: list[CoreFill] = []
@@ -494,63 +540,42 @@ def _fill_working_orders(
         if _PACKAGE in order.metadata:
             # A leg is worked with its package, at a slice close (ADR-0062).
             continue
-        if not _ready(order, event.timestamp):
-            # Still on its way to the market (ADR-0060): no turn, no queue place --
-            # but an order whose life ends meanwhile expires, as at any event.
+        if not _ready(order, event.timestamp) or _decided_at_close(state, order, event):
+            # Still on its way to the market (ADR-0060), or decided as this bar
+            # closed (V44-F27): no turn, no queue place -- but an order whose
+            # life ends meanwhile expires, as at any event.
             if order.expire_at is not None and event.timestamp >= order.expire_at:
                 current = _expire(current, order, event.timestamp)
                 orders.append(current.oms.orders.find(order_id))
                 if queue is not None:
                     queue = queue.without(str(order_id.value))
             continue
-        # An order whose latency ended within this bar meets its close alone (ADR-0060).
-        arriving = _arrives_within(order, event)
+        # An order that got to the market within this bar meets its close alone:
+        # at the first turn after its latency as an arriving order (ADR-0060), and
+        # otherwise as the resting one it is (V44-F27).
+        late = is_bar and _arrives_late(state, order, event, before)
+        arriving = late and _on_first_turn(order)
         current, order = _first_turn(current, order, event.timestamp)
         if _fund_record(current, asset_id) is not None:
-            # A fund's order deals in full at its NAV, whatever size it shows (ADR-0076).
+            # A fund's order deals in full at its NAV, whatever size it shows, and
+            # its NAV is the price it published: no open is one (ADR-0076).
             current, new_reports, new_fills, new_trades = _work_order(
-                current, order, event, _DEALT_IN_FULL, rates, arriving=False
+                current, order, event, _DEALT_IN_FULL, rates, arriving=True
             )
-            orders.append(current.oms.orders.find(order_id))
-            reports.extend(new_reports)
-            fills.extend(new_fills)
-            trades.extend(new_trades)
-            continue
-        turn = None
-        key = ""
-        if queue is not None and observation is not None:
-            key = str(order_id.value)
-            if _queued(order) and not arriving:
-                held = queue.position_of(key)
-                limit = order.limit_price
-                assert limit is not None  # a queued order is a limit order
-                position = held
-                if position is None or position.limit_price != limit:
-                    position = QueuePosition(limit, None)
-                turn = advance_order(
-                    queue.model, key, position, order.side, order.remaining_quantity, observation
-                )
-                if turn.position != held:
-                    queue = queue.placed(key, turn.position)
-        current, new_reports, new_fills, new_trades = _work_order(
-            current, order, event, policy, rates, arriving=arriving, queue_turn=turn
-        )
-        after = current.oms.orders.find(order_id)
-        if queue is not None and observation is not None:
-            if not after.is_open:
-                # Filled, expired or withdrawn: it leaves the queue with the book.
-                queue = queue.without(key)
-            elif turn is None and _queued(after):
-                # A stop-limit triggered at this event rests from here: it joins now.
-                # So does an order that reached the market within this bar (ADR-0060).
-                limit = after.limit_price
-                assert limit is not None
-                queue = queue.placed(
-                    key,
-                    join_order(
-                        queue.model, key, after.side, limit, after.remaining_quantity, observation
-                    ),
-                )
+            after = current.oms.orders.find(order_id)
+        else:
+            current, queue, after, new_reports, new_fills, new_trades = _continuous_turn(
+                current,
+                order,
+                event,
+                policy,
+                rates,
+                queue,
+                sight,
+                book,
+                arriving=arriving,
+                late=late,
+            )
         orders.append(after)
         reports.extend(new_reports)
         fills.extend(new_fills)
@@ -561,118 +586,152 @@ def _fill_working_orders(
     return current, routed, queue
 
 
-def _queued(order: OMSOrder) -> bool:
-    """Whether a queue model governs ``order``: a limit order resting in continuous trading.
-
-    A limit order, or a stop-limit once triggered, that is neither immediate --
-    it never rests -- nor an auction order, which an auction fills at one price
-    rather than a queue (FUT-011).
-    """
-
-    if order.time_in_force in _NOT_QUEUED:
-        return False
-    if order.order_type is OrderType.LIMIT:
-        return True
-    return order.order_type is OrderType.STOP_LIMIT and order.triggered_at is not None
-
-
-#: Times in force whose orders never rest in a queue: they end at their first
-#: attempt (``IOC``, ``FOK``) or are filled by an auction (``OPG``, ``CLS``) --
-#: what :attr:`OrderTerms.is_immediate` and :attr:`OrderTerms.is_auction` name,
-#: read off the order without building its terms on every turn.
-_NOT_QUEUED: Final = frozenset({TimeInForce.IOC, TimeInForce.FOK, TimeInForce.OPG, TimeInForce.CLS})
-
-_AGGRESSOR: Final = {TradeAggressor.BUYER: CoreSide.BUY, TradeAggressor.SELLER: CoreSide.SELL}
-
-
-def _queue_observation(event: MarketEvent) -> QueueObservation:
-    """What ``event`` showed that a queue model reads -- see :class:`QueueObservation`."""
-
-    if isinstance(event, DepthReceived):
-        # A depth record's publication: its top, and every level it displays (ADR-0070).
-        quote, book = event.quote, event.book
-        return QueueObservation(
-            event.timestamp,
-            bid=quote.bid,
-            bid_size=quote.bid_size,
-            ask=quote.ask,
-            ask_size=quote.ask_size,
-            bid_levels=tuple([(level.price, level.size) for level in book.bids]),
-            ask_levels=tuple([(level.price, level.size) for level in book.asks]),
-        )
-    if isinstance(event, QuoteReceived):
-        quote = event.quote
-        return QueueObservation(
-            event.timestamp,
-            bid=quote.bid,
-            bid_size=quote.bid_size,
-            ask=quote.ask,
-            ask_size=quote.ask_size,
-        )
-    if isinstance(event, TickReceived | TradeReceived):
-        tick = event.tick
-        return QueueObservation(
-            event.timestamp,
-            trade_price=tick.price,
-            trade_quantity=tick.quantity,
-            aggressor=None if tick.aggressor is None else _AGGRESSOR[tick.aggressor],
-        )
-    if isinstance(event, BarClosed):
-        return QueueObservation(event.timestamp, low=event.bar.low, high=event.bar.high)
-    return QueueObservation(event.timestamp)
-
-
-def _queue_after_step(
-    queue: QueueBook,
+def _fill_met_orders(
     state: ExecutionPipelineState,
     event: MarketEvent,
-    update: tuple[str, Decimal] | None,
-    resting_before: int,
-) -> QueueBook:
-    """``queue`` after a step: the orders it left resting in the event's asset joined.
+    asset_id: str,
+    policy: FillPolicy,
+    rates: FxRates,
+    queue: QueueBook,
+    before: MarketState,
+    change: DepthOrderEvent,
+) -> tuple[ExecutionPipelineState, _Routed, QueueBook]:
+    """Fill what an event with no price has recorded orders meet of the run's (ADR-0087).
 
-    Each joins at this event -- the one it was placed at -- from what the
-    event showed, which the strategy had seen before placing it. They are the
-    asset's working orders after the ``resting_before`` that were working when
-    the step began placing orders: the working orders of an asset are kept in
-    the order they were placed. An order placed outside a market event of its
-    asset -- by a timer, a slice or an observation -- has no event of its own
-    to join at, and starts its first turn from an unknown queue instead. So does
-    one still on its way to the market (``POST_LATENCY_EVENT``, ADR-0060), which
-    joins at the bar its latency ended within when that is where it arrives.
-
-    Orders that end at their turn leave the book there
-    (:func:`_fill_working_orders`); one ended otherwise -- a settlement, a
-    split, an outcome a caller reports -- is never worked again, and leaves it
-    when the driver next keeps only working orders (at a pause, and at the end).
+    A book with an empty side shows no spread and marks nothing, so no working
+    order has its turn at it -- but an order-by-order feed says there too whose
+    turn it was in the queue, and what is not taken then has gone by.
     """
 
-    if state.config.routing is not ExecutionRouting.SIMULATED or update is None:
-        return queue
-    if _working_count(state, update[0]) == resting_before:
-        return queue  # the step placed nothing that rests in this asset
-    placed = state.oms.working_orders_for(update[0])[resting_before:]
-    observation: QueueObservation | None = None
-    for order_id in placed:
-        key = str(order_id.value)
-        if queue.position_of(key) is not None:
+    halt = _auction_due(state, event, asset_id) if _auctions_declared(state) else None
+    ended = None if halt is None else _waited_until(state, asset_id, halt)[0]
+    queue, sight = _queue_sight(queue, state, event, asset_id, before, change, ended)
+    current = state
+    book = None
+    if state.execution.walked is not None:
+        policy, book = _book_for(state, event, asset_id, policy)
+    held: QueueBook | None = queue
+    orders: list[OMSOrder] = []
+    reports: list[ExecutionReport] = []
+    fills: list[CoreFill] = []
+    trades: list[CoreTrade] = []
+    for order_id, turn in (sight.turns or {}).items():
+        current, order = _first_turn(current, current.oms.orders.find(order_id), event.timestamp)
+        if turn.reach is None:
             continue
-        order = state.oms.orders.find(order_id)
-        if not _queued(order) or not _ready(order, event.timestamp):
-            continue
-        limit = order.limit_price
-        assert limit is not None  # a queued order is a limit order
-        if observation is None:
-            observation = _queue_observation(event)
-        queue = queue.placed(
-            key,
-            join_order(queue.model, key, order.side, limit, order.remaining_quantity, observation),
+        current, held, after, new_reports, new_fills, new_trades = _continuous_turn(
+            current, order, event, policy, rates, held, sight, book, arriving=False, late=False
         )
-    return queue
+        orders.append(after)
+        reports.extend(new_reports)
+        fills.extend(new_fills)
+        trades.extend(new_trades)
+    assert held is not None  # it was one
+    routed = _Routed(
+        orders=tuple(orders), reports=tuple(reports), fills=tuple(fills), trades=tuple(trades)
+    )
+    return current, routed, held
 
 
-def _working_count(state: ExecutionPipelineState, asset_id: str) -> int:
-    """How many orders are working in ``asset_id``, without listing them."""
+def _continuous_turn(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    event: MarketEvent,
+    policy: FillPolicy,
+    rates: FxRates,
+    queue: QueueBook | None,
+    sight: _Sight | None,
+    book: _Book | None,
+    *,
+    arriving: bool,
+    late: bool,
+) -> tuple[
+    ExecutionPipelineState,
+    QueueBook | None,
+    OMSOrder,
+    tuple[ExecutionReport, ...],
+    tuple[CoreFill, ...],
+    tuple[CoreTrade, ...],
+]:
+    """One working order's turn in continuous trading, and its place in its queue after it.
 
-    working = state.oms.working_by_asset.get(asset_id)
-    return 0 if working is None else len(working)
+    ``sight`` is what the event shows a queue model, and ``None`` without one.
+    Under one a resting limit order's position is advanced first, and its turn
+    fills only what that allows; an order that ended leaves the queue, and one
+    that rests from this event joins it (FUT-011).
+    """
+
+    if book is not None and _to_arrive(order):
+        state, order, arriving = _reaching(state, order, event, late, arriving)
+    turn = None
+    if queue is not None and sight is not None and not arriving and _queued(order):
+        if sight.turns is None:
+            shown = sight.observation
+            seen = _close_alone(event, shown.orders) if late else shown
+            queue, turn = _queue_turn(queue, order, seen)
+        else:
+            turn = sight.turns[order.order_id]
+    current, reports, fills, trades = _work_order(
+        state,
+        order,
+        event,
+        policy,
+        rates,
+        arriving=arriving,
+        late=late,
+        queue_turn=turn,
+        book=book,
+    )
+    after = current.oms.orders.find(order.order_id)
+    if queue is not None and sight is not None:
+        if not after.is_open:
+            # Filled, expired or withdrawn: it leaves the queue with the book.
+            queue = queue.without(str(order.order_id.value))
+        elif turn is None and _queued(after) and not _to_arrive(after):
+            # A stop-limit triggered at this event rests from here: it joins now.
+            # So does an order that reached the market within this bar (ADR-0060),
+            # or a displayed book (ADR-0086); one still to reach it does not rest.
+            queue = _queue_joined(queue, current, after, sight.observation)
+    return current, queue, after, reports, fills, trades
+
+
+def _reaching(
+    state: ExecutionPipelineState,
+    order: OMSOrder,
+    event: MarketEvent,
+    late: bool,
+    arriving: bool,
+) -> tuple[ExecutionPipelineState, OMSOrder, bool]:
+    """``order``, still to meet a displayed book, at ``event``; and whether it arrives there.
+
+    It does at every event but the bar whose open is its turn's price, under
+    ``NEXT_OPEN``: it was in the market for the whole of that one, and what it
+    does not fill there it rests with, having arrived (ADR-0086). One already
+    ``arriving``, its latency having ended within the event's bar, is priced by
+    that bar's close, whatever the book before it said.
+    """
+
+    if arriving or (not late and _opening(state, order, event) is not None):
+        state, order = _arrival(state, order, False)
+        return state, order, arriving
+    return state, order, True
+
+
+def _note_late_legs(
+    state: ExecutionPipelineState, event: MarketEvent, asset_id: str, before: MarketState
+) -> ExecutionPipelineState:
+    """Record on each package leg working in ``asset_id`` that ``event``'s bar opened before it.
+
+    Its package's turn at the slice's close then prices it at the bar's close,
+    not at an open from before the package was decided (V44-F27).
+    """
+
+    if not isinstance(event, BarClosed):
+        return state
+    current = state
+    for order_id in state.oms.working_orders_for(asset_id):
+        order = current.oms.orders.find(order_id)
+        if _PACKAGE in order.metadata and _arrives_late(state, order, event, before):
+            missed = {_MISSED_OPEN: event.event_id}
+            current = evolve(current, oms=OMSEngine.annotate(current.oms, order_id, missed))
+    return current

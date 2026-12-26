@@ -212,8 +212,9 @@ margin as the worst scenario loss by hand and reconciles the cash to the cent.
 
 ## Not here
 
-- Exotics beyond the vanillas and barriers Monte Carlo prices, and structured
-  products (BDY-015, narrowed; plan section Y).
+- Exotics beyond the vanillas and barriers Monte Carlo prices (BDY-015).
+  Structured notes are in since v4.4: `alphalab.rates` books and values one by
+  its declared terms (ADR-0079, ADR-0083; `docs/RATES.md`).
 - American exercise under Heston or local volatility: Monte Carlo prices
   European and barrier payoffs.
 - SSVI, eSSVI and other surface parameterizations, and local volatility

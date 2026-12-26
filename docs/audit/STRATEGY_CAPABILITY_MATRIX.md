@@ -176,9 +176,9 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (5) | runtime, market, replay cursor, broker (live). |
 | (6) | api, lifecycle (certification, evidence). |
 | (7) | B, Re, P, L. |
-| (8) | **VERIFIED** for market records and for every timed input. Was, at the audit: `ReplayBacktest.run` took no observations, the facade took none, `LiveSession` could not deliver one, a durable paused replay with deliveries outstanding was refused (FUT-003), and no historical driver took rates, funding, cash flows, timers or settlements (FUT-004). Now one `RunSchedule` (`alphalab.backtesting.schedule`) carries observations, rates, funding, cash flows, per-unit distributions, funding rates, splits, timers and contract settlements, applied by `BacktestEngine.run`, `ReplayBacktest.run` and the facade through one `ScheduleCursor`; a paused replay's payload (replay schema 2) records the schedule's digest and resumes durably; `LiveSession.deliver_observation` delivers and routes. Inputs dated after the data are not applied. `TradingSession.run` (paper over a source) takes no schedule -- a host applies inputs with the `RunEngine` calls between records. |
+| (8) | **VERIFIED** for market records and for every timed input. Was, at the audit: `ReplayBacktest.run` took no observations, the facade took none, `LiveSession` could not deliver one, a durable paused replay with deliveries outstanding was refused (FUT-003), and no historical driver took rates, funding, cash flows, timers or settlements (FUT-004). Now one `RunSchedule` (`alphalab.backtesting.schedule`) carries observations, rates, funding, cash flows, per-unit distributions, funding rates, splits, timers and contract settlements, applied by `BacktestEngine.run`, `ReplayBacktest.run` and the facade through one `ScheduleCursor`; a paused replay's payload (replay schema 2) records the schedule's digest and resumes durably; `LiveSession.deliver_observation` delivers and routes. Inputs dated after the data are not applied. `TradingSession.run` (paper over a source) took no schedule until v4.4, when it, `LiveSession` and `EpisodeEnvironment` were given the same one (ADR-0095, `tests/integration/test_timed_inputs_on_every_driver.py`). |
 | (9) | `tests/integration/test_backtest_replay_parity.py`, `test_paper_and_live_sessions.py`, `test_live_session.py`, `test_streaming_session.py`; v4.1.1: `tests/regression/test_heterogeneous_inputs_on_every_driver.py` (82, a payload round trip at every boundary among them), `tests/integration/test_scheduled_inputs.py` (34). |
-| (10) | A schedule is fixed before the run; a host whose inputs arrive during a run uses `LiveSession` or the `RunEngine` calls. |
+| (10) | A historical run's schedule is fixed before it; what arrives during a session joins its cursor (v4.4, `ScheduleCursor.joined`). |
 | (11) | Done (OFE-027, FUT-003, FUT-004). |
 | (12) | Every driver delivers the same information at the same step; a paused replay with information outstanding round-trips durably. |
 
@@ -195,7 +195,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (7) | B, Re, P, L. |
 | (8) | **VERIFIED**. |
 | (9) | `tests/integration/test_target_intents.py`, `test_strategy_ceilings.py`, `test_v39_capabilities.py::test_two_strategies_net_into_one_parent_that_keeps_both`, `test_v38_capabilities.py::test_strategy_pnl_attribution_is_each_run_s_own_and_sums_to_the_book`. |
-| (10) | Allocation visibility in the strategy context is withheld on purpose (BDY-002). |
+| (10) | Allocation visibility in the strategy context is withheld on purpose (BDY-002): a strategy reads the amount it was given (ADR-0096) and nothing of what is reserved or committed against it. |
 | (11) | none. |
 | (12) | met. |
 
@@ -604,7 +604,7 @@ end to end against them.
 | Research and factor composition | VERIFIED on the study path (2.17), and a strategy evaluating the study's definitions equals it (example 73). |
 | Alternative- and fundamental-data integration | VERIFIED: ingestion with availability rules, sets, delivery to strategies on B (v3.12) and now Re/L/api (2.14). |
 | Macro-data integration | VERIFIED as observations with period, release and vintage kept apart (2.16); `alphalab.macro` series lifted by `observations_from_indicator`. |
-| External event delivery into backtest, replay and execution | B: VERIFIED since v3.12. Re, api, L: **closed in v4.1.1**, a durable paused replay included (replay schema 2). Paper over a source: host-delivered. |
+| External event delivery into backtest, replay and execution | B: VERIFIED since v3.12. Re, api, L: **closed in v4.1.1**, a durable paused replay included (replay schema 2). Paper over a source: closed in v4.4 (ADR-0095). |
 | Social/news sentiment | VERIFIED as an input stream; scoring text is EXTERNAL (2.15). |
 | Multiple asset classes in one strategy and portfolio | VERIFIED: equity + future in example 72; options and futures to expiry, perpetual funding, bonds and a two-currency book through the drivers (2.11, 2.21). Options exercised, assigned and delivered, and futures delivered, since the FUT-013 milestone (2.21). |
 | ML/DL/RL training, validation, inference and persistence | Adaptive: VERIFIED. ML: VERIFIED end to end (example 73). DL: NOT E2E. RL: environment VERIFIED; stale defect claim fixed. |

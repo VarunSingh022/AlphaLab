@@ -41,6 +41,7 @@ from alphalab.common.point_in_time import StampedRecord
 
 __all__ = [
     "CancelRefused",
+    "CapitalRefused",
     "ChildFillReceived",
     "ExerciseRefused",
     "FillEvent",
@@ -145,6 +146,18 @@ class IntentKind(StrEnum):
     #: first form: one of other terms, of fewer than two legs, naming a leg
     #: twice or with a ratio of zero is refused whole, and recorded.
     PACKAGE = "package"
+    #: What one member of the run has as its capital from now on (v4.4, ADR-0096):
+    #: ``instrument`` is the member's ``strategy_id`` and ``target`` the amount, in
+    #: the budget's currency. Not an order: only the strategy the budget names as
+    #: its allocator (:attr:`CapitalBudget.allocator
+    #: <alphalab.allocation.budget.CapitalBudget.allocator>`) may ask it, of a
+    #: strategy the budget states an amount for. The allocator is asked before
+    #: every other strategy an event reaches, and what it sets is in force before
+    #: they are, so each reads and is sized against the same amount. Nothing a
+    #: member holds or has working moves. One the run cannot set is recorded as a
+    #: :class:`CapitalRefused`. ``target`` is not negative, ``strength`` one and
+    #: ``terms`` the default.
+    CAPITAL = "capital"
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,6 +396,27 @@ class PackageRefused(StrategyRuntimeEvent):
 
     strategy_id: str
     label: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class CapitalRefused(StrategyRuntimeEvent):
+    """A capital instruction the run did not carry out (v4.4, ADR-0096).
+
+    Recorded in the strategy runtime's event log; every member's capital is what
+    it was, and the strategy keeps running.
+
+    Attributes:
+        strategy_id: The strategy that asked.
+        member: The strategy whose capital it asked to set.
+        capital: The amount it asked for.
+        reason: Why not, in a sentence: the budget names another allocator, or
+            none, or states no amount for the member.
+    """
+
+    strategy_id: str
+    member: str
+    capital: Decimal
     reason: str
 
 

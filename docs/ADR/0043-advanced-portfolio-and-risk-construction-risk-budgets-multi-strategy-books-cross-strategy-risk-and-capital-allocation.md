@@ -157,8 +157,8 @@ reads the registry's current or historical sectors with every source named, and
 | --- | --- |
 | `MinimumVariance` | a quadratic program |
 | `MeanVariance(μ, λ)` | a quadratic program; with `max_volatility`, by bisection on risk aversion, reported as `effective_risk_aversion` |
-| `MaximumDiversification` | a quadratic program after the change of variables `y = w / σ'w`; long only; refuses turnover and a volatility cap, which are not invariant to that rescaling |
-| `RiskParity(budgets)` | cyclical coordinate descent on `½y'Cy − Σ b_i ln y_i` (unique minimizer); budgets are exact `Decimal` shares summing to one; any other constraint is checked at the solution, and an unmet one is `INFEASIBLE` — budgets are never relaxed |
+| `MaximumDiversification` | a quadratic program after the change of variables `y = w / σ'w`; long only; refuses turnover and a volatility cap, which are not invariant to that rescaling (solved in `w` itself since v4.4, ADR-0088) |
+| `RiskParity(budgets)` | cyclical coordinate descent on `½y'Cy − Σ b_i ln y_i` (unique minimizer); budgets are exact `Decimal` shares summing to one; any other constraint is checked at the solution, and an unmet one is `INFEASIBLE` — budgets are never relaxed (since v4.4 it may name shorts and state its size, and `NearestRiskParity` is the relaxed problem; ADR-0088) |
 | `RobustMeanVariance(μ, λ, U)` | ellipsoidal `U`: alternating the program in `w` with the closed-form `η = √(w'Ωw)`; box `U`: mean-variance on `μ − h`, exact for long-only books and refused otherwise |
 
 Black–Litterman is a model, not an objective: `black_litterman` turns an
@@ -353,15 +353,20 @@ reads a clock, entropy or the environment.
 - **A box uncertainty set is long-only**; its counterpart for a book that may
   short is an L1 penalty, not offered.
 - **Maximum diversification takes no turnover limit or volatility cap**, which
-  are not invariant to its change of variables.
+  are not invariant to its change of variables. (Settled in v4.4, ADR-0088:
+  under either it is solved in the weights themselves.)
 - **Risk parity takes exact budgets and is long-only**; other constraints are
-  checked at its unique solution, never traded off against the budgets.
+  checked at its unique solution, never traded off against the budgets. (Settled
+  in v4.4, ADR-0088: it names the assets held short, and `NearestRiskParity` is
+  the problem that trades the budgets off.)
 - **Risk budgets enter construction as exact budgets or a volatility cap.**
   `RiskParity` builds the portfolio whose contributions *are* the stated
   budgets, and `max_volatility` caps the whole portfolio's risk. A cap on one
   bucket's Euler contribution inside another objective is not a convex
   constraint and is not offered; a finished book is judged against such limits
-  by `evaluate_risk_budget`.
+  by `evaluate_risk_budget`. (Settled in v4.4, ADR-0088: `GroupVolatilityLimit`
+  caps the bucket's own volatility, which bounds its contribution and is convex.
+  The cap on the contribution itself stays unoffered, for this reason.)
 - **No shrinkage-intensity estimator**: the intensity is the caller's, recorded
   in the identity.
 - **`validate_risk_constraints` (v1) checks three of `RiskConstraints`' six

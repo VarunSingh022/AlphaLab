@@ -11,6 +11,7 @@ from __future__ import annotations
 import decimal
 from collections.abc import Mapping
 from decimal import Decimal
+from typing import Final
 
 from alphalab.allocation.engine import AllocationEngine
 from alphalab.allocation.state import AllocationState
@@ -18,26 +19,44 @@ from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.order_request import OrderRequest
+from alphalab.execution.policy import LatencyPricing
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.state import OMSState
 from alphalab.portfolio.book import BookGroups, BookMarketValues
 from alphalab.portfolio.engine import PortfolioState
+from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.risk.decision import RiskDecision
 from alphalab.risk.engine import RiskEngine
-from alphalab.risk.projection import NO_WORKING_ORDERS, BucketExposure, WorkingExposure
+from alphalab.risk.projection import BucketExposure, WorkingExposure
 from alphalab.risk.state import RiskState
+from alphalab.runtime._pipeline.commitments import (
+    _financed,
+    _gross_in_base,
+    _KeptExposures,
+    _paid_at,
+    _paid_by,
+    _pays_cash,
+    _working,
+)
+from alphalab.runtime._pipeline.common import _HELD_TIMINGS
 from alphalab.runtime._pipeline.economics import _unit_value
 from alphalab.runtime._pipeline.margin import _buying_power_charge, _projected_margin
 from alphalab.runtime._pipeline.model import (
     ExecutionPipelineConfig,
     ExecutionPipelineState,
+    ExecutionRouting,
     UnpricedAsset,
     UnpricedReason,
 )
+from alphalab.runtime._pipeline.risk_sync import _ValuesInBase
 from alphalab.runtime._pipeline.values import _EXACT_SUM, _committed_value, _price_in_base
 from alphalab.strategy.events import Intent
+
+#: The position of an asset not held, one value rather than a literal parsed on every
+#: request (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
 
 
 def _classify_unpriced(state: ExecutionPipelineState, asset_id: str) -> tuple[UnpricedReason, str]:
@@ -102,7 +121,7 @@ def _committed_positions(
     oms = state.oms
     for asset_id in {intent.instrument for intent in intents}:
         held = state.portfolio.positions.get(asset_id)
-        total = Decimal("0") if held is None else held.quantity
+        total = _ZERO if held is None else held.quantity
         for order_id in oms.working_orders_for(asset_id):
             order = oms.orders.find(order_id)
             remaining = order.remaining_quantity
@@ -165,6 +184,7 @@ def _risk_decision(
     """
 
     position = state.portfolio.positions.get(request.asset_id)
+    held = position.quantity if position is not None else _ZERO
     # One unit's value, not its price: a notional limit reads a contract on
     # fifty units of an index as fifty times its quote (ACC-005).
     price = _unit_value(
@@ -172,12 +192,12 @@ def _risk_decision(
         request.asset_id,
         _price_in_base(state, request.asset_id, request.price, rates, timestamp),
     ).copy_abs()
-    working = _working_exposure(state, rates, timestamp)
+    working = _working(state, rates, timestamp)
     return RiskEngine.evaluate(
         state.risk,
         request,
         timestamp,
-        position=position.quantity if position is not None else Decimal("0"),
+        position=held,
         price=price,
         working=working,
         buckets=_bucket_exposures(state, request, price, working),
@@ -185,6 +205,65 @@ def _risk_decision(
             state, request.asset_id, price, rates, timestamp, request.side is CoreSide.BUY
         ),
         margin=_gate_margin(state, request, rates, timestamp),
+        payment=_payment(state, request, price, held, working, rates, timestamp),
+    )
+
+
+def _payment(
+    state: ExecutionPipelineState,
+    request: OrderRequest,
+    unit: Decimal,
+    held: Decimal,
+    working: Mapping[str, WorkingExposure],
+    rates: FxRates,
+    at: float,
+) -> tuple[Decimal, Decimal] | None:
+    """What ``request`` pays in cash when it fills and the cash there is for it (V44-F23).
+
+    Asked of a purchase that needs the cash to be there, and only where it can
+    pay more than it is charged: its asset is held short, or an order is working.
+    ``None`` otherwise, and of a purchase within the short: a buy-in goes through.
+
+    The cash is buying power less what the purchases already working pay. An
+    order that fills at once is ahead of them, so only those that need the cash
+    themselves are counted against it.
+    """
+
+    active = state.oms.active_orders
+    asset_id, quantity = request.asset_id, request.quantity
+    if request.side is not CoreSide.BUY or (held >= 0 and not active):
+        return None
+    if not _pays_cash(state, asset_id) or _financed(state, asset_id, quantity, held):
+        return None
+    ctx = ACCOUNTING_CONTEXT
+    paid = _paid_at(state, asset_id, unit, request.terms.limit_price, rates, at)
+    payment = ctx.multiply(quantity, paid)
+    first = _fills_at_once(state, request)
+    payable = state.risk.buying_power
+    summed = working.payable(payable, first) if isinstance(working, _KeptExposures) else None
+    if summed is not None:
+        return payment, summed
+    for order_id in active:
+        order = state.oms.orders.find(order_id)
+        bought = order.asset_id
+        if order.side is not CoreSide.BUY or bought not in working or not _pays_cash(state, bought):
+            continue
+        pending = working[bought]
+        if first and _financed(state, bought, order.remaining_quantity, pending.position):
+            continue
+        payable = ctx.subtract(payable, _paid_by(state, order, pending, rates, at))
+    return payment, payable
+
+
+def _fills_at_once(state: ExecutionPipelineState, request: OrderRequest) -> bool:
+    """Whether ``request`` trades in the step that places it, before any order working."""
+
+    config = state.config
+    return (
+        config.routing is ExecutionRouting.SIMULATED
+        and config.fill_timing not in _HELD_TIMINGS
+        and config.latency_pricing is not LatencyPricing.POST_LATENCY_EVENT
+        and not request.terms.rests
     )
 
 
@@ -227,9 +306,10 @@ def _bucket_exposures(
     :func:`_grouped_book`) and adds what the assets with working orders commit,
     so an order costs the working orders rather than the bucket: summing the
     bucket made a 10,000-name rebalance under sector limits cost the square of
-    the book over the number of sectors. Where the book keeps no such total --
-    a mixed-currency book, a restored state not yet re-marked -- the members are
-    summed as before, and both give the same figure, written the same way.
+    the book over the number of sectors. Where no such total is kept -- a
+    restored state not yet re-marked, a book in several currencies whose rates
+    have just moved -- the members are summed as before, and both give the same
+    figure, written the same way.
     """
 
     limits = state.risk.active_limits.classification
@@ -306,9 +386,10 @@ def _kept_bucket_gross(
     label: str,
     base: str,
 ) -> Decimal | None:
-    """The bucket's committed gross from the book's kept total, or ``None`` to sum its members.
+    """The bucket's committed gross from a kept total, or ``None`` to sum its members.
 
-    The book's gross is the sum of the members' absolute filled values; each
+    The filled gross is the sum of the members' absolute filled values, which the
+    book keeps in each currency and :func:`_gross_in_base` across several; each
     member with working orders is then counted at its filled value plus what
     they commit instead. Read only from the book the exposure was computed from,
     grouped by this registry, every figure in the base currency; every step
@@ -316,16 +397,27 @@ def _kept_bucket_gross(
     whenever it could differ.
     """
 
-    if not isinstance(values, BookMarketValues):
+    if not isinstance(values, BookMarketValues | _ValuesInBase):
         return None
     groups = values.groups
     if groups is None or groups.source is not instruments:
         return None
     kept = values.group_gross(dimension, label)
-    if kept is None or any(currency != base for currency in kept):
+    if kept is None:
         return None
-    total = kept.get(base, Decimal("0"))
     try:
+        total: Decimal | None = kept.get(base, Decimal("0"))
+        if any(currency != base for currency in kept):
+            if not isinstance(values, _ValuesInBase):
+                return None
+            members = instruments.bucket_members(dimension, label)
+            total = _gross_in_base(values, (dimension, label), members)
+        if total is None:
+            return None
+        if isinstance(working, _KeptExposures):
+            summed = working.bucket_gross(dimension, label, total)
+            if summed is not None:
+                return summed
         for asset_id in working:
             if instruments.label_of(asset_id, dimension) != label:
                 continue
@@ -334,54 +426,9 @@ def _kept_bucket_gross(
                 _EXACT_SUM.subtract(total, filled),
                 abs(_committed_value(values, working, asset_id)),
             )
-    except decimal.Inexact:
+    except (PortfolioError, decimal.Inexact, decimal.InvalidOperation):
         return None
     return total
-
-
-def _working_exposure(
-    state: ExecutionPipelineState, rates: FxRates, as_of: float
-) -> Mapping[str, WorkingExposure]:
-    """What the OMS's working orders commit, per asset, in the base currency.
-
-    Read from the active-order set, so the cost follows the orders that are
-    working rather than every order ever placed. An order that has not filled
-    commits its remaining quantity; each asset's is valued at its current market
-    price, or at the order's reference price when the asset has not been priced
-    since.
-    """
-
-    oms = state.oms
-    if not oms.active_orders:
-        return NO_WORKING_ORDERS
-    quantities: dict[str, Decimal] = {}
-    reference: dict[str, Decimal] = {}
-    for order_id in oms.active_orders:
-        order = oms.orders.find(order_id)
-        remaining = order.remaining_quantity
-        signed = remaining if order.side is CoreSide.BUY else -remaining
-        quantities[order.asset_id] = ACCOUNTING_CONTEXT.add(
-            quantities.get(order.asset_id, Decimal("0")), signed
-        )
-        quoted = order.metadata.get("reference_price")
-        if quoted is not None:
-            reference.setdefault(order.asset_id, Decimal(str(quoted)))
-    working: dict[str, WorkingExposure] = {}
-    for asset_id, quantity in quantities.items():
-        mark = state.market_prices.get(asset_id, reference.get(asset_id))
-        if mark is None:
-            continue
-        held = state.portfolio.positions.get(asset_id)
-        unit = _unit_value(
-            state, asset_id, _price_in_base(state, asset_id, mark, rates, as_of)
-        ).copy_abs()
-        working[asset_id] = WorkingExposure(
-            quantity=quantity,
-            price=unit,
-            position=held.quantity if held is not None else Decimal("0"),
-            charge=_buying_power_charge(state, asset_id, unit, rates, as_of, quantity > 0),
-        )
-    return working
 
 
 def _release_reservation(

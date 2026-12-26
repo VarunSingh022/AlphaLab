@@ -27,7 +27,12 @@ Every rebalance is recorded with its problem's and result's identities, and a
 construction that is not certified trades nothing.
 """
 
-from alphalab.rebalancing.capital import AccountEquity, CapitalRule, FixedCapital
+from alphalab.rebalancing.capital import (
+    AccountEquity,
+    AllocatedCapital,
+    CapitalRule,
+    FixedCapital,
+)
 from alphalab.rebalancing.currency import CurrencyConversion
 from alphalab.rebalancing.exceptions import RebalancingInputError
 from alphalab.rebalancing.strategy import (
@@ -51,6 +56,7 @@ from alphalab.rebalancing.triggers import (
 __all__ = [
     "REBALANCING_STATE_VERSION",
     "AccountEquity",
+    "AllocatedCapital",
     "CalendarTrigger",
     "CapitalRule",
     "ConstructionModel",

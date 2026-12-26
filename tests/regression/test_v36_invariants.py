@@ -546,7 +546,7 @@ def test_the_lifecycle_state_is_unchanged_by_v36() -> None:
         "approvals",
     }
     assert "fingerprint" not in {field.name for field in dataclasses.fields(StrategyVersion)}
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3  # v4.4: an instant counted in nanoseconds (ADR-0092)
 
 
 def test_evidence_id_for_is_untouched_by_v36() -> None:

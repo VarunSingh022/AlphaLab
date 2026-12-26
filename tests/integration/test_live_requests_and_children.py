@@ -16,6 +16,10 @@ live session itself:
   :meth:`~alphalab.runtime.live.LiveSession.advance` take the FX table, so a
   multi-currency live run settles a fill in a foreign currency.
 
+And one of v4.4 (V44-F37): **a child's fill is its parent's**, booked by the
+session as a directly routed one is, and what a parent has left for its children
+is what the run's own book says.
+
 The venue is a deterministic stand-in at the external boundary that answers
 nothing synchronously -- a real venue confirms a cancel or an amendment later,
 with an event -- and records every request that reached it.
@@ -26,14 +30,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 import pytest
 
 from alphalab.allocation.sizing import FixedQuantitySizing
 from alphalab.broker import BrokerEngine, PaperBroker
 from alphalab.broker.events import BrokerEvent, OrderSubmitted
+from alphalab.broker.execution import BrokerExecution
 from alphalab.broker.lifecycle import VenueEvent, apply_venue_event
 from alphalab.broker.order import BrokerOrder, BrokerOrderStatus
+from alphalab.broker.reconciliation import ExecutionOutcome, apply_execution
 from alphalab.broker.requests import (
     CancelRequest,
     ModifyRequest,
@@ -42,7 +49,7 @@ from alphalab.broker.requests import (
 )
 from alphalab.broker.state import BrokerState
 from alphalab.broker.validation import validate_order_submission
-from alphalab.core.enums import AssetType, OrderType
+from alphalab.core.enums import AssetType, OrderStatus, OrderType
 from alphalab.core.lifecycle import ExecutionEventKind as E
 from alphalab.execution.algorithms import ChildOrder
 from alphalab.execution.costs import FREE
@@ -50,6 +57,8 @@ from alphalab.execution.policy import ImmediateFill
 from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.market.record import MarketRecord
+from alphalab.oms.exceptions import InvalidTransitionError
+from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.persistence import deserialize, serialize
 from alphalab.persistence.exceptions import StateDecodeError
@@ -476,6 +485,143 @@ def test_a_restored_run_rebuilds_its_children_exactly_and_keeps_working_them() -
     )
     assert fits.decision.routed
     assert [kind for kind, _ in venue.sent] == ["submit", "submit", "submit"]
+
+
+def _child_fill(parent: OMSOrder, sequence: int, quantity: str, at: float) -> BrokerExecution:
+    return BrokerExecution(
+        execution_id=f"X-{sequence}",
+        broker_order_id=child_broker_order_id(parent, sequence),
+        symbol=_ASSET,
+        fill_quantity=Decimal(quantity),
+        fill_price=Decimal("100"),
+        commission=Decimal("0.01"),
+        timestamp=at,
+    )
+
+
+def test_a_childs_fill_is_booked_on_its_parent() -> None:
+    """V44-F37: it reached the mirror alone, and the run held neither position nor cash of it."""
+
+    venue = _Venue()
+    state, parent = _parent_worked_in_children(venue)
+    cash = state.run.pipeline.portfolio.cash.balance("USD")
+
+    first = _child_fill(parent, 1, "4", 3.5)
+    state, step = LiveSession.advance(
+        state, _record(4.0), context_factory, venue, executions=[first]
+    )
+
+    (settled,) = step.settled
+    assert (settled.booked, settled.is_break) == (True, False)
+    assert settled.fills[0].order_id == str(parent.order_id.value)
+    (worked,) = state.run.working_orders
+    assert (worked.order_id, worked.filled_quantity) == (parent.order_id, Decimal("4"))
+    portfolio = state.run.pipeline.portfolio
+    assert portfolio.positions[_ASSET].quantity == Decimal("4")
+    assert portfolio.cash.balance("USD") == cash - Decimal("400.01")
+
+    # Delivered again, it books nothing twice.
+    state, step = LiveSession.advance(
+        state, _record(5.0), context_factory, venue, executions=[first]
+    )
+    assert [again.booked for again in step.settled] == [False]
+    assert state.run.pipeline.portfolio.positions[_ASSET].quantity == Decimal("4")
+
+    # The second child, after a restart: the bindings are the restored run's own.
+    state, second = LiveSession.route_child(
+        state, venue, worked, _child(worked, 2, "6"), 5.5, capability=None
+    )
+    assert second.decision.routed
+    restored = _round_trip(state)
+    restored, _ = LiveSession.settle(restored, [_child_fill(parent, 2, "6", 6.0)])
+    assert restored.run.working_orders == ()
+    pipeline = restored.run.pipeline
+    assert pipeline.oms.orders.find(parent.order_id).status is OrderStatus.FILLED
+    assert pipeline.portfolio.positions[_ASSET].quantity == Decimal("10")
+    assert dict(pipeline.allocation.reservations) == {}, "retired once, with the parent"
+
+
+def test_a_childs_fill_a_session_never_booked_is_booked_when_it_is_delivered_again() -> None:
+    """A session saved before V44-F37 holds such a fill in its mirror and nowhere else."""
+
+    venue = _Venue()
+    state, parent = _parent_worked_in_children(venue)
+    fill = _child_fill(parent, 1, "4", 3.5)
+    mirror, decision, log = apply_execution(state.broker, fill, state.reconciliation)
+    assert decision.outcome is ExecutionOutcome.APPLIED
+    saved = _round_trip(replace(state, broker=mirror, reconciliation=log))
+    assert saved.run.pipeline.portfolio.positions == {}
+
+    state, (settled,) = LiveSession.settle(saved, [fill])
+
+    assert settled.decision.outcome is ExecutionOutcome.DUPLICATE, "the mirror had it"
+    assert settled.booked, "and the book had not"
+    assert state.run.pipeline.portfolio.positions[_ASSET].quantity == Decimal("4")
+
+
+def test_children_never_ask_for_more_than_their_parent_has_left() -> None:
+    """V44-F37: with no fill booked, four of ten done still left room for ten more."""
+
+    venue = _Venue()
+    state, parent = _parent_worked_in_children(venue)
+    state, _ = LiveSession.settle(state, [_child_fill(parent, 1, "4", 3.5)])
+    assert parent.filled_quantity == 0, "the caller's copy is from before the fill"
+
+    for quantity, routed in (("10", False), ("7", False), ("6", True)):
+        after, result = LiveSession.route_child(
+            state, venue, parent, _child(parent, 2, quantity), 4.0, capability=None
+        )
+        assert result.decision.routed is routed
+        if not routed:
+            assert after == state
+            assert result.decision.refusal is RoutingRefusal.INVALID_CHILD
+            assert result.decision.reason.endswith("which has 6.000000 left unfilled.")
+
+    # Once the parent is done, it takes no more children, whoever still holds a copy of it.
+    state, _ = LiveSession.settle(after, [_child_fill(parent, 2, "6", 4.5)])
+    _, late = LiveSession.route_child(
+        state, venue, parent, _child(parent, 3, "1"), 5.0, capability=None
+    )
+    assert late.decision.refusal is RoutingRefusal.INVALID_CHILD
+    assert "a finished order takes no children" in late.decision.reason
+
+
+def test_a_child_of_an_order_the_run_does_not_hold_is_not_sent() -> None:
+    venue = _Venue()
+    state, parent = _held_parent(venue)
+    another = replace(parent, order_id=OrderId(UUID(int=7, version=4)))
+
+    after, result = LiveSession.route_child(
+        state, venue, another, _child(another, 1, "4"), 3.0, capability=None
+    )
+
+    assert after == state
+    assert result.decision.refusal is RoutingRefusal.INVALID_CHILD
+    assert "This run holds no order 00000000-0000-4000-8000-000000000007" in result.decision.reason
+    assert (result.order, venue.sent) == (None, [])
+
+
+@pytest.mark.parametrize("in_children", [False, True])
+def test_a_fill_of_an_order_ended_in_the_book_alone_is_refused_either_way(
+    in_children: bool,
+) -> None:
+    """The venue traded an order the caller had ended without it: said, and nothing half applied."""
+
+    venue = _Venue()
+    if in_children:
+        state, parent = _parent_worked_in_children(venue)
+        fill = _child_fill(parent, 1, "4", 3.5)
+    else:
+        state, handle = _with_an_order_at_the_venue(venue)
+        (parent,) = state.run.working_orders
+        fill = replace(_child_fill(parent, 1, "4", 3.5), broker_order_id=handle)
+    pipeline = ExecutionPipeline.apply_terminal_outcome(
+        state.run.pipeline, parent, OrderStatus.CANCELLED, 3.2
+    )
+    state = replace(state, run=replace(state.run, pipeline=pipeline))
+
+    with pytest.raises(InvalidTransitionError, match="Cannot partially fill order in status"):
+        LiveSession.settle(state, [fill])
 
 
 def test_the_bindings_are_not_carried_twice() -> None:

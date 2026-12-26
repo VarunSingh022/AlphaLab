@@ -14,7 +14,7 @@ from typing import Any, Final
 from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
 from alphalab.instrument.registry import InstrumentRegistry
-from alphalab.portfolio.book import PositionBook
+from alphalab.portfolio.book import BookGroups, PositionBook
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.portfolio.nav import NAVCalculator
@@ -23,7 +23,7 @@ from alphalab.risk.engine import RiskEngine
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
-from alphalab.runtime._pipeline.cash import _on_a_line, _pending_path
+from alphalab.runtime._pipeline.cash import _is_owed, _pending_moves, _pending_path
 from alphalab.runtime._pipeline.instruments import _sector_of
 
 #: No money, at the cent: one value, not a literal parsed on every resync (v4.3, WS-15).
@@ -82,12 +82,14 @@ def _sync_risk_from_portfolio(
     marked = (_valued_and_refreshed_body if context_kept else _valued_and_refreshed)(
         risk, portfolio, base, rates, as_of, exposure, cash
     )
-    if not portfolio.unsettled:
+    if not portfolio.unsettled and not portfolio.cash.posted:
         return marked
     # Proceeds traded and not yet received are not cash a run may spend
     # (FUT-015): buying power is trade-date cash less them, in the base currency.
-    # A pair's line owes its legs at their value date, so what they owe is
-    # counted back: it is not spent yet (ADR-0077). A debit paid from cash that
+    # A pair's line owes its legs at their value date, and so does a forward on
+    # margin, so what they owe is counted back: it is not spent yet (ADR-0077,
+    # ADR-0085). What margin is posted is spent on nothing else, and is taken
+    # out; a dealer's cash the account holds is there to use. A debit paid from cash that
     # credits arriving by its date pay is counted back too (ADR-0077, settled
     # point 8): what they pay of it is converted on its own, so a book in which
     # no credit arrives by a debit's date reads the figure it always read.
@@ -95,7 +97,22 @@ def _sync_risk_from_portfolio(
     owed = Decimal("0")
     paying: set[str] = set()
     debiting: set[str] = set()
-    for entry in portfolio.unsettled:
+    moves = _pending_moves(portfolio.unsettled, instruments)
+    summed = moves is not None and moves.keys() <= {base}
+    if moves is not None and summed:
+        # Every entry in the base currency: read by the dates they settle on (v4.4).
+        funded = Decimal("0")
+        for (settles, unfixed), each in moves[base].moves.items() if moves else ():
+            if unfixed or settles > as_of:
+                credits += each.received
+                owed += each.owed
+                funded += each.paid
+        if credits:
+            paying.add(base)
+        if funded:
+            debiting.add(base)
+    # Otherwise one by one, since each is converted, and rounded, on its own.
+    for entry in () if summed else portfolio.unsettled:
         if not entry.pending_at(as_of):
             continue
         if entry.cash > 0:
@@ -107,7 +124,7 @@ def _sync_risk_from_portfolio(
                     entry.cash, entry.currency, base, as_of, units=portfolio.account.currency_units
                 ).converted
             )
-        elif entry.cash < 0 and _on_a_line(instruments, entry.asset_id, entry.currency):
+        elif entry.cash < 0 and _is_owed(instruments, entry):
             owed += (
                 -entry.cash
                 if entry.currency == base
@@ -117,6 +134,16 @@ def _sync_risk_from_portfolio(
             )
         elif entry.cash < 0:
             debiting.add(entry.currency)
+    for agreement in portfolio.account.agreements:
+        held = portfolio.cash.posted.get(agreement.dealer)
+        if held:
+            owed -= (
+                held
+                if agreement.currency == base
+                else rates.convert(
+                    held, agreement.currency, base, as_of, units=portfolio.account.currency_units
+                ).converted
+            )
     if not credits and not owed:
         return marked
     for currency in sorted(paying & debiting):
@@ -134,6 +161,7 @@ def _sync_risk_from_portfolio(
 
 
 _nav = unpinned(NAVCalculator.calculate)
+_nav_of = unpinned(NAVCalculator.of)
 _refresh = unpinned(RiskEngine.refresh)
 
 
@@ -156,13 +184,22 @@ def _valued_and_refreshed(
     TD-138).
     """
 
-    nav = _nav(portfolio.cash, portfolio.positions, base, rates, as_of)
+    if portfolio.account.forwards is None:
+        nav = _nav(portfolio.cash, portfolio.positions, base, rates, as_of)
+    else:
+        # What the account's unsettled forwards are worth counts too (ADR-0084).
+        nav = _nav_of(portfolio, base, rates, as_of)
     # Exposure and margin through the RiskEngine, so risk events are produced
     # consistently with other codepaths, and the engine marks NAV and cash,
     # which is where the high-water mark and the daily loss are maintained: one
     # transition, as update_exposure, update_margin and mark give in turn
     # (TD-112). Margin is full-notional: gross exposure against net asset value.
-    margin = MarginStatus(available_margin=nav, margin_used=exposure.gross_exposure)
+    margin = MarginStatus(
+        _ZERO_MONEY,  # initial_margin
+        _ZERO_MONEY,  # maintenance_margin
+        nav,  # available_margin
+        exposure.gross_exposure,  # margin_used
+    )
     return _refresh(risk, exposure=exposure, margin=margin, nav=nav, cash=cash, timestamp=as_of)
 
 
@@ -188,6 +225,18 @@ class _ValuesInBase(Mapping[str, Decimal]):
         self._rates = rates
         self._as_of = as_of
         self._read: dict[str, Decimal] = {}
+
+    def _are_of(self, book: PositionBook) -> bool:
+        """Whether these are ``book``'s own."""
+
+        return self._book is book
+
+    @property
+    def groups(self) -> BookGroups | None:
+        return self._book.groups
+
+    def group_gross(self, dimension: str, label: str) -> Mapping[str, Decimal] | None:
+        return self._book.group_gross(dimension, label)
 
     def __getitem__(self, asset_id: str) -> Decimal:
         value = self._read.get(asset_id)
@@ -340,14 +389,12 @@ def _risk_exposure(
         short_total = _ZERO_MONEY + totals.short_value
         values = book.market_values
         return ExposureStatus(
-            gross_exposure=long_total + abs(short_total),
-            net_exposure=long_total + short_total,
-            long_exposure=long_total,
-            short_exposure=short_total,
-            asset_exposure=values,
-            sector_exposure=(
-                _SectorExposure(values, instruments) if instruments is not None else {}
-            ),
+            long_total + abs(short_total),  # gross_exposure
+            long_total + short_total,  # net_exposure
+            long_total,  # long_exposure
+            short_total,  # short_exposure
+            values,  # asset_exposure
+            _SectorExposure(values, instruments) if instruments is not None else {},
         )
 
     # Mixed: refused if a currency has no rate into the base, through the one

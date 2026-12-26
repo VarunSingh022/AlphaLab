@@ -28,10 +28,11 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from enum import Enum
 from typing import Protocol, runtime_checkable
 
+from alphalab.common.instant import datetime_at
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
 from alphalab.rebalancing.exceptions import RebalancingInputError
@@ -186,7 +187,7 @@ class CalendarTrigger:
         if self.calendar is not None:
             return self.calendar.trading_day_of(instant)
         assert self.zone is not None  # one of the two is given
-        return datetime.fromtimestamp(instant, resolve_zone(self.zone)).date()
+        return datetime_at(instant, resolve_zone(self.zone)).date()
 
     def _key(self, day: date) -> str:
         if self.period is Period.DAY:

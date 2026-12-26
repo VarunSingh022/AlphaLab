@@ -207,7 +207,12 @@ before, and each is held by a test.
   `DELISTING` change ends an asset's membership. Cashing out a position held
   through a delisting is execution's, as a scheduled settlement is, and research
   keeps its delisting returns (`factor_library`). Wiring a delisting into a
-  backtest's positions is recorded as FUT-050.
+  backtest's positions is recorded as FUT-050. **Settled in v4.4 (FUT-050):**
+  a `MembershipChange` of kind `DELISTING` may state `cash_per_unit` (and
+  `cash_currency`); a backtest or replay whose registry holds it settles every
+  position held through it at its effective instant, as a cash merger for a
+  stated value or extinguished for a stated zero. A delisting stating nothing
+  settles nothing, as before.
 
 # Compatibility
 
@@ -225,7 +230,8 @@ before, and each is held by a test.
 
 **Known limitations**
 
-- **A delisting does not settle a held position.** Membership ends at a
+- **A delisting does not settle a held position.** (Settled in v4.4, FUT-050:
+  a delisting that states its settlement settles it.) Membership ends at a
   delisting; the position's cash-out is a scheduled settlement the run is given,
   until a delisting is wired into positions.
 - **AlphaLab ships no membership data.** A pack's format and its checks are the

@@ -50,6 +50,7 @@ from alphalab.backtesting.state import BacktestResult
 from alphalab.broker import PaperBroker
 from alphalab.broker.account import BrokerAccount
 from alphalab.broker.state import BrokerState, ConnectionStatus
+from alphalab.common.ids import id_scope
 from alphalab.core.enums import AssetType, OrderType, TimeInForce
 from alphalab.data.corporate_actions import PriceBasis
 from alphalab.data.dataset import Dataset
@@ -322,13 +323,17 @@ def records(panel: Dataset) -> tuple[MarketRecord, ...]:
 
 @pytest.fixture(scope="module")
 def paper(records: tuple[MarketRecord, ...], panel: Dataset) -> BacktestResult:
-    state = replace(
-        TradingSession.initialize(_run_config(ExecutionMode.PAPER), _strategy_state()),
-        source_id=panel.require_provenance().dataset_version,
-    )
-    for record in records:
-        state, _ = TradingSession.advance(state, record, context_factory)
-    return BacktestResult(RunEngine.finalize(state))
+    # Stepped by hand, so the run's stream is the caller's to open: until v4.4 this
+    # opened none, and a manifest vouched for the run all the same (V44-F50).
+    config = _run_config(ExecutionMode.PAPER)
+    with id_scope(config.seed):
+        state = replace(
+            TradingSession.initialize(config, _strategy_state()),
+            source_id=panel.require_provenance().dataset_version,
+        )
+        for record in records:
+            state, _ = TradingSession.advance(state, record, context_factory)
+        return BacktestResult(RunEngine.finalize(state))
 
 
 @pytest.fixture(scope="module")

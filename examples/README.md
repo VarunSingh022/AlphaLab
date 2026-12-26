@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-Ninety-four runnable scripts, each demonstrating one part of AlphaLab against
+One hundred and four runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,9 +8,9 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all ninety-four are executed as a
-release gate, and a change that breaks one is a change that breaks a documented
-API.
+paths far more thoroughly under `tests/` — but all one hundred and four are
+executed as a release gate, and a change that breaks one is a change that breaks
+a documented API.
 
 ---
 
@@ -112,6 +112,16 @@ API.
 | 92 | `92_an_unanticipated_idea_in_a_lab_session.py` | **An unanticipated idea in a lab session** (v4.3, S-12): a signal no part of AlphaLab anticipates, composed into a strategy and run through `alphalab.lab` in a session of at most 60 lines -- a declared configuration, four counted trials, the family assessed, the lockbox read once and refused a second time, and an export |
 | 93 | `93_a_live_session_told_of_a_halt_and_a_band.py` | **A live session told of a halt and a band** (v4.3, S-10's live leg, FUT-044): announcements delivered as they arrive -- a halt, its end, a new band -- each applied by the order gate and shown to the strategy from when it was heard, and what the session heard replayed to the same decisions |
 | 94 | `94_a_passive_market_maker_on_replayed_depth.py` | **A passive market maker on replayed depth** (v4.3, WS-17, ADR-0070): an L2 feed read from a depth table through its declared columns and replayed into the run's book; a market maker quoting a lot at each best price from the book it reads, re-quoting only when the best prices move and holding its inventory inside a limit; the same quotes judged with no queue model, price-time, pro rata, declared hidden liquidity and a declared fill probability -- how much filled is the queue model's answer |
+| 95 | `95_hold_an_index_through_a_default_and_a_note_through_its_barrier.py` | **Hold an index through a default, and a note through its barrier** (v4.4, ADR-0083): protection on five names marked weekly on each name's curve, what a default would add read the week before one and compared with what it did, its auction paid and the index going on with four names; and a worst-of note whose barrier, watched on every price traded, is touched on a day that closed above it |
+| 96 | `96_value_and_margin_forwards_before_they_settle.py` | **Value and margin forwards before they settle** (v4.4, ADR-0084, ADR-0085): a euro forward and a rupee NDF to one date, marked every day at supplied forward rates and dealt under a dealer's margin agreement, each call worked out by hand; the same two deals on an account with the cash for its calls, and on one that is closed out |
+| 97 | `97_buy_through_the_displayed_book.py` | **Buy through the displayed book** (v4.4, ADR-0086): 9,000 shares bought from a book that shows 500 to 2,700 at each price -- filled at one price, capped at the best size, charged by an impact model, and taken price after price; the impact coefficient the book implies for five order sizes; the same shares in six slices, each finding what the ones before it left; and a limit order that takes what is within its limit and rests, every figure worked out again from the feed |
+| 98 | `98_keep_a_place_in_the_queue_order_by_order.py` | **Keep a place in the queue, order by order** (v4.4, ADR-0087): a bid for 1,000 shares joins the best price of a seeded venue at twelve moments and waits, filled with no queue model, by displayed sizes and order by order; the venue then works the same messages with the bid in its book, and the order-by-order run gives its every fill |
+| 99 | `99_construct_within_limits_on_size.py` | **Construct within limits on size** (v4.4, ADR-0088): the most diversified book within turnover limits of 60%, 30% and 15% and under a volatility cap; one sector held to a risk budget on its own volatility, which its contribution never passes; equal risk from eight names with three short; the dollar-neutral book nearest those budgets, with how far it is; and a book nothing bounds, refused |
+| 100 | `100_read_rates_as_their_documents_write_them.py` | **Read rates as their documents write them** (v4.4, ADR-0090, ADR-0091): three sets of par swaps, an overnight index paid late, one averaged and a term index on its own dates, each solved as a plain quote and as the swap it is, and what a swap booked on its own terms is worth on either curve; a payment-delay note held to maturity, its four coupons worked out one calendar day at a time and agreed to the cent, and what each of its conventions is worth; and an inflation-linked bond's deflation floor at three stated volatilities, left out when none is |
+| 101 | `101_trade_on_a_feed_stamped_in_nanoseconds.py` | **Trade on a feed stamped in nanoseconds** (v4.4, ADR-0092): two venues' files read to the nanosecond and merged into one order; a share bought each time a future rises, by an order that takes 600 to 1,200 nanoseconds, against a venue that raises its offer half a microsecond to a microsecond and a half after; every purchase worked out from the stamps, met by the run that counts them and missed by the one on decimal seconds in up to 33 of 120; a run saved and finished from its file; and an older run in decimal seconds migrated and carried on |
+| 102 | `102_keep_a_strategys_settings_with_their_types.py` | **Keep a strategy's settings with their types** (v4.4, ADR-0093): a strategy whose class declares no type for its settings, given decimals, a table keyed by whole numbers, a set of dates, an enum member and a dataclass; what a saved run makes of them given plainly, down to a quiet day that no longer is one; the same given as a `TypedConfiguration`, saved part way and finished by a process that has only the file, builds the strategy from the settings in it and comes to the same `result_id`; and what is refused |
+| 103 | `103_restart_a_live_session.py` | **Restart a live session** (v4.4, ADR-0094): what an order is called at its venue; a session saved between deciding and sending, whose restart sends the same order under the same handle to a venue that holds one; the same session saved before deciding, whose restart gives another share's order the lost one's handle when it is taken up as if nothing had happened, and one no order ever had when it is taken up on a branch; the venue's fill of the lost order a break each time, booked nowhere; and the same with no seed, where the question does not arise |
+| 104 | `104_move_capital_by_a_regime.py` | **Move capital between strategies by a published regime** (v4.4, ADR-0096): two strategies each holding nine tenths of whatever capital they have, and a third that trades nothing and divides it by a figure a statistics office publishes; each move as the run recorded it, what the members held before and after, checked against their capital; a figure for day 20 that moves nothing until day 31, when it came out; and the same book with no allocator named, its six instructions refused on the record |
 
 ## Reading order
 

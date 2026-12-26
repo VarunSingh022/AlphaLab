@@ -23,7 +23,7 @@ limit.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
@@ -49,11 +49,18 @@ from alphalab.backtesting.replay_snapshot import capture as capture_replay
 from alphalab.backtesting.replay_snapshot import from_primitives as replay_from_primitives
 from alphalab.backtesting.replay_snapshot import restore as restore_replay
 from alphalab.common.order_terms import MARKET
-from alphalab.core.enums import OrderStatus
+from alphalab.core.enums import OrderStatus, Side
 from alphalab.execution.algorithms import TWAP, Urgency
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import StaticFill
-from alphalab.execution.queue import QueuePosition
+from alphalab.execution.queue import (
+    FillProbability,
+    ProRataQueue,
+    QueueModel,
+    QueuePosition,
+    QueueTurn,
+    fill_draw,
+)
 from alphalab.lifecycle import digest_run
 from alphalab.market.quote import Quote
 from alphalab.persistence import deserialize, serialize
@@ -256,6 +263,106 @@ def test_a_queue_model_is_refused_only_where_a_venue_fills_the_orders() -> None:
     planned, _ = algorithmic_run(config, WHOLE, ExecutionMode.BACKTEST)
     assert planned.pipeline.routing is ExecutionRouting.ALGORITHMIC
     assert queued_run(planned, queues.QUEUE) is not None
+
+
+# --------------------------------------------------------------------------- #
+# Models that read the order: its key and its size (ADR-0070, V44-F25)
+# --------------------------------------------------------------------------- #
+
+
+def _plan_with(model: QueueModel, *, whole_units: bool = False) -> Any:
+    return BacktestEngine.run(
+        queues.config(whole_units=whole_units),
+        queues.dataset(queues.DEPLETION),
+        queues.strategies(),
+        context_factory,
+        execution=WHOLE,
+        queue=model,
+    )
+
+
+def test_a_child_is_allocated_its_share_of_a_print_pro_rata() -> None:
+    """Beside the 300 displayed: 120 x 100 / 400, then 200 x 70 / 370, then 50 x 33 / 333.
+
+    At 4 nothing is displayed at its level and the offer touches it: the last 29.
+    What the same order is allocated resting on its own. Until v4.4 a plan asked the
+    model without the child's size, and nothing was ever allocated to one.
+    """
+
+    worked = _plan_with(ProRataQueue(), whole_units=True)
+    assert queues.fills(worked) == [
+        (1.0, D("30"), LIMIT, "MAKER"),
+        (2.0, D("37"), LIMIT, "MAKER"),
+        (3.0, D("4"), LIMIT, "MAKER"),
+        (4.0, D("29"), LIMIT, "MAKER"),
+    ]
+    alone = BacktestEngine.run(
+        queues.config(whole_units=True),
+        queues.dataset(queues.DEPLETION),
+        queues.strategies(),
+        context_factory,
+        queue=ProRataQueue(),
+    )
+    assert queues.fills(worked) == queues.fills(alone)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_a_childs_chance_of_a_fill_is_drawn_by_its_own_key(seed: int) -> None:
+    """The queue lets it fill at 2, 3 and 4; it does at those its own draw allows."""
+
+    half = D("0.5")
+    result = _plan_with(FillProbability(queues.QUEUE, half, seed))
+    book: AlgorithmBook = result.algorithms
+    (algorithm,) = (
+        *book.working.values(),
+        *(f.algorithm for f in book.finished.values() if f.algorithm is not None),
+    )
+    (child_id,) = algorithm.children
+    drawn = [t for t in (2.0, 3.0, 4.0) if fill_draw(seed, child_id, queues.T0 + t) < half]
+    assert [at for at, *_ in queues.fills(result)] == drawn
+
+
+@dataclass(frozen=True)
+class _Listens:
+    """Price-time priority that writes down what it was told of each order."""
+
+    heard: list[tuple[str, str, Decimal]] = field(default_factory=list)
+
+    def join(self, side: Side, limit_price: Decimal, observation: Any) -> QueuePosition:
+        raise AssertionError("a model that reads the order was asked without it")
+
+    def advance(self, position: QueuePosition, side: Side, observation: Any) -> QueueTurn:
+        raise AssertionError("a model that reads the order was asked without it")
+
+    def join_order(
+        self, key: str, side: Side, limit_price: Decimal, quantity: Decimal, observation: Any
+    ) -> QueuePosition:
+        self.heard.append(("join", key, quantity))
+        return queues.QUEUE.join(side, limit_price, observation)
+
+    def advance_order(
+        self,
+        key: str,
+        position: QueuePosition,
+        side: Side,
+        quantity: Decimal,
+        observation: Any,
+    ) -> QueueTurn:
+        self.heard.append(("advance", key, quantity))
+        return queues.QUEUE.advance(position, side, observation)
+
+
+def test_a_model_that_reads_the_order_is_told_the_child_and_what_of_it_still_works() -> None:
+    model = _Listens()
+    result = _plan_with(model)
+    child_id = f"{queues.only_order(result).order_id.value}/1"
+    assert model.heard == [
+        ("join", child_id, D("100")),
+        ("advance", child_id, D("100")),  # behind the queue
+        ("advance", child_id, D("100")),  # 20 reach it
+        ("advance", child_id, D("80")),  # 50 more
+        ("advance", child_id, D("30")),  # and the last
+    ]
 
 
 # --------------------------------------------------------------------------- #

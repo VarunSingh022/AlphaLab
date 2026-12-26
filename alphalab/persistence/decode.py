@@ -30,18 +30,21 @@ only the form its encoder actually produces. Neither guesses.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from types import MappingProxyType
 from typing import Any
 
 from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.instant import decoded_instant
 from alphalab.common.order_terms import OrderTerms, OrderType, TimeInForce
 from alphalab.persistence.exceptions import StateDecodeError
 
 __all__ = [
     "MARKET_TERMS_PAYLOAD",
     "as_bool",
+    "as_date",
     "as_decimal",
     "as_decimal_mapping",
     "as_float",
@@ -111,20 +114,30 @@ def as_sequence(value: Any, field: str) -> Sequence[Any]:
 
 
 def as_decimal(value: Any, field: str) -> Decimal:
-    """Decode a monetary or quantity value.
+    """Decode a monetary or quantity value: a finite number.
 
     ``Decimal(str(value))`` is the same conversion
     :mod:`alphalab.market.normalization` uses, for the same reason: the encoder
     writes a ``Decimal`` as its exact string, and going back through ``str``
     returns the number that was written rather than a float's binary expansion.
+
+    ``NaN`` and ``Infinity`` are refused (v4.4, programme finding V44-F09). No
+    state this library persists holds either -- every amount, price and
+    quantity is held finite where it is made -- so one in a payload is
+    corruption. Read, a quiet ``NaN`` passed through additions unsignalled into
+    cash and equity, and signalled ``InvalidOperation`` from inside the first
+    comparison that met it.
     """
 
     if isinstance(value, bool) or value is None:
         raise StateDecodeError(f"{field} is not a decimal: {value!r}")
     try:
-        return Decimal(str(value))
+        number = Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError) as exc:
         raise StateDecodeError(f"{field} is not a decimal: {value!r}") from exc
+    if not number.is_finite():
+        raise StateDecodeError(f"{field} is not a finite decimal: {value!r}")
+    return number
 
 
 def as_optional_decimal(value: Any, field: str) -> Decimal | None:
@@ -134,11 +147,32 @@ def as_optional_decimal(value: Any, field: str) -> Decimal | None:
 
 
 def as_float(value: Any, field: str) -> float:
-    """Decode a timestamp or ratio."""
+    """Decode a ratio, or a number of seconds that is no instant.
+
+    An instant is decoded by :func:`as_instant`, which reads one counted in
+    nanoseconds too.
+    """
 
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise StateDecodeError(f"{field} is not a number: {value!r}")
     return float(value)
+
+
+def as_instant(value: Any, field: str) -> float:
+    """Decode an instant, as it was given to the run that holds it (v4.4, ADR-0092).
+
+    A number is a ``float`` of decimal seconds, as :func:`as_float` reads it. Text
+    is a count of whole nanoseconds, ``"1700000000123456789ns"``, and reads back
+    as the :class:`~alphalab.common.instant.Instant` it was. Neither is ever read
+    as the other, and which versions of a payload may hold a count is the
+    payload's to say
+    (:func:`~alphalab.persistence.upgrade.require_written_version`).
+    """
+
+    instant = decoded_instant(value)
+    if instant is None:
+        raise StateDecodeError(f"{field} is not a number: {value!r}")
+    return instant
 
 
 def as_int(value: Any, field: str) -> int:
@@ -163,6 +197,20 @@ def as_str(value: Any, field: str) -> str:
     if not isinstance(value, str):
         raise StateDecodeError(f"{field} is not a string: {value!r}")
     return value
+
+
+def as_date(value: Any, field: str) -> date:
+    """Decode a calendar date from the ISO text the encoder writes, ``YYYY-MM-DD`` (v4.4)."""
+
+    text = as_str(value, field)
+    try:
+        parsed = date.fromisoformat(text)
+    except ValueError:
+        parsed = None
+    # Python also reads "20250807" and "2025-W32-4", which the encoder never writes.
+    if parsed is None or parsed.isoformat() != text:
+        raise StateDecodeError(f"{field} is not a calendar date written as YYYY-MM-DD: {value!r}")
+    return parsed
 
 
 def as_optional_str(value: Any, field: str) -> str | None:
@@ -264,7 +312,7 @@ def as_order_terms(value: Any, field: str) -> OrderTerms:
             time_in_force=as_value_enum(
                 TimeInForce, require(payload, "time_in_force"), f"{field}.time_in_force"
             ),
-            expire_at=None if raw_expiry is None else as_float(raw_expiry, f"{field}.expire_at"),
+            expire_at=None if raw_expiry is None else as_instant(raw_expiry, f"{field}.expire_at"),
             # Written only when an order names its venue (v4.3, ADR-0061).
             venue=None
             if payload.get("venue") is None

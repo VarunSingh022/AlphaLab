@@ -11,10 +11,11 @@ alone:
   and string-keyed mappings of these, at any depth.
 * **Converted**: a ``Decimal`` reads back as its exact text (exponent kept), a
   tuple as a list, a non-string mapping key as its JSON text, a ``StrEnum`` as
-  its value, a plain ``Enum`` as ``ClassName.MEMBER``, a ``UUID`` as its text, a
-  dataclass as a mapping of its fields.
-* **Refused at capture**: a ``set``, a non-finite ``float``, and any other object
-  -- ``SerializationError``, naming the type, and nothing is written.
+  its value, a plain ``Enum`` as ``ClassName.MEMBER``, a ``UUID`` as its text, an
+  ``Instant`` as the text of its count (v4.4), a ``date`` and a ``time`` of no zone
+  as their ISO text, a dataclass as a mapping of its fields.
+* **Refused at capture**: a ``set``, a non-finite ``float``, a ``datetime``, and
+  any other object -- ``SerializationError``, naming the type, and nothing is written.
 
 Why the format is not changed in 4.1: a typed form would move the pipeline
 schema, and so every run's ``result_id`` -- which ``docs/api/PUBLIC_API.md``'s
@@ -24,7 +25,9 @@ state goes through ``StrategyStateProtocol``, which is exact), and a run's
 ``configuration_id`` is the same before and after a restore (held below).
 Since the v4.2.0 candidate (FUT-002) a strategy that declares its
 configuration's type reads it back typed from this same payload --
-``test_typed_strategy_configuration.py`` -- and one that declares nothing reads
+``test_typed_strategy_configuration.py`` -- and since v4.4 (ADR-0093) one that
+declares nothing does when it is configured with a ``TypedConfiguration``, whose
+payload is its own -- ``test_settings_keep_their_types.py``. One given neither reads
 back as held here.
 """
 
@@ -34,12 +37,14 @@ import enum
 import math
 import uuid
 from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 
 import pytest
 
 from alphalab.backtesting import BacktestEngine, BacktestResult
+from alphalab.common.instant import Instant
 from alphalab.lifecycle import digest_run
 from alphalab.persistence import deserialize, serialize
 from alphalab.persistence.exceptions import SerializationError
@@ -143,6 +148,9 @@ def test_a_json_native_value_reads_back_exactly(value: Any) -> None:
         (Side.BUY, "buy"),
         (Mode.FAST, "Mode.FAST"),
         (uuid.UUID(int=7), "00000000-0000-0000-0000-000000000007"),
+        (Instant(nanoseconds=1_700_000_000_000_000_100), "1700000000000000100ns"),
+        (date(2026, 1, 5), "2026-01-05"),
+        (time(9, 30), "09:30:00"),
         (Window(2, 4), {"fast": 2, "slow": 4}),
     ],
     ids=repr,
@@ -174,9 +182,11 @@ def test_a_decimal_reads_back_as_text_that_rebuilds_it_exactly() -> None:
         ({"assets": frozenset({"A"})}, "builtins.frozenset"),
         ({"threshold": math.nan}, "Out of range float values"),
         ({"threshold": math.inf}, "Out of range float values"),
+        ({"since": datetime(2026, 1, 5, 9, 30)}, "datetime.datetime"),
+        ({"cutoff": time(16, 0, tzinfo=UTC)}, "datetime.time"),
         ({"handle": object()}, "builtins.object"),
     ],
-    ids=["set", "frozenset", "nan", "inf", "object"],
+    ids=["set", "frozenset", "nan", "inf", "datetime", "time of a zone", "object"],
 )
 def test_a_value_json_cannot_hold_is_refused_at_capture(value: Any, named: str) -> None:
     with pytest.raises(SerializationError, match=named):

@@ -58,12 +58,14 @@ the whole of the migration.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from decimal import Decimal
+from enum import Enum
 from typing import Any, Final
 from uuid import UUID
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import decoded_instant, holds_whole_nanoseconds
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.core.enums import OrderStatus, OrderType, Side, TimeInForce
 from alphalab.oms.book import OrderBook
@@ -83,7 +85,12 @@ from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order
 from alphalab.oms.state import OMSState
 from alphalab.persistence.exceptions import StateDecodeError
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.persistence.upgrade import (
+    SchemaHistory,
+    SchemaStep,
+    require_written_version,
+    whole_nanoseconds_step,
+)
 
 __all__ = [
     "LEGACY_UNVERSIONED_V0_KEYS",
@@ -113,8 +120,14 @@ class SnapshotDecodeError(OMSError):
 #: event in the system as a side effect of one subsystem's change.
 #:
 #: Version 2 (v3.11) records each order's time in force, expiry and stop
-#: trigger (ledger EXE-003); see :func:`_v1_to_v2`.
-OMS_SNAPSHOT_SCHEMA: Final = 2
+#: trigger (ledger EXE-003); see :func:`_v1_to_v2`. Version 3 (v4.4, ADR-0092)
+#: is version 2 and may state an instant as a count of whole nanoseconds. It is
+#: written only for a book that holds one: every other is written at version 2,
+#: byte for byte (:data:`_DECIMAL_SECONDS`).
+OMS_SNAPSHOT_SCHEMA: Final = 3
+
+#: The version a book whose every instant is decimal seconds is written at.
+_DECIMAL_SECONDS: Final = 2
 
 _SUBSYSTEM: Final = "oms"
 
@@ -162,7 +175,7 @@ class OMSSnapshot:
     completed_orders: tuple[OrderId, ...]
     history: tuple[OMSEventRecord, ...]
     events: tuple[OMSEventRecord, ...]
-    schema_version: int = OMS_SNAPSHOT_SCHEMA
+    schema_version: int = _DECIMAL_SECONDS
 
 
 # ---------------------------------------------------------------------------
@@ -174,16 +187,23 @@ def _records(log: Sequence[OMSEvent]) -> tuple[OMSEventRecord, ...]:
     return tuple(OMSEventRecord(type(event).__name__, event) for event in log)
 
 
+def _counted(snapshot: OMSSnapshot) -> bool:
+    """Whether an instant of the book counts whole nanoseconds (ADR-0092)."""
+
+    return holds_whole_nanoseconds((snapshot.orders, snapshot.history, snapshot.events))
+
+
 def capture(state: OMSState) -> OMSSnapshot:
     """Project ``state`` into its complete serializable snapshot."""
 
-    return OMSSnapshot(
+    snapshot = OMSSnapshot(
         orders=tuple(state.orders.orders()),
         active_orders=tuple(state.active_orders),
         completed_orders=tuple(state.completed_orders),
         history=_records(state.history),
         events=_records(state.events),
     )
+    return replace(snapshot, schema_version=OMS_SNAPSHOT_SCHEMA) if _counted(snapshot) else snapshot
 
 
 # ---------------------------------------------------------------------------
@@ -230,9 +250,13 @@ def _require(payload: Mapping[str, Any], key: str) -> Any:
 
 def _decimal(value: Any, field_name: str) -> Decimal:
     try:
-        return Decimal(str(value))
+        number = Decimal(str(value))
     except Exception as exc:  # pragma: no cover - defensive
         raise SnapshotDecodeError(f"{field_name} is not a decimal: {value!r}") from exc
+    if not number.is_finite():
+        # No OMS state is held non-finite: one in a payload is corruption (V44-F09).
+        raise SnapshotDecodeError(f"{field_name} is not a finite decimal: {value!r}")
+    return number
 
 
 def _optional_decimal(value: Any, field_name: str) -> Decimal | None:
@@ -249,23 +273,51 @@ def _order_id(value: Any) -> OrderId:
         raise SnapshotDecodeError(f"Not a valid OrderId: {value!r}") from exc
 
 
+def _text(value: Any, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise SnapshotDecodeError(f"{field_name} is not a string: {value!r}")
+    return value
+
+
+def _member[E: Enum](cls: type[E], value: Any, field_name: str) -> E:
+    try:
+        return cls(value)
+    except ValueError:
+        raise SnapshotDecodeError(
+            f"{field_name} {value!r} is not a {cls.__name__}. Known: "
+            f"{sorted(str(member.value) for member in cls)}"
+        ) from None
+
+
+def _instant(value: Any, field_name: str) -> float:
+    instant = decoded_instant(value)
+    if instant is None:
+        raise SnapshotDecodeError(f"{field_name} is not an instant: {value!r}")
+    return instant
+
+
 def _order(payload: Mapping[str, Any]) -> Order:
+    if not isinstance(payload, Mapping):
+        raise SnapshotDecodeError(f"An order is not an object: {payload!r}")
+    metadata = payload.get("metadata") or {}
+    if not isinstance(metadata, Mapping):
+        raise SnapshotDecodeError(f"metadata is not an object: {metadata!r}")
     return Order(
         order_id=_order_id(_require(payload, "order_id")),
-        strategy_id=str(_require(payload, "strategy_id")),
-        asset_id=str(_require(payload, "asset_id")),
-        side=Side(_require(payload, "side")),
-        order_type=OrderType(_require(payload, "order_type")),
-        status=OrderStatus(_require(payload, "status")),
+        strategy_id=_text(_require(payload, "strategy_id"), "strategy_id"),
+        asset_id=_text(_require(payload, "asset_id"), "asset_id"),
+        side=_member(Side, _require(payload, "side"), "side"),
+        order_type=_member(OrderType, _require(payload, "order_type"), "order_type"),
+        status=_member(OrderStatus, _require(payload, "status"), "status"),
         quantity=_decimal(_require(payload, "quantity"), "quantity"),
         filled_quantity=_decimal(_require(payload, "filled_quantity"), "filled_quantity"),
         remaining_quantity=_decimal(_require(payload, "remaining_quantity"), "remaining_quantity"),
         limit_price=_optional_decimal(payload.get("limit_price"), "limit_price"),
         stop_price=_optional_decimal(payload.get("stop_price"), "stop_price"),
         average_fill_price=_decimal(_require(payload, "average_fill_price"), "average_fill_price"),
-        created_at=float(_require(payload, "created_at")),
-        updated_at=float(_require(payload, "updated_at")),
-        metadata=dict(payload.get("metadata") or {}),
+        created_at=_instant(_require(payload, "created_at"), "created_at"),
+        updated_at=_instant(_require(payload, "updated_at"), "updated_at"),
+        metadata=dict(metadata),
         time_in_force=_time_in_force(_require(payload, "time_in_force")),
         expire_at=_optional_instant(_require(payload, "expire_at"), "expire_at"),
         triggered_at=_optional_instant(_require(payload, "triggered_at"), "triggered_at"),
@@ -283,11 +335,7 @@ def _time_in_force(value: Any) -> TimeInForce:
 
 
 def _optional_instant(value: Any, field_name: str) -> float | None:
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise SnapshotDecodeError(f"{field_name} is not an instant: {value!r}")
-    return float(value)
+    return None if value is None else _instant(value, field_name)
 
 
 #: How to decode each event field that is not already a JSON primitive.
@@ -298,12 +346,14 @@ _EVENT_FIELD_DECODERS: Mapping[str, Callable[[Any], Any]] = {
     "fill_price": lambda value: _decimal(value, "fill_price"),
     "new_quantity": lambda value: _decimal(value, "new_quantity"),
     "new_limit_price": lambda value: _optional_decimal(value, "new_limit_price"),
-    "timestamp": float,
+    "timestamp": lambda value: _instant(value, "timestamp"),
 }
 
 
 def _event(record: Mapping[str, Any]) -> OMSEvent:
-    event_type = str(_require(record, "event_type"))
+    if not isinstance(record, Mapping):
+        raise SnapshotDecodeError(f"An OMS event record is not an object: {record!r}")
+    event_type = _text(_require(record, "event_type"), "event_type")
     cls = _EVENT_TYPES.get(event_type)
     if cls is None:
         raise SnapshotDecodeError(f"Unknown OMS event type: {event_type!r}")
@@ -318,6 +368,13 @@ def _event(record: Mapping[str, Any]) -> OMSEvent:
         decoder = _EVENT_FIELD_DECODERS.get(field.name)
         kwargs[field.name] = decoder(raw) if decoder is not None else raw
     return cls(**kwargs)
+
+
+def _event_record(record: Any) -> OMSEventRecord:
+    """One history or event record: its type, and its event decoded by it."""
+
+    event = _event(record)  # refuses a record that is not an object, first
+    return OMSEventRecord(record["event_type"], event)
 
 
 def _sequence(payload: Mapping[str, Any], key: str) -> Sequence[Any]:
@@ -383,12 +440,13 @@ OMS_SCHEMA_HISTORY = SchemaHistory(
             "version 2 records each order's time in force, expiry and stop trigger",
             upgrade=_v1_to_v2,
         ),
+        whole_nanoseconds_step(2),
     ),
 )
 
 
-def _readable(payload: Mapping[str, Any]) -> Mapping[str, Any]:
-    """The payload in the current schema, or the refusal that says why it cannot be.
+def _readable(payload: Mapping[str, Any]) -> tuple[Mapping[str, Any], int | None]:
+    """The payload in the current schema and the version it declared, or why it cannot be.
 
     Exactly two shapes are readable, and they are recognised by two different
     questions rather than by one falling back to the other:
@@ -417,7 +475,7 @@ def _readable(payload: Mapping[str, Any]) -> Mapping[str, Any]:
 
     if "schema_version" in payload:
         try:
-            return OMS_SCHEMA_HISTORY.upgrade(payload)
+            return OMS_SCHEMA_HISTORY.read(payload)
         except StateDecodeError as exc:
             # The rule is shared; the error type is this module's, because
             # SnapshotDecodeError is what every OMS decode failure raises and
@@ -425,7 +483,7 @@ def _readable(payload: Mapping[str, Any]) -> Mapping[str, Any]:
             raise SnapshotDecodeError(str(exc)) from exc
 
     if frozenset(payload) == LEGACY_UNVERSIONED_V0_KEYS:
-        return _v1_to_v2(dict(payload))
+        return _v1_to_v2(dict(payload)), None
 
     unexpected = sorted(frozenset(payload) - LEGACY_UNVERSIONED_V0_KEYS)
     absent = sorted(LEGACY_UNVERSIONED_V0_KEYS - frozenset(payload))
@@ -441,6 +499,9 @@ def _readable(payload: Mapping[str, Any]) -> Mapping[str, Any]:
 def from_primitives(payload: Mapping[str, Any]) -> OMSSnapshot:
     """Decode a JSON-decoded snapshot payload back into :class:`OMSSnapshot`.
 
+    The snapshot declares the version its content is written at, whichever the
+    payload was, so writing it again writes what a capture of the state would.
+
     Raises:
         SnapshotDecodeError: If the payload is not an object, declares a schema
             version this build does not read, is an unversioned payload that is
@@ -448,22 +509,36 @@ def from_primitives(payload: Mapping[str, Any]) -> OMSSnapshot:
             of the wrong type. The message names what did not match.
     """
 
+    return _decoded(payload)
+
+
+def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> OMSSnapshot:
+    """:func:`from_primitives`; ``merged`` for a payload a chain of checkpoints was put into."""
+
     if not isinstance(payload, Mapping):
         raise SnapshotDecodeError(f"Snapshot payload is not an object: {payload!r}")
 
-    payload = _readable(payload)
+    payload, declared = _readable(payload)
 
-    return OMSSnapshot(
+    snapshot = OMSSnapshot(
         orders=tuple(_order(order) for order in _sequence(payload, "orders")),
         active_orders=tuple(_order_id(oid) for oid in _sequence(payload, "active_orders")),
         completed_orders=tuple(_order_id(oid) for oid in _sequence(payload, "completed_orders")),
-        history=tuple(
-            OMSEventRecord(str(record["event_type"]), _event(record))
-            for record in _sequence(payload, "history")
-        ),
-        events=tuple(
-            OMSEventRecord(str(record["event_type"]), _event(record))
-            for record in _sequence(payload, "events")
-        ),
-        schema_version=OMS_SNAPSHOT_SCHEMA,
+        history=tuple(_event_record(record) for record in _sequence(payload, "history")),
+        events=tuple(_event_record(record) for record in _sequence(payload, "events")),
     )
+    counted = _counted(snapshot)
+    written = OMS_SNAPSHOT_SCHEMA if counted else _DECIMAL_SECONDS
+    try:
+        require_written_version(
+            _SUBSYSTEM,
+            declared,
+            written,
+            current=OMS_SNAPSHOT_SCHEMA,
+            earliest=_DECIMAL_SECONDS,
+            counted=counted,
+            merged=merged,
+        )
+    except StateDecodeError as exc:
+        raise SnapshotDecodeError(str(exc)) from exc
+    return replace(snapshot, schema_version=written)

@@ -81,6 +81,8 @@ _NOT_ORDERS: Final = (
     IntentKind.AMEND,
     # Placed whole, by _packages_requested (ADR-0062).
     IntentKind.PACKAGE,
+    # Set by _capital_requested (ADR-0096).
+    IntentKind.CAPITAL,
 )
 
 #: Where a leg records its package's identity -- the first leg's order id --
@@ -102,6 +104,30 @@ _REST_UNTIL: Final = "remainder_until"
 #: Where an order kept from the market by its latency records the instant it
 #: may first meet it, in its metadata (ADR-0060).
 _READY_AT: Final = "latency_ready_at"
+
+#: When a package may first fill: at the close of the instant it was decided in
+#: (``_PACKAGE_FROM``) or of a later one (``_PACKAGE_AFTER``) -- the run's fill
+#: timing, or a package placed from feedback, which rests.
+_PACKAGE_FROM: Final = "package_from"
+
+_PACKAGE_AFTER: Final = "package_after"
+
+#: The bar that opened before a package's leg was decided, by its event's id: at
+#: that bar the leg is priced at the close, not at the open (V44-F27).
+_MISSED_OPEN: Final = "package_missed_open"
+
+#: Whether a limit order priced to take has still to meet a displayed book, in a
+#: run that walks one: ``"1"`` until it has, ``"0"`` after (ADR-0086).
+_BOOK_ARRIVAL: Final = "book_arrival"
+
+#: The annotations a run writes in an order's metadata and reads back as an
+#: instant, the one it reads back as a count, and the one it reads back as yes or
+#: no: a payload restoring an order is held to them, so a corrupt one is refused
+#: when it is read, not followed as an instant no time ever reaches (v4.4,
+#: programme finding V44-F09).
+INSTANT_ANNOTATIONS: Final = (_READY_AT, _REST_UNTIL, _PACKAGE_FROM, _PACKAGE_AFTER, BUY_IN)
+COUNT_ANNOTATIONS: Final = (_REST_TURNS,)
+FLAG_ANNOTATIONS: Final = (_BOOK_ARRIVAL,)
 
 #: How a fund's order fills at its NAV: in full (ADR-0076).
 _DEALT_IN_FULL: Final = ImmediateFill()

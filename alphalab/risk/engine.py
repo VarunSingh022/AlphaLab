@@ -6,7 +6,7 @@ from typing import Final
 
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.core.order_request import OrderRequest
 from alphalab.risk.checks import (
     check_buying_power,
@@ -56,9 +56,9 @@ _LAST_DAY: tuple[DailyLossLimit | None, float, str] = (None, 0.0, "")
 class RiskEngine:
     """Stateless engine responsible for generating deterministic risk decisions."""
 
-    @staticmethod
-    def _create_id() -> str:
-        return str(new_id())
+    #: An identifier's text, minted in one call: a record mints some twenty, and a
+    #: method of its own was a frame each (v4.4, FUT-054).
+    _create_id = staticmethod(_new_id_text)
 
     @staticmethod
     def reset(limits: RiskLimits) -> RiskState:
@@ -78,6 +78,7 @@ class RiskEngine:
         buckets: tuple[BucketExposure, ...] = (),
         charge: Decimal | None = None,
         margin: tuple[Decimal, Decimal] | None = None,
+        payment: tuple[Decimal, Decimal] | None = None,
     ) -> tuple[RiskState, RiskDecision]:
         """Judge ``request`` against every limit, on the book it would leave.
 
@@ -100,12 +101,15 @@ class RiskEngine:
             margin: The declared margin model's initial requirement and margin
                 equity after the order, which the margin limit reads in place of
                 gross exposure over net asset value (FUT-019).
+            payment: What the order pays in cash when it fills, and the cash there
+                is to pay it. Buying power is charged for what an order adds to a
+                position, and a purchase past a short pays for the cover as well
+                (v4.4, V44-F23). ``None`` asks only the charge.
         """
 
         validate_order_request(request)
 
         start_event = RiskCheckStarted(RiskEngine._create_id(), timestamp, request)
-        events = state.events.append(start_event)
 
         projection = project(
             state,
@@ -115,6 +119,7 @@ class RiskEngine:
             working=working,
             charge=charge,
             margin=margin,
+            payment=payment,
         )
 
         checks = (
@@ -141,7 +146,7 @@ class RiskEngine:
             reject_event = RiskRejected(
                 RiskEngine._create_id(), timestamp, decision_id, request.order_id, decision.reason
             )
-            events = events.append(reject_event)
+            events = state.events.extend((start_event, reject_event))
         else:
             decision = RiskEngine.approve(
                 decision_id, request, timestamp, state, projection, breaches
@@ -149,7 +154,7 @@ class RiskEngine:
             approve_event = RiskApproved(
                 RiskEngine._create_id(), timestamp, decision_id, request.order_id
             )
-            events = events.append(approve_event)
+            events = state.events.extend((start_event, approve_event))
 
         new_state = evolve(
             state,
@@ -195,15 +200,16 @@ class RiskEngine:
             projection.available_buying_power if projection is not None else state.buying_power
         )
         return RiskDecision(
-            decision_id=decision_id,
-            timestamp=timestamp,
-            order_id=request.order_id,
-            approved=True,
-            reason="All risk checks passed.",
-            required_margin=committed,
-            remaining_buying_power=available - committed,
-            exposure=state.exposure,
-            breaches=breaches,
+            decision_id,
+            timestamp,
+            request.order_id,
+            True,  # approved
+            "All risk checks passed.",  # reason
+            (),  # violations
+            committed,  # required_margin
+            available - committed,  # remaining_buying_power
+            state.exposure,
+            breaches,
         )
 
     @staticmethod
@@ -289,7 +295,7 @@ class RiskEngine:
             state,
             exposure=exposure,
             margin=margin,
-            events=state.events.append(exposure_event).append(margin_event),
+            events=state.events.extend((exposure_event, margin_event)),
             cash=cash,
             buying_power=max(_ZERO_MONEY, cash),
             current_nav=nav,

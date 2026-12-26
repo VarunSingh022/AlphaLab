@@ -288,6 +288,27 @@ class FxDealBooked(PortfolioEvent):
 
 @slot_init
 @dataclass(frozen=True, slots=True)
+class CollateralMoved(PortfolioEvent):
+    """Cash posted as margin with an FX dealer, or returned (v4.4, ADR-0085).
+
+    It moved no balance, no profit and no equity: only what may be spent.
+
+    Attributes:
+        dealer: Whose margin agreement it moved under.
+        amount: What the account posted; negative when the dealer returned it.
+        currency: The agreement's collateral currency.
+        posted: What the dealer holds after it; negative for the dealer's cash
+            the account holds.
+    """
+
+    dealer: str
+    amount: Decimal
+    currency: str
+    posted: Decimal
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
 class NdfDealt(PortfolioEvent):
     """A non-deliverable forward dealt: no currency moves but its commission (v4.3.0, ADR-0067).
 

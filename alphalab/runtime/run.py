@@ -61,6 +61,7 @@ from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.common.evolve import clonable, evolve, slot_init
 from alphalab.common.ids import IdStreamPosition, id_source_for, require_seed, use_id_source
+from alphalab.common.instant import Instant, rounded_beside_counted, unplaced
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.policy import FillPolicy, ImmediateFill
 from alphalab.execution.queue import QueueBook
@@ -104,6 +105,7 @@ from alphalab.runtime.execution_pipeline import (
     wants_slices,
 )
 from alphalab.runtime.retention import trimmed
+from alphalab.runtime.schedule_check import ScheduleBinding, ScheduleRecording
 from alphalab.strategy.events import LifecycleTransitioned, ObservationReceived, TimerEvent
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
@@ -246,6 +248,11 @@ class RunConfig:
             run. ``False`` keeps running the strategies that did not fail, as
             every run before v3.10 did -- and either way the failure is on
             :attr:`RunState.strategy_failures` and the result (ledger EXE-006).
+        schedule_recording: Where the binding of the schedule the run is given
+            is recorded (v4.4, ledger FUT-047). ``ScheduleRecording.BESIDE``,
+            the default, keeps it beside the record, as every run before v4.4;
+            ``IN_RECORD`` writes it into the run's own record -- its snapshot,
+            and so its ``result_id`` -- so every continuation is held to it.
     """
 
     pipeline: ExecutionPipelineConfig
@@ -260,10 +267,16 @@ class RunConfig:
     compile_analytics: bool = True
     periods_per_year: float | None = None
     halt_on_strategy_failure: bool = False
+    schedule_recording: ScheduleRecording = ScheduleRecording.BESIDE
 
     def __post_init__(self) -> None:
         if self.seed is not None:
             require_seed(self.seed, "RunConfig.seed")
+        if not isinstance(self.schedule_recording, ScheduleRecording):
+            raise RuntimeValidationError(
+                "RunConfig.schedule_recording is a ScheduleRecording, got "
+                f"{self.schedule_recording!r}."
+            )
         # The mode decides routing; a config that disagreed with its own mode
         # would execute one way and describe itself another. A historical run
         # may work its orders in children instead (FUT-009); any other run asked
@@ -353,16 +366,25 @@ class RunState:
     #: cursor, so a delivery at or before it -- a restarted stream sending a
     #: record again -- is not delivered twice.
     last_observation: tuple[float, str] | None = None
+    #: The binding of the schedule the run was given, when its configuration
+    #: records it in the run's own record (v4.4, FUT-047,
+    #: ``ScheduleRecording.IN_RECORD``); ``None`` otherwise, as every run before
+    #: v4.4. Set by the driver that starts the run, never changed after.
+    schedule_binding: ScheduleBinding | None = None
 
     @property
     def working_orders(self) -> tuple[OMSOrder, ...]:
         """Orders still open in the OMS.
 
         In a live run these are the orders awaiting routing, or already routed
-        and awaiting fills -- see :mod:`alphalab.runtime.broker_routing`.
+        and awaiting fills -- see :mod:`alphalab.runtime.broker_routing`. In the
+        order they were placed, read from the OMS's own set of working orders: a
+        live session asks on every step, and until v4.4 the whole book was walked
+        for them, every order the run had ever placed (V44-F34).
         """
 
-        return tuple(self.pipeline.oms.orders.open_orders())
+        oms = self.pipeline.oms
+        return tuple(oms.orders.find(order_id) for order_id in oms.active_orders)
 
     @property
     def strategy_failures(self) -> tuple[StrategyFailure, ...]:
@@ -522,7 +544,9 @@ class RunEngine:
         The canonical run step, and the one every driver takes. In order:
 
         1. the staleness gate, judged against ``now``;
-        2. the ordering gate, judged against ``last_record_timestamp``;
+        2. the ordering gate, judged against ``last_record_timestamp``: a record
+           whose instant was rounded has no place after one that counts whole
+           nanoseconds (v4.4, ADR-0092), as it has none beside it in a dataset;
         3. the price gate (since v3.11): a price the instrument's declared
            economics do not admit -- a non-positive one, unless they allow
            negative prices -- is recorded as skipped
@@ -556,7 +580,9 @@ class RunEngine:
                 ``config.ordering`` is ``CHRONOLOGICAL``. Acting on it would mark
                 the portfolio at a price the market has already moved past, and
                 the market engine's ``latest_*`` index would silently take the
-                older quote as current. See ADR-0014.
+                older quote as current. See ADR-0014. And, whatever
+                ``config.ordering`` says, if it is a rounded float after a record
+                that counts nanoseconds: whether it regresses cannot be told.
             RuntimeValidationError: If a queue book is given to a run that does
                 not simulate its orders: a venue, or an execution plan's
                 children, are filled elsewhere, and no queue governs them.
@@ -578,6 +604,12 @@ class RunEngine:
             return _retained(evolve(state, skipped=state.skipped.append(skipped))), None
 
         previous = state.last_record_timestamp
+        if (
+            type(previous) is Instant
+            and type(record.timestamp) is not Instant
+            and rounded_beside_counted((previous, record.timestamp)) is not None
+        ):
+            raise MarketValidationError(unplaced(f"Record {record.event_id!r}", record.timestamp))
         if previous is not None and record.timestamp < previous:
             skipped_state, _ = _out_of_order(state, record, previous)
             return _retained(skipped_state), None
@@ -600,13 +632,13 @@ class RunEngine:
             state.pipeline, record, context_factory, state.config.fill_policy, rates, queue=queue
         )
         step = RunStep(
-            index=state.processed,
-            event_id=record.event_id,
-            timestamp=record.timestamp,
-            orders=result.oms_orders,
-            reports=result.execution_reports,
-            fills=result.fills,
-            equity=result.state.portfolio_snapshots[-1].total_equity,
+            state.processed,  # index
+            record.event_id,
+            record.timestamp,
+            result.oms_orders,  # orders
+            result.execution_reports,  # reports
+            result.fills,
+            result.state.portfolio_snapshots[-1].total_equity,  # equity
         )
         advanced = evolve(
             state,
@@ -633,7 +665,7 @@ class RunEngine:
         return _retained(advanced), result
 
     @staticmethod
-    def resume(state: RunState) -> AbstractContextManager[None]:
+    def resume(state: RunState, *, branch: str | None = None) -> AbstractContextManager[None]:
         """The scope a restored run continues in.
 
         **The only definition in AlphaLab that derives an identifier source from
@@ -659,9 +691,27 @@ class RunEngine:
 
         The boundary is between :meth:`advance` calls. A run that processed N
         records resumes at record N+1; nothing is replayed.
+
+        ``branch`` (v4.4, ADR-0094) is for a continuation that is not that one:
+        the state is behind what the run went on to do -- a live session saved
+        before its last order went to the venue -- or is being continued a second
+        time, another way. Minting what the run would have minted would then give
+        one identifier to two facts. Named, the continuation mints from a stream
+        of its own (:meth:`IdStreamPosition.branched
+        <alphalab.common.ids.IdStreamPosition.branched>`), as reproducible as the
+        one it leaves, and every state after its first step records where it left
+        and under what name. Give each such continuation a name no other has. An
+        unseeded run needs none, and is resumed on ``uuid4`` either way.
+
+        Raises:
+            AlphaLabValidationError: If ``branch`` is given and is empty, or not
+                text.
         """
 
-        return use_id_source(RunEngine.id_source_at(state.pipeline.id_position))
+        position = state.pipeline.id_position
+        if branch is not None:
+            position = position.branched(branch)
+        return use_id_source(RunEngine.id_source_at(position))
 
     @staticmethod
     def id_source_at(position: IdStreamPosition) -> Callable[[], str] | None:

@@ -31,10 +31,12 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
 
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.core.enums import Side
 from alphalab.execution.commission import CommissionModel, FixedCommission
 from alphalab.execution.costs import (
+    BookImpact,
+    BookSpread,
     CostContext,
     ExecutionCostModel,
     ExecutionCosts,
@@ -160,6 +162,28 @@ class ExecutionSimulator:
             tax_model=costs.tax_model,
         )
 
+    @property
+    def book_costs(self) -> ExecutionCostModel:
+        """What a fill that took one of a book's displayed prices is priced by (v4.4, ADR-0086).
+
+        The spread it crossed and the distance it walked are read from the book
+        (:class:`~alphalab.execution.costs.BookSpread`,
+        :class:`~alphalab.execution.costs.BookImpact`), so the configured spread
+        and impact models, which estimate them where no book is shown, are not
+        asked: applied as well, each would be paid twice. The configured
+        slippage, commission, fees and tax are charged as on any fill.
+        """
+
+        costs = self.costs
+        return ExecutionCostModel(
+            spread_model=BookSpread(),
+            slippage_model=costs.slippage_model,
+            impact_model=BookImpact(),
+            commission_model=costs.commission_model,
+            fee_model=costs.fee_model,
+            tax_model=costs.tax_model,
+        )
+
     def context(
         self,
         instruction: OrderInstruction,
@@ -169,6 +193,7 @@ class ExecutionSimulator:
         bid: Decimal | None = None,
         ask: Decimal | None = None,
         available_liquidity: Decimal | None = None,
+        level_price: Decimal | None = None,
     ) -> CostContext:
         """Project one instruction and its decided quantity into a cost context.
 
@@ -178,17 +203,18 @@ class ExecutionSimulator:
         """
 
         return CostContext(
-            asset_id=instruction.asset_id,
-            side=instruction.side,
-            quantity=fill_quantity,
-            reference_price=market_price,
-            currency=instruction.currency,
-            venue=instruction.venue,
-            timestamp=timestamp + self.latency_model.calculate(instruction.order_id, timestamp),
-            bid=bid,
-            ask=ask,
-            available_liquidity=available_liquidity,
-            minor_units=instruction.minor_units,
+            instruction.asset_id,
+            instruction.side,
+            fill_quantity,  # quantity
+            market_price,  # reference_price
+            instruction.currency,
+            instruction.venue,
+            timestamp + self.latency_model.calculate(instruction.order_id, timestamp),  # timestamp
+            bid,
+            ask,
+            available_liquidity,
+            instruction.minor_units,
+            level_price,
         )
 
     def simulate_costs(
@@ -202,11 +228,14 @@ class ExecutionSimulator:
         available_liquidity: Decimal | None = None,
         *,
         passive: bool = False,
+        level_price: Decimal | None = None,
     ) -> ExecutionCosts:
         """Itemize what this fill costs, without producing a report.
 
         ``passive`` itemizes a resting fill -- see :attr:`passive_costs`; a
-        report says which a fill was by its ``liquidity_flag``.
+        report says which a fill was by its ``liquidity_flag``. ``level_price``
+        itemizes a fill that took that displayed price of a book, whose best
+        prices are ``bid`` and ``ask`` -- see :attr:`book_costs`.
 
         The breakdown behind :attr:`~alphalab.execution.report.ExecutionReport.slippage`
         and :attr:`~alphalab.execution.report.ExecutionReport.commission`. Pure,
@@ -214,12 +243,25 @@ class ExecutionSimulator:
         was priced with.
         """
 
-        model = self.passive_costs if passive else self.costs
-        return model.quote(
+        return self._pricing(passive, level_price).quote(
             self.context(
-                instruction, fill_quantity, market_price, timestamp, bid, ask, available_liquidity
+                instruction,
+                fill_quantity,
+                market_price,
+                timestamp,
+                bid,
+                ask,
+                available_liquidity,
+                level_price,
             )
         )
+
+    def _pricing(self, passive: bool, level_price: Decimal | None) -> ExecutionCostModel:
+        """The model a fill is priced by: a resting one, one of a displayed price, or any other."""
+
+        if passive:
+            return self.passive_costs
+        return self.costs if level_price is None else self.book_costs
 
     def simulate_fill(
         self,
@@ -233,6 +275,7 @@ class ExecutionSimulator:
         available_liquidity: Decimal | None = None,
         *,
         passive: bool = False,
+        level_price: Decimal | None = None,
     ) -> ExecutionReport:
         """Simulates a fill deterministically.
 
@@ -247,12 +290,25 @@ class ExecutionSimulator:
         :attr:`passive_costs`), and flags it ``MAKER``. Otherwise the fill takes
         liquidity and is flagged ``TAKER``, as every simulated fill was before
         v3.11.
+
+        ``level_price`` prices a fill at that displayed price of a book, whose
+        best prices are ``bid`` and ``ask`` and whose midpoint is
+        ``market_price``: the spread and the impact are read from it (see
+        :attr:`book_costs`), and the configured slippage is added (v4.4,
+        ADR-0086).
         """
 
         context = self.context(
-            instruction, fill_quantity, market_price, timestamp, bid, ask, available_liquidity
+            instruction,
+            fill_quantity,
+            market_price,
+            timestamp,
+            bid,
+            ask,
+            available_liquidity,
+            level_price,
         )
-        model = self.passive_costs if passive else self.costs
+        model = self._pricing(passive, level_price)
         costs = model.quote(context)
         fill_price = model.fill_price(context, costs)
 
@@ -262,25 +318,25 @@ class ExecutionSimulator:
             )
 
         return ExecutionReport(
-            execution_id=str(new_id()),
-            order_id=instruction.order_id,
-            asset_id=instruction.asset_id,
-            strategy_id=instruction.strategy_id,
-            timestamp=context.timestamp,
-            fill_price=fill_price,
-            fill_quantity=fill_quantity,
+            _new_id_text(),  # execution_id
+            instruction.order_id,
+            instruction.asset_id,
+            instruction.strategy_id,
+            context.timestamp,
+            fill_price,
+            fill_quantity,
             # The single cash channel: commission, fees and tax reach the
             # portfolio as one debit, because apply_fill takes one. The split
             # between the three is recovered from simulate_costs, never by
             # adding a second charge here -- that would be the double count
             # alphalab.execution.costs exists to prevent.
-            commission=costs.cash_charged,
+            costs.cash_charged,  # commission
             # The per-unit concession, which is already inside fill_price.
-            slippage=costs.price_concession,
-            liquidity_flag="MAKER" if passive else "TAKER",
-            venue=instruction.venue,
-            currency=instruction.currency,
-            status=status,
+            costs.price_concession,  # slippage
+            "MAKER" if passive else "TAKER",  # liquidity_flag
+            instruction.venue,
+            instruction.currency,
+            status,
         )
 
 

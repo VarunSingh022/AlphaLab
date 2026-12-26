@@ -20,7 +20,9 @@ objective, a :class:`ConstraintSet` and :class:`SolverSettings` -- and returns a
 :class:`MinimumVariance`     minimize ``w' C w``
 :class:`MeanVariance`        maximize ``mu' w - (lambda / 2) w' C w``
 :class:`MaximumDiversification` maximize ``sum_i w_i sigma_i / sqrt(w' C w)``, long only
-:class:`RiskParity`          the long-only portfolio whose risk shares are stated budgets
+:class:`RiskParity`          the portfolio whose risk shares are stated budgets
+:class:`NearestRiskParity`   the portfolio nearest stated risk budgets that keeps every
+                             constraint (v4.4)
 :class:`RobustMeanVariance`  maximize the *worst case* of the mean-variance objective over
                              a stated uncertainty set for ``mu``
 :class:`MaximumReturn`       maximize ``mu' w``, by the certified linear program (v4.3)
@@ -89,6 +91,21 @@ limit is a :class:`LinearLimit` of the protocol, as a researcher's may be, in
 Construction checks an answer against each limit's own value, not only the
 lifting the method solved, and :func:`weight_ranges` gives the ranges a
 lifting's variables are stated from.
+
+Since v4.4 (ADR-0088) three limits that depend on a portfolio's size are solved
+where they were refused, each certified and none relaxed.
+:class:`MaximumDiversification` takes a turnover limit and a volatility cap, along
+the frontier of least variance
+(:mod:`~alphalab.portfolio_optimizer.diversification`). A
+:class:`GroupVolatilityLimit` caps what one group's holdings would have moved by
+themselves, under every objective solved by quadratic programs
+(:mod:`~alphalab.portfolio_optimizer.volatility_limits`). A quadratic objective of
+the protocol takes a volatility cap as a mean-variance one does. Risk budgets may
+name the assets held short and state the gross exposure, and
+:class:`NearestRiskParity` answers what :class:`RiskParity` cannot: where the
+budgets' one portfolio breaks a constraint, which portfolio keeping it is nearest
+(:mod:`~alphalab.portfolio_optimizer.nearest_risk_parity`). A problem that states
+none of these has the identity and the weights it had.
 
 What construction does not solve, by design: **cardinality** (at most ``k``
 names) and **joint lot selection** are integer programs, and no integer
@@ -167,6 +184,7 @@ from alphalab.analytics.risk_model import (
 )
 from alphalab.common.arithmetic import canonical_text
 from alphalab.common.backend import ArrayBackend
+from alphalab.portfolio_optimizer.diversification import solve_most_diversified
 from alphalab.portfolio_optimizer.exceptions import (
     BackendDisagreementError,
     ConstructionInputError,
@@ -182,6 +200,7 @@ from alphalab.portfolio_optimizer.linear import (
     LinearSolution,
     solve_linear_program,
 )
+from alphalab.portfolio_optimizer.nearest_risk_parity import solve_nearest_risk_budgets
 from alphalab.portfolio_optimizer.quadratic import (
     AbsoluteSumLimit,
     LinearConstraint,
@@ -191,7 +210,12 @@ from alphalab.portfolio_optimizer.quadratic import (
     constraint_residuals,
     solve_quadratic_program,
 )
-from alphalab.portfolio_optimizer.risk_parity import solve_risk_budgets
+from alphalab.portfolio_optimizer.risk_parity import RiskParityIterate, solve_risk_budgets
+from alphalab.portfolio_optimizer.volatility_limits import (
+    SETTLED_WITH_ROOM,
+    VolatilityLimit,
+    solve_volatility_limited_program,
+)
 
 __all__ = [
     "CARDINALITY_SCHEME",
@@ -218,6 +242,7 @@ __all__ = [
     "ExposureRange",
     "FactorBound",
     "GroupBound",
+    "GroupVolatilityLimit",
     "Lifting",
     "LinearCosts",
     "LinearForm",
@@ -230,6 +255,7 @@ __all__ = [
     "MeanVariance",
     "MinimumCVaR",
     "MinimumVariance",
+    "NearestRiskParity",
     "NotionalLimits",
     "Objective",
     "QuadraticForm",
@@ -766,6 +792,55 @@ class GroupBound:
 
 
 @dataclass(frozen=True, slots=True)
+class GroupVolatilityLimit:
+    """A risk budget for a group: ``sqrt(w_G' C_GG w_G) <= maximum`` (v4.4, ADR-0088).
+
+    ``w_G`` is the group's weights and ``C_GG`` their covariance: what the group would
+    have moved by itself. It bounds what the group can contribute to the portfolio's
+    volatility, whatever else is held, since a contribution is never more than the
+    group's own volatility. A cap on the contribution itself is not a convex constraint,
+    and :func:`~alphalab.analytics.risk_budget.evaluate_risk_budget` judges a finished
+    book by one.
+
+    Every objective solved by quadratic programs takes it, risk parity is checked
+    against it, and a linear objective refuses it as it does a volatility cap.
+
+    Attributes:
+        classification: Who says which asset is in which bucket. It must cover the whole
+            universe, as for a :class:`GroupBound`.
+        label: The bucket limited.
+        maximum: The largest volatility it may have by itself, per the covariance's
+            period. Positive: a group to hold nothing of is bounded at zero weight.
+    """
+
+    classification: Classification
+    label: str
+    maximum: float
+
+    def __post_init__(self) -> None:
+        _text(self.label, "GroupVolatilityLimit.label")
+        limit = _number(self.maximum, "GroupVolatilityLimit.maximum")
+        if limit <= 0.0:
+            raise ConstructionInputError(
+                f"The volatility limit on {self.name} is {limit!r}; it must be positive. A group "
+                "that may hold nothing is bounded at zero weight."
+            )
+        object.__setattr__(self, "maximum", limit)
+
+    @property
+    def name(self) -> str:
+        """``volatility of dimension[label]``: its key among the limits' values."""
+
+        return f"volatility of {self.classification.dimension}[{self.label}]"
+
+    def rendering(self) -> str:
+        return (
+            f"group_volatility={self.classification.classification_id}:{_render(self.label)}:"
+            f"{_render(self.maximum)}"
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class FactorBound:
     """``lower <= sum_i w_i * beta_i,factor <= upper``: a factor exposure constraint.
 
@@ -988,6 +1063,8 @@ class ConstraintSet:
             drawdown limit over scenarios, or a researcher's -- taken under a
             linear objective only (v4.3, ADR-0063). In any order: they enter the
             identity sorted, and only when there is one.
+        group_volatility: What each named group's own volatility may be at most (v4.4,
+            ADR-0088). In any order, and in the identity only when there is one.
     """
 
     net_exposure: ExposureRange
@@ -1000,6 +1077,7 @@ class ConstraintSet:
     notional_limits: NotionalLimits | None = None
     max_volatility: float | None = None
     limits: tuple[LinearLimit, ...] = ()
+    group_volatility: tuple[GroupVolatilityLimit, ...] = ()
 
     def __post_init__(self) -> None:
         for name in ("max_abs_weight", "max_gross_exposure", "max_volatility"):
@@ -1048,6 +1126,18 @@ class ConstraintSet:
                 "Two limits share a label, so a result could not tell them apart."
             )
         object.__setattr__(self, "limits", tuple(limit for _, limit in keyed))
+        budgets = tuple(sorted(self.group_volatility, key=GroupVolatilityLimit.rendering))
+        limited = [(budget.classification.classification_id, budget.label) for budget in budgets]
+        if len(set(limited)) != len(limited):
+            raise ConstructionInputError(
+                "The same group's volatility is limited twice: state the tighter limit."
+            )
+        if len({budget.name for budget in budgets}) != len(budgets):
+            raise ConstructionInputError(
+                "Two groups of different classifications share a dimension and label, so a "
+                "result could not tell their volatility limits apart. Name the dimensions apart."
+            )
+        object.__setattr__(self, "group_volatility", budgets)
 
     def rendering(self) -> list[str]:
         """The canonical lines this constraint set enters an identity as."""
@@ -1084,6 +1174,8 @@ class ConstraintSet:
         # v4.3 (ADR-0063): only when there is one, so every other set's lines are as they were.
         for limit in self.limits:
             lines.extend(_limit_lines(limit))
+        # v4.4 (ADR-0088): the same rule.
+        lines.extend(budget.rendering() for budget in self.group_volatility)
         return lines
 
 
@@ -1472,9 +1564,12 @@ class MaximumDiversification:
     disagreed with the diagonal would describe a different risk model.
     Long-only by definition (Choueifaty and Coignard, 2008): every lower bound
     must be non-negative. Solved exactly through the change of variables
-    ``y = w / (sigma' w)``, under which the problem is a quadratic program --
-    which is also why a constraint that is not invariant to rescaling ``w``
-    (turnover, a volatility cap) cannot be expressed and is refused.
+    ``y = w / (sigma' w)``, under which the problem is a quadratic program and a
+    constraint indifferent to the scale of ``w`` stays linear. A turnover limit, a
+    volatility cap or a group's is not indifferent to it, and until v4.4 was
+    refused; the problem is then solved in ``w`` itself, along the frontier of
+    least variance for ``sigma' w`` held (ADR-0088,
+    :mod:`~alphalab.portfolio_optimizer.diversification`).
     """
 
     @property
@@ -1487,24 +1582,47 @@ class MaximumDiversification:
 
 @dataclass(frozen=True, slots=True)
 class RiskParity:
-    """The long-only portfolio whose risk contributions are stated shares of its risk.
+    """The portfolio, long unless said otherwise, whose risk contributions are stated shares.
 
     Attributes:
         budgets: Asset -> the share of portfolio volatility it should
             contribute, as exact ``Decimal`` fractions summing to exactly one
             over the whole universe; or ``None`` for *equal* risk contribution,
             ``1/n`` each.
+        shorts: The assets held short, each still contributing its positive share
+            of the risk (v4.4, ADR-0088). None by default: a long-only portfolio.
+        gross_exposure: ``sum_i |w_i|``, which sets the size (v4.4, ADR-0088), or
+            ``None`` for the constraints' exact net exposure to set it, as it does
+            for a long-only portfolio. A book of longs and shorts states it unless
+            its budgets happen to leave it net long or short by what is asked: a
+            dollar-neutral net exposure fixes no size.
 
-    The solution is unique (see :mod:`~alphalab.portfolio_optimizer.risk_parity`),
-    so any further constraint either holds there or cannot hold at all: a
-    constraint is checked at the solution and an unmet one is ``INFEASIBLE``.
-    Relaxing the budgets to meet other constraints is a different problem, not
-    offered here.
+    The solution is unique for the sides stated (see
+    :mod:`~alphalab.portfolio_optimizer.risk_parity`), so any further constraint
+    either holds there or cannot hold at all: a constraint is checked at the
+    solution and an unmet one is ``INFEASIBLE``. Relaxing the budgets to meet other
+    constraints is a different problem, :class:`NearestRiskParity`'s.
     """
 
     budgets: Mapping[str, Decimal] | None
+    shorts: frozenset[str] = frozenset()
+    gross_exposure: float | None = None
 
     def __post_init__(self) -> None:
+        if isinstance(self.shorts, str) or not isinstance(self.shorts, Iterable):
+            raise ConstructionInputError(
+                f"shorts must be the assets held short, got {self.shorts!r}."
+            )
+        object.__setattr__(
+            self, "shorts", frozenset(_text(asset, "short asset") for asset in self.shorts)
+        )
+        gross = _optional(self.gross_exposure, "RiskParity.gross_exposure")
+        if gross is not None and gross <= 0.0:
+            raise ConstructionInputError(
+                f"RiskParity.gross_exposure is {gross!r}; a portfolio with risk to share holds "
+                "something."
+            )
+        object.__setattr__(self, "gross_exposure", gross)
         if self.budgets is None:
             return
         ordered: dict[str, Decimal] = {}
@@ -1534,15 +1652,70 @@ class RiskParity:
         return Convexity.CONVEX
 
     def rendering(self) -> list[str]:
-        if self.budgets is None:
-            return ["objective=risk_parity", "budgets=equal"]
-        return [
-            "objective=risk_parity",
-            *(
-                f"budget[{_render(asset)}]={canonical_text(budget)}"
-                for asset, budget in self.budgets.items()
-            ),
+        return ["objective=risk_parity", *_budget_lines(self)]
+
+
+def _budget_lines(parity: RiskParity) -> list[str]:
+    """The identity lines of the budgets, the sides and the size, after the objective's own."""
+
+    budgets = (
+        ["budgets=equal"]
+        if parity.budgets is None
+        else [
+            f"budget[{_render(asset)}]={canonical_text(budget)}"
+            for asset, budget in parity.budgets.items()
         ]
+    )
+    # v4.4 (ADR-0088): sides and a size only when stated, so every other problem keeps
+    # the identity it had.
+    size = [] if parity.gross_exposure is None else [f"gross={_render(parity.gross_exposure)}"]
+    return [*budgets, *(f"short={_render(asset)}" for asset in sorted(parity.shorts)), *size]
+
+
+@dataclass(frozen=True, slots=True)
+class NearestRiskParity:
+    """The portfolio nearest stated risk budgets that keeps every constraint (v4.4, ADR-0088).
+
+    Where :class:`RiskParity`'s portfolio keeps the constraints, it is that portfolio.
+    Where it does not, no portfolio has the budgets, and this one minimizes
+
+    .. code-block:: text
+
+        ln sqrt(w' C w)  -  sum_i b_i ln |w_i|
+
+    over the constraints, each asset on the side ``target`` states: the criterion whose
+    minimum without them is the budgets' own portfolio. It has one minimum, does not
+    change with leverage, and for uncorrelated assets exceeds its least value by
+    ``1/2 sum_i b_i ln(b_i / s_i)`` for the risk shares ``s_i``
+    (:mod:`~alphalab.portfolio_optimizer.nearest_risk_parity`). That excess is the
+    result's :attr:`ConstructionDiagnostics.objective_value`, and the largest distance of
+    a share from its budget its ``budget_deviation``.
+
+    Every constraint but a scenario limit applies, a volatility cap and a group's among
+    them. An asset the constraints keep from its side leaves no portfolio, since every
+    budget is positive. A book of longs and shorts needs its size bounded -- by the
+    target's gross exposure, a cap on gross exposure, volatility or turnover, or a bound
+    on every long or every short -- since a net exposure alone lets it be levered
+    without end.
+
+    Attributes:
+        target: The budgets, the sides and the size, as :class:`RiskParity` states them.
+    """
+
+    target: RiskParity
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.target, RiskParity):
+            raise ConstructionInputError(
+                f"NearestRiskParity is nearest a RiskParity, got {self.target!r}."
+            )
+
+    @property
+    def convexity(self) -> Convexity:
+        return Convexity.CONVEX
+
+    def rendering(self) -> list[str]:
+        return ["objective=nearest_risk_parity", *_budget_lines(self.target)]
 
 
 @dataclass(frozen=True, slots=True)
@@ -2084,6 +2257,7 @@ type ConstructionObjective = (
     | MeanVariance
     | MaximumDiversification
     | RiskParity
+    | NearestRiskParity
     | RobustMeanVariance
     | MaximumReturn
     | MinimumCVaR
@@ -2096,6 +2270,7 @@ _SHIPPED: Final = (
     MeanVariance,
     MaximumDiversification,
     RiskParity,
+    NearestRiskParity,
     RobustMeanVariance,
     MaximumReturn,
     MinimumCVaR,
@@ -2229,26 +2404,32 @@ class ConstructionDiagnostics:
         factor_exposures: Factor -> exposure, for every constrained factor.
         group_exposures: ``dimension[label]`` -> total weight, for every bucket
             of every classification a constraint used.
-        budget_deviation: For risk parity, the largest ``|share - budget|``.
+        budget_deviation: For risk parity, and the portfolio nearest it, the largest
+            ``|share - budget|``.
         effective_risk_aversion: When a volatility cap bound a mean-variance
-            objective, the risk aversion at which the capped solution was
-            found (the cap's multiplier, re-expressed); otherwise ``None``.
+            objective, or since v4.4 a quadratic one of the protocol, the risk
+            aversion -- the multiple of the covariance -- at which the capped
+            solution was found (the cap's multiplier, re-expressed); otherwise
+            ``None``.
         detail: A sentence saying why the status is what it is.
         transaction_cost: ``sum_i rates_i * |w_i - current_i|`` when the
             objective charged :class:`LinearCosts`, or ``None`` (v3.11;
             :class:`MaximumReturn` charges them since v4.3).
         limit_values: Each limit's :meth:`LinearLimit.value` at the weights,
             by its label: what construction checked against its bound, beside
-            the lifting the method solved (v4.3). Empty without weights or
-            limits.
+            the lifting the method solved (v4.3); and each limited group's own
+            volatility, by its :attr:`GroupVolatilityLimit.name` (v4.4). Empty
+            without weights or limits.
         objective_value: The objective's value at the weights, in its own
             sense (v4.3): the variance minimum variance minimizes, the CVaR
             minimum CVaR does; the utility mean-variance maximizes, less its
             costs, and the robust objective's worst case of it; the ratio
             maximum diversification maximizes; maximum return's return less
-            its costs; and an objective of the protocol's form, which is
-            minimized. ``None`` without weights, and for risk parity, which
-            solves for its budgets rather than optimizing a value.
+            its costs; the nearest risk parity's excess over the budgets' own
+            portfolio, zero where that is the answer (v4.4); and an objective
+            of the protocol's form, which is minimized. ``None`` without
+            weights, and for risk parity, which solves for its budgets rather
+            than optimizing a value.
     """
 
     method: str
@@ -2352,6 +2533,7 @@ class _Compiled:
     linear: tuple[LinearConstraint, ...]
     absolute: tuple[AbsoluteSumLimit, ...]
     unmet: tuple[str, ...]  # constraints with no variable that cannot hold: infeasible outright
+    volatilities: tuple[VolatilityLimit, ...] = ()  # the groups' own (v4.4, ADR-0088)
     #: Where the linear program goes instead of the core's method (v4.3, ADR-0057).
     backend: ArrayBackend | None = None
 
@@ -2387,9 +2569,13 @@ def _require_universe(problem: ConstructionProblem) -> None:
     unknown = sorted(set(constraints.bounds.overrides) - universe)
     if unknown:
         raise ConstructionInputError(f"Weight bounds name assets outside the universe: {unknown}.")
-    for bound in constraints.groups:
+    classified: tuple[GroupBound | GroupVolatilityLimit, ...] = (
+        *constraints.groups,
+        *constraints.group_volatility,
+    )
+    for grouped in classified:
         try:
-            bound.classification.require_covers(universe, f"The {bound.name} constraint")
+            grouped.classification.require_covers(universe, f"The {grouped.name} constraint")
         except AnalyticsValidationError as error:
             raise ConstructionInputError(str(error)) from error
     for factor in constraints.factors:
@@ -2476,7 +2662,22 @@ def _compile(problem: ConstructionProblem) -> _Compiled:
                 constraints.turnover.maximum,
             )
         )
-    return _Compiled(tuple(linear), tuple(absolute), tuple(unmet))
+    volatilities: list[VolatilityLimit] = []
+    for budget in constraints.group_volatility:
+        covariance = _matrix(problem).values
+        members = set(budget.classification.members(budget.label))
+        indices = tuple(index for index, asset in enumerate(universe) if asset in members)
+        # A bucket no asset of the universe is in holds nothing, so it has no volatility.
+        if indices:
+            volatilities.append(
+                VolatilityLimit(
+                    f"{budget.name} <= {budget.maximum!r}",
+                    indices,
+                    tuple(tuple(covariance[i][j] for j in indices) for i in indices),
+                    budget.maximum,
+                )
+            )
+    return _Compiled(tuple(linear), tuple(absolute), tuple(unmet), tuple(volatilities))
 
 
 def _hessian(rows: Sequence[Sequence[float]], scale: float) -> tuple[tuple[float, ...], ...]:
@@ -2535,13 +2736,15 @@ def _factor_structured(problem: ConstructionProblem) -> bool:
     """Whether the factor-structured method solves ``problem``'s programs (ledger PRF-005).
 
     When its risk is read through the factor structure and the objective is
-    solved by quadratic programs -- risk parity is not, nor since v4.3 is a
-    linear objective.
+    solved by quadratic programs over the covariance -- risk parity is not, nor the
+    portfolio nearest it, nor since v4.3 a linear objective -- with no group's
+    volatility limited, whose curvature only the dense method takes (v4.4).
     """
 
     return (
-        not isinstance(problem.objective, RiskParity)
+        not isinstance(problem.objective, RiskParity | NearestRiskParity)
         and not _is_linear(problem.objective)
+        and not problem.constraints.group_volatility
         and _through_factors(problem)
     )
 
@@ -2560,6 +2763,7 @@ def _solve(
     absolute: tuple[AbsoluteSumLimit, ...],
     iterations: int,
     hessian: tuple[tuple[float, ...], ...] | None = None,
+    volatilities: tuple[VolatilityLimit, ...] = (),
 ) -> QuadraticSolution:
     """One program with curvature ``scale * C``, or ``hessian``, by the problem's method.
 
@@ -2567,11 +2771,22 @@ def _solve(
     returns goes to the dense method with the steps that remain, which decides
     -- the structured method never claims infeasibility -- and the detail says
     so. ``hessian`` is a curvature that is not a multiple of the covariance (a
-    robust objective's), which only the dense method takes.
+    robust objective's), which only the dense method takes. Under ``volatilities``
+    (v4.4, ADR-0088) the program is the dense method's too, solved within them
+    (:mod:`~alphalab.portfolio_optimizer.volatility_limits`).
     """
 
     settings = problem.settings
     budget = max(1, settings.max_iterations - iterations)
+    if volatilities:
+        curvature = _hessian(_matrix(problem).values, scale) if hessian is None else hessian
+        return solve_volatility_limited_program(
+            QuadraticProgram(curvature, tuple(linear), constraints, absolute),
+            volatilities,
+            feasibility_tolerance=settings.feasibility_tolerance,
+            convergence_tolerance=settings.convergence_tolerance,
+            max_iterations=budget,
+        )
     if hessian is None and _factor_structured(problem):
         structured = solve_factor_quadratic_program(
             FactorQuadraticProgram(
@@ -2667,6 +2882,12 @@ def _from_solution(solution: QuadraticSolution, iterations: int) -> _Outcome:
     )
 
 
+def _with_room(solution: QuadraticSolution) -> str:
+    """The sentence of an answer whose limits settled only with some of the tolerance."""
+
+    return f" {SETTLED_WITH_ROOM}" if solution.detail.endswith(SETTLED_WITH_ROOM) else ""
+
+
 def _result(
     problem: ConstructionProblem,
     method: str,
@@ -2729,6 +2950,15 @@ def _result(
         violation = max(violation, value - limit.limit)
         if limit.limit - value <= problem.settings.feasibility_tolerance:
             binding = (*binding, limit.label)
+    # v4.4 (ADR-0088): a group's limit is checked at the group's own volatility.
+    if constraints.group_volatility:
+        own = {
+            limited.label: limited.volatility(outcome.weights) for limited in compiled.volatilities
+        }
+        for budget in constraints.group_volatility:
+            reached = own.get(f"{budget.name} <= {budget.maximum!r}", 0.0)
+            limit_values[budget.name] = reached
+            violation = max(violation, reached - budget.maximum)
 
     factor_exposures: dict[str, float] = {}
     for bound in constraints.factors:
@@ -2744,7 +2974,9 @@ def _result(
             group_exposures[f"{classification.dimension}[{label}]"] = math.fsum(
                 weights[asset] for asset in universe if asset in members
             )
-    long_only = all(value >= 0.0 for value in outcome.weights)
+    # Long to within the tolerance the bounds were held to: rounding leaves a weight held at
+    # zero a hair below it as often as above (corrected in v4.4, V44-F33).
+    long_only = all(value >= -problem.settings.feasibility_tolerance for value in outcome.weights)
     diversification = (
         math.fsum(weights[asset] * problem.covariance.volatility(asset) for asset in universe)
         / volatility
@@ -2833,7 +3065,7 @@ def _objective_value(
         return objective.scenarios.cvar(weights, objective.level)
     if isinstance(objective, RiskParity):
         return None
-    if _is_linear(objective):
+    if isinstance(objective, NearestRiskParity) or _is_linear(objective):
         return outcome.objective_value
     if isinstance(objective, QuadraticObjective):
         form = objective.quadratic_form(problem)
@@ -2864,7 +3096,14 @@ def _qp(
     hessian: tuple[tuple[float, ...], ...] | None = None,
 ) -> _Outcome:
     solution = _solve(
-        problem, scale, linear, compiled.linear, compiled.absolute, iterations, hessian
+        problem,
+        scale,
+        linear,
+        compiled.linear,
+        compiled.absolute,
+        iterations,
+        hessian,
+        compiled.volatilities,
     )
     return _from_solution(solution, iterations)
 
@@ -2931,6 +3170,7 @@ def _qp_with_costs(
             ),
             compiled.absolute,
             used,
+            volatilities=compiled.volatilities,
         )
         outcome = _from_solution(solution, used)
         used = outcome.iterations
@@ -3024,14 +3264,17 @@ def _costed_objective(
     )
 
 
-def _volatility(weights: Sequence[float], rows: Sequence[Sequence[float]]) -> float:
+def _variance(weights: Sequence[float], rows: Sequence[Sequence[float]]) -> float:
     count = len(weights)
-    variance = math.fsum(
+    return math.fsum(
         weights[row] * rows[row][column] * weights[column]
         for row in range(count)
         for column in range(count)
     )
-    return math.sqrt(max(0.0, variance))
+
+
+def _volatility(weights: Sequence[float], rows: Sequence[Sequence[float]]) -> float:
+    return math.sqrt(max(0.0, _variance(weights, rows)))
 
 
 def _cap(
@@ -3381,12 +3624,6 @@ def _robust_outcome(
 def _maximum_diversification(problem: ConstructionProblem, compiled: _Compiled) -> _Outcome:
     constraints = problem.constraints
     _long_only(problem, "Maximum diversification")
-    if constraints.turnover is not None or constraints.max_volatility is not None:
-        raise ConstructionInputError(
-            "Maximum diversification is solved through y = w / (sigma' w), under which only "
-            "constraints invariant to rescaling w are linear. A turnover limit and a volatility "
-            "cap are not, and are refused rather than approximated."
-        )
     if not constraints.net_exposure.is_exact or not (constraints.net_exposure.lower or 0.0) > 0.0:
         raise ConstructionInputError(
             "Maximum diversification needs an exact, positive net exposure (a long-only budget)."
@@ -3407,6 +3644,12 @@ def _maximum_diversification(problem: ConstructionProblem, compiled: _Compiled) 
             0.0,
             "A long-only portfolio's gross exposure is its net exposure, which exceeds the cap.",
         )
+    if (
+        constraints.turnover is not None
+        or constraints.max_volatility is not None
+        or compiled.volatilities
+    ):
+        return _diversified_within(problem, compiled, sigma)
 
     homogenized: list[LinearConstraint] = [
         LinearConstraint(
@@ -3450,58 +3693,251 @@ def _maximum_diversification(problem: ConstructionProblem, compiled: _Compiled) 
     )
 
 
+def _diversified_within(
+    problem: ConstructionProblem, compiled: _Compiled, sigma: Sequence[float]
+) -> _Outcome:
+    """Maximum diversification under a limit that depends on the scale of ``w`` (v4.4, ADR-0088).
+
+    The change of variables would turn a turnover limit or a volatility limit into a
+    constraint no quadratic program takes, so the problem is solved in ``w``, along the
+    frontier of least variance for ``sigma' w`` held.
+    """
+
+    settings = problem.settings
+    cap = problem.constraints.max_volatility
+    # A long-only portfolio's gross exposure is its net exposure, already held to its cap.
+    absolute = tuple(limit for limit in compiled.absolute if limit.label.startswith("turnover"))
+
+    def solve(trade: float, used: int) -> QuadraticSolution:
+        return _solve(
+            problem,
+            1.0,
+            [-trade * value for value in sigma],
+            compiled.linear,
+            absolute,
+            used,
+            volatilities=compiled.volatilities,
+        )
+
+    iterate = solve_most_diversified(
+        solve,
+        partial(_portfolio_volatility, problem),
+        sigma,
+        max_volatility=cap,
+        feasibility_tolerance=settings.feasibility_tolerance,
+        convergence_tolerance=settings.convergence_tolerance,
+        max_iterations=settings.max_iterations,
+    )
+    outcome = replace(_from_solution(iterate.solution, 0), iterations=iterate.iterations)
+    limited = f"volatility <= {cap!r}"
+    if iterate.status is SolveStatus.ITERATION_LIMIT:
+        return replace(
+            outcome,
+            status=ConstructionStatus.ITERATION_LIMIT,
+            weights=None,
+            binding=(),
+            stationarity=iterate.gap,
+            detail="The most diversified portfolio was not reached within the step budget.",
+        )
+    if iterate.solution.x is None:
+        return outcome
+    if iterate.status is SolveStatus.INFEASIBLE:
+        lowest = _portfolio_volatility(problem, iterate.solution.x)
+        return replace(
+            outcome,
+            status=ConstructionStatus.INFEASIBLE,
+            weights=None,
+            binding=(),
+            conflict=(limited, *outcome.binding),
+            detail=(
+                f"The lowest volatility any portfolio meeting the other constraints can have is "
+                f"{lowest:.6g}, above the cap {cap!r}."
+            ),
+        )
+    return replace(
+        outcome,
+        binding=(*outcome.binding, limited) if iterate.capped else outcome.binding,
+        stationarity=max(outcome.stationarity, iterate.gap),
+        detail=(
+            f"Optimal: the least variance for the weighted volatility held, at the trade-off "
+            f"{iterate.trade:.6g} "
+            + (
+                f"where the volatility reaches the cap {cap!r}."
+                if iterate.capped
+                else "where no portfolio within the constraints is more diversified."
+            )
+            + _with_room(iterate.solution)
+        ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Budgeted:
+    """A risk-parity target over the universe: its budgets, its sides, and what sets its size."""
+
+    budgets: tuple[float, ...]
+    sides: tuple[float, ...]  # 1 for a long, -1 for a short
+    gross: bool  # whether ``total`` is the gross exposure; the net exposure otherwise
+    total: float
+
+    @property
+    def label(self) -> str:
+        return f"{'gross' if self.gross else 'net'} exposure = {self.total!r}"
+
+    @property
+    def exposure(self) -> tuple[float, ...]:
+        """``e`` of the exposure held exactly, ``e' w = total``."""
+
+        return self.sides if self.gross else tuple(1.0 for _ in self.sides)
+
+    @property
+    def one_sided(self) -> bool:
+        return all(side == self.sides[0] for side in self.sides)
+
+
+def _budgeted(problem: ConstructionProblem, target: RiskParity) -> _Budgeted:
+    """``target`` read over the universe, or a refusal of what it leaves unsaid."""
+
+    universe = problem.universe
+    if target.budgets is None:
+        budgets = tuple([1.0 / len(universe)] * len(universe))
+    else:
+        if set(target.budgets) != set(universe):
+            raise ConstructionInputError(
+                "Risk budgets must name exactly the universe: missing "
+                f"{sorted(set(universe) - set(target.budgets))}, outside "
+                f"{sorted(set(target.budgets) - set(universe))}."
+            )
+        budgets = tuple(float(target.budgets[asset]) for asset in universe)
+    outside = sorted(target.shorts - set(universe))
+    if outside:
+        raise ConstructionInputError(f"Risk parity's shorts are outside the universe: {outside}.")
+    sides = tuple(-1.0 if asset in target.shorts else 1.0 for asset in universe)
+    if target.gross_exposure is not None:
+        return _Budgeted(budgets, sides, True, target.gross_exposure)
+    net = problem.constraints.net_exposure
+    if not net.is_exact or net.lower is None or net.lower == 0.0:
+        raise ConstructionInputError(
+            "Risk parity needs an exact, positive net exposure, or its gross_exposure stated: "
+            "the budgets fix a portfolio's proportions, and one of those its size."
+        )
+    if net.lower < 0.0 and not target.shorts:
+        raise ConstructionInputError(
+            "Risk parity needs an exact, positive net exposure: without shorts the budgets are "
+            "shares of a long portfolio's risk."
+        )
+    return _Budgeted(budgets, sides, False, net.lower)
+
+
+def _own_proportions(problem: ConstructionProblem, budgeted: _Budgeted) -> RiskParityIterate:
+    """The budgets' own portfolio on the stated sides, as shares of its gross exposure.
+
+    Turning every short's row and column of the covariance over makes the portfolio on
+    those sides a long-only one, whose budgets have one solution (ADR-0088).
+    """
+
+    rows: Sequence[Sequence[float]] = _matrix(problem).values
+    sides = budgeted.sides
+    if any(side < 0.0 for side in sides):
+        rows = [
+            [sides[i] * value * sides[j] for j, value in enumerate(row)]
+            for i, row in enumerate(rows)
+        ]
+    return solve_risk_budgets(
+        rows,
+        budgeted.budgets,
+        convergence_tolerance=problem.settings.convergence_tolerance,
+        max_sweeps=problem.settings.max_iterations,
+    )
+
+
+def _sized(
+    problem: ConstructionProblem, budgeted: _Budgeted, proportions: Sequence[float]
+) -> tuple[float, ...] | None:
+    """The signed weights at the stated size, or ``None`` when no positive size reaches it."""
+
+    if budgeted.gross or all(side > 0.0 for side in budgeted.sides):
+        # The proportions sum to one, and that is the exposure stated.
+        return tuple(
+            side * budgeted.total * value
+            for side, value in zip(budgeted.sides, proportions, strict=True)
+        )
+    signed = [side * value for side, value in zip(budgeted.sides, proportions, strict=True)]
+    net = math.fsum(signed)
+    if abs(net) <= problem.settings.convergence_tolerance or (net > 0.0) != (budgeted.total > 0.0):
+        return None
+    return tuple(budgeted.total / net * value for value in signed)
+
+
+def _not_converged(iterate: RiskParityIterate) -> _Outcome:
+    return _Outcome(
+        ConstructionStatus.ITERATION_LIMIT,
+        None,
+        iterate.sweeps,
+        (),
+        (),
+        iterate.max_deviation,
+        f"Coordinate descent reached {iterate.sweeps} sweeps with a largest budget deviation "
+        f"of {iterate.max_deviation:.3g}, above the tolerance.",
+        budget_deviation=iterate.max_deviation,
+    )
+
+
+def _on_budget(iterate: RiskParityIterate, weights: tuple[float, ...]) -> _Outcome:
+    return _Outcome(
+        ConstructionStatus.OPTIMAL,
+        weights,
+        iterate.sweeps,
+        (),
+        (),
+        iterate.max_deviation,
+        f"Converged in {iterate.sweeps} sweeps: every risk share within "
+        f"{iterate.max_deviation:.3g} of its budget.",
+        budget_deviation=iterate.max_deviation,
+    )
+
+
+def _unmet(
+    problem: ConstructionProblem, compiled: _Compiled, weights: Sequence[float]
+) -> list[str]:
+    """The constraints ``weights`` breaks by more than the feasibility tolerance."""
+
+    tolerance = problem.settings.feasibility_tolerance
+    residuals = constraint_residuals(_Constraints(compiled.linear, compiled.absolute), weights)
+    unmet = [label for label, residual in residuals.items() if residual > tolerance]
+    cap = problem.constraints.max_volatility
+    if cap is not None and _volatility(weights, _matrix(problem).values) > cap + tolerance:
+        unmet.append(f"volatility <= {cap!r}")
+    unmet.extend(
+        limit.label
+        for limit in compiled.volatilities
+        if limit.volatility(weights) > limit.maximum + tolerance
+    )
+    return unmet
+
+
 def _risk_parity(
     problem: ConstructionProblem, compiled: _Compiled, objective: RiskParity
 ) -> _Outcome:
-    constraints = problem.constraints
-    universe = problem.universe
-    if not constraints.net_exposure.is_exact or not (constraints.net_exposure.lower or 0.0) > 0.0:
-        raise ConstructionInputError(
-            "Risk parity needs an exact, positive net exposure: the budgets are shares of a long "
-            "portfolio's risk."
-        )
-    budget = constraints.net_exposure.lower
-    assert budget is not None
-    if objective.budgets is None:
-        budgets = [1.0 / len(universe)] * len(universe)
-    else:
-        if set(objective.budgets) != set(universe):
-            raise ConstructionInputError(
-                "Risk budgets must name exactly the universe: missing "
-                f"{sorted(set(universe) - set(objective.budgets))}, outside "
-                f"{sorted(set(objective.budgets) - set(universe))}."
-            )
-        budgets = [float(objective.budgets[asset]) for asset in universe]
-    settings = problem.settings
-    iterate = solve_risk_budgets(
-        _matrix(problem).values,
-        budgets,
-        convergence_tolerance=settings.convergence_tolerance,
-        max_sweeps=settings.max_iterations,
-    )
+    budgeted = _budgeted(problem, objective)
+    iterate = _own_proportions(problem, budgeted)
     if not iterate.converged:
+        return _not_converged(iterate)
+    weights = _sized(problem, budgeted, iterate.weights)
+    if weights is None:
+        net = math.fsum(s * w for s, w in zip(budgeted.sides, iterate.weights, strict=True))
         return _Outcome(
-            ConstructionStatus.ITERATION_LIMIT,
+            ConstructionStatus.INFEASIBLE,
             None,
             iterate.sweeps,
             (),
-            (),
+            ("risk budgets", budgeted.label),
             iterate.max_deviation,
-            f"Coordinate descent reached {iterate.sweeps} sweeps with a largest budget deviation "
-            f"of {iterate.max_deviation:.3g}, above the tolerance.",
+            f"On the sides stated, the portfolio with these risk budgets is net {net:.6g} of its "
+            "gross exposure, and no size of it has the net exposure asked for.",
             budget_deviation=iterate.max_deviation,
         )
-    weights = tuple(budget * value for value in iterate.weights)
-    residuals = constraint_residuals(_Constraints(compiled.linear, compiled.absolute), weights)
-    unmet = [
-        label for label, residual in residuals.items() if residual > settings.feasibility_tolerance
-    ]
-    cap = constraints.max_volatility
-    if (
-        cap is not None
-        and _volatility(weights, _matrix(problem).values) > cap + settings.feasibility_tolerance
-    ):
-        unmet.append(f"volatility <= {cap!r}")
+    unmet = _unmet(problem, compiled, weights)
     if unmet:
         return _Outcome(
             ConstructionStatus.INFEASIBLE,
@@ -3514,17 +3950,190 @@ def _risk_parity(
             "constraints; no portfolio with these budgets can.",
             budget_deviation=iterate.max_deviation,
         )
-    return _Outcome(
-        ConstructionStatus.OPTIMAL,
-        weights,
-        iterate.sweeps,
-        (),
-        (),
-        iterate.max_deviation,
-        f"Converged in {iterate.sweeps} sweeps: every risk share within "
-        f"{iterate.max_deviation:.3g} of its budget.",
-        budget_deviation=iterate.max_deviation,
+    return _on_budget(iterate, weights)
+
+
+def _bounded_size(problem: ConstructionProblem, sides: Sequence[float]) -> None:
+    """Refuse a book of longs and shorts that nothing keeps from being levered without end.
+
+    Held to its net exposure alone, such a book has no nearest portfolio when the budgets'
+    own is net the other way: the criterion falls for as long as the book grows
+    (ADR-0088). What bounds the size is asked for whatever the covariance turns out to be,
+    so a study learns of it at its first date.
+    """
+
+    constraints = problem.constraints
+    bounds = [constraints.bounds.for_asset(asset) for asset in problem.universe]
+    each = constraints.max_abs_weight is not None
+    # With the net exposure exact, one side bounded bounds the other.
+    longs = all(high is not None for side, (_, high) in zip(sides, bounds, strict=True) if side > 0)
+    shorts = all(low is not None for side, (low, _) in zip(sides, bounds, strict=True) if side < 0)
+    if not (
+        each
+        or longs
+        or shorts
+        or constraints.max_gross_exposure is not None
+        or constraints.max_volatility is not None
+        or constraints.turnover is not None
+    ):
+        raise ConstructionInputError(
+            "NearestRiskParity with longs and shorts needs its size bounded: a net exposure alone "
+            "lets the book be levered without end. State the target's gross_exposure, a cap on "
+            "gross exposure, volatility or turnover, or a bound on every long or every short."
+        )
+
+
+def _nearest_risk_parity(
+    problem: ConstructionProblem, compiled: _Compiled, objective: NearestRiskParity
+) -> _Outcome:
+    """The budgets' own portfolio where it keeps the constraints, else the nearest that does."""
+
+    settings = problem.settings
+    universe = problem.universe
+    rows = _matrix(problem).values
+    budgeted = _budgeted(problem, objective.target)
+    if not budgeted.gross and not budgeted.one_sided:
+        _bounded_size(problem, budgeted.sides)
+    iterate = _own_proportions(problem, budgeted)
+    if not iterate.converged:
+        return _not_converged(iterate)
+    own = _sized(problem, budgeted, iterate.weights)
+    if own is not None and not _unmet(problem, compiled, own):
+        return replace(_on_budget(iterate, own), objective_value=0.0)
+    spent = "The portfolio nearest the risk budgets was not reached within the step budget."
+    if iterate.sweeps >= settings.max_iterations:
+        return _Outcome(
+            ConstructionStatus.ITERATION_LIMIT, None, iterate.sweeps, (), (), math.inf, spent
+        )
+    if own is None:
+        # Proportions are all the first program reads of it, so any size will do.
+        own = tuple(
+            side * abs(budgeted.total) * value
+            for side, value in zip(budgeted.sides, iterate.weights, strict=True)
+        )
+    cap = problem.constraints.max_volatility
+    if cap == 0.0:
+        return _Outcome(
+            ConstructionStatus.INFEASIBLE,
+            None,
+            iterate.sweeps,
+            (),
+            ("risk budgets", f"volatility <= {cap!r}"),
+            0.0,
+            "Every asset has a budget, so the portfolio holds something and has volatility.",
+        )
+    whole = (
+        ()
+        if cap is None
+        else (VolatilityLimit(f"volatility <= {cap!r}", tuple(range(len(universe))), rows, cap),)
     )
+    constraints = compiled.linear
+    if budgeted.gross:
+        stated = tuple(enumerate(budgeted.sides))
+        constraints = (
+            LinearConstraint(budgeted.label, stated, budgeted.total, True),
+            *constraints,
+        )
+    names = tuple(
+        f"{'short' if side < 0.0 else 'long'}[{asset}]"
+        for side, asset in zip(budgeted.sides, universe, strict=True)
+    )
+
+    def solve(
+        curvature: tuple[tuple[float, ...], ...],
+        linear: tuple[float, ...],
+        floors: tuple[float, ...],
+        used: int,
+    ) -> QuadraticSolution:
+        return _solve(
+            problem,
+            1.0,
+            linear,
+            (
+                *constraints,
+                *(
+                    LinearConstraint(name, ((index, side),), floor, False)
+                    for index, (name, side, floor) in enumerate(
+                        zip(names, budgeted.sides, floors, strict=True)
+                    )
+                ),
+            ),
+            compiled.absolute,
+            iterate.sweeps + used,
+            curvature,
+            (*whole, *compiled.volatilities),
+        )
+
+    nearest = solve_nearest_risk_budgets(
+        solve,
+        rows,
+        budgeted.budgets,
+        own,
+        budgeted.exposure,
+        budgeted.total,
+        feasibility_tolerance=settings.feasibility_tolerance,
+        convergence_tolerance=settings.convergence_tolerance,
+        max_iterations=settings.max_iterations - iterate.sweeps,
+    )
+    outcome = replace(
+        _from_solution(nearest.solution, 0),
+        status=_STATUS[nearest.status],
+        weights=nearest.weights,
+        iterations=iterate.sweeps + nearest.iterations,
+        stationarity=max(nearest.solution.stationarity, nearest.stationarity),
+    )
+    if nearest.weights is None:
+        if nearest.status is SolveStatus.INFEASIBLE:
+            return replace(
+                outcome,
+                detail=(
+                    "No portfolio within the constraints holds every asset on its stated side: "
+                    f"{outcome.detail}"
+                ),
+            )
+        limited = nearest.status is SolveStatus.ITERATION_LIMIT
+        return replace(outcome, binding=(), detail=spent if limited else outcome.detail)
+    contributions = euler_decomposition(
+        dict(zip(universe, nearest.weights, strict=True)), _matrix(problem)
+    ).relative
+    deviation = max(
+        abs(contributions[asset] - budget)
+        for asset, budget in zip(universe, budgeted.budgets, strict=True)
+    )
+    return replace(
+        outcome,
+        budget_deviation=deviation,
+        objective_value=_excess(rows, budgeted.budgets, nearest.weights, own),
+        detail=(
+            f"Optimal: no portfolio within the constraints is nearer the risk budgets. The "
+            f"largest distance of a risk share from its budget is {deviation:.3g}."
+            f"{_with_room(nearest.solution)}"
+        ),
+    )
+
+
+def _excess(
+    rows: Sequence[Sequence[float]],
+    budgets: Sequence[float],
+    weights: Sequence[float],
+    own: Sequence[float],
+) -> float:
+    """How much further ``weights`` is than the budgets' own portfolio, in the criterion's terms.
+
+    ``ln sqrt(w' C w) - sum_i b_i ln |w_i|`` at the one less at the other. The logarithms
+    are the decimal module's, correctly rounded and so the same on every platform.
+    """
+
+    def log(value: float) -> Decimal:
+        return Decimal(value).ln(_CONTEXT)
+
+    apart = _CONTEXT.divide(
+        _CONTEXT.subtract(log(_variance(weights, rows)), log(_variance(own, rows))), Decimal(2)
+    )
+    for budget, weight, held in zip(budgets, weights, own, strict=True):
+        moved = _CONTEXT.subtract(log(abs(weight)), log(abs(held)))
+        apart = _CONTEXT.subtract(apart, _CONTEXT.multiply(Decimal(budget), moved))
+    return max(0.0, float(apart))
 
 
 # --------------------------------------------------------------------------- #
@@ -3555,7 +4164,8 @@ def construct(
             of the protocol whose class no certified method takes, a linear
             objective with a weight no constraint bounds or under a volatility
             cap (ADR-0063). Also a backend under an objective that is not
-            linear (ADR-0057).
+            linear (ADR-0057), and a book of longs and shorts of unbounded size
+            under :class:`NearestRiskParity` (ADR-0088).
     """
 
     # An objective of the protocol is admitted, or refused, before anything is solved.
@@ -3566,10 +4176,13 @@ def construct(
             f"{type(problem.objective).__name__} is not linear, and a backend solves the linear "
             "method's program only (ADR-0057): solve it without one."
         )
-    if linear and problem.constraints.max_volatility is not None:
+    if linear and (
+        problem.constraints.max_volatility is not None or problem.constraints.group_volatility
+    ):
         raise ConstructionInputError(
             f"A volatility cap under {type(problem.objective).__name__} has no certified method: "
-            "the cap is quadratic, and the linear program takes linear rows only (ADR-0063)."
+            "the cap, on the portfolio or on a group, is quadratic, and the linear program takes "
+            "linear rows only (ADR-0063)."
         )
     if problem.constraints.limits and not linear:
         raise ConstructionInputError(
@@ -3652,6 +4265,8 @@ def construct(
         outcome = _maximum_diversification(problem, compiled)
     elif isinstance(objective, RiskParity):
         outcome = _risk_parity(problem, compiled, objective)
+    elif isinstance(objective, NearestRiskParity):
+        outcome = _nearest_risk_parity(problem, compiled, objective)
     elif isinstance(objective, MaximumReturn):
         outcome = _maximum_return(problem, compiled, objective)
     elif isinstance(objective, MinimumCVaR):
@@ -3733,9 +4348,8 @@ def _admitted(problem: ConstructionProblem) -> Callable[[ConstructionProblem, _C
         ConstructionInputError: If the objective states no class or rendering, or a
             class no certified method takes: ``NONCONVEX`` always, and ``CONVEX``,
             which only the package's own objectives have methods for. Also a
-            ``LINEAR`` one that states no linear form, a ``CONVEX_QUADRATIC`` one
-            that states no quadratic form, or a quadratic one under a volatility
-            cap.
+            ``LINEAR`` one that states no linear form, or a ``CONVEX_QUADRATIC``
+            one that states no quadratic form.
     """
 
     objective = problem.objective
@@ -3763,18 +4377,17 @@ def _admitted(problem: ConstructionProblem) -> Callable[[ConstructionProblem, _C
         return partial(_protocol_linear, objective=objective)
     if not isinstance(objective, QuadraticObjective):
         raise ConstructionInputError(f"{name} is CONVEX_QUADRATIC but states no quadratic_form.")
-    if problem.constraints.max_volatility is not None:
-        raise ConstructionInputError(
-            f"A volatility cap under {name} has no certified method: only the package's "
-            "minimum-variance and mean-variance objectives take one."
-        )
     return partial(_protocol_quadratic, objective=objective)
 
 
 def _protocol_quadratic(
     problem: ConstructionProblem, compiled: _Compiled, objective: QuadraticObjective
 ) -> _Outcome:
-    """A ``CONVEX_QUADRATIC`` objective of the protocol, by the certified quadratic methods."""
+    """A ``CONVEX_QUADRATIC`` objective of the protocol, by the certified quadratic methods.
+
+    Its curvature is a multiple of the covariance, as a mean-variance objective's is, so
+    since v4.4 (ADR-0088) a volatility cap is met the same way: by raising the multiple.
+    """
 
     form = objective.quadratic_form(problem)
     name = type(objective).__name__
@@ -3789,7 +4402,14 @@ def _protocol_quadratic(
             f"{sorted(set(universe) - set(form.linear))}, outside "
             f"{sorted(set(form.linear) - set(universe))}."
         )
-    return _qp(problem, compiled, form.scale, [form.linear[asset] for asset in universe], 0)
+    linear = [form.linear[asset] for asset in universe]
+
+    def solve_at(scale: float, iterations: int) -> _Outcome:
+        return _qp(problem, compiled, scale, linear, iterations)
+
+    if problem.constraints.max_volatility is None:
+        return solve_at(form.scale, 0)
+    return _cap(problem, compiled, solve_at, form.scale)
 
 
 # --------------------------------------------------------------------------- #
@@ -4323,7 +4943,7 @@ def construct_with_cardinality(problem: ConstructionProblem, max_names: int) -> 
 
     if isinstance(max_names, bool) or not isinstance(max_names, int) or max_names < 1:
         raise ConstructionInputError(f"max_names must be a positive integer, got {max_names!r}.")
-    if isinstance(problem.objective, RiskParity):
+    if isinstance(problem.objective, RiskParity | NearestRiskParity):
         raise ConstructionInputError(
             "Risk parity states its budgets over the whole universe, so a cardinality limit would "
             "change what is stated: state budgets over the names wanted instead."

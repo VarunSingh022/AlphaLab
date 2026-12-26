@@ -13,15 +13,26 @@ omission.
 """
 
 import inspect
+from collections.abc import Mapping
 from dataclasses import fields
+from decimal import Decimal
+from types import ModuleType
+from typing import Any, get_type_hints
 
+import pytest
+
+from alphalab.allocation import snapshot as allocation_snapshot
 from alphalab.lifecycle.snapshot import LifecycleSnapshot
 from alphalab.lifecycle.state import LifecycleState
 from alphalab.oms.snapshot import OMSSnapshot
 from alphalab.oms.state import OMSState
+from alphalab.persistence.decode import as_str
+from alphalab.persistence.serializer import deserialize, serialize
+from alphalab.portfolio import snapshot as portfolio_snapshot
 from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.position import Position
 from alphalab.portfolio.snapshot import PortfolioSnapshot
+from alphalab.runtime import snapshot as pipeline_snapshot
 
 
 def _names(cls: type) -> set[str]:
@@ -37,7 +48,7 @@ def test_the_portfolio_snapshot_covers_every_state_field() -> None:
     """``cash`` and ``ledger`` are carried under the names of what they hold."""
 
     carried = _names(PortfolioSnapshot) | {
-        "cash",  # -> balances + reserved
+        "cash",  # -> balances + reserved + posted
         "ledger",  # -> transactions
         # v4.2.0 (FUT-015): derived from the transactions' settlement metadata
         # and rebuilt from them on restore (settlement.pending_from), never
@@ -74,7 +85,7 @@ def test_the_position_decoder_reads_every_position_field() -> None:
 
 
 def test_the_portfolio_snapshot_carries_nothing_the_state_does_not_have() -> None:
-    derived = {"balances", "reserved", "transactions", "schema_version"}
+    derived = {"balances", "reserved", "posted", "transactions", "schema_version"}
     unexpected = _names(PortfolioSnapshot) - _names(PortfolioState) - derived
 
     assert not unexpected, f"PortfolioSnapshot invents: {sorted(unexpected)}"
@@ -128,3 +139,58 @@ def test_the_oms_snapshot_covers_every_state_field() -> None:
     missing = _names(OMSState) - carried
 
     assert not missing, f"OMSState fields absent from OMSSnapshot: {sorted(missing)}"
+
+
+# --------------------------------------------------------------------------- #
+# Events
+# --------------------------------------------------------------------------- #
+
+#: A value of each type an event's own fields are declared as. A field of any
+#: other type is a value with a decoder of its own (an order request, a quote).
+SAMPLES: Mapping[Any, Any] = {
+    Decimal: Decimal("1.50"),
+    Decimal | None: Decimal("2.50"),
+    float: 2.0,
+    int: 3,
+    str: "text",
+    tuple[str, ...]: ("one", "two"),
+}
+
+
+@pytest.mark.parametrize(
+    ("module", "events", "decoders"),
+    [
+        (pipeline_snapshot, "_MARKET_EVENTS", "_MARKET_FIELDS"),
+        (pipeline_snapshot, "_STRATEGY_EVENTS", "_STRATEGY_FIELDS"),
+        (pipeline_snapshot, "_RISK_EVENTS", "_RISK_FIELDS"),
+        (pipeline_snapshot, "_EXECUTION_EVENTS", "_EXECUTION_FIELDS"),
+        (pipeline_snapshot, "_ANALYTICS_EVENTS", "_ANALYTICS_FIELDS"),
+        (portfolio_snapshot, "_EVENT_TYPES", "_EVENT_FIELD_DECODERS"),
+        (allocation_snapshot, "_EVENT_TYPES", "_EVENT_FIELD_DECODERS"),
+    ],
+    ids=["market", "strategy", "risk", "execution", "analytics", "portfolio", "allocation"],
+)
+def test_an_events_field_is_read_back_as_the_type_it_declares(
+    module: ModuleType, events: str, decoders: str
+) -> None:
+    """A field no decoder is named for is read as text.
+
+    So an amount added to an event and to no table comes back as a string: equal
+    to nothing it should equal, and refused by nothing until it is added to.
+    """
+
+    table: Mapping[str, type] = getattr(module, events)
+    readers: Mapping[str, Any] = getattr(module, decoders)
+    read = 0
+    for name, event in table.items():
+        hints = get_type_hints(event)
+        for field in fields(event):
+            if hints[field.name] not in SAMPLES:
+                assert field.name in readers, f"{name}.{field.name} has no decoder"
+                continue
+            sample = SAMPLES[hints[field.name]]
+            written = deserialize(serialize({"value": sample}))["value"]
+            value = readers.get(field.name, as_str)(written, f"{name}.{field.name}")
+            assert (type(value), value) == (type(sample), sample), f"{name}.{field.name}"
+            read += 1
+    assert read

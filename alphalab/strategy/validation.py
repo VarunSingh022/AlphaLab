@@ -53,7 +53,7 @@ def validate_intent(intent: Intent) -> None:
     if not (isinstance(strength, Decimal) and strength.is_finite() and _ZERO <= strength <= _ONE):
         raise InvalidIntentError(f"Intent strength must be between 0.0 and 1.0, got {strength}.")
     if isinstance(intent.timestamp, bool) or not (
-        isinstance(intent.timestamp, int | float)
+        isinstance(intent.timestamp, (int, float))  # a tuple: a union is built on every call
         and math.isfinite(intent.timestamp)
         and intent.timestamp >= 0
     ):
@@ -72,6 +72,8 @@ def validate_intent(intent: Intent) -> None:
         _require_election(intent)
     if intent.kind is IntentKind.AMEND:
         _require_amend(intent)
+    if intent.kind is IntentKind.CAPITAL:
+        _require_capital(intent)
     if intent.legs or intent.kind is IntentKind.PACKAGE:
         _require_legs(intent)
 
@@ -102,6 +104,25 @@ def _require_legs(intent: Intent) -> None:
             raise InvalidIntentError(f"A leg names its asset, got {leg.instrument!r}.")
         if not isinstance(leg.ratio, Decimal) or not leg.ratio.is_finite():
             raise InvalidIntentError(f"A leg's ratio must be a finite Decimal, got {leg.ratio!r}.")
+
+
+def _require_capital(intent: Intent) -> None:
+    """A capital instruction states an amount, and nothing an order would (ADR-0096)."""
+
+    if intent.target < _ZERO:
+        raise InvalidIntentError(
+            f"A capital instruction's target is what its member has, zero at least, got "
+            f"{intent.target}."
+        )
+    if intent.strength != _ONE:
+        raise InvalidIntentError(
+            f"A capital instruction's strength must be 1, got {intent.strength}."
+        )
+    if intent.terms != OrderTerms():
+        raise InvalidIntentError(
+            "A capital instruction is not an order and states no order terms; leave terms at the "
+            "default."
+        )
 
 
 def _require_amend(intent: Intent) -> None:

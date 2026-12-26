@@ -264,7 +264,7 @@ def sample_variance(values: Sequence[float]) -> float:
     _require_finite(values, "A sample variance")
     average = _average(values)
     try:
-        variance = sum((value - average) ** 2 for value in values) / (len(values) - 1)
+        variance = sum([d * d for d in [value - average for value in values]]) / (len(values) - 1)
     except OverflowError:
         variance = math.inf
     if not math.isfinite(variance):
@@ -362,8 +362,8 @@ def standardized_moments(values: Sequence[float]) -> StandardizedMoments:
     count = len(values)
     standardized = [(value - average) / deviation for value in values]
     return StandardizedMoments(
-        skewness=sum(value**3 for value in standardized) / count,
-        kurtosis=sum(value**4 for value in standardized) / count,
+        skewness=sum([z * z * z for z in standardized]) / count,
+        kurtosis=sum([(z * z) * (z * z) for z in standardized]) / count,
         observations=count,
     )
 
@@ -431,8 +431,9 @@ def newey_west_standard_error(values: Sequence[float], lag: int) -> float:
     Raises:
         AlphaLabValidationError: If ``lag`` is negative, the series has at most
             ``lag + 1`` values (the highest autocovariance would rest on one
-            product), any value is not finite, or the long-run variance is zero
-            -- a series with no variation has no standard error to report.
+            product), any value is not finite, the long-run variance leaves the
+            float range, as the sample variance's would, or it is zero -- a
+            series with no variation has no standard error to report.
     """
 
     if isinstance(lag, bool) or not isinstance(lag, int) or lag < 0:
@@ -446,13 +447,22 @@ def newey_west_standard_error(values: Sequence[float], lag: int) -> float:
     _require_finite(values, "A Newey-West standard error")
     average = _average(values)
     deviations = [value - average for value in values]
-    long_run = math.fsum(d * d for d in deviations) / count
-    for step in range(1, lag + 1):
-        weight = 1.0 - step / (lag + 1)
-        autocovariance = (
-            math.fsum(deviations[t] * deviations[t - step] for t in range(step, count)) / count
+    try:
+        long_run = math.fsum(d * d for d in deviations) / count
+        for step in range(1, lag + 1):
+            weight = 1.0 - step / (lag + 1)
+            autocovariance = (
+                math.fsum(deviations[t] * deviations[t - step] for t in range(step, count)) / count
+            )
+            long_run += 2.0 * weight * autocovariance
+    except ValueError:
+        # fsum met an overflowed product of each sign: -inf + inf (v4.4, W14).
+        long_run = math.inf
+    if not math.isfinite(long_run):
+        raise AlphaLabValidationError(
+            f"The long-run variance of these {count} values exceeds the float range; rescale "
+            "the series before computing its standard error."
         )
-        long_run += 2.0 * weight * autocovariance
     if not long_run > 0.0:
         raise AlphaLabValidationError(
             f"The long-run variance of these {count} values is {long_run!r}: a series with no "
@@ -605,8 +615,8 @@ def _pearson(xs: Sequence[float], ys: Sequence[float], count: int) -> float | No
         mean_x = sum(xs) / count
         mean_y = sum(ys) / count
         covariance = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True))
-        variance_x = sum((x - mean_x) ** 2 for x in xs)
-        variance_y = sum((y - mean_y) ** 2 for y in ys)
+        variance_x = sum([d * d for d in [x - mean_x for x in xs]])
+        variance_y = sum([d * d for d in [y - mean_y for y in ys]])
     except OverflowError:
         return None
 
@@ -680,7 +690,7 @@ def linear_regression(ys: Sequence[float], xs: Sequence[float]) -> LinearFit:
         mean_x = _average(xs)
         mean_y = _average(ys)
 
-        variance_x = sum((x - mean_x) ** 2 for x in xs)
+        variance_x = sum([d * d for d in [x - mean_x for x in xs]])
         if variance_x == 0.0:
             raise AlphaLabValidationError(
                 f"A linear regression is undetermined because x is constant over all {count} "
@@ -692,8 +702,8 @@ def linear_regression(ys: Sequence[float], xs: Sequence[float]) -> LinearFit:
         intercept = mean_y - slope * mean_x
         residuals = tuple(y - (intercept + slope * x) for x, y in zip(xs, ys, strict=True))
 
-        total = sum((y - mean_y) ** 2 for y in ys)
-        explained = None if total == 0.0 else 1.0 - sum(r**2 for r in residuals) / total
+        total = sum([d * d for d in [y - mean_y for y in ys]])
+        explained = None if total == 0.0 else 1.0 - sum([r * r for r in residuals]) / total
     except OverflowError:
         raise beyond_range from None
 

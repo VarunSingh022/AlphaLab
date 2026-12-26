@@ -36,6 +36,7 @@ from fractions import Fraction
 from typing import Final
 
 from alphalab.common.estimate import NumericalClass
+from alphalab.common.instant import kept_instant
 from alphalab.common.statistics import (
     mean,
     normal_cdf,
@@ -110,7 +111,7 @@ class TrialMatrix:
         if len(set(labels)) != len(labels):
             repeated = sorted({label for label in labels if labels.count(label) > 1})
             raise ResearchValidationError(f"Trial labels repeat: {repeated}.")
-        instants = require_chronological(tuple(float(value) for value in self.instants))
+        instants = require_chronological(tuple(kept_instant(value) for value in self.instants))
         if len(self.columns) != len(labels):
             raise ResearchValidationError(
                 f"{len(labels)} labels and {len(self.columns)} columns: each trial needs one."

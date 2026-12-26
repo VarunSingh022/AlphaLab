@@ -76,3 +76,21 @@ class AllocationReservationReleased(AllocationEvent):
     timestamp: float
     order_id: str
     released_notional: Decimal
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class StrategyCapitalSet(AllocationEvent):
+    """The run's allocator gave a member other capital than it had (v4.4, ADR-0096).
+
+    Attributes:
+        strategy_id: The member.
+        capital: What it has from here on, in the budget's currency.
+        previous: What it had.
+        allocator: The strategy that set it.
+    """
+
+    strategy_id: str
+    capital: Decimal
+    previous: Decimal
+    allocator: str

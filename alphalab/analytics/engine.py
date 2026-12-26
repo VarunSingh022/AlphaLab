@@ -37,6 +37,9 @@ from alphalab.common.ids import new_id
 #: Seconds in a year of 365.25 days: the span a curve's years are measured in.
 SECONDS_PER_YEAR: Final = 365.25 * 86400.0
 
+#: Zero, one value rather than a literal parsed on every instant (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
+
 
 @slot_init
 @dataclass(frozen=True, slots=True)
@@ -119,7 +122,7 @@ class AnalyticsEngine:
         for previous, current in itertools.pairwise(points):
             prev_eq = previous.total_equity
             curr_eq = current.total_equity
-            ret = float((curr_eq - prev_eq) / prev_eq) if prev_eq > Decimal("0") else 0.0
+            ret = float((curr_eq - prev_eq) / prev_eq) if prev_eq > _ZERO else 0.0
             period_returns.append(ret)
             equity_curve.append(float(curr_eq))
 

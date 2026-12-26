@@ -44,9 +44,27 @@ strategy affects anything: allocation nets intents, risk gates the requests,
 the OMS works them and the portfolio books the fills, exactly as for every
 other strategy.
 
-Two kinds are instructions, not orders, and never reach allocation. `EXERCISE`
-exercises the strategy's own option contracts (FUT-014). `CANCEL` (target 0)
-withdraws every order the strategy alone has working in an instrument, at once,
+**A target is reached with money the account has.** A sale's proceeds are not cash
+until the sale fills, so a cash account that moves whole from one asset to another
+sells at one decision and buys at the next (ADR-0046): the first purchase is refused
+for buying power, and the target, asked for again, is met. A strategy that states its
+targets at every slice does this by itself; `RebalancingStrategy` holds its purchases
+until its sales fill (`RebalanceExecution.SELLS_FIRST`); a book that leaves a turn's
+worth in cash never meets it.
+
+Six kinds are instructions, not orders. Each is carried out whichever hook returns it,
+and one the run cannot carry out is recorded in its strategies' events with the reason:
+
+| Kind | Asks for | Refused as |
+| --- | --- | --- |
+| `EXERCISE` | an exercise of the strategy's own option contracts (FUT-014) | `ExerciseRefused` |
+| `CANCEL` | what the strategy alone has working in an instrument, withdrawn | `CancelRefused` |
+| `AMEND` | the one order the strategy alone has working in an instrument, changed | `AmendRefused` |
+| `PACKAGE` | several instruments traded together, all or none (ADR-0062) | `PackageRefused` |
+| `ELECT` | an alternative a corporate action offers (FUT-024) | the action counts it or does not |
+| `CAPITAL` | what one strategy of the run has as its capital, below | `CapitalRefused` |
+
+`CANCEL` (target 0) takes effect at once,
 after the event's fills and before the batch's orders are placed -- so a cancel
 and a new limit in one return replace a quote, and a bracket, a one-cancels-other
 pair or a trailing stop is the strategy's own logic over `on_fill`, `on_order`
@@ -60,6 +78,17 @@ the order's queue priority; any other amend prepares a replacement, judged by
 allocation, risk and routing as a new order is, and commits it only if it is
 placed. If any of them refuses it, the original keeps working with its
 reservations held, and an `AmendRefused` records why (FUT-031).
+
+**Capital that moves during a run** (v4.4, ADR-0096). A run's budget states each
+strategy's amount, which its target weights are fractions of and, where the budget
+enforces ceilings, the most it may commit. `CapitalBudget(allocator="META")`, or
+`lab.with_allocator(config, "META")`, lets the strategy of that id change them: it returns `Intent("META", member, amount,
+kind=IntentKind.CAPITAL)` from any hook. It is asked before the others at every event, so
+what it sets is what they read in `context.capital.amount` and are sized against, in the
+same slice. `context.capital` also tells it who its members are, what each has and what
+each holds; no other strategy is told. An amount moves nothing a member holds: its next
+decision does. The account's own capital and exposure limit are not an allocator's to
+change. Example 104 moves capital by a published regime.
 
 ## 2. Several assets, several datasets
 

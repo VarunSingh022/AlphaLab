@@ -67,7 +67,7 @@ A stress is data, with a canonical key. The module imports `common` only.
 | `PriceGap` | An asset, an instant, a move: from the instant on, every price of the asset is moved by it |
 | `LiquidityDrought` | An asset, a window, a spread multiple and a depth fraction: within the window a quote's spread widens around its mid, and its sizes, a bar's volume and a tick's quantity shrink |
 | `CorrelationBreak` | Assets, a window, a seed: within the window each asset's own returns are reordered by its own seeded permutation, so each keeps its moves but they no longer move together |
-| `RateShock` | A currency pair, a window, a move: the schedule's exchange rates of the pair within the window move by it |
+| `RateShock` | A currency pair, a window, a move: the schedule's exchange rates of the pair within the window move by it, and since v4.4 every rate of its forward curves true within the window (ADR-0084) |
 | `DistributionCut` | An asset, a window, a scale: the schedule's distributions of the asset within the window are scaled |
 
 A `StressScenario` is a name and its stresses, applied in order. Its

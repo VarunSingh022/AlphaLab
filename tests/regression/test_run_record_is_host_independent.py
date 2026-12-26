@@ -123,8 +123,17 @@ def _host_dependent(source: str) -> list[str]:
         ):
             found.append(f"line {node.lineno}: math.{node.func.attr}")
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
-            exponent = node.right
-            if not (isinstance(exponent, ast.Constant) and isinstance(exponent.value, int)):
+            # A float raised to any power -- an integer one included -- is
+            # CPython's float_pow, which calls the host's libm pow: on macOS arm64
+            # pow(x, 2) is not x * x for 0.13% of inputs (v4.4, ledger NUM-019).
+            # Only an integer literal raised to an integer is exact arithmetic.
+            base, exponent = node.left, node.right
+            if not (
+                isinstance(base, ast.Constant)
+                and type(base.value) is int
+                and isinstance(exponent, ast.Constant)
+                and type(exponent.value) is int
+            ):
                 found.append(f"line {node.lineno}: {ast.unparse(node)}")
     return found
 
@@ -144,17 +153,63 @@ def test_the_guard_finds_a_libm_call_and_a_fractional_power() -> None:
     v40 = "def cagr(r, y):\n    return math.pow(r, 1.0 / y) - 1.0\n"
     assert _host_dependent(v40) == ["line 2: math.pow"]
     assert _host_dependent("x = r ** (1 / y)\n") == ["line 1: r ** (1 / y)"]
-    assert _host_dependent("x = math.sqrt(v) * r ** 2\n") == []
+    assert _host_dependent("x = math.sqrt(v) * r * r\n") == []
+    assert _host_dependent("x = 2 ** 53\n") == []
+    # v4.4 (NUM-019): an integer exponent on a float is libm's pow too.
+    assert _host_dependent("x = math.sqrt(v) * r ** 2\n") == ["line 1: r ** 2"]
 
 
 def test_the_variance_the_report_uses_is_exact_arithmetic() -> None:
-    """``sample_variance`` is the report path's one call outside ``analytics``."""
+    """``sample_variance`` is the report path's one call outside ``analytics``.
+
+    Since v4.4 (NUM-019) every function of ``alphalab.common.statistics`` is held
+    to it, but the two whose documentation says they are the host's: the normal
+    CDF through ``erfc`` and the quantile through ``NormalDist`` (their
+    host-independent forms are ``alphalab.common.distributions``'
+    correctly rounded ones, FUT-051).
+    """
 
     source = (ROOT / "alphalab" / "common" / "statistics.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
-    (function,) = [
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "sample_variance"
-    ]
-    assert _host_dependent(ast.unparse(function)) == []
+    functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+    assert "sample_variance" in functions and "standardized_moments" in functions
+    offenders = {
+        name: found
+        for name, node in functions.items()
+        if name not in {"normal_cdf", "normal_quantile"}
+        and (found := _host_dependent(ast.unparse(node)))
+    }
+    assert offenders == {}
+
+
+def test_an_integer_power_of_a_float_is_not_exact_arithmetic_on_every_host() -> None:
+    """Why the guard refuses ``x ** 2`` (v4.4, NUM-019).
+
+    IEEE 754 rounds ``x * x`` correctly; CPython computes ``x ** 2`` through the
+    host's ``pow``, which IEEE 754 does not require to be correctly rounded. On
+    the development host (macOS arm64) these squares differ, ``pow`` being the
+    less accurate; another host's ``pow`` may agree or err elsewhere, so a figure
+    computed through it is not the same bits on every host. The multiplication
+    is, and is the correctly rounded square.
+    """
+
+    from fractions import Fraction
+
+    # The first three are squares the development host's pow did not round correctly.
+    for value in (4.476778507188585, 1.2875670973069737, 4.589484917076446, 1.0 / 3.0):
+        exact = Fraction(value) * Fraction(value)
+        square = value * value
+        nearest = min(
+            (square, math.nextafter(square, math.inf), math.nextafter(square, -math.inf)),
+            key=lambda candidate: abs(Fraction(candidate) - exact),
+        )
+        assert square == nearest
+
+
+def test_the_variance_is_the_correctly_rounded_squares_sum() -> None:
+    """NUM-019's pin: macOS arm64's pow gave this variance as 40.083091604851305."""
+
+    from alphalab.common.statistics import sample_variance
+
+    value = 4.476778507188585
+    assert sample_variance([value, -value]) == 40.08309160485131 == (value * value) * 2.0

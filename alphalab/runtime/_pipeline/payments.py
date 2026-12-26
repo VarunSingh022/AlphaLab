@@ -1,0 +1,138 @@
+"""What the orders working pay when they fill, by the currency whose cash they pay it from.
+
+Part of :mod:`alphalab.runtime.execution_pipeline`'s decomposition (v4.3, GAP-34):
+it imports only from the pipeline's lower modules, and the pipeline module
+imports what it needs from here. Nothing here is public API.
+
+A book settling several currencies pays each fill from the cash of its own, so a
+purchase has to leave what the orders already working will pay in that currency
+(ACC-017). Until v4.4 each purchase went through all of them: beside two thousand
+that wait it took twenty times as long to place as beside none (V44-F38). What each
+asset's orders pay is now kept, as :mod:`~alphalab.runtime._pipeline.kept` says.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Hashable
+from decimal import Decimal
+from functools import partial
+from typing import Final, NamedTuple
+
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.instrument.record import InstrumentRecord
+from alphalab.instrument.terms import FxKind, FxTerms
+from alphalab.oms.order import Order as OMSOrder
+from alphalab.oms.status import Side as OMSSide
+from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
+from alphalab.runtime._pipeline.fx_margin import _margined_forward
+from alphalab.runtime._pipeline.instruments import _fx_record
+from alphalab.runtime._pipeline.kept import _KEPT_FROM, _NOT_KEPT, _of_the_orders, _Terms
+from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.values import _settlement_currency_for
+
+_ZERO: Final = Decimal("0")
+
+#: What is kept beside the prices, by name.
+_PAYMENTS: Final = "what the working orders pay"
+
+
+class _Payment(NamedTuple):
+    """What an order pays when it fills."""
+
+    currency: str
+    amount: Decimal
+    #: Whether its pair's line carries it: owed at the deal's value date, not paid from cash.
+    on_line: bool
+
+
+def _fx_line(record: InstrumentRecord, currency: str) -> Decimal | None:
+    """The line ``record``'s pair declares in ``currency``, or ``None`` (ADR-0077)."""
+
+    terms = record.terms
+    line = terms.line if isinstance(terms, FxTerms) else None
+    return line.amount if line is not None and line.currency == currency else None
+
+
+def _payment_of(state: ExecutionPipelineState, order: OMSOrder) -> _Payment | None:
+    """What is left of ``order`` pays when it fills, at its limit or the market; ``None``: nothing.
+
+    A purchase pays its value in the currency it settles in, and a sale of a currency
+    pair the base it delivers (ADR-0067). Any other sale pays nothing. Nor does a deal
+    that exchanges nothing when it is struck, whose value was held back from its
+    currency's cash until v4.4 (V44-F40): a contract settled by variation, a
+    non-deliverable forward, whose difference is owed at its fixing. What the agreement
+    of a forward dealt on margin may call for is
+    :func:`~alphalab.runtime._pipeline.fx_margin._held_back`'s.
+    """
+
+    asset_id = order.asset_id
+    pair = _fx_record(state, asset_id)
+    if pair is not None:
+        terms = pair.terms
+        assert isinstance(terms, FxTerms)  # the registry's fx_pairs says so
+        if terms.kind is FxKind.NDF or _margined_forward(state, asset_id) is not None:
+            return None
+        if order.side is not OMSSide.BUY:
+            base, delivered = terms.base, order.remaining_quantity
+            return _Payment(base, delivered, _fx_line(pair, base) is not None)
+    economics = _economics_of(state, asset_id)
+    if order.side is not OMSSide.BUY or not (
+        economics is None or economics.settlement.pays_notional
+    ):
+        return None
+    currency = _settlement_currency_for(state, asset_id)
+    price = order.limit_price or state.market_prices.get(asset_id, _ZERO)
+    multiply = ACCOUNTING_CONTEXT.multiply
+    amount = multiply(multiply(order.remaining_quantity, price), _multiplier(economics))
+    return _Payment(currency, amount, pair is not None and _fx_line(pair, currency) is not None)
+
+
+def _working_payments(state: ExecutionPipelineState, currency: str, *, owed: bool) -> Decimal:
+    """What the orders working would pay in ``currency``, each at its limit or the market.
+
+    ``owed`` counts what a deal on its pair's line would owe at its value date:
+    a payment made at another deal's value date may follow it, and one made now
+    does not (ADR-0077).
+    """
+
+    if len(state.oms.active_orders) >= _KEPT_FROM:
+        try:
+            kept = _of_the_orders(
+                state,
+                _PAYMENTS,
+                (state.config, state.portfolio.account),
+                partial(_payments_in, state),
+                _at_no_rate,
+            )
+        except _NOT_KEPT:
+            kept = None
+        summed = None if kept is None else kept.total((currency, owed))
+        if summed is not None:
+            return summed
+    total = _ZERO
+    for order_id in state.oms.active_orders:
+        pays = _payment_of(state, state.oms.orders.find(order_id))
+        if pays is not None and pays.currency == currency and (owed or not pays.on_line):
+            total = ACCOUNTING_CONTEXT.add(total, pays.amount)
+    return total
+
+
+def _payments_in(state: ExecutionPipelineState, asset_id: str) -> _Terms | None:
+    """What the orders working in ``asset_id`` pay; ``None`` when there are none."""
+
+    orders = [state.oms.orders.find(each) for each in state.oms.working_orders_for(asset_id)]
+    if not orders:
+        return None
+    paid: dict[Hashable, list[Decimal]] = {}
+    for order in orders:
+        pays = _payment_of(state, order)
+        if pays is not None:
+            for owed in (True,) if pays.on_line else (True, False):
+                paid.setdefault((pays.currency, owed), []).append(pays.amount)
+    return _Terms(len(orders), tuple((name, tuple(each)) for name, each in paid.items()))
+
+
+def _at_no_rate(currency: str) -> Hashable:
+    """What a payment is read at: it is in the currency it is paid in."""
+
+    raise AssertionError(f"no payment is converted, and one named {currency}")

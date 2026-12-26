@@ -46,6 +46,9 @@ CONSTANTS: dict[str, str] = {
     "QUEUE_BOOK_SCHEMA": "alphalab.backtesting.queueing",
     # v4.3 (ADR-0053): a run's provenance record, filed as evidence beside a run.
     "RUN_PROVENANCE_SCHEMA": "alphalab.backtesting.provenance",
+    # v4.4 (ADR-0093): a strategy's settings kept with their types, carried inside
+    # a run's payload.
+    "TYPED_CONFIGURATION_SCHEMA": "alphalab.strategy.configuration",
 }
 
 #: The eleven durable states' constants: every table must list each of them.

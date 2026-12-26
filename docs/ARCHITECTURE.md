@@ -79,6 +79,15 @@ a stream position, now `RunEngine.id_source_at`, through which both the run's
 stream and the replay cursor's continue. A declared retention bounds the
 cursor's lifecycle log as it bounds every audit trail (PER-010).
 
+**v4.4 (ADR-0095)** gives every driver what a run is told between its records.
+`alphalab.runtime.inputs` states what a driver asks, `TimedInputs` and `InputCursor`,
+and `RunSchedule` and `ScheduleCursor` answer: a backtest, a replay, a paper session
+(`TradingSession.run(schedule=)`), a live one (`LiveSession.advance(inputs=)` and
+`deliver_due`) and an episode (`EpisodeSpec.schedule`) all apply one schedule at the same
+places. The runtime imports no schedule; the backtesting package owns it and depends on
+the runtime, as before. A live session saves how far it was told, so a restart repeats
+nothing.
+
 **v3.1 (ADR-0036)** added the universal data-ingestion path inside
 `alphalab.data` — source provenance, CSV reading, schema detection, structured
 validation, cleaning under an explicit policy, quality reporting, market
@@ -212,7 +221,10 @@ exact liquidation price; exchange-rate risk as factors and every factor's share
 of a book's volatility (`alphalab.analytics.factor_risk`); a factor model
 stated by its structure (`alphalab.analytics.FactorStructure`), which
 construction takes without writing `n²` values out; a box uncertainty set on a
-book that may short; checkpoint segments that carry only what changed.
+book that may short; checkpoint segments that carry only what changed. FX
+forwards may be valued before they settle at the forward curves a run is given
+(`Account.forwards`, ADR-0084), and dealt on margin by the terms a dealer's
+agreement states (`Account.agreements`, ADR-0085).
 The freeze: one name for one contract, the public API and every persisted name
 recorded as data and held by tests (`docs/api`), and a release certificate
 (`docs/audit/RELEASE_CERTIFICATION.md`). It adds no package and no package edge,
@@ -248,7 +260,7 @@ market event (Quote / Bar / Tick)
    → market price update                 → market_prices
    → PortfolioEngine.update_market_prices→ positions marked, unrealized P&L      (v2.1)
    → risk resync from the marked book    → NAV / exposure / margin               (v2.1)
-   → StrategyEngine.process_event        → Intents
+   → StrategyEngine.process_event        → Intents (the budget's allocator first: ADR-0096)
    → AllocationEngine.allocate           → core.OrderRequest[] + reservations    (v2.2)
    → (drop requests with no market price)→ result.unpriced_requests              (v2.1)
    → RiskEngine.evaluate                 → RiskDecision (rejection releases)     (v2.2)
@@ -331,18 +343,40 @@ runs of one workload agreed on every number and disagreed on every identity.
 
 `alphalab.common.ids` now routes all of them through one `new_id()`, and
 `use_id_source(source)` scopes where that source is for the duration of a block.
-`RunConfig.seed` installs a `DeterministicIdSource` for the run and is
-recorded on the result. With a seed, repeated runs are identical field for
-field — orders, fills, positions, cash, realized and unrealized P&L, analytics.
-Without one, identifiers stay on `uuid4` and only the economics reproduce. Either
-way the run's scope is its own: an unseeded run started inside another seeded
-scope installs `uuid4` rather than inheriting that stream, so it neither mints
-from it nor moves it (DET-007; until v4.3 it did both).
+A source is a callable that returns an identifier's text, a `str`: `new_id()`
+returns the object it answered, neither converted nor checked, and an engine
+records that object's `str()`. `RunConfig.seed` installs a
+`DeterministicIdSource` for the run and is recorded on the result. With a seed,
+repeated runs are identical field for field — orders, fills, positions, cash,
+realized and unrealized P&L, analytics. Without one, identifiers stay on `uuid4`
+and only the economics reproduce. Either way the run's scope is its own: an
+unseeded run started inside another seeded scope installs `uuid4` rather than
+inheriting that stream, so it neither mints from it nor moves it (DET-007; until
+v4.3 it did both).
 
 The source is an ambient `ContextVar`, deliberately: threading an id-source
 parameter through every engine method would put a reproducibility argument on
 APIs that have nothing to do with reproducibility. The scope is explicit,
 nests, and is restored on exit.
+
+**One algorithm, one stream a run, one place in it** (ADR-0022, decided for good in
+v4.4 by ADR-0094). The place is the seed and how many identifiers were drawn,
+recorded on the pipeline's state by every transition that draws one; a restored run
+mints the next. No decision a run takes depends on its seed. Four rules keep one
+identifier to one fact:
+
+- **A continuation that is not a repeat takes a branch**: `resume(state, branch=name)`
+  opens a stream of its own, a function of the seed, the place and the name, and the
+  position records it. A save behind what a live session went on to send, or one
+  continued two ways, needs one. An unseeded run does not.
+- **A step on a stream behind its run is refused.** A scope opened again from the seed
+  starts its stream again.
+- **A venue's fill of another AlphaLab instrument than its order's is a break.**
+- **A reproducibility manifest is held to the record**: every name in it is one the
+  seed's own stream minted, once.
+
+The interpreter's generator is held to the algorithm before the first seeded
+identifier is minted, and one that draws other bits is refused.
 
 The replay cursor mints its own lifecycle event ids from a *separate* stream
 (`seed + REPLAY_CURSOR_SEED_OFFSET`). Drawing them from the execution path's
@@ -572,7 +606,7 @@ schema is unchanged.
 | **Execution-path delivery of external information** | **Implemented (v3.12).** An observation is delivered at the instant it became knowable to the strategies subscribed to `observations` or `observations:<subject>` that define `on_observation`: `ExecutionPipeline.process_observation`, `RunEngine.deliver_observation` (an idempotent cursor) and `BacktestEngine.run(observations=)`, which merges them with the records; an order an observation causes rests to the next market event (OFE-009, ADR-0047). ADR-0042 had deferred it; this row said so until v3.13. Since the v4.1.1 candidate every timed input -- observations, rates, funding, cash flows, per-unit distributions, funding rates, splits, timers, contract settlements -- is a `RunSchedule` (`alphalab.backtesting.schedule`) that `BacktestEngine.run`, `ReplayBacktest.run` and the facade apply through one `ScheduleCursor`; a paused replay's payload records the schedule's digest (replay schema 2); `LiveSession.deliver_observation` delivers and routes (OFE-027, FUT-003, FUT-004, ADR-0051) |
 | Vendor alternative-data, event or fundamentals feeds | **None.** AlphaLab ships the point-in-time contract and ingests rows a caller supplies, with their bytes; it fetches nothing |
 | **The risk model** | **Implemented (v3.8).** `alphalab.analytics.risk_model` — `CovarianceMatrix` with currency, period, source, observations and a derived identity; definiteness measured by a rank-revealing Cholesky; ridge and diagonal shrinkage as recorded derivations; `FactorLoadings` and `Classification` that refuse holes. v3.3's decomposition calls the same arithmetic, unchanged bit for bit |
-| **Constrained portfolio construction** | **Implemented (v3.8).** `alphalab.portfolio_optimizer.construct` — minimum variance, mean-variance, maximum diversification, risk parity (equal or stated budgets) and robust mean-variance under bounds, concentration, gross, group, factor, turnover, notional and volatility constraints; one dual active-set solver certifying optimality and naming conflicts; `black_litterman` for a posterior. The v1 closed forms are unchanged. Since v3.12 a factor-model covariance over a large universe is solved by an O(n k²) interior point certified by the same criteria, the dense solver deciding whatever it does not certify (PRF-005). Since v4.3 the objectives are open -- an `Objective` declares its convexity -- and linear ones, `MaximumReturn` and `MinimumCVaR` among them, are solved by a certified linear program, under CVaR and drawdown limits over supplied scenarios when stated (ADR-0063) |
+| **Constrained portfolio construction** | **Implemented (v3.8).** `alphalab.portfolio_optimizer.construct` — minimum variance, mean-variance, maximum diversification, risk parity (equal or stated budgets) and robust mean-variance under bounds, concentration, gross, group, factor, turnover, notional and volatility constraints; one dual active-set solver certifying optimality and naming conflicts; `black_litterman` for a posterior. The v1 closed forms are unchanged. Since v3.12 a factor-model covariance over a large universe is solved by an O(n k²) interior point certified by the same criteria, the dense solver deciding whatever it does not certify (PRF-005). Since v4.3 the objectives are open -- an `Objective` declares its convexity -- and linear ones, `MaximumReturn` and `MinimumCVaR` among them, are solved by a certified linear program, under CVaR and drawdown limits over supplied scenarios when stated (ADR-0063). Since v4.4 maximum diversification takes a turnover limit and a volatility cap, a group's own volatility can be limited under any quadratic objective, and risk parity may short, state its gross exposure, or be asked for the nearest portfolio its constraints allow (ADR-0088) |
 | **Risk budgets** | **Implemented (v3.8).** `alphalab.analytics.risk_budget` — Euler contributions of exposure lines grouped by asset, strategy, sector, country and currency, each summing to the portfolio's volatility; limits judged under a stated tolerance, reported and never enforced |
 | **Multi-strategy books** | **Implemented (v3.8).** `alphalab.portfolio.multi_strategy` — sleeves built from each strategy's own `PortfolioState`, holdings aggregated with every strategy's `StrategyContribution`, valued in one reporting currency with every conversion recorded. The accounting engine remains the one book of record |
 | **Cross-strategy risk** | **Implemented (v3.8).** `alphalab.analytics.cross_strategy` — return correlation with its basis, exposure overlap, factor crowding within the portfolio, common exposures, capital concentration and shared capital pools |
@@ -731,17 +765,17 @@ owning module, its own schema constant and its own typed decoder:
 
 | State | Snapshot owner | Schema | Since |
 | --- | --- | --- | --- |
-| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA = 2` | v2.2, versioned v2.9 |
-| `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA = 5` | v2.5 |
-| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA = 2` | v2.5 |
-| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA = 3` | v2.9 |
-| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA = 9` | v2.9 |
-| `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA = 5` | v2.14 |
-| `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA = 4` | v2.15 |
-| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA = 2` | v2.16 |
-| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA = 3` | v2.16 |
-| `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA = 1` | v2.17 |
-| `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA = 3` | v4.1 |
+| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA = 3` | v2.2, versioned v2.9 |
+| `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA = 6` | v2.5 |
+| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA = 3` | v2.5 |
+| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA = 4` | v2.9 |
+| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA = 10` | v2.9 |
+| `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA = 6` | v2.14 |
+| `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA = 5` | v2.15 |
+| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA = 3` | v2.16 |
+| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA = 4` | v2.16 |
+| `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA = 2` | v2.17 |
+| `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA = 4` | v4.1 |
 
 Three envelopes carry a payload and version only what they add: the run-state
 store's (`persistence.run_state.RUN_STATE_ENVELOPE_SCHEMA = 1`, v2.14), an
@@ -751,7 +785,12 @@ since v4.3, which records the binding of the run's schedule when one is given --
 a checkpoint given none is still written as 2, byte for byte, ADR-0053) and the
 evidence store's (`model_registry.evidence.EVIDENCE_SCHEMA = 1`, v3.12). A run's
 provenance record, filed in that store, versions its own fields
-(`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 1`, v4.3).
+(`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 2`, v4.3; 2 since v4.4, for a
+record whose `produced_at` counts whole nanoseconds, and 1 for any other). Since
+v4.4 a payload that states an instant in whole nanoseconds is written at a version
+that says so, and any other at the version it always was (ADR-0092). A strategy's
+settings kept with their types version their own form inside the pipeline's payload
+(`strategy.configuration.TYPED_CONFIGURATION_SCHEMA = 1`, v4.4, ADR-0093).
 `tests/regression/test_documented_schemas_are_current.py` reads this table, and
 the two like it in `STATE_MODEL.md` and `nowandfuture.md`, against the
 constants: until v3.13 nothing did, and all three had drifted by several
@@ -2172,6 +2211,16 @@ v3.8 (ADR-0043), over the risk model in `alphalab.analytics`:
 - One dual active-set solver with a KKT certificate; `INFEASIBLE` names the
   conflicting constraints and carries no weights
 - `black_litterman`: a supplied prior and stated views into a posterior
+
+v4.4 (ADR-0088), each solved through that solver and certified:
+
+- Maximum diversification within a turnover limit or a volatility cap
+  (`diversification`)
+- `GroupVolatilityLimit`: a cap on one group's own volatility, which bounds what
+  it can contribute (`volatility_limits`)
+- `RiskParity` with shorts and a stated gross exposure, and `NearestRiskParity`,
+  the portfolio nearest the budgets that keeps every constraint
+  (`nearest_risk_parity`)
 
 (Before v3.8 this list named risk parity, which the package did not have:
 inverse volatility is not risk parity.)
@@ -4499,9 +4548,9 @@ venue fill returns through the same function a simulated fill takes.
 
 A construction method is an **objective**, not a plug-in solver: `construct`
 accepts the package's `MinimumVariance`, `MeanVariance`,
-`MaximumDiversification`, `RiskParity`, `RobustMeanVariance` and, since v4.3,
-`MaximumReturn` and `MinimumCVaR`, each a frozen value that enters the
-problem's identity. Since v4.3 (ADR-0063) it also accepts a researcher's
+`MaximumDiversification`, `RiskParity`, `RobustMeanVariance`, since v4.3
+`MaximumReturn` and `MinimumCVaR`, and since v4.4 `NearestRiskParity`, each a
+frozen value that enters the problem's identity. Since v4.3 (ADR-0063) it also accepts a researcher's
 objective through the `Objective` protocol: it declares its `Convexity` and
 renders its identity, and `construct` sends it to the certified method its
 class admits. A constraint set takes limits of the `LinearLimit` protocol --

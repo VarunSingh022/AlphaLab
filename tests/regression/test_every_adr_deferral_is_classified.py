@@ -21,6 +21,13 @@ classified, among them the gap behind PER-008 and the replay resumability that
 is now FUT-001. ``docs/audit/scripts/historical_inventory_v4.py`` classifies
 each, and the last two tests below hold every one of them to exactly one
 classification and the generated ledger entries and inventory to the script.
+
+v4.4.0 found the reading incomplete again (TST-027): the v4.3 ADRs state their
+limitations under a ``# Known limitations`` heading, numbered or bulleted, not
+in a bold ``**Known limitations**`` paragraph, so the eighteen limitations
+ADR-0063, 0065, 0066, 0067, 0070, 0071 and 0077 settled at implementation were
+classified by nothing. The reader now reads both forms, and each is listed
+below with the entry that classifies it.
 """
 
 from __future__ import annotations
@@ -200,6 +207,97 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0074", "Johansen's critical values are asymptotic"): "FUT-053",
     # ADR-0075, v4.3: statistical regime models.
     ("0075", "Emissions are univariate"): "FUT-052",
+    # The v4.3 ADRs' "# Known limitations" sections, read since v4.4 (TST-027).
+    ("0063", "WS-12's budget is deferred to M11"): "LIM-010",
+    ("0065", "A bond's coupon is discounted at its unadjusted date"): "FEA-010",
+    ("0065", "A quoted swap's floating forward is its accrual period's"): "LIM-016",
+    ("0065", "A linker's floor has no option value here"): "LIM-016",
+    ("0065", "A coupon pays at its period's end"): "FEA-010",
+    ("0066", "A Heston fit's line search can fail from a start"): "LIM-016",
+    ("0066", "No open-interest switch"): "FEA-011",
+    ("0067", "A financed FX deal"): "LIM-017",
+    ("0067", "An NDF before its fixing"): "LIM-017",
+    ("0070", "No book is walked"): "LIM-018",
+    ("0070", "Queue models read the L2 aggregate"): "LIM-018",
+    ("0070", "Float-second time"): "DAT-008",
+    ("0070", "No native pegged orders"): "LIM-018",
+    ("0070", "No venue's matching rules"): "LIM-018",
+    ("0071", "The interface can still publish a draft"): "LIM-019",
+    ("0071", "The environment and its reviewer are repository settings"): "LIM-019",
+    ("0071", "The owner's scratch-repository rehearsal"): "LIM-019",
+    ("0077", "A line's leg settles from the cash at its value date"): "LIM-017",
+    # ADR-0079, v4.4: CDS, TRS, securities loans and structured notes (FUT-055).
+    ("0079", "An index CDS is booked as its constituents"): "LIM-014",
+    ("0079", "A securities loan's fee accrues on its stated value"): "LIM-014",
+    (
+        "0079",
+        "A total return swap's funding notional is fixed, and only its current period is valued",
+    ): "LIM-014",
+    ("0079", "A structured note has one underlying, observed on stated days"): "LIM-014",
+    ("0079", "A note is valued under one volatility"): "LIM-014",
+    # ADR-0080, v4.4: overnight rates compounded in arrears and payment dates.
+    ("0080", "A compounded rate is unrounded"): "LIM-015",
+    ("0080", "The days compounded are the leg's business days"): "LIM-015",
+    ("0080", "A quoted swap's floating leg compounds over its own accrual period"): "LIM-015",
+    # ADR-0085, v4.4: FX forwards dealt on margin.
+    ("0085", "Collateral is cash in one currency"): "LIM-017",
+    ("0085", "One rate a pair"): "LIM-017",
+    ("0085", "An offset under `PAIR` netting leaves both deals open"): "LIM-017",
+    ("0085", "A call may take the cash a working order was accepted on"): "LIM-017",
+    # ADR-0086, v4.4: orders filled through the displayed book.
+    ("0086", "The book is what the feed displayed"): "LIM-018",
+    ("0086", "One book an instrument"): "LIM-018",
+    ("0086", "A commission with a minimum is charged on each execution"): "LIM-018",
+    ("0086", "An order may wait long"): "LIM-018",
+    ("0086", "The order gate reads the mark"): "LIM-018",
+    # ADR-0087, v4.4: a place in the queue kept order by order.
+    ("0087", "Recorded orders do what they did"): "LIM-018",
+    ("0087", "Orders the feed does not show are not counted"): "LIM-018",
+    ("0087", "One book an instrument"): "LIM-018",
+    ("0087", "A feed that opens with the orders already resting gives them as additions"): (
+        "LIM-018"
+    ),
+    ("0087", "Price-time priority is assumed"): "LIM-018",
+    ("0087", "Sharing is conservative"): "LIM-018",
+    # ADR-0088, v4.4: construction within limits that depend on a book's size.
+    ("0088", "A group's contribution is bounded and not capped exactly"): "LIM-002",
+    ("0088", "Sides are stated"): "LIM-002",
+    ("0088", "Group limits and the nearest risk parity use the dense method"): "LIM-002",
+    ("0088", "Limits that only just conflict may end `NUMERICAL_FAILURE`"): "LIM-002",
+    ("0089", "Memory still grows with the orders a run places"): "PRF-011",
+    ("0089", "A run that keeps every history is not packed"): "PRF-011",
+    ("0089", "A closed order costs a few microseconds each time it is read"): "PRF-011",
+    # ADR-0090 and ADR-0091, v4.4: what a rates document states, and a linker's floor.
+    ("0090", "A spread is added after compounding and never compounded with the rate"): "LIM-015",
+    ("0090", "A look-back and a lockout are stated one at a time"): "LIM-015",
+    ("0090", "An index has one set of calendars"): "LIM-016",
+    ("0090", "A cap or a floor on a floating rate is not a leg's term"): "LIM-015",
+    ("0091", "The forward ratio is what the two curves imply"): "LIM-016",
+    # Whole nanoseconds, built in v4.4 (W31): what a float lost, and what counting costs.
+    ("0092", "A float's rounding is not undone"): "DAT-008",
+    ("0092", "Counting costs a little"): "DAT-008",
+    # ADR-0093, v4.4 (W32): a strategy's settings kept with their types.
+    ("0093", "A mapping's order is part of a typed configuration"): "LIM-004",
+    ("0093", "A zone is recorded by name"): "LIM-004",
+    ("0093", "What settings hold twice comes back as two objects"): "LIM-004",
+    (
+        "0093",
+        "At most 100 containers one within another, and whole numbers of at most 4,300 digits",
+    ): "LIM-004",
+    ("0093", "A class that is no enum, dataclass or named tuple is refused"): "LIM-004",
+    ("0093", "An experiment's record keeps a candidate as it was authored"): "LIM-004",
+    # ADR-0094, v4.4 (W33): identifiers across a restart and at a venue.
+    ("0094", "A fill of a lost order in the same instrument is not told apart"): "LIV-001",
+    ("0094", "Two sessions started from one seed name their orders alike"): "DET-003",
+    ("0094", "What a caller mints is recorded at the run's next step"): "DET-003",
+    # ADR-0095, v4.4 (W34): what a run is told between its records, on every driver.
+    ("0095", "A live session's schedule is not in its record"): "FUT-047",
+    (
+        "0095",
+        "A plan's children and a queue's book are still the historical drivers' and the host's",
+    ): "FUT-011",
+    # ADR-0096, v4.4 (W34): capital moved between a run's strategies while it runs.
+    ("0096", "A member's profit and loss is the allocator's to work out"): "OFE-015",
 }
 
 
@@ -214,6 +312,11 @@ def _stated() -> set[tuple[str, str]]:
             r"\*\*Known limitations\*\*\n\n(.*?)(?=\n\n(?!- |  ))", text, re.S
         ):
             for title in re.findall(r"^- \*\*([^*]+?)\*\*", block.group(1), re.M):
+                found.add((adr, " ".join(title.split()).rstrip(".")))
+        # The v4.3 form (TST-027): a heading, its items numbered or bulleted at
+        # the margin; an indented sub-item is a note on the item above it.
+        for section in re.finditer(r"^# Known limitations\n(.*?)(?=^# |\Z)", text, re.M | re.S):
+            for title in re.findall(r"^(?:\d+\.|[-*]) \*\*([^*]+?)\*\*", section.group(1), re.M):
                 found.add((adr, " ".join(title.split()).rstrip(".")))
         for row in re.findall(r"^\| (.+?) \| DEFERRED \|$", text, re.M):
             for item in row.split("; "):

@@ -488,7 +488,7 @@ def test_no_capability_moved_another_ones_boundary() -> None:
 
     # --- The registry added no field to any run or pipeline state, and no
     # dependency on anything above alphalab.strategy.
-    assert len({f.name for f in fields(RunState)}) == 11, "ADR-0030, ADR-0046, OFE-009"
+    assert len({f.name for f in fields(RunState)}) == 12, "ADR-0030, ADR-0046, OFE-009, FUT-047"
     assert len(fields(ExecutionPipelineState)) == 16, "ADR-0030's performance budget"
     assert "registry" not in {f.name for f in fields(ExecutionPipelineState)}
     registry_imports = {
@@ -508,17 +508,20 @@ def test_no_capability_moved_another_ones_boundary() -> None:
     # (to 3; v3.10 moved it again, to 4, for minor units and analytics basis,
     # v3.11 to 5, for a bar's interval code, v3.12 to 6, for venue calendars,
     # v3.13 to 7, for the strategy status enum's name, v4.0 to 8, for the
-    # described live objects, and v4.3 to 9, for M8's execution options,
-    # written only when declared).
-    assert PIPELINE_SNAPSHOT_SCHEMA == 9
+    # described live objects, v4.3 to 9, for M8's execution options, and v4.4 to
+    # 10, for an account's valuation of its forwards, both written only when
+    # declared).
+    assert PIPELINE_SNAPSHOT_SCHEMA == 10
     from alphalab.common.constants import DEFAULT_SCHEMA_VERSION
     from alphalab.oms.snapshot import OMS_SNAPSHOT_SCHEMA
     from alphalab.runtime.run_snapshot import RUN_SNAPSHOT_SCHEMA
 
     # RUN_SNAPSHOT_SCHEMA moved to 2 in v3.10 (the analytics basis), to 3 in
     # v3.11 with OMS_SNAPSHOT_SCHEMA to 2 (order terms), to 4 in v3.12 (the
-    # observation cursor) and to 5 in v4.0 (the described fill policy) -- not here.
-    assert (OMS_SNAPSHOT_SCHEMA, RUN_SNAPSHOT_SCHEMA, DEFAULT_SCHEMA_VERSION) == (2, 5, 1)
+    # observation cursor), to 5 in v4.0 (the described fill policy) and to 6 in
+    # v4.4 (a recorded schedule binding, FUT-047), and OMS_SNAPSHOT_SCHEMA to 3 in
+    # v4.4 (an instant counted in nanoseconds, ADR-0092) -- not here.
+    assert (OMS_SNAPSHOT_SCHEMA, RUN_SNAPSHOT_SCHEMA, DEFAULT_SCHEMA_VERSION) == (3, 6, 1)
 
     # --- And the feed took no dependency on the execution path.
     from alphalab.portfolio import fx_feed

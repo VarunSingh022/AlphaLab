@@ -15,6 +15,7 @@ from alphalab.allocation.engine import AllocationEngine
 from alphalab.analytics.attribution import TradeRecord
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
+from alphalab.common.instant import seconds_between
 from alphalab.common.order_terms import TimeInForce
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side as CoreSide
@@ -31,6 +32,7 @@ from alphalab.portfolio.engine import PortfolioEngine
 from alphalab.portfolio.events import PositionClosed, PositionReduced
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.calendars import _settles_at
+from alphalab.runtime._pipeline.cash import _spendable
 from alphalab.runtime._pipeline.common import _READY_AT
 from alphalab.runtime._pipeline.exchange import _whole_part
 from alphalab.runtime._pipeline.instruments import (
@@ -175,7 +177,9 @@ def _lifecycle_fill(
         sector_id=_sector_for(state, asset_id),
         realized_pnl=realized,
         notional_value=ACCOUNTING_CONTEXT.multiply(quantity.copy_abs(), price),
-        holding_period_seconds=None if opened_at is None else timestamp - opened_at,
+        holding_period_seconds=(
+            None if opened_at is None else seconds_between(opened_at, timestamp)
+        ),
         contributions=_contributions(parts),
     )
     return evolve(state, portfolio=portfolio, trade_records=state.trade_records.append(record))
@@ -188,9 +192,10 @@ def _require_deliverable(
     units: Decimal,
     price: Decimal,
     multiplier: Decimal,
-) -> tuple[InstrumentRecord, InstrumentEconomics, Decimal, bool]:
-    """The deliverable's record, its economics, the price per unit it moves at, and
-    whether it is financed -- or a refusal.
+    at: float,
+) -> tuple[InstrumentRecord, InstrumentEconomics, Decimal, bool, bool]:
+    """The deliverable's record, its economics, the price per unit it moves at,
+    whether it is financed and whether it is booked as owing -- or a refusal.
 
     ``units`` is signed: positive is taken in, negative delivered away. ``price``
     is per unit of the contract's price, so ``price x multiplier`` is one
@@ -201,7 +206,9 @@ def _require_deliverable(
     booked as a debit -- only when the deliverable declares
     :class:`~alphalab.instrument.margin.MarginTerms`: it is then held on margin,
     and the account's margin, not its cash, decides what follows (FUT-017). A
-    deliverable declaring none is refused, as it always was.
+    deliverable declaring none is refused, as it always was. Cash a pair's line,
+    or margin, owes only later is there to pay with: such a delivery is not
+    financed, and is booked as the obligation it leaves (v4.4, V44-F22).
     """
 
     named = f"{contract.symbol} on {contract.exchange}"
@@ -249,10 +256,10 @@ def _require_deliverable(
             f"{named} must deliver {-units} {underlying.symbol} and the book holds {held}; the "
             "run does not allow a short position, and none is created to make the delivery."
         )
-    financed = False
+    financed = owing = False
     if units > 0 and economics.settlement.pays_notional:
         cost = ctx.multiply(ctx.multiply(units, unit_price), economics.multiplier)
-        cash = state.portfolio.cash.balance(underlying.currency)
+        cash = _spendable(state, underlying.currency, at)
         if cash < cost and underlying.margin is None:
             raise RuntimeValidationError(
                 f"{named} takes delivery of {units} {underlying.symbol} for {cost} "
@@ -261,7 +268,8 @@ def _require_deliverable(
                 f"{underlying.symbol} declares none."
             )
         financed = cash < cost
-    return underlying, economics, unit_price, financed
+        owing = state.portfolio.cash.available_cash(underlying.currency) < cost
+    return underlying, economics, unit_price, financed, owing
 
 
 def _deliver(
@@ -278,8 +286,8 @@ def _deliver(
 ) -> ExecutionPipelineState:
     """Move ``units`` of the deliverable against ``price`` per unit of the contract's price."""
 
-    underlying, economics, unit_price, financed = _require_deliverable(
-        state, contract, deliverable, units, price, multiplier
+    underlying, economics, unit_price, _, owing = _require_deliverable(
+        state, contract, deliverable, units, price, multiplier, timestamp
     )
     current = _lifecycle_fill(
         state,
@@ -291,7 +299,7 @@ def _deliver(
         economics,
         parts,
         trade_id,
-        financed=financed,
+        financed=owing,
     )
     budget_value = _in_budget_currency(
         current,

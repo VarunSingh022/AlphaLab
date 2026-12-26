@@ -59,10 +59,12 @@ resumes at record N+1; nothing is replayed.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
+from operator import attrgetter
 from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import holds_whole_nanoseconds
 from alphalab.execution.policy import FillPolicy
 from alphalab.market.record import MarketRecord
 from alphalab.market.source import OrderingGuarantee
@@ -76,6 +78,7 @@ from alphalab.persistence.decode import (
     as_bool,
     as_decimal,
     as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_named_enum,
@@ -85,9 +88,10 @@ from alphalab.persistence.decode import (
     require,
 )
 from alphalab.persistence.exceptions import StateDecodeError
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, require_written_version
 from alphalab.runtime.assumptions import describe
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunState, RunStep, SkippedRecord
+from alphalab.runtime.schedule_check import ScheduleBinding, ScheduleRecording
 
 # The market-record, fill and report decoders belong to the pipeline snapshot,
 # which owns the state they came from. Imported for the same reason.
@@ -101,8 +105,8 @@ from alphalab.runtime.snapshot import (
     _require_object,
     _tick,
 )
+from alphalab.runtime.snapshot import _decoded as pipeline_decoded
 from alphalab.runtime.snapshot import capture as capture_pipeline
-from alphalab.runtime.snapshot import from_primitives as pipeline_from_primitives
 from alphalab.runtime.snapshot import restore as restore_pipeline
 
 __all__ = [
@@ -140,9 +144,18 @@ __all__ = [
 #: records a retention policy dropped (``dropped``, ledger PRF-004). Version 5
 #: (v4.0) records how the fill policy was configured beside its type
 #: (``fill_policy_description``), so that :func:`restore` refuses a fill policy
-#: of the right class and other parameters (ledger PER-008). Earlier versions
-#: are upgraded by :data:`RUN_SCHEMA_HISTORY`.
-RUN_SNAPSHOT_SCHEMA: Final = 5
+#: of the right class and other parameters (ledger PER-008). Version 6 (v4.4,
+#: ledger FUT-047) records the binding of the schedule the run was given, for a
+#: run whose configuration records it in its record
+#: (``ScheduleRecording.IN_RECORD``), and may state an instant as a count of whole
+#: nanoseconds (ADR-0092). It is written only for a run that needs either: any
+#: other is written at version 5, byte for byte as before (:data:`_UNBOUND`).
+#: Earlier versions are upgraded by :data:`RUN_SCHEMA_HISTORY`.
+RUN_SNAPSHOT_SCHEMA: Final = 6
+
+#: The version a run is written at that records no schedule binding and whose
+#: every instant is decimal seconds.
+_UNBOUND: Final = 5
 
 _SUBSYSTEM: Final = "run"
 
@@ -201,7 +214,30 @@ class RunSnapshot:
     #: only in a payload upgraded from version 4 or earlier, which recorded the
     #: policy's type alone.
     fill_policy_description: str | None = None
-    schema_version: int = RUN_SNAPSHOT_SCHEMA
+    #: The binding of the schedule the run was given, when its configuration
+    #: records it (v4.4, FUT-047); ``None`` otherwise, and not written at all at
+    #: version 5, which knew none.
+    schedule_binding: ScheduleBinding | None = None
+    schema_version: int = _UNBOUND
+
+    def __serializable__(self) -> dict[str, Any]:
+        """Every field, but ``schedule_binding`` at version 5 (v4.4).
+
+        So a run that needs nothing version 6 records -- every run before v4.4,
+        and every run since that does not choose to -- is written at version 5
+        without the key, byte for byte as it was. Version 6 always writes it,
+        ``null`` for a run that records none, so one lost from it is noticed.
+        """
+
+        written = dict(zip(_RUN_SNAPSHOT_FIELDS, _run_snapshot_values(self), strict=True))
+        if self.schema_version == _UNBOUND:
+            del written["schedule_binding"]
+        return written
+
+
+#: RunSnapshot's fields, read in order by one fixed getter: what its projection writes.
+_RUN_SNAPSHOT_FIELDS: Final = tuple(field.name for field in fields(RunSnapshot))
+_run_snapshot_values: Final = attrgetter(*_RUN_SNAPSHOT_FIELDS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +261,25 @@ class RunObjects:
 # ---------------------------------------------------------------------------
 
 
+def _counted(snapshot: RunSnapshot) -> bool:
+    """Whether an instant of the run's own counts whole nanoseconds (ADR-0092).
+
+    The pipeline is a payload of its own and says so for itself.
+    """
+
+    return holds_whole_nanoseconds(
+        (
+            snapshot.start_timestamp,
+            snapshot.current_timestamp,
+            snapshot.last_record_timestamp,
+            snapshot.last_slice_at,
+            snapshot.last_observation,
+            snapshot.steps,
+            snapshot.skipped,
+        )
+    )
+
+
 def capture(state: RunState) -> RunSnapshot:
     """Project ``state`` into its complete serializable snapshot.
 
@@ -232,7 +287,7 @@ def capture(state: RunState) -> RunSnapshot:
     because the run's copy is the same object.
     """
 
-    return RunSnapshot(
+    snapshot = RunSnapshot(
         pipeline=capture_pipeline(state.pipeline),
         mode=state.config.mode,
         seed=state.config.seed,
@@ -263,7 +318,11 @@ def capture(state: RunState) -> RunSnapshot:
             for name, count in (("skipped", state.skipped.dropped), ("steps", state.steps.dropped))
             if count
         },
+        schedule_binding=state.schedule_binding,
     )
+    if state.schedule_binding is None and not _counted(snapshot):
+        return snapshot
+    return replace(snapshot, schema_version=RUN_SNAPSHOT_SCHEMA)
 
 
 def _recorded_configuration(snapshot: RunSnapshot) -> dict[str, Any]:
@@ -276,7 +335,7 @@ def _recorded_configuration(snapshot: RunSnapshot) -> dict[str, Any]:
     """
 
     strategies = sorted(snapshot.pipeline.strategy, key=lambda record: record.strategy_id)
-    return {
+    recorded: dict[str, Any] = {
         "pipeline": snapshot.pipeline.config,
         "mode": snapshot.mode,
         "start_timestamp": snapshot.start_timestamp,
@@ -294,12 +353,17 @@ def _recorded_configuration(snapshot: RunSnapshot) -> dict[str, Any]:
             {
                 "strategy_id": record.strategy_id,
                 "instance_type": record.instance_type,
-                "config": record.config,
+                **record.configured,
                 "subscriptions": list(record.subscriptions),
             }
             for record in strategies
         ],
     }
+    if snapshot.schedule_binding is not None:
+        # A run recording its schedule's binding is configured so (FUT-047):
+        # named only then, so every other configuration keeps its identity.
+        recorded["schedule_recording"] = ScheduleRecording.IN_RECORD.name
+    return recorded
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +418,9 @@ def restore(
         periods_per_year=snapshot.periods_per_year,
         halt_on_strategy_failure=snapshot.halt_on_strategy_failure,
         compile_analytics=snapshot.compile_analytics,
+        schedule_recording=ScheduleRecording.BESIDE
+        if snapshot.schedule_binding is None
+        else ScheduleRecording.IN_RECORD,
     )
     return RunState(
         config=config,
@@ -370,6 +437,7 @@ def restore(
             (SkippedRecord(entry.record, entry.reason) for entry in snapshot.skipped),
             snapshot.dropped.get("skipped", 0),
         ),
+        schedule_binding=snapshot.schedule_binding,
     )
 
 
@@ -394,7 +462,7 @@ def _step(value: Any, where: str) -> RunStep:
     return RunStep(
         index=as_int(require(payload, "index"), f"{where}.index"),
         event_id=as_str(require(payload, "event_id"), f"{where}.event_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         orders=items("orders", _oms_order),
         reports=items("reports", _report),
         fills=items("fills", _fill),
@@ -418,7 +486,7 @@ def _skipped(value: Any, where: str) -> SkippedRecordRecord:
         payload_type=payload_type,
         record=MarketRecord(
             event_id=as_str(require(record, "event_id"), f"{where}.record.event_id"),
-            timestamp=as_float(require(record, "timestamp"), f"{where}.record.timestamp"),
+            timestamp=as_instant(require(record, "timestamp"), f"{where}.record.timestamp"),
             payload=decode(require(record, "payload"), f"{where}.record.payload"),
         ),
         reason=as_str(require(payload, "reason"), f"{where}.reason"),
@@ -427,6 +495,10 @@ def _skipped(value: Any, where: str) -> SkippedRecordRecord:
 
 def _optional_float(value: Any, where: str) -> float | None:
     return None if value is None else as_float(value, where)
+
+
+def _optional_instant(value: Any, where: str) -> float | None:
+    return None if value is None else as_instant(value, where)
 
 
 def _optional_int(value: Any, where: str) -> int | None:
@@ -459,8 +531,8 @@ def _v2_to_v3(payload: dict[str, Any]) -> dict[str, Any]:
     """
 
     steps = [
-        {**step, "orders": [order_v1_to_v2(order) for order in step.get("orders", ())]}
-        if isinstance(step, dict)
+        {**step, "orders": [order_v1_to_v2(order) for order in step["orders"]]}
+        if isinstance(step, dict) and isinstance(step.get("orders"), list)
         else step
         for step in payload.get("steps", ())
     ]
@@ -475,6 +547,21 @@ def _v3_to_v4(payload: dict[str, Any]) -> dict[str, Any]:
     """
 
     return {**payload, "observations_delivered": 0, "last_observation": None, "dropped": {}}
+
+
+def _v5_to_v6(payload: dict[str, Any]) -> dict[str, Any]:
+    """A version-5 run recorded no schedule binding: the choice did not exist.
+
+    One that carries a binding is refused, never read with it dropped: a run
+    recording its schedule is written at version 6 (v4.4, FUT-047).
+    """
+
+    if "schedule_binding" in payload:
+        raise StateDecodeError(
+            "run snapshot declares schema version 5 and carries a schedule binding, which "
+            "only a version-6 run records."
+        )
+    return {**payload, "schedule_binding": None}
 
 
 def _v4_to_v5(payload: dict[str, Any]) -> dict[str, Any]:
@@ -532,8 +619,30 @@ RUN_SCHEMA_HISTORY = SchemaHistory(
             "its type alone, and is checked by type alone",
             upgrade=_v4_to_v5,
         ),
+        SchemaStep(
+            5,
+            "version 6 records the binding of the schedule a run was given, for a run "
+            "configured to record it (v4.4, FUT-047), and may state an instant as a count of "
+            "whole nanoseconds (ADR-0092); a version-5 run recorded none, and its every instant "
+            "is decimal seconds",
+            upgrade=_v5_to_v6,
+            in_place=False,
+        ),
     ),
 )
+
+
+def _binding(value: Any) -> ScheduleBinding | None:
+    if value is None:
+        return None
+    record = as_mapping(value, "schedule_binding")
+    try:
+        return ScheduleBinding(
+            as_str(require(record, "scheme"), "schedule_binding.scheme"),
+            as_optional_str(require(record, "digest"), "schedule_binding.digest"),
+        )
+    except ValueError as error:
+        raise StateDecodeError(f"schedule_binding is not a binding: {error}") from error
 
 
 def _cursor(value: Any, where: str) -> tuple[float, str] | None:
@@ -542,7 +651,7 @@ def _cursor(value: Any, where: str) -> tuple[float, str] | None:
     pair = as_sequence(value, where)
     if len(pair) != 2:
         raise StateDecodeError(f"{where} must be [known_at, delivery_id], got {value!r}.")
-    return as_float(pair[0], f"{where}[0]"), as_str(pair[1], f"{where}[1]")
+    return as_instant(pair[0], f"{where}[0]"), as_str(pair[1], f"{where}[1]")
 
 
 def from_primitives(payload: Mapping[str, Any]) -> RunSnapshot:
@@ -560,8 +669,15 @@ def from_primitives(payload: Mapping[str, Any]) -> RunSnapshot:
             module docstring for why it is refused rather than filled in.
     """
 
+    return _decoded(payload)
+
+
+def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> RunSnapshot:
+    """:func:`from_primitives`; ``merged`` for a payload a chain of checkpoints was put into."""
+
     payload = as_mapping(payload, "run snapshot")
-    payload = RUN_SCHEMA_HISTORY.upgrade(payload)
+    payload, version = RUN_SCHEMA_HISTORY.read(payload)
+    binding = _binding(require(payload, "schedule_binding"))
 
     def sequence(key: str, decode: Any) -> tuple[Any, ...]:
         return tuple(
@@ -569,11 +685,13 @@ def from_primitives(payload: Mapping[str, Any]) -> RunSnapshot:
             for index, item in enumerate(as_sequence(require(payload, key), key))
         )
 
-    return RunSnapshot(
-        pipeline=pipeline_from_primitives(as_mapping(require(payload, "pipeline"), "pipeline")),
+    snapshot = RunSnapshot(
+        pipeline=pipeline_decoded(
+            as_mapping(require(payload, "pipeline"), "pipeline"), merged=merged
+        ),
         mode=as_named_enum(ExecutionMode, require(payload, "mode"), "mode"),
         seed=_optional_int(require(payload, "seed"), "seed"),
-        start_timestamp=as_float(require(payload, "start_timestamp"), "start_timestamp"),
+        start_timestamp=as_instant(require(payload, "start_timestamp"), "start_timestamp"),
         ordering=as_named_enum(OrderingGuarantee, require(payload, "ordering"), "ordering"),
         max_market_data_age_seconds=_optional_float(
             require(payload, "max_market_data_age_seconds"), "max_market_data_age_seconds"
@@ -590,11 +708,11 @@ def from_primitives(payload: Mapping[str, Any]) -> RunSnapshot:
             require(payload, "fill_policy_description"), "fill_policy_description"
         ),
         processed=as_int(require(payload, "processed"), "processed"),
-        current_timestamp=as_float(require(payload, "current_timestamp"), "current_timestamp"),
-        last_record_timestamp=_optional_float(
+        current_timestamp=as_instant(require(payload, "current_timestamp"), "current_timestamp"),
+        last_record_timestamp=_optional_instant(
             require(payload, "last_record_timestamp"), "last_record_timestamp"
         ),
-        last_slice_at=_optional_float(require(payload, "last_slice_at"), "last_slice_at"),
+        last_slice_at=_optional_instant(require(payload, "last_slice_at"), "last_slice_at"),
         observations_delivered=as_int(
             require(payload, "observations_delivered"), "observations_delivered"
         ),
@@ -603,5 +721,21 @@ def from_primitives(payload: Mapping[str, Any]) -> RunSnapshot:
         steps=sequence("steps", _step),
         skipped=sequence("skipped", _skipped),
         dropped=_dropped(require(payload, "dropped")),
-        schema_version=RUN_SNAPSHOT_SCHEMA,
+        schedule_binding=binding,
     )
+    counted = _counted(snapshot)
+    written = _UNBOUND if binding is None and not counted else RUN_SNAPSHOT_SCHEMA
+    # One state has one payload: version 6 is written when, and only when, the run
+    # records its schedule's binding (v4.4, FUT-047) or an instant of its own counts
+    # nanoseconds (ADR-0092).
+    require_written_version(
+        _SUBSYSTEM,
+        version,
+        written,
+        current=RUN_SNAPSHOT_SCHEMA,
+        earliest=_UNBOUND,
+        counted=counted,
+        subject=f"a run recording {'a' if binding is not None else 'no'} schedule binding",
+        merged=merged,
+    )
+    return replace(snapshot, schema_version=written)

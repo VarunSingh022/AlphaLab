@@ -535,8 +535,9 @@ def test_a_payload_carrying_a_null_sector_still_restores() -> None:
     state = _run(_ROUND_TRIP, None, _APPLE.asset_id)
     payload = deserialize(serialize(capture_pipeline(state)))
 
-    # Version 8: the run declares none of M8's execution options (ADR-0060).
-    assert payload["schema_version"] == 8 == PIPELINE_SNAPSHOT_SCHEMA - 1
+    # Version 8: the run declares none of M8's execution options (ADR-0060), and
+    # its account states nothing about its forwards (ADR-0084).
+    assert payload["schema_version"] == 8 == PIPELINE_SNAPSHOT_SCHEMA - 2
     assert [record["sector_id"] for record in payload["trade_records"]] == [None, None]
 
     objects = RuntimeObjects(
@@ -710,12 +711,25 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     # index is read first -- an emptiness test and a membership test -- so a
     # run declaring no FX pair and no fund reads no record for either. And once
     # per market step, an emptiness test of `fx_pairs` before any NDF is
-    # checked for a missing fixing.
-    assert source.count("record_for(") == 9
-    assert source.count(".fx_pairs") == 2
+    # checked for a missing fixing. (v4.4.0, ADR-0085) Two for margined
+    # forwards: `_require_marginable` reads `fx_pairs` and each pair's record
+    # once, when a run whose account states an agreement comes into being, and
+    # `_offsetting_instrument` reads `fx_pairs` for a call that is closed out,
+    # each record through `_fx_record`. An account stating none reads neither.
+    # (v4.4.0, V44-F38) A third `label_of`: one per limited dimension of an asset
+    # whose working orders are read for what they commit, which is kept from one
+    # judgement to the next once enough orders are working. And a second
+    # `bucket_members`: a book in several currencies reads a bucket's members once
+    # to keep what they come to, and again only after a rate has moved. And a fourth
+    # `fx_pairs`: the forwards working under an agreement are looked for among the
+    # pairs, where every working order's record was read to find them.
+    # And three of `margined`, in `_margin_standing`: that there are any, how many, and
+    # the index what the positions require is kept over.
+    assert source.count("record_for(") == 10
+    assert source.count(".fx_pairs") == 5
     assert source.count(".funds") == 1
     assert source.count(".expiring") == 2
-    assert source.count(".margined") == 10
+    assert source.count(".margined") == 13
     # Until v4.3 the count was taken over the whole module and was 6: it included
     # the one import of alphalab.instrument.controls. Then five reads of the
     # registry's controls; (v4.3.0, FUT-044) two: `_known_controls` reads them
@@ -727,8 +741,8 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     # delivery of one notice's version.
     assert source.count("registry.controls") == 2
     assert source.count("market.controls") == 3
-    assert source.count(".label_of(") == 2
-    assert source.count(".bucket_members(") == 1
+    assert source.count(".label_of(") == 3
+    assert source.count(".bucket_members(") == 2
     assert source.count(".members") == 1
 
 

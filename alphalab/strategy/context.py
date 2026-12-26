@@ -679,6 +679,74 @@ class NoHoldings:
         return ()
 
 
+@runtime_checkable
+class CapitalProtocol(Protocol):
+    """What a strategy's target weights are fractions of, and what an allocator divides (v4.4).
+
+    Every strategy reads its own ``amount``. The one the run's budget names as its
+    allocator (ADR-0096) also reads each member's: who they are, what each has and what
+    each holds. To any other strategy there are no members.
+    :class:`~alphalab.runtime.context_views.CapitalView` implements it, and the pipeline
+    overlays it on every dispatch.
+    """
+
+    @property
+    def available(self) -> bool:
+        """Whether the run says what this strategy's capital is at all."""
+        ...
+
+    @property
+    def amount(self) -> Decimal:
+        """This strategy's capital now, in the budget's currency: what a weight is a fraction of."""
+        ...
+
+    @property
+    def members(self) -> tuple[str, ...]:
+        """The strategies this one divides capital among, by id; none unless it is the allocator."""
+        ...
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        """What a member has now, or ``None`` for a strategy that is not one of ``members``."""
+        ...
+
+    def holdings(self, strategy_id: str) -> HoldingsProtocol:
+        """What a member holds, as its own ``context.holdings`` says it.
+
+        For a strategy that is not one of ``members``, a view whose ``available`` is false.
+        """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class NoCapital:
+    """Capital for a context built outside the execution pipeline (v4.4, ADR-0096).
+
+    The counterpart of :class:`NoHoldings`, and the same rule: :attr:`available` says
+    nothing was supplied, so zero is never mistaken for a strategy given nothing.
+    """
+
+    @property
+    def available(self) -> bool:
+        return False
+
+    def __bool__(self) -> bool:
+        return False
+
+    @property
+    def amount(self) -> Decimal:
+        return Decimal("0")
+
+    @property
+    def members(self) -> tuple[str, ...]:
+        return ()
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        return None
+
+    def holdings(self, strategy_id: str) -> HoldingsProtocol:
+        return NoHoldings()
+
+
 @dataclass(frozen=True, slots=True)
 class NoUniverse:
     """A universe for a context built outside the execution pipeline.
@@ -737,10 +805,12 @@ class NoUniverse:
 class StrategyContext:
     """
     The single object through which a strategy observes the outside world.
-    Constructed or pooled per hook invocation. Purely immutable and read-only.
+    Constructed for each hook invocation; nothing is pooled. Purely immutable and
+    read-only.
 
     ``history``, ``universe`` and, since v4.3, ``holdings`` default to
-    :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`. A caller
+    :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`, and since v4.4
+    ``capital`` to :class:`NoCapital`. A caller
     building a context outside the execution
     pipeline -- a test, the reinforcement-learning environment -- omits them
     rather than fabricating a placeholder, and gets a value that *says* it
@@ -767,6 +837,7 @@ class StrategyContext:
     history: HistoryAccessorProtocol = field(default_factory=NoHistory)
     universe: UniverseProtocol = field(default_factory=NoUniverse)
     holdings: HoldingsProtocol = field(default_factory=NoHoldings)
+    capital: CapitalProtocol = field(default_factory=NoCapital)
 
 
 @dataclass(frozen=True, slots=True)

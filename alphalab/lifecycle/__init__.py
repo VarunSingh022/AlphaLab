@@ -266,6 +266,7 @@ from alphalab.lifecycle.environment import (
     tz_database_version,
 )
 from alphalab.lifecycle.evidence import (
+    EXPERIMENT_DEFLATED_SHARPE_METRIC,
     EXPERIMENT_FAMILY_METRIC,
     MetricThreshold,
     ValidationEvidence,
@@ -476,6 +477,7 @@ from alphalab.lifecycle.reproducibility import (
     DatasetProvenanceView,
     ExternalInput,
     ExternalRequirement,
+    ManifestMigration,
     ReproducibilityAssessment,
     ReproducibilityManifest,
     RerunOutcome,
@@ -493,6 +495,7 @@ from alphalab.lifecycle.reproducibility import (
     manifest_for_run,
     manifest_for_study,
     manifest_gaps,
+    migrate_manifest,
     verify_manifest,
 )
 from alphalab.lifecycle.rerun import RERUN_DIFFERENCE_LIMIT, RerunReport, rerun_from_manifest
@@ -591,6 +594,7 @@ __all__ = [
     "DEPLOYABLE_STAGES",
     "DEPLOYMENT_SPECIFICATION_SCHEME",
     "EXECUTION_SETTING_PREFIX",
+    "EXPERIMENT_DEFLATED_SHARPE_METRIC",
     "EXPERIMENT_FAMILY_METRIC",
     "EXPERIMENT_RECORD_SCHEME",
     "EXPERIMENT_SCHEME",
@@ -690,6 +694,7 @@ __all__ = [
     "LockFormat",
     "Lockbox",
     "LockboxRead",
+    "ManifestMigration",
     "MarketAvailability",
     "MarketRequirements",
     "MeasurementBasis",
@@ -829,6 +834,7 @@ __all__ = [
     "manifest_for_run",
     "manifest_for_study",
     "manifest_gaps",
+    "migrate_manifest",
     "normalize_distribution_name",
     "observation_from_live_run",
     "observations_from_backtest",

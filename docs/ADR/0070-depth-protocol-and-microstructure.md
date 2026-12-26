@@ -126,6 +126,8 @@ know that a book stood behind it.
 A marketable order still takes the size displayed at the best price of the
 event it executes at -- no book is walked -- and the remainder follows the
 run's remainder policy (ADR-0060). Walking the book is beyond this record.
+(ADR-0086, v4.4: a run whose fill policy walks takes one displayed price after
+another. Every other run fills as this section says.)
 
 ## 4. The depth hook and topic (AC-31 extended)
 
@@ -187,6 +189,11 @@ cannot read with its line: `alphalab.market.depth_files`, through
 Instants stay float seconds (DAT-008, 5.0). A feed's events at one instant are
 ordered by their sequence numbers and by the order of the records; nothing
 reorders them.
+
+**Amended in v4.4.0 (ADR-0092).** A feed stamped to the nanosecond states each
+instant as an `Instant`, a whole count of nanoseconds, read by an exact
+`TimestampFormat`. One stated as a float stays one. Events at one instant are
+ordered as above, whichever they are.
 
 ## 9. Pegged and trailing orders (GAP-52)
 
@@ -269,7 +276,8 @@ pipeline per event, whose cost is the run's.
   of a simulated order kept with its position, which changes the queue book's
   persisted form. The models here read the L2 aggregate an L3 feed builds.
   Recorded as a known limitation.
-* **Integer-nanosecond time.** Moves every identity; 5.0's (DAT-008).
+* **Integer-nanosecond time.** Moves every identity; 5.0's (DAT-008). (Built in
+  v4.4, ADR-0092, as an instant a caller supplies, which moves none.)
 
 ---
 
@@ -289,10 +297,14 @@ pipeline per event, whose cost is the run's.
 # Known limitations
 
 * **No book is walked.** A marketable order takes the best level's displayed
-  size per event (section 3).
+  size per event (section 3). (Settled in v4.4, ADR-0086: `BookWalkFill` takes
+  each displayed price in turn. It is a fill policy a run states.)
 * **Queue models read the L2 aggregate.** An L3 feed's per-order priority is not
-  used for a simulated order's position.
-* **Float-second time** (DAT-008, 5.0).
+  used for a simulated order's position. (Settled in v4.4, ADR-0087:
+  `MarketByOrderQueue` keeps an order's place by the ids of the feed's orders. It
+  is a queue model a run states.)
+* **Float-second time** (DAT-008, 5.0). (Settled in v4.4, ADR-0092: a record may
+  state its instant as an `Instant`, a whole count of nanoseconds.)
 * **No native pegged orders** (section 9).
 * **No venue's matching rules.** Each venue's matching engine is the host's or a
   pack's (plan WS-17 item 6).
@@ -307,5 +319,5 @@ pipeline per event, whose cost is the run's.
   ingestion in `alphalab.market.depth_files`.
 * `docs/MICROSTRUCTURE.md`, a market-making example on replayed L2 data with
   queue-aware fills, and the depth benchmark.
-* GAP-22 closes but for integer-nanosecond time; BDY-003 is reopened, BDY-018
-  changed for depth, AC-31 extended; GAP-52's recipes are held by tests.
+* GAP-22 closes but for integer-nanosecond time (built in v4.4, ADR-0092); BDY-003
+  is reopened, BDY-018 changed for depth, AC-31 extended; GAP-52's recipes are held by tests.

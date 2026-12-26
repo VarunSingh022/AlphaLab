@@ -20,6 +20,7 @@ from decimal import Decimal
 
 import pytest
 
+from alphalab.common.instant import Instant
 from alphalab.core.enums import AssetType
 from alphalab.data.time import BarStamp
 from alphalab.instrument.record import InstrumentRecord
@@ -373,6 +374,28 @@ def test_a_malformed_message_is_counted_and_does_not_kill_the_session() -> None:
 
     assert len(received) == 1, "the good message still arrived"
     assert source.stats.malformed == 2
+
+
+def test_a_message_stamped_in_whole_nanoseconds_is_read_as_one() -> None:
+    """As the text of its count, which no number and no other text is (v4.4, ADR-0092)."""
+
+    first, second = 1_766_710_000_123_456_789, 1_766_710_000_123_456_790
+    script = StreamScript(
+        messages=[
+            quote(_SYMBOL, 1, "100", "101", 1.0) | {"timestamp": f"{first}ns"},
+            quote(_SYMBOL, 2, "100", "101", 1.0) | {"timestamp": f"{second} ns"},  # no such text
+            quote(_SYMBOL, 3, "101", "102", 1.0) | {"timestamp": f"{second}ns"},
+            quote(_SYMBOL, 4, "102", "103", 1_766_710_001.25),
+        ]
+    )
+    with run_stream(script) as (url, _log, _s):
+        source = StreamingSource("stream-ns", _config(url))
+        received = _take(source, 3)
+
+    counted = [Instant(nanoseconds=first), Instant(nanoseconds=second)]
+    assert [each.timestamp for each in received] == [*counted, 1_766_710_001.25]
+    assert [type(each.timestamp) for each in received] == [Instant, Instant, float]
+    assert source.stats.malformed == 1
 
 
 def test_a_message_for_an_unregistered_symbol_is_counted_not_raised() -> None:

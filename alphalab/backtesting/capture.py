@@ -36,7 +36,9 @@ default (AC-12):
 
 * **grid** -- :data:`EVERY_INSTANT` reads each instant's last equity point, as
   analytics reduces a curve; :class:`FixedInterval` reads the last point at or
-  before each instant ``origin + j * seconds``, compared exactly.
+  before each instant ``origin + j * seconds``, compared exactly; and, since v4.4,
+  :class:`CalendarSessions` reads the last point at or before the close of each of a
+  declared calendar's sessions.
 * **costs** -- :attr:`Costs.NET` keeps the commissions in the equity;
   :attr:`Costs.GROSS` adds back, at each point, the commission the valuation of
   that point reports: what the run had paid by then, converted at the rates the
@@ -47,8 +49,10 @@ default (AC-12):
   and the cash deposited into or withdrawn from the account -- not the two legs
   of a currency conversion, which move no value in or out -- converted at the
   rates the period's closing point was valued at (price return).
-* **currency** -- the run's base currency, which the series is in. Converting a
-  series is not done here (LIM-012).
+* **currency** -- the currency the series is in: the run's base currency, or,
+  since v4.4, another one whose rates the extractor states
+  (:class:`SeriesConversion`, ledger LIM-012). See "A series in another
+  currency" below.
 * **insolvency** -- equity at or below zero at a grid instant either refuses the
   capture (:attr:`Insolvency.REFUSE`) or ends the series there
   (:attr:`Insolvency.TRUNCATE`): the return into that instant, whose base was
@@ -60,6 +64,27 @@ under :data:`~alphalab.common.arithmetic.ACCOUNTING_CONTEXT`, converted to
 excluded. An ``EVERY_INSTANT``, ``NET``, ``INCLUDED`` series is therefore
 :attr:`~alphalab.analytics.report.ReturnSummary.period_returns` of the same run
 with full history, value for value, for every run that stays solvent.
+
+A series in another currency (v4.4, ADR-0082)
+---------------------------------------------
+The rates a series is converted at are the researcher's, never the capture's:
+``ReturnExtractor(currency="EUR", conversion=SeriesConversion(quotes, ...))``
+states every one, dated, and a currency other than the run's base without them
+is refused. At each grid instant the equity -- with the commission added back
+under :attr:`Costs.GROSS` -- is multiplied by the last quote at or before that
+instant, exactly, and the return is the one above taken over the products; an
+excluded flow is converted at the quote of the period's closing instant. So a
+period's return is the run's own, compounded with the change of the currency,
+and at a rate that does not change it is the run's own. The converted equity is
+not rounded to a minor unit: it is a ratio's numeraire, never a booked amount,
+so a currency with no minor unit -- gold, a token -- serves as well. An instant
+before the first quote, or one whose quote is older than ``max_age_seconds``,
+refuses the capture. Nothing is interpolated, inverted or crossed.
+
+The quotes are part of what the series is: the extractor's identity covers them
+(:data:`CAPTURE_CONVERTED_EXTRACTOR_SCHEME`), the record holds them
+(:attr:`CaptureRecord.conversion`), and a paused replay carries them. The trace
+is the run's own history, in the run's own currencies, and does not change.
 
 How a booking meets the point that shows it
 --------------------------------------------
@@ -91,22 +116,42 @@ keeps, the capture refuses rather than chain a partial history: raise the bound.
 
 The returns are class 2 under ADR-0058 -- exact ``Decimal`` arithmetic, rounded
 once -- so ``series_id`` may enter an identity. A capture draws no identifier
-(AC-05). A paused replay is not captured (FUT-049).
+(AC-05).
+
+A replay that pauses (v4.4, ledger FUT-049)
+-------------------------------------------
+:func:`run_captured_replay` captures a replay as :func:`run_captured` captures a
+backtest: the replay's loop tells the capture the same operations and steps.
+Paused, it returns a :class:`~alphalab.backtesting.replay.PausedReplay` whose
+``capture`` holds the capture's state at the pause -- the series read so far,
+the point it has yet to place on the grid with the rates it was valued at, the
+flows booked, how far it has read each log, the steps taken, the trace's last
+link and its counts -- as immutable primitives under
+:data:`CAPTURE_STATE_SCHEME`, which the replay's checkpoint carries
+(:mod:`alphalab.backtesting.replay_snapshot` schema 4).
+:func:`resume_captured_replay` continues the replay and the capture together,
+in this process or, from the checkpoint, another; the replay that pauses and
+resumes, any number of times, ends with the ``series_id``, ``trace_id`` and
+record of the replay that never paused. Every trace link is computed before a
+pause, so a pause cannot fall inside a batch.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
+from datetime import date, timedelta
 from decimal import Decimal
 from enum import Enum, auto, unique
 from fractions import Fraction
+from itertools import pairwise
 from json.encoder import encode_basestring_ascii as _quote
-from operator import attrgetter, le
-from types import MappingProxyType
-from typing import Any, Final, get_type_hints, overload
+from operator import le
+from types import MappingProxyType, UnionType
+from typing import Any, Final, get_args, get_type_hints, overload
 from uuid import UUID
 
 from alphalab.alt_data.streaming import ObservationDelivery
@@ -114,21 +159,36 @@ from alphalab.backtesting.algorithmic import ExecutionPlan
 from alphalab.backtesting.dataset import MarketDataset
 from alphalab.backtesting.engine import _drive
 from alphalab.backtesting.exceptions import BacktestError
+from alphalab.backtesting.replay import PausedReplay, ReplayProgress, _frozen
+from alphalab.backtesting.replay import _continue as continue_replay
+from alphalab.backtesting.replay import _start as start_replay
 from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule
 from alphalab.backtesting.state import (
     AlgorithmicQueuedResult,
     AlgorithmicResult,
     BacktestResult,
     QueuedResult,
+    ReplayResult,
 )
 from alphalab.common.append_log import AppendOnlyLog, _since
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.currency_units import CurrencyUnits
+from alphalab.common.instant import (
+    NANOSECONDS_PER_SECOND,
+    Instant,
+    decoded_instant,
+    kept_instant,
+    whole_nanoseconds,
+)
+from alphalab.data.calendar import MAX_SESSION_SEARCH_DAYS, MarketCalendar
 from alphalab.execution.queue import QueueModel
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.persistence.exceptions import PersistenceError, SerializationError
 from alphalab.persistence.serializer import DeterministicEncoder, serialize
 from alphalab.portfolio.amounts import CurrencyAmounts
 from alphalab.portfolio.events import CashDeposited, CashFlowBooked, CashWithdrawn
-from alphalab.portfolio.fx import FxRates
+from alphalab.portfolio.fx import FxRate, FxRates
+from alphalab.runtime.calendars import VenueCalendars, venue_calendars_from_primitives
 from alphalab.runtime.execution_pipeline import ContextFactory
 from alphalab.runtime.retention import RetentionPolicy
 from alphalab.runtime.run import RunConfig, RunState
@@ -137,14 +197,20 @@ from alphalab.runtime.run_snapshot import capture as capture_run
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = [
+    "CAPTURE_CONVERSION_SCHEME",
+    "CAPTURE_CONVERTED_EXTRACTOR_SCHEME",
+    "CAPTURE_CONVERTED_STATE_SCHEME",
     "CAPTURE_EXTRACTOR_SCHEME",
     "CAPTURE_SERIES_SCHEME",
+    "CAPTURE_STATE_SCHEME",
     "CAPTURE_TRACE_SCHEME",
     "EVERY_INSTANT",
+    "CalendarSessions",
     "CaptureError",
     "CaptureRecord",
     "CaptureSpec",
     "Captured",
+    "CapturedReplay",
     "CashFlows",
     "Costs",
     "EveryInstant",
@@ -152,20 +218,38 @@ __all__ = [
     "Insolvency",
     "InsolventCaptureError",
     "ReturnExtractor",
+    "SeriesConversion",
     "TraceCounts",
     "canonical_captured_series_key",
+    "canonical_conversion_key",
     "canonical_extractor_key",
+    "resume_captured_replay",
     "run_captured",
+    "run_captured_replay",
 ]
 
 #: The scheme an extractor's canonical key is written under (ADR-0055).
 CAPTURE_EXTRACTOR_SCHEME: Final = "alphalab.capture.extractor.v1"
+
+#: The scheme of an extractor that states a conversion, and of no other (v4.4,
+#: ADR-0082): every extractor written before it keeps its key and its identity.
+CAPTURE_CONVERTED_EXTRACTOR_SCHEME: Final = "alphalab.capture.extractor.v2"
+
+#: The scheme a conversion's quotes are identified under (v4.4, ADR-0082).
+CAPTURE_CONVERSION_SCHEME: Final = "alphalab.capture.conversion.v1"
 
 #: The scheme a captured series' canonical text is written under.
 CAPTURE_SERIES_SCHEME: Final = "alphalab.capture.series.v1"
 
 #: The scheme a trace's chain starts from, with the run's ``configuration_id``.
 CAPTURE_TRACE_SCHEME: Final = "alphalab.capture.trace.v1"
+
+#: The scheme a capture's state is written under in a paused replay (v4.4, FUT-049).
+CAPTURE_STATE_SCHEME: Final = "alphalab.capture.state.v1"
+
+#: The scheme of a converted capture's state, which carries the quotes as well,
+#: and of no other's (v4.4, ADR-0082).
+CAPTURE_CONVERTED_STATE_SCHEME: Final = "alphalab.capture.state.v2"
 
 _HEX = frozenset("0123456789abcdef")
 
@@ -217,15 +301,19 @@ class FixedInterval:
 
     The series runs from the first grid instant at or after the run's first
     equity point to the last at or before its last. Grid instants are compared
-    with the run's timestamps exactly, and reported as the nearest float.
+    with the run's timestamps exactly, and reported as the nearest float. An
+    ``origin`` counted in whole nanoseconds gives a grid that is (v4.4,
+    ADR-0092): its interval is the whole number of them it is written as, and
+    each of its instants is compared and reported as its count.
 
     Attributes:
         seconds: The interval; positive and finite.
         origin: An instant on the grid; finite.
 
     Raises:
-        CaptureError: If either is not a finite number, or ``seconds`` is not
-            positive.
+        CaptureError: If either is not a finite number, ``seconds`` is not
+            positive, or it is no whole number of nanoseconds beside an
+            ``origin`` that counts them.
     """
 
     seconds: float
@@ -238,9 +326,73 @@ class FixedInterval:
                 raise CaptureError(f"FixedInterval.{name} must be a number, got {value!r}.")
             if not math.isfinite(value):
                 raise CaptureError(f"FixedInterval.{name} must be finite, got {value!r}.")
-            object.__setattr__(self, name, float(value))
+        object.__setattr__(self, "seconds", float(self.seconds))
+        object.__setattr__(self, "origin", kept_instant(self.origin))
         if self.seconds <= 0.0:
             raise CaptureError(f"FixedInterval.seconds must be positive, got {self.seconds!r}.")
+        if type(self.origin) is Instant and whole_nanoseconds(self.seconds) is None:
+            raise CaptureError(
+                f"FixedInterval.seconds is {self.seconds!r}, no whole number of nanoseconds, and "
+                "its origin counts them: such a grid has no instant one interval on. State an "
+                "interval of whole nanoseconds, or an origin in decimal seconds."
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarSessions:
+    """The close of each of a declared calendar's sessions, read at the last point by then (v4.4).
+
+    The grid of a daily return. A day the market does not trade is no period, so a
+    weekend and a holiday add no return of zero to a mean or a deviation; a half
+    day closes when it closes; and a change of the clocks moves the instant and
+    not the period. One day is one session: a market with a lunch break closes with
+    its last window, and an overnight one on the day after it opened. The series
+    runs from the first close at or after the run's first equity point to the last
+    at or before its last.
+
+    A record stamped at the close is read with it, and one stamped later with the
+    next session. A daily bar stamped after its market's close, or by another
+    zone's clock, is therefore a day late here: stamp it when its session ends.
+
+    Attributes:
+        calendar: The sessions, their holidays and half days, in their zone. One
+            read from a reference pack states the dates it holds, and a run that
+            goes beyond them is refused: the sessions there are not known.
+
+    Raises:
+        CaptureError: If ``calendar`` is not a
+            :class:`~alphalab.data.calendar.MarketCalendar`, or has no session.
+    """
+
+    calendar: MarketCalendar
+
+    def __post_init__(self) -> None:
+        calendar = self.calendar
+        if not isinstance(calendar, MarketCalendar):
+            raise CaptureError(
+                f"CalendarSessions.calendar must be a MarketCalendar, got {calendar!r}."
+            )
+        if not any((*calendar.weekly_sessions.values(), *calendar.special_sessions.values())):
+            raise CaptureError(
+                f"{calendar.calendar_id} declares no session, so there is no close to read at."
+            )
+
+
+def _pace(grid: FixedInterval) -> Fraction:
+    """The grid's interval as its instants are apart: the float it is, or the count it states."""
+
+    counted = whole_nanoseconds(grid.seconds) if type(grid.origin) is Instant else None
+    if counted is None:
+        return Fraction(grid.seconds)
+    return Fraction(counted, NANOSECONDS_PER_SECOND)
+
+
+def _reported(grid: FixedInterval, instant: Fraction) -> float:
+    """A grid instant as the series reports it: counted when its origin is, else a float."""
+
+    if type(grid.origin) is not Instant:
+        return float(instant)
+    return Instant(nanoseconds=int(instant * NANOSECONDS_PER_SECOND))
 
 
 @unique
@@ -275,30 +427,135 @@ class Insolvency(Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class SeriesConversion:
+    """The rates a series is converted at: the researcher's own, each dated (v4.4, ADR-0082).
+
+    ``quotes`` is one pair's history, from the run's base currency to the
+    series': each :class:`~alphalab.portfolio.fx.FxRate` states what it is, when
+    it was true and where it came from. A grid instant is converted at the last
+    quote at or before it. Nothing here is supplied by AlphaLab: a rate quoted the
+    other way round is inverted by its owner (:meth:`FxRate.inverse`, which says
+    it was derived), and a cross rate is one the caller derived and named
+    (:meth:`~alphalab.portfolio.fx.FxRates.cross_rate`).
+
+    Attributes:
+        quotes: The pair's rates, in strictly increasing order of ``as_of``.
+        max_age_seconds: How old a quote may be at the instant it converts, or
+            ``None`` for no limit. It has no default: a quote carried over a
+            weekend and one carried over a year are both the last one known.
+
+    Raises:
+        CaptureError: If there are no quotes, one is not an ``FxRate`` or not
+            dated by a finite instant, they are not one pair's, they are not in
+            strictly increasing order, or the limit is not a finite number of
+            seconds, zero or more.
+    """
+
+    quotes: tuple[FxRate, ...]
+    max_age_seconds: float | None
+
+    def __post_init__(self) -> None:
+        quotes = tuple(self.quotes)
+        object.__setattr__(self, "quotes", quotes)
+        if not quotes:
+            raise CaptureError(
+                "A SeriesConversion states no quote. AlphaLab holds no rate of its own: supply "
+                "the ones the series is converted at."
+            )
+        for quote in quotes:
+            if not isinstance(quote, FxRate):
+                raise CaptureError(f"SeriesConversion.quotes must be FxRates, got {quote!r}.")
+            as_of = quote.as_of
+            if isinstance(as_of, bool) or not isinstance(as_of, int | float):
+                raise CaptureError(f"A quote's as_of must be a number, got {as_of!r}.")
+            if not math.isfinite(as_of):
+                raise CaptureError(f"A quote's as_of must be finite, got {as_of!r}.")
+            if quote.pair != quotes[0].pair:
+                raise CaptureError(
+                    f"A SeriesConversion converts one pair: it holds {quotes[0].base}/"
+                    f"{quotes[0].quote} and {quote.base}/{quote.quote}."
+                )
+        for earlier, later in pairwise(quotes):
+            if later.as_of <= earlier.as_of:
+                raise CaptureError(
+                    f"The quotes must be in strictly increasing order: one as of {later.as_of} "
+                    f"follows one as of {earlier.as_of}. Two at one instant would be two answers "
+                    "to what the rate was."
+                )
+        limit = self.max_age_seconds
+        if limit is not None:
+            if isinstance(limit, bool) or not isinstance(limit, int | float):
+                raise CaptureError(
+                    f"SeriesConversion.max_age_seconds must be a number or None, got {limit!r}."
+                )
+            if not math.isfinite(limit) or limit < 0:
+                raise CaptureError(
+                    "SeriesConversion.max_age_seconds must be finite and not negative, got "
+                    f"{limit!r}."
+                )
+            object.__setattr__(self, "max_age_seconds", float(limit))
+
+    @property
+    def base(self) -> str:
+        """The currency converted from: the base currency of the run captured."""
+
+        return self.quotes[0].base
+
+    @property
+    def currency(self) -> str:
+        """The currency converted to: the series'."""
+
+        return self.quotes[0].quote
+
+    @property
+    def conversion_id(self) -> str:
+        """SHA-256 of :func:`canonical_conversion_key`: these quotes and this limit."""
+
+        return _sha256(canonical_conversion_key(self))
+
+
+def canonical_conversion_key(conversion: SeriesConversion) -> str:
+    """The canonical text of ``conversion``, under :data:`CAPTURE_CONVERSION_SCHEME`.
+
+    Every quote in full -- its rate, its instant, its source and whether it was
+    derived -- because each is what the series was converted at.
+    """
+
+    return serialize({**_conversion_state(conversion), "scheme": CAPTURE_CONVERSION_SCHEME})
+
+
+@dataclass(frozen=True, slots=True)
 class ReturnExtractor:
     """Every choice that turns a run's equity into a series, stated (ADR-0055, AC-12).
 
     Attributes:
-        grid: :data:`EVERY_INSTANT` or a :class:`FixedInterval`.
+        grid: :data:`EVERY_INSTANT`, a :class:`FixedInterval` or a
+            :class:`CalendarSessions`.
         costs: :attr:`Costs.NET` or :attr:`Costs.GROSS`.
         cash_flows: :attr:`CashFlows.INCLUDED` or :attr:`CashFlows.EXCLUDED`.
-        currency: The run's base currency, which the series is in.
+        currency: The currency the series is in: the run's base currency, or the
+            one ``conversion`` converts to.
         insolvency: :attr:`Insolvency.REFUSE` or :attr:`Insolvency.TRUNCATE`.
+        conversion: The rates a series in another currency is converted at (v4.4,
+            ADR-0082); ``None`` for a series in the run's base currency.
 
     Raises:
-        CaptureError: If a choice is not one of its kind's.
+        CaptureError: If a choice is not one of its kind's, or ``conversion``
+            does not convert to ``currency``.
     """
 
-    grid: EveryInstant | FixedInterval
+    grid: EveryInstant | FixedInterval | CalendarSessions
     costs: Costs
     cash_flows: CashFlows
     currency: str
     insolvency: Insolvency
+    conversion: SeriesConversion | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.grid, EveryInstant | FixedInterval):
+        if not isinstance(self.grid, EveryInstant | FixedInterval | CalendarSessions):
             raise CaptureError(
-                f"ReturnExtractor.grid must be EVERY_INSTANT or a FixedInterval, got {self.grid!r}."
+                "ReturnExtractor.grid must be EVERY_INSTANT, a FixedInterval or a "
+                f"CalendarSessions, got {self.grid!r}."
             )
         for name, kind in (("costs", Costs), ("cash_flows", CashFlows), ("insolvency", Insolvency)):
             value = getattr(self, name)
@@ -310,6 +567,18 @@ class ReturnExtractor:
             raise CaptureError(
                 f"ReturnExtractor.currency must name a currency, got {self.currency!r}."
             )
+        conversion = self.conversion
+        if conversion is not None:
+            if not isinstance(conversion, SeriesConversion):
+                raise CaptureError(
+                    f"ReturnExtractor.conversion must be a SeriesConversion, got {conversion!r}."
+                )
+            if conversion.currency != self.currency:
+                raise CaptureError(
+                    f"The extractor reads a series in {self.currency}, and its conversion's "
+                    f"quotes are {conversion.base}/{conversion.currency}: they convert to "
+                    "another currency."
+                )
 
     @property
     def extractor_id(self) -> str:
@@ -319,27 +588,37 @@ class ReturnExtractor:
 
 
 def canonical_extractor_key(extractor: ReturnExtractor) -> str:
-    """The canonical text of ``extractor``, under :data:`CAPTURE_EXTRACTOR_SCHEME`."""
+    """The canonical text of ``extractor``, under :data:`CAPTURE_EXTRACTOR_SCHEME`.
 
-    grid: dict[str, Any] = (
-        {
-            "kind": "FIXED_INTERVAL",
-            "origin": extractor.grid.origin,
-            "seconds": extractor.grid.seconds,
+    An extractor that states a conversion is written under
+    :data:`CAPTURE_CONVERTED_EXTRACTOR_SCHEME`, with the pair it converts and its
+    :attr:`~SeriesConversion.conversion_id`; every other keeps the key it had.
+    """
+
+    stated = extractor.grid
+    grid: dict[str, Any] = {"kind": "EVERY_INSTANT"}
+    if isinstance(stated, FixedInterval):
+        grid = {"kind": "FIXED_INTERVAL", "origin": stated.origin, "seconds": stated.seconds}
+    elif isinstance(stated, CalendarSessions):
+        # The sessions themselves: two calendars of one name are two grids.
+        sessions = VenueCalendars(default=stated.calendar).__serializable__()["default"]
+        grid = {"calendar": sessions, "kind": "CALENDAR_SESSIONS"}
+    key: dict[str, Any] = {
+        "cash_flows": extractor.cash_flows.name,
+        "costs": extractor.costs.name,
+        "currency": extractor.currency,
+        "grid": grid,
+        "insolvency": extractor.insolvency.name,
+        "scheme": CAPTURE_EXTRACTOR_SCHEME,
+    }
+    conversion = extractor.conversion
+    if conversion is not None:
+        key["conversion"] = {
+            "base": conversion.base,
+            "conversion_id": conversion.conversion_id,
         }
-        if isinstance(extractor.grid, FixedInterval)
-        else {"kind": "EVERY_INSTANT"}
-    )
-    return serialize(
-        {
-            "cash_flows": extractor.cash_flows.name,
-            "costs": extractor.costs.name,
-            "currency": extractor.currency,
-            "grid": grid,
-            "insolvency": extractor.insolvency.name,
-            "scheme": CAPTURE_EXTRACTOR_SCHEME,
-        }
-    )
+        key["scheme"] = CAPTURE_CONVERTED_EXTRACTOR_SCHEME
+    return serialize(key)
 
 
 @dataclass(frozen=True, slots=True)
@@ -439,6 +718,10 @@ class CaptureRecord:
             is the same under every retention, where this is not.
         trace_id: The trace's last link; ``None`` without a trace.
         traced: What the trace absorbed; ``None`` without a trace.
+        conversion: The rates the series was converted at (v4.4, ADR-0082);
+            ``None`` for a series in the run's base currency. ``extractor_id``
+            covers them. A record rebuilt from a trial ledger, which keeps the
+            identity and not the quotes, holds ``None``.
 
     Raises:
         CaptureError: If the series is not one: a return more or fewer than its
@@ -456,6 +739,7 @@ class CaptureRecord:
     configuration_id: str | None
     trace_id: str | None
     traced: TraceCounts | None
+    conversion: SeriesConversion | None = None
 
     def __post_init__(self) -> None:
         if len(self.returns) != max(len(self.instants) - 1, 0):
@@ -508,6 +792,21 @@ class Captured[R: BacktestResult]:
     """
 
     result: R
+    record: CaptureRecord
+
+
+@dataclass(frozen=True, slots=True)
+class CapturedReplay:
+    """A captured replay that finished: the result it returns, and what was captured (v4.4).
+
+    Attributes:
+        result: The replay's result, equal field for field to an uncaptured
+            replay's, paused or not.
+        record: The capture: the same for a replay that paused and resumed, any
+            number of times, as for one that never paused (ledger FUT-049).
+    """
+
+    result: ReplayResult
     record: CaptureRecord
 
 
@@ -610,9 +909,12 @@ def run_captured(
 
     Raises:
         CaptureError: If ``capture`` is not a :class:`CaptureSpec`; if its
-            currency is not the run's; if retention dropped entries the capture
-            had not read; or, with a trace, if the run's configuration has no
-            deterministic form to start it from.
+            currency is not the run's and it states no conversion, or one from
+            another currency than the run's; if a grid instant has no quote
+            known by then, or only one older than the conversion allows; if
+            retention dropped entries the capture had not read; or, with a
+            trace, if the run's configuration has no deterministic form to start
+            it from.
         InsolventCaptureError: If equity reaches zero or below at a grid
             instant under :attr:`Insolvency.REFUSE`.
     """
@@ -642,6 +944,105 @@ def run_captured(
     return Captured(result, observer.finish())
 
 
+def run_captured_replay(
+    config: RunConfig,
+    dataset: MarketDataset,
+    strategy_state: StrategyRuntimeState,
+    context_factory: ContextFactory,
+    *,
+    capture: CaptureSpec,
+    pause_when: Callable[[ReplayProgress], bool] | None = None,
+    observations: Iterable[ObservationDelivery[Any]] = (),
+    schedule: RunSchedule = EMPTY_SCHEDULE,
+    execution: ExecutionPlan | None = None,
+    queue: QueueModel | None = None,
+) -> CapturedReplay | PausedReplay:
+    """Replay ``dataset`` as :meth:`ReplayBacktest.run` does, and capture it (v4.4, FUT-049).
+
+    The replay takes exactly the steps ``ReplayBacktest.run`` takes with the
+    same arguments -- one loop drives both -- and its result is the one ``run``
+    returns. ``pause_when`` is asked as ``run`` asks it. Paused, the replay is
+    returned with the capture's state in
+    :attr:`~alphalab.backtesting.replay.PausedReplay.capture`; continue it with
+    :func:`resume_captured_replay`, here or from its checkpoint.
+
+    Raises:
+        CaptureError: As :func:`run_captured`.
+        InsolventCaptureError: As :func:`run_captured`.
+    """
+
+    if not isinstance(capture, CaptureSpec):
+        raise CaptureError(f"capture must be a CaptureSpec, got {capture!r}.")
+    observer = _Capture(capture)
+    try:
+        outcome = start_replay(
+            config,
+            dataset,
+            strategy_state,
+            context_factory,
+            pause_when,
+            observations,
+            schedule,
+            execution,
+            queue,
+            observer,
+        )
+    except Exception:
+        observer.settle()
+        raise
+    return _concluded(outcome, observer)
+
+
+def resume_captured_replay(
+    paused: PausedReplay,
+    context_factory: ContextFactory,
+    *,
+    pause_when: Callable[[ReplayProgress], bool] | None = None,
+) -> CapturedReplay | PausedReplay:
+    """Continue a captured replay and its capture from a pause (v4.4, ledger FUT-049).
+
+    ``paused`` is a :class:`~alphalab.backtesting.replay.PausedReplay` that
+    :func:`run_captured_replay` or this function returned, or that
+    :func:`~alphalab.backtesting.replay_snapshot.restore` rebuilt from its
+    checkpoint. The replay continues as :meth:`ReplayBacktest.resume` continues
+    it, and the capture from the state the pause recorded, so the record it ends
+    with is the record of the replay that never paused.
+
+    Raises:
+        CaptureError: If ``paused`` carries no capture -- a replay paused
+            uncaptured has no series to continue, and capturing it from here
+            would record part of a run -- or a capture state this build cannot
+            read; and as :func:`run_captured`.
+        InsolventCaptureError: As :func:`run_captured`.
+    """
+
+    if not isinstance(paused, PausedReplay):
+        raise CaptureError(f"paused must be a PausedReplay, got {paused!r}.")
+    if paused.capture is None:
+        raise CaptureError(
+            "This paused replay was not captured: a capture begins with the run, and one "
+            "begun at a pause would describe part of it. Replay it with run_captured_replay "
+            "from its dataset, or resume it with ReplayBacktest.resume, uncaptured."
+        )
+    observer = _Capture.resumed(paused.capture)
+    try:
+        outcome = continue_replay(
+            replace(paused, capture=None), context_factory, pause_when, observer
+        )
+    except Exception:
+        observer.settle()
+        raise
+    return _concluded(outcome, observer)
+
+
+def _concluded(
+    outcome: ReplayResult | PausedReplay, observer: _Capture
+) -> CapturedReplay | PausedReplay:
+    if isinstance(outcome, PausedReplay):
+        return replace(outcome, capture=observer.paused())
+    return CapturedReplay(outcome, observer.finish())
+
+
 # --- the observer -----------------------------------------------------------------
 
 
@@ -650,15 +1051,95 @@ def run_captured(
 _Point = tuple[float, Decimal, Mapping[str, Decimal], FxRates]
 
 
+class _Interval:
+    """A fixed interval's instants, each by how many intervals it is from the origin."""
+
+    def __init__(self, grid: FixedInterval) -> None:
+        self._grid = grid
+
+    def start(self, timestamp: float) -> tuple[int, Fraction | None]:
+        origin, seconds = Fraction(self._grid.origin), _pace(self._grid)
+        index = math.ceil((Fraction(timestamp) - origin) / seconds)
+        return index, origin + index * seconds
+
+    def after(self, index: int) -> tuple[int, Fraction | None]:
+        return index + 1, Fraction(self._grid.origin) + (index + 1) * _pace(self._grid)
+
+    def reported(self, instant: Fraction) -> float:
+        return _reported(self._grid, instant)
+
+    def require_known(self, timestamp: float) -> None:
+        """Every interval is known."""
+
+
+class _Sessions:
+    """A calendar's closes, each by the day its session opened on, as a day number."""
+
+    def __init__(self, grid: CalendarSessions) -> None:
+        self._calendar = grid.calendar
+
+    def start(self, timestamp: float) -> tuple[int, Fraction | None]:
+        calendar = self._calendar
+        today = calendar.local_datetime(timestamp).date()
+        # A session that opened yesterday may close today.
+        yesterday = today - timedelta(days=1)
+        return self._from(yesterday if calendar.covers(yesterday) else today, timestamp)
+
+    def after(self, index: int) -> tuple[int, Fraction | None]:
+        return self._from(date.fromordinal(index + 1), None)
+
+    def _from(self, day: date, timestamp: float | None) -> tuple[int, Fraction | None]:
+        """The first close from ``day`` on, by ``timestamp`` at the earliest.
+
+        None when the calendar states no day that far.
+        """
+
+        calendar = self._calendar
+        for _ in range(MAX_SESSION_SEARCH_DAYS):
+            if not calendar.covers(day):
+                return day.toordinal(), None
+            bounds = calendar.session_bounds(day)
+            if bounds is not None and (timestamp is None or bounds[1] >= timestamp):
+                return day.toordinal(), Fraction(bounds[1])
+            day += timedelta(days=1)
+        raise CaptureError(
+            f"{calendar.calendar_id} declares no session in the {MAX_SESSION_SEARCH_DAYS} days to "
+            f"{day.isoformat()}, so there is no close to read at."
+        )
+
+    def reported(self, instant: Fraction) -> float:
+        return float(instant)
+
+    def require_known(self, timestamp: float) -> None:
+        """Refuse a run beyond the last day the calendar states."""
+
+        calendar = self._calendar
+        day = calendar.local_datetime(timestamp).date()
+        if not calendar.covers(day):
+            assert calendar.coverage is not None
+            first, last = calendar.coverage
+            raise CaptureError(
+                f"{calendar.calendar_id} is stated for [{first.isoformat()}, {last.isoformat()}) "
+                f"and the run is at {day.isoformat()}: the sessions there are not known, and a "
+                "series that left them out would read as one that had none."
+            )
+
+
 class _Series:
     """The extractor's grid, read point by point as the run records them."""
 
     def __init__(self, extractor: ReturnExtractor) -> None:
-        self._grid = extractor.grid
-        self._fixed = isinstance(extractor.grid, FixedInterval)
+        grid = extractor.grid
+        #: The grid's own instants; none where every instant of the run is one.
+        self._walk: _Interval | _Sessions | None = None
+        if isinstance(grid, FixedInterval):
+            self._walk = _Interval(grid)
+        elif isinstance(grid, CalendarSessions):
+            self._walk = _Sessions(grid)
         self._excluded = extractor.cash_flows is CashFlows.EXCLUDED
         self._refuse = extractor.insolvency is Insolvency.REFUSE
-        self._currency = extractor.currency
+        # The currency the run's figures are in, which the flows are totalled in.
+        self._currency = _base_currency(extractor)
         self._units: Any = None
         self.instants: list[float] = []
         self.returns: list[float] = []
@@ -679,20 +1160,18 @@ class _Series:
             raise CaptureError(
                 f"The equity curve goes back in time: {timestamp} follows {latest[0]}."
             )
-        if self._fixed:
-            grid = self._grid
-            assert isinstance(grid, FixedInterval)
-            if self._next is None:
-                origin, seconds = Fraction(grid.origin), Fraction(grid.seconds)
-                self._index = math.ceil((Fraction(timestamp) - origin) / seconds)
-                self._next = origin + self._index * seconds
+        walk = self._walk
+        if walk is not None:
+            if latest is None:
+                self._index, self._next = walk.start(timestamp)
             else:
-                assert latest is not None
-                while self._next < timestamp:
-                    self._emit(float(self._next), latest)
+                while self._next is not None and self._next < timestamp:
+                    self._emit(walk.reported(self._next), latest)
                     if self.ended:
                         return
-                    self._advance(grid)
+                    self._index, self._next = walk.after(self._index)
+            if self._next is None:
+                walk.require_known(timestamp)
         elif latest is not None and timestamp > latest[0]:
             self._emit(latest[0], latest)
             if self.ended:
@@ -703,18 +1182,13 @@ class _Series:
         latest = self._latest
         if latest is None or self.ended:
             return
-        grid = self._grid
-        if isinstance(grid, FixedInterval):
-            assert self._next is not None
-            while not self.ended and self._next <= latest[0]:
-                self._emit(float(self._next), latest)
-                self._advance(grid)
-        else:
+        walk = self._walk
+        if walk is None:
             self._emit(latest[0], latest)
-
-    def _advance(self, grid: FixedInterval) -> None:
-        self._index += 1
-        self._next = Fraction(grid.origin) + self._index * Fraction(grid.seconds)
+            return
+        while not self.ended and self._next is not None and self._next <= latest[0]:
+            self._emit(walk.reported(self._next), latest)
+            self._index, self._next = walk.after(self._index)
 
     def _emit(self, instant: float, point: _Point) -> None:
         previous = self._previous
@@ -752,6 +1226,39 @@ class _Series:
             self.insolvent_at = instant
             self.ended = True
 
+    def state(self) -> dict[str, Any]:
+        """What the series has read, as primitives a paused replay carries (FUT-049)."""
+
+        following = self._next
+        return {
+            "ended": self.ended,
+            "index": self._index,
+            "insolvent_at": self.insolvent_at,
+            "instants": list(self.instants),
+            "latest": _point_state(self._latest),
+            "next": None if following is None else [following.numerator, following.denominator],
+            "previous": _point_state(self._previous),
+            "returns": list(self.returns),
+        }
+
+    def restore(self, state: Mapping[str, Any]) -> None:
+        """Take back what :meth:`state` wrote; the extractor is this series' own."""
+
+        self.ended = _boolean(state, "ended")
+        # A place on the grid and not a count: before its origin it is negative.
+        index = state["index"]
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise CaptureError(f"The capture state's index must be an integer, got {index!r}.")
+        self._index = index
+        insolvent = state["insolvent_at"]
+        self.insolvent_at = None if insolvent is None else _instant(insolvent, "insolvent_at")
+        self.instants = [_instant(value, "instants") for value in state["instants"]]
+        self.returns = [_number(value, "returns") for value in state["returns"]]
+        self._latest = _point_from(state["latest"])
+        self._previous = _point_from(state["previous"])
+        following = state["next"]
+        self._next = None if following is None else Fraction(int(following[0]), int(following[1]))
+
     def _flows_between(self, previous: _Point, point: _Point) -> Decimal:
         """The flows booked after ``previous`` up to ``point``, in the series' currency."""
 
@@ -767,6 +1274,51 @@ class _Series:
             self._currency, point[3], point[0], units=self._units
         )
         return total
+
+
+class _ConvertedSeries(_Series):
+    """A series in another currency: each grid instant's equity at the quote known by then.
+
+    A class of its own, so a series in the run's own currency reads its points
+    as it always has.
+    """
+
+    def __init__(self, extractor: ReturnExtractor, conversion: SeriesConversion) -> None:
+        super().__init__(extractor)
+        self._quotes = conversion.quotes
+        self._limit = conversion.max_age_seconds
+        # The quote in effect at the last instant read; instants only ascend.
+        self._quote = -1
+        self._rate = Decimal(1)
+
+    def _emit(self, instant: float, point: _Point) -> None:
+        self._rate = self._rate_at(instant)
+        converted = _ACCOUNTING.multiply(point[1], self._rate)
+        super()._emit(instant, (point[0], converted, point[2], point[3]))
+
+    def _flows_between(self, previous: _Point, point: _Point) -> Decimal:
+        # At the closing instant's quote, as the equity they are removed from is.
+        return _ACCOUNTING.multiply(super()._flows_between(previous, point), self._rate)
+
+    def _rate_at(self, instant: float) -> Decimal:
+        quotes, known = self._quotes, self._quote
+        while known + 1 < len(quotes) and quotes[known + 1].as_of <= instant:
+            known += 1
+        self._quote = known
+        if known < 0:
+            raise CaptureError(
+                f"No {quotes[0].base}/{quotes[0].quote} quote was known at {instant}: the first "
+                f"is as of {quotes[0].as_of}. Converting there would use a rate that did not "
+                "exist yet."
+            )
+        quote = quotes[known]
+        if self._limit is not None and instant - quote.as_of > self._limit:
+            raise CaptureError(
+                f"The last {quote.base}/{quote.quote} quote at {instant} is as of {quote.as_of}, "
+                f"{instant - quote.as_of:.0f} seconds old, and the conversion allows "
+                f"{self._limit:.0f}. It came from {quote.source!r}."
+            )
+        return quote.rate
 
 
 #: How a Decimal and a UUID are written: their text, quoted. Neither text holds
@@ -844,97 +1396,85 @@ def _writer(kind: type) -> Callable[[Any], str]:
     return _defaulted
 
 
-def _record_writer(kind: type, opening: str = "", closing: str = "") -> Callable[[Any], str]:
-    """A dataclass's fields in name order, as one template filled once per record.
+#: How a value of exactly each of these types is written where it stands in a
+#: record's text, without a call of its own, and when it may be: as its writer in
+#: ``_WRITERS`` writes it, character for character. A float JSON cannot hold is left
+#: to its writer, which refuses it.
+_INLINE: Final[Mapping[type, tuple[str, str]]] = {
+    str: ("{quote(value)}", "type(value) is str"),
+    Decimal: ('"{value!s}"', "type(value) is Decimal"),
+    float: ("{value!r}", "type(value) is float and value - value == 0.0"),
+    type(None): ("null", "value is None"),
+}
 
-    ``opening`` and ``closing`` are written around the record in the same
-    template: an entry's name, for one.
+
+def _record_writer(kind: type, opening: str = "", closing: str = "") -> Callable[[Any], str]:
+    """A dataclass's fields in name order, by one function built for the kind.
+
+    ``opening`` and ``closing`` are written around the record in the same piece of
+    text: an entry's name, for one. The function reads every field, then asks once
+    whether each that declares one type of ``_INLINE`` holds it. Nearly every record
+    does, and its text is put together in one write. Of one that does not, each field
+    is asked by itself, and what does not hold what it declares goes to its type's
+    writer, as a field that declares anything else always does: a nested record, a
+    mapping. What a field declares decides how fast it is written, never what is
+    written, nor at which field a record that cannot be written is refused.
+
+    Built as :mod:`alphalab.common.evolve` builds an ``__init__``. One template
+    filled from a loop over the fields cost nearly twice as much for a trading
+    step's entries, and asking every field by itself, always, a tenth more; PC-07
+    bounds what a capture may cost (v4.4, FUT-054, LIM-013).
     """
 
-    names = sorted(item.name for item in fields(kind))
-    escaped = opening.replace("%", "%%"), closing.replace("%", "%%")
-    if not names:
-        text = opening + "{}" + closing
-        return lambda value: text
-    template = (
-        escaped[0]
-        + "{"
-        + ",".join(_quote(name).replace("%", "%%") + ":%s" for name in names)
-        + "}"
-        + escaped[1]
-    )
-    writers = _WRITERS
-    if len(names) == 1:
-        # The one field's writer found by its exact type, as _write finds it,
-        # without the call to _write (TD-143).
-        read_one = attrgetter(names[0])
-
-        def write_one(value: Any) -> str:
-            item = read_one(value)
-            return template % (writers[type(item)](item),)
-
-        return write_one
-    read = attrgetter(*names)
-    numeric = _numeric_fields(kind, names)
-    if numeric is None:
-        return lambda value: template % tuple([writers[type(item)](item) for item in read(value)])
-    # Every field declared a Decimal, a float or an int -- an equity point's are:
-    # one template writes them all when each value is of its declared exact type,
-    # each float finite (TD-143). A Decimal's text is str's, quoted; a float's
-    # and an int's their repr's: what _QUOTED, _exact_float and int.__repr__
-    # write. Anything else is written field by field, as before.
-    signature, floats = numeric
-    fast = (
-        escaped[0]
-        + "{"
-        + ",".join(
-            _quote(name).replace("%", "%%") + _NUMERIC_FORMS[declared]
-            for name, declared in zip(names, signature, strict=True)
-        )
-        + "}"
-        + escaped[1]
-    )
-
-    def write_numeric(value: Any) -> str:
-        values = read(value)
-        if tuple(map(type, values)) == signature:
-            for index in floats:
-                item = values[index]
-                if item - item != 0.0:
-                    break
-            else:
-                return fast % values
-        return template % tuple([writers[type(item)](item) for item in values])
-
-    return write_numeric
+    declared = _declared(kind)
+    reads, asked, nested, apart = [], [], [], []
+    whole, pieces = [repr(opening + "{")], [repr(opening + "{")]
+    for index, name in enumerate(sorted(item.name for item in fields(kind))):
+        value, options = f"value_{index}", declared.get(name, ())
+        reads.append(f"    {value} = record.{name}")
+        text = f"writers[type({value})]({value})"
+        for expected in options:
+            inline, when = (part.replace("value", value) for part in _INLINE[expected])
+            text = f"f'{inline}' if {when} else {text}"
+        apart.append(f"    text_{index} = {text}")
+        label = repr(("," if index else "") + _quote(name) + ":")
+        pieces += [label, f"f'{{text_{index}}}'"]
+        if len(options) == 1:
+            asked.append(when)
+            whole += [label, f"f'{inline}'"]
+        else:
+            nested.append(f"    text_{index} = {text}")
+            whole += pieces[-2:]
+    ends = repr("}" + closing)
+    lines = ["def write(record):", *reads]
+    if asked:
+        lines += [f"    if {' and '.join(asked)}:", *("    " + line for line in nested)]
+        lines.append(f"        return {' '.join([*whole, ends])}")
+    lines += [*apart, f"    return {' '.join([*pieces, ends])}"]
+    # Built from the kind's own field names, which are identifiers, and from text
+    # that repr writes as a literal: nothing a caller supplies is run.
+    namespace: dict[str, Any] = {"Decimal": Decimal, "quote": _quote, "writers": _WRITERS}
+    exec("\n".join(lines), namespace)
+    writer: Callable[[Any], str] = namespace["write"]
+    return writer
 
 
-#: How a field of each numeric exact type is written in a numeric record's template.
-_NUMERIC_FORMS: Final[Mapping[type, str]] = {Decimal: ':"%s"', float: ":%r", int: ":%d"}
+def _declared(kind: type) -> Mapping[str, Sequence[type]]:
+    """Which of ``_INLINE``'s types each field of ``kind`` declares, alone or in a union.
 
-
-def _numeric_fields(
-    kind: type, names: Sequence[str]
-) -> tuple[tuple[type, ...], tuple[int, ...]] | None:
-    """The exact types ``kind``'s fields declare, in ``names``' order, if all are numeric.
-
-    With the positions of the floats among them. ``None`` when a field declares
-    anything else, or the declarations cannot be resolved: such a record is
-    written field by field.
+    Nothing, for a kind whose declarations cannot be resolved at run time: each of
+    its fields is then written by its type's writer.
     """
 
     try:
         hints = get_type_hints(kind)
     except Exception:
-        return None
-    signature: list[type] = []
-    for name in names:
-        declared = hints.get(name)
-        if declared is None or declared not in _NUMERIC_FORMS:
-            return None
-        signature.append(declared)
-    floats = tuple(index for index, declared in enumerate(signature) if declared is float)
-    return tuple(signature), floats
+        return {}
+    options = {
+        name: get_args(hint) if isinstance(hint, UnionType) else (hint,)
+        for name, hint in hints.items()
+    }
+    return {name: [one for one in _INLINE if one in held] for name, held in options.items()}
 
 
 def _float(value: float) -> str:
@@ -962,6 +1502,26 @@ def _exact_float(value: float) -> str:
 
 
 _WRITERS[float] = _exact_float
+# A moment counted in whole nanoseconds, as serialize writes it: its count, as text (v4.4).
+_WRITERS[Instant] = lambda instant: f'"{instant!r}"'
+
+
+def _order_id(value: OrderId) -> str:
+    """An order id as its record is written, from the text it keeps (v4.4, FUT-054, PC-07).
+
+    A trade's entries name its order four times. The run has written the id's text
+    by then, and :func:`~alphalab.oms.ids.order_text` keeps it; writing it from the
+    UUID each time was a sixth of what a trading step's entries cost. An id that
+    holds anything but an exact UUID is written field by field, as before.
+    """
+
+    if type(value.value) is UUID:
+        return '{"value":"' + order_text(value) + '"}'
+    return _ORDER_ID(value)
+
+
+_ORDER_ID: Final = _record_writer(OrderId)
+_WRITERS[OrderId] = _order_id
 
 
 def _quoted_text(value: Any) -> str:
@@ -983,6 +1543,9 @@ def _array(value: Any) -> str:
 def _object(value: Any) -> str:
     if not value:
         return "{}"
+    if Instant in map(type, value):
+        # Its text before its place: serialize sorts a counted instant's key as text.
+        value = {repr(key) if type(key) is Instant else key: item for key, item in value.items()}
     # A text key quoted and an item's writer found by its exact type, as _key and
     # _write would, without calling either (TD-143); any other key through _key.
     writers = _WRITERS
@@ -1025,7 +1588,7 @@ class _EntryWriters(dict[type, Callable[[Any], str]]):
             and not issubclass(kind, type)
             and not hasattr(kind, "__serializable__")
         ):
-            # The record's own writer, with the entry's opening and closing in its template.
+            # The record's own writer, with the entry's opening and closing in its text.
             writer = _record_writer(kind, opening, "]")
         else:
             writer = lambda entry: opening + _write(entry) + "]"  # noqa: E731
@@ -1065,15 +1628,10 @@ def _payload(
                 return "[[],[],[],[" + _ENTRIES[type(point)](point) + "]]"
             return "[[],[],[]," + (_entries(points) if points else "[]") + "]"
         return (
-            "["
-            + (_entries(fills) if fills else "[]")
-            + ","
-            + (_entries(transactions) if transactions else "[]")
-            + ","
-            + (_entries(order_events) if order_events else "[]")
-            + ","
-            + (_entries(points) if points else "[]")
-            + "]"
+            f"[{_entries(fills) if fills else '[]'},"
+            f"{_entries(transactions) if transactions else '[]'},"
+            f"{_entries(order_events) if order_events else '[]'},"
+            f"{_entries(points) if points else '[]'}]"
         )
     except Exception as error:
         raise SerializationError(f"Failed to serialize object: {error}") from error
@@ -1179,7 +1737,11 @@ class _Capture:
         self._excluded = extractor.cash_flows is CashFlows.EXCLUDED
         self._adjusted = self._gross or self._excluded
         self._wants_trace = spec.trace
-        self._series = _Series(extractor)
+        conversion = extractor.conversion
+        self._series = (
+            _Series(extractor) if conversion is None else _ConvertedSeries(extractor, conversion)
+        )
+        self._base = _base_currency(extractor)
         self._trace: _Trace | None = None
         self._points_read = 0
         self._events_read = 0
@@ -1208,15 +1770,20 @@ class _Capture:
     def _start(self, state: RunState) -> None:
         pipeline = state.pipeline
         base = pipeline.config.currency
-        if self._extractor.currency != base:
+        if self._base != base:
+            stated = self._extractor.conversion
             raise CaptureError(
                 f"The extractor reads a series in {self._extractor.currency}, and this run "
-                f"values its book in {base}. A series is in the run's base currency: "
-                "converting one needs a rate source the capture would have to state, and is "
-                "not done here (LIM-012)."
+                f"values its book in {base}. "
+                + (
+                    "A series in another currency needs the rates to convert it at, which are "
+                    "the researcher's to supply: state them as the extractor's conversion "
+                    f"(SeriesConversion, from {base}; LIM-012)."
+                    if stated is None
+                    else f"Its conversion is from {stated.base}: state the quotes from {base}."
+                )
             )
-        self._units = pipeline.portfolio.account.currency_units
-        self._series.bind(self._units)
+        self._bind(state)
         if self._wants_trace:
             try:
                 recorded = _recorded_configuration(capture_run(state))
@@ -1234,6 +1801,103 @@ class _Capture:
             self._configuration_id = _sha256(configuration)
             self._trace = _Trace(_sha256(whole))
         self._started = True
+
+    def _bind(self, state: RunState) -> None:
+        self._units = state.pipeline.portfolio.account.currency_units
+        self._series.bind(self._units)
+
+    def paused(self) -> Mapping[str, Any]:
+        """Everything read and chained, as the immutable primitives a paused replay carries.
+
+        Called at a pause, between two steps: every operation the loop handed
+        over is read and every step chained first, so nothing is pending.
+        """
+
+        self.settle()
+        trace = self._trace
+        extractor = self._extractor
+        conversion = extractor.conversion
+        # A conversion's quotes, which the extractor's key only identifies.
+        converted = {} if conversion is None else {"conversion": _conversion_state(conversion)}
+        state: Mapping[str, Any] = _frozen(
+            {
+                **converted,
+                "configuration_id": None if trace is None else self._configuration_id,
+                "counts": None if trace is None else list(trace.counts),
+                "extractor": json.loads(canonical_extractor_key(extractor)),
+                "flows": {currency: str(amount) for currency, amount in self._flows.items()},
+                "link": None if trace is None else trace.link.hex(),
+                "reads": {
+                    "equity_points": self._points_read,
+                    "fills": self._fills_read,
+                    "order_events": self._order_events_read,
+                    "portfolio_events": self._events_read,
+                    "transactions": self._transactions_read,
+                },
+                "scheme": (
+                    CAPTURE_STATE_SCHEME if conversion is None else CAPTURE_CONVERTED_STATE_SCHEME
+                ),
+                "series": self._series.state(),
+                "started": self._started,
+                "steps": self._steps,
+                "trace": self._wants_trace,
+            }
+        )
+        return state
+
+    @classmethod
+    def resumed(cls, state: Mapping[str, Any]) -> _Capture:
+        """The capture a pause recorded, ready to read the steps after it.
+
+        Raises:
+            CaptureError: If ``state`` is not a capture state this build reads.
+        """
+
+        try:
+            scheme = state.get("scheme") if isinstance(state, Mapping) else None
+            if scheme not in (CAPTURE_STATE_SCHEME, CAPTURE_CONVERTED_STATE_SCHEME):
+                raise CaptureError(
+                    f"A paused replay's capture is written under {CAPTURE_STATE_SCHEME!r}, or, "
+                    f"converted, under {CAPTURE_CONVERTED_STATE_SCHEME!r}; this one is not: "
+                    f"{dict(state) if isinstance(state, Mapping) else state!r}"
+                )
+            conversion = (
+                None if scheme == CAPTURE_STATE_SCHEME else _conversion_from(state["conversion"])
+            )
+            capture = cls(
+                CaptureSpec(
+                    _extractor_from(state["extractor"], conversion), _boolean(state, "trace")
+                )
+            )
+            capture._series.restore(state["series"])
+            capture._flows = {
+                str(currency): Decimal(str(amount)) for currency, amount in state["flows"].items()
+            }
+            reads = state["reads"]
+            capture._points_read = _integer(reads, "equity_points")
+            capture._fills_read = _integer(reads, "fills")
+            capture._order_events_read = _integer(reads, "order_events")
+            capture._events_read = _integer(reads, "portfolio_events")
+            capture._transactions_read = _integer(reads, "transactions")
+            capture._steps = _integer(state, "steps")
+            capture._started = _boolean(state, "started")
+            if capture._wants_trace and capture._started:
+                configuration_id = str(state["configuration_id"])
+                trace = _Trace(configuration_id)
+                trace.link = bytes.fromhex(str(state["link"]))
+                trace.counts = [int(count) for count in state["counts"]]
+                capture._configuration_id = configuration_id
+                capture._trace = trace
+        except CaptureError:
+            raise
+        except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+            raise CaptureError(
+                f"A paused replay's capture state cannot be read: {error!r}"
+            ) from error
+        # Resumed between steps: nothing is pending, and the next step is read
+        # with the batches that follow, as an unpaused run reads it.
+        capture._unread = 0
+        return capture
 
     def seen(self, state: RunState, rates: FxRates) -> None:
         """Take the state one of the run's operations left, to be read with its batch."""
@@ -1281,6 +1945,9 @@ class _Capture:
             return
         if not self._started:
             self._start(state)
+        elif self._units is None:
+            # A capture resumed from a pause binds the run's minor units again.
+            self._bind(state)
         self._state = state
         pipeline = state.pipeline
         if self._excluded:
@@ -1311,7 +1978,7 @@ class _Capture:
         flows = self._flows
         if self._gross:
             commission, _ = pipeline.portfolio.commission_paid.total_in(
-                self._extractor.currency, rates, points[-1].timestamp, units=self._units
+                self._base, rates, points[-1].timestamp, units=self._units
             )
             for point in points:
                 series.point((point.timestamp, point.total_equity + commission, flows, rates))
@@ -1396,6 +2063,7 @@ class _Capture:
                 configuration_id=None if trace is None else self._configuration_id,
                 trace_id=None if trace is None else trace.link.hex(),
                 traced=None if trace is None else TraceCounts(*trace.counts),
+                conversion=self._extractor.conversion,
             )
         finally:
             _IDENTIFIED[0] = None
@@ -1403,3 +2071,178 @@ class _Capture:
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _base_currency(extractor: ReturnExtractor) -> str:
+    """The base currency of the runs ``extractor`` reads: the series', unless it is converted."""
+
+    conversion = extractor.conversion
+    return extractor.currency if conversion is None else conversion.base
+
+
+# --- a capture's state in a paused replay (v4.4, ledger FUT-049) ------------------------
+
+
+def _boolean(state: Mapping[str, Any], name: str) -> bool:
+    value = state[name]
+    if not isinstance(value, bool):
+        raise CaptureError(f"The capture state's {name} must be true or false, got {value!r}.")
+    return bool(value)
+
+
+def _integer(state: Mapping[str, Any], name: str) -> int:
+    value = state[name]
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise CaptureError(f"The capture state's {name} must be a count, got {value!r}.")
+    return int(value)
+
+
+def _number(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise CaptureError(f"The capture state's {name} must hold numbers, got {value!r}.")
+    return float(value)
+
+
+def _instant(value: Any, name: str) -> float:
+    """:func:`_number` of an instant, which may be written as a count of nanoseconds."""
+
+    stated = decoded_instant(value)
+    return _number(value, name) if stated is None else stated
+
+
+def _rate_state(rate: FxRate) -> dict[str, Any]:
+    return {
+        "as_of": rate.as_of,
+        "base": rate.base,
+        "derived": rate.derived,
+        "quote": rate.quote,
+        "rate": str(rate.rate),
+        "source": rate.source,
+    }
+
+
+def _rate_from(entry: Mapping[str, Any]) -> FxRate:
+    return FxRate(
+        base=str(entry["base"]),
+        quote=str(entry["quote"]),
+        rate=Decimal(str(entry["rate"])),
+        as_of=_instant(entry["as_of"], "as_of"),
+        source=str(entry["source"]),
+        derived=bool(entry["derived"]),
+    )
+
+
+def _conversion_state(conversion: SeriesConversion) -> dict[str, Any]:
+    return {
+        "max_age_seconds": conversion.max_age_seconds,
+        # As a number however the caller wrote it, so one instant has one text.
+        "quotes": [
+            {**_rate_state(quote), "as_of": kept_instant(quote.as_of)}
+            for quote in conversion.quotes
+        ],
+    }
+
+
+def _conversion_from(state: Mapping[str, Any]) -> SeriesConversion:
+    limit = state["max_age_seconds"]
+    return SeriesConversion(
+        quotes=tuple(_rate_from(entry) for entry in state["quotes"]),
+        max_age_seconds=None if limit is None else _number(limit, "max_age_seconds"),
+    )
+
+
+def _rates_state(rates: FxRates) -> dict[str, Any]:
+    """The spot rates a paused capture converts its costs and flows at.
+
+    Those alone: a series reads equity from the run's own points, which already
+    carry what the account's forwards were worth (ADR-0084), so the capture
+    values none and needs no forward curve or discount factor of the table's.
+    """
+
+    return {
+        "declared_units": dict(rates.currency_units.declared),
+        "max_age_seconds": rates.max_age_seconds,
+        "rates": [_rate_state(rate) for _, rate in sorted(rates.rates.items())],
+    }
+
+
+def _rates_from(state: Mapping[str, Any]) -> FxRates:
+    table = {
+        (str(entry["base"]), str(entry["quote"])): _rate_from(entry) for entry in state["rates"]
+    }
+    age = state["max_age_seconds"]
+    return FxRates(
+        rates=table,
+        max_age_seconds=None if age is None else _number(age, "max_age_seconds"),
+        currency_units=CurrencyUnits(
+            {str(code): int(units) for code, units in state["declared_units"].items()}
+        ),
+    )
+
+
+def _point_state(point: _Point | None) -> dict[str, Any] | None:
+    if point is None:
+        return None
+    timestamp, equity, flows, rates = point
+    return {
+        "equity": str(equity),
+        "flows": {currency: str(amount) for currency, amount in flows.items()},
+        "rates": _rates_state(rates),
+        "timestamp": timestamp,
+    }
+
+
+def _point_from(state: Mapping[str, Any] | None) -> _Point | None:
+    if state is None:
+        return None
+    return (
+        _instant(state["timestamp"], "timestamp"),
+        Decimal(str(state["equity"])),
+        {str(currency): Decimal(str(amount)) for currency, amount in state["flows"].items()},
+        _rates_from(state["rates"]),
+    )
+
+
+def _extractor_from(
+    state: Mapping[str, Any], conversion: SeriesConversion | None = None
+) -> ReturnExtractor:
+    """The extractor :func:`canonical_extractor_key` wrote, read back.
+
+    A converted one's key identifies its quotes, which the capture's state holds
+    beside it: ``conversion``, held here to the identity the key states.
+    """
+
+    converted = conversion is not None
+    expected = CAPTURE_CONVERTED_EXTRACTOR_SCHEME if converted else CAPTURE_EXTRACTOR_SCHEME
+    if state.get("scheme") != expected:
+        raise CaptureError(f"The capture state's extractor is not under {expected!r}.")
+    if conversion is not None and state["conversion"] != {
+        "base": conversion.base,
+        "conversion_id": conversion.conversion_id,
+    }:
+        raise CaptureError("The capture state's quotes are not the ones its extractor names.")
+    grid_state = state["grid"]
+    grid: EveryInstant | FixedInterval | CalendarSessions
+    if grid_state["kind"] == "EVERY_INSTANT":
+        grid = EVERY_INSTANT
+    elif grid_state["kind"] == "FIXED_INTERVAL":
+        grid = FixedInterval(
+            seconds=_number(grid_state["seconds"], "seconds"),
+            origin=_instant(grid_state["origin"], "origin"),
+        )
+    elif grid_state["kind"] == "CALENDAR_SESSIONS":
+        read = venue_calendars_from_primitives(
+            {"by_exchange": {}, "default": grid_state["calendar"]}, "the capture state's calendars"
+        )
+        assert read.default is not None
+        grid = CalendarSessions(read.default)
+    else:
+        raise CaptureError(f"The capture state's grid is {grid_state['kind']!r}.")
+    return ReturnExtractor(
+        grid=grid,
+        costs=Costs[str(state["costs"])],
+        cash_flows=CashFlows[str(state["cash_flows"])],
+        currency=str(state["currency"]),
+        insolvency=Insolvency[str(state["insolvency"])],
+        conversion=conversion,
+    )

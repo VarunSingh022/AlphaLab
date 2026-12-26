@@ -61,6 +61,16 @@ refuses exactly this shape at construction -- "which one is right is not a
 question this table will answer by picking". A feed that let the later packet win
 would be picking, and would look authoritative while doing it.
 
+Forward curves and discount factors
+------------------------------------
+
+An account that values its forwards before they settle needs a pair's forward
+rates and, when it discounts, a currency's factors (v4.4, ADR-0084).
+:meth:`FxFeed.apply_curve` offers either to the feed under the rules above, each
+judged by its own ``as_of`` against the one held for its pair or currency, and
+the table it builds carries them. A feed offered none is what it was, and is
+written as it was.
+
 Staleness stays where it was
 -----------------------------
 
@@ -86,16 +96,19 @@ original run used rather than with today's.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, field, fields, replace
 from enum import Enum, auto
 from typing import Any, Final, Protocol, runtime_checkable
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import holds_whole_nanoseconds, seconds_between
 from alphalab.persistence.decode import (
     as_bool,
+    as_date,
     as_decimal,
     as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_named_enum,
@@ -104,14 +117,21 @@ from alphalab.persistence.decode import (
     require,
 )
 from alphalab.persistence.exceptions import StateDecodeError
-from alphalab.persistence.upgrade import SchemaHistory
+from alphalab.persistence.upgrade import SchemaHistory, SchemaStep, require_written_version
 from alphalab.portfolio.exceptions import PortfolioError
+from alphalab.portfolio.forwards import (
+    DiscountPoint,
+    FxForwardCurve,
+    FxForwardPoint,
+    SettlementDiscounts,
+)
 from alphalab.portfolio.fx import FxRate, FxRates
 
 __all__ = [
     "FX_FEED_SCHEMA_HISTORY",
     "FX_FEED_SNAPSHOT_SCHEMA",
     "ConflictingQuoteError",
+    "FxCurveDecision",
     "FxFeed",
     "FxFeedDecision",
     "FxFeedOutcome",
@@ -130,9 +150,17 @@ __all__ = [
 #: A module-local literal rather than ``DEFAULT_SCHEMA_VERSION``, for the reason
 #: v2.6 gave for the portfolio and v2.8 for the lifecycle: that constant also
 #: versions ``BaseEvent``, so bumping it would version every event in the system
-#: as a side effect of one subsystem's change. New in v2.17, so it has nothing to
-#: be compatible with: no legacy shape, no migration, and no "missing means 1".
-FX_FEED_SNAPSHOT_SCHEMA: Final = 1
+#: as a side effect of one subsystem's change. New in v2.17, so version 1 has
+#: nothing to be compatible with: no legacy shape, and no "missing means 1".
+#:
+#: Version 2 (v4.4, ADR-0084) records the forward curves and discount factors a
+#: feed was offered, and may state an instant as a count of whole nanoseconds
+#: (ADR-0092). It is written **only by a feed that needs either**: any other is
+#: written at version 1, byte for byte.
+FX_FEED_SNAPSHOT_SCHEMA: Final = 2
+
+#: The version of a feed offered rates alone, every one as of decimal seconds.
+_RATES_ALONE: Final = 1
 
 _SUBSYSTEM = "fx_feed"
 
@@ -224,6 +252,43 @@ class FxFeedDecision:
 
 
 @dataclass(frozen=True, slots=True)
+class FxCurveDecision:
+    """What a feed did with one forward curve or set of discount factors (v4.4, ADR-0084).
+
+    Attributes:
+        curve: What was offered.
+        outcome: Which rule fired: the ones a quote is held to.
+        previous: What it replaced, or ``None`` when nothing was held for its
+            pair or currency.
+    """
+
+    curve: FxForwardCurve | SettlementDiscounts
+    outcome: FxFeedOutcome
+    previous: FxForwardCurve | SettlementDiscounts | None = None
+
+    @property
+    def applied(self) -> bool:
+        """Whether the table moved."""
+
+        return self.outcome is FxFeedOutcome.APPLIED
+
+    @property
+    def summary(self) -> str:
+        """Human-readable, for a log or a report."""
+
+        return (
+            f"{_named(self.curve)} {self.outcome.name.lower()}: {len(self.curve.points)} dates "
+            f"from {self.curve.source!r} as of {self.curve.as_of}"
+        )
+
+
+def _named(curve: FxForwardCurve | SettlementDiscounts) -> str:
+    if isinstance(curve, FxForwardCurve):
+        return f"{curve.base}/{curve.quote} forward curve"
+    return f"set of {curve.currency} discount factors"
+
+
+@dataclass(frozen=True, slots=True)
 class FxFeedState:
     """What a feed has observed, and the table that observation produced.
 
@@ -237,12 +302,14 @@ class FxFeedState:
         observed: How many quotes have been offered, including the ones no rule
             applied. A feed that is receiving duplicates is working; a feed
             receiving nothing is not, and the two look identical from the table
-            alone.
+            alone. A curve or a set of factors counts as one.
         applied_count: How many of them moved the table.
         last_quote_at: The ``as_of`` of the newest quote **offered**, or ``None``
             before the first. Not the newest *applied*: a superseded quote is
             still evidence that the connection is alive.
-        decisions: Every decision, in order.
+        decisions: Every decision about a rate, in order.
+        curve_decisions: Every decision about a forward curve or a set of
+            discount factors, in order (v4.4, ADR-0084).
     """
 
     feed_id: str
@@ -251,6 +318,7 @@ class FxFeedState:
     applied_count: int = 0
     last_quote_at: float | None = None
     decisions: AppendOnlyLog[FxFeedDecision] = field(default_factory=AppendOnlyLog)
+    curve_decisions: AppendOnlyLog[FxCurveDecision] = field(default_factory=AppendOnlyLog)
 
     @property
     def pairs(self) -> tuple[tuple[str, str], ...]:
@@ -271,7 +339,7 @@ class FxFeedState:
 
         if self.last_quote_at is None:
             return None
-        return now - self.last_quote_at
+        return seconds_between(self.last_quote_at, now)
 
 
 @runtime_checkable
@@ -375,16 +443,7 @@ class FxFeed:
 
         held = state.rates.rate_for(*quote.pair)
         incoming = quote.rate
-
-        observed = replace(
-            state,
-            observed=state.observed + 1,
-            last_quote_at=(
-                incoming.as_of
-                if state.last_quote_at is None
-                else max(state.last_quote_at, incoming.as_of)
-            ),
-        )
+        observed = _heard(state, incoming.as_of)
 
         if held is not None and incoming.as_of == held.as_of:
             if incoming == held:
@@ -413,6 +472,53 @@ class FxFeed:
             decisions=observed.decisions.append(decision),
         )
         return applied, decision
+
+    @staticmethod
+    def apply_curve(
+        state: FxFeedState, curve: FxForwardCurve | SettlementDiscounts
+    ) -> tuple[FxFeedState, FxCurveDecision]:
+        """Offer a forward curve or a set of discount factors, and say what happened to it.
+
+        The three rules and the one refusal :meth:`apply` holds a quote to, read
+        against what is held for the curve's pair or the factors' currency
+        (v4.4, ADR-0084). A curve replaces the one before it whole: no date of
+        an older curve is kept beside a newer one's.
+
+        Raises:
+            ConflictingQuoteError: If the table already holds one true at this
+                exact ``as_of`` that disagrees with it. Nothing is applied and
+                the state passed in is unchanged.
+        """
+
+        held: FxForwardCurve | SettlementDiscounts | None
+        if isinstance(curve, FxForwardCurve):
+            held = state.rates.forwards.get(curve.pair)
+        else:
+            held = state.rates.discounts.get(curve.currency)
+        outcome = FxFeedOutcome.APPLIED
+        if held is not None and curve.as_of == held.as_of:
+            if curve != held:
+                raise ConflictingQuoteError(
+                    f"Two answers claim to be the {_named(curve)} as of {curve.as_of}, from "
+                    f"{held.source!r} and {curve.source!r}. Which one is right is not a question "
+                    "this feed will answer by picking. Reconcile the sources, or run one feed "
+                    "per source and choose between the tables deliberately."
+                )
+            outcome = FxFeedOutcome.DUPLICATE
+        elif held is not None and curve.as_of < held.as_of:
+            outcome = FxFeedOutcome.SUPERSEDED
+
+        decision = FxCurveDecision(curve, outcome, held)
+        observed = _heard(state, curve.as_of)
+        observed = replace(observed, curve_decisions=observed.curve_decisions.append(decision))
+        if not decision.applied:
+            return observed, decision
+        rates = (
+            state.rates.with_forwards(curve)
+            if isinstance(curve, FxForwardCurve)
+            else state.rates.with_discounts(curve)
+        )
+        return replace(observed, rates=rates, applied_count=state.applied_count + 1), decision
 
     @staticmethod
     def advance(
@@ -448,6 +554,13 @@ class FxFeed:
         return FxFeed.advance(state, source.quotes())
 
 
+def _heard(state: FxFeedState, as_of: float) -> FxFeedState:
+    """``state`` having been offered something true at ``as_of``, whatever is done with it."""
+
+    last = as_of if state.last_quote_at is None else max(state.last_quote_at, as_of)
+    return replace(state, observed=state.observed + 1, last_quote_at=last)
+
+
 # --------------------------------------------------------------------------- #
 # Durability
 # --------------------------------------------------------------------------- #
@@ -461,6 +574,9 @@ class FxFeedSnapshot:
     :mod:`alphalab.broker.snapshot`: never a connection, never a source. A
     restore does not reconnect and does not re-fetch; the caller supplies a
     freshly constructed :class:`FxRateSource` if it wants one.
+
+    ``forwards``, ``discounts`` and ``curve_decisions`` are written only at
+    version 2 (ADR-0084).
     """
 
     feed_id: str
@@ -470,13 +586,52 @@ class FxFeedSnapshot:
     applied_count: int
     last_quote_at: float | None
     decisions: tuple[FxFeedDecision, ...]
-    schema_version: int = FX_FEED_SNAPSHOT_SCHEMA
+    schema_version: int = _RATES_ALONE
+    forwards: tuple[FxForwardCurve, ...] = ()
+    discounts: tuple[SettlementDiscounts, ...] = ()
+    curve_decisions: tuple[FxCurveDecision, ...] = ()
+
+    def __serializable__(self) -> dict[str, Any]:
+        """Every field, but the curves' at version 1, which knew none (v4.4)."""
+
+        payload = {f.name: getattr(self, f.name) for f in fields(self)}
+        if self.schema_version == _RATES_ALONE:
+            for name in _CURVES:
+                del payload[name]
+        return payload
+
+
+#: What a version-2 payload holds and a version-1 payload does not.
+_CURVES: Final = ("forwards", "discounts", "curve_decisions")
+
+
+def _counted(snapshot: FxFeedSnapshot) -> bool:
+    """Whether an instant of the feed's counts whole nanoseconds (ADR-0092)."""
+
+    return holds_whole_nanoseconds(
+        (
+            snapshot.rates,
+            snapshot.last_quote_at,
+            snapshot.decisions,
+            snapshot.forwards,
+            snapshot.discounts,
+            snapshot.curve_decisions,
+        )
+    )
+
+
+def _written_version(snapshot: FxFeedSnapshot, counted: bool) -> int:
+    """The version a feed is written at: one state, one payload (ADR-0084)."""
+
+    offered = snapshot.forwards or snapshot.discounts or snapshot.curve_decisions
+    return FX_FEED_SNAPSHOT_SCHEMA if offered or counted else _RATES_ALONE
 
 
 def capture(state: FxFeedState) -> FxFeedSnapshot:
     """Project ``state`` into a restorable snapshot."""
 
-    return FxFeedSnapshot(
+    table = state.rates
+    snapshot = FxFeedSnapshot(
         feed_id=state.feed_id,
         max_age_seconds=state.rates.max_age_seconds,
         rates=tuple(state.rates.rates[pair] for pair in state.rates.pairs),
@@ -484,7 +639,11 @@ def capture(state: FxFeedState) -> FxFeedSnapshot:
         applied_count=state.applied_count,
         last_quote_at=state.last_quote_at,
         decisions=tuple(state.decisions),
+        forwards=tuple(table.forwards[pair] for pair in sorted(table.forwards)),
+        discounts=tuple(table.discounts[currency] for currency in sorted(table.discounts)),
+        curve_decisions=tuple(state.curve_decisions),
     )
+    return replace(snapshot, schema_version=_written_version(snapshot, _counted(snapshot)))
 
 
 def restore(snapshot: FxFeedSnapshot) -> FxFeedState:
@@ -499,23 +658,32 @@ def restore(snapshot: FxFeedSnapshot) -> FxFeedState:
         rates=FxRates(
             {rate.pair: rate for rate in snapshot.rates},
             max_age_seconds=snapshot.max_age_seconds,
+            forwards={curve.pair: curve for curve in snapshot.forwards},
+            discounts={factors.currency: factors for factors in snapshot.discounts},
         ),
         observed=snapshot.observed,
         applied_count=snapshot.applied_count,
         last_quote_at=snapshot.last_quote_at,
         decisions=AppendOnlyLog(snapshot.decisions),
+        curve_decisions=AppendOnlyLog(snapshot.curve_decisions),
     )
 
 
 def _rate_from(payload: Mapping[str, Any], where: str) -> FxRate:
-    return FxRate(
-        base=as_str(require(payload, "base"), f"{where}.base"),
-        quote=as_str(require(payload, "quote"), f"{where}.quote"),
-        rate=as_decimal(require(payload, "rate"), f"{where}.rate"),
-        as_of=as_float(require(payload, "as_of"), f"{where}.as_of"),
-        source=as_str(require(payload, "source"), f"{where}.source"),
-        derived=as_bool(require(payload, "derived"), f"{where}.derived"),
-    )
+    try:
+        return FxRate(
+            base=as_str(require(payload, "base"), f"{where}.base"),
+            quote=as_str(require(payload, "quote"), f"{where}.quote"),
+            rate=as_decimal(require(payload, "rate"), f"{where}.rate"),
+            as_of=as_instant(require(payload, "as_of"), f"{where}.as_of"),
+            source=as_str(require(payload, "source"), f"{where}.source"),
+            derived=as_bool(require(payload, "derived"), f"{where}.derived"),
+        )
+    except PortfolioError as exc:
+        # Well-formed fields no rate can have -- a rate of nothing, one
+        # currency quoted in itself: the rate's refusal, as this decoder's
+        # (v4.4, V44-F09).
+        raise StateDecodeError(f"{where} is not a rate: {exc}") from exc
 
 
 def _decision_from(payload: Mapping[str, Any], where: str) -> FxFeedDecision:
@@ -539,9 +707,87 @@ def _decision_from(payload: Mapping[str, Any], where: str) -> FxFeedDecision:
     )
 
 
+def _forwards_from(value: Any, where: str) -> FxForwardCurve:
+    payload = as_mapping(value, where)
+    try:
+        return FxForwardCurve(
+            base=as_str(require(payload, "base"), f"{where}.base"),
+            quote=as_str(require(payload, "quote"), f"{where}.quote"),
+            points=tuple(
+                FxForwardPoint(
+                    as_date(require(point, "value_date"), f"{at}.value_date"),
+                    as_decimal(require(point, "rate"), f"{at}.rate"),
+                )
+                for point, at in _points(payload, where)
+            ),
+            as_of=as_instant(require(payload, "as_of"), f"{where}.as_of"),
+            source=as_str(require(payload, "source"), f"{where}.source"),
+            derived=as_bool(require(payload, "derived"), f"{where}.derived"),
+        )
+    except PortfolioError as exc:
+        raise StateDecodeError(f"{where} is not a forward curve: {exc}") from exc
+
+
+def _discounts_from(value: Any, where: str) -> SettlementDiscounts:
+    payload = as_mapping(value, where)
+    try:
+        return SettlementDiscounts(
+            currency=as_str(require(payload, "currency"), f"{where}.currency"),
+            points=tuple(
+                DiscountPoint(
+                    as_date(require(point, "value_date"), f"{at}.value_date"),
+                    as_decimal(require(point, "factor"), f"{at}.factor"),
+                )
+                for point, at in _points(payload, where)
+            ),
+            as_of=as_instant(require(payload, "as_of"), f"{where}.as_of"),
+            source=as_str(require(payload, "source"), f"{where}.source"),
+        )
+    except PortfolioError as exc:
+        raise StateDecodeError(f"{where} is not a set of discount factors: {exc}") from exc
+
+
+def _points(payload: Mapping[str, Any], where: str) -> Iterator[tuple[Mapping[str, Any], str]]:
+    points = as_sequence(require(payload, "points"), f"{where}.points")
+    for index, point in enumerate(points):
+        at = f"{where}.points[{index}]"
+        yield as_mapping(point, at), at
+
+
+def _curve_from(value: Any, where: str) -> FxForwardCurve | SettlementDiscounts:
+    """A forward curve names its pair, and a set of factors its currency."""
+
+    if "currency" in as_mapping(value, where):
+        return _discounts_from(value, where)
+    return _forwards_from(value, where)
+
+
+def _curve_decision_from(value: Any, where: str) -> FxCurveDecision:
+    payload = as_mapping(value, where)
+    previous = require(payload, "previous")
+    return FxCurveDecision(
+        curve=_curve_from(require(payload, "curve"), f"{where}.curve"),
+        outcome=as_named_enum(FxFeedOutcome, require(payload, "outcome"), f"{where}.outcome"),
+        previous=None if previous is None else _curve_from(previous, f"{where}.previous"),
+    )
+
+
 #: How every fx_feed payload a release has written is read by this one. See
 #: :mod:`alphalab.persistence.upgrade`.
-FX_FEED_SCHEMA_HISTORY = SchemaHistory(_SUBSYSTEM, FX_FEED_SNAPSHOT_SCHEMA)
+FX_FEED_SCHEMA_HISTORY = SchemaHistory(
+    _SUBSYSTEM,
+    FX_FEED_SNAPSHOT_SCHEMA,
+    (
+        SchemaStep(
+            1,
+            "version 2 records the forward curves and discount factors a feed was offered, and "
+            "may state an instant as a count of whole nanoseconds, written only when it needs "
+            "to; a version-1 feed was offered none, each instant it holds decimal seconds",
+            upgrade=lambda payload: {**payload, **{name: [] for name in _CURVES}},
+            in_place=False,
+        ),
+    ),
+)
 
 
 def from_primitives(payload: Mapping[str, Any]) -> FxFeedSnapshot:
@@ -556,12 +802,12 @@ def from_primitives(payload: Mapping[str, Any]) -> FxFeedSnapshot:
     if not isinstance(payload, Mapping):
         raise StateDecodeError("An fx_feed snapshot is not an object.")
 
-    payload = FX_FEED_SCHEMA_HISTORY.upgrade(payload)
+    payload, version = FX_FEED_SCHEMA_HISTORY.read(payload)
 
     max_age = payload.get("max_age_seconds")
     last_quote = payload.get("last_quote_at")
 
-    return FxFeedSnapshot(
+    snapshot = FxFeedSnapshot(
         feed_id=as_str(require(payload, "feed_id"), "feed_id"),
         max_age_seconds=None if max_age is None else as_float(max_age, "max_age_seconds"),
         rates=tuple(
@@ -570,10 +816,30 @@ def from_primitives(payload: Mapping[str, Any]) -> FxFeedSnapshot:
         ),
         observed=as_int(require(payload, "observed"), "observed"),
         applied_count=as_int(require(payload, "applied_count"), "applied_count"),
-        last_quote_at=None if last_quote is None else as_float(last_quote, "last_quote_at"),
+        last_quote_at=None if last_quote is None else as_instant(last_quote, "last_quote_at"),
         decisions=tuple(
             _decision_from(as_mapping(entry, f"decisions[{index}]"), f"decisions[{index}]")
             for index, entry in enumerate(as_sequence(require(payload, "decisions"), "decisions"))
         ),
-        schema_version=FX_FEED_SNAPSHOT_SCHEMA,
+        forwards=_each(payload, "forwards", _forwards_from),
+        discounts=_each(payload, "discounts", _discounts_from),
+        curve_decisions=_each(payload, "curve_decisions", _curve_decision_from),
     )
+    counted = _counted(snapshot)
+    written = _written_version(snapshot, counted)
+    require_written_version(
+        _SUBSYSTEM,
+        version,
+        written,
+        current=FX_FEED_SNAPSHOT_SCHEMA,
+        earliest=_RATES_ALONE,
+        counted=counted,
+    )
+    return replace(snapshot, schema_version=written)
+
+
+def _each[T](
+    payload: Mapping[str, Any], name: str, decode: Callable[[Any, str], T]
+) -> tuple[T, ...]:
+    entries = as_sequence(require(payload, name), name)
+    return tuple(decode(entry, f"{name}[{index}]") for index, entry in enumerate(entries))

@@ -475,6 +475,12 @@ recorded below it.
   test at 7 to 10 percent. No small-sample correction is applied, such as
   Reinsel and Ahn's degrees of freedom or MacKinnon, Haug and Michelis's
   finite-sample response surfaces (FUT-053).
+  **Settled in v4.4 (FUT-053).** A researcher may state
+  `correction=SmallSampleCorrection.REINSEL_AHN`: each statistic scaled by
+  `(T - p k) / T` and read against the same tables. At 100 observations the
+  corrected 5 percent test rejects a true null within three standard
+  deviations of 5 percent in every case. Without it, the statistics are
+  asymptotic as before.
 
 # Consequences
 

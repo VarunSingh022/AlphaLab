@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from decimal import Decimal
 
 from alphalab.allocation.budget import CapitalBudget
@@ -26,7 +27,7 @@ from alphalab.risk.limits import (
 from alphalab.runtime.execution_pipeline import ExecutionPipelineConfig
 from alphalab.runtime.run import ExecutionMode, RunConfig
 
-__all__ = ["cash_account_limits", "run_config"]
+__all__ = ["cash_account_limits", "run_config", "with_allocator"]
 
 
 def _amount(value: object, where: str) -> Decimal:
@@ -92,7 +93,8 @@ def run_config(
     caps gross exposure. Orders are judged by ``limits``, sized in whole units
     when ``whole_units``, may go short when ``shorting``, pay ``commission``,
     and fill at ``fill_timing`` under ``fill_policy``. ``seed`` seeds the run;
-    ``start`` precedes its first record.
+    ``start`` precedes its first record. Each strategy's amount stands for the run
+    unless :func:`with_allocator` names the one that may move them.
 
     Raises:
         LabError: If the cash is not a positive Decimal, no strategy is given
@@ -127,3 +129,21 @@ def run_config(
         seed=seed,
         start_timestamp=start,
     )
+
+
+def with_allocator(config: RunConfig, strategy_id: str) -> RunConfig:
+    """``config``, whose strategies' capital ``strategy_id`` may divide again as it runs.
+
+    The strategy answers events with ``IntentKind.CAPITAL`` intents, each stating what
+    one member has from then on (v4.4, ADR-0096). The members are the strategies the
+    configuration gives an amount, zero included; the account's own capital and exposure
+    limit stay as they are.
+
+    Raises:
+        LabError: If ``strategy_id`` is not text naming a strategy.
+    """
+
+    if not isinstance(strategy_id, str) or not strategy_id:
+        raise LabError(f"An allocator is named by its strategy id, got {strategy_id!r}.")
+    budget = replace(config.pipeline.budget, allocator=strategy_id)
+    return replace(config, pipeline=replace(config.pipeline, budget=budget))

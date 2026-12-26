@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from alphalab.common.evolve import evolve
 from alphalab.portfolio.engine import PortfolioState
-from alphalab.portfolio.financing import ACCRUAL_CLOSED, ACCRUES
+from alphalab.portfolio.financing import ACCRUES
+from alphalab.portfolio.settlement import _indexed
 from alphalab.portfolio.types import TransactionType
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
-from alphalab.runtime.retention import trimmed
+from alphalab.runtime._pipeline.packing import packed
+from alphalab.runtime.retention import slack, trimmed
 
 
 def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
@@ -21,7 +23,9 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
     Trims only the logs :mod:`alphalab.runtime.retention` names, only once one
     has grown past its bound by the slack, and never anything a step computes
     from; with nothing bounded, or nothing grown that far, ``state`` itself is
-    returned. Called between records, never during one.
+    returned. What a bounded run keeps of every order it placed is kept as bytes
+    once the order is closed (:func:`~alphalab.runtime._pipeline.packing.packed`,
+    v4.4). Called between records, never during one.
     """
 
     policy = state.config.retention
@@ -45,16 +49,14 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
 
     portfolio = state.portfolio
     portfolio_events = trimmed(portfolio.events, audit)
-    transactions = trimmed(portfolio.ledger.transactions, _ledger_bound(portfolio, policy.results))
-    if (
-        portfolio_events is not portfolio.events
-        or transactions is not portfolio.ledger.transactions
-    ):
-        changes["portfolio"] = evolve(
-            portfolio,
-            events=portfolio_events,
-            ledger=evolve(portfolio.ledger, transactions=transactions),
-        )
+    ledger = portfolio.ledger
+    transactions = trimmed(ledger.transactions, _ledger_bound(portfolio, policy.results))
+    if transactions is not ledger.transactions:
+        # Its own object while nothing of it is trimmed: a ledger keeps where its
+        # accruals stand, and a new one reads all of itself to find them (LIM-006).
+        ledger = evolve(ledger, transactions=transactions)
+    if portfolio_events is not portfolio.events or ledger is not portfolio.ledger:
+        changes["portfolio"] = evolve(portfolio, events=portfolio_events, ledger=ledger)
 
     for name in ("fills", "trades", "trade_records", "portfolio_snapshots"):
         log = getattr(state, name)
@@ -62,7 +64,7 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
         kept = trimmed(log, bound)
         if kept is not log:
             changes[name] = kept
-    return evolve(state, **changes) if changes else state
+    return packed(evolve(state, **changes) if changes else state)
 
 
 def _ledger_bound(portfolio: PortfolioState, bound: int | None) -> int | None:
@@ -78,20 +80,41 @@ def _ledger_bound(portfolio: PortfolioState, bound: int | None) -> int | None:
 
     if bound is None:
         return bound
+    kept = len(portfolio.ledger.transactions)
+    if kept <= bound + slack(bound):
+        # Nothing is trimmed until a log stands that far past its bound, and a
+        # wider bound is further off: asked on every record, this is not (v4.4).
+        return bound
+    return max(bound, _needed(portfolio))
+
+
+def _needed(portfolio: PortfolioState) -> int:
+    """How many of the ledger's newest entries reach back to the oldest still needed.
+
+    Read from the oldest: what is not needed there is trimmed once it is an
+    eighth of the rest, so the ledger a busy market holds open for days is read
+    an entry or two at a time (v4.4), where it was read whole on every record.
+    """
+
     transactions = portfolio.ledger.transactions
-    pending = {entry.transaction_id for entry in portfolio.unsettled}
-    closed: set[object] = set()
-    needed = 0
-    for depth, transaction in enumerate(reversed(transactions.to_tuple()), start=1):
-        if transaction.transaction_id in pending:
-            needed = depth
-        elif transaction.type is TransactionType.ACCRUAL:
-            key = transaction.metadata.get(ACCRUES)
-            if transaction.metadata.get(ACCRUAL_CLOSED):
-                closed.add(key)
-            elif key not in closed:
-                needed = depth
-    return max(bound, needed)
+    accrued = portfolio.ledger._accrued()
+    unsettled = _indexed(portfolio.unsettled)
+    oldest = unsettled.oldest
+    pending: frozenset[str] | None = None
+    for depth, transaction in zip(range(len(transactions), 0, -1), transactions, strict=True):
+        if oldest is not None and transaction.timestamp >= oldest.traded_at:
+            if transaction.transaction_id == oldest.transaction_id:
+                return depth
+            # At its instant or since, and another: one of the others, if any.
+            if pending is None:
+                pending = frozenset(entry.transaction_id for entry in unsettled)
+            if transaction.transaction_id in pending:
+                return depth
+        if accrued and transaction.type is TransactionType.ACCRUAL:
+            place = transactions.dropped + len(transactions) - depth
+            if accrued[transaction.metadata.get(ACCRUES)].closed < place:
+                return depth
+    return 0
 
 
 # Public names keep the module they are read from (GAP-34): the manifest, every

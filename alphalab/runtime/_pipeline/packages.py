@@ -18,7 +18,8 @@ from alphalab.allocation.sizing import FixedQuantitySizing
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position, new_id
+from alphalab.common.ids import id_position_after, new_id
+from alphalab.common.instant import read_instant
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side as CoreSide
@@ -38,19 +39,23 @@ from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.options.enums import OptionType
 from alphalab.portfolio.engine import PortfolioEngine
-from alphalab.portfolio.fx import NO_RATES, FxRate, FxRates, MissingRateError, StaleRateError
+from alphalab.portfolio.fx import FxRate, FxRates, MissingRateError, StaleRateError
 from alphalab.portfolio.money import to_money
 from alphalab.risk.decision import RiskDecision
 from alphalab.runtime._pipeline.calendars import _settlement_calendar_refusal
-from alphalab.runtime._pipeline.cash import _fx_cash_refusal, _fx_flows
+from alphalab.runtime._pipeline.cash import _fx_deal_refusal, _fx_flows, _spendable
 from alphalab.runtime._pipeline.common import (
+    _MISSED_OPEN,
     _NO_ROUTING,
     _NOT_ORDERS,
     _PACKAGE,
+    _PACKAGE_AFTER,
+    _PACKAGE_FROM,
     _REST_TURNS,
     _REST_UNTIL,
     _Routed,
 )
+from alphalab.runtime._pipeline.displayed import _Book, _book_for, _Taken
 from alphalab.runtime._pipeline.exchange import _observed, _whole_part
 from alphalab.runtime._pipeline.instruments import (
     _declared,
@@ -72,15 +77,17 @@ from alphalab.runtime._pipeline.reports import (
 )
 from alphalab.runtime._pipeline.risk_checks import _evaluate_risk
 from alphalab.runtime._pipeline.routing import _allocate
+from alphalab.runtime._pipeline.settlement import _forward_refusal
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.venues import (
     _await_latency,
     _latency_spent,
     _opening,
+    _outside_session,
     _ready,
     _rest_over,
 )
-from alphalab.runtime._pipeline.working import _end_unfilled, _expire
+from alphalab.runtime._pipeline.working import _end_unfilled, _expire, _fill_taken, _offered
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.events import Intent, IntentKind, PackageRefused
 
@@ -116,6 +123,9 @@ class _PackagePlan:
     #: Whether the consideration is more than the cash it is paid in, and is
     #: financed: every component taken in declares margin terms (FUT-017).
     financed: bool = False
+    #: Whether it is booked as the obligation it leaves: financed, or paid with
+    #: cash a pair's line, or margin, owes only later (v4.4, V44-F22).
+    owing: bool = False
 
 
 def _package_plan(
@@ -297,9 +307,9 @@ def _package_plan(
     paying = sign > 0
     payer_currency = consideration_currency if paying else currency
     owed = net if paying else Decimal("0")
-    financed = False
+    financed = owing = False
     if paying:
-        cash = state.portfolio.cash.balance(consideration_currency)
+        cash = _spendable(state, consideration_currency, timestamp)
         unmargined = [c.record.symbol for c in components if c.record.margin is None]
         if cash < owed and unmargined:
             raise RuntimeValidationError(
@@ -308,6 +318,7 @@ def _package_plan(
                 f"terms (InstrumentRecord.margin), and {', '.join(unmargined)} declares none."
             )
         financed = cash < owed
+        owing = state.portfolio.cash.available_cash(consideration_currency) < owed
         if consideration_currency != currency:
             convert_before = (net, consideration_currency, currency)
     elif consideration_currency != currency:
@@ -320,6 +331,7 @@ def _package_plan(
         convert_after,
         conversion_rates,
         financed,
+        owing,
     )
 
 
@@ -339,7 +351,7 @@ def _book_package(
     if plan.convert_before is not None:
         amount, source, target = plan.convert_before
         portfolio, _ = PortfolioEngine.convert_cash(
-            current.portfolio, amount, source, target, plan.rates, timestamp, financed=plan.financed
+            current.portfolio, amount, source, target, plan.rates, timestamp, financed=plan.owing
         )
         current = evolve(current, portfolio=portfolio)
     total = sum(parts.values(), Decimal("0"))
@@ -360,7 +372,7 @@ def _book_package(
             component.economics,
             component_parts,
             f"DELIVERY-{trade_id}-{asset_id}",
-            financed=plan.financed and component.units > 0,
+            financed=plan.owing and component.units > 0,
         )
         budget_value = _in_budget_currency(
             current,
@@ -396,13 +408,6 @@ _PACKAGE_LEGS: Final = "package_legs"
 #: The package's label, its intent's ``instrument``: recorded, never resolved.
 _PACKAGE_LABEL: Final = "package_label"
 
-#: When a package may first fill: at the close of the instant it was decided in
-#: (``_PACKAGE_FROM``) or of a later one (``_PACKAGE_AFTER``) -- the run's fill
-#: timing, or a package placed from feedback, which rests.
-_PACKAGE_FROM: Final = "package_from"
-
-_PACKAGE_AFTER: Final = "package_after"
-
 #: The times in force a market package may have: it works until it fills, or
 #: its day ends.
 _PACKAGE_TIMES: Final = frozenset({TimeInForce.DAY, TimeInForce.GTC})
@@ -415,6 +420,7 @@ def _packages_requested(
     *,
     event: MarketEvent | None,
     rest: bool,
+    rates: FxRates,
 ) -> tuple[ExecutionPipelineState, _Routed]:
     """Place each package the batch asks for, whole, or refuse it whole (ADR-0062).
 
@@ -444,7 +450,9 @@ def _packages_requested(
         groups.setdefault(key, []).append(intent)
     routed = _NO_ROUTING
     for group in groups.values():
-        current, placed = _place_package(current, tuple(group), timestamp, event=event, rest=rest)
+        current, placed = _place_package(
+            current, tuple(group), timestamp, event=event, rest=rest, rates=rates
+        )
         routed = routed.then(placed)
     return current, routed
 
@@ -499,8 +507,13 @@ def _place_package(
     *,
     event: MarketEvent | None,
     rest: bool,
+    rates: FxRates,
 ) -> tuple[ExecutionPipelineState, _Routed]:
-    """Allocate, approve and place one netted package as its legs, or refuse it whole."""
+    """Allocate, approve and place one netted package as its legs, or refuse it whole.
+
+    A leg priced in another currency than the budget's or the account's is sized
+    and judged at ``rates``, the run's own, as a single order is (v4.4).
+    """
 
     legs = group[0].legs
     net = sum((intent.target * intent.strength for intent in group), Decimal("0"))
@@ -512,7 +525,7 @@ def _place_package(
         refused = state
         for intent in group:
             refused = _refuse_package(refused, intent, timestamp, reason)
-        return evolve(refused, id_position=current_id_position()), _NO_ROUTING
+        return evolve(refused, id_position=id_position_after(refused.id_position)), _NO_ROUTING
 
     if whole:
         for leg in legs:
@@ -537,7 +550,7 @@ def _place_package(
         for intent in group
     )
     allocation, requests = _allocate(
-        state, leg_intents, state.market_prices, NO_RATES, timestamp, FixedQuantitySizing()
+        state, leg_intents, state.market_prices, rates, timestamp, FixedQuantitySizing()
     )
     expected = {leg.instrument: net * leg.ratio for leg in legs}
     placed = {
@@ -560,7 +573,7 @@ def _place_package(
                 f"Leg {request.asset_id} is an open-ended fund, dealt once at its NAV, not with a "
                 "package's other legs at one instant (ADR-0076)."
             )
-        unbookable = _fx_leg_refusal(current, request, timestamp, requests)
+        unbookable = _fx_leg_refusal(current, request, timestamp, requests, rates)
         if unbookable is not None:
             return refuse(f"Leg {request.asset_id}: {unbookable}")
     requests = _in_settlement_order(current, requests, timestamp)
@@ -572,7 +585,7 @@ def _place_package(
         routes.append(venue)
     decisions: list[RiskDecision] = []
     for request in requests:
-        current, decision = _evaluate_risk(current, request, timestamp, NO_RATES)
+        current, decision = _evaluate_risk(current, request, timestamp, rates)
         decisions.append(decision)
         if not decision.approved:
             return refuse(f"Risk refused leg {request.asset_id}: {decision.reason}")
@@ -599,7 +612,7 @@ def _place_package(
             current, current.oms.orders.find(order.order_id), timestamp, timestamp
         )
     held = tuple(current.oms.orders.find(order.order_id) for order in orders)
-    return evolve(current, id_position=current_id_position()), _Routed(
+    return evolve(current, id_position=id_position_after(current.id_position)), _Routed(
         decisions=tuple(decisions), orders=held
     )
 
@@ -609,13 +622,16 @@ def _fx_leg_refusal(
     request: OrderRequest,
     at: float,
     legs: Sequence[OrderRequest],
+    rates: FxRates,
 ) -> str | None:
     """Why a package's FX leg cannot be booked, or ``None`` (ADR-0067, ADR-0062).
 
     What a single FX order is refused for before it exists: a pair this run
-    cannot trade, a value date it cannot find, and a currency that cannot pay
-    the deal by its value date -- here with the package's other legs counted,
-    so a swap's near leg pays its far leg. Any other leg is ``None``.
+    cannot trade, a value date it cannot find, a forward its account must value
+    and could not (ADR-0084), and a currency that cannot pay the deal by its
+    value date, or post what margining it needs (ADR-0085) -- here with the
+    package's other legs counted, so a swap's near leg pays its far leg, and a
+    roll's two legs offset each other. Any other leg is ``None``.
     """
 
     fx = _fx_record(state, request.asset_id)
@@ -627,8 +643,11 @@ def _fx_leg_refusal(
     unvalued = _settlement_calendar_refusal(state, request.asset_id, at)
     if unvalued is not None:
         return unvalued
+    unmarkable = _forward_refusal(state, request.asset_id, at, rates)
+    if unmarkable is not None:
+        return unmarkable
     siblings = tuple(leg for leg in legs if leg is not request)
-    return _fx_cash_refusal(state, request, fx, at, siblings)
+    return _fx_deal_refusal(state, request, fx, siblings, rates, at)
 
 
 def _in_settlement_order(
@@ -686,7 +705,7 @@ def _work_packages(
             )
             current, turned = _package_turn(current, legs, at, assets, policy, rates)
             routed = routed.then(turned)
-    return evolve(current, id_position=current_id_position()), routed
+    return evolve(current, id_position=id_position_after(current.id_position)), routed
 
 
 def _package_turn(
@@ -714,29 +733,40 @@ def _package_turn(
         return current, _Routed(orders=tuple(current.oms.orders.find(leg.order_id) for leg in legs))
     first = legs[0]
     after, from_ = first.metadata.get(_PACKAGE_AFTER), first.metadata.get(_PACKAGE_FROM)
-    if (after is not None and at <= float(after)) or (from_ is not None and at < float(from_)):
+    if (after is not None and at <= read_instant(after)) or (
+        from_ is not None and at < read_instant(from_)
+    ):
         return current, _NO_ROUTING
     if any(leg.asset_id not in assets or not _ready(leg, at) for leg in legs):
         return current, _NO_ROUTING  # an instant that prices every leg, after its latency
     if _rest_over(first, at):
         return _end_package(current, legs, at)
     events = _instant_events(current.market.events, at)
+    if any(_outside_session(current, events[leg.asset_id], leg.asset_id) for leg in legs):
+        # A pre- or post-market bar gives no NEXT_OPEN order its turn (ADR-0060
+        # section 2), and a leg without one keeps its package waiting (V44-F28).
+        return current, _NO_ROUTING
     decided: list[tuple[OMSOrder, MarketEvent, Decimal, FillDecision]] = []
+    books: dict[str, tuple[_Book, _Taken]] = {}
     for leg in legs:
         leg_event = events[leg.asset_id]
-        price = _opening(current, leg, leg_event)
-        if price is None:
-            price = current.market_prices[leg.asset_id]
+        # A bar that opened before the package was decided prices it at its close.
+        missed = leg.metadata.get(_MISSED_OPEN) == leg_event.event_id
+        opened = None if missed else _opening(current, leg, leg_event)
+        price = current.market_prices[leg.asset_id] if opened is None else opened
         if _venue_blocks(current, leg.asset_id, at, price):
             return current, _NO_ROUTING  # a block on any leg blocks the package: it rests
-        decided.append(
-            (
-                leg,
-                leg_event,
-                price,
-                _decide_fill(policy, leg, leg_event, price, _whole_units(current)),
-            )
-        )
+        asked, book = policy, None
+        if current.execution.walked is not None:
+            asked, book = _book_for(current, None, leg.asset_id, policy)
+        if book is None or opened is not None:
+            decision = _decide_fill(asked, leg, leg_event, price, _whole_units(current))
+        elif not book.stands:
+            return current, _NO_ROUTING  # no displayed book to take from: the package waits
+        else:
+            decision, taken = _offered(current, leg, at, asked, book)
+            books[leg.asset_id] = book, taken
+        decided.append((leg, leg_event, price, decision))
     if not all(
         decision.status is FillStatus.FULL_FILL
         and (decision.quantity is None or decision.quantity >= leg.remaining_quantity)
@@ -747,11 +777,18 @@ def _package_turn(
     fills: list[CoreFill] = []
     trades: list[CoreTrade] = []
     for leg, leg_event, price, _ in decided:
-        whole = FillDecision(FillStatus.FULL_FILL, leg.remaining_quantity)
-        current, new_reports = _execute_order(
-            current, leg, whole, leg_event, price=price, stamped_at_event=_latency_spent(current)
-        )
-        current, new_fills, new_trades = _apply_reports(current, leg, new_reports, rates)
+        walked = books.get(leg.asset_id)
+        if walked is None:
+            whole = FillDecision(FillStatus.FULL_FILL, leg.remaining_quantity)
+            stamped = _latency_spent(current)
+            current, new_reports = _execute_order(
+                current, leg, whole, leg_event, price=price, stamped_at_event=stamped
+            )
+            current, new_fills, new_trades = _apply_reports(current, leg, new_reports, rates)
+        else:
+            current, new_reports, new_fills, new_trades = _fill_taken(
+                current, leg, at, *walked, rates
+            )
         reports.extend(new_reports)
         fills.extend(new_fills)
         trades.extend(new_trades)

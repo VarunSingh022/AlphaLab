@@ -61,8 +61,13 @@ convention. Each slice's ideal share ``Q * (F(x_k) - F(x_{k-1}))`` is converted
 to increments by the **largest remainder method**: every slice gets the floor of
 its ideal, and the increments left over go to the slices with the largest
 fractional remainders, ties to the earlier slice. The slices sum to the parent
-exactly, no slice differs from its ideal by a whole increment, and an equal-weight
-remainder lands in the earliest slices -- ten over three slices is 4, 3, 3.
+exactly, and no slice differs from its ideal by a whole increment. Which shares
+are ranked is the schedule's :class:`Apportionment`: by default the shares as
+computed to 34 digits, where slices whose exact shares are equal can differ in
+their last digit -- ten over three slices is 3, 4, 3 -- and, chosen, the exact
+shares, where equal shares tie and the earliest slice takes the unit -- 4, 3, 3
+(v4.4, ledger FUT-048). Until v4.4 this paragraph gave 4, 3, 3 as the default's
+answer, which it never was (EXE-015 pinned 3, 4, 3).
 
 Working the parent
 ------------------
@@ -100,10 +105,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Context, Decimal
 from enum import StrEnum, unique
+from fractions import Fraction
 from itertools import pairwise
 from typing import Final
 
 from alphalab.common.arithmetic import canonical_text
+from alphalab.common.instant import decimal_seconds
 from alphalab.common.persistent_map import PersistentMap, PersistentSet
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import OrderStatus, OrderType, Side
@@ -120,6 +127,7 @@ __all__ = [
     "AlgorithmState",
     "AlgorithmStatus",
     "AlgorithmTerms",
+    "Apportionment",
     "ChildOrder",
     "ChildProgress",
     "ExecutionAlgorithm",
@@ -198,12 +206,6 @@ def _sum(values: Iterable[Decimal]) -> Decimal:
     return total
 
 
-def _decimal_instant(value: float) -> Decimal:
-    """A float instant as the decimal it prints as -- exact, shortest, platform-stable."""
-
-    return Decimal(repr(value))
-
-
 def _require_instant(value: float, name: str) -> None:
     if not math.isfinite(value):
         raise ExecutionValidationError(f"{name} is {value!r}, which is not an instant.")
@@ -271,6 +273,29 @@ class Urgency:
             return clock
         left = _sinh(_CONTEXT.multiply(self.kappa, _CONTEXT.subtract(_ONE, clock)))
         return _CONTEXT.subtract(_ONE, _CONTEXT.divide(left, _sinh(self.kappa)))
+
+
+@unique
+class Apportionment(StrEnum):
+    """How a schedule's whole units are shared out among its slices (v4.4, ledger FUT-048).
+
+    Both are the largest remainder method -- floors first, the units left over
+    to the largest remainders, ties to the earliest slice -- and differ in the
+    shares they rank.
+    """
+
+    #: The shares as :data:`_CONTEXT` computes them, to 34 digits (since v3.9):
+    #: slices whose exact shares are equal can differ in their last digit, and
+    #: the larger then takes the remainder's unit -- ten units over three TWAP
+    #: slices are 3, 4, 3. The default, and every run's before v4.4.
+    ROUNDED = "rounded"
+    #: Exact shares, in rational arithmetic: equal shares tie, and the earliest
+    #: slice takes the unit -- ten over three are 4, 3, 3. A neutral urgency's
+    #: trajectory is rational, so its shares are exact; a curved one's is
+    #: transcendental, computed to 34 digits, and its increments apportioned
+    #: exactly from those values. Chosen, it is part of the configuration's
+    #: identity.
+    EXACT = "exact"
 
 
 @dataclass(frozen=True, slots=True)
@@ -590,7 +615,9 @@ def _apportion(total: int, weights: Sequence[Decimal]) -> list[int]:
     rounding made near-equal remainders tie, so a direct call allocated
     ``4, 3, 3``, while a run, pinned to 34 digits, allocated ``3, 4, 3``
     (ledger EXE-015). Exact apportionment, under which equal shares tie, would
-    change what existing runs allocate. It is FUT-048, for 5.0.
+    change what existing runs allocate, so it is a stated choice:
+    :attr:`Apportionment.EXACT` (v4.4, ledger FUT-048), which 5.0 may make the
+    default.
     """
 
     whole = _sum(weights)
@@ -603,6 +630,45 @@ def _apportion(total: int, weights: Sequence[Decimal]) -> list[int]:
     ranked = sorted(
         range(len(weights)), key=lambda index: (remainders[index], -index), reverse=True
     )
+    for index in ranked[:leftover]:
+        shares[index] += 1
+    return shares
+
+
+def _apportion_exactly(total: int, weights: Sequence[Decimal], urgency: Urgency) -> list[int]:
+    """:attr:`Apportionment.EXACT`: largest remainder over exact shares (v4.4, FUT-048).
+
+    Each slice's share is its trajectory increment in rational arithmetic: the
+    cumulative clock ``sum(weights[:k + 1]) / sum(weights)`` exactly, and, for a
+    neutral urgency, the trajectory the clock itself. A curved urgency's
+    trajectory is transcendental: it is computed to 34 digits from that exact
+    clock and its increments are taken exactly from those values. Units left
+    over go to the largest remainders, compared exactly; equal remainders tie,
+    and the earliest slice takes the unit.
+    """
+
+    whole = sum((Fraction(weight) for weight in weights), Fraction(0))
+    neutral = urgency.kappa == _ZERO
+    cumulative: list[Fraction] = []
+    running = Fraction(0)
+    for weight in weights:
+        running += Fraction(weight)
+        clock = running / whole
+        if neutral:
+            cumulative.append(clock)
+        else:
+            exact_clock = _CONTEXT.divide(Decimal(clock.numerator), Decimal(clock.denominator))
+            cumulative.append(Fraction(urgency.fraction(exact_clock)))
+    increments = [
+        current - previous
+        for current, previous in zip(cumulative, [Fraction(0), *cumulative[:-1]], strict=True)
+    ]
+    spread = sum(increments, Fraction(0))
+    ideals = [total * increment / spread for increment in increments]
+    shares = [math.floor(ideal) for ideal in ideals]
+    leftover = total - sum(shares)
+    remainders = [ideal - share for ideal, share in zip(ideals, shares, strict=True)]
+    ranked = sorted(range(len(weights)), key=lambda index: (-remainders[index], index))
     for index in ranked[:leftover]:
         shares[index] += 1
     return shares
@@ -703,13 +769,15 @@ class TWAP:
     **Objective** spend the parent evenly in time (``kappa = 0``) or front-loaded
     by a stated curvature. **Inputs** the window and ``slices``; no market data.
     **Schedule** ``slices`` equal intervals of ``[start, end)``. **Sizing** the
-    trajectory at each slice's end, apportioned by largest remainder.
-    **Timing** a child is released at its slice's start and expires at its end.
-    **Completion** the last slice's target is the whole parent.
+    trajectory at each slice's end, apportioned by largest remainder, under
+    ``apportionment`` (v4.4, ledger FUT-048). **Timing** a child is released at
+    its slice's start and expires at its end. **Completion** the last slice's
+    target is the whole parent.
     """
 
     slices: int
     urgency: Urgency
+    apportionment: Apportionment = Apportionment.ROUNDED
 
     def __post_init__(self) -> None:
         if self.slices < 1:
@@ -740,6 +808,7 @@ class VWAP:
     profile: VolumeProfile
     missing_volume: MissingVolumePolicy
     urgency: Urgency
+    apportionment: Apportionment = Apportionment.ROUNDED
 
     @property
     def configuration_id(self) -> str:
@@ -918,11 +987,19 @@ def _render_interval(interval: IntervalVolume) -> str:
 
 
 def _render_algorithm(algorithm: ExecutionAlgorithm) -> list[str]:
+    # The apportionment is rendered only when it is not the default, so every
+    # configuration made before v4.4 keeps its identity (FUT-048).
+    exact = (
+        ["apportionment=exact"]
+        if isinstance(algorithm, TWAP | VWAP) and algorithm.apportionment is Apportionment.EXACT
+        else []
+    )
     if isinstance(algorithm, TWAP):
         return [
             "algorithm=twap",
             f"slices={algorithm.slices}",
             f"urgency={_value(algorithm.urgency.kappa)}",
+            *exact,
         ]
     if isinstance(algorithm, VWAP):
         return [
@@ -931,6 +1008,7 @@ def _render_algorithm(algorithm: ExecutionAlgorithm) -> list[str]:
             f"urgency={_value(algorithm.urgency.kappa)}",
             f"profile.source={algorithm.profile.source!r}",
             *(f"profile.interval={_render_interval(i)}" for i in algorithm.profile.intervals),
+            *exact,
         ]
     if isinstance(algorithm, Participation):
         return [
@@ -1125,8 +1203,8 @@ def _profile_slices(
         volume: Decimal | None = None
         if interval.volume is not None:
             covered = _CONTEXT.divide(
-                _sub(_decimal_instant(high), _decimal_instant(low)),
-                _sub(_decimal_instant(interval.end), _decimal_instant(interval.start)),
+                _sub(decimal_seconds(high), decimal_seconds(low)),
+                _sub(decimal_seconds(interval.end), decimal_seconds(interval.start)),
             )
             volume = _CONTEXT.multiply(interval.volume, covered)
         slices.append((low, high, volume))
@@ -1186,21 +1264,24 @@ def plan_schedule(
                 if covers
                 else _time_boundaries(terms.start, terms.end, max(1, len(clipped)))
             )
-            weights = [_sub(_decimal_instant(high), _decimal_instant(low)) for low, high in bounds]
+            weights = [_sub(decimal_seconds(high), decimal_seconds(low)) for low, high in bounds]
             basis = ScheduleBasis.TIME_FALLBACK
             note = f"Planned on time, not volume: {'; '.join(missing)}."
 
     whole = _sum(weights)
-    fractions: list[Decimal] = []
-    running = _ZERO
-    for weight in weights:
-        running = _add(running, weight)
-        fractions.append(algorithm.urgency.fraction(_CONTEXT.divide(running, whole)))
-    increments = [
-        _sub(fraction, previous)
-        for fraction, previous in zip(fractions, [_ZERO, *fractions[:-1]], strict=True)
-    ]
-    units = _apportion(total, increments)
+    if algorithm.apportionment is Apportionment.EXACT:
+        units = _apportion_exactly(total, weights, algorithm.urgency)
+    else:
+        fractions: list[Decimal] = []
+        running = _ZERO
+        for weight in weights:
+            running = _add(running, weight)
+            fractions.append(algorithm.urgency.fraction(_CONTEXT.divide(running, whole)))
+        increments = [
+            _sub(fraction, previous)
+            for fraction, previous in zip(fractions, [_ZERO, *fractions[:-1]], strict=True)
+        ]
+        units = _apportion(total, increments)
 
     slices: list[ScheduledSlice] = []
     target = _ZERO

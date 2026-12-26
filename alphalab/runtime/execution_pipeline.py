@@ -19,7 +19,8 @@ from alphalab.analytics.engine import AnalyticsEngine
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position, new_id
+from alphalab.common.ids import current_id_position, id_position_after, new_id
+from alphalab.common.instant import instant_key, seconds_between
 from alphalab.common.order_terms import TimeInForce
 from alphalab.core.contribution import split_by_contribution
 from alphalab.core.fill import Fill as CoreFill
@@ -32,7 +33,7 @@ from alphalab.execution.policy import (
     ImmediateFill,
     StaticFill,
 )
-from alphalab.execution.queue import QueueBook, QueueTurn
+from alphalab.execution.queue import QueueBook, QueueReach, QueueTurn, reads_orders
 from alphalab.execution.report import ExecutionReport
 from alphalab.execution.state import ExecutionState
 from alphalab.instrument.controls import (
@@ -48,7 +49,7 @@ from alphalab.instrument.terms import (
     OptionTerms,
 )
 from alphalab.market.bar import Bar
-from alphalab.market.depth import DEPTH_INPUTS
+from alphalab.market.depth import DEPTH_INPUTS, DepthOrderEvent
 from alphalab.market.engine import MarketEngine
 from alphalab.market.events import (
     MarketEvent,
@@ -98,17 +99,29 @@ from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime._pipeline.amendments import _instructions_requested, _instructs
 from alphalab.runtime._pipeline.auctions import (
     _auctions_declared,
+    _fill_met_orders,
     _fill_working_orders,
-    _queue_after_step,
-    _working_count,
 )
-from alphalab.runtime._pipeline.auctions import _queue_observation as _queue_observation
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
+from alphalab.runtime._pipeline.capital import _asked_in_turn
+from alphalab.runtime._pipeline.cash import _spends_what_is_owed
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, _NO_ROUTING
 from alphalab.runtime._pipeline.common import _NO_LOTS as _NO_LOTS
 from alphalab.runtime._pipeline.common import _NO_MINIMUMS as _NO_MINIMUMS
 from alphalab.runtime._pipeline.common import _NO_MULTIPLIERS as _NO_MULTIPLIERS
 from alphalab.runtime._pipeline.context import _populate_context as _populate_context
+from alphalab.runtime._pipeline.displayed import (
+    _Book,
+    _book_for,
+    _book_met,
+    _first,
+    _on_their_way,
+    _split_books,
+    _Taken,
+    _taken_off,
+    _takes,
+)
+from alphalab.runtime._pipeline.displayed import _child_to_take as _child_to_take
 from alphalab.runtime._pipeline.economics import _EXPIRING, _REDEEMED, _multiplier
 from alphalab.runtime._pipeline.economics import _NO_WORKING as _NO_WORKING
 from alphalab.runtime._pipeline.economics import _working_shares as _working_shares
@@ -119,8 +132,7 @@ from alphalab.runtime._pipeline.exchange import (
     _require_exchange_adjusted,
 )
 from alphalab.runtime._pipeline.exercises import (
-    _elections_requested,
-    _exercises_requested,
+    _instructed_at_the_end,
     _resolve_option,
 )
 from alphalab.runtime._pipeline.feedback import (
@@ -130,6 +142,8 @@ from alphalab.runtime._pipeline.feedback import (
     wants_observation,
 )
 from alphalab.runtime._pipeline.feedback import _instant_assets as _instant_assets
+from alphalab.runtime._pipeline.fx_margin import _require_marginable
+from alphalab.runtime._pipeline.fx_margin_calls import _fx_margin_calls
 from alphalab.runtime._pipeline.instruments import _currency_of as _currency_of
 from alphalab.runtime._pipeline.instruments import (
     _declared,
@@ -167,7 +181,16 @@ from alphalab.runtime._pipeline.model import UnpricedAsset as UnpricedAsset
 from alphalab.runtime._pipeline.model import UnpricedReason as UnpricedReason
 from alphalab.runtime._pipeline.packages import _packages_working as _packages_working
 from alphalab.runtime._pipeline.packages import _work_packages
+from alphalab.runtime._pipeline.queues import _as_met as _as_met
+from alphalab.runtime._pipeline.queues import _close_alone as _close_alone
+from alphalab.runtime._pipeline.queues import _orders_shown as _orders_shown
+from alphalab.runtime._pipeline.queues import _queue_after_step, _require_change
+from alphalab.runtime._pipeline.queues import _queue_observation as _queue_observation
+from alphalab.runtime._pipeline.queues import _Reached as _Reached
+from alphalab.runtime._pipeline.queues import _recorded_orders as _recorded_orders
+from alphalab.runtime._pipeline.queues import _share_out as _share_out
 from alphalab.runtime._pipeline.records import (
+    _about,
     _after_book_change,
     _event_payload,
     _exchanged_part,
@@ -184,6 +207,7 @@ from alphalab.runtime._pipeline.reports import (
     _apply_reports,
     _execute_order,
     _record_venue_execution,
+    _require_traded_currency,
     _terminate_order,
 )
 from alphalab.runtime._pipeline.reports import _instruction as _instruction
@@ -201,10 +225,14 @@ from alphalab.runtime._pipeline.routing import _allocate, _route_requests, _step
 from alphalab.runtime._pipeline.routing import _instrument_grid as _instrument_grid
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
+from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
 from alphalab.runtime._pipeline.venues import _resting_fill_price, _within_limit, _within_queue
-from alphalab.runtime._pipeline.working import _end_unfilled, _taker_price
-from alphalab.runtime.context_views import (
-    order_shares_by_strategy,
+from alphalab.runtime._pipeline.working import (
+    _end_unfilled,
+    _fill_taken,
+    _offered,
+    _shown_to,
+    _taker_price,
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.engine import StrategyEngine
@@ -292,6 +320,29 @@ def _require_classifiable(config: ExecutionPipelineConfig) -> None:
             f"The risk limits bound {', '.join(dimensions)} buckets, and the run declares no "
             "instrument registry to read an instrument's classification from; configure one "
             "with ExecutionPipelineConfig.instruments."
+        )
+
+
+def _require_run_by_its_members(config: ExecutionPipelineConfig, held: Iterable[str]) -> None:
+    """Refuse a budget divided by, or among, strategies the run does not hold (ADR-0096).
+
+    Under an allocator ``strategy_budgets`` says who the members are. A name in it
+    that no strategy answers to would be given capital nobody trades, and the
+    strategy it was meant for would be sized against the whole account; an
+    allocator nobody answers to would leave the starting amounts in force for the
+    run, with nothing said. A budget that names no allocator is not asked.
+    """
+
+    budget = config.budget
+    if not budget.allocator:
+        return
+    strategies = set(held)
+    missing = sorted({budget.allocator, *budget.strategy_budgets} - strategies)
+    if missing:
+        raise RuntimeValidationError(
+            f"The budget's capital is divided by {budget.allocator!r} among "
+            f"{sorted(budget.strategy_budgets)}, and the run holds no strategy named {missing}: "
+            f"it holds {sorted(strategies)}."
         )
 
 
@@ -385,13 +436,19 @@ class ExecutionPipeline:
             RuntimeValidationError: If ``config.currency`` and
                 ``config.account.base_currency`` disagree, or the risk limits
                 bound classification buckets with no instrument registry to
-                read them from. The checks run before the portfolio exists, so
-                nothing is funded against a refused configuration.
+                read them from; if the account states a margin agreement on
+                its FX forwards that this run could not keep (v4.4, ADR-0085);
+                or if the budget names an allocator and the run holds no
+                strategy of that name, or of a member's (v4.4, ADR-0096).
+                The checks run before the portfolio exists, so nothing is funded
+                against a refused configuration.
         """
 
         _require_one_account_currency(config)
         _require_settleable_budget(config)
         _require_classifiable(config)
+        _require_marginable(config)
+        _require_run_by_its_members(config, strategy_state.strategies)
 
         portfolio = _grouped_book(PortfolioState(account=config.account), config)
         portfolio = PortfolioEngine.apply_deposit(
@@ -472,7 +529,12 @@ class ExecutionPipeline:
         risk = _sync_risk_from_portfolio(
             state.risk, portfolio, state.config.instruments, rates, as_of=timestamp
         )
-        return evolve(state, portfolio=portfolio, risk=risk)
+        return evolve(
+            state,
+            portfolio=portfolio,
+            risk=risk,
+            id_position=id_position_after(state.id_position),
+        )
 
     @staticmethod
     @in_accounting_context
@@ -522,12 +584,25 @@ class ExecutionPipeline:
             )
 
         portfolio, conversion = PortfolioEngine.convert_cash(
-            state.portfolio, amount, from_currency, to_currency, rates, timestamp
+            state.portfolio,
+            amount,
+            from_currency,
+            to_currency,
+            rates,
+            timestamp,
+            # Cash a pair's line, or margin, owes only later is there to convert.
+            financed=_spends_what_is_owed(state, from_currency, amount, timestamp, timestamp),
         )
         risk = _sync_risk_from_portfolio(
             state.risk, portfolio, state.config.instruments, rates, as_of=timestamp
         )
-        return evolve(state, portfolio=portfolio, risk=risk), conversion
+        converted = evolve(
+            state,
+            portfolio=portfolio,
+            risk=risk,
+            id_position=id_position_after(state.id_position),
+        )
+        return converted, conversion
 
     @staticmethod
     @in_accounting_context
@@ -602,6 +677,7 @@ class ExecutionPipeline:
         """
 
         market = ExecutionPipeline.publish_record(state.market, record)
+        payload = record.payload
         # In this transition's context, which nothing has changed (TD-137).
         return _process_market_event(
             evolve(state, market=market),
@@ -610,6 +686,8 @@ class ExecutionPipeline:
             fill_policy=fill_policy,
             rates=rates,
             queue=queue,
+            before=state.market,
+            change=payload if isinstance(payload, DepthOrderEvent) else None,
         )
 
     @staticmethod
@@ -624,6 +702,8 @@ class ExecutionPipeline:
         rates: FxRates = NO_RATES,
         *,
         queue: QueueBook | None = None,
+        before: MarketState | None = None,
+        change: DepthOrderEvent | None = None,
     ) -> ExecutionPipelineResult:
         """Route one market event through strategy, order, execution, and portfolio.
 
@@ -669,11 +749,29 @@ class ExecutionPipeline:
         the step leaves resting joins its queue at this event; and the book that
         comes back on the result holds only orders still working. Without one
         nothing changes.
+
+        ``before`` (v4.4) is the market as it stood before the event, which
+        :meth:`process_record` gives. A bar that opened before an order was in
+        the market gives the order its close alone, and a bar opened no earlier
+        than its asset's last bar of the same interval, which ``before`` holds.
+        Without it, ``state.market`` is read; when that already holds the bar,
+        the bar is taken to be as long as its interval.
+
+        ``change`` (v4.4, ADR-0087) is the order-by-order record the event was
+        made from, which :meth:`process_record` gives with ``before``. A queue
+        model that reads a feed's orders is told by the two what became of the
+        order it names, and an event of such a feed without them is refused under
+        one. No other run reads it.
+
+        Raises:
+            RuntimeValidationError: As said above.
         """
 
         refusal = price_refusal(state, _event_payload(event))
         if refusal is not None:
             raise MarketValidationError(refusal)
+        if queue is not None and (change is None or before is None):
+            _require_change(queue, state, event)
         update = _market_price(event)
         market_prices = _market_prices_with_event(state.market_prices, update)
         # One event moves at most one price, so the book re-marks that asset and
@@ -702,7 +800,13 @@ class ExecutionPipeline:
             policy = _FULL_FILL
         else:
             policy = StaticFill(fill_status, fill_quantity)
+        if state.execution.walked is not None or getattr(policy, "walk", None) is not None:
+            # What the event says of its instrument's displayed book, before any
+            # order meets it (ADR-0086).
+            state = _book_met(state, event)
         current = evolve(state, market_prices=market_prices, portfolio=portfolio, risk=risk)
+        if current.execution.walked is not None:
+            current = _on_their_way(current, event)
 
         # What the step starts from, kept for the feedback it delivers at its end:
         # who asked for each order (the ledger retires an order's entry when it
@@ -727,12 +831,33 @@ class ExecutionPipeline:
             # With auctions declared, every first event after one is recorded,
             # orders working or not (FUT-033).
             current, earlier, queue = _fill_working_orders(
-                current, event, update[0], policy, rates, queue
+                current,
+                event,
+                update[0],
+                policy,
+                rates,
+                queue,
+                state.market if before is None else before,
+                change,
             )
-        # Every order still working in the asset now has had its turn; what the
-        # step places from here on is appended after them (FUT-011).
-        resting_before = (
-            _working_count(current, update[0]) if queue is not None and update is not None else 0
+        elif (
+            update is None
+            and queue is not None
+            and change is not None
+            and before is not None
+            and state.config.routing is ExecutionRouting.SIMULATED
+            and reads_orders(queue.model)
+            and current.oms.working_orders_for(change.asset_id)
+        ):
+            # A book with an empty side prices nothing, so it gives no order a turn;
+            # what its orders met of the run's, an order-by-order feed still says.
+            current, earlier, queue = _fill_met_orders(
+                current, event, change.asset_id, policy, rates, queue, before, change
+            )
+        # Every order still working in the asset now has had its turn. What the step
+        # places from here on is told from them by being none of them (FUT-011).
+        resting = (
+            None if queue is None or update is None else current.oms.working_by_asset.get(update[0])
         )
 
         # Assembled from the marked state above, after marking, after the risk
@@ -746,8 +871,8 @@ class ExecutionPipeline:
             risk=current.risk,
             market=state.market,
             market_prices=market_prices,
-            shares=order_shares_by_strategy(current.oms, current.allocation),
-            holdings=current.allocation.strategy_positions,
+            oms=current.oms,
+            allocation=current.allocation,
             instruments=state.config.instruments,
             reopened=current.execution.reopened,
             window=state.config.retention.market_history,
@@ -756,13 +881,20 @@ class ExecutionPipeline:
             # is being dispatched, and nothing after it.
             as_of=event.timestamp,
         )
-        strategy, intents = StrategyEngine.process_event(
-            state.strategy, event, populated, event.timestamp
-        )
-        if _instructs(intents):
+        if current.allocation.budget.allocator:
+            # The strategy that divides the capital is asked first, and what it sets
+            # is what every other reads and is sized against (ADR-0096).
+            current, intents, pending = _asked_in_turn(current, event, populated, event.timestamp)
+            strategy = current.strategy
+        else:
+            strategy, intents = StrategyEngine.process_event(
+                state.strategy, event, populated, event.timestamp
+            )
+            pending = intents
+        if _instructs(pending):
             current, ordered, amended = _instructions_requested(
                 evolve(current, strategy=strategy),
-                intents,
+                pending,
                 event.timestamp,
                 event=event,
                 policy=policy,
@@ -778,7 +910,7 @@ class ExecutionPipeline:
             # nothing, and passes the batch on. Allocation reads nothing of the
             # strategies' state, so the strategies and the allocation are taken in
             # one state, not two (TD-140 for an empty batch, TD-145 for orders).
-            ordered, amended = intents, _NO_ROUTING
+            ordered, amended = pending, _NO_ROUTING
             allocation, requests = _allocate(
                 current, ordered, market_prices, rates, event.timestamp
             )
@@ -791,6 +923,7 @@ class ExecutionPipeline:
             # nothing (v4.3, WS-15). A batch whose every intent was refused is
             # routed as ever: an unpriced one is recorded there.
             routed = _NO_ROUTING
+        placed = () if queue is None else (*amended.orders, *routed.orders)
         routed = earlier.then(amended).then(routed)
 
         # The step's feedback: every fill, and what became of every order and
@@ -810,21 +943,22 @@ class ExecutionPipeline:
         asked = (*intents, *feedback_intents)
         if asked:
             # A strategy's exercise instructions take effect at the end of the step
-            # that asked for them, at its instant (FUT-014).
-            current = _exercises_requested(current, asked, event.timestamp, rates)
-            # A holder's elections are recorded for their actions (FUT-024).
-            current = _elections_requested(current, asked, event.timestamp)
+            # that asked for them, at its instant (FUT-014), and a holder's elections
+            # are recorded for their actions (FUT-024).
+            current = _instructed_at_the_end(current, asked, event.timestamp, rates)
         # Nothing asked, nothing is exercised or elected: both leave the state as
         # it was for an empty batch (v4.3, WS-15).
-        # A recalled short past its buy-in deadline is covered (FUT-022), and
-        # then the account's margin, after everything the step did (FUT-017).
+        # A recalled short past its buy-in deadline is covered (FUT-022), what
+        # FX dealers call for is posted (ADR-0085), and then the account's margin
+        # is read, after everything the step did (FUT-017).
         current, bought_in = _buy_ins(current, event, rates)
+        current, offset = _fx_margin_calls(current, event, rates)
         current, liquidation = _margin_call(current, event, rates)
         # An NDF no fixing was booked for by its value date stops the run (ADR-0067).
         _require_ndfs_fixed(current, event.timestamp)
-        routed = routed.then(bought_in).then(liquidation)
+        routed = routed.then(bought_in).then(offset).then(liquidation)
         if queue is not None:
-            queue = _queue_after_step(queue, current, event, update, resting_before)
+            queue = _queue_after_step(queue, current, event, update, resting, placed)
         return _step_result(
             current,
             event,
@@ -884,15 +1018,22 @@ class ExecutionPipeline:
             The next state and the fills and trades this report produced. A
             report whose ``execution_id`` has already been applied returns the
             state unchanged and no fills or trades.
+
+        Raises:
+            RuntimeValidationError: If the report is denominated in a currency
+                this pipeline does not settle, or -- since v4.4, in a run that
+                settles several -- in another than its registry says the
+                instrument trades in (V44-F44).
         """
 
         if report.execution_id in state.execution.reports:
             return state, (), ()
+        _require_traded_currency(state, report)
 
         applied, fills, trades = _apply_reports(
             _record_venue_execution(state, order, report), order, (report,), rates
         )
-        return evolve(applied, id_position=current_id_position()), fills, trades
+        return evolve(applied, id_position=id_position_after(applied.id_position)), fills, trades
 
     @staticmethod
     @in_accounting_context
@@ -982,7 +1123,7 @@ class ExecutionPipeline:
             state, oms=_terminate_order(state.oms, order, outcome, reason, timestamp)
         )
         released = _release_if_terminal(terminated, order.order_id, timestamp)
-        return evolve(released, id_position=current_id_position())
+        return evolve(released, id_position=id_position_after(released.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -995,6 +1136,7 @@ class ExecutionPipeline:
         rates: FxRates = NO_RATES,
         *,
         arriving: bool,
+        late: bool = False,
         queue_turn: QueueTurn | None = None,
     ) -> ChildTurn:
         """One execution-algorithm child's turn at ``event``, its fill settled on the parent.
@@ -1015,8 +1157,12 @@ class ExecutionPipeline:
         the event's price and what it does not fill is withdrawn (``CANCELLED``);
         a ``LIMIT`` child meets the market as a taker on its first turn
         (``arriving``) when the cost model prices taking it within its limit,
-        and otherwise rests and fills at its limit, as a maker, when the market
-        trades through it -- the rules :func:`_work_order` applies to an order.
+        and otherwise rests, and from its next turn fills at its limit, as a
+        maker, when the market trades through it -- the rules :func:`_work_order`
+        applies to an order. An arriving child sees only ``event``'s price: a
+        bar's open and range were over before it was released (V44-F26). So
+        does a resting child at a bar that opened before it was released
+        (``late``, v4.4): a coarser bar than the one it was released at, say.
         Nothing here reads a later event: ``event`` is the one the child is
         worked at, and the caller decides which events a child may see.
 
@@ -1026,6 +1172,13 @@ class ExecutionPipeline:
         model says traded beyond the queue ahead of it, the fill policy deciding
         within that -- what a resting limit order's turn is under a queue model
         (FUT-011). A child taking the market on its first turn is not governed.
+        One that recorded orders met (:attr:`~alphalab.execution.queue.QueueTurn.reach`,
+        v4.4, ADR-0087) fills at its limit, sized by what they met it with, at an
+        event that prices nothing too.
+
+        In a run whose fill policy walks the book (v4.4, ADR-0086) a child that
+        takes does so at the prices its instrument displays, an execution at
+        each, and waits while no displayed book stands (:attr:`ChildTurn.waits`).
 
         Raises:
             RuntimeValidationError: If the run does not route algorithmically;
@@ -1040,7 +1193,13 @@ class ExecutionPipeline:
                 f"Children are worked by the pipeline only under ALGORITHMIC routing; this run "
                 f"routes {state.config.routing.name}."
             )
+        met = None if queue_turn is None else queue_turn.reach
+        # What recorded orders met it with, where the queue model says they did.
+        available = None if queue_turn is None or met is None else queue_turn.eligible
         priced = _market_price(event)
+        if priced is None and met is not None and _about(event) == child.asset_id:
+            # A book with an empty side: its recorded orders met the child all the same.
+            priced = child.asset_id, state.market_prices[child.asset_id]
         if priced is None or priced[0] != child.asset_id:
             raise RuntimeValidationError(
                 f"Child {child.child_id} trades {child.asset_id}; the event prices "
@@ -1073,15 +1232,30 @@ class ExecutionPipeline:
         market = priced[1]
         price: Decimal | None = market
         passive = False
-        if child.order_type is OrderType.LIMIT:
-            if arriving and _within_limit(view, _taker_price(state, view, event, market)):
-                price = market
+        limited = child.order_type is OrderType.LIMIT
+        book: _Book | None = None
+        if state.execution.walked is not None:
+            policy, book = _book_for(state, event, child.asset_id, policy)
+            if book is not None and (arriving or not limited) and not book.stands:
+                waits = not limited or _takes(state, view, book)
+                return ChildTurn(state, (), (), (), Decimal("0"), None, waits)
+        if limited:
+            if arriving:
+                if book is None and not _within_limit(
+                    view, _taker_price(state, view, event, market)
+                ):
+                    # It rests from here: what this event showed besides its
+                    # price happened before the child was there (V44-F26).
+                    price = None
             else:
-                price = _resting_fill_price(view, event)
                 passive = True
                 if queue_turn is not None and not queue_turn.may_fill:
                     # Not yet at the front of its level: it rests on (ADR-0061).
                     price = None
+                elif met is not None:
+                    price = child.limit_price
+                else:
+                    price = _resting_fill_price(view, event, late=late)
         if price is None:
             return ChildTurn(state, (), (), (), Decimal("0"), None)
 
@@ -1091,7 +1265,13 @@ class ExecutionPipeline:
             # resting on; the parent's schedule continues.
             unworked = OrderStatus.CANCELLED if child.order_type is OrderType.MARKET else None
             return ChildTurn(state, (), (), (), Decimal("0"), unworked)
-        decision = _decide_fill(policy, view, event, price, _whole_units(state))
+        taken: _Taken = ()
+        if book is not None and not passive:
+            decision, taken = _offered(state, view, event.timestamp, policy, book)
+        else:
+            if book is not None and book.now and met is not QueueReach.TRADED:
+                policy, taken = _shown_to(state, view, event.timestamp, policy, book, price)
+            decision = _decide_fill(policy, view, event, price, _whole_units(state), available)
         if passive and queue_turn is not None and queue_turn.eligible is not None:
             decision = _within_queue(decision, view, queue_turn.eligible, _whole_units(state))
         if decision.status is FillStatus.REJECTED:
@@ -1110,13 +1290,25 @@ class ExecutionPipeline:
             if quantity >= parent.remaining_quantity
             else FillStatus.PARTIAL_FILL
         )
-        current, reports = _execute_order(
-            state, parent, FillDecision(status, quantity), event, price=price, passive=passive
-        )
-        current, fills, trades = _apply_reports(current, parent, reports, rates)
+        if book is not None and not passive:
+            current, reports, fills, trades = _fill_taken(
+                state, parent, event.timestamp, book, taken, rates
+            )
+        else:
+            current, reports = _execute_order(
+                state,
+                parent,
+                FillDecision(status, quantity),
+                event,
+                price=price,
+                passive=passive,
+                available=available,
+            )
+            current = _taken_off(current, parent.asset_id, parent.side, _first(taken, quantity))
+            current, fills, trades = _apply_reports(current, parent, reports, rates)
         outcome = OrderStatus.FILLED if quantity == working else unfilled
         return ChildTurn(
-            evolve(current, id_position=current_id_position()),
+            evolve(current, id_position=id_position_after(current.id_position)),
             reports,
             fills,
             trades,
@@ -1195,8 +1387,8 @@ class ExecutionPipeline:
             risk=state.risk,
             market=state.market,
             market_prices=state.market_prices,
-            shares=order_shares_by_strategy(state.oms, state.allocation),
-            holdings=state.allocation.strategy_positions,
+            oms=state.oms,
+            allocation=state.allocation,
             instruments=state.config.instruments,
             reopened=state.execution.reopened,
             window=state.config.retention.market_history,
@@ -1220,9 +1412,8 @@ class ExecutionPipeline:
             current, _ = _route_requests(
                 current, event, ordered, requests, fill_policy, rates, rest=True, at=instant
             )
-        current = _exercises_requested(current, intents, instant, rates)
-        current = _elections_requested(current, intents, instant)
-        return evolve(current, id_position=current_id_position()), intents
+        current = _instructed_at_the_end(current, intents, instant, rates)
+        return evolve(current, id_position=id_position_after(current.id_position)), intents
 
     @staticmethod
     @in_accounting_context
@@ -1375,14 +1566,13 @@ class ExecutionPipeline:
                 records_before=records_before,
                 at=at,
             )
-            current = _exercises_requested(current, intents, at, rates)
-            current = _elections_requested(current, intents, at)
+            current = _instructed_at_the_end(current, intents, at, rates)
             orders = (*worked.orders, *answered.orders)
         if not wants_slices(current.strategy):
             return current, intents, orders
         # Derived, not drawn from the run's identifier stream: closing a slice
         # must not move every identifier minted after it.
-        event = SliceClosed(f"SLICE-{at!r}", at, assets)
+        event = SliceClosed(f"SLICE-{instant_key(at)}", at, assets)
         current, sliced, placed = _deliver_instant(current, event, last, context_factory, rates)
         return current, (*intents, *sliced), (*orders, *placed)
 
@@ -1429,15 +1619,17 @@ class ExecutionPipeline:
             risk=state.risk,
             market=state.market,
             market_prices=state.market_prices,
-            shares=order_shares_by_strategy(state.oms, state.allocation),
-            holdings=state.allocation.strategy_positions,
+            oms=state.oms,
+            allocation=state.allocation,
             instruments=state.config.instruments,
             reopened=state.execution.reopened,
             window=state.config.retention.market_history,
             as_of=timestamp,
         )
         strategy, intents = StrategyEngine.stop(state.strategy, populated, timestamp, strategy_ids)
-        current = _exercises_requested(evolve(state, strategy=strategy), intents, timestamp, rates)
+        current = _instructed_at_the_end(
+            evolve(state, strategy=strategy), intents, timestamp, rates
+        )
         current, ordered, amended = _instructions_requested(
             current,
             intents,
@@ -1450,7 +1642,11 @@ class ExecutionPipeline:
         if not ordered or last is None:
             # With no event processed there is no price to size or judge an
             # order by; the intents are reported and nothing is placed.
-            return evolve(current, id_position=current_id_position()), intents, amended.orders
+            return (
+                evolve(current, id_position=id_position_after(current.id_position)),
+                intents,
+                amended.orders,
+            )
 
         allocation, requests = _allocate(current, ordered, current.market_prices, rates, timestamp)
         current = evolve(current, allocation=allocation)
@@ -1465,7 +1661,7 @@ class ExecutionPipeline:
             at=timestamp,
         )
         return (
-            evolve(current, id_position=current_id_position()),
+            evolve(current, id_position=id_position_after(current.id_position)),
             intents,
             (*amended.orders, *routed.orders),
         )
@@ -1533,7 +1729,7 @@ class ExecutionPipeline:
         risk = evolve(
             state.risk, surfaces=state.risk.surfaces.set(underlying, (*earlier, observed))
         )
-        return evolve(state, risk=risk, id_position=current_id_position())
+        return evolve(state, risk=risk, id_position=id_position_after(state.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1564,7 +1760,7 @@ class ExecutionPipeline:
         market = evolve(
             state.market, auctions=state.market.auctions.set(asset, (*earlier, delivered))
         )
-        return evolve(state, market=market, id_position=current_id_position())
+        return evolve(state, market=market, id_position=id_position_after(state.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1592,7 +1788,7 @@ class ExecutionPipeline:
                 "was delivered already; a correction is a version of its own."
             )
         market = evolve(state.market, controls=(*earlier, delivered))
-        return evolve(state, market=market, id_position=current_id_position())
+        return evolve(state, market=market, id_position=id_position_after(state.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1614,7 +1810,7 @@ class ExecutionPipeline:
         return evolve(
             state,
             strategy=strategy.evolved(strategy.strategies, (*strategy.events, announced), ()),
-            id_position=current_id_position(),
+            id_position=id_position_after(state.id_position),
         )
 
     @staticmethod
@@ -1643,7 +1839,7 @@ class ExecutionPipeline:
         return evolve(
             state,
             strategy=strategy.evolved(strategy.strategies, (*strategy.events, recorded), ()),
-            id_position=current_id_position(),
+            id_position=id_position_after(state.id_position),
         )
 
     @staticmethod
@@ -1773,7 +1969,7 @@ class ExecutionPipeline:
         portfolio = PortfolioEngine.record_accrual(
             state.portfolio, key, amount, currency, timestamp
         )
-        return evolve(state, portfolio=portfolio)
+        return evolve(state, portfolio=portfolio, id_position=id_position_after(state.id_position))
 
     @staticmethod
     @in_accounting_context
@@ -1801,7 +1997,9 @@ class ExecutionPipeline:
         portfolio = PortfolioEngine.close_accrual(
             state.portfolio, key, open_amount, currency, timestamp
         )
-        current = evolve(state, portfolio=portfolio)
+        current = evolve(
+            state, portfolio=portfolio, id_position=id_position_after(state.id_position)
+        )
         posted = to_money(open_amount, currency, portfolio.account.currency_units)
         if posted == 0:
             return current
@@ -1858,7 +2056,7 @@ class ExecutionPipeline:
             portfolio = PortfolioEngine.apply_split(portfolio, split, timestamp)
         price = current.market_prices.get(split.asset_id)
         current = evolve(
-            current,
+            _split_books(current, split.asset_id, split.ratio),
             allocation=AllocationEngine.apply_split(
                 current.allocation, split.asset_id, split.ratio
             ),
@@ -2139,6 +2337,7 @@ class ExecutionPipeline:
                 delivery.units * position.quantity,
                 delivered_at,
                 economics.multiplier,
+                timestamp,
             )
         allocation, shares = AllocationEngine.settle_asset(current.allocation, asset_id)
         current = evolve(
@@ -2169,12 +2368,14 @@ class ExecutionPipeline:
                     break
             record_of_settlement = TradeRecord(
                 # Derived, not drawn from the run's identifier stream.
-                trade_id=f"SETTLEMENT-{asset_id}-{timestamp!r}",
+                trade_id=f"SETTLEMENT-{asset_id}-{instant_key(timestamp)}",
                 asset_id=asset_id,
                 sector_id=_sector_for(current, asset_id),
                 realized_pnl=realized,
                 notional_value=ACCOUNTING_CONTEXT.multiply(position.quantity.copy_abs(), price),
-                holding_period_seconds=None if opened_at is None else timestamp - opened_at,
+                holding_period_seconds=(
+                    None if opened_at is None else seconds_between(opened_at, timestamp)
+                ),
                 contributions=shares,
             )
         if record_of_settlement is not None:
@@ -2197,7 +2398,7 @@ class ExecutionPipeline:
                 economics.multiplier,
                 timestamp,
                 rates,
-                f"DELIVERY-{asset_id}-{timestamp!r}",
+                f"DELIVERY-{asset_id}-{instant_key(timestamp)}",
             )
             portfolio = current.portfolio
         return _after_book_change(current, portfolio, timestamp, rates)
@@ -2252,7 +2453,7 @@ class ExecutionPipeline:
             exercise.underlying_value,
             timestamp,
             rates,
-            f"EXERCISE-{exercise.asset_id}-{timestamp!r}-{exercise.reference}",
+            f"EXERCISE-{exercise.asset_id}-{instant_key(timestamp)}-{exercise.reference}",
             instructed=True,
         )
 
@@ -2294,7 +2495,7 @@ class ExecutionPipeline:
             assignment.underlying_value,
             timestamp,
             rates,
-            f"ASSIGNMENT-{assignment.asset_id}-{timestamp!r}-{assignment.reference}",
+            f"ASSIGNMENT-{assignment.asset_id}-{instant_key(timestamp)}-{assignment.reference}",
         )
 
     @staticmethod
@@ -2476,7 +2677,7 @@ class ExecutionPipeline:
                 else None,
                 timestamp,
                 rates,
-                f"EXPIRY-{expiry.asset_id}-{timestamp!r}",
+                f"EXPIRY-{expiry.asset_id}-{instant_key(timestamp)}",
             )
         # Not exercised: the contract expires and is worth nothing.
         shares = _strategy_parts(
@@ -2497,7 +2698,7 @@ class ExecutionPipeline:
             record.currency,
             economics,
             shares,
-            f"EXPIRY-{expiry.asset_id}-{timestamp!r}",
+            f"EXPIRY-{expiry.asset_id}-{instant_key(timestamp)}",
         )
         return _after_book_change(current, current.portfolio, timestamp, rates)
 
@@ -2526,7 +2727,7 @@ class ExecutionPipeline:
             risk_free_rate,
             periods_per_year,
         )
-        return evolve(state, analytics=analytics, id_position=current_id_position())
+        return evolve(state, analytics=analytics, id_position=id_position_after(state.id_position))
 
 
 #: The event step and the step's marking without their own switch of decimal

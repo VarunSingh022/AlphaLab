@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+from alphalab.common.instant import kept_instant
 from alphalab.common.types import ParamValue
 from alphalab.model_registry.artifact_store import ARTIFACT_URI_SCHEME, ArtifactStore
 from alphalab.model_registry.registry import ArtifactRef
@@ -159,7 +160,7 @@ class PolicyStrategy(BaseStrategy):
         self._assets = assets
         self._observation = observation
         self._actions = actions
-        self._trade_from = float(trade_from)
+        self._trade_from = kept_instant(trade_from)
         self._builder = ObservationBuilder(observation, assets)
 
     @property

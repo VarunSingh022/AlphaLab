@@ -54,7 +54,7 @@ pip install -e . -e "distributions/alphalab-models[sklearn,xgboost,lightgbm,torc
 ## Use
 
 ```python
-from xgboost import XGBClassifier
+from xgboost.sklearn import XGBClassifier
 
 from alphalab.ml import restore_model, train_model
 from alphalab_models.xgboost import XGBoostModel
@@ -66,6 +66,10 @@ again = restore_model(XGBoostModel, store, record.artifact_id)
 ```
 
 `SklearnModel` and `LightGBMModel` are used the same way.
+
+`from xgboost import XGBClassifier` gives the same class. Under strict type
+checking, import it from `xgboost.sklearn`, the module that defines it: XGBoost
+3.5.0 no longer lists its estimators where a type checker can read them.
 
 ## Trust
 

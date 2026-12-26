@@ -77,7 +77,8 @@ def test_a_v3_9_portfolio_is_upgraded_and_keeps_every_amount() -> None:
     assert state.positions["AAPL"].minor_units == 2
 
     recaptured = deserialize(serialize(capture(state)))
-    assert recaptured["schema_version"] == PORTFOLIO_SNAPSHOT_SCHEMA == 5
+    # Version 5: a v3.9 account stated nothing about its forwards (ADR-0084).
+    assert recaptured["schema_version"] == 5 == PORTFOLIO_SNAPSHOT_SCHEMA - 1
     assert restore(from_primitives(recaptured)) == state
 
 
@@ -285,7 +286,7 @@ def test_a_v3_9_backtest_run_is_upgraded_restored_and_continues() -> None:
     )
     assert continued.processed == 7
     recaptured = deserialize(serialize(capture(continued)))
-    assert recaptured["schema_version"] == RUN_SNAPSHOT_SCHEMA == 5
+    assert recaptured["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6
     assert recaptured["pipeline"]["schema_version"] == 8
     assert recaptured["pipeline"]["portfolio"]["schema_version"] == 5
     assert recaptured["pipeline"]["oms"]["schema_version"] == 2
@@ -394,6 +395,55 @@ def test_a_current_payload_is_returned_as_it_is() -> None:
     payload = {"schema_version": 3, "a": 1}
 
     assert _history().upgrade(payload) is payload
+
+
+def test_a_chain_of_steps_that_modify_nothing_copies_only_its_top_level() -> None:
+    # Each step builds a new mapping (v4.4, V44-F12): the payload's values are
+    # read where they are, and the caller's mapping is never stamped.
+    history = SchemaHistory(
+        "demo",
+        3,
+        (
+            SchemaStep(
+                1, "version 2 added b", upgrade=lambda payload: {**payload, "b": 0}, in_place=False
+            ),
+            SchemaStep(
+                2, "version 3 added c", upgrade=lambda payload: {**payload, "c": 0}, in_place=False
+            ),
+        ),
+    )
+    held = {"held": [1, 2]}
+    payload = {"schema_version": 1, "a": held}
+
+    upgraded = history.upgrade(payload)
+
+    assert upgraded == {"schema_version": 3, "a": {"held": [1, 2]}, "b": 0, "c": 0}
+    assert upgraded["a"] is held
+    assert payload == {"schema_version": 1, "a": {"held": [1, 2]}}
+
+
+def _holds_three(payload: dict[str, Any]) -> dict[str, Any]:
+    payload["a"]["held"].append(3)
+    return payload
+
+
+def test_a_chain_with_a_step_that_edits_in_place_is_given_a_deep_copy() -> None:
+    history = SchemaHistory(
+        "demo",
+        3,
+        (
+            SchemaStep(
+                1, "version 2 added b", upgrade=lambda payload: {**payload, "b": 0}, in_place=False
+            ),
+            SchemaStep(2, "version 3 holds three", upgrade=_holds_three),
+        ),
+    )
+    payload = {"schema_version": 1, "a": {"held": [1, 2]}}
+
+    upgraded = history.upgrade(payload)
+
+    assert upgraded["a"] == {"held": [1, 2, 3]}
+    assert payload == {"schema_version": 1, "a": {"held": [1, 2]}}, "the input is never modified"
 
 
 def test_read_reports_the_version_a_payload_started_at() -> None:

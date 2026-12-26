@@ -155,9 +155,13 @@ together. A leg is never worked, amended or cancelled alone: a `CANCEL` or
      - it waits for an instant that priced every leg, after each leg's latency
        (ADR-0060);
      - a venue block on any leg leaves it resting;
+     - under `NEXT_OPEN`, a leg's bar outside its venue's sessions leaves it
+       resting, as ADR-0060 section 2 leaves any order (corrected in v4.4,
+       V44-F28: the package traded there);
      - otherwise every leg's fill is decided by the run's fill policy at its
-       own price there, a bar's open under `NEXT_OPEN`. Only if every leg
-       would fill in full do all fill; else none does.
+       own price there, a bar's open under `NEXT_OPEN` -- its close when the bar
+       opened before the package was decided (corrected in v4.4, V44-F27). Only
+       if every leg would fill in full do all fill; else none does.
    - **What is left.** Under `CANCEL` an unfilled package is withdrawn after
      its turn, every leg together. Under a `RestRemainder` its first unfilled
      turn begins its rest: that many more turns, or that many seconds.
