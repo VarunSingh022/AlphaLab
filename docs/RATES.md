@@ -520,7 +520,8 @@ the duration book's cash to the cent.
   narrowed): a credit event enters a run as published, never drawn.
 - A structured note valued under a volatility smile (BDY-015): its cash reads
   published prices, and its value one stated volatility an underlying.
-- A stub in a schedule (ADR-0065 known limitation 4).
+- A stub in a schedule. Where one goes is the document's to say, so it is refused and never
+  placed (ADR-0065).
 - A cap or a floor on a floating rate, and a spread compounded with its rate
   (ADR-0090).
 - An inflation projection curve: a linker's forward index ratio is what the real

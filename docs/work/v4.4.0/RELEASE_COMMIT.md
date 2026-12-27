@@ -10,89 +10,88 @@ owner's review, as the release runbook's preamble says
 (`docs/audit/RELEASE_RUNBOOK.md`, *The release commit*). The programme did not
 make it: until it is made, nothing in the tree says 4.4.0 is published.
 
-What it changes, file by file. `DATE` is the day the tag is made.
+## How it is made
+
+One command makes every change, on a clean tree, with the day the tag is made:
+
+```bash
+python docs/audit/scripts/release_commit_v4_4.py 2026-12-30
+```
+
+It writes the seven documents below, asks the release gate whether every place agrees, and
+prints `release identity: 4.4.0, the package's version, everywhere`. It commits nothing.
+Read the change (`git diff`), run the suite, and commit it.
 
 ## 1. `CHANGELOG.md`
 
 - The heading `# [4.4.0] - Unreleased` becomes `# [4.4.0] - DATE`.
 - The section's opening paragraph -- the development statement that begins
   "**In development on `work/v4.4.0-development`; not released.**" -- is
-  replaced by the release summary below. The release notes are taken from it
-  (runbook step 8), so it must stay under GitHub's limit with the closing line
-  the runbook appends; it is about 3,000 bytes.
+  replaced by the release summary below, which the command reads from here. The release
+  notes are taken from it (runbook step 8), so it must stay under GitHub's limit with the
+  closing line the runbook appends; it is about 2,400 bytes. Edit it here, before.
 
-> **Engine completion and hardening: the inherited future work delivered,
-> every obligation recorded from v2.0 to v4.3 reconciled, and the engine
-> searched for defects. Additive on the v4.3 contract: work that would move an
-> identity is a stated choice, and every v4.3 identity, payload and digest is
-> reproduced without it.**
+> **The engine completed. What every release since v2.0 had left for later is built or
+> decided, the engine was searched for what it lacked over fifty-two families of strategy,
+> and every change is held to v4.3.0's own calls, payloads, results and tests. Additive on
+> the v4.3 contract: new behaviour starts when a caller asks for it.**
 >
-> - **Numerics and statistics.** The normal distribution correctly rounded on
->   every host, and the deflated Sharpe ratio in promotion evidence on it
->   (FUT-051); integer powers no longer through the host's `pow` (NUM-019);
->   Reinsel and Ahn's small-sample correction for Johansen's tests (FUT-053);
->   a Gaussian hidden Markov model over several series (FUT-052).
-> - **Runs and records.** A replay that pauses can be captured and resumed
->   with its series and trace (FUT-049); a delisting settles what is held
->   through it (FUT-050); exact apportionment of an execution schedule
->   (FUT-048); a run whose own record names the schedule it was given
->   (FUT-047); the migration a store keyed by manifest identity needs before
->   5.0's default (FUT-042).
-> - **Instruments.** Credit default swaps, total return swaps, securities loans
->   and structured notes, each booked by its declared terms and valued from
->   stated inputs (FUT-055, ADR-0079); overnight rates compounded in arrears
->   with lookbacks, observation shifts, lockouts and payment delays, and a
->   bond quote's payment dates (ADR-0080); a futures roll on published open
->   interest.
-> - **Release integrity.** Release Validation now runs when the documented
->   path publishes (REL-V43-1): v4.3.0's never did.
-> - **Hardening.** A corrupt persisted payload is refused by its decoder's
->   declared error, and no persisted decimal may be NaN or infinite (PER-011);
->   a swap pays both legs' last coupons (ACC-019); an overflowing Newey-West
->   variance is refused (NUM-020).
-> - **Performance.** Every run path read 1.783 to 2.334 times M11's start in
->   four hosted Linux runs, against 1.565 to 1.782 before, with every identity
->   unchanged. The original objective, twice (FUT-054), was not achieved and is
->   retired by the owner's decision (D-17).
+> - **Contracts and currencies.** Credit default swaps and an index of them, total return
+>   swaps that reset, securities loans marked daily, structured notes on one name or
+>   several, barriers watched at every price (FUT-055, LIM-014). FX forwards valued before
+>   they settle and dealt on margin (LIM-017). A run's series in another currency (LIM-012).
+>   The conventions of overnight and term rates, and a linker's deflation floor (LIM-015,
+>   LIM-016).
+> - **Execution.** Orders filled through the displayed book, a place kept among the orders a
+>   feed records (LIM-018), and orders of which one trades (ADR-0099).
+> - **Strategies.** Every driver tells a strategy what a backtest does; a strategy hears what
+>   becomes of its orders, at a venue too; an account on margin; capital moved between
+>   strategies during a run; each order of an order-by-order feed (ADR-0095 to ADR-0100).
+> - **Time, settings and names.** Instants counted in whole nanoseconds (DAT-008), settings
+>   kept with their types (LIM-004), and a branch for a run that cannot repeat (ADR-0094).
+> - **Statistics and construction.** A normal distribution alike on every host (FUT-051), a
+>   hidden Markov model over several series (FUT-052), Johansen's small-sample correction
+>   (FUT-053), and portfolios within limits on turnover and volatility (LIM-002).
+> - **Records.** A paused replay captured (FUT-049), a record that names its schedule
+>   (FUT-047), and a manifest that leaves nothing out (FUT-042).
+> - **Corrections.** Over fifty faults that earlier releases shipped, each listed under
+>   *Fixed*. The figures of a run that met one are other than they were: performance reports
+>   of futures, perpetuals and books in two currencies, limit orders already within the
+>   market, brackets, margin calls, and live sessions among them.
+> - **Speed.** Every run path read 1.783 to 2.334 times M11's start on hosted Linux. The
+>   original objective, twice (FUT-054), was not achieved and is retired by the owner's
+>   decision (D-17).
 >
-> The record: `docs/work/v4.4.0/programme.json` and its rendering,
-> `docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md`, and this section.
+> The record: `docs/work/v4.4.0/REPORT.md`, `docs/work/v4.4.0/PROGRAMME.md` and this section.
 
 ## 2. The documents a reader installs from
 
 Each moves from 4.3.0 to 4.4.0; the guards hold them to the package's version
 once the heading is dated (`tests/regression/test_release_facing_versions.py`,
-`release_preflight.py version`).
+`test_version_markers_agree.py`, `release_preflight.py version`).
 
-- `README.md`: the version badge; the **Current Release** line, rewritten from
-  the summary's first sentence with `published DATE`; the `Version` row; and a
-  row for `docs/work/v4.4.0/PROGRAMME.md` beside v4.3.0's register.
-- `docs/INTEGRATION.md`: every `4.3.0` and `v4.3.0` -- the distribution's
-  files, the release URL, the pinned-wheel commands, the version a consumer
-  checks, the optional distributions' tag and the CHANGELOG section named.
-- `nowandfuture.md`: "updated at v4.4.0", the `Version` row, the `Status`
-  line's sentence for the release, and a row for **v4.4.0** in the release
-  table.
-- `ROADMAP.md`: the status line naming the published release.
+- `README.md`: the version badge; the **Current Release** line; the `Version`, `Tests` and
+  `Examples` rows, counted when the command runs; what the library does, with what 4.4 added;
+  and a row for the programme's report.
+- `docs/README.md`: the version block, and a paragraph for the release.
+- `docs/INTEGRATION.md`: every mention of the release to install -- the distribution's files,
+  the release URL, the pinned-wheel commands, the version a consumer checks and the optional
+  distributions' tag -- the versions of payload it reads, and the range to declare.
+- `docs/ARCHITECTURE.md`: the implementation status, with a paragraph for 4.4, the release
+  table and the document's version.
+- `nowandfuture.md`: "updated at v4.4.0", the `Version` and `Status` rows, a row in the release
+  table and the closing note.
+- `ROADMAP.md`: the day the release was published.
 
 ## 3. Then
 
-`python docs/audit/scripts/release_preflight.py version --expected 4.4.0` must
-print `release identity: 4.4.0, the package's version, everywhere`, and the
-whole suite must pass on the commit, before step 1 of the runbook.
+The whole suite must pass on the commit before step 1 of the runbook.
 
-## 4. Verified before handoff
+## 4. Rehearsed
 
-On 2026-12-20 the programme made this commit in a scratch clone of `bf18432`
--- never pushed -- with `DATE` 2026-12-21, the summary above and the documents
-moved: `release_preflight.py version --expected 4.4.0` printed the release
-identity; the release-facing guards passed (236 tests); and the release's own
-build, `twine check --strict`, `release_preflight.py distributions` (each
-artifact installed alone, `pip check` clean, no runtime requirement, 748
-modules and 3,464 public names as the manifest records, the examples and the
-consumer contract run with the network refused) and `release_preflight.py
-rehearse` (the four assets pass the guard; an extra, a missing and a
-substituted asset, a FAILED record and a release already published are each
-refused) all passed. The owner's commit is made on the reviewed head, with the
-day the tag is made.
-
+`tests/regression/test_the_release_commit_can_be_made.py` makes the commit's changes on a copy
+of the documents in every run of the suite, and holds the copy to the release gate and to each
+version marker, so a change to a document that the command could no longer follow is seen when
+it is made. On 2026-12-27 the command was also run on a copy of the whole tree, with the day
+2026-12-30: it printed the release identity, and the 207 tests that read a version, a release
+or a document's claims passed there.

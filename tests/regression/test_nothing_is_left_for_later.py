@@ -195,3 +195,24 @@ def test_every_item_roadmap_planned_before_v4_is_delivered() -> None:
     assert rows, "the planned-before-v4 table moved; this guard reads it"
     undelivered = [row for row in rows if "delivered" not in row.rsplit("|", 2)[-2]]
     assert not undelivered, f"planned and not delivered: {undelivered}"
+
+
+def test_no_text_promises_what_a_later_version_will_do() -> None:
+    """The library and its guides say what is, not what 5.0 may be (v4.4, D-21).
+
+    Until v4.4 a docstring said that 5.0 may change a schedule's default, a guide that it
+    makes the fill timing required, and another that something v3.11 had delivered was planned
+    for it. The stability policy names what 5.0 removes, and may.
+    """
+
+    promise = re.compile(
+        r"\b5\.0\s+(?:makes|may|will|replaces|requires)\b|\bat\s+5\.0\b|\bplanned\s+for\s+v?\d"
+    )
+    files = [*(ROOT / "alphalab").rglob("*.py"), *(ROOT / "docs").glob("*.md")]
+    files += [ROOT / name for name in ("README.md", "ROADMAP.md", "SECURITY.md")]
+    promised = [
+        f"{path.relative_to(ROOT)}: {found.group(0)!r}"
+        for path in files
+        for found in promise.finditer(path.read_text(encoding="utf-8"))
+    ]
+    assert promised == []

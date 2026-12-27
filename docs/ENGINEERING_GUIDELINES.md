@@ -544,8 +544,8 @@ Before creating a release, verify
 - Every benchmark in `benchmarks/` runs
 - `python -m build` and `twine check --strict dist/*` pass, and each
   distribution, installed into a clean environment **outside the checkout**,
-  passes `tests/installed_smoke.py <version>` (which also runs examples `11`
-  and `70` from the installed package)
+  passes `tests/installed_smoke.py <version>` (which also runs example `11` and
+  every one from `70` on from the installed package)
 - `git diff --check` is clean
 - The release's distributions are built from the final tree into `dist/`, each
   installed alone into a fresh environment and checked there (`pip check`, the
@@ -562,10 +562,15 @@ Before creating a release, verify
   entry left open is **accepted future work** listed in ROADMAP's *Future work*
   (since v4.0, ADR-0049)
 - The release's own stress and mutation programs run when the engine changed --
-  for 4.3, `docs/audit/scripts/stress_v4_3.py` (minutes) and
-  `docs/audit/scripts/mutation_v4_3.py <scratch> --worktree` against the
-  working tree, one mutation series per milestone (`v4_0` and `v4_1` are the
-  earlier releases') -- each surviving mutation explained or caught by a new test
+  for 4.4, `docs/audit/scripts/stress_v4_4.py` and the catalogue of
+  `mutation_v4_4.py`, every earlier release's mutations in it, run by
+  `mutation_covering.py`: `map` asks once which tests run each line a mutation
+  changes, and `run` holds each mutation to those (minutes, where the whole
+  suite for each is days) -- each surviving mutation explained or caught by a new
+  test
+- The last release's own tests hold on this release's library, but for those
+  `docs/audit/scripts/earlier_suite_v4_4.py` names with a reason (since v4.4,
+  ADR-0101): they say what that release promised
 - The release certificate is regenerated **last**
   (`python -W error docs/audit/scripts/certify_release.py`), and `--check`
   passes on the tree that is tagged (CI runs it). Since v3.13 `--check` also

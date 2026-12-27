@@ -966,9 +966,9 @@ def manifest_for_run(
 class ManifestMigration:
     """One run's manifest under identity version 1, and the same run's under version 2 (v4.4).
 
-    What a store keyed by manifest identity re-keys by, before 5.0 makes version
-    2 the default (ledger FUT-042): the entry filed under ``old_id`` is the run
-    ``migrated`` names under ``new_id``.
+    What a store keyed by manifest identity re-keys by, when it moves to version 2
+    (ledger FUT-042): the entry filed under ``old_id`` is the run ``migrated`` names
+    under ``new_id``.
 
     Attributes:
         old_id: The version-1 manifest's ``manifest_id``.
@@ -992,13 +992,14 @@ def migrate_manifest(
 ) -> ManifestMigration:
     """The version-2 manifest of the run a version-1 manifest names (v4.4, ledger FUT-042).
 
-    ADR-0052 option C made identity version 2 an opt-in in v4.3; 5.0 makes it
-    the default, which gives every registry-holding run's default manifest a new
-    ``manifest_id``. This is the migration a store keyed by manifest identity
-    runs ahead of it: for each version-1 manifest it holds, given the finished
-    run (the result it names, as :func:`digest_run` identifies it) -- and its
-    schedule and provenance where the original named them -- it derives the
-    version-2 manifest and the pair of identities to re-key by. Nothing is
+    ADR-0052 option C made identity version 2 a choice in v4.3, and it stays one:
+    :func:`manifest_for_run` files a run under the ``manifest_id`` it always has
+    (D-20). This is for a store keyed by manifest identity that takes version 2,
+    as :func:`~alphalab.lifecycle.filing.manifest_with_provenance` does for a new
+    run, for those it already holds. For each version-1 manifest, given the
+    finished run (the result it names, as :func:`digest_run` identifies it) --
+    and its schedule and provenance where the original named them -- it derives
+    the version-2 manifest and the pair of identities to re-key by. Nothing is
     re-run: every field but the registry and the provenance is the original's,
     and those two are read off the run and checked as :func:`manifest_for_run`
     checks them.

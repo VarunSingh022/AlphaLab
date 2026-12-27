@@ -317,13 +317,13 @@ v4.3 identity is reproduced without it.
   version 5, byte for byte as before. The run snapshot module's `RunSnapshot`
   gains a trailing `schedule_binding`, written only when the run records one.
 
-- **The migration for 5.0's default manifest** (ledger FUT-042, W09).
+- **A migration to identity version 2** (ledger FUT-042, W09).
   `alphalab.lifecycle.migrate_manifest` and `ManifestMigration`: a verified
   identity-version-1 run manifest and the run it names give that run's
   version-2 manifest -- exactly what `manifest_for_run(identity_version=2)`
   makes, nothing re-run -- and the old and new `manifest_id` to re-key a store
-  by; ADR-0052 documents the procedure. The default stays version 1: making
-  version 2 the default changes what an existing call returns, and is 5.0's.
+  by; ADR-0052 documents the procedure. `manifest_for_run`'s default stays version 1 for
+  good (D-20).
 
 - **Credit default swaps, total return swaps, securities loans and
   structured notes** (ledger FUT-055, W10; ADR-0079). `AssetType` -- and
@@ -737,6 +737,11 @@ v4.3 identity is reproduced without it.
   two. The forms that are read are now stated once and are the same everywhere. A date with
   the hour 24 is the midnight that ends the day, a time of day alone has no such hour, and
   a compact time with an odd digit left over, which was dropped, is refused.
+- **The run-state store wrote one state as two files, and could not read some back**
+  (V44-F78, ADR-0101; since v2.13). `FileRunStateStore` read and wrote its file as a text:
+  on Windows it had other bytes than elsewhere, and on every host a payload holding a
+  carriage return was stored and then refused as altered. It writes and reads bytes. What
+  an earlier release wrote on Windows is read.
 - **A run with a time frame among its settings could be saved and not restored** (V44-F76,
   ADR-0101; since v4.2.0). A strategy that declares the type of its settings
   (`configuration_type`) reads them back as that type, and the reader looked for the

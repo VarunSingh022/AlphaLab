@@ -72,8 +72,26 @@ as the earlier programmes measured.
             from its file. Every fill is held to an integer count of the stamps, kept
             here: no float tells most of them apart. A record must cost about the same
             however long the feeds.
+``bracketed_book`` (W34, ADR-0099)
+            A bracket kept in place over 2,000 and then 8,000 bars, each order given a
+            tenth of a bar's volume, so that the target and the stop fill in parts: every
+            fill, and the cash, is what a bracket kept by hand from the same bars has.
+``margined_book`` (W34, ADR-0097)
+            Ten shares bought on half their value, falling together and called again and
+            again over 2,020 and then 8,020 quotes: every call and every forced sale is what
+            the same account works out for itself from the terms.
+``order_flow`` (W34, ADR-0100)
+            A strategy reads every order of an order-by-order feed at each of 4,000 and
+            then 16,000 events, and trades on which were withdrawn and which were traded
+            with: what it read is a book kept outside, and what it traded follows.
+``heard_session`` (W34, ADR-0098)
+            A session at a stand-in venue that makes a backtest's fills, over 300 and then
+            1,200 quotes: its strategy is told, and asks for, what it was in the backtest.
+``moved_capital`` (W34, ADR-0096)
+            Capital moved between two strategies every third day, over 1,000 and then 4,000
+            days: each holds half of what it was last given, from the next day on.
 ``corrupt_payloads`` (W14, PER-011)
-            Corrupt every frozen v4.2.1 and v4.3.0 payload one change at a time
+            Corrupt every frozen v4.2.1, v4.3.0 and v4.4.0 payload one change at a time
             -- each field removed, retyped and given a value no state holds, two
             hundred fields a payload -- and decode each: every one must be read
             or refused by its decoder's declared error.
@@ -95,7 +113,7 @@ from datetime import time as clock
 from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 if TYPE_CHECKING:
@@ -1396,6 +1414,229 @@ def scenario_nanosecond_race() -> None:
     assert ratio < 1.5, "what a record costs does not grow with the run"
 
 
+def _ran(inputs: Any) -> tuple[Any, float]:
+    """``inputs`` as a backtest, and the CPU seconds it took."""
+
+    from alphalab.backtesting import BacktestEngine
+
+    started = time.process_time()
+    result = BacktestEngine.run(
+        inputs.config,
+        inputs.dataset,
+        inputs.strategies(),
+        inputs.contexts,
+        schedule=inputs.schedule,
+    )
+    spent = time.process_time() - started
+    assert result.run.strategy_failures == ()
+    return result.run, spent
+
+
+def _flat(name: str, each: dict[int, float], what: str) -> None:
+    short, long = sorted(each)
+    ratio = each[long] / each[short]
+    print(f"  {what} of the long run costs {ratio:.2f}x one of the short")
+    assert ratio < 1.5, f"{name}: what {what} costs does not grow with the run"
+
+
+def scenario_bracketed_book() -> None:
+    from alphalab.execution.policy import FillTiming, LiquidityCappedFill
+    from tests.integration import test_orders_that_are_alternatives as sets
+    from tests.integration.families import family
+
+    print("bracketed_book (W34, ADR-0099)")
+    share = D("0.1")
+
+    def configure(config: Any) -> Any:
+        whole = replace(config.pipeline.allocation_constraints, enforce_integer_quantities=True)
+        units = sets.allocated(allocation_constraints=whole)(config)
+        return replace(units, fill_policy=LiquidityCappedFill(share))
+
+    each = {}
+    for days in (2_000, 8_000):
+        data = sets.wandering(20261227, days)
+        inputs = family(
+            [sets.SHARE],
+            data,
+            lambda: sets.Brackets(1, 4, 3),
+            subscriptions=("bars", "fills"),
+            timing=FillTiming.NEXT_EVENT,
+            configure=configure,
+        )
+        run, spent = min((_ran(inputs) for _ in range(2)), key=lambda one: one[1])
+        fills, cash = sets.oracle(data, 1, 4, 3, at_open=False, share=share)
+        assert [
+            (f.filled_at, f.quantity if f.side.value == "buy" else -f.quantity, f.price)
+            for f in run.pipeline.fills
+        ] == fills
+        started = inputs.config.pipeline.starting_cash
+        assert run.pipeline.portfolio.cash.balance("USD") - started == cash
+        each[days] = spent / days
+        print(
+            f"  {days:,} bars: {spent:.2f}s, {len(fills):,} fills, {each[days] * 1e6:.0f} us each"
+        )
+    _flat("bracketed_book", each, "a bar")
+
+
+def scenario_margined_book() -> None:
+    from tests.integration import test_a_forced_trade_is_placed as forced
+    from tests.integration.families import SID
+
+    print("margined_book (W34, ADR-0097)")
+    names = [f"M{n}" for n in range(10)]
+    records = [forced.share(name, priority=n) for n, name in enumerate(names)]
+    each = {}
+    for turns in (200, 800):
+        draw = random.Random(20261227)
+        # To a thirtieth, however long the run is, and all of them together: a call sells what
+        # restores half the value, and a fall of two sevenths more is another.
+        marks: dict[str, dict[float, int]] = {name: {2.0: 1_000, 3.0: 1_000} for name in names}
+        last = dict.fromkeys(names, 1_000.0)
+        for turn in range(4, 4 + turns):
+            together = draw.gauss(-math.log(30) / turns, 0.004)
+            for name in names:
+                last[name] *= math.exp(together + draw.gauss(0, 0.004))
+                marks[name][float(turn)] = round(last[name])
+        plan = {(2.0, record.asset_id): ((1_800, ""),) for record in records}
+        inputs = forced.played(records, marks, {SID: plan}, forced.account(cash=10_000_000))
+        run, spent = min((_ran(inputs) for _ in range(2)), key=lambda one: one[1])
+        outside = forced.Outside(dict.fromkeys(names, 1_800), -8_000_000)
+        after = [
+            (at, name, marks[name][at])
+            for at in sorted(marks[names[0]])
+            if at > 3.0
+            for name in names
+        ]
+        outside.through(*after, marks=dict.fromkeys(names, 1_000))
+        assert forced.calls(run) == outside.called and len(outside.called) > 5
+        for record in records:
+            assert forced.traded(run, record) == [(2.0, 1_800), *outside.traded[record.symbol]]
+        quotes = 10 * (turns + 2)
+        each[turns] = spent / quotes
+        print(
+            f"  {quotes:,} quotes of ten shares: {spent:.2f}s, {len(outside.called)} calls met by "
+            f"{sum(map(len, outside.traded.values()))} sales, {each[turns] * 1e6:.0f} us a quote"
+        )
+    _flat("margined_book", each, "a quote")
+
+
+def scenario_order_flow() -> None:
+    from alphalab.execution.policy import FillTiming
+    from tests.integration import test_an_order_feed_is_read_by_a_strategy as flow
+    from tests.integration.families import family
+
+    print("order_flow (W34, ADR-0100)")
+    each = {}
+    for events in (4_000, 16_000):
+        data, books = flow.feed(20261227, events, 200)
+        kept: list[Any] = []
+
+        def make(kept: list[Any] = kept) -> Any:
+            kept.append(flow.PulledOrTaken())
+            return kept[-1]
+
+        inputs = family(
+            [flow.SHARE], data, make, subscriptions=("depth",), timing=FillTiming.SAME_EVENT
+        )
+        run, spent = min((_ran(inputs) for _ in range(2)), key=lambda one: one[1])
+        assert [orders for _, orders in kept[-1].read] == [sorted(b.items()) for b in books]
+        pressures = [flow.pressure(record) for record in data]
+        held, trades = D(0), []
+        for n, record in enumerate(data):
+            wanted = flow.target(pressures[max(0, n + 1 - flow.PulledOrTaken.LAST) : n + 1])
+            if wanted != held:
+                trades.append((record.timestamp, wanted - held))
+                held = wanted
+        assert [
+            (f.filled_at, f.quantity if f.side.value == "buy" else -f.quantity)
+            for f in run.pipeline.fills
+        ] == trades
+        each[events] = spent / events
+        print(
+            f"  {events:,} events, {sum(map(len, books)) // events} orders resting, read at each: "
+            f"{spent:.2f}s, {len(trades):,} trades, {each[events] * 1e6:.0f} us an event"
+        )
+    _flat("order_flow", each, "an event")
+
+
+def scenario_heard_session() -> None:
+    from alphalab.runtime.live import LiveSession
+    from tests.integration import test_a_session_hears_its_venue as hears
+
+    print("heard_session (W34, ADR-0098)")
+    make = hears.FAMILIES["bracket"]
+    advance, clock = LiveSession.advance, [0.0]
+
+    def timed(*args: Any, **kwargs: Any) -> Any:
+        started = time.process_time()
+        try:
+            return advance(*args, **kwargs)
+        finally:
+            clock[0] += time.process_time() - started
+
+    each = {}
+    LiveSession.advance = timed  # type: ignore[method-assign]
+    try:
+        for quotes in (300, 1_200):
+            data = hears.walk(1, quotes)
+            run, tested = hears.backtested(make, data)
+            clock[0] = 0.0
+            state, live_ones = hears.lived(make, data, hears.by_record(run))
+            for was, now in zip(tested, live_ones, strict=True):
+                assert hears.news(now, state.run) == hears.news(was, run)
+            assert (
+                state.run.pipeline.portfolio.cash.balances == run.pipeline.portfolio.cash.balances
+            )
+            told = sum(len(one.heard) for one in live_ones)
+            each[quotes] = clock[0] / quotes
+            print(
+                f"  {quotes:,} quotes: {clock[0]:.2f}s, {told:,} things told, the backtest's, "
+                f"{each[quotes] * 1e6:.0f} us a quote"
+            )
+    finally:
+        LiveSession.advance = advance  # type: ignore[method-assign]
+    _flat("heard_session", each, "a quote")
+
+
+def scenario_moved_capital() -> None:
+    from tests.integration import test_capital_divided_during_a_run as divided
+    from tests.integration.families import DAY, T0
+
+    print("moved_capital (W34, ADR-0096)")
+    each = {}
+    for days in (1_000, 4_000):
+        draw = random.Random(20261227)
+        plan = {}
+        for day in range(3, days - 1, 3):
+            first = 200 * draw.randint(0, 4_000)
+            plan[day] = {divided.FIRST: D(first), divided.SECOND: D(800_000 - first)}
+        run, spent = min(
+            (_ran(divided.workload(plan, days=days)) for _ in range(2)), key=lambda one: one[1]
+        )
+        # Half its capital at a price that stands still: what each holds from the next day.
+        for sid, asset, price in (
+            (divided.FIRST, divided.ONE.asset_id, 100),
+            (divided.SECOND, divided.TWO.asset_id, 50),
+        ):
+            held = D(400_000) / 2 / price
+            expected: dict[float, Decimal] = {}
+            for day, amounts in plan.items():
+                if (units := amounts[sid] / 2 / price) != held:
+                    expected[T0 + (day + 1) * DAY] = held = units
+            total = D(0)
+            found: dict[float, Decimal] = {}
+            for fill in run.pipeline.fills:
+                if fill.asset_id == asset:
+                    total += fill.quantity if fill.side.name == "BUY" else -fill.quantity
+                    found[fill.filled_at] = total
+            assert {at: units for at, units in found.items() if at > T0 + 3 * DAY} == expected
+        each[days] = spent / days
+        print(
+            f"  {days:,} days, {len(plan):,} moves: {spent:.2f}s, {each[days] * 1e6:.0f} us a day"
+        )
+    _flat("moved_capital", each, "a day")
+
+
 def scenario_corrupt_payloads() -> None:
     print("corrupt_payloads (W14, PER-011)")
     guard = _load(
@@ -1406,7 +1647,7 @@ def scenario_corrupt_payloads() -> None:
     begun = time.process_time()
     decoded = escaped = 0
     failures: list[str] = []
-    for version in ("v4.2.1", "v4.3.0"):
+    for version in ("v4.2.1", "v4.3.0", "v4.4.0"):
         for path_to in sorted((guard.FIXTURES / version).glob("*.json")):
             payload = json.loads(path_to.read_text(encoding="utf-8"))
             candidates = [p for p, _ in guard._paths(payload) if p[0] != "schema_version"]
@@ -1442,6 +1683,11 @@ SCENARIOS: dict[str, Callable[[], None]] = {
     "limited_books": scenario_limited_books,
     "long_order_book": scenario_long_order_book,
     "nanosecond_race": scenario_nanosecond_race,
+    "bracketed_book": scenario_bracketed_book,
+    "margined_book": scenario_margined_book,
+    "order_flow": scenario_order_flow,
+    "heard_session": scenario_heard_session,
+    "moved_capital": scenario_moved_capital,
     "corrupt_payloads": scenario_corrupt_payloads,
 }
 

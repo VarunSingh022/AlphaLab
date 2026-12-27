@@ -358,8 +358,9 @@ warned.
 * Exact integer programs. A cardinality limit is relaxed, with its gap stated.
 * Multi-period construction.
 * A quadratic objective under a scenario limit, which has no certified method
-  at M9.
+  here (ADR-0063).
 * A rate table inside a strategy's context, and a construction whose objective
   prices the hedge itself (ADR-0077).
-* Per-venue costs in the construction, and the walk-forward search over
-  construction rules: the rest of S-01, at M13.
+* A venue's own costs in a construction's objective. The objective takes the costs you
+  state, and the run charges each order what the venue it went to charges. A walk-forward
+  search over construction rules is an experiment like any other (`docs/EXPERIMENTS.md`).

@@ -65,6 +65,20 @@ EXAMPLES = (
     "91_run_trials_anywhere_one_record.py",
     "92_an_unanticipated_idea_in_a_lab_session.py",
     "93_a_live_session_told_of_a_halt_and_a_band.py",
+    "94_a_passive_market_maker_on_replayed_depth.py",
+    "95_hold_an_index_through_a_default_and_a_note_through_its_barrier.py",
+    "96_value_and_margin_forwards_before_they_settle.py",
+    "97_buy_through_the_displayed_book.py",
+    "98_keep_a_place_in_the_queue_order_by_order.py",
+    "99_construct_within_limits_on_size.py",
+    "100_read_rates_as_their_documents_write_them.py",
+    "101_trade_on_a_feed_stamped_in_nanoseconds.py",
+    "102_keep_a_strategys_settings_with_their_types.py",
+    "103_restart_a_live_session.py",
+    "104_move_capital_by_a_regime.py",
+    "105_keep_a_leveraged_book_from_a_margin_call.py",
+    "106_a_bracket_at_a_venue.py",
+    "107_a_target_and_a_stop_that_are_one_order.py",
 )
 
 

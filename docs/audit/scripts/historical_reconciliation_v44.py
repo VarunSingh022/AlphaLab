@@ -100,10 +100,11 @@ V44_DISPOSITIONS: Final[Mapping[str, tuple[str, str, str]]] = {
         "of GAP-22.",
     ),
     "FUT-042": (
-        "W09",
-        PARTIAL,
-        "Opt-in since v4.3; v4.4 delivered the migration (migrate_manifest). The default "
-        "flip changes what an existing call returns: 5.0's by the stability policy (D-09).",
+        "W35",
+        COMPLETED,
+        "Opt-in since v4.3; the migration in W09 (migrate_manifest), and in W35 a call that "
+        "records everything without being asked (manifest_with_provenance). What "
+        "manifest_for_run returns stays as it is for good (D-20): the ledger cites its tests.",
     ),
     "FUT-047": (
         "W08",

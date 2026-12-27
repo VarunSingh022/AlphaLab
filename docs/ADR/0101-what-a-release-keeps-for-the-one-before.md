@@ -5,7 +5,7 @@
 **Accepted** (2026-12-27), under the owner's mandate of 2026-12-23 (D-18), whose eighth phase
 reviews every requirement a change could break for work that already exists: a caller's code, a
 saved run, a filed identity (workstream W35). It states what ADR-0022, ADR-0023, ADR-0058 and
-the stability policy (`docs/api/PUBLIC_API.md`) rest on, and corrects thirteen things that did not
+the stability policy (`docs/api/PUBLIC_API.md`) rest on, and corrects fourteen things that did not
 keep to it.
 
 ---
@@ -28,7 +28,7 @@ somebody chose. This review compared the releases themselves.
 | Arguments of another kind | v4.3.0's tests and this release's, with every mapping given to a dataclass made read-only | a run whose budget ceilings are read-only had lost its name |
 | Pausing and going on | a run whose names are in no order, stopped at fourteen places | nothing depends on the order things were named in |
 | Dates and instants | 190,000 texts, on Python 3.12, 3.13 and 3.14 | the three read some differently |
-| Other hosts | this release's frozen set, written again with a maths library that is off in the last digit | nothing depends on it |
+| Other hosts | this release's frozen set, written again on Linux, macOS and Windows, and with a maths library that is off in the last digit | on Windows the run-state store wrote its file otherwise |
 | Decimal precision | every public call the unit tests make, made again under another `decimal` context | three results with an identity followed their caller's rounding |
 | Portfolio and accounting figures | every place that adds money | a performance report added two currencies, and missed what a contract was paid at its marks; a settlement's gain went by size and not by side |
 
@@ -78,6 +78,12 @@ before its own, and none is read as anything but what it is.
 What reading cannot find is a number changed for another that could have been there: a price,
 or how many identifiers a run had drawn. A digest finds it, and `FileRunStateStore` keeps one. A
 payload kept any other way is as good as where it was kept.
+
+**A store gives back what it was given, and writes it alike everywhere.** `FileRunStateStore`
+wrote and read its file as a text. On Windows the line after the envelope ended as Windows ends
+one, so the file of one state had other bytes there. And on every host a payload holding a
+carriage return was stored, and refused as altered when it was read. It writes and reads bytes
+now, and still reads what was written on Windows before (V44-F78).
 
 **A setting comes back as what it was.** A strategy that declares the type of its settings is
 given them back as that type. A `TimeFrame` writes itself `"1h"`, and the reader looked for the
@@ -192,6 +198,24 @@ keeps of its last link.
 promised better than a list of names does. `docs/audit/scripts/earlier_suite_v4_4.py` takes them
 from the tag, and each that does not hold must be one it names, for a reason it gives, in the
 number it gives. The runbook has it run before a release.
+
+## 10. What was put off to 5.0 stays as it is
+
+v4.3 had put three things off to 5.0 beside the manifest's default (section 6): `fill_timing`
+required of every run, a typed field in place of the tag by which a tracker's run cites an
+experiment, and the exact apportionment of a schedule as the default. None is needed there, and
+none is left there (D-21):
+
+- **Fill timing keeps its default.** Requiring it would stop every run that relies on
+  `SAME_EVENT` and make none of them right. What a run was given is in its record and in its
+  `execution_assumptions`, and `conservative_execution` states the cautious choice in every role.
+- **The tag is the link.** A tracker's run is persisted, and a field beside its tags would say
+  what `EXPERIMENT_TAG` says. `experiment_tags` writes it and `tracked_runs` reads it.
+- **Apportionment stays a choice**, `ROUNDED` unless a plan states `EXACT`, since the other would
+  move the children of every plan there is.
+
+What 5.0 is for is what the stability policy says: removing what each docstring names a
+replacement for. Nothing waits for it.
 
 ---
 

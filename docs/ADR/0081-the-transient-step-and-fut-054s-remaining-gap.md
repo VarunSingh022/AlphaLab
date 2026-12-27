@@ -353,3 +353,9 @@ an estimate, not a benchmark result. The evidence stays: the prototype's commit
 and revert, its eleven failures, the revert's passing gate, and the
 measurements above. What would close the gap -- the identity-bearing
 identifiers and events -- is research for a future major version.
+
+*Since then:* the owner withdrew the 2.00 objective (D-16) and retired it (D-17,
+2026-12-22), so FUT-054 is closed by that decision, not achieved
+(`docs/work/v4.4.0/FUT-054-CLOSURE.md`). The research was done in v4.4.0 under the
+mandate of 2026-12-23, and keeps the identifiers as they are (ADR-0094). The rejection
+of the transient step stands.

@@ -177,13 +177,51 @@ def test_a_payload_survives_a_round_trip_exactly(store: RunStateStore) -> None:
         '{"has":"a\\nnewline"}',
         "\n",
         "\n\n\n",
+        "line one\r\nline two\r\n",
+        "one\rtwo\r",
+        "\r\n",
     ],
-    ids=["empty", "space", "object", "nested", "unicode", "newlines", "escaped", "nl", "nls"],
+    ids=[
+        *("empty", "space", "object", "nested", "unicode", "newlines", "escaped", "nl", "nls"),
+        *("windows lines", "carriage returns", "crlf"),
+    ],
 )
 def test_any_payload_is_stored_verbatim(store: RunStateStore, payload: str) -> None:
-    """Including newlines: the store makes no assumption about what it holds."""
+    """Including newlines: the store makes no assumption about what it holds.
+
+    Until v4.4 a payload holding a carriage return was stored, and refused as altered when it
+    was read: the file was read as a text, whose line ends Python makes its own (V44-F78).
+    """
 
     assert store.get(store.put(RUN, 0, payload)) == payload
+
+
+@pytest.mark.parametrize("payload", [PAYLOAD, "line one\nline two\n", "one\r\ntwo\rthree"])
+def test_a_file_is_the_same_bytes_whatever_host_writes_it(tmp_path: Path, payload: str) -> None:
+    """Until v4.4 the line after the envelope ended as the host's texts do (V44-F78)."""
+
+    FileRunStateStore(tmp_path).put(RUN, 3, payload)
+
+    (path,) = tmp_path.glob("*/*3.runstate")
+    header, separator, stored = path.read_bytes().partition(b"\n")
+    assert separator and not header.endswith(b"\r")
+    assert stored == payload.encode("utf-8")
+
+
+@pytest.mark.parametrize("payload", [PAYLOAD, "line one\nline two\n", ""])
+def test_what_an_earlier_release_wrote_on_windows_is_read(tmp_path: Path, payload: str) -> None:
+    """Every line end of it was the host's, the envelope's too, which holds none of its own."""
+
+    store = FileRunStateStore(tmp_path)
+    ref = store.put(RUN, 3, payload)
+    (path,) = tmp_path.glob("*/*3.runstate")
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+
+    assert store.get(ref) == payload
+
+    path.write_bytes(path.read_bytes() + b"x")
+    with pytest.raises(StorageError, match="does not match the digest"):
+        store.get(ref)
 
 
 @pytest.mark.parametrize("store", BACKENDS, indirect=True)

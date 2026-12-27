@@ -58,6 +58,30 @@ def test_every_source_is_read_whole(script: ModuleType) -> None:
     assert by_source["ADR"] == len(list((ROOT / "docs" / "ADR").glob("[0-9]*.md")))
 
 
+def test_nothing_is_partly_done_or_still_to_do(script: ModuleType) -> None:
+    """The owner's mandate leaves no obligation for a later release (D-18).
+
+    FUT-042 was delivered whole and still read as partial here, its disposition being
+    written by hand: what the ledger calls implemented is held to be so.
+    """
+
+    rows, _ = script.build()
+    unfinished = {script.VALIDATE, script.PARTIAL, script.V44}
+
+    assert [row.identifier for row in rows if row.disposition in unfinished] == []
+    delivered = {
+        finding["id"]
+        for finding in script._ledger()
+        if finding["implementation_status"].startswith("implemented (")
+    }
+    settled = {script.COMPLETED, script.SUPERSEDED}
+    assert [
+        row.identifier
+        for row in rows
+        if row.identifier in delivered and row.disposition not in settled
+    ] == []
+
+
 def test_the_ledgers_reader_agrees_with_every_entry_it_reads(script: ModuleType) -> None:
     """The reader needs no YAML library; it must still read what the ledger says."""
 

@@ -179,7 +179,7 @@ records are M5's (WS-24).
 | `parameter_sweep`, `walk_forward_optimize` | Unchanged, and pinned |
 | `research_assistant` | `generate_candidates` feeds `TrialSpec`s |
 | `cloud_research` | Its sweep runs through the ledger's executors and runner registry |
-| `experiment_tracking` | The governance registry, linked to experiments by `experiment_id` in its `tags` (D-54-3; a typed field at 5.0) |
+| `experiment_tracking` | The governance registry, linked to experiments by `experiment_id` in its `tags` (D-54-3; a typed field at 5.0. Settled in v4.4, D-21: the tag stays) |
 | `distributed`, `cluster_scheduler` | Folded into the executor: one executor path (GAP-31, M4) |
 
 Nothing is removed before 5.0.

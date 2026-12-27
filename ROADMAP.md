@@ -31,6 +31,12 @@ a researcher declares carried through the one canonical path, and Windows
 supported beside Linux and macOS (GAP-35). No pinned identity moved; where a
 result changes, `CHANGELOG.md`'s section [4.3.0] says so.
 
+**v4.4.0** completes the engine on that contract: what every release since v2.0
+had left for later is built or decided, the engine was searched for what it
+lacked over fifty-two families of strategy, and what it changes is held to
+v4.3.0's own calls, payloads, results and tests (ADR-0101). Nothing is left on
+this page as accepted for later.
+
 | Class | Meaning |
 | --- | --- |
 | **Delivered** | Built, tested, and described by the documentation |
@@ -490,6 +496,44 @@ holds each milestone's evidence and hosted results.
 
 Accepted for later: FUT-049 to FUT-055 for v4.4, and FUT-042, FUT-047 and
 FUT-048 for 5.0. (v4.4.0 delivered them, but for FUT-054, which the owner retired.)
+
+## v4.4.0
+
+The engine completed: what the earlier releases had left for later, built on the
+v4.3 contract, and the engine then searched for what it still lacked.
+`CHANGELOG.md` is the record; `docs/work/v4.4.0/PROGRAMME.md` holds each
+workstream's evidence and hosted results.
+
+- **What was accepted for later** (FUT-042, FUT-047 to FUT-053, FUT-055): a
+  manifest that names a run's registry, a record that names its schedule, exact
+  apportionment of an execution schedule, a paused replay captured, a delisting
+  that settles what is held through it, a normal distribution alike on every
+  host, a hidden Markov model over several series and Johansen's small-sample
+  correction.
+- **Contracts** (ADR-0079, ADR-0080, ADR-0083, ADR-0090, ADR-0091): credit
+  default swaps and an index of them, total return swaps that reset, securities
+  loans marked daily, structured notes on one name or several, barriers watched
+  at every price, the conventions of overnight and term rates, and a linker's
+  deflation floor.
+- **Currencies** (ADR-0082, ADR-0084, ADR-0085): a run's series in the currency a
+  caller asks for, a forward valued before it settles, and forwards dealt on
+  margin.
+- **Execution** (ADR-0086, ADR-0087, ADR-0095, ADR-0097 to ADR-0100): orders
+  filled through the displayed book, a place kept among the orders a feed
+  records, every driver told what a backtest is told, an account on margin, what
+  a strategy hears of its orders and may ask of a venue, and orders that are
+  alternatives.
+- **Construction and capital** (ADR-0088, ADR-0096): diversification and risk
+  parity within limits that depend on size, and capital moved between a run's
+  strategies while it runs.
+- **Time, settings and names** (ADR-0092 to ADR-0094): instants counted in whole
+  nanoseconds, a strategy's settings kept with their types, and one identifier
+  stream a run, with a branch for a continuation that is not a repeat.
+- **Held to the releases before it** (ADR-0101): every call, protocol, payload and
+  result of v4.3.0 tried on this one, and this release's own formats frozen.
+- **Speed** (ADR-0081, `docs/work/v4.4.0/FUT-054-CLOSURE.md`): 1.783 to 2.334
+  times M11's start on hosted Linux. The objective was twice; it was not reached
+  and is retired by the owner's decision (D-17).
 
 # Deliberate boundaries
 
@@ -1243,8 +1287,8 @@ declares.
 What v4.0 froze is the contract, not the capability: one execution spine with
 one run owner and four drivers, a lifecycle path joined to it, durable state that
 round-trips across processes, recorded identities that keep their meaning, and a
-public API held stable until 5.0. Capability keeps growing on that contract, and
-v4.3.0 is its next stage. The rest of this document -- boundaries
+public API held stable until 5.0. Capability has grown on that contract through
+v4.3.0 and v4.4.0. The rest of this document -- boundaries
 that stand until their own ADR reopens them, external dependencies that are
 somebody else's to supply, limitations stated with their reasons, and the future
 work above -- is read through that charter.

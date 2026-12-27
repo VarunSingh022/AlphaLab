@@ -1965,8 +1965,8 @@ def rerun_trial(
 
 #: The tag a tracker run cites an experiment by (D-54-3). ``experiment_tracking``
 #: stays the governance registry, and its runs are linked to the ledger's
-#: experiments by ``experiment_id`` in their ``tags``, until a typed field
-#: replaces the tag at 5.0.
+#: experiments by ``experiment_id`` in their ``tags``, which :func:`tracked_runs`
+#: reads.
 EXPERIMENT_TAG: Final = "alphalab.experiment_id"
 
 

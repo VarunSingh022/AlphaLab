@@ -215,6 +215,10 @@ def _split(contents: str, ref: RunStateRef, where: str) -> tuple[str, str]:
 
     Split on the *first* newline only, so a payload containing newlines is
     returned unchanged. Nothing about the payload is assumed.
+
+    An envelope holds no carriage return, so one that ends with it was written on
+    Windows before v4.4, with every line end the host's own (V44-F78). Each is
+    given back as it was put.
     """
 
     header, separator, payload = contents.partition("\n")
@@ -223,6 +227,8 @@ def _split(contents: str, ref: RunStateRef, where: str) -> tuple[str, str]:
             f"The run state at {where} has no envelope line, so nothing can be said "
             f"about the bytes it holds. {ref} is refused rather than read."
         )
+    if header.endswith("\r"):
+        return header[:-1], payload.replace("\r\n", "\n")
     return header, payload
 
 
@@ -305,6 +311,9 @@ class FileRunStateStore:
     def _write_atomically(destination: Path, contents: str) -> None:
         """Write ``contents`` to ``destination`` so a reader never sees it partly written.
 
+        As its own bytes, the same on every host: a payload's line ends are the
+        payload's (v4.4, V44-F78).
+
         The temporary file is created in the destination's own directory, so the
         final :func:`os.replace` is a rename within one filesystem and therefore
         atomic, and the directory is flushed after it, so the rename survives a
@@ -314,8 +323,8 @@ class FileRunStateStore:
 
         handle, temporary = tempfile.mkstemp(dir=destination.parent, suffix=".tmp")
         try:
-            with os.fdopen(handle, "w", encoding=DEFAULT_ENCODING) as stream:
-                stream.write(contents)
+            with os.fdopen(handle, "wb") as stream:
+                stream.write(contents.encode(DEFAULT_ENCODING))
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, destination)
@@ -391,7 +400,7 @@ class FileRunStateStore:
             )
 
         try:
-            contents = destination.read_text(encoding=DEFAULT_ENCODING)
+            contents = destination.read_bytes().decode(DEFAULT_ENCODING)
         except OSError as exc:
             raise StorageError(f"Cannot read run state {ref}: {exc}") from exc
         except UnicodeDecodeError as exc:

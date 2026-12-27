@@ -71,8 +71,9 @@ class TargetWeightSizing:
     """Sizes a delta worth ``target`` of the strategy's available capital.
 
     Despite the name it is a delta, not a target: it does not read the current
-    position, so an intent emitted on every event buys on every event. A
-    position-aware target intent is planned for v3.11 (ledger ALC-002).
+    position, so an intent emitted on every event buys on every event. A target
+    that does is an intent of its own kind, ``IntentKind.TARGET_WEIGHT`` (v3.11,
+    ledger ALC-002).
     """
 
     def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:

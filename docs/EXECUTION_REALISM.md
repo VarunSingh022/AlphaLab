@@ -69,8 +69,9 @@ and venues are your strategy's own choices, each declared as its section says.
 | Latency | `LatencyPricing.STAMP` | latency moves the timestamp, not the price | no |
 | Where it trades | one simulator | every venue costs the same | no |
 
-The default stays `SAME_EVENT` throughout 4.x; 5.0 makes the fill timing a
-required choice (D-V4).
+The default stays `SAME_EVENT` (D-21): moving it would move every run that relies on it.
+What a run was given is in its `execution_assumptions`, and `conservative_execution` states the
+cautious choice in every row.
 
 ---
 
@@ -334,8 +335,8 @@ reaches a fingerprint through the description it extends.
 
 ## Not here
 
-- **A conservative default.** The defaults stay generous through 4.x; 5.0 makes
-  the fill timing required (D-V4).
+- **A conservative default.** The defaults stay what they are, and generous (D-21). State the
+  cautious ones with `conservative_execution`.
 - **Live best execution.** A router chooses among declared models (BDY-026).
 - **A plan's children under fill timing or latency pricing.** They trade at the
   events their algorithm schedules.

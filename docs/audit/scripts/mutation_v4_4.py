@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1632) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1636) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -101,7 +101,7 @@ told, and what a limit order sent through the market pays, what a
 venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF1383),
 and orders of which one trades (W34, VF1384-VF1525); what a strategy
 reads of an order-by-order feed (W34, VF1526-VF1533); and what a release keeps for the
-one before (W35, VF1534-VF1632).
+one before (W35, VF1534-VF1636).
 Run them with ``--only VF01,...``.
 """
 
@@ -152,6 +152,14 @@ _QUEUES = "alphalab/runtime/_pipeline/queues.py"
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
+    # v4.3.0's release commit moved the section to 4.3, whose line the guard now reads.
+    "O03": Mutation(
+        "O03",
+        "ARCHITECTURE's status section loses the current minor release",
+        "docs/ARCHITECTURE.md",
+        "**v4.3** (v4.3.0) moved no ownership boundary of the execution path:\n",
+        "v4.3.0 moved no ownership boundary of the execution path:\n",
+    ),
     "XR26": Mutation(
         "XR26",
         "a leg takes a turn alone at its asset's event",
@@ -673,6 +681,7 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_PERSISTENCE_RUN_STORE_PY = "alphalab/persistence/run_store.py"
 _MARKET_BAR_PY = "alphalab/market/bar.py"
 _COMMON_ISO_PY = "alphalab/common/iso.py"
 _FUTURES_ROLL_PY = "alphalab/futures/roll.py"
@@ -13032,6 +13041,36 @@ V44: tuple[Any, ...] = (
         _MARKET_BAR_PY,
         "        return cls.parse(written)\n",
         "        return cls(**written)\n",
+    ),
+    # --- ADR-0101 / V44-F78: a store gives back what it was given -----
+    Mutation(
+        "VF1633",
+        "A state's file would have the line ends of the host that wrote it.",
+        _PERSISTENCE_RUN_STORE_PY,
+        "                stream.write(contents.encode(DEFAULT_ENCODING))\n",
+        '                stream.write(contents.replace("\\n", '
+        '"\\r\\n").encode(DEFAULT_ENCODING))\n',
+    ),
+    Mutation(
+        "VF1634",
+        "A payload holding a carriage return would be refused as altered.",
+        _PERSISTENCE_RUN_STORE_PY,
+        "            contents = destination.read_bytes().decode(DEFAULT_ENCODING)\n",
+        "            contents = destination.read_text(encoding=DEFAULT_ENCODING)\n",
+    ),
+    Mutation(
+        "VF1635",
+        "A state an earlier release stored on Windows could not be read.",
+        _PERSISTENCE_RUN_STORE_PY,
+        '    if header.endswith("\\r"):\n',
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1636",
+        "Such a state's own line ends would come back as the host's.",
+        _PERSISTENCE_RUN_STORE_PY,
+        '        return header[:-1], payload.replace("\\r\\n", "\\n")\n',
+        "        return header[:-1], payload\n",
     ),
 )
 

@@ -624,15 +624,20 @@
       "evidence": [
         "ADR-0101; ADR-0052 (The default); docs/api/history/calls/; docs/api/PUBLIC_API.md; tests/regression/test_a_released_call_is_still_accepted.py; tests/regression/test_what_a_run_saved_is_read_back.py; tests/regression/test_a_saved_run_goes_on_in_the_order_it_had.py; tests/regression/test_a_date_reads_alike_on_every_python.py; tests/regression/test_what_has_an_identity_is_one_thing_in_any_context.py; tests/integration/test_a_report_in_the_accounts_money.py; tests/integration/test_a_contracts_trades_are_reported.py; tests/fixtures/snapshots/v4.4.0; tests/regression/test_schema_upgrades_v4_4_0.py; docs/audit/scripts/generate_v4_4_0_snapshot_fixtures.py",
         "tests/regression/test_schema_upgrades_v4_4_0.py::test_another_hosts_maths_library_writes_the_same_set: the ninety-one files written alike with a maths library off in the last digit",
-        "docs/audit/scripts/earlier_suite_v4_4.py: v4.3.0's own 16,732 tests on this library, 16,559 holding and each of the 173 others named with its reason"
+        "docs/audit/scripts/earlier_suite_v4_4.py: v4.3.0's own 16,732 tests on this library, 16,559 holding and each of the 173 others named with its reason",
+        "Pushed as e737b8a and b1aca8b. The full local gate passed at b1aca8b: 21,798 tests, 2,645 mutations each applying once, 107 of 107 examples, the build, the installed distributions and the publication rehearsal",
+        "Hosted: Continuous Integration 52062545860 on e737b8a, all nine cells at the first attempt"
       ]
     },
     {
       "id": "W36",
       "title": "The extended candidate: mutation, stress, benchmarks, documents, every local and hosted gate, and the report",
       "obligations": [],
-      "status": "Not started",
-      "evidence": []
+      "status": "In progress",
+      "evidence": [
+        "docs/audit/scripts/stress_v4_4.py: five scenarios for what W34 built, each held to an account kept outside the engine: bracketed_book, margined_book, order_flow, heard_session, moved_capital",
+        "docs/audit/scripts/mutation_covering.py: every mutation of the catalogue against the tests that run the line it changes"
+      ]
     }
   ],
   "decisions": [
@@ -875,6 +880,18 @@
       "rationale": "No later release makes a moved default safer for a store keyed by the ids it returned, so waiting was not an answer. What a researcher needs is a call that leaves nothing out, and it can have a name.",
       "compatibility": "None moves: every manifest, id, verification and assessment is what it was.",
       "record": "ADR-0052 (The default); ledger FUT-042; ROADMAP (Future work); docs/GETTING_STARTED.md; tests/integration/test_a_manifest_with_its_provenance.py."
+    },
+    {
+      "id": "D-21",
+      "date": "2026-12-27",
+      "workstream": "W36",
+      "title": "What v4.3 put off to 5.0 as a default or a field stays as it is",
+      "problem": "Beside the work the owner's mandate named, v4.3's records left three things to 5.0 in passing: fill_timing made a required argument (D-V4, ADR-0060), a typed field in place of the tag by which a tracker's run cites an experiment (D-54-3, ADR-0072), and exact apportionment as a schedule's default (a docstring's). The mandate leaves nothing for a later version.",
+      "alternatives": "(a) Make each change now: every run that relies on SAME_EVENT stops or moves, every plan's children move, and a persisted record gains a second word for what its tag says. (b) Leave the notes: three promises with no owner. (c) Settle each for good as it is.",
+      "decision": "(c). The default fill timing stays SAME_EVENT, a run's record says what it was given, and conservative_execution states the cautious choice in every role. The tag is the link between a tracker's run and an experiment. Apportionment stays a plan's stated choice. The text that promised otherwise is corrected.",
+      "rationale": "Each was a change to a default or a record that would move what exists and make none of it more right (ADR-0101 section 10).",
+      "compatibility": "Nothing moves: no default, record or identity. What remains for 5.0 is what the stability policy names, the removal of functions whose docstrings name their replacement.",
+      "record": "docs/ADR/0101-what-a-release-keeps-for-the-one-before.md section 10; docs/ADR/0060-fill-timing-next-open-remainders-and-latency-pricing.md; docs/ADR/0072-experiments-and-the-trial-ledger.md"
     }
   ],
   "findings": [
@@ -1757,6 +1774,17 @@
       "fix": "The encoder writes one as that mapping wherever it meets it.",
       "tests": "tests/regression/test_encoder_deferral.py; found by a test that reads back every class of ours that writes itself, and looked for elsewhere by running v4.3.0's tests and this release's with every mapping given to a dataclass made read-only",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F78",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v2.13)",
+      "what": "FileRunStateStore wrote a state's file in text mode. On Windows the envelope's line, and any line end in the payload, became the host's, so one state had other bytes there than on Linux and macOS. And on every host a payload holding a carriage return could be put and never got: reading turned it into a line feed, the digest did not match, and the state was refused as altered. No payload AlphaLab serializes holds one; the store promises to assume nothing about what it is given.",
+      "cause": "The file was opened as a text, whose line ends Python translates both ways.",
+      "fix": "ADR-0101 section 3. The store writes and reads the bytes. An envelope that ends with a carriage return, which none does of itself, was written on Windows before v4.4, and its line ends are given back as they were put.",
+      "tests": "tests/regression/test_run_state_store.py; found by hosted CI on b1aca8b, whose three Windows cells wrote this release's frozen set again and got one file of ninety-one otherwise",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -2125,6 +2153,12 @@
       "kind": "additive, and a correction",
       "moves": "Nothing recorded moves: what is written of each is what it was, and more of it is read.",
       "migration": "None."
+    },
+    {
+      "change": "ADR-0101 section 3: FileRunStateStore writes a file's bytes, alike on every host",
+      "kind": "correction",
+      "moves": "A file written on Windows from v4.4 has the bytes it has elsewhere. Every file an earlier release wrote is read, on any host.",
+      "migration": "None."
     }
   ],
   "benchmarks": [
@@ -2301,16 +2335,20 @@
       "status": "Local validation passed"
     },
     {
+      "item": "v4.3.0's own tests, run on this library, hold but for those named with a reason (earlier_suite_v4_4.py)",
+      "status": "Local validation passed"
+    },
+    {
       "item": "The public API manifest records 4.4.0, and every change is in the CHANGELOG",
       "status": "Hosted CI passed"
     },
     {
-      "item": "The mutation series over v4.4's code has every survivor killed or justified",
-      "status": "Complete"
+      "item": "Every mutation of the catalogue, 2,645, is run on the final library against the tests that run its line (mutation_covering.py), and each is caught but X17, which changes nothing",
+      "status": "In progress"
     },
     {
-      "item": "The stress programme passes",
-      "status": "Complete"
+      "item": "The stress programme passes on the final library, the five scenarios for W34's work included",
+      "status": "In progress"
     },
     {
       "item": "FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell (the reading; FUT-054 itself is closed by the owner's decision, not achieved: D-17)",
@@ -2329,7 +2367,7 @@
       "status": "Local validation passed"
     },
     {
-      "item": "The CHANGELOG, README, ROADMAP and the release-facing documents describe 4.4.0 as a candidate, never as released",
+      "item": "The CHANGELOG, README, ROADMAP and the release-facing documents describe 4.4.0 as it is, never as released, and one command makes the release commit's changes to them (release_commit_v4_4.py)",
       "status": "Complete"
     },
     {
@@ -2342,9 +2380,33 @@
     }
   ],
   "state": {
-    "updated": "2026-12-23",
-    "remote_head": "work/v4.4.0-development at 42470e3 (PR #23), the candidate 76c1392 with XGBoost 3.5.0's typing fixed; work/fut-054-structural at bd50baa (PR #24); work/fut-054-bounded at 9cdfd4a (PR #25), which carries both. All three are merged locally into the v4.4.0 line (5430b19), pushed once PR #25's checks pass",
+    "updated": "2026-12-27",
+    "remote_head": "work/v4.4.0-development (PR #23) carries every workstream to W35 at b1aca8b, and W36 after it. PR #24 and PR #25 are merged into it",
     "hosted_ci": [
+      {
+        "sha": "e737b8a",
+        "workflow": "Continuous Integration",
+        "run": "52062545860",
+        "result": "success: all nine cells, at the first attempt"
+      },
+      {
+        "sha": "e737b8a",
+        "workflow": "CodeQL",
+        "run": "52062545853",
+        "result": "success"
+      },
+      {
+        "sha": "e737b8a",
+        "workflow": "Optional Distributions",
+        "run": "52062545849",
+        "result": "success: every cell"
+      },
+      {
+        "sha": "c669e7e",
+        "workflow": "Continuous Integration",
+        "run": "52008150727",
+        "result": "success: all nine cells (macOS 3.13 on a second attempt, no runner having been assigned at the first)"
+      },
       {
         "sha": "9cdfd4a",
         "workflow": "Optional Distributions",
@@ -2604,7 +2666,7 @@
         "result": "failure: one guard in every cell (V44-F05), fixed at 92a1d03"
       }
     ],
-    "next": "D-18's workstreams, W21 to W35 in the order of their dependencies, each merged into the v4.4.0 line when its checks pass; then the extended candidate's gates (W36) and the owner's review of PR #23. The release commit (docs/work/v4.4.0/RELEASE_COMMIT.md), the tag and the publication are the owner's. FUT-054 is closed by the owner's decision, not achieved (D-17)."
+    "next": "The owner's review of PR #23, whose report is docs/work/v4.4.0/REPORT.md. The release commit (docs/work/v4.4.0/RELEASE_COMMIT.md, one command), the tag and the publication are the owner's. Nothing is left for a later version: every obligation recorded since v2.0 is completed, superseded, excluded for a stated reason, or closed by the owner's decision (FUT-054 and GAP-14, not achieved, D-17)."
   },
   "log": [
     {
@@ -2878,6 +2940,14 @@
     {
       "date": "2026-12-27",
       "entry": "W35: v4.3.0's own tests run on this library. 16,559 of 16,732 hold; 151 of the rest state a version, a list or a file's text, 9 give a payload an older version's number (V44-F75), and 13 meet a correction or a capability already recorded. Nothing new was found by it."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "Every hosted cell passed on e737b8a. b1aca8b passed the full local gate and was pushed. W36 begun: stress scenarios for W34's work, and a tool that runs the whole mutation catalogue against the tests that cover each line."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "Hosted CI on b1aca8b failed the three Windows cells on one file of the frozen set: the run-state store's, which it wrote as a text. Fixed (V44-F78); the six Linux and macOS cells passed or were running."
     }
   ]
 }

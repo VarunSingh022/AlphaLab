@@ -11,6 +11,7 @@ What a strategy made of it is held to a book of orders kept outside the engine.
 
 from __future__ import annotations
 
+import math
 import random
 from collections.abc import Iterable
 from decimal import Decimal
@@ -60,8 +61,10 @@ def told(at: float, action: DepthAction, name: str, side: BookSide, price: Any, 
 Book = dict[str, tuple[BookSide, Decimal, int]]
 
 
-def feed(seed: int, events: int = 160) -> tuple[list[DepthOrderEvent], list[Book]]:
-    """A feed at random, and the orders resting after each of its events."""
+def feed(
+    seed: int, events: int = 160, most: float = math.inf
+) -> tuple[list[DepthOrderEvent], list[Book]]:
+    """A feed at random, never of more than ``most`` orders, and what rests after each event."""
 
     draw = random.Random(seed)
     resting: Book = {}
@@ -71,12 +74,14 @@ def feed(seed: int, events: int = 160) -> tuple[list[DepthOrderEvent], list[Book
         at = 2.0 + n
         sides = [side for side, *_ in resting.values()]
         few = min(sides.count(BID), sides.count(ASK)) < 4
-        if few or draw.random() < 0.4:
+        if few or (draw.random() < 0.4 and len(resting) < most):
             side = BID if sides.count(BID) <= sides.count(ASK) else ASK
             away = D(draw.randint(1, 4)) / 10
             price = 100 - away if side is BID else 100 + away
             # Named so that the order they come in is not the order of their names.
             name, size = f"{draw.randrange(10**6)}", draw.randint(1, 9) * 10
+            while name in resting:
+                name = f"{draw.randrange(10**6)}"
             resting[name] = (side, price, size)
             made.append(told(at, ADD, name, side, price, size))
         else:

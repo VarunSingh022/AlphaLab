@@ -237,6 +237,13 @@ persistence, replay, migration and reproducibility implications may be
 researched and proposed. None may be implemented, and no identity semantics,
 persisted format or public contract changed, under v4.4 or v4.5.
 
+*Since then (2026-12-26, D-18, W33, ADR-0094):* the owner's mandate brought the
+research into v4.4.0, and its five questions were decided together. One
+algorithm and one stream a run stay, and no redesign is proposed: what a record
+mints is what names its orders, fills and events, and every saved run and filed
+result holds those names. Nothing here waits for a later version, and FUT-054 is
+retired, not achieved (D-17).
+
 ## D-16: the bounded work
 
 The owner's D-16 (2026-12-22) withdrew 2.00 and set a bounded target on the same

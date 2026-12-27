@@ -616,8 +616,7 @@ def _apportion(total: int, weights: Sequence[Decimal]) -> list[int]:
     ``4, 3, 3``, while a run, pinned to 34 digits, allocated ``3, 4, 3``
     (ledger EXE-015). Exact apportionment, under which equal shares tie, would
     change what existing runs allocate, so it is a stated choice:
-    :attr:`Apportionment.EXACT` (v4.4, ledger FUT-048), which 5.0 may make the
-    default.
+    :attr:`Apportionment.EXACT` (v4.4, ledger FUT-048).
     """
 
     whole = _sum(weights)

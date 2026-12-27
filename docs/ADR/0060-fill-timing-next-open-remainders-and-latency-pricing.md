@@ -49,7 +49,8 @@ conservative alternative in one place.
 Every change below is **opt-in**. A run that declares none of them keeps its
 `result_id` and `configuration_id`, its snapshot bytes and its certificate
 (AC-06). The default fill timing stays `SAME_EVENT` throughout 4.x (D-V4); 5.0
-makes `fill_timing` required.
+makes `fill_timing` required. (Settled in v4.4, D-21 and ADR-0101: the default stays, and
+no version is named for another.)
 
 ## 1. `FillTiming.NEXT_OPEN`
 
