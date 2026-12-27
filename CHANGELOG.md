@@ -618,8 +618,9 @@ v4.3 identity is reproduced without it.
   replaced, and by thirty-four mutations (VF38-VF67, VF77-VF80). In four hosted
   Linux runs each run path read 1.783 to 2.334 times M11's start, against 1.565
   to 1.782 before, above the owner's revised minimum of 1.70 (D-16). With
-  everything else this release adds, they read 1.807 to 2.114: a run is asked
-  once, and not at every record, about what it does not declare (V44-F79). The
+  everything else this release adds, they read 1.807 to 2.114 (run 52082674755): a
+  run is asked once, and not at every record, about what it does not declare
+  (V44-F79). The
   original objective, twice, was not achieved and is retired by the owner's
   decision (D-17): `docs/work/v4.4.0/FUT-054-CLOSURE.md`. Against v3.11.0, whose
   one-asset paths v3.12 and v3.13 cost more than (PRF-012), they take 0.53 to

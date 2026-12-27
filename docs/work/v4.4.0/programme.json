@@ -1818,6 +1818,17 @@
       "fix": "ADR-0101 section 9. Each case is counted by its own outcome: of 16,733 collected 1 is left out, 16,559 hold and 173 do not, for 142, 9, 9 and 13. A case that was skipped, did not end or is missing, and one with two reasons or none, is refused. The record names each that does not hold and keeps no total, and every document's figures are written from the names. All 16,695 cases the tests make on v4.3.0's own library are among them; 38 more are of tests asked once of each class or kind.",
       "tests": "tests/regression/test_the_earlier_suite_adds_up.py. Counted by the tool and again by a script apart from it, and the record is the same under Python 3.12, 3.13 and 3.14. VF1662 to VF1673.",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F81",
+      "date": "2026-12-27",
+      "workstream": "W36",
+      "kind": "defect (release documents, unreleased; found while the release commit was prepared)",
+      "what": "Documents would have told the reader of a published 4.4.0 what is true of 4.3.0. The three optional distributions' READMEs had them install 4.3.0's core and 4.3.0's tag, and so did docs/REINFORCEMENT_AND_DEEP_LEARNING.md. docs/INTEGRATION.md would have counted 3,421 public names, where there are 3,572. nowandfuture.md would have said ten items are accepted future work beside the sentence that they are done. The README would have said each mutation is run against the whole suite.",
+      "cause": "The release commit's documents are a list, and the list had been written from what the version markers read. 4.3.0's own release commit moved the optional distributions' READMEs; the list for 4.4.0 left them out, and what the command changes in the documents it does move was checked for the version and not for what each sentence says.",
+      "fix": "The command moves the count, the sentence about what is accepted for later and the one about mutations. The READMEs and the guide name 4.4.0 now, as they named 4.3.0 while it was developed. docs/VISION.md and nowandfuture.md's event rates are brought up to the release as well.",
+      "tests": "tests/regression/test_the_release_commit_can_be_made.py: once the commit is made, no document outside the records of the past tells its reader to install another release, both counts of public names are the manifest's, and none calls anything accepted for later. VF1674 to VF1676.",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -2418,7 +2429,7 @@
       "status": "Hosted CI passed"
     },
     {
-      "item": "Every mutation of the catalogue, 2,686, is run against the tests that run its line, 2,674 of them on the final library (mutation_covering.py) and the 12 added since on the tool and records they change; each is caught but X17, which changes nothing",
+      "item": "Every mutation of the catalogue, 2,689, is run against the tests that run its line, 2,674 of them on the final library (mutation_covering.py) and the 15 added since on the tools and documents they change; each is caught but X17, which changes nothing",
       "status": "Local validation passed"
     },
     {
@@ -2771,7 +2782,7 @@
         "result": "failure: one guard in every cell (V44-F05), fixed at 92a1d03"
       }
     ],
-    "next": "The owner's review of PR #23, whose report is docs/work/v4.4.0/REPORT.md. The release commit (docs/work/v4.4.0/RELEASE_COMMIT.md, one command), the tag and the publication are the owner's. Nothing is left for a later version: every obligation recorded since v2.0 is completed, superseded, excluded for a stated reason, or closed by the owner's decision (FUT-054 and GAP-14, not achieved, D-17)."
+    "next": "The release commit, which the owner authorised on 2026-12-27 to be dated that day, follows the commit of this register and changes the seven documents docs/work/v4.4.0/RELEASE_COMMIT.md names. Release Preflight then runs on it. The merge of PR #23, the tag and the publication are the owner's. Nothing is left for a later version: every obligation recorded since v2.0 is completed, superseded, excluded for a stated reason, or closed by the owner's decision (FUT-054 and GAP-14, not achieved, D-17)."
   },
   "log": [
     {
@@ -3061,6 +3072,10 @@
     {
       "date": "2026-12-27",
       "entry": "The owner found that the figures given of v4.3.0's own tests did not agree. Every case was counted again, by its own outcome, and each that does not hold set against its reasons one by one. The records had the right totals under two groupings, and a progress message a wrong one. One record now holds them all, and a test every document to it (V44-F80)."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "The owner authorised the release commit, dated 2026-12-27, and Release Preflight on it; merging PR #23, the tag and the publication stay the owner's. Reading what the commit would leave in the documents found statements true only of 4.3.0, four documents' install instructions among them. Corrected before the commit is made (V44-F81)."
     }
   ]
 }

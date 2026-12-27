@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1673) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1676) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -103,7 +103,8 @@ and orders of which one trades (W34, VF1384-VF1525); what a strategy
 reads of an order-by-order feed (W34, VF1526-VF1533); and what a release keeps for the
 one before (W35, VF1534-VF1636); and what a run is asked at each record (W36,
 VF1637-VF1661), and how the last
-release's own tests are counted (W35, VF1662-VF1673).
+release's own tests are counted (W35, VF1662-VF1673); and what the documents
+of a published release say (W36, VF1674-VF1676).
 Run them with ``--only VF01,...``.
 """
 
@@ -704,6 +705,8 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_RELEASE_COMMIT = "docs/audit/scripts/release_commit_v4_4.py"
+_MODELS_README = "distributions/alphalab-models/README.md"
 _EARLIER_SUITE = "docs/audit/scripts/earlier_suite_v4_4.py"
 _FINAL_REPORT = "docs/work/v4.4.0/REPORT.md"
 _PROGRAMME = "docs/work/v4.4.0/programme.json"
@@ -13371,6 +13374,31 @@ V44: tuple[Any, ...] = (
         _EARLIER_RECORD,
         '  "hold": 16559,\n',
         '  "hold": 16560,\n',
+    ),
+    # --- V44-F81: what a published release's documents say -----
+    Mutation(
+        "VF1674",
+        "The integration guide would count the last release's public names.",
+        _RELEASE_COMMIT,
+        "    text.sub(\n"
+        '        f"snapshot module -- {names(BEFORE):,} names.",\n'
+        '        f"snapshot module -- {names(VERSION):,} names.",\n'
+        "    )\n",
+        "",
+    ),
+    Mutation(
+        "VF1675",
+        "Work would be called accepted for later beside the release that did it.",
+        _RELEASE_COMMIT,
+        '        "Ten items were accepted as future work then, FUT-042 and FUT-047 to FUT-055 "\n',
+        '        "Ten items are accepted future work, FUT-042 and FUT-047 to FUT-055 "\n',
+    ),
+    Mutation(
+        "VF1676",
+        "A reader of an optional distribution would be given the last release's core.",
+        _MODELS_README,
+        "releases/download/v4.4.0/alphalab-4.4.0-py3-none-any.whl",
+        "releases/download/v4.3.0/alphalab-4.3.0-py3-none-any.whl",
     ),
 )
 

@@ -58,9 +58,9 @@ Read the change (`git diff`), run the suite, and commit it.
 >   *Fixed*. The figures of a run that met one are other than they were: performance reports
 >   of futures, perpetuals and books in two currencies, limit orders already within the
 >   market, brackets, margin calls, and live sessions among them.
-> - **Speed.** Every run path reads 1.807 to 2.114 times M11's start on hosted Linux. The
->   original objective, twice (FUT-054), was not achieved and is retired by the owner's
->   decision (D-17).
+> - **Speed.** Every run path read 1.807 to 2.114 times M11's start on hosted Linux
+>   (benchmarks run 52082674755). The original objective, twice (FUT-054), was not achieved
+>   and is retired by the owner's decision (D-17).
 >
 > The record: `docs/work/v4.4.0/REPORT.md`, `docs/work/v4.4.0/PROGRAMME.md` and this section.
 
@@ -76,12 +76,16 @@ once the heading is dated (`tests/regression/test_release_facing_versions.py`,
 - `docs/README.md`: the version block, and a paragraph for the release.
 - `docs/INTEGRATION.md`: every mention of the release to install -- the distribution's files,
   the release URL, the pinned-wheel commands, the version a consumer checks and the optional
-  distributions' tag -- the versions of payload it reads, and the range to declare.
+  distributions' tag -- the versions of payload it reads, the range to declare, and how many
+  public names there are.
 - `docs/ARCHITECTURE.md`: the implementation status, with a paragraph for 4.4, the release
   table and the document's version.
 - `nowandfuture.md`: "updated at v4.4.0", the `Version` and `Status` rows, a row in the release
   table and the closing note.
 - `ROADMAP.md`: the day the release was published.
+
+The optional distributions' READMEs and `docs/REINFORCEMENT_AND_DEEP_LEARNING.md` say what to
+install as well, and name 4.4.0 already, as they named 4.3.0 while it was developed (V44-F81).
 
 ## 3. Then
 

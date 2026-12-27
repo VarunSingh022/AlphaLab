@@ -2127,9 +2127,9 @@ Genuinely unresolved, recorded so they are not rediscovered:
   `docs/SCALE.md`). Four findings (V44-F34, V44-F36, V44-F38 and V44-F41) and
   PRF-011 made it so; beyond those sizes is extrapolation.
 - **MEASURED in v4.4 (LIM-006): whether the single-threaded model is sufficient**
-  for many strategies at high event rates. One process takes in about 21,000
-  quotes a second for one strategy, 3,500 for a hundred that hear every one and
-  400 for a thousand (`benchmarks/benchmark_event_rates.py`). Whether that is
+  for many strategies at high event rates. One process takes in about 20,400
+  quotes a second for one strategy, 3,300 for a hundred that hear every one and
+  390 for a thousand (`benchmarks/benchmark_event_rates.py`). Whether that is
   enough is a deployment's question, and a benchmark of the library does not
   answer it; more is one run a process, which the host starts.
 - **FIXED in v3.10 (KD-001–003): the three pre-trade risk defects found in

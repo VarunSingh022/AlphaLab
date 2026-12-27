@@ -9,6 +9,7 @@ held to the documents here, on a copy, since they go on changing until it is run
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import shutil
 import subprocess
@@ -38,6 +39,9 @@ def copy(tmp_path: Path) -> Path:
         shutil.copy(ROOT / name, tmp_path / name)
     for path in [*ROOT.glob("*.md"), ROOT / "pyproject.toml"]:
         shutil.copy(path, tmp_path / path.name)
+    for path in ROOT.glob("distributions/*/README.md"):
+        (tmp_path / path.relative_to(ROOT)).parent.mkdir(parents=True)
+        shutil.copy(path, tmp_path / path.relative_to(ROOT))
     return tmp_path
 
 
@@ -107,3 +111,43 @@ def test_what_a_reader_installs_is_this_release_and_history_keeps_its_own(copy: 
     assert sorted(set(re.findall(r"alphalab-(\d+\.\d+\.\d+)", guide))) == ["4.4.0"]
     assert "v4.2.1 and v4.3.0 wrote" in guide.replace("\n", " ")
     assert "examples `11` and `70` to `107` run" in guide
+
+
+#: A release a document tells its reader to install: its tag, its page or a file of it.
+INSTALLED = re.compile(
+    r"AlphaLab@v(\d+\.\d+\.\d+)|releases/download/v(\d+\.\d+\.\d+)"
+    r"|\balphalab-(\d+\.\d+\.\d+)(?:-py3|\.tar)|SHA256SUMS-(\d+\.\d+\.\d+)"
+)
+#: The records of what was, each of the release it is of.
+HISTORY = ("CHANGELOG.md", "docs/ADR/", "docs/audit/", "docs/work/", "docs/api/history/")
+
+
+def test_no_document_tells_its_reader_to_install_another_release(copy: Path) -> None:
+    """The optional distributions' READMEs had the reader of 4.4.0 install 4.3.0's core."""
+
+    if _to_make():
+        assert _made(copy).returncode == 0
+    said = {}
+    for path in sorted(copy.rglob("*.md")):
+        document = path.relative_to(copy).as_posix()
+        found = INSTALLED.findall(path.read_text(encoding="utf-8"))
+        if found and not document.startswith(HISTORY):
+            said[document] = {version for each in found for version in each if version}
+    assert "docs/INTEGRATION.md" in said
+    assert sum(document.startswith("distributions/") for document in said) == 3
+    assert {
+        document: versions for document, versions in said.items() if versions != {"4.4.0"}
+    } == {}
+
+
+def test_what_the_documents_count_and_leave_for_later_is_this_releases(copy: Path) -> None:
+    if _to_make():
+        assert _made(copy).returncode == 0
+    manifest = json.loads((copy / "docs" / "api" / "public_api.json").read_text(encoding="utf-8"))
+    exports = sum(len(names) for names in manifest["packages"].values())
+    for document in ("README.md", "docs/INTEGRATION.md"):
+        text = " ".join((copy / document).read_text(encoding="utf-8").split())
+        assert f"-- {exports:,} names" in text, document
+    status = (copy / "nowandfuture.md").read_text(encoding="utf-8")
+    assert "are accepted future work" not in status
+    assert "None is accepted for later now" in status

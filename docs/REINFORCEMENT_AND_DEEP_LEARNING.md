@@ -202,7 +202,7 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 ```
 
 ```bash
-pip install "alphalab-models[torch] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
+pip install "alphalab-models[torch] @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0#subdirectory=distributions/alphalab-models"
 ```
 
 `alphalab-models` is published on no index: it is built from the tag, after

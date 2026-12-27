@@ -129,10 +129,11 @@ and consolidating the overlapping data surfaces — were delivered in **v2.2**,
 
 What comes next is set by the charter (ADR-0056), not by a list of missing
 layers: capability grows toward the universal objective on a contract that stays
-stable, and the v4.3.0 programme is its next stage -- research validation over
+stable. The v4.3.0 programme was its next stage -- research validation over
 real backtests, experiments that count every trial, numerical and statistical
 foundations, global reference data, deeper execution realism, and machine
-learning through stable interfaces. `../ROADMAP.md` keeps the boundaries, each
+learning through stable interfaces -- and v4.4.0's built or decided what every
+release since v2.0 had left for later. `../ROADMAP.md` keeps the boundaries, each
 standing until its own ADR reopens it, and the external dependencies that are
 somebody else's to supply (FX data, classification data, a vendor's request
 shapes, credentials).

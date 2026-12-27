@@ -531,9 +531,9 @@ workstream's evidence and hosted results.
   stream a run, with a branch for a continuation that is not a repeat.
 - **Held to the releases before it** (ADR-0101): every call, protocol, payload and
   result of v4.3.0 tried on this one, and this release's own formats frozen.
-- **Speed** (ADR-0081, `docs/work/v4.4.0/FUT-054-CLOSURE.md`): every run path
-  1.807 to 2.114 times M11's start on hosted Linux, with everything above in the
-  library. The objective was twice; it was not reached and is retired by the
+- **Speed** (ADR-0081, `docs/work/v4.4.0/FUT-054-CLOSURE.md`): every run path read
+  1.807 to 2.114 times M11's start on hosted Linux (run 52082674755), with
+  everything above in the library. The objective was twice; it was not reached and is retired by the
   owner's decision (D-17).
 
 # Deliberate boundaries

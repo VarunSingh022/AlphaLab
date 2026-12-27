@@ -66,7 +66,7 @@ Each is what a strategy family needed and could not have:
 
 ## 4. Faults found
 
-The programme records 83 findings, and 57 of them are faults of the library that an earlier
+The programme records 84 findings, and 57 of them are faults of the library that an earlier
 release had shipped. Each of those is fixed, with a test that fails without the fix, and is in
 the changelog. The ones most likely to matter to somebody already using AlphaLab:
 
@@ -162,7 +162,7 @@ It passed the same local gate, and its own hosted runs are on the pull request.
 | The suite, warnings as errors | 21,849 tests passed, every one collected |
 | Types, lint and format | Strict MyPy over 1,842 files and Ruff, clean |
 | Examples | All 107 run, and print what they printed before the last change to the library but for process numbers, paths, timings and names of the source |
-| Mutations | 2,674 faults put into the library one at a time, each against the tests that run its line. 2,673 are caught. The other changes nothing that can be seen, and is recorded as that. Twelve more, put since into the tool and the records of section 5, are caught too |
+| Mutations | 2,674 faults put into the library one at a time, each against the tests that run its line. 2,673 are caught. The other changes nothing that can be seen, and is recorded as that. Fifteen more, put since into the tools and documents changed after it, are caught too |
 | Stress | All 34 scenarios pass. Of 61,260 corrupted payloads none was taken for a good one |
 | Build | The same bytes when built twice; installed, tried and its publication rehearsed |
 | v4.3.0's own tests, on this library | 16,559 of 16,732 hold, and each of the other 173 is named with its reason (section 5) |
@@ -198,7 +198,7 @@ is [`PROGRAMME.md`](PROGRAMME.md). In one table:
 | W33 | HIS-012.47 to .53 | `d4bab21` | VF1019 to VF1084 |
 | W34 | the engine review | `2b20f47`, `78fbe8d`, `a0f996e`, `2699def`, `ef4c991`, `e0d3428`, `b4ae60e`, `a6d3d7e`, `c669e7e` | VF1085 to VF1533 |
 | W35 | the compatibility review | `e737b8a`, `b1aca8b`, `278424e`, and the commit after this report's first | VF1534 to VF1636, VF1662 to VF1673 |
-| W36 | the final gates and these documents | `278424e`, `31a03b6`, and the commit of this report | VF1637 to VF1661, and the whole catalogue again (section 7) |
+| W36 | the final gates and these documents | `278424e`, `31a03b6`, the commit of this report, and what the release documents would have said wrongly (V44-F81) | VF1637 to VF1661, VF1674 to VF1676, and the whole catalogue again (section 7) |
 
 ## 9. What waits for you
 

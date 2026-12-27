@@ -13,6 +13,7 @@ nothing and publishes nothing, and it refuses to run a second time.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -91,6 +92,14 @@ def _smoked() -> str:
     )
 
 
+def names(version: str) -> int:
+    """How many public names ``version``'s manifest records."""
+
+    kept = ROOT / "docs" / "api" / "history" / f"{version}.json"
+    packages = json.loads(kept.read_text(encoding="utf-8"))["packages"]
+    return sum(len(exported) for exported in packages.values())
+
+
 def changelog(day: str) -> None:
     text = Text("CHANGELOG.md")
     text.sub(f"# [{VERSION}] - Unreleased\n", f"# [{VERSION}] - {day}\n")
@@ -149,12 +158,15 @@ def readme(day: str, tests: int) -> None:
         "on which commit; its register is `docs/work/v4.4.0/PROGRAMME.md` |\n" + row,
     )
     text.sub(
-        "suite, and a stress program measures the canonical path at scale. For 4.3\n"
+        "- A defect-injection harness runs each of its mutations against the whole\n"
+        "  suite, and a stress program measures the canonical path at scale. For 4.3\n"
         "  they are `docs/audit/scripts/mutation_v4_3.py` -- one series per milestone,\n"
         "  each surviving mutation caught by a new test -- and\n"
         "  `docs/audit/scripts/stress_v4_3.py`, recorded in\n"
         "  [`docs/work/v4.3.0/PROGRESS.md`](docs/work/v4.3.0/PROGRESS.md); the earlier\n",
-        "suite, and a stress program measures the canonical path at scale. For 4.4\n"
+        "- A defect-injection harness makes each of its mutations in turn and runs the\n"
+        "  tests that reach the line it changes, each survivor explained or caught by a\n"
+        "  new test, and a stress program measures the canonical path at scale. For 4.4\n"
         "  they are `docs/audit/scripts/mutation_v4_4.py`, run by `mutation_covering.py`,\n"
         "  and `docs/audit/scripts/stress_v4_4.py`, recorded in\n"
         "  [`docs/work/v4.4.0/REPORT.md`](docs/work/v4.4.0/REPORT.md); the earlier\n",
@@ -215,6 +227,10 @@ def integration() -> None:
         "so it can accept `>=4.4,<5`; pinning `4.4.0` exactly, with its hash,\n",
     )
     text.sub("examples `11` and `70` to `93` run", f"examples {_smoked()} run")
+    text.sub(
+        f"snapshot module -- {names(BEFORE):,} names.",
+        f"snapshot module -- {names(VERSION):,} names.",
+    )
     # Every other mention is of the release a reader installs. These two are history.
     history = ("CHANGELOG's [4.3.0] entry", "v4.2.1 and v4.3.0 wrote")
     for n, passage in enumerate(history):
@@ -265,16 +281,14 @@ def future(day: str) -> None:
         "at each release since, through v{}. At",
     ):
         text.sub(passage.format(BEFORE), passage.format(VERSION))
-    first = text.text.index("| Status | **v4.0.0 freezes")
-    last = text.text.index("\n", first)
-    status = text.text[first:last]
-    ended = re.search(r"\*\*\s*\|$", status)
-    if ended is None:
-        raise SystemExit("nowandfuture.md: the Status row does not end as it did")
-    text.text = (
-        text.text[: first + ended.start()].rstrip()
-        + f" v{VERSION}, published {day}, completes the engine on that contract (ADR-0079 to "
-        "ADR-0101)** |" + text.text[last:]
+    # The state the document gives: what 4.3.0 had accepted for later, and what came of it.
+    text.sub(
+        "Ten items are accepted future work, each with its horizon: FUT-042, FUT-047 and "
+        "FUT-048 for 5.0, and FUT-049 to FUT-055 for v4.4 (`ROADMAP.md`).** |",
+        "Ten items were accepted as future work then, FUT-042 and FUT-047 to FUT-055 "
+        f"(`ROADMAP.md`). v{VERSION}, published {day}, completes the engine on that contract "
+        "(ADR-0079 to ADR-0101): it delivered nine of them, and the tenth, FUT-054, is retired "
+        "by the owner's decision, not achieved. None is accepted for later now.** |",
     )
     first = text.text.index(f"| **v{BEFORE}** | **")
     last = text.text.index("\n", first) + 1
@@ -289,9 +303,11 @@ def future(day: str) -> None:
 def roadmap(day: str) -> None:
     text = Text("ROADMAP.md")
     text.sub(
-        "The engine completed: what the earlier releases had left for later, built on the\n",
-        f"The engine completed (published {day}): what the earlier releases had left for later,\n"
-        "built on the\n",
+        "The engine completed: what the earlier releases had left for later, built on the\n"
+        "v4.3 contract, and the engine then searched for what it still lacked.\n",
+        f"The engine completed (published {day}): what the earlier releases had left for\n"
+        "later, built on the v4.3 contract, and the engine then searched for what it still\n"
+        "lacked.\n",
     )
     text.save()
 
