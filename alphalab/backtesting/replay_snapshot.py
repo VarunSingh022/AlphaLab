@@ -155,6 +155,7 @@ REPLAY_SCHEMA_HISTORY = SchemaHistory(
             "version 2 records the digest of the replay's schedule, its algorithm book and "
             "its queue book; a v4.1 replay had none of them",
             upgrade=_v1_to_v2,
+            adds=("schedule_digest", "algorithms", "queue"),
         ),
         SchemaStep(
             2,
@@ -162,6 +163,7 @@ REPLAY_SCHEMA_HISTORY = SchemaHistory(
             "registry supplied back is held to its terms; a version-2 replay recorded none, "
             "and one it held is checked by type alone (RegistryVerification.UNRECORDED)",
             upgrade=_v2_to_v3,
+            adds=("instruments_digest",),
         ),
         SchemaStep(
             3,
@@ -169,6 +171,7 @@ REPLAY_SCHEMA_HISTORY = SchemaHistory(
             "may state an instant as a count of whole nanoseconds (ADR-0092); a version-3 "
             "replay could not be captured, and reads as one that was not",
             upgrade=_v3_to_v4,
+            adds=("capture",),
             in_place=False,
         ),
     ),

@@ -46,6 +46,12 @@ else -- a ``set``, a ``datetime``, a union of two non-``None`` types (its JSON f
 would not say which), a class that is not a dataclass -- is refused when the
 strategy is configured, never coerced.
 
+A dataclass that writes itself in a form of its own (``__serializable__``), as a
+``TimeFrame`` is written ``"1h"``, is read by the inverse it declares,
+``__from_serializable__``. Until v4.4 a run with such a setting could be saved and not
+restored (V44-F76). One that declares no inverse is admitted, as it always was, and is
+refused on restore unless it wrote its own fields.
+
 Checks are strict: an ``int`` is not a ``float``, a ``bool`` not an ``int``, a
 ``str`` subclass not a ``str``, because each would read back as the other type.
 
@@ -620,13 +626,20 @@ def _decode(value: Any, declared: Any, where: str, recorded: bool) -> Any:
 
 
 def _decode_dataclass(value: Any, declared: type, where: str, recorded: bool) -> Any:
-    if type(value) is not dict:
-        raise _refuse(where, f"expected an object of {declared.__name__}, found {_found(value)}")
-    hints = typing.get_type_hints(declared, include_extras=True)
     names = {item.name for item in fields(declared)}
+    read = getattr(declared, "__from_serializable__", None)
+    # What was recorded is what the class wrote. What a caller composes may name its fields.
+    if read is not None and (recorded or type(value) is not dict or not names.issuperset(value)):
+        return _decode_own_form(value, declared, read, where, recorded)
+    if type(value) is not dict:
+        raise _refuse(
+            where,
+            f"expected an object of {declared.__name__}, found {_found(value)}{_unread(declared)}",
+        )
+    hints = typing.get_type_hints(declared, include_extras=True)
     unknown = sorted(set(value) - names)
     if unknown:
-        raise _refuse(where, f"{declared.__name__} has no field {unknown[0]!r}")
+        raise _refuse(where, f"{declared.__name__} has no field {unknown[0]!r}{_unread(declared)}")
     arguments: dict[str, Any] = {}
     for item in fields(declared):
         if item.name in value:
@@ -657,6 +670,38 @@ def _decode_dataclass(value: Any, declared: type, where: str, recorded: bool) ->
                     "configured cannot be rebuilt from it",
                 )
     return made
+
+
+def _decode_own_form(
+    value: Any, declared: type, read: Callable[[Any], Any], where: str, recorded: bool
+) -> Any:
+    """What ``declared.__serializable__`` wrote, read by the inverse the class declares."""
+
+    try:
+        made = read(value)
+    except Exception as refused:  # the class's own constraints refused it
+        raise _refuse(
+            where, f"{declared.__name__} refused the recorded value: {refused}"
+        ) from refused
+    _require(made, declared, where)
+    if recorded and _recorded_text(made) != _recorded_text(value):
+        raise _refuse(
+            where,
+            f"{declared.__name__} makes {made!r} of the {value!r} recorded, so what was "
+            "configured cannot be rebuilt from it",
+        )
+    return made
+
+
+def _unread(declared: type) -> str:
+    """What a refusal says further of a class that writes itself and cannot read itself."""
+
+    if not hasattr(declared, "__serializable__"):
+        return ""
+    return (
+        f": {declared.__name__} declares __serializable__ and no __from_serializable__, so only "
+        "its own fields can be read back"
+    )
 
 
 def _recorded_text(value: Any) -> str:

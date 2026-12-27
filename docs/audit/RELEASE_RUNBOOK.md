@@ -137,6 +137,13 @@ gh run watch "${PREFLIGHT_RUN}" --exit-status
 fixed on the branch and pushed; dispatch the preflight again, and read
 `CANDIDATE` again from step 1.
 
+And hold it, on the machine that has the tags, to what v4.3.0's own tests say. Each that
+does not hold must be one the script names, with its reason (ADR-0101; three minutes):
+
+```bash
+python docs/audit/scripts/earlier_suite_v4_4.py
+```
+
 ## 3. Mark the pull request ready and let CI run
 
 ```bash

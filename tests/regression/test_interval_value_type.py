@@ -8,7 +8,6 @@ of a unit, one code per interval, ``None`` for an unreported field, one interval
 type from the request to the snapshot, and version-4 snapshots still readable.
 """
 
-import copy
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
@@ -24,7 +23,8 @@ from alphalab.marketdata.feed import Bar as WireBar
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import deserialize, serialize
 from alphalab.persistence.upgrade import SchemaUpgradeWarning
-from alphalab.runtime.snapshot import capture, from_primitives
+from alphalab.runtime.snapshot import PIPELINE_SCHEMA_HISTORY, capture, from_primitives
+from tests.regression.older_payloads import aged
 from tests.regression.test_pipeline_snapshot import _state
 
 # --------------------------------------------------------------------------- #
@@ -169,7 +169,10 @@ def _as_version_4(payload: dict[str, Any]) -> dict[str, Any]:
     """What the v3.10 encoder wrote for the same state: enum names, zeros."""
 
     legacy = {"30m": None, "1d": "TimeFrame.D1", "1m": "TimeFrame.M1"}
-    old = copy.deepcopy(payload)
+    # Version 4 kept no record of on_start, which v3.10 never delivered, nor of what a run let
+    # go of.
+    old = aged(payload, PIPELINE_SCHEMA_HISTORY, 4)
+    assert "started" not in old["strategy"][0]
 
     def rewrite(value: Any) -> Any:
         if isinstance(value, dict):
@@ -187,10 +190,6 @@ def _as_version_4(payload: dict[str, Any]) -> dict[str, Any]:
         return value
 
     rewrite(old["market"])
-    # Version 4 kept no record of on_start, which v3.10 never delivered.
-    for record in old["strategy"]:
-        del record["started"]
-    old["schema_version"] = 4
     return old
 
 

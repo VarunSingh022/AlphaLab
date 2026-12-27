@@ -89,7 +89,7 @@ def _import_with_seeded_uuid4(name: str) -> None:
 def _write(root: Path, name: str, payload: str) -> None:
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(payload + "\n", encoding="utf-8")
+    path.write_text(payload + "\n", encoding="utf-8", newline="\n")
     print("wrote", name, len(payload), "bytes")
 
 

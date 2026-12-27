@@ -45,7 +45,14 @@ from tests.regression.test_corrupt_payloads_are_refused import DECLARED, DECODER
 pytestmark = pytest.mark.filterwarnings("ignore::alphalab.persistence.upgrade.SchemaUpgradeWarning")
 
 SNAPSHOTS: Final = Path(__file__).resolve().parents[1] / "fixtures" / "snapshots"
-RELEASES: Final = tuple(sorted(folder.name for folder in SNAPSHOTS.iterdir()))
+#: Every release before the one whose newest versions may state a count.
+RELEASES: Final = tuple(
+    sorted(
+        folder.name
+        for folder in SNAPSHOTS.iterdir()
+        if tuple(int(part) for part in folder.name[1:].split(".")) < (4, 4, 0)
+    )
+)
 
 
 def _module(name: str) -> Any:

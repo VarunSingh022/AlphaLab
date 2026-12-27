@@ -592,7 +592,7 @@
       "id": "W34",
       "title": "The universal-engine review, over the repository's 52 strategy families",
       "obligations": [],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "evidence": [
         "docs/ADR/0095-timed-inputs-on-every-driver.md: a paper session, a live one, an episode and a hand-stepped backtest take the schedule a backtest takes",
         "alphalab/runtime/inputs.py: TimedInputs, InputCursor, InputsReached; TradingSession.run(schedule=); LiveSession.advance(inputs=), deliver_due, inputs_for; EpisodeSpec.schedule; inputs_reached at live version 4",
@@ -610,7 +610,8 @@
         "docs/audit/scripts/mutation_v4_4.py VF1247-VF1286: 40 of 40 caught, each by a test whose first failure was read; thirteen displaced ones re-aimed and caught again",
         "ADR-0098: a live session hears its venue, and a strategy what becomes of all it asks for (V44-F60)",
         "ADR-0099: orders of which one trades (V44-F61), and what a strategy reads as working (V44-F62)",
-        "ADR-0099 and ADR-0100: orders of which one trades, one order named among several, and an order-by-order feed read by the strategy on it (V44-F61 to V44-F64)"
+        "ADR-0099 and ADR-0100: orders of which one trades, one order named among several, and an order-by-order feed read by the strategy on it (V44-F61 to V44-F64)",
+        "Hosted: Continuous Integration 52008150727 on c669e7e, which contains every commit of this workstream, all nine cells (macOS 3.13 on a second attempt, no runner having been assigned at the first)"
       ]
     },
     {
@@ -621,7 +622,9 @@
       ],
       "status": "In progress",
       "evidence": [
-        "ADR-0101; ADR-0052 (The default); docs/api/history/calls/; docs/api/PUBLIC_API.md; tests/regression/test_a_released_call_is_still_accepted.py; tests/regression/test_what_a_run_saved_is_read_back.py; tests/regression/test_a_saved_run_goes_on_in_the_order_it_had.py; tests/regression/test_a_date_reads_alike_on_every_python.py; tests/regression/test_what_has_an_identity_is_one_thing_in_any_context.py; tests/integration/test_a_report_in_the_accounts_money.py; tests/integration/test_a_contracts_trades_are_reported.py"
+        "ADR-0101; ADR-0052 (The default); docs/api/history/calls/; docs/api/PUBLIC_API.md; tests/regression/test_a_released_call_is_still_accepted.py; tests/regression/test_what_a_run_saved_is_read_back.py; tests/regression/test_a_saved_run_goes_on_in_the_order_it_had.py; tests/regression/test_a_date_reads_alike_on_every_python.py; tests/regression/test_what_has_an_identity_is_one_thing_in_any_context.py; tests/integration/test_a_report_in_the_accounts_money.py; tests/integration/test_a_contracts_trades_are_reported.py; tests/fixtures/snapshots/v4.4.0; tests/regression/test_schema_upgrades_v4_4_0.py; docs/audit/scripts/generate_v4_4_0_snapshot_fixtures.py",
+        "tests/regression/test_schema_upgrades_v4_4_0.py::test_another_hosts_maths_library_writes_the_same_set: the ninety-one files written alike with a maths library off in the last digit",
+        "docs/audit/scripts/earlier_suite_v4_4.py: v4.3.0's own 16,732 tests on this library, 16,559 holding and each of the 173 others named with its reason"
       ]
     },
     {
@@ -1710,6 +1713,50 @@
       "fix": "ADR-0101 section 8. A part is negative for a strategy on the other side from the position. Parts all on one side are written as they were.",
       "tests": "tests/integration/test_a_contracts_trades_are_reported.py, for a future and an option, each way round and both on one side; tests/integration/test_option_lifecycle.py, at an option's expiry",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F74",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v4.1.1)",
+      "what": "A saved execution plan whose number of slices was damaged could not be restored and could not be refused: the reader planned a schedule of as many slices as the number said, ten to the thirtieth, and did not end.",
+      "cause": "An algorithm run is rebuilt from its configuration, terms and parent and then held to the name recorded for it. It was planned on the way, and the name does not depend on the plan.",
+      "fix": "The name is computed and compared first. A payload that does not match is refused before anything is planned by it.",
+      "tests": "tests/regression/test_what_a_run_saved_is_read_back.py, which fails if a damaged plan is planned at all; found by 45 seconds of random damage to this release's own payloads, and not met again in 167,588 more",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F75",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v3.10; three of its cases v4.4.0's own)",
+      "what": "A payload that said it was of an older version than it is was read with part of it gone and no word said. A registry at version 4 or 5 said to be 3 lost every contract's terms, last trading day, margin and tick; a replay said to be 3 its capture; a rate feed said to be 1 its curves; a plan's book said to be 1 which children had still to meet the displayed book. Of 891 such labels put on this release's frozen payloads, 504 were read as something else.",
+      "cause": "A step up from an older version writes what an older state had of each field the next version added, which is nothing, and wrote it without asking whether the field was there. Only the run's version 5 asked.",
+      "fix": "ADR-0101 section 3. SchemaStep.adds names the fields a step adds, and SchemaHistory refuses a payload of the older version that holds one. Every step that adds a field declares it, and the plan's book asks for itself.",
+      "tests": "tests/regression/test_schema_upgrades_v4_4_0.py: every frozen payload of the eight releases, relabelled with every version before its own, is refused or read as what it is; and each release's payloads are read as they were",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F76",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v4.2.0)",
+      "what": "A run whose strategy declares a setting that is, or holds, a TimeFrame could be saved and could not be restored: 'expected an object of TimeFrame, found str 1h'. The same for a CurrencyAmounts, and for a caller's own dataclass that writes itself in a form of its own. The module that reads settings back says it reads every dataclass of declared fields.",
+      "cause": "Such a class states what it writes (__serializable__) and nothing states how that is read. The reader rebuilt every dataclass from the object of its fields.",
+      "fix": "ADR-0101 section 3. __from_serializable__, a classmethod beside __serializable__, is the inverse a class declares, and TimeFrame and CurrencyAmounts declare it. What was recorded is read by it and held to what it writes again. A class that declares none is admitted as it was, and refused on restore by a message that says which method is missing.",
+      "tests": "tests/regression/test_typed_strategy_configuration.py: a run saved and restored, the text v4.2 and v4.3.0 wrote, twelve damaged forms, a candidate in either form, and every class of AlphaLab's that writes itself and may be declared",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F77",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect in v4.4.0's own work, unreleased",
+      "what": "A run whose CapitalBudget held its per-strategy ceilings in a read-only mapping could not be named, so it had no result_id and no manifest. v4.3.0 names it, as it names the run given a dict.",
+      "cause": "The budget came to write itself (ADR-0096), so that a budget nobody divides is written as it was. The encoder writes what a class writes of itself as it stands, and had no form for a mapping nobody may edit; inside a plain dataclass one has always been written as the mapping it is a view of.",
+      "fix": "The encoder writes one as that mapping wherever it meets it.",
+      "tests": "tests/regression/test_encoder_deferral.py; found by a test that reads back every class of ours that writes itself, and looked for elsewhere by running v4.3.0's tests and this release's with every mapping given to a dataclass made read-only",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -2060,6 +2107,24 @@
       "kind": "correction",
       "moves": "The payload and result_id of a run in which a contract settled while its strategies held opposite sides of it. No other.",
       "migration": "Run again what is to be compared: v4.3.0's record of such a run divides its gain by size."
+    },
+    {
+      "change": "ADR-0101 section 3: SchemaStep.adds; a payload that says it is older than what it holds is refused",
+      "kind": "additive, and a correction",
+      "moves": "No payload any release wrote: the frozen sets of v3.9 to v4.3.0 read as they did.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0101 section 9: tests/fixtures/snapshots/v4.4.0, regenerated and compared by the suite",
+      "kind": "record",
+      "moves": "Nothing. It shows two of v4.3.0's fifty-nine files written otherwise by 4.4.0, for V44-F39 and V44-F58, and one of its twenty runs reaching another result_id when run from its start.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0101 section 3: TimeFrame.__from_serializable__, CurrencyAmounts.__from_serializable__, and the encoder's form of a read-only mapping",
+      "kind": "additive, and a correction",
+      "moves": "Nothing recorded moves: what is written of each is what it was, and more of it is read.",
+      "migration": "None."
     }
   ],
   "benchmarks": [
@@ -2797,6 +2862,22 @@
     {
       "date": "2026-12-27",
       "entry": "W35 begun: v4.3.0 compared with this source call by call, protocol by protocol, saved run by saved run, and every public call the unit tests make repeated under another decimal context. FUT-042 closed (D-20). Nine corrections (V44-F65 to V44-F73), eight of them of what v4.3.0 or an earlier release shipped. One moves a record: a contract settled between strategies on opposite sides."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "W35: this release's formats frozen in tests/fixtures/snapshots/v4.4.0, each payload read, written back, taken on to its end and refused under any older label, and the whole set written again by the suite. Damage to those payloads found a reader that did not end (V44-F74), and relabelling them one that lost what it had no word for (V44-F75)."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "W35: settings that write themselves in a form of their own are read back (V44-F76), and a read-only mapping in what a class writes of itself is written (V44-F77)."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "Every hosted cell passed on c669e7e, so W34 is complete there."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "W35: v4.3.0's own tests run on this library. 16,559 of 16,732 hold; 151 of the rest state a version, a list or a file's text, 9 give a payload an older version's number (V44-F75), and 13 meet a correction or a capability already recorded. Nothing new was found by it."
     }
   ]
 }

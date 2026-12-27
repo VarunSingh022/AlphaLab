@@ -578,6 +578,7 @@ BROKER_SCHEMA_HISTORY = SchemaHistory(
             "version 2 records the venue's number of the last absolute report applied per "
             "order, position and the balances; a version-1 mirror applied none",
             upgrade=_v1_to_v2,
+            adds=("venue_sequences",),
         ),
         whole_nanoseconds_step(2),
     ),

@@ -113,11 +113,12 @@ asset/strategy indices), `OMSState.active_orders` / `completed_orders`,
 
 A state whose in-memory shape has no JSON form declares one by defining
 `__serializable__()`, which `dataclass_to_dict` honours before its dataclass
-branch. `OMSState` uses it: `OrderBook` keys orders by the `OrderId` dataclass,
-which JSON cannot use as an object key, so the state projects to
-`alphalab.oms.snapshot.OMSSnapshot` -- orders as an array in submission order,
-derived indices omitted and rebuilt on restore, and every event tagged with its
-`event_type` so the log reads back as typed events.
+branch. Its inverse, where the value may be a strategy's setting, is
+`__from_serializable__` (v4.4). `OMSState` uses the first: `OrderBook` keys
+orders by the `OrderId` dataclass, which JSON cannot use as an object key, so
+the state projects to `alphalab.oms.snapshot.OMSSnapshot` -- orders as an array
+in submission order, derived indices omitted and rebuilt on restore, and every
+event tagged with its `event_type` so the log reads back as typed events.
 
 `capture` / `restore` are inverses in memory, and
 `restore(from_primitives(deserialize(serialize(state)))) == state` across JSON.
@@ -203,6 +204,10 @@ execution options M8 adds: a next-open fill timing, a resting remainder, or
 latency that keeps an order from the market. A run declaring none writes
 version 8, byte for byte, as the checkpoint writes its version 2 when it is
 given no schedule binding (ADR-0060).
+
+A payload is written at the lowest version that can say what it holds, and is read as that
+version or refused (v4.4, ADR-0101). Each step up from an older version names the fields the next
+one added (`SchemaStep.adds`), and a payload of the older version that holds one was altered.
 
 The portfolio's version 6 and the pipeline's version 10 (v4.4, ADR-0084) are
 written only by an account that states how its forwards are valued before they
@@ -551,7 +556,9 @@ serializable projection, `from_primitives(payload)` → typed snapshot,
     refuses a value not of that type, and restore reads the recorded form back as
     it -- every row but the last. The payload is the one this table describes, so no
     schema or identity moves (`tests/regression/test_typed_strategy_configuration.py`).
-    Since v4.4 a dataclass that makes something else of what was recorded is refused.
+    Since v4.4 a dataclass that makes something else of what was recorded is refused,
+    and one that writes itself (`__serializable__`), as a `TimeFrame` is written `"1h"`,
+    is read by the inverse it declares, `__from_serializable__` (V44-F76).
   - **Whoever configures the strategy keeps them** (v4.4, ledger LIM-004, ADR-0093):
     given `TypedConfiguration.of(settings)`, a strategy whose class declares nothing
     reads back every row and more -- sets, infinite floats, a `datetime` or a `time`

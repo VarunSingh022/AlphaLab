@@ -48,8 +48,10 @@ joins them is stated rather than assumed.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.currency_units import CurrencyUnits
@@ -204,3 +206,22 @@ class CurrencyAmounts(Mapping[str, Decimal]):
         """Serialize as the mapping it stands for, in sorted-key order."""
 
         return {currency: self.amounts[currency] for currency in self.currencies}
+
+    @classmethod
+    def __from_serializable__(cls, written: Any) -> CurrencyAmounts:
+        """What :meth:`__serializable__` wrote, each amount from its text (v4.4, V44-F76).
+
+        Raises:
+            PortfolioError: If ``written`` is not a mapping of amounts written as text.
+        """
+
+        if not isinstance(written, Mapping):
+            raise PortfolioError(f"{written!r} is not a mapping of currencies to amounts.")
+        return cls({currency: _amount(currency, text) for currency, text in written.items()})
+
+
+def _amount(currency: str, text: Any) -> Decimal:
+    if isinstance(text, str):
+        with suppress(InvalidOperation):
+            return Decimal(text)
+    raise PortfolioError(f"{text!r} is not an amount of {currency}, written as text.")

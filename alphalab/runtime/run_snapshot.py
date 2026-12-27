@@ -612,24 +612,28 @@ RUN_SCHEMA_HISTORY = SchemaHistory(
             1,
             "version 2 records the analytics basis the run declares",
             upgrade=_v1_to_v2,
+            adds=("periods_per_year", "halt_on_strategy_failure"),
         ),
         SchemaStep(
             2,
             "version 3 writes each step's orders in the OMS's version-2 form, and the "
             "instant of the last slice the run closed",
             upgrade=_v2_to_v3,
+            adds=("last_slice_at",),
         ),
         SchemaStep(
             3,
             "version 4 records the point-in-time records the run delivered and the steps it "
             "dropped; no earlier run delivered any or dropped one",
             upgrade=_v3_to_v4,
+            adds=("observations_delivered", "last_observation", "dropped"),
         ),
         SchemaStep(
             4,
             "version 5 records how the fill policy was configured; a version-4 run recorded "
             "its type alone, and is checked by type alone",
             upgrade=_v4_to_v5,
+            adds=("fill_policy_description",),
         ),
         SchemaStep(
             5,

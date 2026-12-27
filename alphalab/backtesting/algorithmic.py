@@ -138,6 +138,7 @@ from alphalab.execution.algorithms import (
     TrancheRandomization,
     Urgency,
     VolumeProfile,
+    _run_id,
     algorithm_configuration_id,
     cancel_algorithm,
     record_child_execution,
@@ -1393,24 +1394,26 @@ def _state_out(state: AlgorithmState) -> dict[str, Any]:
 
 
 def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
-    terms = payload["terms"]
-    started = start_algorithm(
-        _request_in(payload["parent"]),
-        _algorithm_in(payload["algorithm"]),
-        AlgorithmTerms(
-            start=read_instant(terms["start"]),
-            end=read_instant(terms["end"]),
-            quantity_increment=Decimal(terms["increment"]),
-            order_type=OrderType[terms["order_type"]],
-            limit_price=_read_decimal(terms["limit_price"]),
-        ),
+    recorded = payload["terms"]
+    parent = _request_in(payload["parent"])
+    algorithm = _algorithm_in(payload["algorithm"])
+    terms = AlgorithmTerms(
+        start=read_instant(recorded["start"]),
+        end=read_instant(recorded["end"]),
+        quantity_increment=Decimal(recorded["increment"]),
+        order_type=OrderType[recorded["order_type"]],
+        limit_price=_read_decimal(recorded["limit_price"]),
     )
-    if started.algorithm_id != payload["algorithm_id"]:
+    # Asked before it is planned: a damaged count of slices is a schedule no machine can
+    # hold, and planning it did not end (v4.4, V44-F74).
+    named = _run_id(parent, algorithm, terms)
+    if named != payload["algorithm_id"]:
         raise ExecutionPlanError(
-            f"An algorithm run recorded as {payload['algorithm_id']} rebuilds as "
-            f"{started.algorithm_id}: the payload was altered, and continuing it would work "
-            "another order than the one recorded."
+            f"An algorithm run recorded as {payload['algorithm_id']} rebuilds as {named}: the "
+            "payload was altered, and continuing it would work another order than the one "
+            "recorded."
         )
+    started = start_algorithm(parent, algorithm, terms)
     children: PersistentMap[str, ChildProgress] = PersistentMap()
     for entry in payload["children"]:
         sequence = int(entry["sequence"])
@@ -1556,6 +1559,11 @@ def book_from_primitives(payload: Mapping[str, Any], plan: ExecutionPlan) -> Alg
     book = AlgorithmBook(plan, working, finished, fills)
     counted = _counted(book)
     if version == _WITHOUT_ARRIVALS:
+        if "arriving" in payload:
+            raise ExecutionPlanError(
+                f"An algorithm book of schema {_WITHOUT_ARRIVALS} names children still to meet a "
+                f"displayed book, which only schema {ALGORITHM_BOOK_SCHEMA} does."
+            )
         if counted:
             raise ExecutionPlanError(
                 f"An algorithm book of schema {_WITHOUT_ARRIVALS} holds an instant counted in "

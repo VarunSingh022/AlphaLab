@@ -28,6 +28,11 @@ weakening the typed identifier, or stringifying it at the boundary, the book
 says what its serializable projection is (an ordered array of orders) and keeps
 its typed keys in memory. Anything without such a projection still reaches the
 encoder unchanged, and is still rejected there rather than stringified.
+
+``__from_serializable__`` is its inverse, a classmethod that makes the value of what
+JSON read back (v4.4, V44-F76). A class whose projection is not the object of its own
+fields declares both when its values are to be a strategy's settings: nothing else can
+say how its text is read (:mod:`alphalab.strategy.configuration`).
 """
 
 from dataclasses import fields, is_dataclass

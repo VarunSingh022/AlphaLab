@@ -5,7 +5,7 @@
 **Accepted** (2026-12-27), under the owner's mandate of 2026-12-23 (D-18), whose eighth phase
 reviews every requirement a change could break for work that already exists: a caller's code, a
 saved run, a filed identity (workstream W35). It states what ADR-0022, ADR-0023, ADR-0058 and
-the stability policy (`docs/api/PUBLIC_API.md`) rest on, and corrects nine things that did not
+the stability policy (`docs/api/PUBLIC_API.md`) rest on, and corrects thirteen things that did not
 keep to it.
 
 ---
@@ -19,12 +19,16 @@ somebody chose. This review compared the releases themselves.
 | What may not break | What was compared | What was found |
 | --- | --- | --- |
 | Public calls | each of v4.3.0's 4,646 public functions and methods, called as it was | two snapshots took a new field before an old one |
+| What v4.3.0's tests hold | its own 16,732 unit, integration and regression tests, run on this release's library | 16,559 hold. Of the rest 151 state a version, a list or a file's text, 9 give a payload an older version's number, and 13 meet a correction or a capability recorded elsewhere |
 | Protocols a user writes to | what each asks of an implementation | one asked for two members more |
-| Identities of runs, orders, trades, instruments and strategies | the frozen runs, and every example's output, against v4.3.0's | none moved |
+| Identities of runs, orders, trades, instruments and strategies | the frozen runs, from where v4.3.0 paused them and from their start, and every example's output | none from a pause; from its start one, for a correction already recorded (V44-F39) |
 | Provenance | what a default manifest leaves out | FUT-042, open since v4.3 |
-| Saved runs | each kind of record a run can be fed, saved and read; 538,715 damaged payloads | a run that had declined a depth record could not be read; some damage raised Python's own errors |
+| Saved runs | each kind of record a run can be fed, saved and read; 538,715 damaged payloads of v4.3.0's and 797,122 of this release's; every frozen payload said to be of each version before its own | a run that had declined a depth record could not be read; some damage raised Python's own errors, and one kind did not end; a payload said to be older than it is lost what the newer version holds |
+| Strategy settings | every class of ours that writes itself, declared as a setting, saved and read | a setting that is, or holds, a `TimeFrame` could be saved and not read |
+| Arguments of another kind | v4.3.0's tests and this release's, with every mapping given to a dataclass made read-only | a run whose budget ceilings are read-only had lost its name |
 | Pausing and going on | a run whose names are in no order, stopped at fourteen places | nothing depends on the order things were named in |
 | Dates and instants | 190,000 texts, on Python 3.12, 3.13 and 3.14 | the three read some differently |
+| Other hosts | this release's frozen set, written again with a maths library that is off in the last digit | nothing depends on it |
 | Decimal precision | every public call the unit tests make, made again under another `decimal` context | three results with an identity followed their caller's rounding |
 | Portfolio and accounting figures | every place that adds money | a performance report added two currencies, and missed what a contract was paid at its marks; a settlement's gain went by size and not by side |
 
@@ -58,7 +62,35 @@ A payload whose text is not one a run wrote is refused with AlphaLab's own error
 what is wrong and where. Some came out as Python's: a number of five thousand digits, a list
 nested past the interpreter's depth, a ledger's cash that is not a number (V44-F67). Damage was
 done at random to every part of a saved run, and what is raised is now a `PersistenceError` or
-the run's own refusal.
+the run's own refusal. One damaged number did not raise at all: a plan's count of slices was
+planned before the plan was held to its recorded name, and a schedule of ten to the thirtieth
+slices has no end. The name is asked first (V44-F74).
+
+**A payload is read as the version it is, or refused.** One state has one payload, at the lowest
+version that can say what it says, and a reader holds it to that. A step up from an older version
+writes what an older state had of each field the next one added, which is nothing. It wrote that
+over a field that was there: a registry said to be of version 3 lost every contract's terms, a
+replay its capture, a feed its curves, without a word (V44-F75). A step now says what it adds
+(`SchemaStep.adds`), and a payload of the older version that holds any of it was altered and is
+refused. Every frozen payload of every release since v3.9 was relabelled with every version
+before its own, and none is read as anything but what it is.
+
+What reading cannot find is a number changed for another that could have been there: a price,
+or how many identifiers a run had drawn. A digest finds it, and `FileRunStateStore` keeps one. A
+payload kept any other way is as good as where it was kept.
+
+**A setting comes back as what it was.** A strategy that declares the type of its settings is
+given them back as that type. A `TimeFrame` writes itself `"1h"`, and the reader looked for the
+object of its fields: a run with a time frame among its settings could be saved, and never taken
+up again (V44-F76). A class that writes itself in a form of its own now says how that is read, by
+`__from_serializable__` beside `__serializable__`. `TimeFrame` and `CurrencyAmounts` do, and what
+v4.2 and v4.3 saved of them is read. A test finds every class of ours that writes itself and may
+be declared, and reads each back.
+
+**A read-only mapping is the mapping it is a view of.** The encoder said so inside a dataclass
+and not inside what a class writes of itself. `CapitalBudget` came to write itself in this
+release, so a run whose ceilings were given read-only, which v4.3.0 named and filed, could no
+longer be (V44-F77, never released).
 
 ## 4. A date is read alike on every Python
 
@@ -138,6 +170,29 @@ v4.1.1). A part now has the sign of its side, as an order's contributions always
 the `result_id`, of a run in which a contract settled while its strategies held opposite sides
 of it, and no other: parts all on one side are written as they were.
 
+## 9. What this release writes is frozen, and written again by every build
+
+`tests/fixtures/snapshots/v4.4.0` holds v4.3.0's workloads as 4.4.0 writes them, and one payload
+for each thing it writes that 4.3.0 never did: thirteen paused replays, a live session stopped
+with news to tell and a request to send, a run on a branch of its stream, a feed's curves, a
+lifecycle approved at a counted instant, and a run filed whole. The newest version of every format
+is among them, which a test holds. Each is read, written back, and taken on to its end.
+
+**The suite now writes the whole set again and compares every byte.** The sets before it were
+compared with one another and not with the build, so a change to what a run records was seen only
+where some other test looked. This one is seen in three seconds, and is either a mistake or a
+correction to be named. It is written once more as on a host whose `exp`, `log`, `sin` and the
+rest answer with the next float up, half the time, and comes out the same. Two of v4.3.0's fifty-nine files had moved so in this release, each for a
+correction on record (V44-F39, V44-F58), and are named field by field.
+
+A chain of checkpoints that v4.3.0 began is gone on with by 4.4.0, from the three facts a host
+keeps of its last link.
+
+**The last release's tests are run on the next one's library.** They say what that release
+promised better than a list of names does. `docs/audit/scripts/earlier_suite_v4_4.py` takes them
+from the tag, and each that does not hold must be one it names, for a reason it gives, in the
+number it gives. The runbook has it run before a release.
+
 ---
 
 # Alternatives considered
@@ -169,6 +224,8 @@ of it, and no other: parts all on one side are written as they were.
 - A date v4.3.0 read on every Python it supported is read as it was, but for a compact time with
   an odd digit left over, which was dropped and is refused.
 - `ReplaySnapshot.capture` and `RunSnapshot.schedule_binding` never shipped in another place.
+- `SchemaStep` gains `adds`, last and empty by default. No payload a release wrote is refused for
+  it.
 
 ---
 

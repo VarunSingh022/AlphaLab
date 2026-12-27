@@ -547,3 +547,11 @@ def test_a_feeds_tolerance_is_kept_beside_its_curves() -> None:
     assert restore(capture(state)).rates == state.rates
     assert state.rates.max_age_seconds == 60.0
     assert replace(state.rates, forwards={}) == _feed(max_age_seconds=60.0).rates
+
+
+def test_a_quote_numbered_below_zero_is_refused_as_one_no_feed_heard() -> None:
+    state, _ = FxFeed.apply(_feed(), FxQuote(_rate()))
+    payload = deserialize(serialize(capture(state)))
+    payload["decisions"][0]["quote"]["sequence"] = -1
+    with pytest.raises(StateDecodeError, match=r"decisions\[0\]\.quote is not a quote"):
+        from_primitives(payload)

@@ -146,8 +146,9 @@ the pause. What `restore` is given back, and refuses when it differs, by name:
   a missing, extra, reordered or altered record is refused;
 - the **live objects** -- sizing model, simulator, strategies, instrument
   registry and fill policy, configured as the run recorded them (PER-008);
-- a payload of another schema, one whose cursor and run disagree about how far
-  they have read, or one whose identifier stream does not match its log.
+- a payload of another schema, or that says it is of an older one than what it holds
+  (v4.4); one whose cursor and run disagree about how far they have read; or one whose
+  cursor's identifier stream does not match its log.
 
 `pause_when` is caller code: it runs with `uuid4` installed, so nothing it mints
 moves the replay's identifiers, and an exception it raises propagates with
@@ -190,7 +191,10 @@ does; a format steps only for what is new -- checkpoint 3 for a chain bound to
 its schedule, pipeline 9 for a run declaring next-open fills, a resting
 remainder, latency pricing, venues or a router. A later 4.x
 reading what 4.2 and 4.3 write is the stability policy's commitment (a persisted
-format moves only by a schema step that reads every older payload). A restore
+format moves only by a schema step that reads every older payload). 4.4 keeps the
+rule and reads all of these: what it writes is 4.3.0's but where a run uses what 4.4
+added, so a payload's `schema_version` is often below its format's newest. Let
+`from_primitives` decide what is read, and compare it with no constant. A restore
 must be given the same sizing model, simulator and fill policy, configured the
 same way, as the run was captured with; it refuses anything else and names both
 (ledger PER-008, PER-009).
@@ -200,12 +204,13 @@ reads back after a restore as `docs/STATE_MODEL.md` states, row by row (LIM-004)
 JSON natives exactly; a `Decimal` as its exact text (rebuild it with `Decimal`),
 a tuple as a list, a non-string key as its text, an enum, `UUID` or dataclass as
 its projection; a set, a non-finite float or any other object is refused at
-capture. A strategy whose class declares `configuration_type` -- a dataclass,
-say, with `Decimal`, tuple and enum fields -- is configured only with a value of
-that type and reads it back exactly, as that type (FUT-002,
-`alphalab.strategy.configuration`). For a class that declares nothing, an application
-whose users compose the settings passes them as `TypedConfiguration.of(settings)`
-(v4.4, ADR-0093):
+capture. A strategy whose class declares `configuration_type` -- a dataclass, say,
+with `Decimal`, tuple and enum fields -- is configured only with a value of that
+type and reads it back exactly, as that type (FUT-002,
+`alphalab.strategy.configuration`). A dataclass of yours that writes itself
+(`__serializable__`) also says how that is read: `__from_serializable__` (v4.4). For
+a class that declares nothing, an application whose users compose the settings
+passes them as `TypedConfiguration.of(settings)` (v4.4, ADR-0093):
 
 - Every value reads back as what it was, a set or a time in its zone included, and
   `TypedConfiguration.of` refuses at once, by name, what would not.

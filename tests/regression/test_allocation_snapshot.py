@@ -194,7 +194,10 @@ def test_a_version_one_request_is_a_market_order_good_for_the_day() -> None:
     payload = _payload(state)
     for request in payload["history"]:
         del request["terms"]
-    del payload["strategy_positions"]
+    # Nor had it a word for what a strategy held, or for a ceiling on it.
+    for name in ("strategy_positions", "strategy_capital"):
+        del payload[name]
+    del payload["budget"]["enforce_strategy_budgets"]
     payload["schema_version"] = 1
 
     upgraded = from_primitives(payload)

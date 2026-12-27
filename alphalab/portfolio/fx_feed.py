@@ -690,14 +690,16 @@ def _decision_from(payload: Mapping[str, Any], where: str) -> FxFeedDecision:
     quote_payload = as_mapping(require(payload, "quote"), f"{where}.quote")
     previous = payload.get("previous")
     resolved = as_named_enum(FxFeedOutcome, require(payload, "outcome"), f"{where}.outcome")
+    rate = _rate_from(
+        as_mapping(require(quote_payload, "rate"), f"{where}.quote.rate"), f"{where}.quote.rate"
+    )
+    sequence = as_int(require(quote_payload, "sequence"), f"{where}.quote.sequence")
+    try:
+        quote = FxQuote(rate, sequence)
+    except PortfolioError as exc:
+        raise StateDecodeError(f"{where}.quote is not a quote: {exc}") from exc
     return FxFeedDecision(
-        quote=FxQuote(
-            rate=_rate_from(
-                as_mapping(require(quote_payload, "rate"), f"{where}.quote.rate"),
-                f"{where}.quote.rate",
-            ),
-            sequence=as_int(require(quote_payload, "sequence"), f"{where}.quote.sequence"),
-        ),
+        quote=quote,
         outcome=resolved,
         previous=(
             None
@@ -785,6 +787,7 @@ FX_FEED_SCHEMA_HISTORY = SchemaHistory(
             "to; a version-1 feed was offered none, each instant it holds decimal seconds",
             upgrade=lambda payload: {**payload, **{name: [] for name in _CURVES}},
             in_place=False,
+            adds=_CURVES,
         ),
     ),
 )

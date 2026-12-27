@@ -46,7 +46,7 @@ held until v3.10 (ledger items PER-001 and BDY-007).
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -109,6 +109,12 @@ class SchemaStep:
             nested values included, and so must be given a deep copy -- as any
             step could until v4.4. ``False`` declares a step that builds a new
             mapping and modifies nothing it reads.
+        adds: The fields the next version has and ``from_version`` had no word for
+            (v4.4, V44-F75). A payload that declares ``from_version`` and holds one
+            was altered, and is refused: the step would write what an older state
+            had of it, which is nothing, over what is there. A field inside another
+            is written ``config.retention``, and one of each item of a list
+            ``instruments[].terms``.
     """
 
     from_version: int
@@ -116,6 +122,7 @@ class SchemaStep:
     upgrade: Upgrade | None = None
     refusal: str | None = None
     in_place: bool = True
+    adds: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if (self.upgrade is None) == (self.refusal is None):
@@ -227,6 +234,12 @@ class SchemaHistory:
                     f"{self.subsystem} snapshot schema version {step.from_version} cannot be "
                     f"upgraded to {step.to_version} ({step.change}): {step.refusal}"
                 )
+            held = next((name for name in step.adds if _holds(data, name.split("."))), None)
+            if held is not None:
+                raise StateDecodeError(
+                    f"{self.subsystem} snapshot declares schema version {version} and holds "
+                    f"{held}, which no payload before version {step.to_version} does."
+                )
             try:
                 data = step.upgrade(data)
             except _MISSHAPEN as error:
@@ -238,6 +251,21 @@ class SchemaHistory:
                 ) from error
             data["schema_version"] = step.to_version
         return data
+
+
+def _holds(value: Any, path: Sequence[str]) -> bool:
+    """Whether ``value`` has the field ``path`` leads to, or any item on the way there has."""
+
+    name, *rest = path
+    each = name.endswith("[]")
+    name = name.removesuffix("[]")
+    if not isinstance(value, Mapping) or name not in value:
+        return False
+    if not rest:
+        return True
+    found = value[name]
+    items = found if each and isinstance(found, Sequence) else (found,)
+    return any(_holds(item, rest) for item in items)
 
 
 def whole_nanoseconds_step(from_version: int) -> SchemaStep:

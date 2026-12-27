@@ -581,9 +581,16 @@ v4.3 identity is reproduced without it.
 - `RunProvenance.schema_version` is what the record's own `produced_at` needs -- 2 when
   it counts nanoseconds, 1 otherwise -- whatever is passed, and is left out of equality,
   as `produced_at` is (ADR-0092). It was always 1.
-- Nothing a caller depends on. The default of every function above is the
-  host's normal distribution, as in v4.3, and evidence assessed that way
-  carries no deflated Sharpe ratio and keeps its `evidence_id`.
+- **A payload's version is what its contents need, and may be below its format's newest**
+  (ADR-0053, ADR-0084, ADR-0092). `RUN_SNAPSHOT_SCHEMA` is 6 and most runs are written
+  at 5, `LIVE_SNAPSHOT_SCHEMA` is 4 and most sessions are written at 3, and so on, as a
+  pipeline's has been since v4.3. That is why such a payload is byte for byte v4.3.0's. An
+  application that compares a payload's `schema_version` with the constant, as v4.3.0's own
+  consumer contract did, should let `from_primitives` decide: it reads every version there
+  has been and refuses any other.
+- The default of every function that takes a normal distribution is the host's, as in
+  v4.3, and evidence assessed that way carries no deflated Sharpe ratio and keeps its
+  `evidence_id`.
 - `ReplayBacktest.resume` refuses a `PausedReplay` that carries a capture,
   naming `resume_captured_replay`: resuming it uncaptured would end the run
   without the series and trace it began. No pause before v4.4 carries one.
@@ -730,6 +737,22 @@ v4.3 identity is reproduced without it.
   two. The forms that are read are now stated once and are the same everywhere. A date with
   the hour 24 is the midnight that ends the day, a time of day alone has no such hour, and
   a compact time with an odd digit left over, which was dropped, is refused.
+- **A run with a time frame among its settings could be saved and not restored** (V44-F76,
+  ADR-0101; since v4.2.0). A strategy that declares the type of its settings
+  (`configuration_type`) reads them back as that type, and the reader looked for the
+  fields of a `TimeFrame` where the run had written `"1h"`. A class that writes itself in
+  a form of its own (`__serializable__`) now says how that is read, by
+  `__from_serializable__`; `TimeFrame` and `CurrencyAmounts` do, and what earlier
+  releases saved of them is read. An experiment's candidate may name either form.
+- **A payload said to be older than it is was read with part of it gone** (V44-F75, ADR-0101;
+  since v3.10). Each step up from an older version writes that an older state had nothing
+  of the field the next version added, and wrote it over one that was there. A registry
+  whose `schema_version` was changed to 3 lost its contracts' terms. Such a payload is now
+  refused, by the field: a step names what it adds in `SchemaStep.adds`. No payload any
+  release wrote is refused for it.
+- **A damaged execution plan could keep a restore from ever ending** (V44-F74, ADR-0101;
+  since v4.1.1). A saved plan's number of slices was planned before the plan was compared
+  with its recorded name. The name is now asked first.
 - **Damage to a saved run could be reported as a Python error** (V44-F67, ADR-0101; since
   v2.5). A number of five thousand digits, a list nested deeper than Python reads, and an
   amount in the ledger that is no number came out as `ValueError`, `RecursionError` or

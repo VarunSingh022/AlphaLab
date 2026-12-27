@@ -53,6 +53,7 @@ from alphalab.runtime.run_snapshot import restore as restore_run
 from alphalab.runtime.session import TradingSession
 from alphalab.runtime.snapshot import (
     NOT_ASKED,
+    PIPELINE_SCHEMA_HISTORY,
     PIPELINE_SNAPSHOT_SCHEMA,
     READABLE_PIPELINE_SCHEMAS,
     RuntimeObjects,
@@ -76,6 +77,7 @@ from tests.integration.harness import (
 # The Class-1 projection the v2.9 certification asserts on. Imported rather than
 # restated: a second definition of "what must be identical" is how two readers
 # come to disagree about the same guarantee.
+from tests.regression.older_payloads import aged
 from tests.regression.test_durable_run_continuation import _class_one
 
 SEED = 20250907
@@ -643,7 +645,7 @@ def _schema_one_payload(instance_type: str = "UndeclaredCountingStrategy") -> di
     """
 
     payload = _pipeline_payload(_uninterrupted(factory=UndeclaredCountingStrategy))
-    payload["schema_version"] = 1
+    payload = aged(payload, PIPELINE_SCHEMA_HISTORY, 1)
     daily_loss = payload["config"]["risk_limits"]["daily_loss"]
     payload["config"]["risk_limits"]["daily_loss"] = {
         "max_daily_loss": daily_loss["max_daily_loss"]
@@ -719,8 +721,10 @@ def test_a_missing_state_field_at_schema_two_is_refused() -> None:
 def test_a_schema_one_payload_carrying_state_is_refused() -> None:
     """A payload that says it predates the field and then carries it is malformed."""
 
-    payload = _pipeline_payload(_uninterrupted())
-    payload["schema_version"] = 1
+    payload = _schema_one_payload()
+    state = _pipeline_payload(_uninterrupted())["strategy"][0]["state"]
+    assert state is not None
+    payload["strategy"][0]["state"] = state
 
     with pytest.raises(StateDecodeError, match="carries 'state'"):
         _read_legacy(payload)

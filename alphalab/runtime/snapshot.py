@@ -844,6 +844,7 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             3,
             "version 4 records the account's minor units and each report's analytics basis",
             upgrade=_v3_to_v4,
+            adds=("config.fill_timing", "risk.trading_day", "risk.day_start_nav"),
         ),
         SchemaStep(
             4,
@@ -851,6 +852,7 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             "records whether each strategy is owed on_start and routes on its subscriptions, "
             "and gives each order request its terms",
             upgrade=_v4_to_v5,
+            adds=("strategy[].started",),
         ),
         SchemaStep(
             5,
@@ -858,6 +860,13 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             "whether the budget enforces per-strategy ceilings, classification limits, the "
             "retention policy with what each trimmed log dropped, and each print's aggressor",
             upgrade=_v5_to_v6,
+            adds=(
+                "dropped",
+                "config.calendars",
+                "config.retention",
+                "config.budget.enforce_strategy_budgets",
+                "config.risk_limits.classification",
+            ),
         ),
         SchemaStep(
             6,
@@ -869,6 +878,7 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             "version 8 records how the sizing model and the simulator were configured; a "
             "version-7 payload recorded their types alone, and is checked by type alone",
             upgrade=_v7_to_v8,
+            adds=("config.sizing_model_description", "config.simulator_description"),
         ),
         SchemaStep(
             8,

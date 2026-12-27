@@ -446,12 +446,14 @@ ALLOCATION_SCHEMA_HISTORY = SchemaHistory(
             "positions; every version-1 request was a market order good for the day, and its "
             "positions were not kept",
             upgrade=_v1_to_v2,
+            adds=("strategy_positions",),
         ),
         SchemaStep(
             2,
             "version 3 records whether the budget enforces per-strategy ceilings and what each "
             "ceilinged strategy has committed; no earlier budget enforced one",
             upgrade=_v2_to_v3,
+            adds=("strategy_capital", "budget.enforce_strategy_budgets"),
         ),
         whole_nanoseconds_step(3),
     ),

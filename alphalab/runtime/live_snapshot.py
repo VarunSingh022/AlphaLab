@@ -447,12 +447,14 @@ LIVE_SCHEMA_HISTORY = SchemaHistory(
             "for an execution algorithm; version 1 kept its ledger outside the envelope and "
             "recorded neither",
             upgrade=_v1_to_v2,
+            adds=("requests", "held"),
         ),
         SchemaStep(
             2,
             "version 3 records the digest of the instrument registry the run held; a "
             "version-2 payload recorded none, and one it held is checked by type alone",
             upgrade=_v2_to_v3,
+            adds=("instruments_digest",),
         ),
         whole_nanoseconds_step(3),
     ),

@@ -66,7 +66,11 @@ from decimal import Decimal
 from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
-from alphalab.common.currency_units import ISO_4217_MINOR_UNITS, CurrencyUnits
+from alphalab.common.currency_units import (
+    ISO_4217_MINOR_UNITS,
+    CurrencyUnits,
+    UnknownCurrencyUnitsError,
+)
 from alphalab.common.exceptions import AlphaLabValidationError
 from alphalab.common.instant import (
     Instant,
@@ -563,8 +567,10 @@ def account_from(value: Any, where: str) -> Account:
             forwards=forwards,
             agreements=agreements,
         )
-    except PortfolioError as exc:
-        raise StateDecodeError(f"{where} is not an account: {exc}") from exc
+    except (ArithmeticError, PortfolioError, UnknownCurrencyUnitsError) as exc:
+        # Arithmetic's is a rounding too large for any amount here, and the last a dealer's
+        # currency whose minor unit nobody stated (V44-F67).
+        raise StateDecodeError(f"{where} is not an account: {exc or repr(exc)}") from exc
 
 
 def _position(value: Any, index: int) -> Position:
@@ -843,11 +849,13 @@ PORTFOLIO_SCHEMA_HISTORY = SchemaHistory(
             3,
             "version 4 records the minor units money is booked at, and the pending marks",
             upgrade=_v3_to_v4,
+            adds=("pending_marks", "account.currency_units", "positions[].minor_units"),
         ),
         SchemaStep(
             4,
             "version 5 records the economics each position is booked by",
             upgrade=_v4_to_v5,
+            adds=("positions[].economics",),
         ),
         SchemaStep(
             5,

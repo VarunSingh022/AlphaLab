@@ -13,22 +13,35 @@ and identities are what they were.
 from __future__ import annotations
 
 import enum
+import importlib
 import math
+import pkgutil
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, fields, is_dataclass, replace
+from datetime import UTC, datetime, time
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Annotated, Any, Literal
 
 import pytest
 
+import alphalab
+from alphalab.allocation.budget import CapitalBudget
 from alphalab.backtesting import BacktestEngine
+from alphalab.backtesting.provenance import RunProvenance
+from alphalab.common.ids import IdStreamPosition
+from alphalab.common.order_terms import OrderTerms
+from alphalab.instrument.snapshot import InstrumentRegistrySnapshot
 from alphalab.lifecycle import digest_run
+from alphalab.market.bar import TimeFrame
 from alphalab.persistence import deserialize, serialize
 from alphalab.persistence.exceptions import StateDecodeError
+from alphalab.portfolio.amounts import CurrencyAmounts
+from alphalab.risk.limits import DailyLossLimit
+from alphalab.runtime.retention import RetentionPolicy
 from alphalab.runtime.run_snapshot import RunObjects, capture, from_primitives, restore
+from alphalab.runtime.schedule_check import ScheduleBinding
 from alphalab.runtime.snapshot import RuntimeObjects
 from alphalab.strategy import (
     StrategyConfigurationError,
@@ -123,9 +136,9 @@ def _same_types(left: Any, right: Any, where: str = "config") -> None:
     elif isinstance(left, list | tuple):
         for index, (a, b) in enumerate(zip(left, right, strict=True)):
             _same_types(a, b, f"{where}[{index}]")
-    elif hasattr(left, "__dataclass_fields__"):
-        for name in left.__dataclass_fields__:
-            _same_types(getattr(left, name), getattr(right, name), f"{where}.{name}")
+    elif is_dataclass(left):
+        for item in fields(left):
+            _same_types(getattr(left, item.name), getattr(right, item.name), f"{where}.{item.name}")
 
 
 def _state(strategy: ScriptedStrategy, configured: Any) -> Any:
@@ -165,8 +178,12 @@ def _typed() -> Typed:
 
 
 def _config_of(payload: Any) -> Any:
+    return _record_of(payload)["config"]
+
+
+def _record_of(payload: Any) -> Any:
     (record,) = payload["pipeline"]["strategy"]
-    return record["config"]
+    return record
 
 
 # --------------------------------------------------------------------------- #
@@ -387,6 +404,214 @@ def test_decoding_is_the_inverse_of_the_encoder_for_the_declared_type() -> None:
     assert decode_configuration(encoded, Bands) == BANDS
     with pytest.raises(StrategyConfigurationError, match="expected an object of Bands"):
         decode_configuration([encoded], Bands)
+
+
+# --------------------------------------------------------------------------- #
+# A class that writes itself in a form of its own (v4.4, V44-F76)
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class Money:
+    """A setting written ``"5.00 USD"``, by a class that says how that is read."""
+
+    amount: Decimal
+    currency: str
+
+    def __serializable__(self) -> str:
+        return f"{self.amount} {self.currency}"
+
+    @classmethod
+    def __from_serializable__(cls, written: Any) -> Money:
+        amount, currency = written.split()
+        return cls(Decimal(amount), currency.upper())
+
+
+@dataclass(frozen=True)
+class Slip:
+    """A setting written ``"5bp"``, by a class that does not."""
+
+    points: int
+
+    def __serializable__(self) -> str:
+        return f"{self.points}bp"
+
+
+@dataclass(frozen=True)
+class Bars:
+    every: TimeFrame
+    also: tuple[TimeFrame, ...]
+    floor: CurrencyAmounts
+    stake: Money | None = None
+
+
+BARS = Bars(
+    every=TimeFrame.H1,
+    also=(TimeFrame.parse("2h"), TimeFrame.MN1),
+    floor=CurrencyAmounts({"USD": Decimal("-1.50"), "EUR": Decimal("1E+3")}),
+    stake=Money(Decimal("5.00"), "USD"),
+)
+#: What a run configured with ``Bars(H1, (2h, 1M), {EUR: 1E+3, USD: -1.50})`` records. v4.3.0
+#: writes the same, and could not read it.
+WRITTEN = '{"also":["2h","1M"],"every":"1h","floor":{"EUR":"1E+3","USD":"-1.50"},"stake":null}'
+
+
+class Barred(ScriptedStrategy):
+    configuration_type = Bars
+
+
+def _barred() -> Barred:
+    return Barred(STRATEGY, ASSET, {})
+
+
+def test_a_setting_that_writes_itself_reads_back_as_itself() -> None:
+    payload = _payload(_barred(), BARS)
+    assert _config_of(payload)["every"] == "1h"
+    assert _config_of(payload)["stake"] == "5.00 USD"
+
+    restored = _restored(payload, _barred())
+
+    assert restored == BARS
+    _same_types(restored, BARS)
+
+
+def test_what_an_earlier_release_wrote_of_one_is_read() -> None:
+    unstaked = replace(BARS, stake=None)
+    assert serialize(unstaked) == WRITTEN, "the record has not moved"
+
+    payload = _payload(_barred(), unstaked)
+    _config_of(payload).clear()
+    _config_of(payload).update(deserialize(WRITTEN))
+
+    assert _restored(payload, _barred()) == unstaked
+
+
+@pytest.mark.parametrize(
+    ("field_name", "recorded", "named"),
+    [
+        ("every", "01h", r"every: TimeFrame refused the recorded value: '01h' is not an interval"),
+        ("every", "1x", r"every: TimeFrame refused the recorded value: '1x' is not an interval"),
+        ("every", 60, r"every: TimeFrame refused the recorded value: 60 is not an interval"),
+        # An object of its fields is not what the class writes.
+        ("every", {"count": 1, "unit": "h"}, "every: TimeFrame refused the recorded value"),
+        ("also", ["2h", None], r"also\[1\]: TimeFrame refused the recorded value: None"),
+        ("floor", ["USD"], "floor: CurrencyAmounts refused .* is not a mapping"),
+        ("floor", {"USD": 1.5}, "floor: CurrencyAmounts refused .*1.5 is not an amount of USD"),
+        ("floor", {"USD": "much"}, "floor: CurrencyAmounts refused .*'much' is not an amount"),
+        ("floor", {"USD": "NaN"}, r"floor.amounts\['USD'\]: .* is not finite"),
+        ("floor", {"amounts": {"USD": "1"}}, "floor: CurrencyAmounts refused"),
+        ("stake", "5.00 usd", "stake: Money makes .* of the '5.00 usd' recorded"),
+        ("stake", 5, "stake: Money refused the recorded value"),
+    ],
+)
+def test_a_form_its_class_did_not_write_is_refused(
+    field_name: str, recorded: Any, named: str
+) -> None:
+    payload = _payload(_barred(), BARS)
+    _config_of(payload)[field_name] = recorded
+
+    with pytest.raises(StateDecodeError, match=named):
+        _restored(payload, _barred())
+
+
+def test_a_class_that_does_not_say_how_it_is_read_is_refused_by_name() -> None:
+    """Configured, as it always was: the run is as good as it was, and says why it cannot go on."""
+
+    class Slipped(ScriptedStrategy):
+        configuration_type = Slip
+
+    payload = _payload(Slipped(STRATEGY, ASSET, {}), Slip(5))
+    assert _config_of(payload) == "5bp"
+    with pytest.raises(StateDecodeError, match="Slip declares __serializable__ and no __from_"):
+        _restored(payload, Slipped(STRATEGY, ASSET, {}))
+
+    # One that names its own fields is read by them.
+    _record_of(payload)["config"] = {"points": 5}
+    assert _restored(payload, Slipped(STRATEGY, ASSET, {})) == Slip(5)
+    _record_of(payload)["config"] = {"pips": 5}
+    with pytest.raises(StateDecodeError, match="no field 'pips': Slip declares __serializable__"):
+        _restored(payload, Slipped(STRATEGY, ASSET, {}))
+
+
+#: One of each class of ours that writes itself in a way of its own, and a strategy may declare.
+OURS: tuple[Any, ...] = (
+    CapitalBudget(
+        Decimal("1000"), Decimal("500"), strategy_budgets=MappingProxyType({"A": Decimal("5")})
+    ),
+    CurrencyAmounts({"USD": Decimal("1.50")}),
+    DailyLossLimit(Decimal("250"), "America/New_York", time(9, 30)),
+    IdStreamPosition(seed=7, draws=3),
+    InstrumentRegistrySnapshot(instruments=()),
+    OrderTerms.limit(Decimal("99.5"), one_of="exit"),
+    RetentionPolicy(results=5),
+    RunProvenance("result", "0" * 64, ScheduleBinding("alphalab.schedule_binding.v1", None)),
+    TimeFrame.parse("90s"),
+)
+#: Parts of a run's record. Each holds events of more kinds than its field names, so one that has
+#: any is refused when a strategy is configured with it, and nobody has a reason to.
+OF_A_RUN = {"ExecutionRecord", "RiskRecord"}
+
+
+@pytest.mark.parametrize("value", OURS, ids=lambda value: type(value).__name__)
+def test_a_class_of_ours_that_writes_itself_reads_back(value: Any) -> None:
+    kind = type(value)
+    require_configuration(value, kind)
+    restored = decode_configuration(deserialize(serialize(value)), kind, recorded=True)
+
+    assert restored == value
+    _same_types(restored, value)
+
+
+def test_no_class_of_ours_that_writes_itself_is_left_out() -> None:
+    """A class given a form of its own, and no inverse, is a setting no saved run gives back."""
+
+    found = set()
+    for module in pkgutil.walk_packages(alphalab.__path__, "alphalab."):
+        for kind in vars(importlib.import_module(module.name)).values():
+            if not (isinstance(kind, type) and kind.__module__.startswith("alphalab.")):
+                continue
+            if is_dataclass(kind) and hasattr(kind, "__serializable__"):
+                with pytest.raises(StrategyConfigurationError) as refused:
+                    require_configuration(object(), kind)
+                # The value is refused only where the type is not.
+                if f"config: expected a {kind.__name__}, found object" in str(refused.value):
+                    found.add(kind.__name__)
+
+    # Declared as itself, a TypedConfiguration reads back by what it recorded of its types.
+    found.remove("TypedConfiguration")
+    assert found == {type(value).__name__ for value in OURS} | OF_A_RUN
+
+
+def test_an_inverse_that_makes_something_else_is_refused() -> None:
+    @dataclass(frozen=True)
+    class Odd:
+        size: int
+
+        def __serializable__(self) -> str:
+            return str(self.size)
+
+        @classmethod
+        def __from_serializable__(cls, written: Any) -> Any:
+            return int(written)
+
+    with pytest.raises(StrategyConfigurationError, match="config: expected a Odd, found int 5"):
+        decode_configuration("5", Odd)
+
+
+def test_a_candidate_may_name_the_fields_or_the_form() -> None:
+    """An experiment's candidate is composed, not recorded: it is read either way."""
+
+    by_form = {"every": "1h", "also": [], "floor": {"USD": "2"}}
+    by_fields = {
+        "every": {"count": 1, "unit": "IntervalUnit.HOUR"},
+        "also": [],
+        "floor": {"amounts": {"USD": "2"}},
+    }
+    meant = Bars(TimeFrame.H1, (), CurrencyAmounts({"USD": Decimal("2")}))
+    assert decode_configuration(by_form, Bars) == meant
+    assert decode_configuration(by_fields, Bars) == meant
+    with pytest.raises(StrategyConfigurationError, match=r"config.every: TimeFrame refused .*1y"):
+        decode_configuration({**by_form, "every": "1y"}, Bars)
 
 
 def test_a_paused_replay_resumes_with_the_declared_configuration() -> None:

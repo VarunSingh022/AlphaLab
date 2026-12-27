@@ -33,6 +33,7 @@ from dataclasses import is_dataclass
 from datetime import date, time
 from decimal import Decimal
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 from uuid import UUID
 
@@ -78,6 +79,11 @@ class DeterministicEncoder(json.JSONEncoder):
             # when a bare log is serialized; inside a dataclass, the conversion
             # has already happened in dataclass_to_dict.
             return with_instants_written(list(obj))
+        if isinstance(obj, MappingProxyType):
+            # A mapping nobody may edit is written as the one it is a view of, as it is inside
+            # a dataclass. Reached when one is serialized bare, or a projection holds one: a
+            # budget's ceilings given read-only (v4.4, V44-F77).
+            return with_instants_written(dict(obj))
         if isinstance(obj, Enum):
             # StrEnum members never reach here (json encodes them natively);
             # plain Enum members serialize by name, as they always have.

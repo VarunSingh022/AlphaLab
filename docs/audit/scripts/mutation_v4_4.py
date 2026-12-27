@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1598) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1632) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -101,7 +101,7 @@ told, and what a limit order sent through the market pays, what a
 venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF1383),
 and orders of which one trades (W34, VF1384-VF1525); what a strategy
 reads of an order-by-order feed (W34, VF1526-VF1533); and what a release keeps for the
-one before (W35, VF1534-VF1598).
+one before (W35, VF1534-VF1632).
 Run them with ``--only VF01,...``.
 """
 
@@ -673,6 +673,7 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_MARKET_BAR_PY = "alphalab/market/bar.py"
 _COMMON_ISO_PY = "alphalab/common/iso.py"
 _FUTURES_ROLL_PY = "alphalab/futures/roll.py"
 _RUNTIME_CALENDARS_PY = "alphalab/runtime/calendars.py"
@@ -2339,7 +2340,8 @@ V44: tuple[Any, ...] = (
         "VF211",
         "a damaged account's refusal leaves the decoder as another error",
         _PORTFOLIO_SNAPSHOT,
-        '        raise StateDecodeError(f"{where} is not an account: {exc}") from exc\n',
+        '        raise StateDecodeError(f"{where} is not an account: {exc or '
+        'repr(exc)}") from exc\n',
         "        raise\n",
     ),
     Mutation(
@@ -12757,6 +12759,279 @@ V44: tuple[Any, ...] = (
         _RUNTIME_PIPELINE_PERFORMANCE_PY,
         "            opened = held is None and asset_id in contracts\n",
         "            opened = held is None\n",
+    ),
+    # --- ADR-0101 / V44-F74, V44-F75: a payload is read as the version it is -----
+    Mutation(
+        "VF1599",
+        "A payload of an older version would be read whatever it held.",
+        _UPGRADE,
+        "            held = next((name for name in step.adds if _holds(data, "
+        'name.split("."))), None)\n',
+        "            held = None\n",
+    ),
+    Mutation(
+        "VF1600",
+        "A field of each item of a list would be asked of the list.",
+        _UPGRADE,
+        "    items = found if each and isinstance(found, Sequence) else (found,)\n",
+        "    items = (found,)\n",
+    ),
+    Mutation(
+        "VF1601",
+        "A captured replay said to be of version 3 would lose its capture.",
+        _REPLAY_SNAPSHOT,
+        "            upgrade=_v3_to_v4,\n"
+        '            adds=("capture",),\n'
+        "            in_place=False,\n",
+        "            upgrade=_v3_to_v4,\n",
+    ),
+    Mutation(
+        "VF1602",
+        "A replay said to be of version 2 would lose its registry's digest.",
+        _REPLAY_SNAPSHOT,
+        '            upgrade=_v2_to_v3,\n            adds=("instruments_digest",),\n',
+        "            upgrade=_v2_to_v3,\n",
+    ),
+    Mutation(
+        "VF1603",
+        "A feed said to be of version 1 would lose its curves.",
+        _FX_FEED,
+        "            in_place=False,\n            adds=_CURVES,\n",
+        "            in_place=False,\n",
+    ),
+    Mutation(
+        "VF1604",
+        "A registry said to be of version 3 would lose its contracts' terms.",
+        _INSTRUMENT_SNAPSHOT,
+        "            upgrade=_v3_to_v4,\n"
+        "            adds=(\n"
+        '                "instruments[].last_trade_at",\n'
+        '                "instruments[].terms",\n'
+        '                "instruments[].settlement",\n'
+        '                "instruments[].margin",\n'
+        '                "instruments[].borrow",\n'
+        '                "instruments[].tick",\n'
+        "            ),\n",
+        "            upgrade=_v3_to_v4,\n",
+    ),
+    Mutation(
+        "VF1605",
+        "A registry said to be of version 2 would lose its classifications.",
+        _INSTRUMENT_SNAPSHOT,
+        '            upgrade=_v2_to_v3,\n            adds=("instruments[].dimensions",),\n',
+        "            upgrade=_v2_to_v3,\n",
+    ),
+    Mutation(
+        "VF1606",
+        "A book said to be of version 4 would lose what its contracts are worth.",
+        _PORTFOLIO_SNAPSHOT,
+        '            upgrade=_v4_to_v5,\n            adds=("positions[].economics",),\n',
+        "            upgrade=_v4_to_v5,\n",
+    ),
+    Mutation(
+        "VF1607",
+        "A pipeline said to be of version 7 would lose how its simulator was configured.",
+        _RUNTIME_SNAPSHOT,
+        "            upgrade=_v7_to_v8,\n"
+        '            adds=("config.sizing_model_description", '
+        '"config.simulator_description"),\n',
+        "            upgrade=_v7_to_v8,\n",
+    ),
+    Mutation(
+        "VF1608",
+        "A pipeline said to be of version 5 would lose its calendars.",
+        _RUNTIME_SNAPSHOT,
+        "            upgrade=_v5_to_v6,\n"
+        "            adds=(\n"
+        '                "dropped",\n'
+        '                "config.calendars",\n'
+        '                "config.retention",\n'
+        '                "config.budget.enforce_strategy_budgets",\n'
+        '                "config.risk_limits.classification",\n'
+        "            ),\n",
+        "            upgrade=_v5_to_v6,\n",
+    ),
+    Mutation(
+        "VF1609",
+        "A pipeline said to be of version 4 would subscribe its strategies to everything.",
+        _RUNTIME_SNAPSHOT,
+        '            upgrade=_v4_to_v5,\n            adds=("strategy[].started",),\n',
+        "            upgrade=_v4_to_v5,\n",
+    ),
+    Mutation(
+        "VF1610",
+        "A pipeline said to be of version 3 would lose its daily loss limit.",
+        _RUNTIME_SNAPSHOT,
+        "            upgrade=_v3_to_v4,\n"
+        '            adds=("config.fill_timing", "risk.trading_day", "risk.day_start_nav"),\n',
+        "            upgrade=_v3_to_v4,\n",
+    ),
+    Mutation(
+        "VF1611",
+        "An allocation said to be of version 1 would lose what each strategy holds.",
+        _ALLOCATION_SNAPSHOT,
+        '            upgrade=_v1_to_v2,\n            adds=("strategy_positions",),\n',
+        "            upgrade=_v1_to_v2,\n",
+    ),
+    Mutation(
+        "VF1612",
+        "A run said to be of version 4 would lose how its fill policy was configured.",
+        _RUN_SNAPSHOT,
+        '            upgrade=_v4_to_v5,\n            adds=("fill_policy_description",),\n',
+        "            upgrade=_v4_to_v5,\n",
+    ),
+    Mutation(
+        "VF1613",
+        "A session said to be of version 2 would lose its registry's digest.",
+        _LIVE_SNAPSHOT,
+        '            upgrade=_v2_to_v3,\n            adds=("instruments_digest",),\n',
+        "            upgrade=_v2_to_v3,\n",
+    ),
+    Mutation(
+        "VF1614",
+        "Orders said to be of version 1 would all be good for the day.",
+        _OMS_SNAPSHOT,
+        "            upgrade=_v1_to_v2,\n"
+        '            adds=("orders[].time_in_force", "orders[].expire_at", '
+        '"orders[].triggered_at"),\n',
+        "            upgrade=_v1_to_v2,\n",
+    ),
+    Mutation(
+        "VF1615",
+        "A plan's book said to be of version 1 would lose which children have still "
+        "to meet the book.",
+        _ALGORITHMIC,
+        '        if "arriving" in payload:\n',
+        '        if "arriving" in payload and not payload["arriving"]:\n',
+    ),
+    Mutation(
+        "VF1616",
+        "A damaged plan would be planned before its name was asked.",
+        _ALGORITHMIC,
+        "    named = _run_id(parent, algorithm, terms)\n",
+        "    named = start_algorithm(parent, algorithm, terms).algorithm_id\n",
+    ),
+    Mutation(
+        "VF1617",
+        "A rounding no arithmetic can hold would raise Decimal's own error.",
+        _PORTFOLIO_SNAPSHOT,
+        "    except (ArithmeticError, PortfolioError, UnknownCurrencyUnitsError) as exc:\n",
+        "    except (PortfolioError, UnknownCurrencyUnitsError) as exc:\n",
+    ),
+    Mutation(
+        "VF1618",
+        "A dealer's currency of no known unit would be refused as something else.",
+        _PORTFOLIO_SNAPSHOT,
+        "    except (ArithmeticError, PortfolioError, UnknownCurrencyUnitsError) as exc:\n",
+        "    except (ArithmeticError, PortfolioError) as exc:\n",
+    ),
+    Mutation(
+        "VF1619",
+        "A quote numbered below zero would be refused as no payload's.",
+        _FX_FEED,
+        '        raise StateDecodeError(f"{where}.quote is not a quote: {exc}") from exc\n',
+        "        raise\n",
+    ),
+    # --- ADR-0101 / V44-F76, V44-F77: a setting comes back as what it was -----
+    Mutation(
+        "VF1620",
+        "A class's own form would be read as the object of its fields.",
+        _CONFIGURATION,
+        "    if read is not None and (recorded or type(value) is not dict or not "
+        "names.issuperset(value)):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1621",
+        "What was recorded of a class that writes itself would be read as its fields "
+        "where it could.",
+        _CONFIGURATION,
+        "    if read is not None and (recorded or type(value) is not dict or not "
+        "names.issuperset(value)):\n",
+        "    if read is not None and (type(value) is not dict or not names.issuperset(value)):\n",
+    ),
+    Mutation(
+        "VF1622",
+        "A candidate could not name the fields of a class that writes itself.",
+        _CONFIGURATION,
+        "    if read is not None and (recorded or type(value) is not dict or not "
+        "names.issuperset(value)):\n",
+        "    if read is not None:\n",
+    ),
+    Mutation(
+        "VF1623",
+        "A candidate could not give the form of a class that writes a mapping.",
+        _CONFIGURATION,
+        "    if read is not None and (recorded or type(value) is not dict or not "
+        "names.issuperset(value)):\n",
+        "    if read is not None and (recorded or type(value) is not dict):\n",
+    ),
+    Mutation(
+        "VF1624",
+        "What a class's inverse makes would not be held to be of the class.",
+        _CONFIGURATION,
+        "    _require(made, declared, where)\n    if recorded and _recorded_text(made)",
+        "    if recorded and _recorded_text(made)",
+    ),
+    Mutation(
+        "VF1625",
+        "A class's inverse could make something else of what was recorded.",
+        _CONFIGURATION,
+        "    if recorded and _recorded_text(made) != _recorded_text(value):\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1626",
+        "A class's refusal of a damaged setting would come out as its own.",
+        _CONFIGURATION,
+        "    except Exception as refused:  # the class's own constraints refused it\n"
+        "        raise _refuse(\n"
+        '            where, f"{declared.__name__} refused the recorded value: {refused}"\n'
+        "        ) from refused\n"
+        "    _require(made",
+        "    except ZeroDivisionError:\n        raise\n    _require(made",
+    ),
+    Mutation(
+        "VF1627",
+        "A refusal would not say which method a class is missing.",
+        _CONFIGURATION,
+        '    if not hasattr(declared, "__serializable__"):\n        return ""\n    return (\n',
+        '    if declared:\n        return ""\n    return (\n',
+    ),
+    Mutation(
+        "VF1628",
+        "A read-only mapping in what a class writes of itself would be refused.",
+        _SERIALIZER,
+        "        if isinstance(obj, MappingProxyType):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1629",
+        "An instant in a read-only mapping would lose its last digits.",
+        _SERIALIZER,
+        "            return with_instants_written(dict(obj))\n",
+        "            return dict(obj)\n",
+    ),
+    Mutation(
+        "VF1630",
+        "An amount written as a number would be read as one.",
+        _AMOUNTS,
+        "    if isinstance(text, str):\n",
+        "    if text is not None:\n",
+    ),
+    Mutation(
+        "VF1631",
+        "A list would be read as amounts.",
+        _AMOUNTS,
+        "        if not isinstance(written, Mapping):\n            raise PortfolioError(",
+        "        if written is None:\n            raise PortfolioError(",
+    ),
+    Mutation(
+        "VF1632",
+        "A time frame could be written and not read.",
+        _MARKET_BAR_PY,
+        "        return cls.parse(written)\n",
+        "        return cls(**written)\n",
     ),
 )
 

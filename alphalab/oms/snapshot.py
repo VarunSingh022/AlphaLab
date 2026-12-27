@@ -439,6 +439,7 @@ OMS_SCHEMA_HISTORY = SchemaHistory(
             1,
             "version 2 records each order's time in force, expiry and stop trigger",
             upgrade=_v1_to_v2,
+            adds=("orders[].time_in_force", "orders[].expire_at", "orders[].triggered_at"),
         ),
         whole_nanoseconds_step(2),
     ),

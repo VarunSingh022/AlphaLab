@@ -804,18 +804,33 @@ INSTRUMENT_SCHEMA_HISTORY = SchemaHistory(
             "version 2 carries dated aliases, aliases registered after a declaration, and each "
             "instrument's economics",
             upgrade=_v1_to_v2,
+            adds=(
+                "instruments[].dated_aliases",
+                "instruments[].later_aliases",
+                "instruments[].later_dated_aliases",
+                "instruments[].economics",
+            ),
         ),
         SchemaStep(
             2,
             "version 3 carries each instrument's classifications along dimensions other "
             "than sector; no earlier registry had any",
             upgrade=_v2_to_v3,
+            adds=("instruments[].dimensions",),
         ),
         SchemaStep(
             3,
             "version 4 carries each instrument's last trading instant and contract terms; "
             "no earlier registry declared either",
             upgrade=_v3_to_v4,
+            adds=(
+                "instruments[].last_trade_at",
+                "instruments[].terms",
+                "instruments[].settlement",
+                "instruments[].margin",
+                "instruments[].borrow",
+                "instruments[].tick",
+            ),
         ),
         SchemaStep(
             4,

@@ -29,6 +29,7 @@ import pytest
 
 from alphalab.backtesting.replay_snapshot import capture as capture_replay
 from alphalab.backtesting.replay_snapshot import from_primitives
+from alphalab.execution.algorithms import start_algorithm
 from alphalab.lifecycle import digest_run
 from alphalab.market.depth import (
     BookSide,
@@ -206,3 +207,29 @@ def test_a_loss_limits_day_starts_at_a_time_every_python_reads(start: str) -> No
     assert _daily_loss_limit(limit, "limit") == DailyLossLimit(Decimal(1000), "UTC", time(9, 30))
     with pytest.raises(StateDecodeError, match="limit is not a valid daily loss limit"):
         _daily_loss_limit({**limit, "day_start": start}, "limit")
+
+
+def test_a_plan_is_held_to_its_name_before_it_is_planned(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A schedule of ten to the thirtieth slices was planned first, which does not end (V44-F74)."""
+
+    from tests.regression import v4_4_0_workloads as workloads
+
+    name = "replay_walked_plan.json"
+    payload = json.loads((FIXTURES / "v4.4.0" / name).read_text(encoding="utf-8"))
+    payload["algorithms"]["finished"][0]["algorithm"]["algorithm"]["slices"] = 10**30
+
+    def planned(parent: Any, algorithm: Any, terms: Any) -> Any:
+        assert algorithm.slices == 1, "a schedule was planned before its name was asked"
+        return start_algorithm(parent, algorithm, terms)
+
+    monkeypatch.setattr("alphalab.backtesting.algorithmic.start_algorithm", planned)
+    with pytest.raises(StateDecodeError, match="the payload was altered"):
+        workloads.BY_FIXTURE[name].inputs().restore(from_primitives(payload))
+
+
+@pytest.mark.parametrize(("field", "value"), [("rounding", "9" * 40), ("currency", "QQQ")])
+def test_an_account_whose_agreement_nothing_can_book_is_refused(field: str, value: str) -> None:
+    payload = saved("replay_margined_forward", "v4.4.0")
+    payload["account"]["agreements"][0][field] = value
+    with pytest.raises(StateDecodeError, match="account is not an account"):
+        portfolio.from_primitives(payload)
