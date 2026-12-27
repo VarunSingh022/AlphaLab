@@ -241,19 +241,21 @@ def project(
     committed_gross = exposure.gross_exposure
     committed_net = exposure.net_exposure
     working_growth = _ZERO
-    summed = (
-        working.committed(committed_gross, committed_net)
-        if isinstance(working, SummedExposures)
-        else None
-    )
-    if summed is not None:
-        committed_gross, committed_net, working_growth = summed
-    else:
-        for asset_id, pending in working.items():
-            gross, net, growth = committed_by(exposure.asset_exposure.get(asset_id, _ZERO), pending)
-            committed_gross = ctx.add(committed_gross, gross)
-            committed_net = ctx.add(committed_net, net)
-            working_growth = ctx.add(working_growth, growth)
+    if working is not NO_WORKING_ORDERS:  # nothing working commits nothing: most orders
+        summed = (
+            working.committed(committed_gross, committed_net)
+            if isinstance(working, SummedExposures)
+            else None
+        )
+        if summed is not None:
+            committed_gross, committed_net, working_growth = summed
+        else:
+            for asset_id, pending in working.items():
+                filled = exposure.asset_exposure.get(asset_id, _ZERO)
+                gross, net, growth = committed_by(filled, pending)
+                committed_gross = ctx.add(committed_gross, gross)
+                committed_net = ctx.add(committed_net, net)
+                working_growth = ctx.add(working_growth, growth)
 
     pending_here = working.get(request.asset_id)
     committed_position = (

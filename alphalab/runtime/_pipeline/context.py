@@ -22,6 +22,7 @@ from alphalab.runtime._pipeline.model import (
     MarginPosition,
 )
 from alphalab.runtime.context_views import (
+    _NO_ORDERS,
     CapitalView,
     HistoryView,
     HoldingsView,
@@ -118,7 +119,8 @@ def _populate_context(
     universe_view = UniverseView(
         instruments, as_of, state.execution.reopened, market.auctions, market.controls
     )
-    working = _WorkingOrders(state.oms, allocation)
+    # None is working on most records of a run whose orders fill in the step that places them.
+    working = _WorkingOrders(state.oms, allocation) if allocation.contributions else None
     holdings = allocation.strategy_positions
 
     def populate(strategy_id: str) -> StrategyContext:
@@ -135,7 +137,7 @@ def _populate_context(
         return evolve(
             supplied,
             portfolio=portfolio_view,
-            orders=OrderView._over(working, strategy_id),
+            orders=_NO_ORDERS if working is None else OrderView._over(working, strategy_id),
             risk_view=risk_view,
             market=market_view,
             history=history_view,

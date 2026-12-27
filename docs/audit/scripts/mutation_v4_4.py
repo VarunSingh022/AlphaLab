@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1636) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1661) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -101,7 +101,8 @@ told, and what a limit order sent through the market pays, what a
 venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF1383),
 and orders of which one trades (W34, VF1384-VF1525); what a strategy
 reads of an order-by-order feed (W34, VF1526-VF1533); and what a release keeps for the
-one before (W35, VF1534-VF1636).
+one before (W35, VF1534-VF1636); and what a run is asked at each record (W36,
+VF1637-VF1661).
 Run them with ``--only VF01,...``.
 """
 
@@ -152,6 +153,27 @@ _QUEUES = "alphalab/runtime/_pipeline/queues.py"
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
+    "SP73": Mutation(
+        "SP73",
+        "what only feedback asked is neither exercised nor elected",
+        "alphalab/runtime/execution_pipeline.py",
+        "        if instructed or (feedback_intents and _instructs(feedback_intents)):\n",
+        "        if instructed:\n",
+    ),
+    "SP141": Mutation(
+        "SP141",
+        "a batch with an instruction allocated without the instructions step",
+        "alphalab/runtime/execution_pipeline.py",
+        "        instructed = bool(pending) and _instructs(pending)\n        if instructed:\n",
+        "        instructed = bool(pending) and _instructs(pending)\n        if False:\n",
+    ),
+    "XR30": Mutation(
+        "XR30",
+        "allocation sizes a package given to it directly",
+        "alphalab/allocation/engine.py",
+        "            if intent.kind not in _ORDERS:\n",
+        "            if intent.kind not in (*_ORDERS, IntentKind.PACKAGE):\n",
+    ),
     # v4.3.0's release commit moved the section to 4.3, whose line the guard now reads.
     "O03": Mutation(
         "O03",
@@ -213,13 +235,6 @@ RETARGETED: dict[str, Any] = {
         "alphalab/backtesting/capture.py",
         "                while self._next is not None and self._next < timestamp:\n",
         "                while self._next is not None and self._next <= timestamp:\n",
-    ),
-    "SP141": Mutation(
-        "SP141",
-        "a batch with an instruction allocated without the instructions step",
-        "alphalab/runtime/execution_pipeline.py",
-        "        if _instructs(pending):\n",
-        "        if False:\n",
     ),
     "MA57": Mutation(
         "MA57",
@@ -681,6 +696,7 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_OMS_IDS_PY = "alphalab/oms/ids.py"
 _PERSISTENCE_RUN_STORE_PY = "alphalab/persistence/run_store.py"
 _MARKET_BAR_PY = "alphalab/market/bar.py"
 _COMMON_ISO_PY = "alphalab/common/iso.py"
@@ -2800,8 +2816,8 @@ V44: tuple[Any, ...] = (
         "VF272",
         "an offset adds to the exposure",
         _FX_CALLS,
-        "-size if exposure.notional > 0 else size))\n",
-        "size if exposure.notional > 0 else -size))\n",
+        "        trades.append(_Forced(asset_id, {sid: -part for sid, part in parts.items()}))\n",
+        "        trades.append(_Forced(asset_id, dict(parts)))\n",
     ),
     Mutation(
         "VF273",
@@ -2986,7 +3002,8 @@ V44: tuple[Any, ...] = (
         "VF298",
         "an order placed on another instrument's event is filled by that event",
         _ROUTING,
-        "            _own_market(current, event, order.asset_id),\n",
+        "            event if shown_in == order.asset_id else _own_market(current, "
+        "event, order.asset_id),\n",
         "            event,\n",
     ),
     Mutation(
@@ -3879,7 +3896,7 @@ V44: tuple[Any, ...] = (
         "VF417",
         "an order on its way is priced as it was placed",
         _PIPELINE,
-        "        if _latency_spent(current):\n"
+        "        if state.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT:\n"
         "            current = _on_their_way(current, event)\n",
         "",
     ),
@@ -5374,8 +5391,8 @@ V44: tuple[Any, ...] = (
         "VF618",
         "an accrual's place forgets what the ledger dropped",
         _LEDGER,
-        "                known = _placed(known, transaction, log.dropped + len(log) - 1)\n",
-        "                known = _placed(known, transaction, len(log) - 1)\n",
+        "            known = _placed(known, transaction, log.dropped + len(log) - 1)\n",
+        "            known = _placed(known, transaction, len(log) - 1)\n",
     ),
     Mutation(
         "VF619",
@@ -9275,8 +9292,8 @@ V44: tuple[Any, ...] = (
         "VF1142",
         "Allocation sizes an amount of capital as an order.",
         _ALLOCATION,
-        "            if intent.kind is IntentKind.CAPITAL:\n",
-        "            if False:\n",
+        "            if intent.kind not in _ORDERS:\n",
+        "            if intent.kind not in (*_ORDERS, IntentKind.CAPITAL):\n",
     ),
     Mutation(
         "VF1143",
@@ -9874,8 +9891,8 @@ V44: tuple[Any, ...] = (
         "VF1221",
         "a close-out may be over the run's largest order",
         _FX_CALLS,
-        "        closing = _at_once(state, asset_id, offset.copy_abs(), rates, at)\n",
-        "        closing = offset.copy_abs()\n",
+        "        closing = _at_once(state, asset_id, size, rates, at)\n",
+        "        closing = size\n",
     ),
     Mutation(
         "VF1222",
@@ -9960,8 +9977,8 @@ V44: tuple[Any, ...] = (
         "VF1233",
         "what waits is not seen to have taken the cash",
         _RUN_RISK,
-        "            state.oms.active_orders\n            or ACCOUNTING_CONTEXT",
-        "            False\n            or ACCOUNTING_CONTEXT",
+        "                active\n                or ACCOUNTING_CONTEXT",
+        "                False\n                or ACCOUNTING_CONTEXT",
     ),
     Mutation(
         "VF1234",
@@ -10002,8 +10019,8 @@ V44: tuple[Any, ...] = (
         "VF1239",
         "a purchase is not paid with what is lent",
         _REPORTS,
-        "            or _spends_what_is_lent(state, report, signed_quantity, rates),\n",
-        "            or False,\n",
+        "        or (declared and _spends_what_is_lent(state, report, quantity, rates))\n",
+        "        or False\n",
     ),
     Mutation(
         "VF1240",
@@ -10284,7 +10301,7 @@ V44: tuple[Any, ...] = (
         "An order its latency keeps would be judged by the market it was sent into, "
         "and not by the one it reaches.",
         _PIPELINE,
-        "        if _latency_spent(current):\n"
+        "        if state.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT:\n"
         "            current = _on_their_way(current, event)\n",
         "        if current.execution.walked is not None:\n"
         "            current = _on_their_way(current, event)\n",
@@ -10369,8 +10386,9 @@ V44: tuple[Any, ...] = (
         "VF1287",
         "A venue's purchase its cash does not cover would stop the session.",
         _REPORTS,
-        "            financed=reported\n            or _purchased_on_margin(",
-        "            financed=_purchased_on_margin(",
+        "            financed=reported or (signed_quantity > 0 and "
+        "_is_financed(state, report, rates)),\n",
+        "            financed=signed_quantity > 0 and _is_financed(state, report, rates),\n",
     ),
     Mutation(
         "VF1288",
@@ -11603,12 +11621,8 @@ V44: tuple[Any, ...] = (
         "            if order.is_closed:\n"
         "                orders.append(order)\n"
         "                continue\n"
-        "        if (\n"
-        "            current.config.routing is ExecutionRouting.SIMULATED\n"
-        "            and _fund_record",
-        "        if (\n"
-        "            current.config.routing is ExecutionRouting.SIMULATED\n"
-        "            and _fund_record",
+        "        if simulated and _fund_record",
+        "        if simulated and _fund_record",
     ),
     Mutation(
         "VF1443",
@@ -11799,8 +11813,8 @@ V44: tuple[Any, ...] = (
         "VF1466",
         "The gate would judge an order beside its alternatives.",
         _RUN_RISK,
-        "    aside = _aside(state, request)\n    working = _working(",
-        "    aside = frozenset()\n    working = _working(",
+        "    aside = _ALL if request.terms.one_of is None else _aside(state, request)\n",
+        "    aside = _ALL\n",
     ),
     Mutation(
         "VF1467",
@@ -13071,6 +13085,191 @@ V44: tuple[Any, ...] = (
         _PERSISTENCE_RUN_STORE_PY,
         '        return header[:-1], payload.replace("\\r\\n", "\\n")\n',
         "        return header[:-1], payload\n",
+    ),
+    # --- ADR-0101 / V44-F79: a run is asked only about what it declares -----
+    Mutation(
+        "VF1637",
+        "A buy-in, a dealer's call and the account's margin would be read of no run.",
+        _PIPELINE,
+        "        if state.config.instruments is not None:\n            # A recalled short",
+        "        if False:\n            # A recalled short",
+    ),
+    Mutation(
+        "VF1638",
+        "A run that declares nothing would be asked about its margin at every record.",
+        _PIPELINE,
+        "        if state.config.instruments is not None:\n            # A recalled short",
+        "        if True:\n            # A recalled short",
+    ),
+    Mutation(
+        "VF1639",
+        "What a strategy instructs on the event would not be carried out at the step's end.",
+        _PIPELINE,
+        "        if instructed or (feedback_intents and _instructs(feedback_intents)):\n",
+        "        if feedback_intents and _instructs(feedback_intents):\n",
+    ),
+    Mutation(
+        "VF1640",
+        "What only feedback asked would be left out of what the step was asked.",
+        _PIPELINE,
+        "        asked = (*intents, *feedback_intents) if feedback_intents else intents\n",
+        "        asked = intents\n",
+    ),
+    Mutation(
+        "VF1641",
+        "What the orders working before the step filled would not be in its record.",
+        _PIPELINE,
+        "        if earlier is not _NO_ROUTING or amended is not _NO_ROUTING:\n",
+        "        if amended is not _NO_ROUTING:\n",
+    ),
+    Mutation(
+        "VF1642",
+        "What an amend placed would not be in the step's record.",
+        _PIPELINE,
+        "        if earlier is not _NO_ROUTING or amended is not _NO_ROUTING:\n",
+        "        if earlier is not _NO_ROUTING:\n",
+    ),
+    Mutation(
+        "VF1643",
+        "What works of a set would not be read for an intent that adds to it.",
+        _ROUTING,
+        "            names_a_set = True\n",
+        "            names_a_set = False\n",
+    ),
+    Mutation(
+        "VF1644",
+        "What allocation declined would be told to nobody.",
+        _ROUTING,
+        "    if not declined:\n        return allocation, requests, ()\n",
+        "    if True:\n        return allocation, requests, ()\n",
+    ),
+    Mutation(
+        "VF1645",
+        "Long-only would judge a position without what is working.",
+        _RUN_RISK,
+        "        if state.oms.working_orders_for(asset_id):\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "VF1646",
+        "The gate would judge an order without what is working.",
+        _RUN_RISK,
+        "        if active\n        else NO_WORKING_ORDERS\n",
+        "        if False\n        else NO_WORKING_ORDERS\n",
+    ),
+    Mutation(
+        "VF1647",
+        "A purchase past a short would not be asked for the cash its cover pays.",
+        _RUN_RISK,
+        "        if buying and (held < 0 or active)\n",
+        "        if buying and active\n",
+    ),
+    Mutation(
+        "VF1648",
+        "A purchase would not be asked for the cash that what is working pays.",
+        _RUN_RISK,
+        "        if buying and (held < 0 or active)\n",
+        "        if buying and held < 0\n",
+    ),
+    Mutation(
+        "VF1649",
+        "A strategy would be shown no order of its own.",
+        _CONTEXT,
+        "    working = _WorkingOrders(state.oms, allocation) if "
+        "allocation.contributions else None\n",
+        "    working = None\n",
+    ),
+    Mutation(
+        "VF1650",
+        "What is working would commit nothing in an order's projection.",
+        _PROJECTION,
+        "    if working is not NO_WORKING_ORDERS:",
+        "    if False:",
+    ),
+    Mutation(
+        "VF1651",
+        "A resting order's fill would be charged as one that takes.",
+        _SIMULATOR,
+        "            if level_price is None and not passive\n",
+        "            if level_price is None\n",
+    ),
+    Mutation(
+        "VF1652",
+        "A fill at a book's level would be charged as one at the touch.",
+        _SIMULATOR,
+        "            if level_price is None and not passive\n",
+        "            if not passive\n",
+    ),
+    Mutation(
+        "VF1653",
+        "A purchase on margin would be booked as if the cash paid it.",
+        _REPORTS,
+        "        (declared and _purchased_on_margin(state, report.asset_id, quantity))\n"
+        "        or ",
+        "        False\n        or ",
+    ),
+    Mutation(
+        "VF1654",
+        "A purchase on cash a line has not yet taken would stop the run.",
+        _REPORTS,
+        "        or _spends_owed_cash(state, report, quantity)\n",
+        "        or False\n",
+    ),
+    Mutation(
+        "VF1655",
+        "An instruction would be let through as an order is.",
+        _INTENT_SHAPE,
+        "_ORDERS: Final = (IntentKind.DELTA, IntentKind.TARGET_QUANTITY, "
+        "IntentKind.TARGET_WEIGHT)\n",
+        "_ORDERS: Final = (*IntentKind,)\n",
+    ),
+    Mutation(
+        "VF1656",
+        "An order's legs would be taken without a word.",
+        _INTENT_SHAPE,
+        "        if intent.legs:\n            _require_legs(intent)\n        return\n",
+        "        return\n",
+    ),
+    Mutation(
+        "VF1657",
+        "A cancel handed to allocation would be refused as a package.",
+        _ALLOCATION_ENGINE,
+        "    if intent.kind is IntentKind.CANCEL:\n"
+        "        # The pipeline withdraws working orders.\n",
+        "    if False:\n        # The pipeline withdraws working orders.\n",
+    ),
+    Mutation(
+        "VF1658",
+        "A ledger would look, at every entry, for what is not there.",
+        _LEDGER,
+        "        _set_accruals(grown, known)\n        return grown\n",
+        "        if known is not None:\n"
+        "            _set_accruals(grown, known)\n"
+        "        return grown\n",
+    ),
+    # --- ADR-0101 / V44-F79, continued: the risk decision, and an identifier's text -----
+    Mutation(
+        "VF1659",
+        "A contract settled by variation would be charged its whole value.",
+        _RUN_RISK,
+        "        charge = _buying_power_charge(state, request.asset_id, price, "
+        "rates, timestamp, buying)\n",
+        "        charge = None\n",
+    ),
+    Mutation(
+        "VF1660",
+        "The gate would not read the margin model the run declares.",
+        _RUN_RISK,
+        "        margin=None if instruments is None else _gate_margin(state, "
+        "request, rates, timestamp),\n",
+        "        margin=None,\n",
+    ),
+    Mutation(
+        "VF1661",
+        "An order's identifier would be asked for a text it has not said it lacks.",
+        _OMS_IDS_PY,
+        "        _set_text(self, None)\n",
+        "",
     ),
 )
 

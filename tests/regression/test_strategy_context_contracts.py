@@ -302,6 +302,7 @@ def test_the_table_names_the_views_the_pipeline_actually_overlays() -> None:
     import textwrap
 
     from alphalab.runtime import execution_pipeline
+    from alphalab.runtime._pipeline import context
 
     tree = ast.parse(textwrap.dedent(inspect.getsource(execution_pipeline._populate_context)))
 
@@ -333,6 +334,12 @@ def test_the_table_names_the_views_the_pipeline_actually_overlays() -> None:
 
     for field, _protocol, view, _null in SURFACES:
         value = overlaid[field]
+        if isinstance(value, ast.IfExp):
+            # ``orders``, of an account that has none working: the one empty view,
+            # and not a view built to say so (v4.4).
+            assert isinstance(value.body, ast.Name)
+            assert type(getattr(context, value.body.id)) is view
+            value = value.orelse
         if isinstance(value, ast.Name):
             # Built once, above the closure, and referenced by name.
             built = locals_to_class.get(value.id)

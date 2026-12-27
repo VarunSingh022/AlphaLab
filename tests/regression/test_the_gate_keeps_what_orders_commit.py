@@ -721,7 +721,8 @@ def test_an_asset_nothing_prices_commits_nothing_and_is_counted(
     assert first.asset_id not in working and first.asset_id not in set(working)
     assert len(working) == len(state.oms.active_orders) - 1
     _judged(state, rates)
-    assert compared.counted["kept"] and not compared.counted["a pass"] - 8  # as they were placed
+    # As they were placed, each beside those before it: the first beside none, and not asked.
+    assert compared.counted["kept"] and compared.counted["a pass"] == 7
 
 
 def test_a_rate_the_book_was_not_valued_with_leaves_it_to_the_pass(

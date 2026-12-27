@@ -1785,6 +1785,17 @@
       "fix": "ADR-0101 section 3. The store writes and reads the bytes. An envelope that ends with a carriage return, which none does of itself, was written on Windows before v4.4, and its line ends are given back as they were put.",
       "tests": "tests/regression/test_run_state_store.py; found by hosted CI on b1aca8b, whose three Windows cells wrote this release's frozen set again and got one file of ninety-one otherwise",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F79",
+      "date": "2026-12-27",
+      "workstream": "W36",
+      "kind": "cost of v4.4.0's own work, unreleased",
+      "what": "A step of a run that declares nothing new cost about 5% more than at 5430b19, where D-16's work was merged into this line. No one change did it. With each thing a run may now declare had come a question asked at every record, and by W35 there were some thirty calls a record more.",
+      "cause": "A run that declares no instrument was asked whether a short of its was recalled, a dealer called for margin, its margin stood and an NDF was unfixed; every order, whether it was one of a set of alternatives, was on margin or was paid with what is lent. Two things cost more than a question. A ledger looked at each entry for an index it had not built, and an order's identifier for a text it had not written (that since v4.3): to find an attribute missing raises an error inside the interpreter, and costs as much as the entry or the text. And an intent was held to each kind of instruction in turn, by the names of an enumeration's members, which CPython looks up afresh each time.",
+      "fix": "Each is asked once, of what the run declares, before anything is called. No run computes anything otherwise, and every identity is the one it was. Paired with 5430b19 on the reference machine, the pipeline, backtest, replay and marks read 4.4, 4.6, 4.5 and 3.4% dearer at 278424e under 3.12.4 and 0.9, 1.1, 1.1 and -0.1% with this; under 3.14.10, 4.5, 4.9, 4.0 and 4.7%, and 0.9, 1.0, 1.1 and 1.8%. The rest is fields the new features carry.",
+      "tests": "tests/regression/test_a_run_is_asked_only_about_what_it_declares.py: of the twelve functions that answer these questions a plain run enters none, and what is skipped would have changed nothing. VF1637 to VF1661.",
+      "status": "Fixed"
     }
   ],
   "compatibility": [

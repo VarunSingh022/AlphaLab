@@ -26,7 +26,8 @@ class _KnowsAccruals:
 
     __slots__ = ("_accruals",)
 
-    _accruals: PersistentMap[object, _Accruals]
+    #: ``None`` while nothing has asked; not set at all until the ledger has grown.
+    _accruals: PersistentMap[object, _Accruals] | None
 
 
 @slot_init
@@ -43,12 +44,17 @@ class TransactionLedger(_KnowsAccruals):
 
     def append(self, transaction: Transaction) -> "TransactionLedger":
         grown = TransactionLedger(self.transactions.append(transaction))
-        known: PersistentMap[object, _Accruals] | None = getattr(self, "_accruals", None)
-        if known is not None:
-            if transaction.type is TransactionType.ACCRUAL:
-                log = grown.transactions
-                known = _placed(known, transaction, log.dropped + len(log) - 1)
-            _set_accruals(grown, known)
+        try:
+            known = self._accruals
+        except AttributeError:
+            # Set by nothing yet: a new ledger, or one read back or copied. Each it grows
+            # into has it, None or not, since this runs on every entry and to look for
+            # what is not there costs many times what reading it does.
+            known = None
+        if known is not None and transaction.type is TransactionType.ACCRUAL:
+            log = grown.transactions
+            known = _placed(known, transaction, log.dropped + len(log) - 1)
+        _set_accruals(grown, known)
         return grown
 
     def _accrued(self) -> PersistentMap[object, _Accruals]:

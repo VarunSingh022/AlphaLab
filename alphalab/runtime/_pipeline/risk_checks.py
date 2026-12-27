@@ -30,9 +30,9 @@ from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.risk.decision import RiskDecision
 from alphalab.risk.engine import RiskEngine
-from alphalab.risk.projection import BucketExposure, WorkingExposure
+from alphalab.risk.projection import NO_WORKING_ORDERS, BucketExposure, WorkingExposure
 from alphalab.risk.state import RiskState
-from alphalab.runtime._pipeline.alternatives import _aside, _counting, _most_of_each
+from alphalab.runtime._pipeline.alternatives import _ALL, _aside, _counting, _most_of_each
 from alphalab.runtime._pipeline.commitments import (
     _financed,
     _gross_in_base,
@@ -128,11 +128,12 @@ def _committed_positions(
     for asset_id in {intent.instrument for intent in intents}:
         held = state.portfolio.positions.get(asset_id)
         total = _ZERO if held is None else held.quantity
-        for order in _counting(state, asset_id):
-            remaining = order.remaining_quantity
-            total = ACCOUNTING_CONTEXT.add(
-                total, remaining if order.side is CoreSide.BUY else -remaining
-            )
+        if state.oms.working_orders_for(asset_id):
+            for order in _counting(state, asset_id):
+                remaining = order.remaining_quantity
+                total = ACCOUNTING_CONTEXT.add(
+                    total, remaining if order.side is CoreSide.BUY else -remaining
+                )
         if held is not None or total != 0:
             committed[asset_id] = total
     return committed
@@ -198,25 +199,33 @@ def _risk_decision(
         _price_in_base(state, request.asset_id, request.price, rates, timestamp),
     ).copy_abs()
     # What it is an alternative to is not beside it: it would trade in its place.
-    aside = _aside(state, request)
-    working = _working(state, rates, timestamp, asset_id=request.asset_id, aside=aside)
+    aside = _ALL if request.terms.one_of is None else _aside(state, request)
+    active = bool(state.oms.active_orders)
+    working = (
+        _working(state, rates, timestamp, asset_id=request.asset_id, aside=aside)
+        if active
+        else NO_WORKING_ORDERS
+    )
     buying = request.side is CoreSide.BUY
-    charge = _buying_power_charge(state, request.asset_id, price, rates, timestamp, buying)
-    lent = None
+    # What it is charged but its value, and what it may borrow, an instrument declares.
+    charge = lent = None
     instruments = state.config.instruments
-    if (
-        instruments is not None
-        and request.asset_id in (instruments.margined or ())
-        and not (buying and charge is None)
-        and (
-            state.oms.active_orders
-            or ACCOUNTING_CONTEXT.multiply(price if charge is None else charge, request.quantity)
-            > state.risk.buying_power
-        )
-    ):
-        # An order in a margined instrument may commit what the holdings lend once the
-        # cash falls short: all but a purchase its terms have paid from cash (ADR-0097).
-        lent = _lent_on_margin(state, rates, timestamp)
+    if instruments is not None:
+        charge = _buying_power_charge(state, request.asset_id, price, rates, timestamp, buying)
+        if (
+            request.asset_id in (instruments.margined or ())
+            and not (buying and charge is None)
+            and (
+                active
+                or ACCOUNTING_CONTEXT.multiply(
+                    price if charge is None else charge, request.quantity
+                )
+                > state.risk.buying_power
+            )
+        ):
+            # An order in a margined instrument may commit what the holdings lend once the
+            # cash falls short: all but a purchase its terms have paid from cash (ADR-0097).
+            lent = _lent_on_margin(state, rates, timestamp)
     return RiskEngine.evaluate(
         state.risk,
         request,
@@ -226,8 +235,11 @@ def _risk_decision(
         working=working,
         buckets=_bucket_exposures(state, request, price, working),
         charge=charge,
-        margin=_gate_margin(state, request, rates, timestamp),
-        payment=_payment(state, request, price, held, working, rates, timestamp, aside),
+        margin=None if instruments is None else _gate_margin(state, request, rates, timestamp),
+        # Asked of a purchase alone, and not of one with nothing beside it to pay for.
+        payment=_payment(state, request, price, held, working, rates, timestamp, aside)
+        if buying and (held < 0 or active)
+        else None,
         lent=lent,
     )
 

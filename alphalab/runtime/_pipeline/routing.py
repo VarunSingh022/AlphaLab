@@ -14,7 +14,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Final, NamedTuple
 
-from alphalab.allocation.alternatives import SetOfAlternatives
+from alphalab.allocation.alternatives import Alternative, SetOfAlternatives
 from alphalab.allocation.engine import AllocationEngine, DeclinedIntent
 from alphalab.allocation.sizing import SizingModel
 from alphalab.allocation.state import AllocationState
@@ -69,6 +69,7 @@ from alphalab.runtime._pipeline.model import (
     SettlementRefusal,
 )
 from alphalab.runtime._pipeline.records import (
+    _about,
     _analytics_snapshot,
     _own_market,
     _settlement_refusal,
@@ -99,6 +100,9 @@ _allocate_nothing = unpinned(AllocationEngine.allocate)
 
 #: What :func:`_currencies_priced` keeps beside the prices, by name.
 _PRICED: Final = "the currencies the prices are in"
+
+#: What works of the sets a batch adds to, when none of its intents names one.
+_NO_SETS: Final[Mapping[SetOfAlternatives, tuple[Alternative, ...]]] = MappingProxyType({})
 
 
 class _Priced(NamedTuple):
@@ -256,6 +260,8 @@ def _route_requests(
             current = _record_unpriced(current, asset_id, instant)
 
     breached: MarginPosition | _Standing | bool | None = False  # not yet asked
+    shown_in = _about(event) if requests else None
+    simulated = state.config.routing is ExecutionRouting.SIMULATED
     for request in requests:
         # An order that would increase a position while the account is below
         # its maintenance margin is refused: only reductions trade while a
@@ -384,25 +390,19 @@ def _route_requests(
         current = evolve(current, risk=risk, oms=oms)
         if venue is not None:
             current, order = _record_venue(current, order, venue, instant)
-        of = _set_asked(request)
+        of = None if request.terms.one_of is None else _set_asked(request)
         if of is not None and of in spent:
             current, order = _yielded(current, order, *spent[of], instant)
             if order.is_closed:
                 orders.append(order)
                 continue
-        if (
-            current.config.routing is ExecutionRouting.SIMULATED
-            and _fund_record(current, order.asset_id) is not None
-        ):
+        if simulated and _fund_record(current, order.asset_id) is not None:
             # An open-ended fund deals at its NAV: held until its dealing day's
             # close, it fills at the fund's first price after (ADR-0076).
             current, dealt = _await_dealing(current, order, instant)
             orders.append(dealt)
             continue
-        if (
-            current.config.routing is ExecutionRouting.SIMULATED
-            and current.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT
-        ):
+        if simulated and current.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT:
             current, held = _await_latency(current, order, instant, event.timestamp)
             if held is not None:
                 # Kept from the market until its latency has passed: its first
@@ -412,7 +412,7 @@ def _route_requests(
                 orders.append(held)
                 current, _ = _held_from(current, held, event)
                 continue
-        if current.config.routing is not ExecutionRouting.SIMULATED:
+        if not simulated:
             # The order is now working and belongs to whoever routes it -- the
             # venue, or the execution algorithm working it in children. No fill
             # is invented, the order is not closed out, and its reservation
@@ -434,7 +434,8 @@ def _route_requests(
         current, new_reports, new_fills, new_trades = _work_order(
             current,
             order,
-            _own_market(current, event, order.asset_id),
+            # Most orders are placed on their own instrument's event, which is its market.
+            event if shown_in == order.asset_id else _own_market(current, event, order.asset_id),
             asked,
             rates,
             arriving=True,
@@ -562,6 +563,12 @@ def _allocate(
         minimums = {asset_id: each for asset_id, each in minimums.items() if asset_id not in loose}
         constraints = replace(constraints, enforce_integer_quantities=False)
     declined: list[DeclinedIntent] = []
+    for intent in intents:
+        if intent.terms.one_of is not None:
+            names_a_set = True
+            break
+    else:
+        names_a_set = False
     allocation, requests = AllocationEngine.allocate(
         state.allocation,
         intents,
@@ -576,8 +583,10 @@ def _allocate(
         minimum_notionals=minimums,
         multipliers=multipliers,
         declined=declined,
-        alternatives=_alternatives_working(state, intents),
+        alternatives=_alternatives_working(state, intents) if names_a_set else _NO_SETS,
     )
+    if not declined:
+        return allocation, requests, ()
     return allocation, requests, tuple(
         OrderNews(
             each.refusal_id, _asked_by(*each.strategy_ids), reason=each.reason,

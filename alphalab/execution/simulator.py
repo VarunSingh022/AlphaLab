@@ -308,7 +308,11 @@ class ExecutionSimulator:
             available_liquidity,
             level_price,
         )
-        model = self._pricing(passive, level_price)
+        model = (
+            self.costs
+            if level_price is None and not passive
+            else self._pricing(passive, level_price)
+        )
         costs = model.quote(context)
         fill_price = model.fill_price(context, costs)
 

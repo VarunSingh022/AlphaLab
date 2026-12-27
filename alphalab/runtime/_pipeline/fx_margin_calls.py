@@ -184,10 +184,10 @@ def _closed_out(
 
     at = event.timestamp
     trades: list[_Forced] = []
-    for exposure, asset_id, offset in _offsets(state, position, paid, rates, at):
+    for exposure, asset_id, size in _offsets(state, position, paid, rates, at):
         shares = _exposed_strategies(state, position.agreement, exposure, at)
         # As much of it as one order may be: the rest at the next call.
-        closing = _at_once(state, asset_id, offset.copy_abs(), rates, at)
+        closing = _at_once(state, asset_id, size, rates, at)
         if not shares or not closing:
             continue
         parts = _forced_parts(state, asset_id, shares, closing.copy_sign(exposure.notional))
@@ -202,7 +202,7 @@ def _offsets(
     rates: FxRates,
     at: float,
 ) -> list[tuple[FxMarginExposure, str, Decimal]]:
-    """What closing out deals: each exposure offset, the instrument, and the signed quantity.
+    """What closing out deals: each exposure offset, the instrument, and how much of it.
 
     ``REDUCE`` offsets the exposures in the agreement's order until the claim is
     what the collateral posted, ``paid`` included, covers. A unit offset frees
@@ -232,7 +232,7 @@ def _offsets(
         required = size if whole else ctx.divide(excess, freed)
         size = _forced_size(state, asset_id, required, size)
         excess = ctx.subtract(excess, ctx.multiply(size, freed))
-        offsets.append((exposure, asset_id, -size if exposure.notional > 0 else size))
+        offsets.append((exposure, asset_id, size))
     return offsets
 
 

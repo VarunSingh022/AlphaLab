@@ -897,7 +897,7 @@ class StrategyContext:
     history: HistoryAccessorProtocol = field(default_factory=NoHistory)
     universe: UniverseProtocol = field(default_factory=NoUniverse)
     holdings: HoldingsProtocol = field(default_factory=NoHoldings)
-    capital: CapitalProtocol = field(default_factory=NoCapital)
+    capital: CapitalProtocol = NoCapital()
 
 
 @dataclass(frozen=True, slots=True)

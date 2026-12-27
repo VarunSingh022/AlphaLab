@@ -306,6 +306,34 @@ changing either is the architectural change this objective does not justify.
 **The owner's decision closing FUT-054 (D-17, 2026-12-22).** The 2.00 objective
 is permanently retired, not achieved, and FUT-054 is closed by that decision.
 
+## After D-16: what the mandate's work cost a record, and what of it was taken back
+
+Not a new objective, and no part of FUT-054, which stays retired (D-17). The mandate of
+23 December (D-18) built W20 to W35 on the library D-16 had measured, and each thing a
+run may now declare brought a question asked at every record. The final measurements at
+`278424e` found a step that cost 3.4 to 4.9% more than at `5430b19`, where D-16's work was
+merged into this line, and no single change to blame: about thirty calls a record, one or
+two with each feature (V44-F79).
+
+A run that declares none of it is now asked once, before anything is called. Two reads of
+an attribute nothing had set went with them: finding one missing raises an error inside the
+interpreter, 0.3 to 0.4 microseconds each, once a ledger entry and once an order. No
+identity moved. Paired on the reference machine, in rotating order and fresh processes, as
+a share of `5430b19`'s time:
+
+| | Python | pipeline | backtest | replay | marks |
+| --- | --- | --- | --- | --- | --- |
+| At `278424e` | 3.12.4 | 1.044 | 1.046 | 1.045 | 1.034 |
+| At `278424e` | 3.14.10 | 1.045 | 1.049 | 1.040 | 1.047 |
+| Now | 3.12.4 | 1.009 | 1.011 | 1.011 | 0.999 |
+| Now | 3.14.10 | 1.009 | 1.010 | 1.011 | 1.018 |
+
+By the instructions a record retires, the measure D-16's changes were judged by, the four
+are within 0.6%. What is left is fields the features declare, written on every record that
+carries them. `tests/regression/test_a_run_is_asked_only_about_what_it_declares.py` holds a
+plain run to entering none of the twelve functions that answer these questions, so the next
+feature's question is seen when it comes.
+
 ## Where a record's time goes
 
 The backtest path, with a fill on every record, at `f660d07`. Conditions:

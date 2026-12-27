@@ -448,10 +448,7 @@ def _apply_report_to_portfolio(
             report.currency,
             economics=_economics_of(state, report.asset_id),
             settles_at=_settles_at(state, report.asset_id, report.timestamp),
-            financed=reported
-            or _purchased_on_margin(state, report.asset_id, signed_quantity)
-            or _spends_owed_cash(state, report, signed_quantity)
-            or _spends_what_is_lent(state, report, signed_quantity, rates),
+            financed=reported or (signed_quantity > 0 and _is_financed(state, report, rates)),
         )
     record = _trade_record(report, portfolio.events[before:], opened_at, contributions, sector)
     if fx is None and state.execution.walked is not None:
@@ -470,6 +467,22 @@ def _apply_report_to_portfolio(
         return evolve(state, portfolio=portfolio, risk=risk, trade_records=trade_records)
     # The OMS the report left, which nothing above read (TD-145).
     return evolve(state, oms=oms, portfolio=portfolio, risk=risk, trade_records=trade_records)
+
+
+def _is_financed(state: ExecutionPipelineState, report: ExecutionReport, rates: FxRates) -> bool:
+    """Whether a purchase is booked as a debit: on margin, on cash owed later, or on what is lent.
+
+    Margin and what it lends are an instrument's declarations, so a run that declares
+    none is asked only about cash.
+    """
+
+    declared = state.config.instruments is not None
+    quantity = report.fill_quantity
+    return (
+        (declared and _purchased_on_margin(state, report.asset_id, quantity))
+        or _spends_owed_cash(state, report, quantity)
+        or (declared and _spends_what_is_lent(state, report, quantity, rates))
+    )
 
 
 def _spends_what_is_lent(
@@ -574,8 +587,7 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
 
     terms = request.terms
     metadata = {"reference_price": str(request.price)}
-    of = _set_asked(request)
-    if of is not None:
+    if terms.one_of is not None and (of := _set_asked(request)) is not None:
         # One of a set of alternatives: the set is its strategy's (ADR-0099).
         metadata[_ONE_OF_BY], _, metadata[_ONE_OF] = of
     return OMSOrder(

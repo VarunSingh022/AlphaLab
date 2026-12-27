@@ -31,6 +31,7 @@ from alphalab.execution.policy import (
     FillDecision,
     FillPolicy,
     ImmediateFill,
+    LatencyPricing,
     StaticFill,
 )
 from alphalab.execution.queue import QueueBook, QueueReach, QueueTurn, reads_orders
@@ -246,13 +247,12 @@ from alphalab.runtime._pipeline.routing import _allocate, _route_requests, _step
 from alphalab.runtime._pipeline.routing import _instrument_grid as _instrument_grid
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
+from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
 from alphalab.runtime._pipeline.venues import (
-    _latency_spent,
     _resting_fill_price,
     _within_limit,
     _within_queue,
 )
-from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
 from alphalab.runtime._pipeline.working import (
     _fill_taken,
     _offered,
@@ -829,7 +829,7 @@ class ExecutionPipeline:
             # order meets it (ADR-0086).
             state = _book_met(state, event)
         current = evolve(state, market_prices=market_prices, portfolio=portfolio, risk=risk)
-        if _latency_spent(current):
+        if state.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT:
             current = _on_their_way(current, event)
 
         # What the step starts from, kept for the feedback it delivers at its end:
@@ -900,7 +900,8 @@ class ExecutionPipeline:
                 state.strategy, event, populated, event.timestamp
             )
             pending = intents
-        if _instructs(pending):
+        instructed = bool(pending) and _instructs(pending)
+        if instructed:
             current, ordered, amended = _instructions_requested(
                 evolve(current, strategy=strategy),
                 pending,
@@ -937,7 +938,8 @@ class ExecutionPipeline:
             # routed as ever: an unpriced one is recorded there.
             routed = _NO_ROUTING
         placed = () if queue is None else (*amended.orders, *routed.orders)
-        routed = earlier.then(amended).then(routed)
+        if earlier is not _NO_ROUTING or amended is not _NO_ROUTING:
+            routed = earlier.then(amended).then(routed)
 
         # The step's feedback: every fill, and what became of every order and
         # request, to the strategies that asked for them (EXE-005).
@@ -953,24 +955,26 @@ class ExecutionPipeline:
             contributions_before=contributions_before,
             records_before=records_before,
         )
-        asked = (*intents, *feedback_intents)
-        if asked:
+        asked = (*intents, *feedback_intents) if feedback_intents else intents
+        if instructed or (feedback_intents and _instructs(feedback_intents)):
             # A strategy's exercise instructions take effect at the end of the step
             # that asked for them, at its instant (FUT-014), and a holder's elections
-            # are recorded for their actions (FUT-024).
+            # are recorded for their actions (FUT-024). Where nothing was asked but
+            # orders, neither changes the state, and neither is called (v4.3, WS-15).
             current = _instructed_at_the_end(current, asked, event.timestamp, rates)
-        # Nothing asked, nothing is exercised or elected: both leave the state as
-        # it was for an empty batch (v4.3, WS-15).
-        # A recalled short past its buy-in deadline is covered (FUT-022), what
-        # FX dealers call for is posted (ADR-0085), and then the account's margin
-        # is read, after everything the step did (FUT-017).
         asked_for = current.allocation.contributions
-        current, bought_in = _buy_ins(current, event, rates)
-        current, offset = _fx_margin_calls(current, event, rates)
-        current, liquidation = _margin_call(current, event, rates)
-        # An NDF no fixing was booked for by its value date stops the run (ADR-0067).
-        _require_ndfs_fixed(current, event.timestamp)
-        routed = routed.then(bought_in).then(offset).then(liquidation)
+        if state.config.instruments is not None:
+            # A recalled short past its buy-in deadline is covered (FUT-022), what
+            # FX dealers call for is posted (ADR-0085), and then the account's margin
+            # is read, after everything the step did (FUT-017). All of it is of an
+            # instrument the run declares: one that declares none has none to be asked
+            # about, nor a dealer (_require_marginable).
+            current, bought_in = _buy_ins(current, event, rates)
+            current, offset = _fx_margin_calls(current, event, rates)
+            current, liquidation = _margin_call(current, event, rates)
+            # An NDF no fixing was booked for by its value date stops the run (ADR-0067).
+            _require_ndfs_fixed(current, event.timestamp)
+            routed = routed.then(bought_in).then(offset).then(liquidation)
         if routed.withdrawn:
             # A strategy whose resting order made way for a forced trade is told, and
             # may ask for another on what it still holds (V44-F54).

@@ -14,6 +14,7 @@ did not know existed.
 
 import math
 from decimal import Decimal
+from typing import Final
 
 from alphalab.common.order_terms import OrderTerms
 from alphalab.strategy.events import Intent, IntentKind, Leg
@@ -23,6 +24,9 @@ __all__ = ["validate_intent"]
 
 _ZERO = Decimal("0")
 _ONE = Decimal("1")
+
+#: The kinds that are orders. The others are instructions, each with rules of its own.
+_ORDERS: Final = (IntentKind.DELTA, IntentKind.TARGET_QUANTITY, IntentKind.TARGET_WEIGHT)
 
 
 def validate_intent(intent: Intent) -> None:
@@ -64,6 +68,11 @@ def validate_intent(intent: Intent) -> None:
         raise InvalidIntentError(
             f"Intent terms must be OrderTerms, got {type(intent.terms).__name__}."
         )
+    if intent.kind in _ORDERS:
+        # Most intents: asked once, not of each kind of instruction in turn (v4.4).
+        if intent.legs:
+            _require_legs(intent)
+        return
     if intent.kind is IntentKind.EXERCISE:
         _require_exercise(intent)
     if intent.kind is IntentKind.CANCEL:

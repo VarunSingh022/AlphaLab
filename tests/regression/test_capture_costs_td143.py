@@ -283,10 +283,14 @@ def test_the_loop_tells_the_observer_of_no_state_it_was_last_told_of(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     told: list[bool] = []
+    last: RunState | None = None
     real = capture._Capture.seen
 
     def seen(self: capture._Capture, state: RunState, rates: FxRates) -> None:
-        told.append(state is self._state)
+        # Kept here: the capture reads what it is told in batches (FUT-054).
+        nonlocal last
+        told.append(state is last)
+        last = state
         real(self, state, rates)
 
     monkeypatch.setattr(capture._Capture, "seen", seen)

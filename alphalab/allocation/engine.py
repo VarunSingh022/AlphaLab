@@ -42,7 +42,7 @@ from alphalab.core.enums import Side
 from alphalab.core.order_request import OrderRequest
 from alphalab.strategy.events import Intent, IntentKind
 from alphalab.strategy.exceptions import InvalidIntentError
-from alphalab.strategy.validation import validate_intent
+from alphalab.strategy.validation import _ORDERS, validate_intent
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,73 +212,10 @@ class AllocationEngine:
                     intent.instrument, (intent.strategy_id,),
                 )  # fmt: skip
                 continue
-            if intent.kind is IntentKind.EXERCISE:
-                # Not an order (FUT-014): sized here it would read as a target.
+            if intent.kind not in _ORDERS:
                 events.append(
                     AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s exercise of {intent.target} {intent.instrument} "
-                        "is not an order and is not allocated: the execution pipeline carries "
-                        "it out (ExecutionPipeline routes it before allocation).",
-                    )
-                )
-                continue
-            if intent.kind is IntentKind.AMEND:
-                # Not an order: the pipeline amends the order, or places its
-                # replacement as an ordinary delta (FUT-029).
-                events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s amend in {intent.instrument} is not an "
-                        "order and is not allocated: the execution pipeline carries it out.",
-                    )
-                )
-                continue
-            if intent.kind is IntentKind.ELECT:
-                # Not an order: an election is recorded for its action (FUT-024).
-                events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s election in {intent.instrument} is not an "
-                        "order and is not allocated: the execution pipeline records it.",
-                    )
-                )
-                continue
-            if intent.kind is IntentKind.CANCEL:
-                # Not an order either: the pipeline withdraws working orders.
-                events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s cancel in {intent.instrument} is not an order "
-                        "and is not allocated: the execution pipeline carries it out.",
-                    )
-                )
-                continue
-            if intent.kind is IntentKind.CAPITAL:
-                # Not an order: the pipeline divides the budget (ADR-0096).
-                events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s capital for {intent.instrument} is not an order "
-                        "and is not allocated: the execution pipeline sets it.",
-                    )
-                )
-                continue
-            if intent.kind is IntentKind.PACKAGE:
-                # Not one order but several, which the pipeline allocates as its
-                # legs, each package in a batch of its own (ADR-0062): sized
-                # here it would read as a delta of its label.
-                events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s package {intent.instrument} is not one order "
-                        "and is not allocated whole: the execution pipeline allocates its legs.",
+                        AllocationEngine._create_id(), timestamp, _not_an_order(intent)
                     )
                 )
                 continue
@@ -921,6 +858,51 @@ class AllocationEngine:
             reservations=state.reservations.delete(order_id),
             events=state.events.append(evt),
         )
+
+
+def _not_an_order(intent: Intent) -> str:
+    """Why an instruction is not allocated: the execution pipeline carries it out."""
+
+    asked = f"{intent.strategy_id}'s"
+    if intent.kind is IntentKind.EXERCISE:
+        # Sized here it would read as a target (FUT-014).
+        return (
+            f"{asked} exercise of {intent.target} {intent.instrument} "
+            "is not an order and is not allocated: the execution pipeline carries "
+            "it out (ExecutionPipeline routes it before allocation)."
+        )
+    if intent.kind is IntentKind.AMEND:
+        # The pipeline amends the order, or places its replacement as an ordinary
+        # delta (FUT-029).
+        return (
+            f"{asked} amend in {intent.instrument} is not an "
+            "order and is not allocated: the execution pipeline carries it out."
+        )
+    if intent.kind is IntentKind.ELECT:
+        # An election is recorded for its action (FUT-024).
+        return (
+            f"{asked} election in {intent.instrument} is not an "
+            "order and is not allocated: the execution pipeline records it."
+        )
+    if intent.kind is IntentKind.CANCEL:
+        # The pipeline withdraws working orders.
+        return (
+            f"{asked} cancel in {intent.instrument} is not an order "
+            "and is not allocated: the execution pipeline carries it out."
+        )
+    if intent.kind is IntentKind.CAPITAL:
+        # The pipeline divides the budget (ADR-0096).
+        return (
+            f"{asked} capital for {intent.instrument} is not an order "
+            "and is not allocated: the execution pipeline sets it."
+        )
+    # A package is not one order but several, which the pipeline allocates as its
+    # legs, each package in a batch of its own (ADR-0062): sized here it would read
+    # as a delta of its label.
+    return (
+        f"{asked} package {intent.instrument} is not one order "
+        "and is not allocated whole: the execution pipeline allocates its legs."
+    )
 
 
 def _per_unit(

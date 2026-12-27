@@ -240,6 +240,10 @@ def _require_known_generator() -> None:
     _known_generator = True
 
 
+#: Where identifiers that come from no seeded stream stand: nowhere to go on from.
+_UNSEEDED: Final = IdStreamPosition()
+
+
 class DeterministicIdSource:
     """Reproducible stream of UUID-shaped identifiers from an explicit seed.
 
@@ -580,9 +584,10 @@ def id_position_after(reached: IdStreamPosition) -> IdStreamPosition:
     if isinstance(source, DeterministicIdSource):
         if reached is not source._told:
             source._require_not_behind(reached)
-        told = source._told = source.position
+        # The source's position, built here: read once a step, by every run.
+        told = source._told = IdStreamPosition(source._seed, source._draws, source._branches)
         return told
-    return IdStreamPosition()
+    return _UNSEEDED
 
 
 def id_source_for(position: IdStreamPosition) -> Callable[[], str] | None:
