@@ -90,6 +90,7 @@ from alphalab.allocation.exceptions import AllocationValidationError
 from alphalab.allocation.state import AllocationState
 from alphalab.common.arithmetic import canonical_text
 from alphalab.common.currency import ConversionRecord, CurrencyConverter, RateRecord
+from alphalab.common.instant import kept_instant
 
 __all__ = [
     "CAPITAL_ALLOCATION_SCHEME",
@@ -478,7 +479,7 @@ class CapitalAllocationPlan:
             raise AllocationValidationError(f"as_of is {self.as_of!r}; it must be a timestamp.")
         if self.as_of != self.as_of or self.as_of in (float("inf"), float("-inf")):
             raise AllocationValidationError("as_of must be finite.")
-        object.__setattr__(self, "as_of", float(self.as_of))
+        object.__setattr__(self, "as_of", kept_instant(self.as_of))
         accounts = tuple(sorted(self.accounts, key=lambda account: account.account_id))
         ids = [account.account_id for account in accounts]
         if len(set(ids)) != len(ids):
@@ -1023,6 +1024,7 @@ def capital_budget(
     maximum_exposure: Decimal,
     cash_buffer: Decimal,
     enforce_strategy_budgets: bool = False,
+    allocator: str = "",
 ) -> CapitalBudget:
     """The execution-path budget one account's allocation becomes.
 
@@ -1042,6 +1044,8 @@ def capital_budget(
         enforce_strategy_budgets: Whether each strategy's allocation is a
             ceiling on what it may commit (ledger OFE-003), rather than only
             what it is sized against.
+        allocator: The strategy that may divide the allocation again during the
+            run (v4.4, ADR-0096); ``""`` is none.
 
     Raises:
         AllocationValidationError: If the result was refused or holds no such
@@ -1071,4 +1075,5 @@ def capital_budget(
         strategy_budgets=dict(sorted(strategies.items())),
         currency=entry.account.currency,
         enforce_strategy_budgets=enforce_strategy_budgets,
+        allocator=allocator,
     )

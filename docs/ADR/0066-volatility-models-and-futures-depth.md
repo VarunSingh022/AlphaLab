@@ -494,6 +494,11 @@ recorded below.
    and a volume crossover. A series switching on open interest is not
    stated; a trigger for it would be an appended `RollTrigger` member and a
    reading of open interest the bars do not carry today.
+   - **Built in v4.4.0** (W11): `RollTrigger.OPEN_INTEREST_CROSSOVER`,
+     appended, reads `OpenInterest` figures, each with the instant it was
+     published, and rolls at the first publication showing the next contract
+     holding more than the front one for the same session.
+     `roll_schedule` and `continuous_series` take them as `open_interest=`.
 
 # Consequences
 

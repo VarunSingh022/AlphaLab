@@ -277,6 +277,9 @@ def test_an_intent_is_a_delta_by_construction() -> None:
         # v4.3 (ADR-0062): several orders traded together; allocated leg by leg
         # by the execution pipeline, never whole -- below.
         "package",
+        # v4.4 (ADR-0096): what a member of the run has as its capital; the pipeline sets
+        # it before it sizes anything.
+        "capital",
     ]
 
 

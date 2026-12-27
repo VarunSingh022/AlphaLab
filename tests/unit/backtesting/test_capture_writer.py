@@ -33,6 +33,7 @@ from alphalab.backtesting.capture import (
     run_captured,
 )
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import Instant
 from alphalab.persistence.exceptions import SerializationError
 from alphalab.persistence.serializer import serialize
 from tests.integration.harness import context_factory, scripted_run
@@ -148,6 +149,37 @@ def test_every_kind_of_value_is_written_as_serialize_writes_it(index: int) -> No
     assert capture._payload(*logs) == _reference(logs)
     # Written again, through the writers each type now has, still the same.
     assert capture._payload(*logs) == _reference(logs)
+
+
+@dataclass(frozen=True)
+class Timed:
+    """An instant wherever a record holds one: a float's place, a loose value, a key."""
+
+    at: float
+    until: float | None
+    text: str
+    loose: Any
+    keyed: dict[Any, Any]
+
+
+def test_a_counted_instant_is_written_as_serialize_writes_it_and_never_rounded() -> None:
+    """Of the types a float's field was declared for, one is not written as a float (ADR-0092)."""
+
+    at = Instant(nanoseconds=1_766_710_000_123_456_789)
+    late = Instant(nanoseconds=at.nanoseconds + 1)
+    assert float(at) == float(late)
+    nine, ten = (Instant(nanoseconds=count) for count in (9, 10))
+    entries = [
+        Timed(at, late, "x", [at, {"at": late}], {late: at, at: None}),
+        Timed(1.5, None, "x", (1.5, late), {2.5: 1, 1.5: 2}),
+        # A key is text before it is placed: "10ns" is before "9ns", and beside a name.
+        Timed(late, 2.5, "x", at, {nine: at, ten: 1.5, "90": None}),
+    ]
+    for entry in entries:
+        logs: tuple[list[Any], ...] = ([entry], [Inner("event")], [entry], [])
+        written = capture._payload(*logs)
+        assert written == _reference(logs)
+        assert written.count('ns"') == 2 * repr(entry).count("ns")
 
 
 def test_an_entry_that_is_not_a_record_is_written_as_serialize_writes_it() -> None:

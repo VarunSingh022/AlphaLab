@@ -93,22 +93,52 @@ Nothing in this module reads a wall clock. ``now`` is a parameter, as ADR-0030
 decision 4 requires, and every timestamp written comes from a record, a report
 or a caller-supplied reading. A live run draws identifiers from the same
 ``id_scope`` a backtest does, so :mod:`alphalab.runtime.run_snapshot` continues
-it unchanged.
+it unchanged -- with what its venue's adapter drew from it too, since v4.4: an
+adapter that names its events from the run's stream did so after the step had
+recorded where the stream stood, and a session saved then went on to give those
+names again (V44-F48).
+
+An order's name reaches the venue: its handle is derived from it
+(:func:`~alphalab.runtime.broker_routing.broker_order_id_for`), so that sending
+it again addresses the same order. A seed therefore names a session's orders for
+the venue too. Two sessions started from one seed, or one restored from a save
+older than the last order it sent, would send different orders under one handle.
+:meth:`LiveSession.resume` takes the name of a ``branch`` for that (v4.4,
+ADR-0094); ``RunConfig.seed`` left ``None``, its default, has no such question.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from alphalab.alt_data.streaming import ObservationDelivery
-from alphalab.broker.events import BrokerEvent
+from alphalab.broker.events import (
+    BrokerConnected,
+    BrokerDisconnected,
+    BrokerEvent,
+    ExecutionReceived,
+    Heartbeat,
+    OrderAccepted,
+    OrderCancelled,
+    OrderRejected,
+    OrderSubmitted,
+)
 from alphalab.broker.execution import BrokerExecution
+from alphalab.broker.lifecycle import (
+    LifecycleDecision,
+    VenueEvent,
+    apply_venue_event,
+    classify_venue_event,
+)
+from alphalab.broker.order import BrokerOrder, canonical_status
 from alphalab.broker.protocol import BrokerProtocol
 from alphalab.broker.reconciliation import (
     ExecutionDecision,
+    ExecutionOutcome,
     ExternalOrderMap,
     ReconciliationLog,
     apply_execution,
@@ -118,6 +148,7 @@ from alphalab.broker.requests import (
     ModifyRequest,
     RequestDecision,
     RequestLedger,
+    RequestOutcome,
     issue_cancel,
     issue_modify,
 )
@@ -125,9 +156,15 @@ from alphalab.broker.state import BrokerState, ConnectionStatus
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.evolve import evolve
+from alphalab.common.ids import current_id_position
+from alphalab.common.instant import kept_instant
+from alphalab.common.packed import Form, packed_log, packed_map, packing_due
+from alphalab.common.persistent_map import PersistentMap
 from alphalab.core.capabilities import CompatibilityReport
 from alphalab.core.fill import Fill as CoreFill
+from alphalab.core.lifecycle import ExecutionEventKind
 from alphalab.execution.algorithms import ChildOrder
+from alphalab.execution.feedback import VenueAsk
 from alphalab.instrument.controls import (
     BandReference,
     DeliveredAuction,
@@ -136,11 +173,14 @@ from alphalab.instrument.controls import (
     TradingHalt,
 )
 from alphalab.market.record import MarketRecord
-from alphalab.oms.ids import OrderId
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.order import Order as OMSOrder
+from alphalab.oms.status import OrderStatus, OrderType
 from alphalab.portfolio.corporate_actions import CashFlow, Split
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.risk.surfaces import ObservedSurface
+from alphalab.runtime._pipeline.common import _with_unsent
+from alphalab.runtime._pipeline.packing import packed_so_far
 from alphalab.runtime.broker_routing import (
     ChildOrderBindings,
     ChildRoutingResult,
@@ -148,15 +188,23 @@ from alphalab.runtime.broker_routing import (
     RoutingDecision,
     RoutingRefusal,
     apply_broker_execution,
+    child_id_of,
     route_child_order,
     route_order,
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
-from alphalab.runtime.execution_pipeline import ContextFactory, ExecutionPipelineResult
+from alphalab.runtime.execution_pipeline import (
+    ContextFactory,
+    ExecutionPipeline,
+    ExecutionPipelineConfig,
+    ExecutionPipelineResult,
+)
+from alphalab.runtime.inputs import InputCursor, InputsReached, TimedInputs
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = [
+    "HeardEvent",
     "LiveRunState",
     "LiveSession",
     "LiveStep",
@@ -220,6 +268,29 @@ class SettledExecution:
 
 
 @dataclass(frozen=True, slots=True)
+class HeardEvent:
+    """One event a venue reported, and what was made of it (v4.4, ADR-0098).
+
+    Attributes:
+        event: The event, as the adapter normalized it.
+        decision: What the venue's mirror made of it
+            (:func:`~alphalab.broker.lifecycle.apply_venue_event`).
+        settled: For a fill, what became of it in the book, as
+            :meth:`LiveSession.settle` answers; ``None`` for any other event.
+    """
+
+    event: VenueEvent
+    decision: LifecycleDecision
+    settled: SettledExecution | None = None
+
+    @property
+    def is_break(self) -> bool:
+        """Whether AlphaLab and the venue disagree about it, for a reconcile to settle."""
+
+        return self.decision.is_break or (self.settled is not None and self.settled.is_break)
+
+
+@dataclass(frozen=True, slots=True)
 class LiveStep:
     """What one live step produced, beyond the run step itself."""
 
@@ -227,6 +298,12 @@ class LiveStep:
     routed: tuple[RoutedOrder, ...] = ()
     result: ExecutionPipelineResult | None = None
     events: tuple[BrokerEvent, ...] = ()
+    #: The session's place among its timed inputs after the step, when it was given one
+    #: (v4.4, ADR-0095): what the next step is given.
+    inputs: InputCursor | None = None
+    #: What the venue reported before the step, when it was given any, and what was made
+    #: of each (v4.4, ADR-0098).
+    heard: tuple[HeardEvent, ...] = ()
 
     @property
     def breaks(self) -> tuple[SettledExecution, ...]:
@@ -236,7 +313,8 @@ class LiveStep:
         that was refused is.
         """
 
-        return tuple(settled for settled in self.settled if settled.is_break)
+        heard = tuple(each.settled for each in self.heard if each.settled is not None)
+        return tuple(settled for settled in (*self.settled, *heard) if settled.is_break)
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +347,10 @@ class LiveRunState:
             never routed whole, only ever through their children. Since v3.11,
             and persisted: a restarted run that forgot a hold would send the
             parent whole on its next step.
+        inputs_reached: How far the session has been told its timed inputs, when it
+            takes any (v4.4, ADR-0095), and persisted: a timer that fired while the
+            market was quiet would otherwise fire again after a restart, since no
+            record says that its instant had passed.
     """
 
     run: RunState
@@ -281,6 +363,7 @@ class LiveRunState:
     children: ChildOrderBindings = field(default_factory=ChildOrderBindings)
     requests: RequestLedger = field(default_factory=RequestLedger)
     held: frozenset[str] = frozenset()
+    inputs_reached: InputsReached | None = None
 
     @property
     def connected(self) -> bool:
@@ -293,6 +376,9 @@ class LiveRunState:
         return self.mapping.broker_id_for(order_id) is not None or bool(
             self.children.children_of(order_id)
         )
+
+    def _worked_in_children(self, oms_order_id: str) -> bool:
+        return oms_order_id in self.held or bool(self.children.children_of(oms_order_id))
 
     @property
     def unrouted_orders(self) -> tuple[OMSOrder, ...]:
@@ -338,9 +424,12 @@ class LiveRunState:
 def _oms_order_for(state: LiveRunState, execution: BrokerExecution) -> OMSOrder | None:
     """The OMS order a venue fill belongs to, or ``None`` when it names none.
 
-    The mapping is the only authority for which order a fill belongs to.
-    Matching on anything else -- asset, quantity, timestamp -- is guessing, and
-    a wrong guess books one order's fill against another.
+    The run's own bindings are the only authority for which order a fill belongs
+    to: the mapping, for an order sent whole, and :attr:`LiveRunState.children`,
+    for one an algorithm works, whose children's fills are its own. Until v4.4
+    the second was not read, and a child's fill was recorded and booked nowhere
+    (V44-F37). Matching on anything else -- asset, quantity, timestamp -- is
+    guessing, and a wrong guess books one order's fill against another.
 
     The book is then read by **key**, not scanned.
     :class:`~alphalab.oms.book.OrderBook` indexes by ``OrderId`` and v2.2 made
@@ -354,9 +443,18 @@ def _oms_order_for(state: LiveRunState, execution: BrokerExecution) -> OMSOrder 
     reconciliation break either way.
     """
 
-    oms_order_id = state.mapping.oms_id_for(execution.broker_order_id)
+    handle = execution.broker_order_id
+    oms_order_id = state.mapping.oms_id_for(handle)
+    if oms_order_id is None:
+        oms_order_id = state.children.parent_of(handle)
     if oms_order_id is None:
         return None
+    return _order_named(state, oms_order_id)
+
+
+def _order_named(state: LiveRunState, oms_order_id: str) -> OMSOrder | None:
+    """The order the run holds under ``oms_order_id``, or ``None``."""
+
     try:
         order_id = OrderId(UUID(oms_order_id))
     except ValueError:
@@ -365,6 +463,325 @@ def _oms_order_for(state: LiveRunState, execution: BrokerExecution) -> OMSOrder 
         return None
     book = state.run.pipeline.oms.orders
     return book.find(order_id) if book.contains(order_id) else None
+
+
+# --------------------------------------------------------------------------- #
+# What a session keeps of its closed orders, as bytes (v4.4, ADR-0089)
+# --------------------------------------------------------------------------- #
+
+_TEXTS: Final = Form()
+_REPEATED: Final = frozenset({"symbol", "account_id", "asset_id", "broker_name"})
+_BROKER_ORDERS: Final = Form((BrokerOrder,), _REPEATED, "broker_order_id")
+_BROKER_EXECUTIONS: Final = Form((BrokerExecution,), _REPEATED, "execution_id")
+_BROKER_EVENTS: Final = Form(
+    (
+        BrokerConnected,
+        BrokerDisconnected,
+        ExecutionReceived,
+        Heartbeat,
+        OrderAccepted,
+        OrderCancelled,
+        OrderRejected,
+        OrderSubmitted,
+    ),
+    _REPEATED,
+)
+_REQUESTS: Final = Form((CancelRequest, ModifyRequest))
+_ROUTED: Final = Form((RoutedOrder, RoutingDecision))
+_SETTLED: Final = Form(
+    (SettledExecution, BrokerExecution, ExecutionDecision, CoreFill),
+    _REPEATED,
+)
+
+#: How many entries each part of a session holds before it is packed with the
+#: rest: a packed container has a table and a buffer of its own.
+_PACK_PART: Final = 64
+
+
+def _packed(state: LiveRunState) -> LiveRunState:
+    """``state`` with what it keeps of the orders that are over held as bytes: an equal one.
+
+    Nothing a late or a repeated fill is judged against goes: the venue's mirror,
+    the bindings, the requests and the logs hold what they held, in their order.
+    """
+
+    # The mirror is the adapter's: a container of its own kind is left as it is.
+    def parts[K, V](entries: PersistentMap[K, V], form: Form, over: Any) -> PersistentMap[K, V]:
+        if isinstance(entries, PersistentMap) and packing_due(entries, _PACK_PART):
+            return packed_map(entries, form, over)
+        return entries
+
+    def log[E](entries: AppendOnlyLog[E], form: Form) -> AppendOnlyLog[E]:
+        if isinstance(entries, AppendOnlyLog) and packing_due(entries, _PACK_PART):
+            return packed_log(entries, form)
+        return entries
+
+    broker, mapping, children = state.broker, state.mapping, state.children
+    requests, reconciliation = state.requests, state.reconciliation
+    working = {order_text(order_id) for order_id in state.run.pipeline.oms.active_orders}
+
+    def always(*_: object) -> bool:
+        return True
+
+    def ended(_: str, order: BrokerOrder) -> bool:
+        return order.is_terminal
+
+    def done_with(handle: str, _: object) -> bool:
+        order = broker.orders.get(handle)
+        return order is None or order.is_terminal
+
+    def not_working(oms_order_id: str, _: object) -> bool:
+        return oms_order_id not in working
+
+    return evolve(
+        state,
+        broker=evolve(
+            broker,
+            orders=parts(broker.orders, _BROKER_ORDERS, ended),
+            executions=parts(broker.executions, _BROKER_EXECUTIONS, always),
+            events=log(broker.events, _BROKER_EVENTS),
+        ),
+        mapping=evolve(
+            mapping,
+            to_broker=parts(mapping.to_broker, _TEXTS, always),
+            to_oms=parts(mapping.to_oms, _TEXTS, always),
+        ),
+        reconciliation=evolve(
+            reconciliation,
+            breaks=log(reconciliation.breaks, _SETTLED),
+            duplicates=log(reconciliation.duplicates, _SETTLED),
+        ),
+        routed=log(state.routed, _ROUTED),
+        settled=log(state.settled, _SETTLED),
+        children=evolve(
+            children,
+            to_parent=parts(children.to_parent, _TEXTS, always),
+            by_parent=parts(children.by_parent, _TEXTS, not_working),
+        ),
+        requests=evolve(
+            requests,
+            issued=parts(requests.issued, _REQUESTS, always),
+            latest_cancel=parts(requests.latest_cancel, _TEXTS, done_with),
+            latest_revision=parts(requests.latest_revision, _TEXTS, done_with),
+        ),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# The book, once its venue has moved an order (v4.4, ADR-0098)
+# --------------------------------------------------------------------------- #
+
+#: What ends an order at a venue, but for its fills.
+_ENDED: Final = frozenset({OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.EXPIRED})
+_PRICED: Final = frozenset({OrderType.LIMIT, OrderType.STOP_LIMIT})
+
+
+def _followed(state: LiveRunState, handle: str, rates: FxRates, reason: str = "") -> LiveRunState:
+    """``state`` with the order ``handle`` names, sent whole, as its venue's mirror has it.
+
+    One the mirror holds ended is ended in the book, once the book has every fill the
+    mirror counts: a fill still to come is of an order still working. One whose quantity
+    or limit the venue changed is changed. A child's handle names no order sent whole.
+    """
+
+    oms_order_id = state.mapping.oms_id_for(handle)
+    mirror = state.broker.orders.get(handle)
+    if oms_order_id is None or mirror is None:
+        return state
+    order = _order_named(state, oms_order_id)
+    if order is None or not order.is_open:
+        return state
+    pipeline = state.run.pipeline
+    at = max(order.updated_at, mirror.updated_at)
+    status = canonical_status(mirror.status)
+    if status in _ENDED:
+        if mirror.filled_quantity != order.filled_quantity:
+            return state
+        if status is OrderStatus.REJECTED and order.filled_quantity:
+            status = OrderStatus.CANCELLED  # what has traded is not rejected: its rest is over
+        pipeline = ExecutionPipeline.apply_terminal_outcome(pipeline, order, status, at, reason)
+    elif mirror.quantity > order.filled_quantity and (
+        mirror.quantity != order.quantity
+        or (order.order_type in _PRICED and mirror.price != order.limit_price)
+    ):
+        limit = mirror.price if order.order_type in _PRICED else None
+        pipeline = ExecutionPipeline.apply_amendment(
+            pipeline, order, mirror.quantity, limit, at, rates, reason=reason
+        )
+    else:
+        return state
+    return evolve(state, run=evolve(state.run, pipeline=pipeline))
+
+
+def _caught_up(state: LiveRunState, rates: FxRates) -> LiveRunState:
+    """Every order at the venue as its mirror has it, whoever told the mirror.
+
+    An adapter may answer a cancel in the mirror it returns, with no event of it. The
+    book is not moved inside the call that asked, since a host may end the order itself
+    there, as it had to until v4.4.
+    """
+
+    current = state
+    for order in state.run.working_orders:
+        handle = state.mapping.broker_id_for(str(order.order_id.value))
+        if handle is not None:
+            current = _followed(current, handle, rates)
+    return current
+
+
+def _cancel_refused(state: LiveRunState, event: VenueEvent) -> LiveRunState:
+    """The strategies to be told that the venue would not withdraw their order, and why."""
+
+    oms_order_id = state.mapping.oms_id_for(event.broker_order_id)
+    order = None if oms_order_id is None else _order_named(state, oms_order_id)
+    if order is None or not order.is_open:
+        return state
+    said = f"The venue did not cancel it: {event.reason or 'it gave no reason'}"
+    pipeline = ExecutionPipeline.note_order(state.run.pipeline, order, said)
+    return evolve(state, run=evolve(state.run, pipeline=pipeline))
+
+
+def _asks_sent(
+    state: LiveRunState, broker: BrokerProtocol, timestamp: float, rates: FxRates
+) -> tuple[LiveRunState, list[BrokerEvent]]:
+    """What the strategies asked of orders their venue holds, sent; see ``route_working_orders``."""
+
+    asks = state.run.pipeline.execution.unsent
+    if not asks:
+        return state, []
+    current = state
+    waiting: list[VenueAsk] = []
+    events: list[BrokerEvent] = []
+    for ask in asks:
+        order = _order_named(current, ask.order_id)
+        if order is None or not order.is_open:
+            continue  # it ended before it could be asked
+        handle = current.mapping.broker_id_for(ask.order_id)
+        if handle is not None and not broker.status(current.broker).can_trade:
+            waiting.append(ask)
+            continue
+        refused = ""
+        pipeline = current.run.pipeline
+        if handle is None and current._worked_in_children(ask.order_id):
+            refused = (
+                "The order is worked in children, by an execution algorithm its caller runs: "
+                "what is left of it is the algorithm's to withdraw or change."
+            )
+        elif handle is None and ask.quantity is None:
+            pipeline = ExecutionPipeline.apply_terminal_outcome(
+                pipeline, order, OrderStatus.CANCELLED, timestamp, "It had not been sent."
+            )
+        elif handle is None:
+            assert ask.quantity is not None  # not a cancel
+            pipeline = ExecutionPipeline.apply_amendment(
+                pipeline, order, ask.quantity, ask.limit_price, timestamp, rates
+            )
+        else:
+            current, refused, sent = _asked_of_the_venue(current, broker, ask, handle, timestamp)
+            events.extend(sent)
+            pipeline = current.run.pipeline
+        if refused:
+            pipeline = ExecutionPipeline.refuse_ask(pipeline, ask, refused, timestamp)
+        current = evolve(current, run=evolve(current.run, pipeline=pipeline))
+    pipeline = _with_unsent(current.run.pipeline, tuple(waiting))
+    return evolve(current, run=evolve(current.run, pipeline=pipeline)), events
+
+
+def _asked_of_the_venue(
+    state: LiveRunState, broker: BrokerProtocol, ask: VenueAsk, handle: str, timestamp: float
+) -> tuple[LiveRunState, str, tuple[BrokerEvent, ...]]:
+    """``ask`` sent under its order's next number; and why not, when it could not be."""
+
+    if ask.quantity is None:
+        last, _ = state.requests.latest_cancel.get(handle, (0, ""))
+        state, decision, events = LiveSession.cancel(
+            state, broker, CancelRequest(handle, last + 1, timestamp)
+        )
+    else:
+        price = ask.limit_price
+        if price is None:
+            price = state.broker.orders[handle].price
+        if price < 0:
+            return state, "A venue is asked for a limit of nothing or more.", ()
+        last, _ = state.requests.latest_revision.get(handle, (0, ""))
+        state, decision, events = LiveSession.amend(
+            state, broker, ModifyRequest(handle, last + 1, ask.quantity, price, timestamp)
+        )
+    return state, decision.reason if decision.outcome is RequestOutcome.REFUSED else "", events
+
+
+def _settled_by(config: ExecutionPipelineConfig) -> str:
+    return ", ".join(repr(each) for each in sorted(config.settlement_currencies))
+
+
+def _require_settled_routing(config: ExecutionPipelineConfig, routing: RoutingConfig) -> None:
+    """Refuse a session whose fills would come back in a currency its run does not settle.
+
+    The fill itself is refused where it meets the portfolio (ADR-0028's Seam 2),
+    which is after the venue has filled the order. This asks before the venue is
+    reached (HIS-018.106). Exact, as every currency comparison here is: a ledger
+    keeps ``"usd"`` and ``"USD"`` as two balances.
+    """
+
+    if routing.currency not in config.settlement_currencies:
+        raise RuntimeValidationError(
+            f"This session's fills at {routing.venue!r} are denominated in "
+            f"{routing.currency!r} (RoutingConfig.currency), and its run settles in "
+            f"{_settled_by(config)}. The first of them would be refused after the venue had "
+            "filled the order. Nothing has reached the venue. Name a currency the run settles, "
+            f"or add {routing.currency!r} to ExecutionPipelineConfig.also_settles."
+        )
+
+
+def _require_settled_account(config: ExecutionPipelineConfig, broker: BrokerState) -> None:
+    """Refuse a venue account held in a currency its run keeps no cash in (HIS-018.106).
+
+    What the session's orders cost is paid from it, and the run would hold no
+    balance to set beside it. The mirror keeps the account to this currency for
+    as long as it lives: a later report in another is refused.
+    """
+
+    account = broker.account
+    if account.currency not in config.settlement_currencies:
+        raise RuntimeValidationError(
+            f"The venue account {account.account_id!r} at {broker.broker_name!r} is denominated "
+            f"in {account.currency!r}, and this session's run settles in {_settled_by(config)}. "
+            "It pays for the orders the session sends, and the run holds no cash in its "
+            "currency to set beside it. Nothing has reached the venue. Open the session on the "
+            "account's balance in a currency the run settles, or add "
+            f"{account.currency!r} to ExecutionPipelineConfig.also_settles."
+        )
+
+
+def _furthest(state: LiveRunState, at: float, through: bool) -> InputsReached:
+    """How far the session has been told its inputs once it is told them to ``at``."""
+
+    known = state.inputs_reached
+    if known is not None and (known.at, known.through) >= (at, through):
+        return known
+    return InputsReached(kept_instant(at), through)
+
+
+def _with_names_drawn(state: LiveRunState) -> LiveRunState:
+    """``state`` with its run where its identifier stream stands, the adapter having drawn from it.
+
+    A run's step records where the stream had got to; what an adapter mints comes
+    after it (:class:`~alphalab.broker.paper.PaperBroker` names four things a
+    market order). Read only from the run's own stream -- the one its position or
+    its configuration names -- and never back: a call made outside the session's
+    scope, or in one opened afresh, leaves the run where it was.
+    """
+
+    run = state.run
+    known, reached = run.pipeline.id_position, current_id_position()
+    if (
+        reached.seed is None
+        or reached == known
+        or reached.seed not in (known.seed, run.config.seed)
+        or known.minted_on(reached) > reached.draws
+    ):
+        return state
+    return evolve(state, run=evolve(run, pipeline=evolve(run.pipeline, id_position=reached)))
 
 
 class LiveSession:
@@ -391,6 +808,10 @@ class LiveSession:
                 mode routes to the simulator would have its orders filled twice
                 -- once by ``ExecutionSimulator`` and once by the venue -- and
                 that is the one mistake this driver exists to make impossible.
+                Since v4.4, also if the run does not settle the currency
+                ``routing`` denominates fills in, or the one the venue account
+                in ``broker_state`` is held in: a session that could not book
+                its first fill is refused before it can send an order.
         """
 
         if config.mode is not ExecutionMode.LIVE:
@@ -400,6 +821,8 @@ class LiveSession:
                 "ExecutionSimulator, so routing it to a venue as well would book the "
                 "same order twice. Use TradingSession for a paper run."
             )
+        _require_settled_routing(config.pipeline, routing)
+        _require_settled_account(config.pipeline, broker_state)
 
         return LiveRunState(
             run=RunEngine.initialize(config, strategy_state),
@@ -412,10 +835,22 @@ class LiveSession:
     def connect(
         state: LiveRunState, broker: BrokerProtocol, timestamp: float
     ) -> tuple[LiveRunState, tuple[BrokerEvent, ...]]:
-        """Open the venue connection. Nothing routes until this succeeds."""
+        """Open the venue connection. Nothing routes until this succeeds.
 
+        A session rebuilt from a snapshot comes this way without
+        :meth:`initialize`, so what it asks of ``routing`` is asked here too,
+        before the adapter is called. The account is not: a session already
+        under way may hold orders at the venue, and is not refused its
+        connection for what it was allowed to start with.
+
+        Raises:
+            RuntimeValidationError: If the run does not settle the currency
+                ``state.routing`` denominates fills in (v4.4).
+        """
+
+        _require_settled_routing(state.run.pipeline.config, state.routing)
         broker_state, events = broker.connect(state.broker, timestamp)
-        return evolve(state, broker=broker_state), events
+        return _with_names_drawn(evolve(state, broker=broker_state)), events
 
     @staticmethod
     @in_accounting_context
@@ -430,7 +865,7 @@ class LiveSession:
         """
 
         broker_state, events = broker.disconnect(state.broker, reason, timestamp)
-        return evolve(state, broker=broker_state), events
+        return _with_names_drawn(evolve(state, broker=broker_state)), events
 
     @staticmethod
     @in_accounting_context
@@ -475,6 +910,12 @@ class LiveSession:
         nothing. It is not an error to raise on -- a venue reporting a fill for
         an order AlphaLab has forgotten is precisely what reconciliation is for,
         and raising here would stop a live run over a bookkeeping disagreement.
+
+        Nor is a fill of an order the run has ended and the venue had not (v4.4,
+        V44-F59): a cancel and a fill that crossed, seen from the book. It is a
+        ``TERMINAL_ORDER`` break, as it is when the venue-side ledger holds the
+        order ended: recorded, not booked, and for a reconcile to settle. Until
+        v4.4 it raised, and the fills reported with it were not booked either.
         """
 
         current = state
@@ -490,6 +931,9 @@ class LiveSession:
                 outcomes.append(SettledExecution(execution, decision))
                 continue
 
+            # An amendment the venue has made, and the book has not heard of, comes
+            # before a fill it made room for (ADR-0098).
+            current = _followed(current, execution.broker_order_id, rates)
             oms_order = _oms_order_for(current, execution)
             if oms_order is None:
                 # The venue-side ledger accepted it, but the run holds no order
@@ -497,8 +941,25 @@ class LiveSession:
                 outcomes.append(SettledExecution(execution, decision))
                 continue
 
+            booked = current.run.pipeline.execution.reports
+            if not oms_order.is_open and execution.execution_id not in booked:
+                decision = ExecutionDecision(
+                    ExecutionOutcome.TERMINAL_ORDER,
+                    execution,
+                    f"This run ended order {oms_order.order_id.value} ({oms_order.status}), and "
+                    f"the venue reports a fill of it: nothing is booked until they agree.",
+                )
+                current = evolve(current, reconciliation=current.reconciliation.record(decision))
+                outcomes.append(SettledExecution(execution, decision))
+                continue
+
             pipeline, fills, _trades = apply_broker_execution(
-                current.run.pipeline, oms_order, execution, current.routing, rates
+                current.run.pipeline,
+                oms_order,
+                execution,
+                current.routing,
+                rates,
+                child_id=child_id_of(execution.broker_order_id),
             )
             current = evolve(current, run=evolve(current.run, pipeline=pipeline))
             outcomes.append(SettledExecution(execution, decision, fills))
@@ -508,8 +969,90 @@ class LiveSession:
 
     @staticmethod
     @in_accounting_context
+    def apply_venue_events(
+        state: LiveRunState, events: Iterable[VenueEvent], rates: FxRates = NO_RATES
+    ) -> tuple[LiveRunState, tuple[HeardEvent, ...]]:
+        """Take in what the venue has reported: its mirror, and then the book (v4.4, ADR-0098).
+
+        One call for everything a venue says, in the order it said it. An adapter
+        translates each message into a
+        :class:`~alphalab.broker.lifecycle.VenueEvent`, and
+        :func:`~alphalab.broker.lifecycle.apply_venue_event` decides what it means for
+        the mirror. The book then follows, for an order sent whole:
+
+        * a fill is settled as :meth:`settle` settles it;
+        * an order cancelled, rejected or expired is ended, and the capital it held is
+          free, once the book has every fill the mirror counts;
+        * an amended one is amended, and holds what it now commits.
+
+        A child of an execution algorithm moves the mirror alone: its fill is its
+        parent's, and what its ending means for the parent is the algorithm's to say.
+        Each strategy that asked for the order is told at the end of the next step, or by
+        :meth:`deliver_order_news`, with what the venue said.
+
+        A break is returned and changes nothing (:attr:`HeardEvent.is_break`); one that
+        is a fill is in :attr:`LiveRunState.open_breaks` too. A repeat is no break.
+
+        Until v4.4 nothing here took these: an order its venue had rejected worked on in
+        the book, its capital held for good, and an amended one stopped the session at
+        its first fill past the old quantity (V44-F60).
+        """
+
+        current = state
+        heard: list[HeardEvent] = []
+        for event in events:
+            if event.execution is not None:
+                decision = classify_venue_event(current.broker, event)
+                current, (settled,) = LiveSession.settle(current, (event.execution,), rates)
+                heard.append(HeardEvent(event, decision, settled))
+                continue
+            mirror, decision = apply_venue_event(current.broker, event)
+            current = evolve(current, broker=mirror)
+            heard.append(HeardEvent(event, decision))
+            if decision.is_break or not event.broker_order_id:
+                continue
+            if event.kind is ExecutionEventKind.ORDER_CANCEL_REJECTED:
+                # Told once: said again, the mirror already has the order working.
+                if decision.applied:
+                    current = _cancel_refused(current, event)
+            else:
+                current = _followed(current, event.broker_order_id, rates, event.reason)
+        return current, tuple(heard)
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_order_news(
+        state: LiveRunState,
+        broker: BrokerProtocol,
+        context_factory: ContextFactory,
+        now: float,
+        rates: FxRates = NO_RATES,
+        *,
+        route: bool = True,
+    ) -> tuple[LiveRunState, tuple[RoutedOrder, ...], tuple[BrokerEvent, ...]]:
+        """Tell the strategies now what became of their orders, and send what they answer.
+
+        For a market that is quiet (v4.4, ADR-0098): a fill settled between two records
+        is told to its strategies by the next one, and this tells it when it has come.
+        :meth:`~alphalab.runtime.run.RunEngine.deliver_order_news`, then
+        :meth:`route_working_orders`, both at ``now``. ``route=False`` leaves the
+        routing to the caller, as for :meth:`advance`.
+        """
+
+        run = RunEngine.deliver_order_news(state.run, context_factory, now, rates)
+        current = evolve(state, run=run)
+        if not route:
+            return current, (), ()
+        return LiveSession.route_working_orders(current, broker, now, rates=rates)
+
+    @staticmethod
+    @in_accounting_context
     def route_working_orders(
-        state: LiveRunState, broker: BrokerProtocol, timestamp: float
+        state: LiveRunState,
+        broker: BrokerProtocol,
+        timestamp: float,
+        *,
+        rates: FxRates = NO_RATES,
     ) -> tuple[LiveRunState, tuple[RoutedOrder, ...], tuple[BrokerEvent, ...]]:
         """Send every working order the venue does not already hold.
 
@@ -518,13 +1061,20 @@ class LiveSession:
         ``route_order`` refuses them too -- this is the same answer reached one
         step earlier, so a disconnected session does not fill its log with a
         refusal per already-routed order per record.
+
+        **First, what the strategies asked of orders the venue holds** (v4.4,
+        ADR-0098): each cancel, through :meth:`cancel`, and each amendment, through
+        :meth:`amend`, under the next attempt or revision of its order. The book does not
+        move until the venue says that it did it. One of an order that was never sent is
+        carried out here, and nothing is sent. One of an order held for an execution
+        algorithm is refused: working it is the algorithm's. While the connection is down
+        each waits, as an order does. ``rates`` value what an amended order commits.
         """
 
-        current = state
+        current, events = _asks_sent(state, broker, timestamp, rates)
         attempts: list[RoutedOrder] = []
-        events: list[BrokerEvent] = []
 
-        for order in state.unrouted_orders:
+        for order in current.unrouted_orders:
             result = route_order(
                 current.broker,
                 broker,
@@ -547,7 +1097,7 @@ class LiveSession:
 
         routed = tuple(attempts)
         return (
-            evolve(current, routed=current.routed.extend(routed)),
+            _with_names_drawn(evolve(current, routed=current.routed.extend(routed))),
             routed,
             tuple(events),
         )
@@ -564,11 +1114,17 @@ class LiveSession:
         rates: FxRates = NO_RATES,
         *,
         route: bool = True,
+        inputs: InputCursor | None = None,
+        reports: Iterable[VenueEvent] = (),
     ) -> tuple[LiveRunState, LiveStep]:
         """One whole live step: settle what came back, advance, route what is new.
 
         ``executions`` are the fills that arrived since the last step, from
-        wherever the venue delivers them. ``now`` is the session's clock, used
+        wherever the venue delivers them, and ``reports`` everything it reported, fills
+        among them, where the adapter normalizes it (v4.4, :meth:`apply_venue_events`);
+        what became of each is in :attr:`LiveStep.heard`. The strategies that asked for
+        the orders are told at the end of the step, after they have seen the record, as
+        a backtest under ``NEXT_EVENT`` tells them (ADR-0098). ``now`` is the session's clock, used
         by the staleness gate and as the timestamp routing is recorded at; it
         defaults to the record's own timestamp. ``rates`` is the FX table the
         step's fills and marks are converted at -- the settled venue fills and
@@ -580,21 +1136,108 @@ class LiveSession:
         Until v3.11 there was no such pause: the step that created an order sent
         it whole, before any algorithm could be bound to it (ledger LIV-001).
 
+        ``inputs`` (v4.4, ADR-0095) is the session's place among what it is told
+        between records (:meth:`inputs_for`). Each that comes before the records of
+        ``record``'s instant is applied first, in order and at its own date, exactly as
+        a backtest applies it; the step's rates are then theirs, and ``rates`` is not
+        given. The place after the step is :attr:`LiveStep.inputs`. While the market is
+        quiet, :meth:`deliver_due` applies what falls due.
+
         The order is the contract, and it is the same one the execution step
         keeps: what is already known is applied before anything is dispatched.
         See the module docstring.
+
+        Raises:
+            RuntimeValidationError: If both ``rates`` and ``inputs`` are given: they
+                would be two answers to what a currency was worth.
         """
 
         clock = now if now is not None else record.timestamp
+        if inputs is not None:
+            if rates is not NO_RATES:
+                raise RuntimeValidationError(
+                    "This step is given exchange rates, and timed inputs that carry their own: "
+                    "two answers to what a currency was worth. Put the rates on the schedule."
+                )
+            rates = inputs.rates
 
-        current, settled = LiveSession.settle(state, executions, rates)
+        current, heard = LiveSession.apply_venue_events(state, reports, rates)
+        current, settled = LiveSession.settle(current, executions, rates)
+        current = _caught_up(current, rates)
+        if inputs is not None:
+            inputs, told = inputs.before(current.run, record.timestamp, context_factory)
+            rates = inputs.rates
+            current = evolve(
+                current, run=told, inputs_reached=_furthest(current, record.timestamp, False)
+            )
         run_state, result = RunEngine.advance(current.run, record, context_factory, now, rates)
+        packed_before = packed_so_far(current.run.pipeline)
         current = evolve(current, run=run_state)
+        if packed_so_far(run_state.pipeline) != packed_before:
+            # The run's closed orders were packed after its step; the session's
+            # part of them goes with them (ADR-0089).
+            current = _packed(current)
         if not route:
-            return current, LiveStep(settled=settled, routed=(), result=result, events=())
-        current, routed, events = LiveSession.route_working_orders(current, broker, clock)
+            return current, LiveStep(settled=settled, result=result, inputs=inputs, heard=heard)
+        current, routed, events = LiveSession.route_working_orders(
+            current, broker, clock, rates=rates
+        )
 
-        return current, LiveStep(settled=settled, routed=routed, result=result, events=events)
+        return current, LiveStep(settled, routed, result, events, inputs, heard)
+
+    @staticmethod
+    @in_accounting_context
+    def inputs_for[C: InputCursor](state: LiveRunState, schedule: TimedInputs[C]) -> C:
+        """``schedule``, at the place this session has reached among it (v4.4, ADR-0095).
+
+        ``schedule`` is what the session is told between its records: a
+        :class:`~alphalab.backtesting.schedule.RunSchedule` of timers, rates, dividends,
+        interest and the rest. The start of it for a session told nothing yet, and for
+        a restored one the place it was saved at, so nothing is applied a second time.
+        What arrives during the session joins the cursor
+        (:meth:`~alphalab.backtesting.schedule.ScheduleCursor.joined`), and is on the
+        schedule a restart is given.
+        """
+
+        return schedule.cursor_for(state.run.config, reached=state.inputs_reached)
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_due[C: InputCursor](
+        state: LiveRunState,
+        inputs: C,
+        broker: BrokerProtocol,
+        context_factory: ContextFactory,
+        now: float,
+        *,
+        route: bool = True,
+    ) -> tuple[LiveRunState, C, tuple[RoutedOrder, ...], tuple[BrokerEvent, ...]]:
+        """Apply every timed input dated at or before ``now``, and send what comes of it (v4.4).
+
+        For a market that is quiet: a timer fires and a dividend is paid when the
+        session's clock says so, whether or not a record has come since. Each is
+        applied at its own date, in order, by the run's own operation for it. Then
+        :meth:`route_working_orders` at ``now``, as :meth:`close_slice` does;
+        ``route=False`` leaves the routing to the caller. Returns the session, its place
+        after it, and what was routed.
+
+        ``now`` is the time the session's feeds have reached. A record that comes later
+        stamped before an input already applied is processed after it, and an exchange
+        rate so applied is refused to it, as one from its future.
+
+        Until v4.4 a live session had no call for a timer or a cash flow: a host
+        reached into ``state.run`` for one, and nothing remembered across a restart
+        that it had fired (ADR-0095).
+        """
+
+        inputs, told = inputs.through(state.run, now, context_factory)
+        current = evolve(state, run=told, inputs_reached=_furthest(state, now, True))
+        if not route:
+            return current, inputs, (), ()
+        current, routed, events = LiveSession.route_working_orders(
+            current, broker, now, rates=inputs.rates
+        )
+        return current, inputs, routed, events
 
     @staticmethod
     @in_accounting_context
@@ -623,7 +1266,7 @@ class LiveSession:
         )
         if not route:
             return current, (), ()
-        return LiveSession.route_working_orders(current, broker, now)
+        return LiveSession.route_working_orders(current, broker, now, rates=rates)
 
     @staticmethod
     @in_accounting_context
@@ -650,7 +1293,7 @@ class LiveSession:
         current = evolve(state, run=RunEngine.close_slice(state.run, context_factory, rates))
         if not route:
             return current, (), ()
-        return LiveSession.route_working_orders(current, broker, now)
+        return LiveSession.route_working_orders(current, broker, now, rates=rates)
 
     @staticmethod
     @in_accounting_context
@@ -681,7 +1324,7 @@ class LiveSession:
         current = evolve(state, run=run)
         if not route:
             return current, (), ()
-        return LiveSession.route_working_orders(current, broker, now)
+        return LiveSession.route_working_orders(current, broker, now, rates=rates)
 
     @staticmethod
     @in_accounting_context
@@ -887,12 +1530,27 @@ class LiveSession:
         :func:`~alphalab.runtime.broker_routing.route_child_order` with the run's
         mapping, bindings and routing, so a child bound here is one a restored
         run knows about. Every gate is that function's; a refusal changes nothing.
+
+        ``parent`` says which order it is for. What that order has left, and
+        whether it is still working, the run's own book says (v4.4, V44-F37):
+        a ``parent`` read before its last fill would let the children ask for
+        more than it has. One the run does not hold is refused
+        (:attr:`~alphalab.runtime.broker_routing.RoutingRefusal.INVALID_CHILD`):
+        its children's fills would have nothing to be booked on.
         """
 
+        book = state.run.pipeline.oms.orders
+        if not book.contains(parent.order_id):
+            reason = (
+                f"This run holds no order {parent.order_id.value}, so what child "
+                f"{child.child_id} trades could not be booked on it."
+            )
+            refused = RoutingDecision(False, RoutingRefusal.INVALID_CHILD, reason)
+            return state, ChildRoutingResult(state.broker, state.children, None, refused)
         result = route_child_order(
             state.broker,
             broker,
-            parent,
+            book.find(parent.order_id),
             child,
             timestamp,
             mapping=state.mapping,
@@ -900,7 +1558,8 @@ class LiveSession:
             config=state.routing,
             capability=capability,
         )
-        return evolve(state, broker=result.broker_state, children=result.children), result
+        sent = evolve(state, broker=result.broker_state, children=result.children)
+        return _with_names_drawn(sent), result
 
     @staticmethod
     @in_accounting_context
@@ -921,7 +1580,8 @@ class LiveSession:
             broker_state, events = broker.cancel_order(
                 broker_state, request.broker_order_id, request.requested_at
             )
-        return evolve(state, broker=broker_state, requests=ledger), decision, events
+        asked = evolve(state, broker=broker_state, requests=ledger)
+        return _with_names_drawn(asked), decision, events
 
     @staticmethod
     @in_accounting_context
@@ -946,19 +1606,29 @@ class LiveSession:
                 request.price,
                 request.requested_at,
             )
-        return evolve(state, broker=broker_state, requests=ledger), decision, events
+        asked = evolve(state, broker=broker_state, requests=ledger)
+        return _with_names_drawn(asked), decision, events
 
     @staticmethod
-    def resume(state: LiveRunState) -> object:
+    def resume(state: LiveRunState, *, branch: str | None = None) -> AbstractContextManager[None]:
         """The scope a restored live run continues in.
 
         Delegates to :meth:`~alphalab.runtime.run.RunEngine.resume`, which is the
         only implementation of this contract in AlphaLab. A live run's
         identifier stream is the run's, and restoring the venue binding does not
         touch it.
+
+        **A restart of a seeded session names a ``branch`` unless its envelope was
+        saved after the last order was sent** (v4.4, ADR-0094). An order the
+        venue holds and the envelope does not was named from the stream this
+        would continue, and its handle with it: the next order would go out under
+        the same one, and the venue's fill of the first would be taken for the
+        second's. A session that saves before it sends -- :meth:`advance` with
+        ``route=False``, save, :meth:`route_working_orders` -- has no such order.
+        Use a name no other restart has, such as the instant it is made.
         """
 
-        return RunEngine.resume(state.run)
+        return RunEngine.resume(state.run, branch=branch)
 
     @staticmethod
     @in_accounting_context

@@ -17,6 +17,10 @@ and 0034 — plus `README.md`, `ROADMAP.md`, `CHANGELOG.md` and `ARCHITECTURE.md
 all cite it as normative. It was the only ADR whose status was wrong, and the
 v3.0 documentation audit corrected it.)*
 
+**Amended in v4.4.0 (ADR-0096)**: decision 1 keeps `CapitalBudget` an immutable sizing
+parameter, and it is one still. A run may now replace the one it holds by another with a
+strategy's amount changed, when the budget names the strategy that may ask for it.
+
 Extends ADR-0012's `ExecutionRouting.EXTERNAL` — which made an accepted order stay
 working and its reservation stay held — by making that held capital actually
 count. Extends ADR-0014's explicit `schema_version` with the first real schema

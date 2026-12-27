@@ -127,6 +127,15 @@ A composed result's two books are captured by the payloads each already has.
      `ExecutionPipeline.work_child(queue_turn=)` then fills nothing until the
      model puts the child at the front, and no more than the model allows, the
      fill policy deciding within that. A child's taking turn is not governed.
+     A model that reads the order (ADR-0070) is asked with the child's own key
+     and what of it still works, as it is for an order (corrected in v4.4,
+     V44-F25: it was asked without either).
+   - **What a bar shows a child (corrected in v4.4).** A child is in the market
+     from its release. A limit child that cannot take the bar it is released at
+     rests from there: it was filled from that bar's own open and range, over
+     before it was released (V44-F26). Later, a bar that opened before the
+     release, a coarser one, shows it its close alone, as it shows an order, and
+     shows the queue model the same (V44-F27, ADR-0060 section 1).
    - **The book keeps only working children.** After each event's work the
      queue book keeps a place for each limit child still working: an expired
      slice, or a filled or cancelled child, leaves it. A paused replay keeps
@@ -189,6 +198,11 @@ A composed result's two books are captured by the payloads each already has.
      not subscribed, hears nothing and fills as the plain run does. A replay
      hears what the backtest hears, and a replay paused at each boundary
      resumes to the same result.
+   - **Amended in v4.4.0 (ADR-0098).** The end of a parent is told too, in
+     `on_order`, at the event that ended it and after its children's fills: filled
+     by its last child, or expired, cancelled or refused by its plan, with the
+     reason. Until then a strategy heard that its parent was accepted and never
+     that it was over (V44-F60).
 3. **Per-venue execution models.**
    - **Where they live.** `VenueExecution`, `VenueRouter` and `CheapestVenue`
      are in `alphalab.execution.venue_models`, exported from
@@ -206,7 +220,10 @@ A composed result's two books are captured by the payloads each already has.
    - **What the router sees.** A function pricing the order at a venue: that
      venue's cost model, for the order's whole quantity, at the deciding
      event's price and its quote and size when the event is the order's
-     asset's. `CheapestVenue` takes the lowest, ties to the first code.
+     asset's -- and otherwise at what the order's own asset last showed, which
+     is what it will meet (amended in v4.4, V44-F24: it was shown no quote, so a
+     venue priced by one could not be). `CheapestVenue` takes the lowest, ties to
+     the first code.
    - **The routing record is metadata.** Each routed order carries `venue`,
      `venue_by` (`terms`, `router` or `listing`) and `venue_at`, as
      ADR-0060's and ADR-0062's state does. Every snapshot carries it, and a
@@ -276,6 +293,13 @@ A composed result's two books are captured by the payloads each already has.
      five, and attribution's venue dimension covers both trades.
 
    It joins the installed smoke test, and GAP-17 closes with it.
+
+   **Amended in v4.4.0 (V44-F58).** The first two figures measured a defect: a limit of
+   50.10 in a market at 50.02 is no passive order, and its children had been filled as
+   makers, free of the spread. The scenario's limit is now 50.03. The first child finds
+   the market at 50.00 and takes, 500 shares at 50.03 at ALPHA and 50.025 at BETA; the
+   others wait, and three fills at 50.03 make up 2,500 of the 3,000, for the same 5.00
+   and 12.50 of commission. The router's finding stands as stated.
 
 # Compatibility
 

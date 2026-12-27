@@ -17,15 +17,20 @@ A :class:`RunSchedule` holds them all, in one order, and a
 :meth:`BacktestEngine.run <alphalab.backtesting.engine.BacktestEngine.run>`,
 :meth:`ReplayBacktest.run <alphalab.backtesting.replay.ReplayBacktest.run>` and
 a loop a caller writes by hand, so all three apply every input at the same step.
+Since v4.4 a paper session takes it too, and a live one as its instants come
+(ADR-0095): :meth:`TradingSession.run <alphalab.runtime.session.TradingSession.run>`,
+:meth:`LiveSession.advance <alphalab.runtime.live.LiveSession.advance>` and
+:meth:`LiveSession.deliver_due <alphalab.runtime.live.LiveSession.deliver_due>`.
 
 When each input is applied
 --------------------------
 Every entry has an instant, and one of two places at it:
 
-* **before the records of its instant** -- a rate (at its ``as_of``), a
-  funding, a cash flow, a split. These say what the world is *at* the instant,
-  so the records of the instant are marked and traded against them: a split's
-  ratio applies to the instant's prices, a rate quoted at ``t`` converts at ``t``;
+* **before the records of its instant** -- a rate (at its ``as_of``), a forward
+  curve or a set of discount factors (at theirs, ADR-0084), a funding, a cash
+  flow, a split. These say what the world is *at* the instant, so the records of
+  the instant are marked and traded against them: a split's ratio applies to the
+  instant's prices, a rate quoted at ``t`` converts at ``t``;
 * **after the records of its instant, before its slice closes** -- an
   observation (at its knowledge instant, the rule of ledger OFE-009), a timer, an
   option's exercise, assignment or expiry (FUT-013), a contract settlement. These
@@ -65,7 +70,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum, IntEnum, StrEnum, auto, unique
-from itertools import pairwise
+from itertools import chain, pairwise
 from typing import Any, Final
 
 from alphalab.allocation.engine import AllocationEngine
@@ -73,12 +78,16 @@ from alphalab.alt_data.streaming import ObservationDelivery
 from alphalab.backtesting.exceptions import BacktestError
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.constants import DEFAULT_ENCODING
+from alphalab.common.instant import instant_key, kept_instant, rounded_beside_counted, unplaced
 from alphalab.conventions.daycount import DayCount, day_count_days, days_in_year
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
 from alphalab.instrument.controls import DeliveredAuction, DeliveredControl
+from alphalab.instrument.membership import MembershipChange, MembershipKind
+from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.persistence.serializer import serialize
+from alphalab.portfolio.agreements import posted_in
 from alphalab.portfolio.corporate_actions import (
     Assignment,
     CashFlow,
@@ -89,23 +98,28 @@ from alphalab.portfolio.corporate_actions import (
     HoldingExchange,
     OptionExpiry,
     Split,
+    _ExtinguishedHolding,
 )
-from alphalab.portfolio.engine import PortfolioEngine
+from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.financing import (
-    ACCRUES,
     BalanceBasis,
     FinancingTier,
     accrued_interest,
     day_fraction,
     require_tiers,
 )
+from alphalab.portfolio.forwards import FxForwardCurve, SettlementDiscounts
 from alphalab.portfolio.fx import FxRate, FxRates
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
-from alphalab.portfolio.types import TransactionType
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime.execution_pipeline import ContextFactory
-from alphalab.runtime.run import RunEngine, RunState
-from alphalab.runtime.schedule_check import ScheduleBinding, verify_schedule_binding
+from alphalab.runtime.inputs import InputsReached
+from alphalab.runtime.run import RunConfig, RunEngine, RunState
+from alphalab.runtime.schedule_check import (
+    RUN_SCHEDULE_DIGEST_SCHEME,
+    ScheduleBinding,
+    verify_schedule_binding,
+)
 from alphalab.strategy.events import ElectionMade, HoldersRecorded, TimerEvent, UnitsElected
 
 __all__ = [
@@ -145,15 +159,6 @@ __all__ = [
     "TermsCorrection",
 ]
 
-#: The formula of :attr:`RunSchedule.digest`, named (ADR-0053, R53-6): SHA-256 over
-#: ``repr`` of the rate table's maximum age, then one line per entry, ``kind|repr(at)|``
-#: and the entry's canonical JSON. The name is never part of the digest, so every
-#: digest a paused replay or a manifest recorded before it was named stays valid; a
-#: change to the formula, to an entry kind's persisted value or to an item's encoded
-#: fields is a new scheme, and ``tests/regression/test_schedule_digest_pins.py``
-#: holds this one to the digests v4.2.1 computed.
-RUN_SCHEDULE_DIGEST_SCHEME: Final = "alphalab.run_schedule.v1"
-
 
 class ScheduleValidationError(BacktestError):
     """A schedule that cannot be applied as given -- two answers to one question."""
@@ -174,6 +179,11 @@ class ScheduleKind(StrEnum):
     """What an entry is. Its order breaks ties within one place at one instant."""
 
     RATE = "rate"
+    #: v4.4.0 (ADR-0084): a pair's forward curve, and a currency's discount
+    #: factors, each at the instant it was true. Directly after the instant's
+    #: rates and before anything the instant books, so all of it is valued at them.
+    FORWARDS = "forwards"
+    DISCOUNTS = "discounts"
     FUNDING = "funding"
     CASH_FLOW = "cash_flow"
     DISTRIBUTION = "distribution"
@@ -221,6 +231,8 @@ class ScheduleKind(StrEnum):
 
 _PLACE: Final = {
     ScheduleKind.RATE: SchedulePlace.BEFORE_RECORDS,
+    ScheduleKind.FORWARDS: SchedulePlace.BEFORE_RECORDS,
+    ScheduleKind.DISCOUNTS: SchedulePlace.BEFORE_RECORDS,
     ScheduleKind.FUNDING: SchedulePlace.BEFORE_RECORDS,
     ScheduleKind.CASH_FLOW: SchedulePlace.BEFORE_RECORDS,
     ScheduleKind.DISTRIBUTION: SchedulePlace.BEFORE_RECORDS,
@@ -309,7 +321,8 @@ class ScheduledInterest:
     by ``debit_tiers``; a credit earns ``credit_rate`` when one is stated and
     nothing otherwise. The period runs from ``start`` to ``end`` -- dates, so its
     length is the day count's, not the clock's -- and the balance is the one at
-    ``at``, by ``basis``: trade-date cash, or settled cash (FUT-015). Booked as an
+    ``at``, by ``basis``: trade-date cash, or settled cash (FUT-015), each without
+    what is posted as margin, or what is posted (v4.4, ADR-0085). Booked as an
     ``INTEREST`` cash flow in ``currency``; nothing for a zero.
     """
 
@@ -900,7 +913,7 @@ class DeliveryAmendment:
     def key(self) -> str:
         """The delivery it names: holding, effective instant and leg."""
 
-        return f"delivery:{self.holding}|{self.effective_at!r}|{self.asset_id}"
+        return f"delivery:{self.holding}|{instant_key(self.effective_at)}|{self.asset_id}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -978,7 +991,7 @@ class PaymentAmendment:
     def key(self) -> str:
         """The payment it names: holding, effective instant and currency."""
 
-        return f"{self.holding}|{self.effective_at!r}|{self.currency}"
+        return f"{self.holding}|{instant_key(self.effective_at)}|{self.currency}"
 
 
 def _require_terms(terms: ElectiveTerms, at: float, asset_id: str) -> None:
@@ -1047,6 +1060,19 @@ def _require_payments(
                     f"The payment {earlier.key} {earlier.change.name.lower()} at "
                     f"{earlier.at!r}; it is amended again at {later.at!r}, which cannot hold."
                 )
+
+
+@dataclass(frozen=True, slots=True)
+class _Delisting:
+    """A delisting's settlement, derived from the run's registry (v4.4, FUT-050).
+
+    Applied as any exchange is; never given by a caller, and never in a schedule
+    a run's provenance binds: it is the registry's, which the provenance names.
+    """
+
+    exchange: HoldingExchange
+    at: float
+    universe: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -1137,7 +1163,7 @@ class ScheduleEntry:
 
 
 def _entry(kind: ScheduleKind, at: float, identity: str, item: object) -> ScheduleEntry:
-    return ScheduleEntry(float(at), _PLACE[kind], kind, identity, item)
+    return ScheduleEntry(kept_instant(at), _PLACE[kind], kind, identity, item)
 
 
 def _daily_entries(
@@ -1225,13 +1251,20 @@ class RunSchedule:
         fixings: Iterable[ScheduledFixing] = (),
         controls: Iterable[DeliveredControl] = (),
         deliveries: Iterable[ScheduledDelivery] = (),
+        forwards: Iterable[FxForwardCurve] = (),
+        discounts: Iterable[SettlementDiscounts] = (),
     ) -> RunSchedule:
         """A schedule of the inputs given, placed and ordered.
+
+        ``forwards`` and ``discounts`` are what an account that states a
+        :class:`~alphalab.portfolio.forwards.ForwardValuationPolicy` values its
+        unsettled forwards at (v4.4, ADR-0084); each replaces the one before it
+        for its pair or currency.
 
         Raises:
             ScheduleValidationError: If two entries of one kind name the same
                 thing at the same instant -- one observation delivered twice, two
-                rates for one pair as of one instant, one timer fired twice, a
+                rates or two curves for one pair as of one instant, one timer fired twice, a
                 contract settled twice. Each is two answers to one question,
                 and picking one would be arbitrary. Or a payment amendment
                 names an exchange the schedule does not declare, or follows a
@@ -1244,6 +1277,10 @@ class RunSchedule:
         entries = [
             *(_entry(ScheduleKind.OBSERVATION, d.known_at, d.delivery_id, d) for d in observations),
             *(_entry(ScheduleKind.RATE, r.as_of, f"{r.base}/{r.quote}", r) for r in rates),
+            # What a stated ForwardValuationPolicy values forwards at (ADR-0084), each
+            # known from the instant it was true, as a rate is.
+            *(_entry(ScheduleKind.FORWARDS, c.as_of, f"{c.base}/{c.quote}", c) for c in forwards),
+            *(_entry(ScheduleKind.DISCOUNTS, d.as_of, d.currency, d) for d in discounts),
             *(_entry(ScheduleKind.FUNDING, f.at, f"{f.currency}:{f.amount}", f) for f in fundings),
             *(
                 _entry(
@@ -1360,6 +1397,85 @@ class RunSchedule:
     def __bool__(self) -> bool:
         return bool(self.entries)
 
+    def with_delistings(self, registry: InstrumentRegistry | None) -> RunSchedule:
+        """This schedule with every settlement ``registry``'s delistings state (v4.4, FUT-050).
+
+        Each delisting that states a ``cash_per_unit``
+        (:class:`~alphalab.instrument.membership.MembershipChange`) becomes an
+        exchange of the delisted holding at the delisting's effective instant --
+        before that instant's records, as every exchange is -- for its stated
+        cash, or extinguishing it for a stated zero. Every position held
+        through it, long or short, every strategy's share of it, is settled,
+        and an order still working in it is cancelled. A delisting that states
+        nothing settles nothing, so a registry holding none returns this
+        schedule itself.
+
+        The backtest and the replay apply it to the schedule they are given, so
+        a run whose registry states a delisting is settled through it; the
+        settlement comes from the registry, which a run's provenance names.
+
+        Raises:
+            ScheduleValidationError: If two universes delist one instrument at
+                different instants or for different settlements, or the
+                schedule already exchanges it at the delisting's instant -- two
+                answers to one question, neither chosen for the caller.
+        """
+
+        if registry is None:
+            return self
+        stated: dict[str, tuple[MembershipChange, str]] = {}
+        for name in sorted(registry.universes):
+            for change in registry.universes[name].changes:
+                if change.kind is not MembershipKind.DELISTING or change.cash_per_unit is None:
+                    continue
+                earlier = stated.get(change.asset_id)
+                if earlier is not None and (
+                    earlier[0].effective_at,
+                    earlier[0].cash_per_unit,
+                    earlier[0].cash_currency,
+                ) != (change.effective_at, change.cash_per_unit, change.cash_currency):
+                    raise ScheduleValidationError(
+                        f"{change.asset_id} is delisted from {earlier[1]} at "
+                        f"{earlier[0].effective_at!r} for {earlier[0].cash_per_unit} and from "
+                        f"{name} at {change.effective_at!r} for {change.cash_per_unit}: an "
+                        "instrument is delisted once, for one settlement."
+                    )
+                stated.setdefault(change.asset_id, (change, name))
+        if not stated:
+            return self
+        added = []
+        for asset_id, (change, name) in sorted(stated.items()):
+            reference = f"delisted from {name}"
+            cash = change.cash_per_unit
+            assert cash is not None
+            exchange: HoldingExchange = (
+                HoldingExchange(
+                    asset_id,
+                    cash_per_unit=cash,
+                    cash_currency=change.cash_currency,
+                    reference=reference,
+                )
+                if cash
+                else _ExtinguishedHolding(asset_id, reference=reference)
+            )
+            added.append(
+                _entry(
+                    ScheduleKind.EXCHANGE,
+                    change.effective_at,
+                    asset_id,
+                    _Delisting(exchange, change.effective_at, name),
+                )
+            )
+        merged = sorted((*self.entries, *added), key=lambda entry: entry.key)
+        for previous, current in pairwise(merged):
+            if previous.key == current.key:
+                raise ScheduleValidationError(
+                    f"{current.identity} is delisted at {current.at!r} with a stated settlement, "
+                    "and the schedule also exchanges it then: the delisting settles it, so "
+                    "schedule one or the other."
+                )
+        return RunSchedule(tuple(merged), self.rate_max_age_seconds)
+
     def with_observations(self, observations: Iterable[ObservationDelivery[Any]]) -> RunSchedule:
         """This schedule with ``observations`` added, placed by the same rule."""
 
@@ -1419,18 +1535,77 @@ class RunSchedule:
                 high = middle
         return low
 
+    def _position_through(self, instant: float) -> int:
+        """How many entries are dated at or before ``instant``."""
+
+        low, high = 0, len(self.entries)
+        while low < high:
+            middle = (low + high) // 2
+            if self.entries[middle].at <= instant:
+                low = middle + 1
+            else:
+                high = middle
+        return low
+
+    def cursor_for(
+        self, config: RunConfig, *, reached: InputsReached | None = None
+    ) -> ScheduleCursor:
+        """The cursor a run of ``config`` starts with, or goes on with (v4.4, ADR-0095).
+
+        Over this schedule and what the run's own instrument registry adds to it: the
+        settlements its delistings state (:meth:`with_delistings`). Every driver
+        starts here, so all of them settle through a delisting alike. ``reached`` is
+        how far a run that is taken up again had been told
+        (:class:`~alphalab.runtime.inputs.InputsReached`): the cursor stands there,
+        with the rates its entries make.
+        """
+
+        effective = self.with_delistings(config.pipeline.instruments)
+        if reached is None:
+            position = 0
+        elif reached.through:
+            position = effective._position_through(reached.at)
+        else:
+            position = effective.position_after(reached.at)
+        return ScheduleCursor(effective, position, effective.rates_through(position))
+
     def rates_through(self, position: int) -> FxRates:
-        """The rate table the first ``position`` entries make."""
+        """The rate table the first ``position`` entries make: rates, curves and factors."""
 
         table = FxRates(max_age_seconds=self.rate_max_age_seconds)
         for entry in self.entries[:position]:
             if entry.kind is ScheduleKind.RATE:
                 table = table.with_rate(entry.item)
+            elif entry.kind is ScheduleKind.FORWARDS:
+                table = table.with_forwards(entry.item)
+            elif entry.kind is ScheduleKind.DISCOUNTS:
+                table = table.with_discounts(entry.item)
         return table
 
 
 #: A schedule with nothing in it: a run of records alone, as before v4.1.1.
 EMPTY_SCHEDULE: Final = RunSchedule()
+
+
+def require_one_clock(schedule: RunSchedule, records: Iterable[float]) -> None:
+    """Refuse a schedule that no order places among the instants of ``records`` (v4.4, ADR-0092).
+
+    An entry applies before the records of its instant or after them, so where
+    either counts whole nanoseconds the other has to name a moment exactly too.
+
+    Raises:
+        ScheduleValidationError: If one counts nanoseconds and the other holds a
+            number of decimal seconds that is no whole number of them.
+    """
+
+    entries = [entry.at for entry in schedule.entries]
+    rounded = rounded_beside_counted(chain(entries, records)) if entries else None
+    if rounded is None:
+        return
+    kind = next((e.kind.value for e in schedule.entries if e.at == rounded), None)
+    raise ScheduleValidationError(
+        unplaced("A record" if kind is None else f"The schedule's {kind}", rounded)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1504,15 +1679,110 @@ class ScheduleCursor:
 
         return self.schedule.entries[self.position :]
 
+    @classmethod
+    def continuing(
+        cls, state: RunState, schedule: RunSchedule, after: float | None = None
+    ) -> ScheduleCursor:
+        """A cursor continuing ``state``, held to the schedule its record names (v4.4, FUT-047).
+
+        :meth:`start` at ``after`` -- by default the last record the run
+        processed, ``state.last_record_timestamp`` -- with ``expected`` the
+        binding the run's own record names, when its configuration records one
+        (``ScheduleRecording.IN_RECORD``). A run recording none continues
+        unchecked, as before; a continuation held by a payload or a chain passes
+        its binding to :meth:`start` itself.
+
+        Raises:
+            ScheduleValidationError: If ``schedule`` is not the one the run's
+                record names.
+        """
+
+        return cls.start(
+            schedule,
+            state.last_record_timestamp if after is None else after,
+            expected=state.schedule_binding,
+        )
+
     def before(
         self, state: RunState, timestamp: float, context_factory: ContextFactory
     ) -> tuple[ScheduleCursor, RunState]:
         """Apply, in order, every entry ordered before the records of ``timestamp``.
 
         Called with the timestamp of the record about to be handed to the run.
+
+        Raises:
+            ScheduleValidationError: If no order places the record among the entries
+                (v4.4, ADR-0092): it counts nanoseconds and one beside it is a
+                rounded number of seconds, or the reverse. A backtest asks this of
+                its whole dataset before it starts; a session learns its records one
+                at a time.
         """
 
+        self._require_placed(timestamp)
         return _before(self, state, timestamp, context_factory, None)
+
+    def through(
+        self, state: RunState, instant: float, context_factory: ContextFactory
+    ) -> tuple[ScheduleCursor, RunState]:
+        """Apply, in order, every entry dated at or before ``instant`` (v4.4, ADR-0095).
+
+        For a run whose market is quiet: a session's timer is due when its clock says
+        so, record or none. :meth:`finish` is this at the data's last record.
+
+        Raises:
+            ScheduleValidationError: As :meth:`before`.
+        """
+
+        self._require_placed(instant)
+        return _finish(self, state, context_factory, instant, None)
+
+    def joined(self, arrived: RunSchedule) -> ScheduleCursor:
+        """This cursor with ``arrived``'s entries among those still to come (v4.4, ADR-0095).
+
+        For what a session hears as it goes: a dividend declared today, a release, a
+        rate. Entries already applied stay applied, and an ``arrived`` one that
+        belongs before them is refused, since the run has gone on without it: what
+        arrives late is dated when it arrives.
+
+        Raises:
+            ScheduleValidationError: If an entry comes before the last one applied,
+                is one already held, or no order places it among the others; or if
+                ``arrived`` states another tolerance for a rate's age.
+        """
+
+        if not arrived:
+            return self
+        held = self.schedule
+        if arrived.rate_max_age_seconds not in (None, held.rate_max_age_seconds):
+            raise ScheduleValidationError(
+                f"The schedule holds a rate to {held.rate_max_age_seconds!r} seconds of age, and "
+                f"what arrived holds one to {arrived.rate_max_age_seconds!r}."
+            )
+        require_one_clock(held, (entry.at for entry in arrived.entries))
+        applied, pending = held.entries[: self.position], self.pending
+        if applied and arrived.entries[0].key < applied[-1].key:
+            late, last = arrived.entries[0], applied[-1]
+            raise ScheduleValidationError(
+                f"The {late.kind.value} of {late.identity!r} is dated {late.at!r}, before the "
+                f"{last.kind.value} at {last.at!r} the run has already been told. Date it when "
+                "it arrived."
+            )
+        merged = sorted((*pending, *arrived.entries), key=lambda entry: entry.key)
+        for previous, current in pairwise((*applied[-1:], *merged)):
+            if previous.key == current.key:
+                raise ScheduleValidationError(
+                    f"The {current.kind.value} of {current.identity!r} at {current.at!r} is "
+                    "already on the schedule."
+                )
+        schedule = RunSchedule((*applied, *merged), held.rate_max_age_seconds)
+        return ScheduleCursor(schedule, self.position, self.rates)
+
+    def _require_placed(self, instant: float) -> None:
+        entries = self.schedule.entries
+        at = self.schedule.position_after(instant)
+        beside = [entry.at for entry in entries[max(at - 1, 0) : at + 1]]
+        if beside and rounded_beside_counted((*beside, instant)) is not None:
+            require_one_clock(self.schedule, (instant,))
 
     def finish(
         self, state: RunState, context_factory: ContextFactory, last: float | None = None
@@ -1607,6 +1877,10 @@ def _apply(
     kind = entry.kind
     if kind is ScheduleKind.RATE:
         return rates.with_rate(item), state
+    if kind is ScheduleKind.FORWARDS:
+        return rates.with_forwards(item), state
+    if kind is ScheduleKind.DISCOUNTS:
+        return rates.with_discounts(item), state
     if kind is ScheduleKind.FUNDING:
         return rates, RunEngine.fund(state, item.amount, item.currency, item.at, rates)
     if kind is ScheduleKind.CASH_FLOW:
@@ -1759,14 +2033,23 @@ def _funding(state: RunState, item: ScheduledFundingRate) -> CashFlow | None:
     return CashFlow(CashFlowKind.FUNDING, amount, position.currency, item.asset_id, item.reference)
 
 
+def _balance_for(portfolio: PortfolioState, interest: ScheduledInterest, at: float) -> Decimal:
+    """The balance ``interest`` is charged or paid on at ``at``, by the basis it declares."""
+
+    currency = interest.currency
+    if interest.basis is BalanceBasis.SETTLED:
+        return PortfolioEngine.cash_position(portfolio, currency, at).settled
+    posted = posted_in(portfolio.account.agreements, portfolio.cash.posted, currency)
+    if interest.basis is BalanceBasis.COLLATERAL:
+        return posted
+    return ACCOUNTING_CONTEXT.subtract(portfolio.cash.balance(currency), posted)
+
+
 def _interest(state: RunState, item: ScheduledInterest) -> CashFlow | None:
     """What a period's declared terms charge or pay on the currency's balance at its instant."""
 
     portfolio = state.pipeline.portfolio
-    if item.basis is BalanceBasis.SETTLED:
-        balance = PortfolioEngine.cash_position(portfolio, item.currency, item.at).settled
-    else:
-        balance = portfolio.cash.balance(item.currency)
+    balance = _balance_for(portfolio, item, item.at)
     fraction = day_fraction(item.start, item.end, item.day_count)
     amount = accrued_interest(balance, item.debit_tiers, item.credit_rate, fraction)
     if amount == 0:
@@ -1917,10 +2200,7 @@ def _accrue_day(state: RunState, item: _AccrualDay, at: float) -> RunState:
     if isinstance(period, DailyInterest):
         interest = period.interest
         portfolio = state.pipeline.portfolio
-        if interest.basis is BalanceBasis.SETTLED:
-            balance = PortfolioEngine.cash_position(portfolio, interest.currency, at).settled
-        else:
-            balance = portfolio.cash.balance(interest.currency)
+        balance = _balance_for(portfolio, interest, at)
         tiers, credit = period.rates_on(item.day)
         amount = accrued_interest(balance, tiers, credit, _day_weight(item.day, interest.day_count))
         if amount == 0:
@@ -1966,11 +2246,12 @@ def _post_borrow_fees(state: RunState, item: DailyBorrowFee, rates: FxRates) -> 
 
     # Every key of this period ends in what ``key("")`` does after its asset.
     head, suffix = "borrow:", item.key("")[len("borrow:") :]
-    accrued: dict[str, str] = {}
-    for tx in state.pipeline.portfolio.ledger.transactions:
-        key = tx.metadata.get(ACCRUES) if tx.type is TransactionType.ACCRUAL else None
-        if isinstance(key, str) and key.startswith(head) and key.endswith(suffix):
-            accrued.setdefault(key, tx.currency)
+    ledger = state.pipeline.portfolio.ledger
+    accrued = {
+        key: ledger._accruals_of(key)[0].currency
+        for key in ledger._accrued()
+        if isinstance(key, str) and key.startswith(head) and key.endswith(suffix)
+    }
     for key, currency in accrued.items():
         asset_id = key[len(head) : len(key) - len(suffix)]
         state = RunEngine.post_accrual(

@@ -49,15 +49,33 @@ Assumptions, stated
   :func:`~alphalab.common.statistics.standardized_moments` -- averaged over
   ``n``, standardized by the ``n - 1`` deviation -- and the kurtosis is *not*
   excess: a normal distribution has 3.
+
+The same bits on every host (v4.4, ledger FUT-051)
+--------------------------------------------------
+Every figure here but the normal distribution's is class 2 in ADR-0058's
+sense: sums, products, quotients and square roots, each correctly rounded.
+The normal CDF and quantile are the host's by default (class 3), as they were.
+``numerical_class=NumericalClass.CORRECTLY_ROUNDED`` takes their correctly
+rounded forms from :mod:`alphalab.common.distributions` instead, so the whole
+ratio -- PSR, the expected maximum and the DSR -- is the same bits on every
+host and may enter an identity: what
+:func:`~alphalab.lifecycle.evidence.evidence_from_experiment` records as
+``experiment.deflated_sharpe``. Each result states the class it was computed
+in. The two agree to the host functions' error, about one part in ``10**15``.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from alphalab.common._exact_normal import (
+    correctly_rounded_normal_cdf,
+    correctly_rounded_normal_quantile,
+)
+from alphalab.common.estimate import NumericalClass
 from alphalab.common.exceptions import AlphaLabValidationError
 from alphalab.common.statistics import (
     mean,
@@ -100,6 +118,9 @@ class SharpeInference:
         standard_error: The estimate's standard error under the stated
             assumptions, ``sqrt((1 - g3 SR + (g4 - 1)/4 SR^2) / (n - 1))``.
         probabilistic_sharpe: ``PSR(SR*)``, in ``[0, 1]``.
+        numerical_class: How the normal distribution was computed (v4.4):
+            :attr:`~alphalab.common.estimate.NumericalClass.HOST_LIBM`, the
+            host's, or ``CORRECTLY_ROUNDED``, the same bits on every host.
     """
 
     observations: int
@@ -109,6 +130,7 @@ class SharpeInference:
     benchmark_sharpe: float
     standard_error: float
     probabilistic_sharpe: float
+    numerical_class: NumericalClass = NumericalClass.HOST_LIBM
 
     @property
     def p_value(self) -> float:
@@ -146,6 +168,25 @@ class DeflatedSharpe:
         return self.inference.probabilistic_sharpe
 
 
+#: The classes a Sharpe inference may be computed in: an exact one is not offered.
+_CLASSES: Final = (NumericalClass.HOST_LIBM, NumericalClass.CORRECTLY_ROUNDED)
+
+
+def _normal(
+    numerical_class: NumericalClass,
+) -> tuple[Callable[[float], float], Callable[[float], float]]:
+    """The normal CDF and quantile ``numerical_class`` computes with."""
+
+    if numerical_class is NumericalClass.HOST_LIBM:
+        return normal_cdf, normal_quantile
+    if numerical_class is NumericalClass.CORRECTLY_ROUNDED:
+        return correctly_rounded_normal_cdf, correctly_rounded_normal_quantile
+    raise ResearchValidationError(
+        f"A Sharpe inference is computed as HOST_LIBM or CORRECTLY_ROUNDED, got "
+        f"{numerical_class!r}: the normal distribution has no exact rational form."
+    )
+
+
 def _require_returns(returns: Sequence[float]) -> tuple[float, ...]:
     series = tuple(returns)
     if len(series) < MINIMUM_OBSERVATIONS:
@@ -181,7 +222,10 @@ def per_period_sharpe(returns: Sequence[float]) -> float:
 
 
 def probabilistic_sharpe_ratio(
-    returns: Sequence[float], benchmark_sharpe: float
+    returns: Sequence[float],
+    benchmark_sharpe: float,
+    *,
+    numerical_class: NumericalClass = NumericalClass.HOST_LIBM,
 ) -> SharpeInference:
     """The probability that the true per-period Sharpe ratio exceeds ``benchmark_sharpe``.
 
@@ -189,14 +233,18 @@ def probabilistic_sharpe_ratio(
         returns: The (excess) returns, at one frequency, in time order.
         benchmark_sharpe: ``SR*``, per period, at the same frequency. ``0.0``
             asks whether the strategy has any skill at all.
+        numerical_class: ``HOST_LIBM``, the host's normal CDF, as before v4.4;
+            or ``CORRECTLY_ROUNDED``, the same bits on every host (FUT-051).
 
     Raises:
         ResearchValidationError: If fewer than :data:`MINIMUM_OBSERVATIONS`
             returns are given, any is not finite, the returns are constant,
-            ``benchmark_sharpe`` is not finite, or the returns take exactly two
-            values in a proportion that leaves the standard error zero.
+            ``benchmark_sharpe`` is not finite, the returns take exactly two
+            values in a proportion that leaves the standard error zero, or
+            ``numerical_class`` is neither of the two.
     """
 
+    cdf, _ = _normal(numerical_class)
     series = _require_returns(returns)
     if not math.isfinite(benchmark_sharpe):
         raise ResearchValidationError(
@@ -213,7 +261,7 @@ def probabilistic_sharpe_ratio(
             "at exactly the proportion that cancels it. No probability can be read from it."
         )
     standard_error = math.sqrt(spread / (count - 1))
-    probability = normal_cdf((sharpe - benchmark_sharpe) / standard_error)
+    probability = cdf((sharpe - benchmark_sharpe) / standard_error)
     return SharpeInference(
         observations=count,
         sharpe=sharpe,
@@ -222,11 +270,22 @@ def probabilistic_sharpe_ratio(
         benchmark_sharpe=benchmark_sharpe,
         standard_error=standard_error,
         probabilistic_sharpe=probability,
+        numerical_class=numerical_class,
     )
 
 
-def expected_maximum_sharpe(independent_trials: int, trial_sharpe_variance: float) -> float:
+def expected_maximum_sharpe(
+    independent_trials: int,
+    trial_sharpe_variance: float,
+    *,
+    numerical_class: NumericalClass = NumericalClass.HOST_LIBM,
+) -> float:
     """``SR*_0``: the Sharpe ratio the best of ``N`` null trials would show by luck.
+
+    ``numerical_class`` as :func:`probabilistic_sharpe_ratio`'s: with
+    ``CORRECTLY_ROUNDED`` both quantiles are correctly rounded, and ``1 - 1/N``,
+    ``1 - 1/(N e)`` and the combination are IEEE 754 arithmetic, so the result
+    is the same bits on every host.
 
     Raises:
         ResearchValidationError: If ``independent_trials`` is below 2 -- the
@@ -249,8 +308,9 @@ def expected_maximum_sharpe(independent_trials: int, trial_sharpe_variance: floa
             f"trial_sharpe_variance must be a finite non-negative number, got "
             f"{trial_sharpe_variance!r}."
         )
-    first = normal_quantile(1.0 - 1.0 / independent_trials)
-    second = normal_quantile(1.0 - 1.0 / (independent_trials * math.e))
+    _, quantile = _normal(numerical_class)
+    first = quantile(1.0 - 1.0 / independent_trials)
+    second = quantile(1.0 - 1.0 / (independent_trials * math.e))
     return math.sqrt(trial_sharpe_variance) * (
         (1.0 - EULER_MASCHERONI) * first + EULER_MASCHERONI * second
     )
@@ -261,6 +321,7 @@ def deflated_sharpe_ratio(
     trial_sharpes: Sequence[float],
     *,
     independent_trials: int,
+    numerical_class: NumericalClass = NumericalClass.HOST_LIBM,
 ) -> DeflatedSharpe:
     """The selected strategy's PSR against the expected maximum of the search.
 
@@ -273,6 +334,8 @@ def deflated_sharpe_ratio(
             at most ``len(trial_sharpes)``. Required: the caller knows how
             correlated the configurations were, and the count of them is not
             the answer.
+        numerical_class: ``HOST_LIBM`` (as before v4.4) or
+            ``CORRECTLY_ROUNDED``: the DSR the same bits on every host (FUT-051).
 
     Raises:
         ResearchValidationError: If fewer than two trial Sharpe ratios are
@@ -294,10 +357,13 @@ def deflated_sharpe_ratio(
             f"independent_trials is {independent_trials} but only {len(trials)} trial Sharpe "
             "ratios were given; the effective number of trials cannot exceed the number run."
         )
+    _normal(numerical_class)
     variance = sample_variance(trials)
-    threshold = expected_maximum_sharpe(independent_trials, variance)
+    threshold = expected_maximum_sharpe(
+        independent_trials, variance, numerical_class=numerical_class
+    )
     return DeflatedSharpe(
-        inference=probabilistic_sharpe_ratio(returns, threshold),
+        inference=probabilistic_sharpe_ratio(returns, threshold, numerical_class=numerical_class),
         independent_trials=independent_trials,
         trial_sharpe_variance=variance,
         expected_maximum=threshold,

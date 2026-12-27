@@ -1,14 +1,14 @@
 {
-  "release": "4.3.0",
+  "release": "4.4.0",
   "build": {
-    "engine": "alphalab 4.3.0",
-    "source_digest": "d0f5107840d3a838f7b4db7036da39505f8b84a19f015ed7433e915588c2e97d",
+    "engine": "alphalab 4.4.0",
+    "source_digest": "25f94725b62047047e68011edca7e1018c8f7c04741c72b431f3ecfec2b7fd3f",
     "tz_database": "2024a"
   },
   "environment": {
     "python": "3.12.4",
     "implementation": "CPython",
-    "platform": "macOS-27.0.1-arm64-arm-64bit"
+    "platform": "macOS-27.3.1-arm64-arm-64bit"
   },
   "passed": true,
   "checks": [
@@ -80,7 +80,7 @@
     },
     {
       "id": "REP-3",
-      "claim": "Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0, v4.2.1 and v4.3.0 wrote is read by this build, or refused for the reason its upgrade documents.",
+      "claim": "Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0, v4.2.1, v4.3.0 and v4.4.0 wrote is read by this build, or refused for the reason its upgrade documents.",
       "passed": true,
       "evidence": {
         "read_v3.9.0": 9,
@@ -90,6 +90,7 @@
         "read_v4.1.0": 1,
         "read_v4.2.1": 31,
         "read_v4.3.0": 46,
+        "read_v4.4.0": 74,
         "refused_as_documented": 1,
         "upgrade_warnings": 6
       }
@@ -135,10 +136,10 @@
       "claim": "The build's public API is the one docs/api/public_api.json records for this release.",
       "passed": true,
       "evidence": {
-        "manifest_digest": "c90ca789f690e3cef7767c36bfb3b57ffd00a67ee484c5a782752b01f5f55ce7",
+        "manifest_digest": "923188f2aedd91ba6e345f5fb730f62821c2d2d9fdb336a52fb5dc4173f7287b",
         "packages": 49,
         "documented_modules": 12,
-        "exports": 3421,
+        "exports": 3572,
         "shared_names": 35
       }
     }

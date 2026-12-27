@@ -634,6 +634,28 @@ def test_a_partial_exercise_is_attributed_to_each_strategy_by_its_share() -> Non
     }
 
 
+@pytest.mark.parametrize("sides", [("3", "-1"), ("-3", "1"), ("3", "1")])
+def test_an_expiry_pays_each_strategy_for_the_side_it_held(sides: tuple[str, str]) -> None:
+    """Until v4.4 a part had lost its sign, and the other side was paid with it (V44-F73)."""
+
+    first, second = Decimal(sides[0]), Decimal(sides[1])
+    bought = (2.0, EU_CASH_CALL.asset_id)
+    result = run(
+        EU_CASH_CALL, {"A": {bought: first}, "B": {bought: second}}, expiry(EU_CASH_CALL, "112")
+    )
+    # Dealt at 5 and worth 12 at the end, for 100 units each.
+    made = {"A": first * 700, "B": second * 700}
+    report = result.report
+    assert report is not None and dict(report.attribution.pnl_by_strategy) == made
+    assert result.valuation.realized_pnl == sum(made.values())
+    side = 1 if first > 0 else -1
+    (closing,) = [r for r in result.state.trade_records if r.holding_period_seconds is not None]
+    assert {c.strategy_id: c.quantity for c in closing.contributions} == {
+        "A": first * side,
+        "B": second * side,
+    }
+
+
 def test_part_of_a_book_whose_strategies_hold_opposite_sides_is_not_attributed() -> None:
     plans = {
         "A": {(2.0, AM_CALL.asset_id): Decimal("3")},

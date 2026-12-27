@@ -45,6 +45,18 @@ def test_the_kept_text_is_not_part_of_the_id() -> None:
         assert restored == written and order_text(restored) == str(value)
 
 
+def test_an_id_says_that_its_text_is_not_written_yet() -> None:
+    """To look for what nothing has set costs as much as writing the text (v4.4, V44-F79)."""
+
+    value = uuid.uuid4()
+    order_id = OrderId(value)
+    assert order_id._text is None  # type: ignore[attr-defined]
+    bare = object.__new__(OrderId)  # one made without its constructor says nothing
+    object.__setattr__(bare, "value", value)
+    assert not hasattr(bare, "_text")
+    assert order_text(bare) == order_text(order_id) == str(value)
+
+
 def test_each_id_keeps_its_own_text() -> None:
     first, second = OrderId(uuid.uuid4()), OrderId(uuid.uuid4())
     assert order_text(first) == str(first.value)

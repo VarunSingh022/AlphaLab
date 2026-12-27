@@ -113,11 +113,12 @@ asset/strategy indices), `OMSState.active_orders` / `completed_orders`,
 
 A state whose in-memory shape has no JSON form declares one by defining
 `__serializable__()`, which `dataclass_to_dict` honours before its dataclass
-branch. `OMSState` uses it: `OrderBook` keys orders by the `OrderId` dataclass,
-which JSON cannot use as an object key, so the state projects to
-`alphalab.oms.snapshot.OMSSnapshot` -- orders as an array in submission order,
-derived indices omitted and rebuilt on restore, and every event tagged with its
-`event_type` so the log reads back as typed events.
+branch. Its inverse, where the value may be a strategy's setting, is
+`__from_serializable__` (v4.4). `OMSState` uses the first: `OrderBook` keys
+orders by the `OrderId` dataclass, which JSON cannot use as an object key, so
+the state projects to `alphalab.oms.snapshot.OMSSnapshot` -- orders as an array
+in submission order, derived indices omitted and rebuilt on restore, and every
+event tagged with its `event_type` so the log reads back as typed events.
 
 `capture` / `restore` are inverses in memory, and
 `restore(from_primitives(deserialize(serialize(state)))) == state` across JSON.
@@ -186,17 +187,17 @@ and a typed decoder that refuses what it does not understand. Eleven do (v4.1):
 
 | State | Snapshot module | Schema constant | Value |
 | --- | --- | --- | --- |
-| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA` | 2 |
-| `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 5 |
-| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 2 |
-| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 3 |
-| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 9 |
-| `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 5 |
-| `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 4 |
-| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 2 |
-| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 3 |
-| `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 1 |
-| `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 3 |
+| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA` | 3 |
+| `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 6 |
+| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 3 |
+| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 4 |
+| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 10 |
+| `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 6 |
+| `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 5 |
+| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 3 |
+| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 4 |
+| `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 2 |
+| `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 4 |
 
 The pipeline's version 9 (v4.3) is written only when a run declares one of the
 execution options M8 adds: a next-open fill timing, a resting remainder, or
@@ -204,11 +205,85 @@ latency that keeps an order from the market. A run declaring none writes
 version 8, byte for byte, as the checkpoint writes its version 2 when it is
 given no schedule binding (ADR-0060).
 
+A payload is written at the lowest version that can say what it holds, and is read as that
+version or refused (v4.4, ADR-0101). Each step up from an older version names the fields the next
+one added (`SchemaStep.adds`), and a payload of the older version that holds one was altered.
+
+The portfolio's version 6 and the pipeline's version 10 (v4.4, ADR-0084) are
+written only by an account that states how its forwards are valued before they
+settle. The portfolio's then records the policy on the account, and each such
+deal's ledger entry the pair it is valued by. An account stating none is written
+at version 5, and its pipeline at version 8 or 9, byte for byte. The rate feed's
+version 2 holds the forward curves and discount factors it was offered; a feed
+offered none is written at version 1, byte for byte.
+
+An account that states a margin agreement on its forwards (v4.4, ADR-0085) is
+written at the same two versions. The portfolio's then records the agreements on
+the account, what each dealer holds (`posted`), and on each covered deal's ledger
+entries its agreement and each strategy's part. A transfer is a `COLLATERAL`
+transaction, and a call an `FxMarginCall` in the risk event log.
+
+The pipeline's version 10 is also what a run writes whose fill policy walks the
+book (v4.4, ADR-0086). `execution.walked` then holds, for each instrument, what
+the run's orders took of each displayed price and whether that book still
+stands. Its presence is what says that the run walks. A limit order still to meet
+a displayed book says so in its metadata (`book_arrival`), as one held to a later event
+says that it is to take there where its instrument displays none (`to_take`). A run whose policy
+does not walk is written at version 8 or 9, byte for byte.
+
+And it is what a run writes one of whose strategies is configured with a
+`TypedConfiguration` (v4.4, ADR-0093): that strategy's record holds
+`typed_config`, each setting with its type, in place of `config`. A run with none
+is written at version 8 or 9, byte for byte.
+
+And it is what a run writes that has something still to tell its strategies, or to ask
+of a venue (v4.4, ADR-0098). `execution.untold` holds what became of orders since they
+were last told, an `OrderNews` each: the order, who asked for it, the fill if it was one,
+and the reason if one was given. The next step tells it, and it is gone.
+`execution.unsent` holds each cancel and amendment a strategy has asked of an order at its
+venue and no session has sent. Neither is written when there is none, which is nearly
+always, so a run saved between two such moments is written at version 8 or 9, byte for
+byte. News of an order the run does not hold is refused when it is read.
+
+And it is what a run writes while an order works as an alternative to others (v4.4,
+ADR-0099). The order's metadata names the set, `one_of`, and the strategy whose it is,
+`one_of_by`; one that made way for another says for which, `gave_way_to`; and one at a venue
+the quantity it was last asked to be, `asked_quantity`, how much smaller than that its venue
+has made it, `taken_there`, and how far its set's fills have moved the position since what it
+holds was judged, `set_filled`. An earlier release would leave the
+stop working beside the target that filled, so it is not given one to read. Once none of
+them works the run is written at version 8 or 9, as it was. A broker mirror that holds one
+is written at version 3 of its own.
+
+And it is what a run writes that was taken up on a branch of its identifier stream
+(v4.4, ADR-0094). `id_position` then holds `branches`: for each, how many identifiers
+the run had drawn from the stream it left, and the name it was taken up under;
+`draws` counts from the last. A run that never took one writes `seed` and `draws`
+alone, as it always has. A position is read whole: one that states anything else, a
+count below zero, or a place with no seed is refused.
+
+And it is what a run writes one of whose strategies divides its capital (v4.4,
+ADR-0096). `config.budget` then names it, as `allocator`, beside the amounts the run
+started with. The allocation's own payload, at version 4, holds the amounts in force
+when it was captured, and each move as a `StrategyCapitalSet`. A run nobody divides
+writes neither, and is at the versions it was.
+
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 `FutureTerms`, enum members by name and amounts as text -- read back through
 the record's own validation, so a payload stating terms a contract cannot have
 is refused. Neither enters the identity key: every `asset_id` is what it was.
+
+`InstrumentRegistry` schema 5 (v4.4, ADR-0080, ADR-0090, ADR-0091) carries terms
+that state a convention v4.4 added: a leg that pays on another day than its
+periods' ends (`LegSchedule.payment_lag`, `last_payment_lag`,
+`payment_calendars`, `payment_convention`), one that compounds or averages an
+overnight rate (`FloatingLeg.compounding`), one that states its term index's own
+dates (`index_conventions`), and a linker's rounded index (`index_rounding`). Each
+field is written only when stated. The version is written only for a registry
+holding such terms; every other is written at version 4, byte for byte as v4.3
+wrote it, so its digest is unchanged, and a payload whose version contradicts its
+terms is refused.
 
 `PausedReplay` schema 3 and `LiveRunState` schema 3 (phase 6, ledger FUT-041)
 record `instruments_digest`, the digest of the instrument registry the run held
@@ -217,6 +292,12 @@ restore holds the registry supplied back to it. A payload of schema 2 reads as
 recording none, and a registry it held is checked by type alone. Neither the run
 snapshot nor any `result_id` carries it.
 
+`LiveRunState` schema 4 (v4.4) may state when a request was issued as a count of
+whole nanoseconds (ADR-0092), and holds `inputs_reached` when the session takes timed
+inputs (ADR-0095): the instant it has been told them to, and whether what comes after
+that instant's records was applied too. A session that needs neither is written at
+version 3, byte for byte.
+
 `PausedReplay` (v4.1, ledger FUT-001) is a replay stopped between two records:
 its envelope nests the run snapshot unchanged and adds the replay cursor and the
 position of the cursor's own identifier stream. Its `restore` also takes the
@@ -224,16 +305,33 @@ dataset back -- the replay's input, recorded by id, length, the ids at the
 boundary and a digest of every record, and refused when it differs. Since
 v4.1.1 (schema 2) it also records its schedule's digest and, for a replay given
 an execution plan (ledger FUT-009), the plan's algorithm book, written by
-`backtesting.algorithmic.capture_book` (`ALGORITHM_BOOK_SCHEMA = 1`): every
-parent's algorithm with its children, and every child fill. The plan is taken
+`backtesting.algorithmic.capture_book` (`ALGORITHM_BOOK_SCHEMA = 2`): every
+parent's algorithm with its children, every child fill, and -- in a run whose
+fill policy walks the book (v4.4, ADR-0086) -- the limit children still to meet
+a displayed one. Version 2 is written only for a book holding such a child;
+every other is written at version 1, byte for byte as before. The plan is taken
 back by `restore` and held to the book by its `plan_id`, and each algorithm run
 is rebuilt and checked against its recorded identity. The book is driver state,
 not part of `RunState`, so no run's record or `result_id` moved. For a replay
 given a queue model (ledger FUT-011) it records the queue book on the same
-terms, written by `backtesting.queueing.capture_queue` (`QUEUE_BOOK_SCHEMA = 1`):
+terms, written by `backtesting.queueing.capture_queue` (`QUEUE_BOOK_SCHEMA = 2`):
 the model's type and configuration, and each resting limit order's limit and
-the quantity ahead of it. The model is taken back by `restore` and refused when
-its type or configuration differs.
+the quantity ahead of it -- and, for a place kept order by order (v4.4,
+ADR-0087), the recorded orders behind it, in the order of their ids, and whether
+it has still to meet what the other side displays. Version 2 is written only for
+a book with such a place; every other is written at version 1, byte for byte as
+before. The model is taken back by `restore` and refused when its type or
+configuration differs. Since v4.4 (schema 4, ledger FUT-049) a
+captured replay's checkpoint also carries its capture's state, written under
+`backtesting.capture.CAPTURE_STATE_SCHEME`: the series read so far, the point
+still to be placed on the grid with the rates it was valued at, the flows
+booked, how far the capture has read each log, its steps, and the trace's last
+link and counts. `resume_captured_replay` continues the replay and the capture
+together, and the record it ends with is the record of the replay that never
+paused. Version 4 is written only for a captured replay: an uncaptured one is
+written at version 3 without the key, byte for byte as v4.3 wrote it, and a
+payload whose declared version does not match whether it carries a capture is
+refused.
 
 Since v4.2.0 (ledger FUT-015) a fill of an instrument that declares a settlement
 rule carries its settlement instant and its signed cash on its own ledger
@@ -250,7 +348,9 @@ records, never written. A margin call is a `MarginCall` in the risk event log,
 tagged by its class name like every risk event; a liquidation is ordinary
 orders and fills, and a financed delivery an ordinary ledger transaction whose
 cash leaves the balance below zero. A run declaring no margin writes nothing
-new.
+new. (Since v4.4, ADR-0097, a package's leg that has put a call off says at which
+instant, in its order's metadata, as `put_off`. What the holdings lend is worked out
+from the positions and never written.)
 
 Since v4.2.0 (ledger FUT-018) a record may declare `borrow` (`BorrowTerms`,
 written by `borrow_to_primitives`: the day count by name, each entry's instant,
@@ -350,15 +450,31 @@ reference -- tagged by its class name, and its cash an `EXCHANGE` ledger
 transaction; the holdings it creates are ordinary positions. A run with no
 exchange writes neither.
 
+Since v4.4 (ledger DAT-008, ADR-0092) an instant is written as it was supplied: a
+number of decimal seconds, as always, or, for one that counts whole nanoseconds
+(`alphalab.common.Instant`), the string `"1700000000000000100ns"`. A payload that
+states a count is written at a version older releases refuse -- OMS 3, broker 3,
+live session 4, lifecycle 3, allocation 4, run provenance 2, portfolio 6, pipeline
+10, run 6, paused replay 4, FX feed 2, instrument registry 5 -- and one that states
+none at the version it always was, byte for byte. Each speaks for the instants it
+holds itself. Reading an older payload restates nothing: its instants are the floats
+they were, and a run continued from it may read records that count.
+`alphalab.persistence.to_whole_nanoseconds(read, moment)` migrates a saved state for
+an owner who can say what its source stamped; ADR-0092 section 7 states what that
+keeps and what it cannot.
+
 Three envelopes version only what they add around a payload:
 `RUN_STATE_ENVELOPE_SCHEMA` (the run-state store, 1), `CHECKPOINT_SCHEMA` (an
 incremental checkpoint, 3: since v4.3 a checkpoint given its run's schedule
 binding records it, and one given none is written as version 2, byte for byte;
 ADR-0053) and `EVIDENCE_SCHEMA` (the evidence store, 1). A run's provenance
-record (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 1`, v4.3) names its
+record (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 2`, v4.3; 2 since v4.4,
+for a record whose `produced_at` counts nanoseconds, and 1 for any other) names its
 subject -- a result by its `result_id`, a payload by the digest of its text --
 and the schedule and registry the run was given; it is evidence, filed in the
-evidence store, and is not part of any run's record or identity.
+evidence store, and is not part of any run's record or identity. The typed form of a
+strategy's settings versions itself inside the pipeline's payload
+(`strategy.configuration.TYPED_CONFIGURATION_SCHEMA = 1`, v4.4).
 `tests/regression/test_documented_schemas_are_current.py` holds this table to
 the constants.
 
@@ -425,17 +541,32 @@ serializable projection, `from_primitives(payload)` → typed snapshot,
   | a mapping with a non-`str` key | a mapping with the key's JSON text (`1` as `"1"`, `True` as `"true"`) |
   | `StrEnum` member / plain `Enum` member | its value / `"ClassName.MEMBER"` |
   | `UUID` | its text |
+  | an `Instant` (v4.4) | the text of its count, `"1700000000000000100ns"`, which `read_instant(text)` rebuilds exactly |
+  | a `date`; a `time` with no zone | its ISO text, `"2026-01-05"`; `"09:30:00"`, its `fold` left out |
   | dataclass | a mapping of its fields |
-  | `set`, `frozenset`, a `NaN` or infinite `float`, any other object | refused at capture: `SerializationError` naming the type |
+  | `set`, `frozenset`, a `NaN` or infinite `float`, a `datetime`, a `time` with a zone, any other object | refused at capture: `SerializationError` naming the type |
 
-  `restore(capture(s)) == s` therefore holds for a strategy configured with
-  values of the first row, and the run's identities are the same before and
-  after a restore either way. Since the v4.2.0 candidate (ledger FUT-002) it
-  holds for every row but the last when the strategy's class declares the
-  configuration's type (`configuration_type`; `alphalab.strategy.configuration`):
-  `configure` refuses a value not of that type, and restore reads the recorded
-  form back as it -- the payload is the one this table describes, so no schema
-  or identity moves (`tests/regression/test_typed_strategy_configuration.py`).
+  Through a payload, `restore(capture(s)) == s` therefore holds for a strategy
+  configured with values of the first row, and the run's identities are the same
+  before and after a restore either way. It holds for the other rows when somebody
+  says the types:
+
+  - **The strategy's class declares them** (since the v4.2.0 candidate, ledger
+    FUT-002): `configuration_type`, `alphalab.strategy.configuration`. `configure`
+    refuses a value not of that type, and restore reads the recorded form back as
+    it -- every row but the last. The payload is the one this table describes, so no
+    schema or identity moves (`tests/regression/test_typed_strategy_configuration.py`).
+    Since v4.4 a dataclass that makes something else of what was recorded is refused,
+    and one that writes itself (`__serializable__`), as a `TimeFrame` is written `"1h"`,
+    is read by the inverse it declares, `__from_serializable__` (V44-F76).
+  - **Whoever configures the strategy keeps them** (v4.4, ledger LIM-004, ADR-0093):
+    given `TypedConfiguration.of(settings)`, a strategy whose class declares nothing
+    reads back every row and more -- sets, infinite floats, a `datetime` or a `time`
+    in its zone, a `timedelta`, a named tuple -- as what was given. The payload names
+    each type, and the classes are supplied again as
+    `RuntimeObjects.configuration_types`. It is another record, so a run that uses it
+    has identities of its own, the same before and after a restore
+    (`tests/regression/test_settings_keep_their_types.py`).
 - **Derived indexes are rebuilt, not stored.** The order book's asset and strategy
   indexes and the instrument registry's provider index are reconstructed by
   replaying the records. One fact, one home.

@@ -56,17 +56,31 @@ whatever the clock says, until its fixing is booked: a second ``FX_LEG``, the
 difference in the settlement currency, pending to the value date
 (:func:`fixed_pending`). So a deal that reaches its value date unfixed is still
 on the index, for the run to refuse.
+
+An account that values its forwards before they settle (v4.4, ADR-0084) records
+at each such deal what valuing it needs (:data:`FORWARD_BASE`,
+:data:`FORWARD_QUOTE`, :data:`FORWARD_QUOTE_CASH`), and its pending entry carries
+it (:func:`valued_forward`), so a restored run values what the run it was taken
+from did. An account that states no policy records none of them.
+
+A forward dealt under a margin agreement (v4.4, ADR-0085) names it on each of
+its ledger entries (:data:`FX_AGREEMENT`) and records each strategy's part of it
+(:data:`FX_PARTS`). Until its value date it is owed, not paid for: what holds it
+is the margin posted against it, which :attr:`CashPosition.posted` counts.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from enum import Enum, auto
-from typing import Final
+from typing import Any, Final
 
+from alphalab.common.instant import instant_key, read_instant
+from alphalab.portfolio.forwards import UnsettledForward
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
 
@@ -78,7 +92,12 @@ __all__ = [
     "DELIVERY_PARTS",
     "DELIVERY_TERMS",
     "ENTITLEMENT",
+    "FORWARD_BASE",
+    "FORWARD_QUOTE",
+    "FORWARD_QUOTE_CASH",
+    "FX_AGREEMENT",
     "FX_DEAL",
+    "FX_PARTS",
     "NDF_FIXED_AS_OF",
     "NDF_FIXES_ON",
     "NDF_FIXING",
@@ -103,6 +122,7 @@ __all__ = [
     "payment_chain",
     "pending_from",
     "settle_pending",
+    "valued_forward",
 ]
 
 #: The transaction metadata key a fill's settlement instant is booked under.
@@ -148,6 +168,21 @@ NDF_FIXING: Final = "ndf_fixing"
 NDF_SOURCE: Final = "ndf_source"
 #: An NDF's fixing: when the rate was true, in Unix seconds.
 NDF_FIXED_AS_OF: Final = "ndf_fixed_as_of"
+#: A forward its account values before it settles (v4.4, ADR-0084), or deals on
+#: margin (ADR-0085): the currency bought or sold forward. On an NDF's deal, or a
+#: deliverable's base leg.
+FORWARD_BASE: Final = "forward_base"
+#: The same forward: the currency its rate is in.
+FORWARD_QUOTE: Final = "forward_quote"
+#: The same forward, when deliverable: the quote currency its other leg moves,
+#: signed as cash is and without its commission.
+FORWARD_QUOTE_CASH: Final = "forward_quote_cash"
+#: The metadata key naming the margin agreement a forward was dealt under, by its
+#: dealer (v4.4, ADR-0085): on both its legs, an NDF's deal and its fixing.
+FX_AGREEMENT: Final = "fx_agreement"
+#: The metadata key of each strategy's part of a forward dealt on margin, in units
+#: of its base, signed: ``{strategy_id: units}``. On its base leg, or an NDF's deal.
+FX_PARTS: Final = "fx_parts"
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,7 +243,7 @@ _CLOSING: Final = frozenset(
 def entitlement_key(holding: str, effective_at: float) -> str:
     """The key amendments name a corporate action's entitlement by: holding and instant."""
 
-    return f"{holding}|{effective_at!r}"
+    return f"{holding}|{instant_key(effective_at)}"
 
 
 class EntitlementStatus(Enum):
@@ -276,6 +311,14 @@ class PendingSettlement:
         fixes_on: For a non-deliverable forward not yet fixed, its fixing date
             (v4.3.0, ADR-0067). It stays pending until its fixing is booked,
             whatever the clock says. ``None`` for anything else.
+        forward: The deal, for a forward its account values before it settles
+            (v4.4, ADR-0084) or deals on margin (ADR-0085): an unfixed NDF, or a
+            deliverable's base leg. ``None`` for anything else, and for every
+            forward of an account that states neither.
+        agreement: The dealer whose margin agreement the deal is under (v4.4,
+            ADR-0085), on each of its entries, or ``None``.
+        parts: Each strategy's part of that deal's notional, signed, in strategy
+            order, on the entry that carries :attr:`forward`.
     """
 
     transaction_id: str
@@ -287,6 +330,9 @@ class PendingSettlement:
     settles_at: float
     delivery: str | None = None
     fixes_on: date | None = None
+    forward: UnsettledForward | None = None
+    agreement: str | None = None
+    parts: tuple[tuple[str, Decimal], ...] = ()
 
     def pending_at(self, at: float) -> bool:
         """Whether it is still unsettled at ``at``: an unfixed NDF always is."""
@@ -303,24 +349,110 @@ class CashPosition:
         trade_date: The cash ledger's balance -- every fill booked at its trade.
         unsettled_credits: Proceeds traded and not yet received.
         unsettled_debits: Costs traded and not yet paid, as a positive figure.
+        posted: What FX dealers hold of it as margin (v4.4, ADR-0085); negative
+            for dealers' cash the account holds.
     """
 
     currency: str
     trade_date: Decimal
     unsettled_credits: Decimal
     unsettled_debits: Decimal
+    posted: Decimal = _ZERO
 
     @property
     def settled(self) -> Decimal:
-        """What has actually moved: trade-date cash undone by what has not."""
+        """What the account's bank holds: trade-date cash undone by what has not moved.
 
-        return self.trade_date - self.unsettled_credits + self.unsettled_debits
+        Less what is posted as margin, which a dealer holds.
+        """
+
+        return self.trade_date - self.unsettled_credits + self.unsettled_debits - self.posted
 
     @property
     def available(self) -> Decimal:
-        """What may be spent: trade-date cash less proceeds not yet received."""
+        """What may be spent: trade-date cash less what has not arrived and what is posted."""
 
-        return self.trade_date - self.unsettled_credits
+        return self.trade_date - self.unsettled_credits - self.posted
+
+
+class _Unsettled(tuple[PendingSettlement, ...]):
+    """The pending entries, and what was last read from all of them (v4.4).
+
+    A tuple of them, equal to any other and used as one. A run asks the same few
+    questions of every entry on every record -- whether one has settled, what they
+    move and when -- and a book with thousands of trades to settle answered each by
+    reading them all again. The answers stay with the entries instead, and an index
+    one entry longer is answered from the shorter one's answer and that entry.
+
+    Attributes:
+        settles: The first instant one of them settles at; infinity for none.
+        oldest: The first one traded, or ``None`` for none.
+        delivers: Whether one is an exchange's units, delivered later (FUT-037).
+        fixes_by: The first value date of an NDF not yet fixed (ADR-0067); infinity for none.
+        answers: What a reader elsewhere worked out from them, by its name.
+        before: What was worked out from every entry but the last, and the last.
+    """
+
+    settles: float
+    oldest: PendingSettlement | None
+    delivers: bool
+    fixes_by: float
+    answers: dict[str, Any]
+    before: tuple[dict[str, Any], PendingSettlement] | None
+
+    @classmethod
+    def of(cls, entries: Iterable[PendingSettlement]) -> _Unsettled:
+        """The index of ``entries``, each of them read once."""
+
+        index = cls(entries)
+        index.settles = min(map(_settles, index), default=math.inf)
+        index.oldest = min(index, key=_traded, default=None)
+        index.delivers = any(entry.delivery is not None for entry in index)
+        index.fixes_by = min(map(_fixes_by, index), default=math.inf)
+        index.answers = {}
+        index.before = None
+        return index
+
+    def grown(self, new: PendingSettlement) -> _Unsettled:
+        """The index with ``new`` after its entries."""
+
+        # One tuple added to another copies the entries once; ``(*self, new)`` copies them
+        # to a list and from there to a tuple. This class then copies them for itself.
+        index = _Unsettled(tuple.__add__(self, (new,)))
+        index.settles = min(self.settles, _settles(new))
+        index.oldest = new if self.oldest is None else min(self.oldest, new, key=_traded)
+        index.delivers = self.delivers or new.delivery is not None
+        index.fixes_by = min(self.fixes_by, _fixes_by(new))
+        index.answers = {}
+        index.before = (self.answers, new)
+        return index
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Copied and pickled as its entries, which are all it says."""
+
+        return _Unsettled.of, (tuple(self),)
+
+
+def _settles(entry: PendingSettlement) -> float:
+    """When the clock settles ``entry``: never, for an NDF until its fixing is booked."""
+
+    return math.inf if entry.fixes_on is not None else entry.settles_at
+
+
+def _fixes_by(entry: PendingSettlement) -> float:
+    """The value date an NDF has to be fixed by: never, for an entry that is not one unfixed."""
+
+    return math.inf if entry.fixes_on is None else entry.settles_at
+
+
+def _traded(entry: PendingSettlement) -> float:
+    return entry.traded_at
+
+
+def _indexed(pending: tuple[PendingSettlement, ...]) -> _Unsettled:
+    """``pending`` as the index a run keeps: itself, when it is one."""
+
+    return pending if isinstance(pending, _Unsettled) else _Unsettled.of(pending)
 
 
 def settle_pending(
@@ -332,10 +464,10 @@ def settle_pending(
     restored index equals the one a run kept.
     """
 
-    kept = tuple(entry for entry in pending if entry.pending_at(at))
-    if new is not None and new.pending_at(at):
-        kept = (*kept, new)
-    return kept
+    kept = _indexed(pending)
+    if kept.settles <= at:
+        kept = _Unsettled.of(entry for entry in kept if entry.pending_at(at))
+    return kept.grown(new) if new is not None and new.pending_at(at) else kept
 
 
 def fixed_pending(
@@ -343,13 +475,50 @@ def fixed_pending(
 ) -> tuple[PendingSettlement, ...]:
     """``pending`` with the NDF ``deal`` fixed: from now on it settles at its value date.
 
-    The one rule an NDF's fixing keeps the index by, live and on a rebuild, so a
-    restored index equals the one a run kept (ADR-0067).
+    What it is worth is what its fixing booked, so nothing values it at a
+    forward any more (ADR-0084), and nothing of it is left to margin or offset
+    (ADR-0085). The one rule an NDF's fixing keeps the index by, live and on a
+    rebuild, so a restored index equals the one a run kept (ADR-0067).
     """
 
-    return tuple(
-        replace(entry, fixes_on=None) if entry.transaction_id == deal else entry
+    return _Unsettled.of(
+        replace(entry, fixes_on=None, forward=None, parts=())
+        if entry.transaction_id == deal
+        else entry
         for entry in pending
+    )
+
+
+def valued_forward(transaction: Transaction) -> UnsettledForward | None:
+    """The forward ``transaction`` deals, when its account values or margins it, or ``None``.
+
+    Read from what the deal recorded, live and on a rebuild alike (ADR-0084,
+    ADR-0085).
+    """
+
+    recorded = transaction.metadata
+    base = recorded.get(FORWARD_BASE)
+    if base is None:
+        return None
+    quote, value_date = str(recorded[FORWARD_QUOTE]), date.fromisoformat(str(recorded[VALUE_DATE]))
+    if NDF_NOTIONAL in recorded:
+        return UnsettledForward(
+            str(base),
+            quote,
+            Decimal(str(recorded[NDF_NOTIONAL])),
+            Decimal(str(recorded[NDF_RATE])),
+            value_date,
+            str(recorded[NDF_SETTLES_IN]),
+            Decimal("0"),
+        )
+    return UnsettledForward(
+        str(base),
+        quote,
+        transaction.quantity,  # the base leg's cash is the notional
+        transaction.price,
+        value_date,
+        None,
+        Decimal(str(recorded[FORWARD_QUOTE_CASH])),
     )
 
 
@@ -367,8 +536,8 @@ _PENDING_TYPES: Final = frozenset(
 _CASH_ONLY: Final = frozenset({TransactionType.EXCHANGE, TransactionType.FX_LEG})
 
 
-def _entry_of(transaction: Transaction, settles_at: float) -> PendingSettlement:
-    """``transaction``'s cash, pending until ``settles_at``."""
+def settlement_entry(transaction: Transaction, settles_at: float) -> PendingSettlement:
+    """``transaction``'s cash, pending until ``settles_at``: an FX leg's, live and rebuilt."""
 
     exchange = transaction.type in _CASH_ONLY
     cash = transaction.metadata.get(SETTLEMENT_CASH)
@@ -397,6 +566,13 @@ def _entry_of(transaction: Transaction, settles_at: float) -> PendingSettlement:
         transaction.timestamp,
         settles_at,
         fixes_on=None if fixes_on is None else date.fromisoformat(str(fixes_on)),
+        forward=valued_forward(transaction),
+        agreement=transaction.metadata.get(FX_AGREEMENT),
+        # In strategy order: a payload's keys come back sorted, whatever order
+        # the deal recorded them in.
+        parts=tuple(
+            sorted((sid, Decimal(u)) for sid, u in transaction.metadata.get(FX_PARTS, {}).items())
+        ),
     )
 
 
@@ -417,11 +593,12 @@ def amend_pending(
     change = amendment.metadata.get(PAYMENT_CHANGE)
     affected = [i for i in str(amendment.metadata.get(AFFECTS, "")).split(",") if i]
     if change == PaymentChange.DELAYED.name:
-        settles = float(amendment.metadata[SETTLES_AT])
+        settles = read_instant(amendment.metadata[SETTLES_AT])
         kept = tuple(entry for entry in pending if entry.transaction_id not in affected)
-        return (*kept, *(_entry_of(booked[i], settles) for i in affected if i in booked))
+        moved = (settlement_entry(booked[i], settles) for i in affected if i in booked)
+        return _Unsettled.of((*kept, *moved))
     if change in _CLOSING:
-        return tuple(entry for entry in pending if entry.transaction_id not in affected)
+        return _Unsettled.of(e for e in pending if e.transaction_id not in affected)
     return pending
 
 
@@ -449,7 +626,7 @@ def pending_from(transactions: Iterable[Transaction]) -> tuple[PendingSettlement
             # An NDF's fixing: its deal settles at its value date from now on.
             pending = fixed_pending(pending, str(transaction.metadata[FX_DEAL]))
         settles = transaction.metadata.get(SETTLES_AT)
-        entry = None if settles is None else _entry_of(transaction, float(settles))
+        entry = None if settles is None else settlement_entry(transaction, read_instant(settles))
         pending = settle_pending(pending, transaction.timestamp, entry)
     return pending
 
@@ -494,7 +671,7 @@ def entitlements(transactions: Iterable[Transaction], at: float) -> tuple[Entitl
             keys[(transaction.asset_id, transaction.timestamp, transaction.currency)] = None
         else:
             holding, _, instant = str(named).rpartition("|")
-            keys[(holding, float(instant), transaction.currency)] = None
+            keys[(holding, read_instant(instant), transaction.currency)] = None
     unsettled = {entry.transaction_id: entry for entry in pending if entry.pending_at(at)}
     found = []
     for holding, effective_at, currency in sorted(keys):

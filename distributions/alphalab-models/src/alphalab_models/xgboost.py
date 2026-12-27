@@ -45,6 +45,16 @@ A restore parses JSON and unpickles nothing: XGBoost reads its own model format,
 and the estimator is constructed from parameters stated as values. A parameter
 that is code -- a callable objective, a callback -- is refused when the model
 is made, because bytes cannot carry it.
+
+Where the estimators come from
+------------------------------
+
+The estimators are imported from ``xgboost.sklearn``, the module that defines
+them in every XGBoost this adapter supports. ``xgboost`` itself hands on the
+same classes, but from 3.5.0 it does so when they are first asked for and names
+them in ``__all__`` through a tuple, which a type checker cannot read as
+exports: under strict checking ``xgboost.XGBClassifier`` is an error there, and
+``xgboost.sklearn.XGBClassifier`` is the typed class.
 """
 
 from __future__ import annotations
@@ -58,6 +68,7 @@ from typing import Any, Final, Self
 import numpy as np
 import xgboost
 from sklearn.base import clone
+from xgboost.sklearn import XGBClassifier, XGBRegressor
 
 from alphalab.common.types import ParamValue
 from alphalab.ml.exceptions import MLInputError
@@ -89,8 +100,8 @@ PROBABILITY: Final = "binary:logistic"
 
 _CLASSES: Final[Mapping[str, Any]] = MappingProxyType(
     {
-        "xgboost:XGBClassifier": xgboost.XGBClassifier,
-        "xgboost:XGBRegressor": xgboost.XGBRegressor,
+        "xgboost:XGBClassifier": XGBClassifier,
+        "xgboost:XGBRegressor": XGBRegressor,
     }
 )
 
@@ -143,7 +154,7 @@ class XGBoostModel:
         kind = _kind(estimator)
         params = estimator.get_params(deep=False)
         stated(params, kind)
-        if isinstance(estimator, xgboost.XGBClassifier) and params["objective"] != PROBABILITY:
+        if isinstance(estimator, XGBClassifier) and params["objective"] != PROBABILITY:
             raise MLInputError(
                 f"A classifier's prediction is the probability of the label 1, so the {kind}'s "
                 f"objective is {PROBABILITY!r}, got {params['objective']!r}."
@@ -204,7 +215,7 @@ class XGBoostModel:
         training = require_training(training, seed)
         estimator = clone(self._estimator)
         require_weights(estimator, training, self.model_kind)
-        if isinstance(estimator, xgboost.XGBClassifier):
+        if isinstance(estimator, XGBClassifier):
             require_binary(training, self.model_kind)
         estimator.set_params(random_state=seed % RANDOM_STATES)
         weights = None if training.weights is None else np.asarray(training.weights)

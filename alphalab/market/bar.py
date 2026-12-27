@@ -32,7 +32,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
-from typing import ClassVar, Final
+from typing import Any, ClassVar, Final
 
 from alphalab.market.exceptions import MarketValidationError
 
@@ -130,6 +130,12 @@ class TimeFrame:
         """Persist as the code, which :meth:`parse` reads back."""
 
         return self.code
+
+    @classmethod
+    def __from_serializable__(cls, written: Any) -> TimeFrame:
+        """What :meth:`__serializable__` wrote, read back (v4.4, V44-F76)."""
+
+        return cls.parse(written)
 
     def __str__(self) -> str:
         return self.code

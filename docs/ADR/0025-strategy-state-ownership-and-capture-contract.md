@@ -276,6 +276,12 @@ happens to a v2.9 payload whose config decoded as `str`, and whether ADR-0023's
 testing invariant 1 is restated. Until it is taken, the behaviour above is the
 documented behaviour, and implementers of this ADR must not alter it in passing.
 
+**Amended in v4.4.0 (ADR-0093).** That decision is taken. A strategy configured with a
+`TypedConfiguration` keeps the type of every setting, recorded as `typed_config` in
+place of `config`; ADR-0093 section 5 answers the four questions. Every other
+configuration is recorded and read as this section says, or, since v4.2.0, by the type
+its strategy declares (FUT-002).
+
 ## 5. Capture happens only at a completed pipeline step boundary
 
 Between `ExecutionPipeline.process_record` calls, never inside one. This is
@@ -572,7 +578,9 @@ at v2.9.0, with the same guarantee stated the same way.
 - **Reflective object reconstruction.** No decoding a dataclass by walking its
   fields, no type registry keyed by a recorded name, no "decode whatever this
   looks like". `alphalab.persistence.decode` exists to refuse this and states
-  the incident that motivated it.
+  the incident that motivated it. (Since v4.4 a strategy's typed settings are read
+  back by the classes its host supplies for it, and by nothing else: ADR-0093 section
+  3. No state of the engine is.)
 - **A new encoder branch.** `DeterministicEncoder` is unchanged. A strategy
   needing a projection uses `__serializable__`, which already exists.
 - **`StrategyContext` design or population.** Deferred to ADR-0026.
@@ -588,7 +596,9 @@ at v2.9.0, with the same guarantee stated the same way.
   lossiness.** Decision 4. The behaviour is pre-existing v2.9 behaviour, the
   lossiness is a property of the shared encoder and of JSON rather than of
   anything decided here, and changing it would affect every strategy including
-  those that never declare state. A separate decision is required first.
+  those that never declare state. A separate decision is required first. (Taken in
+  v4.4, ADR-0093: settings given as a `TypedConfiguration` keep their types, and no
+  other configuration is recorded differently.)
 - **A capture cadence, a scheduler, or automatic snapshotting.** This decides
   what a capture contains, not when a caller takes one.
 - **Cross-strategy state, shared state, or any state keyed by anything but
@@ -614,9 +624,9 @@ two answers. One compatibility incompatibility is taken deliberately (decision
 11, row 1). `PIPELINE_SNAPSHOT_SCHEMA` acquires a legacy branch it did not have.
 The `config` lossiness measured in Context is carried forward unfixed and now
 sits beside a field that does not have it, so one record holds two treatments
-until the separate decision in decision 4 is taken. And the residual in decision
-13 is real: AlphaLab cannot verify that a strategy described itself correctly,
-only that it described itself at all.
+until the separate decision in decision 4 is taken (it was in v4.4, ADR-0093). And
+the residual in decision 13 is real: AlphaLab cannot verify that a strategy
+described itself correctly, only that it described itself at all.
 
 ---
 

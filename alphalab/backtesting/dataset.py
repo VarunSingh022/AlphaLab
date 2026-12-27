@@ -24,7 +24,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from alphalab.backtesting.exceptions import DatasetValidationError
-from alphalab.market.record import MarketInput, MarketRecord, records_from_inputs
+from alphalab.market.record import MarketInput, MarketRecord, records_from_inputs, unplaced_record
 
 __all__ = ["MarketDataset", "MarketInput", "MarketRecord", "validate_dataset"]
 
@@ -82,6 +82,9 @@ def validate_dataset(dataset: MarketDataset) -> None:
     if not dataset.records:
         raise DatasetValidationError("Empty datasets cannot be backtested or replayed.")
 
+    reason = unplaced_record(dataset.records)
+    if reason is not None:
+        raise DatasetValidationError(reason)
     seen: set[str] = set()
     previous = float("-inf")
     for record in dataset.records:

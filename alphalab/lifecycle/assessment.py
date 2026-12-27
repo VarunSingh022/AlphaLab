@@ -50,6 +50,7 @@ from fractions import Fraction
 from typing import Final
 
 from alphalab.backtesting.capture import CaptureRecord
+from alphalab.common.estimate import NumericalClass
 from alphalab.common.statistics import sample_variance
 from alphalab.lifecycle.designs import (
     CombinatorialPurged,
@@ -310,7 +311,10 @@ class ExperimentAssessment:
 
 
 def _deflated(
-    matrix: TrialMatrix, best: int, effective: EffectiveTrials | None
+    matrix: TrialMatrix,
+    best: int,
+    effective: EffectiveTrials | None,
+    numerical_class: NumericalClass = NumericalClass.HOST_LIBM,
 ) -> tuple[DeflatedSharpe | None, tuple[str, ...]]:
     """The best column's deflated Sharpe ratio over the members that have a Sharpe ratio.
 
@@ -334,7 +338,12 @@ def _deflated(
             "ratio: the effective number of trials is at most the number run."
         )
     return (
-        deflated_sharpe_ratio(matrix.columns[best], sharpes, independent_trials=trials),
+        deflated_sharpe_ratio(
+            matrix.columns[best],
+            sharpes,
+            independent_trials=trials,
+            numerical_class=numerical_class,
+        ),
         names,
     )
 
@@ -386,6 +395,7 @@ def assess_experiment(
     mean_block_length: float,
     seed: int,
     effective_trials: EffectiveTrials | None,
+    numerical_class: NumericalClass = NumericalClass.HOST_LIBM,
 ) -> ExperimentAssessment:
     """PBO, the deflated Sharpe ratio, the Reality Check and SPA over ``record``'s family.
 
@@ -400,6 +410,12 @@ def assess_experiment(
     divide the periods, and the other statistics take every period.
     ``effective_trials`` states a smaller ``N`` for the deflation with its
     reason; ``None`` takes the members with a Sharpe ratio.
+    ``numerical_class`` (v4.4, FUT-051) is the deflation's:
+    ``NumericalClass.CORRECTLY_ROUNDED`` computes it the same bits on every
+    host, so :func:`~alphalab.lifecycle.evidence.evidence_from_experiment`
+    records the deflated Sharpe ratio; ``HOST_LIBM``, as before, leaves it to
+    the assessment. The assessment's identity is the same either way: it
+    covers the exact statistics and every choice, never the deflation.
 
     Raises:
         ExperimentError: As :func:`trial_matrix_of` does, if the benchmark is
@@ -424,7 +440,7 @@ def assess_experiment(
     )
     scores = [_score(column, measure) for column in matrix.columns]
     best = scores.index(max(scores))
-    deflated, flat = _deflated(matrix, best, effective_trials)
+    deflated, flat = _deflated(matrix, best, effective_trials, numerical_class)
     relative = TrialMatrix(
         labels=matrix.labels,
         instants=matrix.instants,

@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
+from typing import Any, Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, plain
 from alphalab.common.evolve import evolve, slot_init
@@ -32,6 +32,9 @@ from alphalab.core.lifecycle import (
 )
 from alphalab.oms.exceptions import InvalidTransitionError
 from alphalab.oms.ids import OrderId
+
+#: Zero, one value rather than a literal parsed on every fill (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
 
 
 @slot_init
@@ -102,8 +105,8 @@ class Order:
     @property
     def fill_ratio(self) -> Decimal:
         """Calculates the ratio of filled quantity to total requested quantity."""
-        if self.quantity == Decimal("0"):
-            return Decimal("0")
+        if self.quantity == _ZERO:
+            return _ZERO
         return self.filled_quantity / self.quantity
 
     def _next(self, event: ExecutionEventKind, refusal: str) -> OrderStatus:
@@ -121,7 +124,14 @@ class Order:
     def accept(self, timestamp: float) -> Order:
         """Transitions order to ACCEPTED state."""
         status = self._next(ExecutionEventKind.ORDER_ACCEPTED, "Cannot accept order in status: {}")
-        return _evolved(self, status=status, updated_at=timestamp)
+        return _moved(
+            self,
+            status,
+            self.filled_quantity,
+            self.remaining_quantity,
+            self.average_fill_price,
+            timestamp,
+        )
 
     def reject(self, timestamp: float) -> Order:
         """Transitions order to REJECTED state.
@@ -133,7 +143,14 @@ class Order:
         An order that has already traded cannot be rejected.
         """
         status = self._next(ExecutionEventKind.ORDER_REJECTED, "Cannot reject order in status: {}")
-        return _evolved(self, status=status, updated_at=timestamp)
+        return _moved(
+            self,
+            status,
+            self.filled_quantity,
+            self.remaining_quantity,
+            self.average_fill_price,
+            timestamp,
+        )
 
     def cancel(self, timestamp: float) -> Order:
         """Transitions order to CANCELLED state."""
@@ -141,7 +158,14 @@ class Order:
             ExecutionEventKind.ORDER_CANCELLED,
             "Cannot cancel a closed order. Status: {}",
         )
-        return _evolved(self, status=status, updated_at=timestamp)
+        return _moved(
+            self,
+            status,
+            self.filled_quantity,
+            self.remaining_quantity,
+            self.average_fill_price,
+            timestamp,
+        )
 
     def expire(self, timestamp: float) -> Order:
         """Transitions order to EXPIRED state."""
@@ -149,12 +173,19 @@ class Order:
             ExecutionEventKind.ORDER_EXPIRED,
             "Cannot expire a closed order. Status: {}",
         )
-        return _evolved(self, status=status, updated_at=timestamp)
+        return _moved(
+            self,
+            status,
+            self.filled_quantity,
+            self.remaining_quantity,
+            self.average_fill_price,
+            timestamp,
+        )
 
     def _filled_by(self, fill_qty: Decimal, fill_price: Decimal) -> tuple[Decimal, Decimal]:
         """The filled quantity and average price after a fill, refusing a non-fill."""
 
-        if fill_qty <= Decimal("0"):
+        if fill_qty <= _ZERO:
             raise InvalidTransitionError(
                 f"A fill of {fill_qty} is not a fill; a fill moves a positive quantity."
             )
@@ -190,14 +221,8 @@ class Order:
                 f"of {self.quantity}, which leaves nothing working; record it as a fill."
             )
 
-        return _evolved(
-            self,
-            status=status,
-            filled_quantity=new_filled,
-            remaining_quantity=ACCOUNTING_CONTEXT.subtract(self.quantity, new_filled),
-            average_fill_price=new_avg,
-            updated_at=timestamp,
-        )
+        remaining = ACCOUNTING_CONTEXT.subtract(self.quantity, new_filled)
+        return _moved(self, status, new_filled, remaining, new_avg, timestamp)
 
     def fill(self, fill_qty: Decimal, fill_price: Decimal, timestamp: float) -> Order:
         """Applies a terminal complete fill to the order.
@@ -215,14 +240,8 @@ class Order:
                 f"of {self.quantity}; a complete fill executes exactly what is working."
             )
 
-        return _evolved(
-            self,
-            status=status,
-            filled_quantity=new_filled,
-            remaining_quantity=ACCOUNTING_CONTEXT.subtract(self.quantity, new_filled),
-            average_fill_price=new_avg,
-            updated_at=timestamp,
-        )
+        remaining = ACCOUNTING_CONTEXT.subtract(self.quantity, new_filled)
+        return _moved(self, status, new_filled, remaining, new_avg, timestamp)
 
     def replace(
         self, new_qty: Decimal, timestamp: float, new_limit: Decimal | None = None
@@ -256,6 +275,52 @@ class Order:
 #: Every field of an order, in declaration order -- read once, so a transition
 #: builds its successor without ``dataclasses.replace`` re-reading the class
 #: on every call (ledger PRF-006).
+
+
+def _moved(
+    order: Order,
+    status: OrderStatus,
+    filled: Decimal,
+    remaining: Decimal,
+    average: Decimal,
+    timestamp: float,
+) -> Order:
+    """``order`` after one transition: what a transition changes given, every other field kept.
+
+    :func:`_evolved` with those five fields changed, written field by field: every
+    order is accepted and most are filled, and reading the eighteen into a list to
+    change five of them cost twice what building the next one does (v4.4, FUT-054).
+    """
+
+    if type(order) is not Order:
+        return _evolved(
+            order,
+            status=status,
+            filled_quantity=filled,
+            remaining_quantity=remaining,
+            average_fill_price=average,
+            updated_at=timestamp,
+        )
+    return Order(
+        order.order_id,
+        order.strategy_id,
+        order.asset_id,
+        order.side,
+        order.order_type,
+        status,
+        order.quantity,
+        filled,  # filled_quantity
+        remaining,  # remaining_quantity
+        order.limit_price,
+        order.stop_price,
+        average,  # average_fill_price
+        order.created_at,
+        timestamp,  # updated_at
+        order.metadata,
+        order.time_in_force,
+        order.expire_at,
+        order.triggered_at,
+    )
 
 
 def _evolved(order: Order, **changes: Any) -> Order:

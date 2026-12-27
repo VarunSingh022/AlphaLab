@@ -1,19 +1,20 @@
 """Pure functional execution engine."""
 
+from collections.abc import Sequence
 from decimal import Decimal
 
-from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.execution.events import (
     ExecutionCompleted,
-    ExecutionEvent,
     ExecutionExpired,
     ExecutionPartiallyFilled,
     ExecutionRejected,
     ExecutionSubmitted,
 )
 from alphalab.execution.fill import FillStatus, OrderInstruction
+from alphalab.execution.policy import DisplayedLevel
 from alphalab.execution.report import ExecutionReport
 from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.execution.state import ExecutionState
@@ -22,9 +23,9 @@ from alphalab.execution.state import ExecutionState
 class ExecutionEngine:
     """Stateless functional execution engine."""
 
-    @staticmethod
-    def _create_event_id() -> str:
-        return str(new_id())
+    #: An identifier's text, minted in one call: a record mints some twenty, and a
+    #: method of its own was a frame each (v4.4, FUT-054).
+    _create_event_id = staticmethod(_new_id_text)
 
     @staticmethod
     def execute(
@@ -32,7 +33,7 @@ class ExecutionEngine:
         report: ExecutionReport,
     ) -> ExecutionState:
         """Applies a full fill execution report to the state."""
-        return _executed(state, state.events, report)
+        return _executed(state, report)
 
     @staticmethod
     def partial_fill(
@@ -126,16 +127,13 @@ class ExecutionEngine:
         """
         # 1. Log submission event
         sub_event = ExecutionSubmitted(
-            event_id=ExecutionEngine._create_event_id(),
-            timestamp=timestamp,
-            order_id=instruction.order_id,
-            asset_id=instruction.asset_id,
-            quantity=instruction.quantity,
-            price=instruction.price,
+            ExecutionEngine._create_event_id(),  # event_id
+            timestamp,
+            instruction.order_id,
+            instruction.asset_id,
+            instruction.quantity,
+            instruction.price,
         )
-
-        submitted = state.events.append(sub_event)
-        state_with_sub = None if status == FillStatus.FULL_FILL else evolve(state, events=submitted)
 
         # 2. Simulate
         report = simulator.simulate_fill(
@@ -153,9 +151,9 @@ class ExecutionEngine:
         # 3. Apply state change
         if status == FillStatus.FULL_FILL:
             # One state rather than two: the submission's alone is read by
-            # nothing (v4.3, WS-15, TD-138).
-            return _executed(state, submitted, report)
-        assert state_with_sub is not None
+            # nothing (v4.3, WS-15, TD-138), and so is its log's (v4.4, FUT-054).
+            return _executed(state, report, sub_event)
+        state_with_sub = evolve(state, events=state.events.append(sub_event))
         if status == FillStatus.PARTIAL_FILL:
             remaining = instruction.quantity - fill_quantity
             return ExecutionEngine.partial_fill(state_with_sub, report, remaining)
@@ -171,28 +169,86 @@ class ExecutionEngine:
 
         return state_with_sub
 
+    @staticmethod
+    def simulate_levels(
+        state: ExecutionState,
+        simulator: ExecutionSimulator,
+        instruction: OrderInstruction,
+        taken: Sequence[tuple[DisplayedLevel, Decimal]],
+        reference_price: Decimal,
+        timestamp: float,
+        bid: Decimal | None,
+        ask: Decimal | None,
+    ) -> ExecutionState:
+        """One order taking several of a book's displayed prices (v4.4, ADR-0086).
+
+        ``taken`` names each displayed price the order takes and how much of it,
+        best first. The order is submitted once and executes at each price in
+        turn, at one instant: a report, and its event, for each -- partial until
+        the one that fills the instruction, each saying what remained after it.
+        ``reference_price`` is the book's midpoint, and ``bid`` and ``ask`` its
+        best prices, ``None`` for an empty side.
+        """
+
+        current = evolve(
+            state,
+            events=state.events.append(
+                ExecutionSubmitted(
+                    ExecutionEngine._create_event_id(),  # event_id
+                    timestamp,
+                    instruction.order_id,
+                    instruction.asset_id,
+                    instruction.quantity,
+                    instruction.price,
+                )
+            ),
+        )
+        remaining = instruction.quantity
+        for level, quantity in taken:
+            remaining = ACCOUNTING_CONTEXT.subtract(remaining, quantity)
+            filled = remaining <= 0
+            report = simulator.simulate_fill(
+                instruction,
+                quantity,
+                reference_price,
+                timestamp,
+                FillStatus.FULL_FILL if filled else FillStatus.PARTIAL_FILL,
+                bid,
+                ask,
+                level.size,  # available_liquidity
+                level_price=level.price,
+            )
+            current = (
+                _executed(current, report)
+                if filled
+                else ExecutionEngine.partial_fill(current, report, remaining)
+            )
+        return current
+
 
 def _executed(
-    state: ExecutionState, events: AppendOnlyLog[ExecutionEvent], report: ExecutionReport
+    state: ExecutionState, report: ExecutionReport, submitted: ExecutionSubmitted | None = None
 ) -> ExecutionState:
-    """``state`` with ``report`` recorded and its completion appended to ``events``.
+    """``state`` with ``report`` recorded and its completion appended to its events.
 
-    :meth:`ExecutionEngine.execute`, given the log it appends to: the state's own,
-    or -- from :meth:`ExecutionEngine.simulate` -- its own with the submission
-    already appended, so one state is built where two were (v4.3, WS-15, TD-138).
+    :meth:`ExecutionEngine.execute`; from :meth:`ExecutionEngine.simulate`, with
+    the submission recorded before the completion, so one state is built where two
+    were (v4.3, WS-15, TD-138).
     """
 
     event = ExecutionCompleted(
-        event_id=ExecutionEngine._create_event_id(),
-        timestamp=report.timestamp,
-        order_id=report.order_id,
-        execution_id=report.execution_id,
-        fill_price=report.fill_price,
-        fill_quantity=report.fill_quantity,
+        ExecutionEngine._create_event_id(),  # event_id
+        report.timestamp,
+        report.order_id,
+        report.execution_id,
+        report.fill_price,
+        report.fill_quantity,
     )
     return evolve(
         state,
         reports=state.reports.set(report.execution_id, report),
         history=state.history.append(report),
-        events=events.append(event),
+        events=state.events.append(event)
+        if submitted is None
+        else state.events.extend((submitted, event)),
     )

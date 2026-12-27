@@ -68,7 +68,12 @@ def _whole_units(state: ExecutionPipelineState) -> bool:
 
 
 def _decide_fill(
-    policy: FillPolicy, order: OMSOrder, event: MarketEvent, price: Decimal, whole_units: bool
+    policy: FillPolicy,
+    order: OMSOrder,
+    event: MarketEvent,
+    price: Decimal,
+    whole_units: bool,
+    available: Decimal | None = None,
 ) -> FillDecision:
     """Ask the policy what the venue does with this order at this event.
 
@@ -80,16 +85,20 @@ def _decide_fill(
     whole-share order, a book holding half a share of an equity, and a target
     strategy that then could not reach its target in whole units. The order's
     remainder stays whole and works on as before.
+
+    ``available`` is the liquidity the policy is given where it is not what the
+    event showed: what recorded orders met this one with (ADR-0087).
     """
 
+    shown = _available_quantity(event, order.side) if available is None else available
     decision = policy.decide(
         LiquidityContext(
-            asset_id=order.asset_id,
-            side=order.side,
-            requested_quantity=order.remaining_quantity,
-            price=price,
-            available_quantity=_available_quantity(event, order.side),
-            timestamp=event.timestamp,
+            order.asset_id,
+            order.side,
+            order.remaining_quantity,  # requested_quantity
+            price,
+            shown,  # available_quantity
+            event.timestamp,
         )
     )
     if not whole_units or decision.status is not FillStatus.PARTIAL_FILL:
@@ -162,6 +171,19 @@ def _settlement_currency_for(state: ExecutionPipelineState, asset_id: str) -> st
         # which _settlement_refusal already dropped before an order existed.
         return state.config.currency
     return currency
+
+
+def _traded_currency(state: ExecutionPipelineState, asset_id: str) -> str | None:
+    """What this run's registry says a fill in ``asset_id`` is in, or ``None`` if it says nothing.
+
+    :func:`_settlement_currency_for` without its fallback, for a fill that did
+    not come from the simulator and arrives naming a currency of its own
+    (V44-F44).
+    """
+
+    registry = state.config.instruments
+    currency = None if registry is None else _currency_of(registry, asset_id)
+    return currency if currency in state.config.settlement_currencies else None
 
 
 def _in_budget_currency(

@@ -80,10 +80,14 @@ what its code imports (TST-019); documented commands run as pasted (DOC-011).
 **Deferred** — to 5.0, pending the maintainer's decision: a strategy
 configuration that reads back typed.
 
+Delivered since: in v4.2.0 for a strategy that declares its type (FUT-002), and in
+v4.4 for one that does not (ADR-0093).
+
 **Known limitations**
 
 - **A strategy's configuration reads back by a stated contract**: a `Decimal` as
   its text, a tuple as a list, and the rest as `docs/STATE_MODEL.md` tabulates.
+  (Settled in v4.4, ADR-0093: one given as a `TypedConfiguration` keeps its types.)
 - **The standalone engines use the host's libm**: options pricing, rates
   conventions, the EWMA risk model and FX research may differ in a last bit
   between hosts; none enters a run's record.

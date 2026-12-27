@@ -286,9 +286,11 @@ def test_neither_identity_enters_any_persisted_snapshot() -> None:
     # M2's promise was that *it* moved no schema, and the fields above are how
     # that is checked. The lifecycle constant moved to 2 in v2.16 for governance
     # actors (ADR-0018) -- a later release's deliberate bump, unrelated to
-    # dataset identity, and not something this file should pin.
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
-    assert PORTFOLIO_SNAPSHOT_SCHEMA == 5, "moved in v3.11 for each position's economics"
+    # dataset identity, and not something this file should pin -- and to 3 in v4.4
+    # for an instant counted in nanoseconds (ADR-0092).
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
+    # Moved in v3.11 for each position's economics, and in v4.4 for an account's forwards.
+    assert PORTFOLIO_SNAPSHOT_SCHEMA == 6
 
 
 def test_the_evidence_layer_gains_no_field_from_run_provenance() -> None:

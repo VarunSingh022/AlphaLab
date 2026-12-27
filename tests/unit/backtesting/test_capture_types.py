@@ -12,10 +12,12 @@ from __future__ import annotations
 import hashlib
 import math
 from dataclasses import MISSING, fields, replace
+from decimal import Decimal
 from typing import Any
 
 import pytest
 
+import alphalab.backtesting.capture as capture
 from alphalab.backtesting.capture import (
     CAPTURE_EXTRACTOR_SCHEME,
     CAPTURE_SERIES_SCHEME,
@@ -29,10 +31,13 @@ from alphalab.backtesting.capture import (
     FixedInterval,
     Insolvency,
     ReturnExtractor,
+    SeriesConversion,
     TraceCounts,
     canonical_captured_series_key,
     canonical_extractor_key,
 )
+from alphalab.common.instant import Instant
+from alphalab.portfolio.fx import NO_RATES
 
 NET_USD = ReturnExtractor(EVERY_INSTANT, Costs.NET, CashFlows.INCLUDED, "USD", Insolvency.REFUSE)
 DAILY_GROSS = ReturnExtractor(
@@ -54,7 +59,19 @@ def test_the_schemes_are_the_records() -> None:
 
 
 def test_an_extractor_has_no_defaults() -> None:
-    for item in (*fields(ReturnExtractor), *fields(CaptureSpec), *fields(FixedInterval)):
+    stated = (
+        *fields(ReturnExtractor),
+        *fields(CaptureSpec),
+        *fields(FixedInterval),
+        *fields(SeriesConversion),
+    )
+    for item in stated:
+        if item.name == "conversion":
+            # The one field that may be left out (v4.4, ADR-0082), because leaving it
+            # out chooses nothing: a series in another currency than the run's is
+            # refused without its rates (test_a_series_in_another_currency.py).
+            assert item.default is None
+            continue
         assert item.default is MISSING and item.default_factory is MISSING, item.name
 
 
@@ -198,3 +215,41 @@ def test_an_insolvency_is_the_last_instant_and_part_of_the_identity() -> None:
     truncated = _sha(canonical_captured_series_key(INSTANTS, RETURNS, 3.5))
     assert truncated != SERIES_ID
     assert _record(insolvent_at=3.5, series_id=truncated).insolvent_at == 3.5
+
+
+# --- a grid counted in whole nanoseconds (v4.4, ADR-0092) ---------------------------
+
+
+def test_a_counted_origin_gives_a_grid_of_whole_nanoseconds() -> None:
+    """Its interval is the count it is written as: no float is a thousandth of a second."""
+
+    origin = Instant(nanoseconds=1_766_710_000_123_456_789)
+    grid = FixedInterval(0.001, origin)
+    assert type(grid.origin) is Instant and grid.origin == origin
+    on_the_grid = [Instant(nanoseconds=origin.nanoseconds + n * 1_000_000) for n in range(5)]
+    series = capture._Series(replace(NET_USD, grid=grid))
+    for step, at in enumerate(on_the_grid):
+        series.point((at, Decimal(100 + step), {}, NO_RATES))
+    series.end()
+
+    assert series.instants == on_the_grid
+    assert {type(instant) for instant in series.instants} == {Instant}
+    # Each period is the one point's move to the next: no point is read a period late.
+    assert series.returns == [float(Decimal(1) / Decimal(100 + n)) for n in range(4)]
+
+
+def test_an_interval_that_is_no_whole_nanoseconds_has_no_counted_grid() -> None:
+    assert FixedInterval(1 / 3, 0.0).seconds == 1 / 3
+    with pytest.raises(CaptureError, match="no whole number of nanoseconds"):
+        FixedInterval(1 / 3, Instant(nanoseconds=0))
+
+
+def test_a_grid_is_named_by_its_origin_as_it_is_stated() -> None:
+    stated = replace(NET_USD, grid=FixedInterval(60, 0))
+    counted = replace(NET_USD, grid=FixedInterval(60, Instant(nanoseconds=0)))
+    grid = stated.grid
+    assert isinstance(grid, FixedInterval)
+    assert (type(grid.seconds), type(grid.origin)) == (float, float)
+    assert '"origin":0.0' in canonical_extractor_key(stated)
+    assert '"origin":"0ns"' in canonical_extractor_key(counted)
+    assert counted.extractor_id != stated.extractor_id

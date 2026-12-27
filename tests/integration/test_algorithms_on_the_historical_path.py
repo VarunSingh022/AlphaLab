@@ -699,12 +699,24 @@ def test_a_limit_parents_children_rest_at_its_limit_and_fill_only_when_crossed()
     assert all(p.child.order_type is OrderType.LIMIT for p in algorithm.children.values())
     assert all(p.child.limit_price == limit for p in algorithm.children.values())
     # A bar whose low reaches the limit fills the child as a maker: at the
-    # limit, or at the bar's open when it opened through it. Never above it.
+    # limit, or at the bar's open when it opened through it. Never above it. One
+    # released with the market within its limit takes instead at the next bar's open,
+    # and pays the spread to, where that is within it too (v4.4, V44-F58).
+    took = 0
     for fill in book.fills:
         opened = PRICES[int((fill.timestamp - T0) / MINUTE)]
         assert opened - Decimal("0.5") <= limit
-        assert fill.price == min(opened, limit) and fill.commission == COMMISSION
-    assert book.fills
+        child = algorithm.children[fill.child_id].child
+        found = PRICES[int((child.released_at - T0) / MINUTE)]  # a bar here closes as it opened
+        price = min(opened, limit)
+        if (
+            found < limit
+            and fill.timestamp == child.released_at + MINUTE
+            and opened + HALF_SPREAD <= limit
+        ):
+            price, took = opened + HALF_SPREAD, took + 1
+        assert fill.price == price and fill.commission == COMMISSION
+    assert 0 < took < len(book.fills)
 
 
 # --------------------------------------------------------------------------- #
@@ -976,6 +988,84 @@ def test_under_same_event_a_child_trades_at_the_bar_it_was_released_at() -> None
     assert [f.quantity for f in book.fills] == [Decimal("25")] * 4
     assert [f.price for f in book.fills] == [PRICES[m] + HALF_SPREAD for m in (0, 2, 4, 6)]
     assert result.config.execution_assumptions.optimistic
+
+
+def _priced(limit: str) -> OrderTerms:
+    return OrderTerms(OrderType.LIMIT, Decimal(limit), time_in_force=TimeInForce.GTC)
+
+
+def _ranged(*rows: tuple[str, str, str, str]) -> MarketDataset:
+    """One bar a minute, each its open, high, low and close."""
+
+    made = []
+    for n, row in enumerate(rows):
+        opened, high, low, close = map(Decimal, row)
+        made.append(
+            Bar(ACME, at(n), opened, high, low, close, Decimal(400), None, None, TimeFrame.M1)
+        )
+    return MarketDataset.of("ALGO-RANGES", made)
+
+
+#: One child, for the whole window: what the same order does on its own.
+ONE_CHILD = ExecutionPlan(AlgorithmAssignment(TWAP(1, Urgency.neutral()), 8 * MINUTE, Decimal("1")))
+
+
+@pytest.mark.parametrize("low", ["99", "95", "100.50"])
+def test_a_child_released_at_a_bar_never_fills_from_what_that_bar_showed_before_it(
+    low: str,
+) -> None:
+    """Released at a close of 100.50 with a limit of 100: the bar's low was over by then.
+
+    Until v4.4 it filled there and then, at its limit, as a maker (V44-F26). It
+    rests, and fills at the first bar after that reaches its limit, whatever the
+    low of the bar it was released at.
+    """
+
+    dataset = _ranged(
+        ("101", "101", low, "100.50"),
+        ("100.50", "100.75", "100.25", "100.50"),
+        ("100.50", "100.75", "99.75", "100.25"),
+    )
+    script = {"S": {at(0): (Decimal("100"), _priced("100"))}}
+    result = run(ONE_CHILD, script, dataset, timing=FillTiming.SAME_EVENT)
+    book = result.algorithms
+    assert book is not None
+    assert [(f.timestamp, f.quantity, f.price) for f in book.fills] == [
+        (at(2), Decimal("100"), Decimal("100"))
+    ]
+    (report,) = result.state.execution.history
+    assert report.liquidity_flag == "MAKER"
+    alone = BacktestEngine.run(
+        config(timing=FillTiming.SAME_EVENT), dataset, strategies(script), context_factory
+    )
+    assert [
+        (r.timestamp, r.fill_quantity, r.fill_price, r.liquidity_flag)
+        for r in alone.state.execution.history
+    ] == [(at(2), Decimal("100"), Decimal("100"), "MAKER")]
+
+
+def test_a_child_that_cannot_afford_the_spread_on_arrival_rests_through_that_quote() -> None:
+    """The ask is at its limit and taking it costs more: a taker it cannot be, a maker not yet."""
+
+    price = Decimal("100")
+    above = Bar(ACME, at(0), *(price + 1,) * 4, Decimal("400"), None, None, TimeFrame.M1)
+    quotes = [sized_quote(ACME, at(n), price, Decimal("400")) for n in (4, 5, 6)]
+    dearer = replace(COSTS.costs, spread_model=FixedHalfSpread(Decimal("0.50")))
+    result = run(
+        ExecutionPlan(AlgorithmAssignment(TWAP(2, Urgency.neutral()), 8 * MINUTE, Decimal("1"))),
+        {"S": {at(0): (Decimal("100"), _priced("100"))}},
+        MarketDataset.of("ALGO-QUOTES", [above, *quotes]),
+        timing=FillTiming.SAME_EVENT,
+        simulator=ExecutionSimulator(cost_model=dearer),
+    )
+    book = result.algorithms
+    assert book is not None
+    algorithm = book.algorithm_for(parent_id(result))
+    assert algorithm is not None
+    # The second slice's child is released at the quote at 4, whose ask is its limit.
+    second = [p.child for p in algorithm.children.values() if p.child.released_at == at(4)]
+    assert [child.limit_price for child in second] == [quotes[0].ask]
+    assert [(f.timestamp, f.price) for f in book.fills] == [(at(5), price)]
 
 
 def test_a_child_never_trades_at_the_instant_it_was_released_under_next_event() -> None:

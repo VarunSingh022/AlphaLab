@@ -8,7 +8,9 @@ imports what it needs from here. Nothing here is public API.
 from __future__ import annotations
 
 import decimal
-from dataclasses import replace
+import math
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Final
 
@@ -16,46 +18,89 @@ from alphalab.allocation.engine import AllocationEngine
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
-from alphalab.execution.fill import FillStatus
-from alphalab.execution.policy import StaticFill
+from alphalab.common.persistent_map import keep, kept_since
+from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.market.events import MarketEvent
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.risk.events import BuyIn, MarginCall
-from alphalab.runtime._pipeline.common import _NO_ROUTING, BUY_IN, _Routed
-from alphalab.runtime._pipeline.instruments import _declared, _strategy_parts
+from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, BUY_IN, _Routed
+from alphalab.runtime._pipeline.forced import (
+    _at_once,
+    _Forced,
+    _forced_parts,
+    _forced_size,
+    _least_traded,
+    _made_way,
+    _place,
+    _puts_off,
+)
+from alphalab.runtime._pipeline.instruments import _declared
+from alphalab.runtime._pipeline.kept import _KEPT_FROM
 from alphalab.runtime._pipeline.margin import (
     _drawn,
-    _forced_target,
+    _margin_standing,
     _strategy_shorts,
     _trading_step,
+    _venue_blocks,
     margin_position,
 )
-from alphalab.runtime._pipeline.model import ExecutionPipelineState, MarginHolding, MarginPosition
-from alphalab.runtime._pipeline.routing import _allocate, _route_requests
-from alphalab.strategy.events import Intent, IntentKind
+from alphalab.runtime._pipeline.model import (
+    ExecutionPipelineState,
+    MarginHolding,
+    MarginPosition,
+)
+
+#: The name what :func:`_recalled` reads is kept under, beside the positions.
+_RECALLS: Final = "the shorts a lender may recall"
 
 
-def _reducing_order_working(state: ExecutionPipelineState, margin: MarginPosition) -> bool:
-    """Whether a market order reducing a margined position is working -- a liquidation in progress.
+def _to_reduce(
+    state: ExecutionPipelineState, margin: MarginPosition, rates: FxRates, at: float
+) -> tuple[ExecutionPipelineState, tuple[MarginHolding, ...] | None]:
+    """The positions a call at ``at`` can reduce, in turn; ``None`` while it is being met.
 
-    Read off the OMS's working orders, which a snapshot keeps whatever retention
-    trims, so a liquidation is never placed twice for one call: a strategy's own
-    market order reducing the position, trading at its next turn, defers it the
-    same way. A resting limit or stop is a price the strategy waits for and does
-    not (ACC-016: until the phase 3 gap audit any reducing order deferred it).
+    In the liquidation's own order, but what the venue holds now comes after everything
+    that can trade. Left out are one that is not priced, one no strategy holds, one
+    smaller than any order its instrument or the run takes, and one a halted order already
+    waits in: until v4.4 that order kept every other position from being sold (V44-F54).
+
+    ``None`` when a market order reducing a margined position is about to trade
+    (:func:`~alphalab.runtime._pipeline.forced._puts_off`) -- the liquidation itself, or a
+    strategy's own -- or when there is nothing to reduce but what waits. Read off the OMS's
+    working orders, which a snapshot keeps whatever retention trims, so a liquidation is
+    never placed twice for one call.
     """
 
+    current = state
+    waiting: set[str] = set()
     for holding in margin.holdings:
-        for order_id in state.oms.working_orders_for(holding.asset_id):
-            order = state.oms.orders.find(order_id)
+        for order_id in current.oms.working_orders_for(holding.asset_id):
+            order = current.oms.orders.find(order_id)
             if order.order_type is OrderType.MARKET and (order.side is OMSSide.SELL) == (
                 holding.quantity > 0
             ):
-                return True
-    return False
+                current, stands = _puts_off(current, order, at)
+                if stands:
+                    return current, None
+                if _PACKAGE not in order.metadata:
+                    waiting.add(holding.asset_id)
+    prices = current.market_prices
+    trading: list[MarginHolding] = []
+    stopped: list[MarginHolding] = []
+    for holding in margin.holdings:
+        asset_id, held = holding.asset_id, holding.quantity.copy_abs()
+        if asset_id in waiting or asset_id not in prices or not _holding_shares(current, holding):
+            continue
+        if not _at_once(current, asset_id, _forced_size(current, asset_id, held, held), rates, at):
+            continue
+        blocked = _venue_blocks(current, asset_id, at, prices[asset_id])
+        (stopped if blocked else trading).append(holding)
+    if waiting and not trading and not stopped:
+        return current, None
+    return current, (*trading, *stopped)
 
 
 def _margin_call(
@@ -64,62 +109,49 @@ def _margin_call(
     """Call margin and liquidate, when the account is below maintenance at ``event`` (FUT-017).
 
     A liquidation reduces the margined positions in their declared order --
-    lowest priority first, then the largest requirement, then the asset -- by
+    lowest priority first, then the largest requirement, then the asset, and any the
+    venue holds after those that can trade (:func:`_to_reduce`) -- by
     the least that restores equity to the initial requirement, whole lots of
-    each where the run trades them, each holding strategy reducing its own share.
-    It is placed as each strategy's own target through allocation, risk and the
-    OMS, as a market order resting to its asset's next event, so it fills by the
-    run's fill policy at a price the market then shows -- in part, or not at
-    all, as the market allows. A call that finds a liquidation already working
-    places nothing; one whose positions cannot be sold -- unpriced -- is
-    recorded with no orders. Each round is a
-    :class:`~alphalab.risk.events.MarginCall` on the risk log.
+    each where the run trades them and no less than its smallest order, each
+    holding strategy reducing its own share. What rests in its way is withdrawn,
+    and more than one order may be is traded at the calls after
+    (:mod:`~alphalab.runtime._pipeline.forced`). It is placed as each strategy's
+    own target through allocation, risk and the OMS, as a market order resting to
+    its asset's next event, so it fills by the run's fill policy at a price the
+    market then shows -- in part, or not at all, as the market allows. A call
+    that finds a liquidation already working places nothing; one whose positions
+    cannot be sold -- unpriced, or smaller than an order may be -- is recorded
+    with no orders. Each round is a :class:`~alphalab.risk.events.MarginCall` on
+    the risk log.
     """
 
     at = event.timestamp
-    margin = margin_position(state, rates, at)
-    if margin is None or not margin.in_breach or _reducing_order_working(state, margin):
+    standing = _margin_standing(state, rates, at)
+    if standing is None or standing.equity >= standing.maintenance:
         return state, _NO_ROUTING
-    ctx = ACCOUNTING_CONTEXT
+    # Called: which positions to reduce is read of every one of them.
+    margin = standing if isinstance(standing, MarginPosition) else margin_position(state, rates, at)
+    if margin is None:
+        return state, _NO_ROUTING
+    current, holdings = _to_reduce(state, margin, rates, at)
+    if holdings is None:
+        return current, _NO_ROUTING
     reductions = (
-        _per_position_reductions(state, margin)
+        _per_position_reductions(current, margin, holdings)
         if margin.model is None
-        else _model_reductions(state, margin)
+        else _model_reductions(current, margin, holdings)
     )
-    intents: list[Intent] = []
-    for holding, quantity in reductions:
-        shares = _holding_shares(state, holding)
-        sign = Decimal("1") if holding.quantity > 0 else Decimal("-1")
-        parts = _strategy_parts(shares, ctx.multiply(sign, quantity))
-        for sid, share in shares:
-            part = parts.get(sid, Decimal("0"))
-            if part:
-                intents.append(
-                    Intent(
-                        sid,
-                        holding.asset_id,
-                        _forced_target(state, sid, holding.asset_id, share, -part),
-                        timestamp=at,
-                        kind=IntentKind.TARGET_QUANTITY,
-                        metadata={"margin_call": repr(at)},
-                    )
-                )
-    current = state
-    routed = _NO_ROUTING
-    if intents:
-        batch = tuple(intents)
-        allocation, requests = _allocate(current, batch, current.market_prices, rates, at)
-        current = evolve(current, allocation=allocation)
-        current, routed = _route_requests(
-            current,
-            event,
-            batch,
-            requests,
-            StaticFill(FillStatus.FULL_FILL, None),
-            rates,
-            rest=True,
-            at=at,
-        )
+    trades: list[_Forced] = []
+    withdrawn: tuple[OMSOrder, ...] = ()
+    for holding, required in reductions:
+        quantity = _at_once(current, holding.asset_id, required, rates, at)
+        closing = quantity if holding.quantity > 0 else -quantity
+        shares = _holding_shares(current, holding)
+        parts = _forced_parts(current, holding.asset_id, shares, closing)
+        current, cleared = _made_way(current, holding.asset_id, holding.quantity, -closing, at)
+        withdrawn = (*withdrawn, *cleared)
+        trades.append(_Forced(holding.asset_id, {sid: -part for sid, part in parts.items()}))
+    current, routed = _place(current, event, trades, rates, "margin_call")
     called = MarginCall(
         str(new_id()),
         at,
@@ -130,7 +162,65 @@ def _margin_call(
         orders=tuple(str(order.order_id.value) for order in routed.orders),
     )
     risk = current.risk
+    if withdrawn:
+        routed = _Routed(withdrawn=withdrawn).then(routed)
     return evolve(current, risk=evolve(risk, events=risk.events.append(called))), routed
+
+
+@dataclass(slots=True)
+class _Recalls:
+    """The shorts a book holds on borrow that may be recalled, as last read."""
+
+    registry: InstrumentRegistry
+    #: Each recallable instrument's place in the registry: the order they are read in.
+    places: Mapping[str, int]
+    #: By the asset held short, the first instant its borrow declares for a buy-in.
+    deadlines: dict[str, float] = field(default_factory=dict)
+    #: No later than any of :attr:`deadlines`.
+    soonest: float = math.inf
+
+
+def _recalled(
+    state: ExecutionPipelineState, registry: InstrumentRegistry, at: float
+) -> Iterable[str]:
+    """The instruments a buy-in may be due in at ``at``, in the registry's order.
+
+    Every short whose borrow has had a deadline pass is among them. One lent again since
+    is too, and where only a few instruments may be recalled they all are. Until v4.4
+    every record looked for a position in every one of them. The shorts are kept beside
+    the positions instead, a deadline being looked for only when one is written (V44-F38).
+    """
+
+    recallable = registry.recallable or ()
+    if len(recallable) < _KEPT_FROM:
+        return recallable
+    positions = state.portfolio.book._positions
+    before = kept_since(positions, _RECALLS)
+    if before is None or before[0].registry is not registry:
+        kept = _Recalls(registry, {each: place for place, each in enumerate(recallable)})
+        written: Iterable[str] = recallable
+    else:
+        kept, written = before
+    for asset_id in dict.fromkeys(written):  # a fill writes its position more than once
+        if asset_id not in kept.places:
+            continue
+        kept.deadlines.pop(asset_id, None)
+        position = positions.get(asset_id)
+        if position is not None and position.quantity < 0:
+            record = _declared(state, asset_id)
+            assert record is not None and record.borrow is not None
+            # A deadline is never before its entry takes effect, so none is due sooner.
+            first = min(
+                entry.buy_in_at for entry in record.borrow.entries if entry.buy_in_at is not None
+            )
+            kept.deadlines[asset_id] = first
+            kept.soonest = min(kept.soonest, first)
+    keep(positions, _RECALLS, kept)
+    if at < kept.soonest:
+        return ()
+    kept.soonest = min(kept.deadlines.values(), default=math.inf)
+    due = (asset_id for asset_id, first in kept.deadlines.items() if first <= at)
+    return sorted(due, key=kept.places.__getitem__)
 
 
 def _buy_ins(
@@ -144,7 +234,10 @@ def _buy_ins(
     excess, rounded up to whole lots where declared or whole units where the
     run trades them, never more than is short -- each short strategy covering
     its own share, as its own target through allocation, risk and the OMS, a
-    market order resting to the asset's next event. It fills as the market
+    market order resting to the asset's next event. It is no less than the
+    instrument's smallest order; what rests in its way is withdrawn, and more than
+    one order may be is covered at the steps after
+    (:mod:`~alphalab.runtime._pipeline.forced`). It fills as the market
     allows: in a halt or outside a band it rests, with too little liquidity it
     fills in part and what it leaves is bought in at the next step. A buy-in
     already working places nothing, so a recall is never covered twice. Each
@@ -157,7 +250,7 @@ def _buy_ins(
     at = event.timestamp
     ctx = ACCOUNTING_CONTEXT
     current, routed = state, _NO_ROUTING
-    for asset_id in registry.recallable:
+    for asset_id in _recalled(state, registry, at):
         position = current.portfolio.positions.get(asset_id)
         if position is None or position.quantity >= 0:
             continue
@@ -177,7 +270,10 @@ def _buy_ins(
             account_excess = max(Decimal("0"), ctx.subtract(_drawn(held, entry), shared))
         else:
             account_excess = ctx.subtract(short, entry.available)
-        if account_excess <= 0 or _covering_order_working(current, asset_id):
+        if account_excess <= 0:
+            continue
+        current, covering = _covering_order_working(current, asset_id, at)
+        if covering:
             continue
         excess = account_excess
         step = _trading_step(current, asset_id, position.quantity)
@@ -192,7 +288,13 @@ def _buy_ins(
             if share < 0
         )
         placed: tuple[str, ...] = ()
-        if shares and asset_id in current.market_prices:
+        covered = _at_once(
+            current, asset_id, _forced_size(current, asset_id, excess, short), rates, at
+        )
+        if shares and covered and asset_id in current.market_prices:
+            current, cleared = _made_way(current, asset_id, position.quantity, covered, at)
+            if cleared:
+                routed = routed.then(_Routed(withdrawn=cleared))
             if entry.allocations:
                 # Each strategy covers its own need beyond its allocation, in
                 # proportion, never one within its own.
@@ -201,32 +303,12 @@ def _buy_ins(
                     for sid, h in sorted(held.items())
                     if h < 0 and -h > entry.allocated(sid)
                 )
-                parts = _strategy_parts(needs, -excess)
+                parts = _forced_parts(current, asset_id, needs, -covered)
             else:
-                parts = _strategy_parts(shares, -excess)
-            batch = tuple(
-                Intent(
-                    sid,
-                    asset_id,
-                    _forced_target(current, sid, asset_id, share, -parts[sid]),
-                    timestamp=at,
-                    kind=IntentKind.TARGET_QUANTITY,
-                    metadata={"buy_in": repr(at)},
-                )
-                for sid, share in shares
-                if parts.get(sid)
-            )
-            allocation, requests = _allocate(current, batch, current.market_prices, rates, at)
-            current = evolve(current, allocation=allocation)
-            current, step_routed = _route_requests(
-                current,
-                event,
-                batch,
-                requests,
-                StaticFill(FillStatus.FULL_FILL, None),
-                rates,
-                rest=True,
-                at=at,
+                parts = _forced_parts(current, asset_id, shares, -covered)
+            bought = {sid: -parts[sid] for sid, _ in shares if parts.get(sid)}
+            current, step_routed = _place(
+                current, event, (_Forced(asset_id, bought),), rates, "buy_in"
             )
             routed = routed.then(step_routed)
             placed = tuple(str(order.order_id.value) for order in step_routed.orders)
@@ -234,7 +316,7 @@ def _buy_ins(
                 # The lender's charge is booked with each fill of the cover
                 # (FUT-035): the order carries the buy-in it is.
                 current = _marked_buy_ins(current, step_routed.orders, at)
-        bought = BuyIn(
+        round_ = BuyIn(
             str(new_id()),
             at,
             asset_id=asset_id,
@@ -244,7 +326,7 @@ def _buy_ins(
             orders=placed,
         )
         risk = current.risk
-        current = evolve(current, risk=evolve(risk, events=risk.events.append(bought)))
+        current = evolve(current, risk=evolve(risk, events=risk.events.append(round_)))
     return current, routed
 
 
@@ -261,18 +343,26 @@ def _marked_buy_ins(
     return evolve(state, oms=oms)
 
 
-def _covering_order_working(state: ExecutionPipelineState, asset_id: str) -> bool:
+def _covering_order_working(
+    state: ExecutionPipelineState, asset_id: str, at: float
+) -> tuple[ExecutionPipelineState, bool]:
     """Whether a market buy is working in ``asset_id``: a buy-in, or a cover trading now.
 
     A market order only: a resting limit or stop buy is a price the strategy
-    waits for, and does not stand in for a buy-in its lender requires now.
+    waits for, and does not stand in for a buy-in its lender requires now. One a halt
+    holds stands: there is nothing else to cover the short in. A package's leg stands
+    for one instant (:func:`~alphalab.runtime._pipeline.forced._puts_off`).
     """
 
     for order_id in state.oms.working_orders_for(asset_id):
         order = state.oms.orders.find(order_id)
         if order.side is OMSSide.BUY and order.order_type is OrderType.MARKET:
-            return True
-    return False
+            if _PACKAGE not in order.metadata:
+                return state, True
+            state, stands = _puts_off(state, order, at)
+            if stands:
+                return state, True
+    return state, False
 
 
 def _holding_shares(
@@ -287,14 +377,8 @@ def _holding_shares(
     )
 
 
-def _liquidation_step(state: ExecutionPipelineState, holding: MarginHolding) -> Decimal | None:
-    """What a liquidation sells in: whole lots where declared, whole units where the book is."""
-
-    return _trading_step(state, holding.asset_id, holding.quantity)
-
-
 def _per_position_reductions(
-    state: ExecutionPipelineState, margin: MarginPosition
+    state: ExecutionPipelineState, margin: MarginPosition, holdings: tuple[MarginHolding, ...]
 ) -> list[tuple[MarginHolding, Decimal]]:
     """How much of each position a liquidation sells when each is margined on its own (FUT-017).
 
@@ -302,29 +386,20 @@ def _per_position_reductions(
     so the least that restores the initial requirement is the deficit over
     that, rounded up to what the book trades in -- whole lots where the
     instrument declares them, whole units where the run trades them or the
-    position is held in them.
+    position is held in them -- and to the instrument's smallest order.
     """
 
     ctx = ACCOUNTING_CONTEXT
     remaining = margin.deficit
     reductions: list[tuple[MarginHolding, Decimal]] = []
-    for holding in margin.holdings:
+    for holding in holdings:
         if remaining <= 0:
             break
-        if holding.asset_id not in state.market_prices:
-            continue
         improvement = ctx.add(holding.unit_initial, holding.unit_collateral)
         if improvement <= 0:
             continue
         needed = ctx.divide(remaining, improvement)
-        step = _liquidation_step(state, holding)
-        if step is not None:
-            needed = ctx.multiply(
-                ctx.divide(needed, step).to_integral_value(rounding=decimal.ROUND_CEILING), step
-            )
-        quantity = min(needed, holding.quantity.copy_abs())
-        if quantity <= 0 or not _holding_shares(state, holding):
-            continue
+        quantity = _forced_size(state, holding.asset_id, needed, holding.quantity)
         reductions.append((holding, quantity))
         remaining = ctx.subtract(remaining, ctx.multiply(quantity, improvement))
     return reductions
@@ -339,7 +414,7 @@ _LIQUIDATION_PASSES: Final = 4
 
 
 def _model_reductions(
-    state: ExecutionPipelineState, margin: MarginPosition
+    state: ExecutionPipelineState, margin: MarginPosition, holdings: tuple[MarginHolding, ...]
 ) -> list[tuple[MarginHolding, Decimal]]:
     """How much of each position a liquidation sells under the declared margin model (FUT-019).
 
@@ -351,7 +426,8 @@ def _model_reductions(
     model the deficit is convex in one position's size, so the best quantity is
     found by ternary search and the least restoring one by bisection below it. A
     pass that lowers nothing ends the search; what it leaves short, the next
-    step's call takes up from the book as it then is.
+    step's call takes up from the book as it then is. No quantity below the
+    instrument's smallest order is tried (V44-F54).
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -362,14 +438,9 @@ def _model_reductions(
         equity, initial, _ = margin.figures(quantities)
         return ctx.subtract(initial, equity)
 
-    candidates = [
-        holding
-        for holding in margin.holdings
-        if holding.asset_id in state.market_prices and _holding_shares(state, holding)
-    ]
     for _ in range(_LIQUIDATION_PASSES):
         improved = False
-        for holding in candidates:
+        for holding in holdings:
             current = deficit()
             if current <= 0:
                 break
@@ -378,8 +449,15 @@ def _model_reductions(
             left = ctx.subtract(holding.quantity.copy_abs(), done)
             if left <= 0:
                 continue
-            step = _liquidation_step(state, holding) or _FRACTIONAL_STEP
+            traded_in = _trading_step(state, holding.asset_id, holding.quantity)
+            step = traded_in or _FRACTIONAL_STEP
             steps = int(ctx.divide(left, step).to_integral_value(rounding=decimal.ROUND_CEILING))
+            # The fewest steps an order may be of: none asked of what adds to one, nor
+            # of an instrument whose smallest order is a step.
+            least = Decimal("0") if done else _least_traded(state, holding.asset_id, traded_in)
+            fewest = 0
+            if least > step:
+                fewest = int(ctx.divide(least, step).to_integral_value(decimal.ROUND_CEILING))
 
             def at(
                 n: int,
@@ -395,7 +473,7 @@ def _model_reductions(
                 )
                 return deficit()  # fmt: skip
 
-            low, high = 0, steps
+            low, high = fewest, steps
             while high - low > 2:
                 first, second = low + (high - low) // 3, high - (high - low) // 3
                 if at(first) <= at(second):
@@ -420,5 +498,9 @@ def _model_reductions(
             improved = True
         if not improved or deficit() <= 0:
             break
-    by_asset = {holding.asset_id: holding for holding in candidates}
-    return [(by_asset[asset_id], quantity) for asset_id, quantity in sold.items() if quantity > 0]
+    by_asset = {holding.asset_id: holding for holding in holdings}
+    return [
+        (by_asset[asset_id], _forced_size(state, asset_id, found, by_asset[asset_id].quantity))
+        for asset_id, found in sold.items()
+        if found > 0
+    ]

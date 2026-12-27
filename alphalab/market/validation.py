@@ -11,6 +11,7 @@ still refused here: none of them is a price.
 """
 
 from decimal import Decimal
+from typing import Final
 
 from alphalab.market.bar import Bar
 from alphalab.market.exceptions import MarketValidationError
@@ -19,11 +20,14 @@ from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.tick import Tick
 from alphalab.market.timestamp import is_valid_timestamp
 
+#: Zero, one value rather than a literal parsed on every event (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
+
 
 def validate_tick(tick: Tick) -> None:
     if not tick.price.is_finite():
         raise MarketValidationError("Tick price must be a finite number.")
-    if tick.quantity < Decimal("0"):
+    if tick.quantity < _ZERO:
         raise MarketValidationError("Tick quantity cannot be negative.")
     if not is_valid_timestamp(tick.timestamp):
         raise MarketValidationError("Invalid timestamp for tick.")
@@ -34,7 +38,7 @@ def validate_quote(quote: Quote) -> None:
         raise MarketValidationError("Quote prices must be finite numbers.")
     if quote.ask < quote.bid:
         raise MarketValidationError("Negative spread: Ask is less than Bid.")
-    if quote.bid_size < Decimal("0") or quote.ask_size < Decimal("0"):
+    if quote.bid_size < _ZERO or quote.ask_size < _ZERO:
         raise MarketValidationError("Quote sizes cannot be negative.")
     if not is_valid_timestamp(quote.timestamp):
         raise MarketValidationError("Invalid timestamp for quote.")
@@ -43,7 +47,7 @@ def validate_quote(quote: Quote) -> None:
 def validate_bar(bar: Bar) -> None:
     if bar.high < bar.low:
         raise MarketValidationError("Bar high cannot be less than low.")
-    if bar.volume < Decimal("0"):
+    if bar.volume < _ZERO:
         raise MarketValidationError("Bar volume cannot be negative.")
     if bar.trade_count is not None and bar.trade_count < 0:
         raise MarketValidationError("Bar trade count cannot be negative.")
@@ -61,11 +65,11 @@ def validate_snapshot(snapshot: OrderBookSnapshot) -> None:
         raise MarketValidationError("Invalid timestamp for snapshot.")
 
     for level in snapshot.bids:
-        if not level.price.is_finite() or level.size < Decimal("0"):
+        if not level.price.is_finite() or level.size < _ZERO:
             raise MarketValidationError("Non-finite price or negative size in bid levels.")
 
     for level in snapshot.asks:
-        if not level.price.is_finite() or level.size < Decimal("0"):
+        if not level.price.is_finite() or level.size < _ZERO:
             raise MarketValidationError("Non-finite price or negative size in ask levels.")
 
     if snapshot.bids and snapshot.asks and snapshot.asks[0].price < snapshot.bids[0].price:

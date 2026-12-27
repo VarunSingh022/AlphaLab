@@ -1,6 +1,6 @@
 # AlphaLab — Now and Future
 
-**A long-term project reference, written at v3.0.0 and updated at v4.3.0.**
+**A long-term project reference, written at v3.0.0 and updated at v4.4.0.**
 
 This document exists so that a future engineer — including a future version of
 the person who wrote AlphaLab — can answer these questions without reconstructing
@@ -42,12 +42,12 @@ database, and why a security review of AlphaLab is a review of AlphaLab.
 
 | | |
 | --- | --- |
-| Version | **4.3.0** |
+| Version | **4.4.0** |
 | Python | 3.12+ |
 | License | MIT |
 | Author | Varun Kumar Singh |
 | Repository | https://github.com/VarunSingh022/AlphaLab |
-| Status | **v4.0.0 freezes the universal engine contract (ADR-0049): the architecture frozen at v3.0.0, v3.1.0 through v3.9.0 additive to it, v3.10.0 through v3.13.0 the four pre-v4 releases, and v4.0 the release that read the whole history, re-audited the canonical path and holds the public API stable until 5.0. v4.1.0, the first minor release on that contract, delivered the one item v4.0 accepted as future work -- a replay that pauses and resumes (FUT-001) -- and added CPython 3.13 and 3.14. v4.2.0, published 2026-11-01, delivered FUT-002 and the rest of its program (`CHANGELOG.md`), and v4.2.1 corrected its release documents and the checks that missed them. v4.3.0, published 2026-12-19, is the universal research engine's next stage on that contract -- a search counted trial by trial and judged by statistics that account for the selection, the models, markets and execution a researcher declares carried through the one canonical path -- and delivered FUT-044, FUT-045 and FUT-046. Ten items are accepted future work, each with its horizon: FUT-042, FUT-047 and FUT-048 for 5.0, and FUT-049 to FUT-055 for v4.4 (`ROADMAP.md`).** |
+| Status | **v4.0.0 freezes the universal engine contract (ADR-0049): the architecture frozen at v3.0.0, v3.1.0 through v3.9.0 additive to it, v3.10.0 through v3.13.0 the four pre-v4 releases, and v4.0 the release that read the whole history, re-audited the canonical path and holds the public API stable until 5.0. v4.1.0, the first minor release on that contract, delivered the one item v4.0 accepted as future work -- a replay that pauses and resumes (FUT-001) -- and added CPython 3.13 and 3.14. v4.2.0, published 2026-11-01, delivered FUT-002 and the rest of its program (`CHANGELOG.md`), and v4.2.1 corrected its release documents and the checks that missed them. v4.3.0, published 2026-12-19, is the universal research engine's next stage on that contract -- a search counted trial by trial and judged by statistics that account for the selection, the models, markets and execution a researcher declares carried through the one canonical path -- and delivered FUT-044, FUT-045 and FUT-046. Ten items were accepted as future work then, FUT-042 and FUT-047 to FUT-055 (`ROADMAP.md`). v4.4.0, published 2026-12-27, completes the engine on that contract (ADR-0079 to ADR-0101): it delivered nine of them, and the tenth, FUT-054, is retired by the owner's decision, not achieved. None is accepted for later now.** |
 
 ---
 
@@ -564,7 +564,8 @@ count by a multiplier, and `test_v34_invariants.py` reads every module's source
 to keep a second from appearing. `ContractNotional` reports money and underlying
 units as separate fields.
 
-`Position` is unchanged and still carries no multiplier. `portfolio.contracts`
+`Position` was unchanged and carried no multiplier until v3.11 gave it its
+instrument's economics (ACC-005). `portfolio.contracts`
 pairs one with its convention and is a *different measurement* from
 `ExposureEngine`, not a better one — the 1,000x gap between them is
 demonstrated in `test_shared_names_stay_distinct.py`.
@@ -1150,17 +1151,17 @@ constant and **one** typed decoder.
 
 | State | Snapshot module | Constant | Value |
 | --- | --- | --- | --- |
-| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA` | 2 |
-| `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 5 |
-| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 2 |
-| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 3 |
-| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 9 |
-| `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 5 |
-| `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 4 |
-| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 2 |
-| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 3 |
-| `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 1 |
-| `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 3 |
+| `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA` | 3 |
+| `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 6 |
+| `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 3 |
+| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 4 |
+| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 10 |
+| `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 6 |
+| `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 5 |
+| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 3 |
+| `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 4 |
+| `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 2 |
+| `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 4 |
 
 Plus `persistence.run_state.RUN_STATE_ENVELOPE_SCHEMA = 1`, which versions what
 the *store* records about a payload and nothing inside it, and the envelopes of
@@ -1168,8 +1169,12 @@ an incremental checkpoint (`runtime.checkpoint.CHECKPOINT_SCHEMA = 3`; v3.12,
 2 since v3.13 writes per-order state by its changes, and 3 since v4.3 records a
 schedule binding when given -- a checkpoint given none is written as 2) and of
 the evidence store (`model_registry.evidence.EVIDENCE_SCHEMA = 1`, v3.12), and
-a run's provenance record (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 1`,
-v4.3). The
+a run's provenance record (`backtesting.provenance.RUN_PROVENANCE_SCHEMA = 2`,
+v4.3; 2 since v4.4, for a record whose `produced_at` counts nanoseconds). A
+payload that states an instant in whole nanoseconds is written at the version that
+may, and any other at the version it always was (v4.4, ADR-0092), and a strategy's
+typed settings version their own form
+(`strategy.configuration.TYPED_CONFIGURATION_SCHEMA = 1`, v4.4, ADR-0093). The
 values are v4.0's -- pipeline 8 and run 5 since v4.0 record how each live object
 was configured (PER-008) -- and `tests/regression/test_documented_schemas_are_current.py`
 keeps them so.
@@ -1569,7 +1574,8 @@ dense matrix is O(n²), 29 s and 1.3 GB at 4,000 assets. The optimal split
 searches every set of fixed-charge venues, so its ceiling of ten such venues
 costs seconds (14–20 s of CPU for an order across ten fixed-charge and ten free
 venues); an American price on 5,000 steps, the lattice's ceiling, under three
-seconds; a run's per-order state about 2.7 kB an order (PRF-011, kept).
+seconds; a run's per-order state about 2.7 kB an order (PRF-011), of which a run
+that bounds its histories has kept about 430 bytes since v4.4 (ADR-0089).
 
 The one term v3.10 left super-linear — the optimizer's pending trials — left
 with the optimizer in v3.12 (OFE-013).
@@ -1679,10 +1685,13 @@ binds every such decision to; capability grows around them.
     required. `test_v34_invariants.py` sweeps dataclass fields as well as
     function parameters, and each surviving default is listed with the reason a
     wrong value there cannot produce a number.
-30. **A multiplier is multiplied in exactly one place.**
-    `conventions.market.contract_notional`. `Position` carries no multiplier and
-    never will. A regression test reads every module's source to keep a second
-    site from appearing.
+30. **A contract's multiplier is applied once.** A `Position` scales its own
+    money figures by the multiplier its `economics` states (v3.11, ACC-005);
+    one that states none is one fully paid unit. A declared convention's
+    multiplier is applied in exactly one place,
+    `conventions.market.contract_notional`, to the count and the price and never
+    to a market value. A regression test reads every module's source to keep a
+    second site from appearing.
 31. **`alphalab.conventions` imports `alphalab.common` and nothing else in
     `alphalab`.** The graph runs `data → options → portfolio`; an edge into any
     of those would close a package cycle and make the package unusable from the
@@ -1939,7 +1948,7 @@ internal work.
 
 | | Status |
 | --- | --- |
-| **Verification against a commercial venue** | EXTERNAL. The transports are written to protocol and exercised end to end over real sockets against local servers that verify signatures, timestamp windows, idempotency keys and accept tokens. This environment has no network egress and holds no vendor credentials |
+| **Verification against a commercial venue** | EXTERNAL. The market-data WebSocket client is the library's; the signed venue transport left in v3.11 and is the reference adapter in the test tree (BRK-007). Both are written to protocol and exercised end to end over real sockets against local servers that verify signatures, timestamp windows, idempotency keys and accept tokens. This environment has no network egress and holds no vendor credentials |
 | **Named vendor request shapes** | EXTERNAL. Each differs per venue and belongs to an adapter |
 | **FX data** | EXTERNAL. v2.17 ships the rate-feed boundary and not a single rate |
 | **Classification data** | EXTERNAL. v2.11 ships the mechanism and v2.15 its provenance; no taxonomy and no reference-data feed. v3.8's risk budgets and construction read any caller classification with a named source — a country file, say — and AlphaLab holds none |
@@ -2024,6 +2033,7 @@ delivered by v3.13 or is kept, with its reason**; what is planned now is in
 | **v4.2.0** | **Information on every driver and several datasets in one run; contracts that expire, are exercised, assigned and delivered by their declared terms; execution algorithms on the historical drivers; a queue model for resting limit orders; financing, borrow and recalls; auctions, bands and halts; snapshots instrument 4, replay 3, live 3 (ADR-0051)** |
 | v4.2.1 | A documentation and release-integrity patch: the engine's behaviour, its public API, its persisted formats and every identity 4.2.0's |
 | **v4.3.0** | **The universal research engine's next stage: the trial ledger, validation designs and selection statistics over backtests; streaming capture; econometrics and certified numerics; a model protocol with optional ML and DL distributions; reinforcement-learning episodes and stress families as trials; next-open fills, latency, packages, per-venue execution, venue controls and L2/L3 depth; certified construction run as a strategy; FX, rates, volatility, forwards and funds by declared terms; `alphalab.lab`; Windows (ADR-0053 to ADR-0078)** |
+| **v4.4.0** | **The engine completed: what every release since v2.0 had left for later built or decided; credit default swaps and their index, resetting swaps, notes on several names and barriers watched at every price; FX forwards valued before they settle and dealt on margin; orders filled through the displayed book, placed among recorded ones, or alternatives of which one trades; an account on margin, capital moved between strategies during a run, and a strategy told what becomes of its orders, at a venue too; instants counted in whole nanoseconds; settings kept with their types; snapshots portfolio 6, pipeline 10, live 4, replay 4 (ADR-0079 to ADR-0101)** |
 
 Every architecture decision is an ADR in `docs/ADR/`, numbered in order. Every
 supersession is stated explicitly in the superseding ADR's Status block; read
@@ -2111,14 +2121,18 @@ Genuinely unresolved, recorded so they are not rediscovered:
 - **UNKNOWN: how the transports behave against a real venue.** They are correct
   against the protocols as written and against local servers that verify the hard
   parts. Whether a commercial venue's quirks break them cannot be known from here.
-- **UNKNOWN: whether the linear scaling holds at a workload far beyond what is
-  measured.** The stress programs (v3.12, re-run in v3.13) measure the canonical
-  path at 10,000 assets, 1,000 strategies and 100 venues, checkpoint chains of
-  20,000 records and construction at 10,000 assets; beyond that is
-  extrapolation.
-- **UNKNOWN: whether the single-threaded model is sufficient** for a deployment
-  running many strategies at high event rates. The design anticipated sharding;
-  nothing was built, and nothing has needed it.
+- **MEASURED in v4.4 (LIM-006): whether the linear scaling holds at a workload
+  far beyond what was measured.** It does, to 40,000 assets, 8,000 strategies,
+  800 venues, two million records and a million orders: a run's next record costs
+  what it did at the smallest size (`benchmarks/benchmark_scale_envelope.py`,
+  `docs/SCALE.md`). Four findings (V44-F34, V44-F36, V44-F38 and V44-F41) and
+  PRF-011 made it so; beyond those sizes is extrapolation.
+- **MEASURED in v4.4 (LIM-006): whether the single-threaded model is sufficient**
+  for many strategies at high event rates. One process takes in about 20,400
+  quotes a second for one strategy, 3,300 for a hundred that hear every one and
+  390 for a thousand (`benchmarks/benchmark_event_rates.py`). Whether that is
+  enough is a deployment's question, and a benchmark of the library does not
+  answer it; more is one run a process, which the host starts.
 - **FIXED in v3.10 (KD-001–003): the three pre-trade risk defects found in
   v3.6** — the position check comparing different units, the daily loss limit
   never maintained, the net exposure limit read by nothing. The known defects
@@ -2156,12 +2170,12 @@ Genuinely unresolved, recorded so they are not rediscovered:
   beside the declared source (`rows_content_hash`). This item still read as a
   current caveat until v4.0 found it (HIS-038).
 **v4.0: the open questions above are ledger entries** (HIS-038). The real-venue
-unknowns are external (ROADMAP); the scale questions are a stated limitation
-with a measured envelope (LIM-006, `docs/audit/V4_RELEASE_AUDIT.md`).
+unknowns are external (ROADMAP); the scale questions are answered by v4.4's
+benchmarks (LIM-006, `docs/SCALE.md`).
 
 ---
 
-*Written at v3.0.0 and updated at each release since, through v4.3.0. At
+*Written at v3.0.0 and updated at each release since, through v4.4.0. At
 v3.13.0 its identity table was found still reading 3.9.0 (DOC-008), and
 `tests/regression/test_version_markers_agree.py` now holds it to the code. If you
 are reading this long after, check the version in `alphalab/common/_version.py`

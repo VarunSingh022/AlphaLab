@@ -1,7 +1,7 @@
 """Pure functional Market Data engine."""
 
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.market.bar import Bar
 from alphalab.market.depth import DepthInput, DepthOrderEvent, replay_depth, top_of_book
 from alphalab.market.events import (
@@ -28,9 +28,9 @@ from alphalab.market.validation import (
 class MarketEngine:
     """Stateless functional market data routing and distribution engine."""
 
-    @staticmethod
-    def _create_event_id() -> str:
-        return str(new_id())
+    #: An identifier's text, minted in one call: a record mints some twenty, and a
+    #: method of its own was a frame each (v4.4, FUT-054).
+    _create_event_id = staticmethod(_new_id_text)
 
     @staticmethod
     def reset() -> MarketState:
@@ -65,11 +65,7 @@ class MarketEngine:
         """Validates and processes an incoming Top of Book quote."""
         validate_quote(quote)
 
-        event = QuoteReceived(
-            event_id=MarketEngine._create_event_id(),
-            timestamp=quote.timestamp,
-            quote=quote,
-        )
+        event = QuoteReceived(MarketEngine._create_event_id(), quote.timestamp, quote)
 
         return evolve(
             state,
@@ -83,11 +79,7 @@ class MarketEngine:
         """Validates and processes a completed OHLCV bar."""
         validate_bar(bar)
 
-        event = BarClosed(
-            event_id=MarketEngine._create_event_id(),
-            timestamp=bar.timestamp,
-            bar=bar,
-        )
+        event = BarClosed(MarketEngine._create_event_id(), bar.timestamp, bar)
 
         return evolve(
             state,
@@ -131,7 +123,8 @@ class MarketEngine:
         :class:`~alphalab.market.events.DepthReceived` -- a quote, its top of the
         book, carrying the book -- and that quote becomes the asset's latest; a
         book with an empty side shows no quote, and is published as a
-        :class:`~alphalab.market.events.BookUpdated`.
+        :class:`~alphalab.market.events.BookUpdated`. Either carries the record
+        (ADR-0100).
 
         Raises:
             MarketValidationError: If the record would leave the book other than
@@ -145,10 +138,10 @@ class MarketEngine:
         event_id = MarketEngine._create_event_id()
         event: DepthReceived | BookUpdated
         if quote is None:
-            event = BookUpdated(event_id, payload.timestamp, book)
+            event = BookUpdated(event_id, payload.timestamp, book, payload)
             latest_quotes = state.latest_quotes
         else:
-            event = DepthReceived(event_id, payload.timestamp, quote, book)
+            event = DepthReceived(event_id, payload.timestamp, quote, book, payload)
             latest_quotes = state.latest_quotes.set(asset_id, quote)
         if isinstance(payload, DepthOrderEvent):
             assert resting is not None, "an L3 event leaves the book's orders"

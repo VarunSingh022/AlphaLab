@@ -6,7 +6,8 @@ state -- is unchanged. v3.8 adds :func:`construct`, one entry point for
 minimum variance, mean-variance, maximum diversification, risk parity and
 robust mean-variance under explicit constraints, with certified statuses and
 diagnostics, and :func:`black_litterman`, the model whose posterior feeds it
-(ADR-0043).
+(ADR-0043). v4.4 adds the portfolio nearest stated risk budgets, budgets held
+short, and volatility limits on groups (ADR-0088).
 """
 
 from alphalab.portfolio_optimizer.adapter import PortfolioAdapter
@@ -51,6 +52,7 @@ from alphalab.portfolio_optimizer.construction import (
     ExposureRange,
     FactorBound,
     GroupBound,
+    GroupVolatilityLimit,
     Lifting,
     LinearCosts,
     LinearForm,
@@ -63,6 +65,7 @@ from alphalab.portfolio_optimizer.construction import (
     MeanVariance,
     MinimumCVaR,
     MinimumVariance,
+    NearestRiskParity,
     NotionalLimits,
     Objective,
     QuadraticForm,
@@ -169,6 +172,7 @@ __all__ = [
     "ExposureUpdated",
     "FactorBound",
     "GroupBound",
+    "GroupVolatilityLimit",
     "InvalidPortfolioStateError",
     "InvestorView",
     "Lifting",
@@ -184,6 +188,7 @@ __all__ = [
     "MeanVariance",
     "MinimumCVaR",
     "MinimumVariance",
+    "NearestRiskParity",
     "NotionalLimits",
     "Objective",
     "OptimizationError",

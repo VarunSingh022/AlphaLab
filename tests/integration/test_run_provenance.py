@@ -39,6 +39,7 @@ from alphalab.backtesting import (
 )
 from alphalab.backtesting.dataset import MarketDataset
 from alphalab.common.ids import current_id_position, id_scope
+from alphalab.common.instant import Instant
 from alphalab.lifecycle import digest_run
 from alphalab.market.record import MarketRecord
 from alphalab.model_registry.artifact_store import MemoryArtifactStore
@@ -380,10 +381,48 @@ def test_provenance_round_trips_and_is_filed_as_evidence() -> None:
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("schema_version", 2), ("subject_kind", "run"), ("subject_digest", "x")],
+    [("schema_version", 3), ("subject_kind", "run"), ("subject_digest", "x")],
 )
 def test_a_stored_record_that_is_not_one_is_refused(field: str, value: object) -> None:
     stored = deserialize(serialize(run_provenance(_eur_run(EUR_SCHEDULE), schedule=EUR_SCHEDULE)))
 
     with pytest.raises(StateDecodeError):
         provenance_from_primitives({**stored, field: value})
+
+
+def test_a_record_made_at_a_counted_instant_is_the_one_it_would_be_at_a_float() -> None:
+    """Written at the version that may state a count, and equal by all that names it (ADR-0092)."""
+
+    result = _eur_run(EUR_SCHEDULE)
+    at = Instant(nanoseconds=1_766_710_000_123_456_789)
+    counted = run_provenance(result, schedule=EUR_SCHEDULE, produced_at=at)
+    stated = run_provenance(result, schedule=EUR_SCHEDULE, produced_at=float(at))
+    assert counted == stated and hash(counted) == hash(stated)
+    assert counted.provenance_id == stated.provenance_id
+    assert verify_provenance(result, counted, EUR_SCHEDULE) is ScheduleVerification.VERIFIED
+
+    versions = {}
+    for record in (counted, stated, replace(counted, produced_at=None)):
+        stored = deserialize(serialize(record))
+        read = provenance_from_primitives(stored)
+        assert (type(read.produced_at), read.produced_at) == (
+            type(record.produced_at),
+            record.produced_at,
+        )
+        assert serialize(read) == serialize(record)
+        versions[type(record.produced_at)] = (stored["schema_version"], stored["produced_at"])
+    assert versions == {
+        Instant: (2, "1766710000123456789ns"),
+        float: (1, float(at)),
+        type(None): (1, None),
+    }
+
+
+def test_a_stored_record_states_a_count_at_the_version_that_may() -> None:
+    stored = deserialize(serialize(run_provenance(_eur_run(EUR_SCHEDULE), schedule=EUR_SCHEDULE)))
+    with pytest.raises(StateDecodeError, match="which only version 2 states"):
+        provenance_from_primitives({**stored, "produced_at": "5ns"})
+    with pytest.raises(StateDecodeError, match=r"version 2, and what it holds is written at .* 1"):
+        provenance_from_primitives({**stored, "schema_version": 2, "produced_at": 5.0})
+    with pytest.raises(StateDecodeError, match="produced_at is not a number"):
+        provenance_from_primitives({**stored, "schema_version": 2, "produced_at": True})

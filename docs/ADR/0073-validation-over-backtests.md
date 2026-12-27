@@ -343,6 +343,12 @@ recorded below it, as ADR-0072's were.
   it is the researcher's to apply. The evidence carries every exact statistic,
   the selection's Sharpe ratio and its `N`. A class-2 normal CDF and quantile
   would bring the ratio into the evidence.
+  **Settled in v4.4 (FUT-051).** The normal CDF and quantile have correctly
+  rounded forms (`alphalab.common.distributions`), and an assessment made
+  with `numerical_class=NumericalClass.CORRECTLY_ROUNDED` deflates on class-2
+  paths, so its evidence records `experiment.deflated_sharpe` and a policy
+  may threshold it. The default deflation stays the host's, and its evidence
+  is unchanged.
 
 # Consequences
 

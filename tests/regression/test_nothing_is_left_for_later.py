@@ -32,13 +32,16 @@ CURRENT_STATE = (
 
 #: How a closed entry's status begins: delivered, kept with its reason, or --
 #: since v4.0 (TST-017) -- accepted as future work with its acceptance criteria,
-#: which ``test_accepted_future_work_is_stated_and_on_the_roadmap`` holds.
+#: which ``test_accepted_future_work_is_stated_and_on_the_roadmap`` holds; or, since
+#: v4.4 (D-17), retired by the owner without being achieved, which
+#: ``test_what_the_owner_retired_is_not_called_achieved_or_left_open`` holds.
 CLOSED = (
     "implemented (",
     "kept as a boundary",
     "kept as a stated limitation",
     "kept as an external boundary",
     "accepted as future work (",
+    "closed by the owner's decision, not achieved (",
 )
 
 #: What an accepted future-work entry must state, each by its label.
@@ -122,7 +125,9 @@ def test_accepted_future_work_is_stated_and_on_the_roadmap() -> None:
     # phase 6 takes up in turn.
     assert statuses["FUT-041"].startswith("implemented ("), statuses["FUT-041"]
     assert statuses["FUT-043"].startswith("implemented ("), statuses["FUT-043"]
-    assert accepted, "the ledger's accepted future work was misread as none"
+    # The last of it was FUT-042, delivered in v4.4.0. A status in the words of one that
+    # is accepted would still be read, so none is a fact here too.
+    assert statuses["FUT-042"].startswith("implemented ("), statuses["FUT-042"]
     for identifier, _ in accepted:
         entry = text.split(f'\n  - id: "{identifier}"', 1)[1].split('\n  - id: "', 1)[0]
         change = re.search(r'\n    required_change: "([^"]*)"', entry)
@@ -132,6 +137,34 @@ def test_accepted_future_work_is_stated_and_on_the_roadmap() -> None:
         assert identifier in future, f"{identifier} is not on ROADMAP's Future work"
     listed = set(re.findall(r"\bFUT-\d{3}\b", future))
     assert listed == {identifier for identifier, _ in accepted}, "ROADMAP lists other future work"
+
+
+def test_what_the_owner_retired_is_not_called_achieved_or_left_open() -> None:
+    """An obligation retired by decision is closed, and says what it did not reach (v4.4, D-17).
+
+    FUT-054's twice M11's start was not achieved, and the owner retired it. Its
+    entry keeps the requirement it had, names the decision, and says what
+    reviving it takes; ROADMAP no longer plans it.
+    """
+
+    text = LEDGER.read_text(encoding="utf-8")
+    roadmap = (ROOT / "ROADMAP.md").read_text(encoding="utf-8")
+    future = roadmap.split("\n# Future work", 1)[1].split("\n# ", 1)[0]
+    register = (ROOT / "docs" / "work" / "v4.4.0" / "programme.json").read_text(encoding="utf-8")
+    retired = {i: s for i, s, _ in _entries() if s.startswith("closed by the owner's decision")}
+
+    assert set(retired) == {"FUT-054"}
+    for identifier, status in retired.items():
+        decision = re.fullmatch(
+            r"closed by the owner's decision, not achieved \(v[\d.]+, (D-\d\d)\)", status
+        )
+        assert decision is not None, f"{identifier}: {status!r}"
+        assert f'"id": "{decision.group(1)}"' in register, f"{identifier}'s decision is unrecorded"
+        entry = text.split(f'\n  - id: "{identifier}"', 1)[1].split('\n  - id: "', 1)[0]
+        assert "Completion criteria:" in entry, f"{identifier} no longer states its requirement"
+        assert "was not achieved" in entry, f"{identifier} does not say it was not achieved"
+        assert "a new, separately justified proposal" in entry, f"{identifier}: how it is revived"
+        assert identifier not in future, f"{identifier} is retired and still on Future work"
 
 
 def test_every_ledger_entry_is_implemented_or_kept_with_its_reason() -> None:
@@ -162,3 +195,24 @@ def test_every_item_roadmap_planned_before_v4_is_delivered() -> None:
     assert rows, "the planned-before-v4 table moved; this guard reads it"
     undelivered = [row for row in rows if "delivered" not in row.rsplit("|", 2)[-2]]
     assert not undelivered, f"planned and not delivered: {undelivered}"
+
+
+def test_no_text_promises_what_a_later_version_will_do() -> None:
+    """The library and its guides say what is, not what 5.0 may be (v4.4, D-21).
+
+    Until v4.4 a docstring said that 5.0 may change a schedule's default, a guide that it
+    makes the fill timing required, and another that something v3.11 had delivered was planned
+    for it. The stability policy names what 5.0 removes, and may.
+    """
+
+    promise = re.compile(
+        r"\b5\.0\s+(?:makes|may|will|replaces|requires)\b|\bat\s+5\.0\b|\bplanned\s+for\s+v?\d"
+    )
+    files = [*(ROOT / "alphalab").rglob("*.py"), *(ROOT / "docs").glob("*.md")]
+    files += [ROOT / name for name in ("README.md", "ROADMAP.md", "SECURITY.md")]
+    promised = [
+        f"{path.relative_to(ROOT)}: {found.group(0)!r}"
+        for path in files
+        for found in promise.finditer(path.read_text(encoding="utf-8"))
+    ]
+    assert promised == []

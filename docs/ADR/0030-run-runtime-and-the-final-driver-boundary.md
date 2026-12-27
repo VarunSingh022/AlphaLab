@@ -13,6 +13,10 @@ trio. `SessionState`, `SessionConfig`, `BacktestState`, `BacktestConfig` and
 aliased. `TradingSession`, `BacktestEngine` and `ReplayBacktest` are stateless
 drivers over `RunState`.
 
+**Amended in v4.4.0 (ADR-0095)**: the table of drivers is what it was, and each takes
+the timed inputs only the historical two did -- a paper session as a schedule, a live one
+as a cursor it steps.
+
 **Discharges ADR-0023 decision 1's deferral** — the reshape it split the run
 envelopes to permit, and which ADR-0029 was scoped to survive. Both predictions
 held: the run layer moved, `PIPELINE_SNAPSHOT_SCHEMA` stayed at 2, and

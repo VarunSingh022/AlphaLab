@@ -37,10 +37,12 @@ FEA-004). The ambiguity is resolved by declaration, never inference.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from types import MappingProxyType
+from typing import Final
 
 from alphalab.data.csv_source import RawTable
 from alphalab.data.exceptions import DataValidationError
@@ -377,7 +379,9 @@ class DatasetSchema:
 
 
 def detect_schema(
-    table: RawTable, declared_record_type: RecordType | None = None
+    table: RawTable,
+    declared_record_type: RecordType | None = None,
+    timestamp_format: TimestampFormat | None = None,
 ) -> SchemaDetection:
     """Work out what ``table`` contains, reporting everything undecided.
 
@@ -387,6 +391,10 @@ def detect_schema(
             always wins over inference -- that is what makes an otherwise
             ambiguous file ingestible -- and the rationale records that it was
             declared rather than found.
+        timestamp_format: How the timestamp column is read, when the caller
+            knows it (v4.4). ``None`` detects it. A column of milliseconds, and
+            any whose instants are to be kept to the nanosecond, is read only
+            through this: neither is ever inferred.
     """
 
     roles = _ROLES
@@ -439,7 +447,9 @@ def detect_schema(
         )
 
     timestamp_column = next((b.column for b in bindings if b.role is FieldRole.TIMESTAMP), None)
-    timestamp_format, timestamp_rationale, assumptions = _timestamp_reading(table, timestamp_column)
+    timestamp_format, timestamp_rationale, assumptions = _timestamp_reading(
+        table, timestamp_column, timestamp_format
+    )
     if FieldRole.SYMBOL not in bound_roles and record_type is not None:
         assumptions.append(_ONE_SYMBOL)
 
@@ -462,26 +472,56 @@ _ONE_SYMBOL = (
 )
 
 
+#: A fraction of a second longer than a float at today's epoch, or a ``datetime``, keeps.
+_FINER_THAN_A_MICROSECOND: Final = re.compile(r"[.,]\d{6}\d*[1-9]", re.ASCII)
+#: The exact format that keeps what a detected one drops.
+_KEEPS: Final = {
+    TimestampFormat.EPOCH_SECONDS: TimestampFormat.EPOCH_SECONDS_EXACT,
+    TimestampFormat.ISO_8601_AWARE: TimestampFormat.ISO_8601_AWARE_EXACT,
+    TimestampFormat.ISO_8601_NAIVE: TimestampFormat.ISO_8601_NAIVE_EXACT,
+}
+
+
 def _timestamp_reading(
-    table: RawTable, column: str | None
+    table: RawTable, column: str | None, declared: TimestampFormat | None
 ) -> tuple[TimestampFormat | None, str, list[str]]:
     """How the timestamp column reads, why, and the conventions that reading applies."""
 
     if column is None:
         return None, "no column was bound to the timestamp role", []
-    timestamp_format, rationale = detect_timestamp_format(table.column_values(column))
+    values = table.column_values(column)
+    timestamp_format, rationale = (
+        detect_timestamp_format(values)
+        if declared is None
+        else (declared, f"{declared.name} was declared by the caller")
+    )
     assumptions: list[str] = []
-    if timestamp_format is TimestampFormat.EPOCH_SECONDS:
+    if declared is None and timestamp_format is TimestampFormat.EPOCH_SECONDS:
         assumptions.append(
             "numeric timestamps are read as Unix seconds, which is AlphaLab's canonical "
             "unit; declare EPOCH_MILLISECONDS if this column is in milliseconds"
         )
-    if timestamp_format is TimestampFormat.DATE_ONLY:
+    exact = _KEEPS.get(timestamp_format) if timestamp_format is not None else None
+    finer = (
+        0
+        if exact is None
+        else sum(1 for value in values if value and _FINER_THAN_A_MICROSECOND.search(value))
+    )
+    if exact is not None and timestamp_format is not None and finer:
+        assumptions.append(
+            f"{finer} of {len(values)} timestamps state a fraction of a second finer than a "
+            f"microsecond, which {timestamp_format.name} does not keep; declare {exact.name} to "
+            "read them to the nanosecond"
+        )
+    if timestamp_format is not None and timestamp_format.names_a_day:
         assumptions.append(
             "the timestamp column holds bare dates, so a DateOnlyPolicy and a timezone "
             "must be named before each one denotes an instant"
         )
-    if timestamp_format is TimestampFormat.ISO_8601_NAIVE:
+    if timestamp_format in (
+        TimestampFormat.ISO_8601_NAIVE,
+        TimestampFormat.ISO_8601_NAIVE_EXACT,
+    ):
         assumptions.append(
             "the timestamp column carries no UTC offset, so a timezone must be named "
             "before each reading denotes an instant"
@@ -489,13 +529,15 @@ def _timestamp_reading(
     return timestamp_format, rationale, assumptions
 
 
-def declare_trade_schema(table: RawTable, columns: TradeColumns) -> SchemaDetection:
+def declare_trade_schema(
+    table: RawTable, columns: TradeColumns, timestamp_format: TimestampFormat | None = None
+) -> SchemaDetection:
     """A table of trade prints, read as ``columns`` declares (v3.12, ledger FEA-004).
 
     Every role is bound from the declaration and none from a header, so the
-    detection is resolved once the timestamp column reads in one format. Columns
-    the declaration does not name are carried as unmapped, as detection carries
-    them.
+    detection is resolved once the timestamp column reads in one format --
+    ``timestamp_format``, or the one its values show (v4.4). Columns the
+    declaration does not name are carried as unmapped, as detection carries them.
 
     Raises:
         DataValidationError: If a declared column is not in the table.
@@ -523,7 +565,7 @@ def declare_trade_schema(table: RawTable, columns: TradeColumns) -> SchemaDetect
     )
     declared = {column for _, column in columns.columns() if column is not None}
     timestamp_format, timestamp_rationale, assumptions = _timestamp_reading(
-        table, columns.timestamp
+        table, columns.timestamp, timestamp_format
     )
     if columns.symbol is None:
         assumptions.append(_ONE_SYMBOL)

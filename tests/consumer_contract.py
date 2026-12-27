@@ -320,7 +320,8 @@ def check_run_snapshot_and_history() -> str:
             snapshot = run_snapshot.from_primitives(json.loads(path.read_text(encoding="utf-8")))
         assert all(type(item.message).__name__ == "SchemaUpgradeWarning" for item in caught)
         warned += len(caught)
-        assert snapshot.schema_version == run_snapshot.RUN_SNAPSHOT_SCHEMA
+        # Upgraded to the version a run recording no schedule binding is read at.
+        assert snapshot.schema_version == 5
         read += 1
     frozen = with_fixtures / "v4.1.0" / "replay_paused.json"
     replay_snapshot.from_primitives(json.loads(frozen.read_text(encoding="utf-8")))

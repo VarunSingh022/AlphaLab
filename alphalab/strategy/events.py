@@ -41,6 +41,7 @@ from alphalab.common.point_in_time import StampedRecord
 
 __all__ = [
     "CancelRefused",
+    "CapitalRefused",
     "ChildFillReceived",
     "ExerciseRefused",
     "FillEvent",
@@ -116,6 +117,9 @@ class IntentKind(StrEnum):
     #: by an execution plan or held at a venue; each is recorded as a
     #: :class:`CancelRefused`. With nothing working it asks for nothing.
     #: ``target`` must be zero, ``strength`` one and ``terms`` the default.
+    #: ``metadata["order"]`` names one order, by the id ``on_order`` and
+    #: ``context.orders`` give it, and the rest work on (v4.4, ADR-0099); one that is
+    #: not working is recorded as a :class:`CancelRefused`.
     CANCEL = "cancel"
     #: A holder's election in a corporate action offering alternatives
     #: (phase 3, ledger FUT-024): ``target`` is the alternative's index, and
@@ -131,7 +135,9 @@ class IntentKind(StrEnum):
     #: and keeps the order's queue priority; any other amend withdraws it and
     #: places its replacement through allocation, risk and the OMS, at the back
     #: of its queue. One the run cannot make is recorded as an
-    #: :class:`AmendRefused`. ``strength`` must be one.
+    #: :class:`AmendRefused`. ``strength`` must be one. Of several orders it is the
+    #: one ``metadata["order"]`` names by its id, or else the one of the terms' own
+    #: type, time in force and set of alternatives (v4.4, ADR-0099).
     AMEND = "amend"
     #: A package (v4.3, ADR-0062): several instruments traded together, all or
     #: none at one instant. :attr:`Intent.legs` names them, each with its signed
@@ -145,6 +151,18 @@ class IntentKind(StrEnum):
     #: first form: one of other terms, of fewer than two legs, naming a leg
     #: twice or with a ratio of zero is refused whole, and recorded.
     PACKAGE = "package"
+    #: What one member of the run has as its capital from now on (v4.4, ADR-0096):
+    #: ``instrument`` is the member's ``strategy_id`` and ``target`` the amount, in
+    #: the budget's currency. Not an order: only the strategy the budget names as
+    #: its allocator (:attr:`CapitalBudget.allocator
+    #: <alphalab.allocation.budget.CapitalBudget.allocator>`) may ask it, of a
+    #: strategy the budget states an amount for. The allocator is asked before
+    #: every other strategy an event reaches, and what it sets is in force before
+    #: they are, so each reads and is sized against the same amount. Nothing a
+    #: member holds or has working moves. One the run cannot set is recorded as a
+    #: :class:`CapitalRefused`. ``target`` is not negative, ``strength`` one and
+    #: ``terms`` the default.
+    CAPITAL = "capital"
 
 
 @dataclass(frozen=True, slots=True)
@@ -358,7 +376,8 @@ class CancelRefused(StrategyRuntimeEvent):
     Attributes:
         strategy_id: The strategy that asked.
         asset_id: The instrument it asked to cancel in.
-        order_id: The order left working.
+        order_id: The order left working, or the one asked for by name that is not
+            (v4.4).
         reason: Why, in a sentence.
     """
 
@@ -387,6 +406,27 @@ class PackageRefused(StrategyRuntimeEvent):
 
 
 @dataclass(frozen=True, slots=True)
+class CapitalRefused(StrategyRuntimeEvent):
+    """A capital instruction the run did not carry out (v4.4, ADR-0096).
+
+    Recorded in the strategy runtime's event log; every member's capital is what
+    it was, and the strategy keeps running.
+
+    Attributes:
+        strategy_id: The strategy that asked.
+        member: The strategy whose capital it asked to set.
+        capital: The amount it asked for.
+        reason: Why not, in a sentence: the budget names another allocator, or
+            none, or states no amount for the member.
+    """
+
+    strategy_id: str
+    member: str
+    capital: Decimal
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
 class TimerEvent(StrategyRuntimeEvent):
     """Synthetic event injected by the Scheduler to wake up strategies."""
 
@@ -405,12 +445,19 @@ class OrderEvent(StrategyRuntimeEvent):
     an order delivers one event, carrying ``"filled"``: the status the order
     ended the step in, not every status it passed through.
 
+    Since v4.4 (ADR-0098) it tells of everything else that becomes of what a strategy
+    asks for: an order its venue ended or changed, one a split or a settlement
+    withdrew, a parent an execution plan is done with, a request allocation declined,
+    and an amendment, a cancel or a package that could not be made.
+
     Attributes:
-        order_id: The order, or the refused request, by id.
-        instrument: Its asset.
+        order_id: The order, or the refused request, by id. A request allocation
+            declined, or an instruction that could not be made, goes by the refusal's.
+        instrument: Its asset; for a package refused whole, its label.
         status: The order's status -- an ``OrderStatus`` value -- or
-            ``"rejected"`` for a request risk refused before it became an order.
-        reason: Why, for a rejection. Empty otherwise.
+            ``"rejected"`` for a request refused before it became an order.
+        reason: Why it was refused, or ended, or was left as it was, in the venue's words
+            when they are its own. Empty when nothing was said.
         quantity: The order's quantity, when there is an order.
         filled_quantity: How much of it has filled, when there is an order.
         package_id: For a leg of a package, the package it belongs to (v4.3,

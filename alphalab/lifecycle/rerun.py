@@ -45,6 +45,7 @@ from alphalab.backtesting.algorithmic import ExecutionPlan
 from alphalab.backtesting.provenance import ProvenanceError, run_provenance
 from alphalab.backtesting.schedule import RunSchedule
 from alphalab.backtesting.state import BacktestResult
+from alphalab.common.instant import with_instants_written
 from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.lifecycle.fingerprint import EngineBuild, EngineIdentity, StrategyFingerprint
 from alphalab.lifecycle.reproducibility import (
@@ -130,7 +131,7 @@ def _input_differences(
 
 
 def _render(value: Any) -> str:
-    text = json.dumps(value, sort_keys=True)
+    text = json.dumps(with_instants_written(value), sort_keys=True)
     return text if len(text) <= 80 else text[:77] + "..."
 
 

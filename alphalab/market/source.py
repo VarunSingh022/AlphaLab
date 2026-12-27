@@ -23,14 +23,18 @@ Guarantees a source must provide
   :class:`SequenceSource` derives them deterministically from ``source_id``, so
   the same inputs always produce the same identities and two runs are
   comparable record by record.
-* **Timestamps.** Unix seconds as ``float``, and ``record.timestamp`` equals
-  ``record.payload.timestamp``.
+* **Timestamps.** Unix seconds as ``float`` -- or, from a feed stamped more
+  finely than one holds, an :class:`~alphalab.common.instant.Instant`, a float
+  that counts whole nanoseconds beside it (v4.4) -- and ``record.timestamp``
+  equals ``record.payload.timestamp``.
 * **Order.** Records are yielded in non-decreasing timestamp order.
   :func:`validate_ordering` states the rule and is what
   :class:`~alphalab.backtesting.dataset.MarketDataset` enforces on construction.
   A live source cannot promise this the way a file can -- a venue can reorder --
   so :class:`OrderingGuarantee` lets a source say which it offers instead of
-  pretending.
+  pretending. Records of one instant are in the order delivered, and several
+  feeds are made one, in a stated order, by
+  :func:`~alphalab.market.record.merge_records`.
 * **Product identity.** ``record.asset_id`` is AlphaLab's asset id, not a
   provider symbol. Mapping happens in :mod:`alphalab.market.normalization`,
   before a record exists.
@@ -53,7 +57,7 @@ from enum import Enum, auto
 from typing import Protocol, runtime_checkable
 
 from alphalab.market.exceptions import MarketValidationError
-from alphalab.market.record import MarketInput, MarketRecord, records_from_inputs
+from alphalab.market.record import MarketInput, MarketRecord, records_from_inputs, unplaced_record
 
 __all__ = [
     "MarketDataSource",
@@ -144,6 +148,9 @@ def validate_ordering(records: Sequence[MarketRecord]) -> None:
     a captured live session can be held to them too.
     """
 
+    reason = unplaced_record(records)
+    if reason is not None:
+        raise MarketValidationError(reason)
     seen: set[str] = set()
     previous = float("-inf")
     for record in records:

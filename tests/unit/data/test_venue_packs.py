@@ -18,12 +18,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from alphalab.common.instant import Instant
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
 from alphalab.data.calendar import MarketCalendar, SessionWindow
 from alphalab.data.exceptions import DataValidationError
@@ -140,6 +142,17 @@ def test_a_calendar_from_a_pack_holds_its_sessions_holidays_and_coverage() -> No
     with pytest.raises(DataValidationError, match="is stated for"):
         calendar.is_trading_day(date(2025, 2, 3))
     assert settlement_from_pack(PACK, "XTST") == SettlementRule(SettlementBasis.TRADING_DAYS, 2)
+
+
+def test_a_pack_that_begins_a_nanosecond_into_a_day_does_not_hold_it_whole() -> None:
+    """A clock reads midnight for a whole microsecond; the day began with the first (ADR-0092)."""
+
+    midnight = Instant.from_datetime(datetime(2025, 1, 1, tzinfo=UTC)).nanoseconds
+    for late, first in ((0, date(2025, 1, 1)), (1, date(2025, 1, 2)), (999, date(2025, 1, 2))):
+        begins = Instant(nanoseconds=midnight + late)
+        held = tuple(session(str(day), effective_at=begins) for day in range(5))
+        dated = replace(PACK, valid_from=begins, entries=held, digest=reference_pack_digest(held))
+        assert calendar_from_pack(dated, "XTST").coverage == (first, date(2025, 2, 1)), late
 
 
 def test_coverage_travels_with_the_calendar_and_a_calendar_without_one_is_unchanged() -> None:

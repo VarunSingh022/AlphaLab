@@ -21,13 +21,18 @@ Each is judged on its fastest of three runs, CPU time, the collector paused
 cell (hosted Linux, and any run told nothing) fails the benchmark; a diagnostic
 cell prints its figures and fails nothing, as every benchmark's does.
 
+Each is timed twice: with its instants floats of seconds, and with them counted
+in whole nanoseconds (v4.4, ADR-0092), a stamp no two events share. Both are
+held to the same rate, for a feed stamped to the nanosecond is the one that
+sends the most.
+
 Beside them, ungated, a depth-driven backtest's records a second: the same L2
 stream as a dataset, through the whole pipeline, with a strategy subscribed to
 depth that reads the book and asks for nothing. That is every record's cost in
 a run, of which the book is a part.
 
-Each stream's final book is checked against a rebuild from scratch, so the
-rate is never a fast wrong answer.
+Each stream's final book is checked against a rebuild from scratch, and the
+counted stream's against the other's, so the rate is never a fast wrong answer.
 """
 
 from __future__ import annotations
@@ -36,6 +41,7 @@ import os
 import random
 import sys
 from collections.abc import Iterable
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -46,6 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _stable_timing import fastest
 
 from alphalab.backtesting import BacktestEngine, MarketDataset
+from alphalab.common.instant import Instant
 from alphalab.market.depth import (
     BookSide,
     DepthAction,
@@ -173,6 +180,20 @@ def l3_stream(
     return events, resting
 
 
+def counted(stream: Iterable[Any]) -> list[Any]:
+    """``stream`` with each event's second counted, and the nanoseconds past it its own."""
+
+    return [
+        replace(
+            event,
+            timestamp=Instant.of(
+                seconds=int(event.timestamp), nanoseconds=event.sequence * 7_919 % 10**9
+            ),
+        )
+        for event in stream
+    ]
+
+
 def replay(stream: Iterable[Any]) -> MarketState:
     state = MarketState()
     publish = MarketEngine.publish_depth
@@ -238,9 +259,22 @@ def run_benchmark() -> int:
     l2 = l2_stream(RECORDS)
     l3, resting = l3_stream(RECORDS)
     _check(l2, l3, resting)
-    l2_time, l3_time = fastest([lambda: replay(l2), lambda: replay(l3)])
+    streams: dict[str, list[Any]] = {
+        "L2 updates": l2,
+        "L3 events": l3,
+        "L2 updates, nanoseconds counted": counted(l2),
+        "L3 events, nanoseconds counted": counted(l3),
+    }
+    for stated in ("L2 updates", "L3 events"):
+        held, book = (
+            replay(streams[name]).latest_books[ASSET]
+            for name in (stated, f"{stated}, nanoseconds counted")
+        )
+        assert (held.bids, held.asks, held.sequence) == (book.bids, book.asks, book.sequence)
+        assert type(book.timestamp) is Instant and book.timestamp > held.timestamp
+    times = fastest([lambda stream=stream: replay(stream) for stream in streams.values()])
     failures = 0
-    for name, seconds in (("L2 updates", l2_time), ("L3 events", l3_time)):
+    for name, seconds in zip(streams, times, strict=True):
         rate = RECORDS / seconds
         verdict = (
             "ok"
@@ -257,13 +291,17 @@ def run_benchmark() -> int:
             f"  {name}: {seconds:.3f} CPU s, {rate:,.0f} book events a second "
             f"(required {REQUIRED:,}), {seconds / RECORDS * 1e6:.1f} us an event {verdict}"
         )
-    dataset = MarketDataset.of("DEPTH-BENCH", l2[:BACKTEST_RECORDS])
-    (run_time,) = fastest([lambda: _backtest(dataset)])
-    print(
-        "  a depth-driven backtest, the whole pipeline (not judged): "
-        f"{BACKTEST_RECORDS / run_time:,.0f} records a second, "
-        f"{run_time / BACKTEST_RECORDS * 1e6:.1f} us a record"
-    )
+    datasets = [
+        MarketDataset.of("DEPTH-BENCH", streams[name][:BACKTEST_RECORDS])
+        for name in ("L2 updates", "L2 updates, nanoseconds counted")
+    ]
+    run_times = fastest([lambda dataset=dataset: _backtest(dataset) for dataset in datasets])
+    for name, run_time in zip(("", ", nanoseconds counted"), run_times, strict=True):
+        print(
+            f"  a depth-driven backtest{name}, the whole pipeline (not judged): "
+            f"{BACKTEST_RECORDS / run_time:,.0f} records a second, "
+            f"{run_time / BACKTEST_RECORDS * 1e6:.1f} us a record"
+        )
     print(
         "  judged: CPU time, collector paused, the fastest of 3; "
         "final books checked against rebuilds"

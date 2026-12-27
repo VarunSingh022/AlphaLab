@@ -16,24 +16,26 @@ def canonical_execution_from_report(
     report: ExecutionReport, side: CoreSide
 ) -> tuple[CoreFill, CoreTrade]:
     fill_id = new_fill_id()
+    order_id = OrderId(report.order_id)
+    asset_id = AssetId(report.asset_id)
     fill = CoreFill(
-        fill_id=fill_id,
-        order_id=OrderId(report.order_id),
-        asset_id=AssetId(report.asset_id),
-        side=side,
-        quantity=report.fill_quantity,
-        price=report.fill_price,
-        filled_at=report.timestamp,
-        commission=report.commission,
+        fill_id,
+        order_id,
+        asset_id,
+        side,
+        report.fill_quantity,  # quantity
+        report.fill_price,  # price
+        report.timestamp,  # filled_at
+        report.commission,
     )
     trade = CoreTrade(
-        trade_id=new_trade_id(),
-        asset_id=AssetId(report.asset_id),
-        side=side,
-        quantity=report.fill_quantity,
-        average_price=report.fill_price,
-        fill_ids=(fill_id,),
-        executed_at=report.timestamp,
-        order_id=OrderId(report.order_id),
+        new_trade_id(),  # trade_id
+        asset_id,
+        side,
+        report.fill_quantity,  # quantity
+        report.fill_price,  # average_price
+        (fill_id,),  # fill_ids
+        report.timestamp,  # executed_at
+        order_id,
     )
     return fill, trade

@@ -34,15 +34,17 @@ model is in production?" with something that looks like an answer.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, replace
+from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import holds_whole_nanoseconds
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.deployment_manager.packaging import ReleasePackage
 from alphalab.deployment_manager.releases import DeploymentManager, DeploymentRecord
 from alphalab.experiment_tracking.tracker import ExperimentRun, ExperimentTracker, RunStatus
 from alphalab.lifecycle.evidence import ValidationEvidence, ValidationMethod
+from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.lifecycle.governance import ApprovalRecord
 from alphalab.lifecycle.identity import ModelRef
 from alphalab.lifecycle.state import LifecycleState
@@ -51,6 +53,7 @@ from alphalab.lifecycle.strategy_version import (
     StrategyVersion,
     StrategyVersionRegistry,
 )
+from alphalab.model_registry.exceptions import ModelRegistryInputError
 from alphalab.model_registry.registry import (
     ArtifactRef,
     DeploymentMetadata,
@@ -62,6 +65,7 @@ from alphalab.model_registry.registry import (
 from alphalab.persistence.decode import (
     as_bool,
     as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_named_enum,
@@ -72,8 +76,14 @@ from alphalab.persistence.decode import (
     require,
 )
 from alphalab.persistence.exceptions import StateDecodeError
-from alphalab.persistence.upgrade import SchemaHistory, SchemaStep
+from alphalab.persistence.upgrade import (
+    SchemaHistory,
+    SchemaStep,
+    require_written_version,
+    whole_nanoseconds_step,
+)
 from alphalab.strategy.definition import StrategyDefinition
+from alphalab.strategy.exceptions import StrategyValidationError
 
 __all__ = [
     "LIFECYCLE_SCHEMA_HISTORY",
@@ -107,7 +117,14 @@ __all__ = [
 #: ``schema_version`` was introduced to prevent. There is no migration path,
 #: consistent with ``require_schema_version`` and with the v2.6
 #: ``PortfolioSnapshot`` precedent this follows exactly.
-LIFECYCLE_SNAPSHOT_SCHEMA = 2
+#:
+#: **Version 3 (v4.4, ADR-0092)** is version 2 and may state an instant as a
+#: count of whole nanoseconds. It is written only for a lifecycle that holds one:
+#: every other is written at version 2, byte for byte (:data:`_DECIMAL_SECONDS`).
+LIFECYCLE_SNAPSHOT_SCHEMA = 3
+
+#: The version a lifecycle whose every instant is decimal seconds is written at.
+_DECIMAL_SECONDS: Final = 2
 
 _SUBSYSTEM = "lifecycle"
 
@@ -156,7 +173,7 @@ class LifecycleSnapshot:
     evidence: tuple[ValidationEvidence, ...]
     releases: Mapping[str, int]
     approvals: tuple[ApprovalRecord, ...] = ()
-    schema_version: int = LIFECYCLE_SNAPSHOT_SCHEMA
+    schema_version: int = _DECIMAL_SECONDS
 
 
 # ---------------------------------------------------------------------------
@@ -166,6 +183,28 @@ class LifecycleSnapshot:
 
 def _model_type(model: object) -> str:
     return f"{type(model).__module__}.{type(model).__qualname__}"
+
+
+def _counted(snapshot: LifecycleSnapshot) -> bool:
+    """Whether an instant of the lifecycle's counts whole nanoseconds (ADR-0092).
+
+    Its instants, and not the parameters and metrics beside them, which are
+    numbers whatever they measure.
+    """
+
+    return holds_whole_nanoseconds(
+        (
+            [(run.created_at, run.completed_at) for run in snapshot.runs],
+            [(version.created_at, version.deployment) for version in snapshot.model_versions],
+            snapshot.model_promotions,
+            [version.created_at for version in snapshot.strategy_versions],
+            snapshot.strategy_promotions,
+            [package.created_at for package in snapshot.release_packages],
+            snapshot.deployments,
+            [evidence.produced_at for evidence in snapshot.evidence],
+            snapshot.approvals,
+        )
+    )
 
 
 def capture(state: LifecycleState) -> LifecycleSnapshot:
@@ -178,7 +217,7 @@ def capture(state: LifecycleState) -> LifecycleSnapshot:
     pointer and the production tenure line -- are kept as mappings.
     """
 
-    return LifecycleSnapshot(
+    snapshot = LifecycleSnapshot(
         runs=tuple(state.experiments.runs.values()),
         model_versions=tuple(
             ModelVersionRecord(
@@ -212,6 +251,9 @@ def capture(state: LifecycleState) -> LifecycleSnapshot:
         releases=dict(state.releases),
         approvals=state.approvals.to_tuple(),
     )
+    if _counted(snapshot):
+        return replace(snapshot, schema_version=LIFECYCLE_SNAPSHOT_SCHEMA)
+    return snapshot
 
 
 # ---------------------------------------------------------------------------
@@ -377,11 +419,11 @@ def _run(value: Any, index: int) -> ExperimentRun:
         ),
         parent_run_id=as_optional_str(require(payload, "parent_run_id"), f"{where}.parent_run_id"),
         tags=as_str_mapping(require(payload, "tags"), f"{where}.tags"),
-        created_at=as_float(require(payload, "created_at"), f"{where}.created_at"),
+        created_at=as_instant(require(payload, "created_at"), f"{where}.created_at"),
         completed_at=(
             None
             if require(payload, "completed_at") is None
-            else as_float(payload["completed_at"], f"{where}.completed_at")
+            else as_instant(payload["completed_at"], f"{where}.completed_at")
         ),
     )
 
@@ -391,12 +433,15 @@ def _artifact(value: Any, where: str) -> ArtifactRef | None:
         return None
     payload = as_mapping(value, where)
     size = require(payload, "size_bytes")
-    return ArtifactRef(
-        uri=as_str(require(payload, "uri"), f"{where}.uri"),
-        media_type=as_str(require(payload, "media_type"), f"{where}.media_type"),
-        checksum=as_str(require(payload, "checksum"), f"{where}.checksum"),
-        size_bytes=None if size is None else as_int(size, f"{where}.size_bytes"),
-    )
+    try:
+        return ArtifactRef(
+            uri=as_str(require(payload, "uri"), f"{where}.uri"),
+            media_type=as_str(require(payload, "media_type"), f"{where}.media_type"),
+            checksum=as_str(require(payload, "checksum"), f"{where}.checksum"),
+            size_bytes=None if size is None else as_int(size, f"{where}.size_bytes"),
+        )
+    except ModelRegistryInputError as exc:
+        raise StateDecodeError(f"{where} is not an artifact reference: {exc}") from exc
 
 
 def _deployment_note(value: Any, where: str) -> DeploymentMetadata | None:
@@ -405,7 +450,7 @@ def _deployment_note(value: Any, where: str) -> DeploymentMetadata | None:
     payload = as_mapping(value, where)
     return DeploymentMetadata(
         environment=as_str(require(payload, "environment"), f"{where}.environment"),
-        deployed_at=as_float(require(payload, "deployed_at"), f"{where}.deployed_at"),
+        deployed_at=as_instant(require(payload, "deployed_at"), f"{where}.deployed_at"),
         deployed_by=as_str(require(payload, "deployed_by"), f"{where}.deployed_by"),
         notes=as_str(require(payload, "notes"), f"{where}.notes"),
     )
@@ -423,7 +468,7 @@ def _model_version(value: Any, index: int) -> ModelVersionRecord:
         parameters=_param_mapping(require(payload, "parameters"), f"{where}.parameters"),
         tags=as_str_mapping(require(payload, "tags"), f"{where}.tags"),
         run_id=as_optional_str(require(payload, "run_id"), f"{where}.run_id"),
-        created_at=as_float(require(payload, "created_at"), f"{where}.created_at"),
+        created_at=as_instant(require(payload, "created_at"), f"{where}.created_at"),
         deployment=_deployment_note(require(payload, "deployment"), f"{where}.deployment"),
         artifact=_artifact(require(payload, "artifact"), f"{where}.artifact"),
     )
@@ -437,31 +482,37 @@ def _model_promotion(value: Any, index: int) -> PromotionRecord:
         version=as_int(require(payload, "version"), f"{where}.version"),
         from_stage=as_named_enum(ModelStage, require(payload, "from_stage"), f"{where}.from_stage"),
         to_stage=as_named_enum(ModelStage, require(payload, "to_stage"), f"{where}.to_stage"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
     )
 
 
 def _definition(value: Any, where: str) -> StrategyDefinition:
     payload = as_mapping(value, where)
-    return StrategyDefinition(
-        strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
-        name=as_str(require(payload, "name"), f"{where}.name"),
-        version=as_str(require(payload, "version"), f"{where}.version"),
-        author=as_str(require(payload, "author"), f"{where}.author"),
-        description=as_str(require(payload, "description"), f"{where}.description"),
-        parameters=_param_mapping(require(payload, "parameters"), f"{where}.parameters"),
-        metadata=as_str_mapping(require(payload, "metadata"), f"{where}.metadata"),
-    )
+    try:
+        return StrategyDefinition(
+            strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
+            name=as_str(require(payload, "name"), f"{where}.name"),
+            version=as_str(require(payload, "version"), f"{where}.version"),
+            author=as_str(require(payload, "author"), f"{where}.author"),
+            description=as_str(require(payload, "description"), f"{where}.description"),
+            parameters=_param_mapping(require(payload, "parameters"), f"{where}.parameters"),
+            metadata=as_str_mapping(require(payload, "metadata"), f"{where}.metadata"),
+        )
+    except StrategyValidationError as exc:
+        raise StateDecodeError(f"{where} is not a strategy definition: {exc}") from exc
 
 
 def _model_ref(value: Any, where: str) -> ModelRef | None:
     if value is None:
         return None
     payload = as_mapping(value, where)
-    return ModelRef(
-        name=as_str(require(payload, "name"), f"{where}.name"),
-        version=as_int(require(payload, "version"), f"{where}.version"),
-    )
+    try:
+        return ModelRef(
+            name=as_str(require(payload, "name"), f"{where}.name"),
+            version=as_int(require(payload, "version"), f"{where}.version"),
+        )
+    except LifecycleInputError as exc:
+        raise StateDecodeError(f"{where} is not a model reference: {exc}") from exc
 
 
 def _strategy_version(value: Any, index: int) -> StrategyVersion:
@@ -476,7 +527,7 @@ def _strategy_version(value: Any, index: int) -> StrategyVersion:
         run_id=as_optional_str(require(payload, "run_id"), f"{where}.run_id"),
         evidence_id=as_optional_str(require(payload, "evidence_id"), f"{where}.evidence_id"),
         policy_id=as_optional_str(require(payload, "policy_id"), f"{where}.policy_id"),
-        created_at=as_float(require(payload, "created_at"), f"{where}.created_at"),
+        created_at=as_instant(require(payload, "created_at"), f"{where}.created_at"),
         tags=as_str_mapping(require(payload, "tags"), f"{where}.tags"),
     )
 
@@ -490,7 +541,7 @@ def _strategy_promotion(value: Any, index: int) -> StrategyPromotionRecord:
         from_stage=as_named_enum(ModelStage, require(payload, "from_stage"), f"{where}.from_stage"),
         to_stage=as_named_enum(ModelStage, require(payload, "to_stage"), f"{where}.to_stage"),
         reason=as_str(require(payload, "reason"), f"{where}.reason"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         actor_id=as_str(require(payload, "actor_id"), f"{where}.actor_id"),
     )
 
@@ -503,7 +554,7 @@ def _approval(value: Any, index: int) -> ApprovalRecord:
         version=as_int(require(payload, "version"), f"{where}.version"),
         environment=as_str(require(payload, "environment"), f"{where}.environment"),
         approver_id=as_str(require(payload, "approver_id"), f"{where}.approver_id"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         note=as_str(require(payload, "note"), f"{where}.note"),
     )
 
@@ -517,7 +568,7 @@ def _release(value: Any, index: int) -> ReleasePackage:
         components=as_str_mapping(require(payload, "components"), f"{where}.components"),
         config=as_str_mapping(require(payload, "config"), f"{where}.config"),
         checksum=as_str(require(payload, "checksum"), f"{where}.checksum"),
-        created_at=as_float(require(payload, "created_at"), f"{where}.created_at"),
+        created_at=as_instant(require(payload, "created_at"), f"{where}.created_at"),
     )
 
 
@@ -533,7 +584,7 @@ def _deployment(value: Any, index: int) -> DeploymentRecord:
             None if replaced is None else as_int(replaced, f"{where}.replaced_version")
         ),
         is_rollback=as_bool(require(payload, "is_rollback"), f"{where}.is_rollback"),
-        timestamp=as_float(require(payload, "timestamp"), f"{where}.timestamp"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
         actor_id=as_str(require(payload, "actor_id"), f"{where}.actor_id"),
     )
 
@@ -542,16 +593,21 @@ def _evidence(value: Any, index: int) -> ValidationEvidence:
     where = f"evidence[{index}]"
     payload = as_mapping(value, where)
     seed = require(payload, "seed")
-    return ValidationEvidence(
-        evidence_id=as_str(require(payload, "evidence_id"), f"{where}.evidence_id"),
-        method=as_named_enum(ValidationMethod, require(payload, "method"), f"{where}.method"),
-        subject=as_str(require(payload, "subject"), f"{where}.subject"),
-        dataset_id=as_str(require(payload, "dataset_id"), f"{where}.dataset_id"),
-        metrics=_float_mapping(require(payload, "metrics"), f"{where}.metrics"),
-        seed=None if seed is None else as_int(seed, f"{where}.seed"),
-        produced_at=as_float(require(payload, "produced_at"), f"{where}.produced_at"),
-        source_id=as_str(require(payload, "source_id"), f"{where}.source_id"),
-    )
+    try:
+        return ValidationEvidence(
+            evidence_id=as_str(require(payload, "evidence_id"), f"{where}.evidence_id"),
+            method=as_named_enum(ValidationMethod, require(payload, "method"), f"{where}.method"),
+            subject=as_str(require(payload, "subject"), f"{where}.subject"),
+            dataset_id=as_str(require(payload, "dataset_id"), f"{where}.dataset_id"),
+            metrics=_float_mapping(require(payload, "metrics"), f"{where}.metrics"),
+            seed=None if seed is None else as_int(seed, f"{where}.seed"),
+            produced_at=as_instant(require(payload, "produced_at"), f"{where}.produced_at"),
+            source_id=as_str(require(payload, "source_id"), f"{where}.source_id"),
+        )
+    except LifecycleInputError as exc:
+        # Well-formed fields no evidence can have: its refusal, as this
+        # decoder's (v4.4, V44-F09).
+        raise StateDecodeError(f"{where} is not validation evidence: {exc}") from exc
 
 
 #: How every lifecycle payload a release has written is read by this one. See
@@ -569,6 +625,7 @@ LIFECYCLE_SCHEMA_HISTORY = SchemaHistory(
                 "(ADR-0018). Read it with v2.15."
             ),
         ),
+        whole_nanoseconds_step(2),
     ),
 )
 
@@ -583,13 +640,13 @@ def from_primitives(payload: Mapping[str, Any]) -> LifecycleSnapshot:
     """
 
     payload = as_mapping(payload, "lifecycle snapshot")
-    payload = LIFECYCLE_SCHEMA_HISTORY.upgrade(payload)
+    payload, declared = LIFECYCLE_SCHEMA_HISTORY.read(payload)
 
     def indexed(key: str) -> Any:
         return enumerate(as_sequence(require(payload, key), key))
 
     line_payload = as_mapping(require(payload, "production_line"), "production_line")
-    return LifecycleSnapshot(
+    snapshot = LifecycleSnapshot(
         runs=tuple(_run(item, i) for i, item in indexed("runs")),
         model_versions=tuple(_model_version(item, i) for i, item in indexed("model_versions")),
         model_promotions=tuple(
@@ -614,5 +671,15 @@ def from_primitives(payload: Mapping[str, Any]) -> LifecycleSnapshot:
         evidence=tuple(_evidence(item, i) for i, item in indexed("evidence")),
         releases=_int_mapping(require(payload, "releases"), "releases"),
         approvals=tuple(_approval(item, i) for i, item in indexed("approvals")),
-        schema_version=LIFECYCLE_SNAPSHOT_SCHEMA,
     )
+    counted = _counted(snapshot)
+    written = LIFECYCLE_SNAPSHOT_SCHEMA if counted else _DECIMAL_SECONDS
+    require_written_version(
+        _SUBSYSTEM,
+        declared,
+        written,
+        current=LIFECYCLE_SNAPSHOT_SCHEMA,
+        earliest=_DECIMAL_SECONDS,
+        counted=counted,
+    )
+    return replace(snapshot, schema_version=written)

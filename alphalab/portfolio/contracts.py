@@ -1,27 +1,29 @@
 """Positions that are contracts, not shares -- and the multiplier applied once.
 
-:class:`~alphalab.portfolio.position.Position` has no multiplier, deliberately
-and since v1. ``market_value`` is ``quantity * market_price``, which is exactly
-right for a share and is a thousand times wrong for a contract on a thousand
-barrels. Every contract bridge in the repository says so in its own docstring
-and tells the caller to apply the multiplier themselves:
+A :class:`~alphalab.portfolio.position.Position` states what one unit of its
+instrument is worth in its ``economics`` (since v3.11, ledger ACC-005), and its
+``market_value`` is already scaled by that multiplier: every position a run
+books from a registered instrument carries it. A position that states none --
+which is what :func:`~alphalab.futures.contract.open_future_position` and
+:func:`~alphalab.options.contract.open_option_position` build, and a position
+made by hand -- is one fully paid unit. Its ``market_value`` is
+``quantity * market_price``, which is exactly right for a share and is a
+thousand times wrong for a contract on a thousand barrels.
 
-    "economic exposure is ``quantity * price * contract.multiplier``, computed
-    by the caller, not stored here -- Position itself has no concept of a
-    multiplier, consistent with it never being modified for options."
-
-That instruction is correct and it has one failure mode, which is the whole
-reason this module exists: **the caller can apply it twice, or not at all, and
+A contract's exposure figured by hand has one failure mode, which is the whole
+reason this module exists: **the multiplier is applied twice, or not at all, and
 nothing notices.** A doubled multiplier produces a number that looks like an
 exposure. ``alphalab.data.assets`` opens by naming this as the way "a backtest
 silently computes P&L that is 1,000x wrong".
 
 So a :class:`ContractHolding` pairs a position with the convention that says
-what its numbers mean, and every figure here goes through
-:func:`alphalab.conventions.market.contract_notional`, which is the single site
-in AlphaLab where a contract count is multiplied by a multiplier. A caller who
-has already scaled their quantity into underlying units states a multiplier of
-one, which is true and is visible.
+what its numbers mean, and every figure here is computed from the position's
+``quantity`` and ``market_price`` -- never from its ``market_value`` -- by
+:func:`alphalab.conventions.market.contract_notional`, the single site in
+AlphaLab that applies a declared convention's multiplier. A position that
+carries its own economics is therefore not scaled twice. A caller who has
+already scaled their quantity into underlying units states a multiplier of one,
+which is true and is visible.
 
 Not a second valuation authority
 ---------------------------------
@@ -32,8 +34,9 @@ refusing a mixed book it has no rates for. Nothing here re-derives equity, NAV
 or P&L, and nothing here reads a cash ledger.
 
 This module answers a different question -- *how much of the underlying does
-this book control, and in what* -- which ``PortfolioValuation`` cannot answer at
-all, because ``Position`` does not carry the multiplier it would need.
+this book control, and in what* -- in units of the underlying and in the
+currency its price is quoted in. ``PortfolioValuation`` answers in money, in the
+currency each position settles in, and reads no convention.
 ``tests/regression/test_shared_names_stay_distinct.py`` records the split.
 
 Quote currency and settlement currency

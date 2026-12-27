@@ -98,6 +98,7 @@ from typing import Final
 
 from alphalab.common.arithmetic import canonical_text
 from alphalab.common.currency import ConversionRecord, CurrencyConverter
+from alphalab.common.instant import decimal_seconds
 from alphalab.core.contribution import split_by_contribution
 from alphalab.core.enums import OrderStatus, Side
 from alphalab.core.order_request import OrderRequest
@@ -188,10 +189,6 @@ def _sum(values: Iterable[Decimal]) -> Decimal:
 
 def _sign(side: Side) -> Decimal:
     return Decimal(1) if side is Side.BUY else Decimal(-1)
-
-
-def _instant(value: float) -> Decimal:
-    return Decimal(repr(value))
 
 
 def _repeated(keys: Iterable[str]) -> list[str]:
@@ -888,7 +885,7 @@ def measure_latency(
         timeline.venue,
         start,
         end,
-        _sub(_instant(last.at), _instant(first.at)),
+        _sub(decimal_seconds(last.at), decimal_seconds(first.at)),
         *clocks,
         mixed,
         "",

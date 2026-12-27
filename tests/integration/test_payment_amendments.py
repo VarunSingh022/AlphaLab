@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import pytest
@@ -32,8 +33,10 @@ from alphalab.backtesting import (
 from alphalab.backtesting.replay_snapshot import capture as capture_replay
 from alphalab.backtesting.replay_snapshot import from_primitives as replay_from_primitives
 from alphalab.backtesting.replay_snapshot import restore as restore_replay
+from alphalab.common.instant import Instant
 from alphalab.lifecycle import digest_run
 from alphalab.persistence import deserialize, serialize
+from alphalab.persistence.migrate import to_whole_nanoseconds
 from alphalab.portfolio.engine import PortfolioEngine
 from alphalab.portfolio.events import PaymentAmended
 from alphalab.portfolio.fx import FxRate
@@ -68,8 +71,10 @@ def word(at: float, change: PaymentChange, **kw: Any) -> PaymentAmendment:
 EUR_USD = FxRate("EUR", "USD", D("1.10"), 1.0, "synthetic")
 
 
-def amended(*words: PaymentAmendment, rates: tuple[FxRate, ...] = ()) -> RunSchedule:
-    return RunSchedule.of(exchanges=[MERGED], payments=words, rates=rates)
+def amended(
+    *words: PaymentAmendment, rates: tuple[FxRate, ...] = (), merged: PaidExchange = MERGED
+) -> RunSchedule:
+    return RunSchedule.of(exchanges=[merged], payments=words, rates=rates)
 
 
 def run(
@@ -78,6 +83,7 @@ def run(
     trader: Any = None,
     settles: str = "",
     until: float | None = None,
+    merged: PaidExchange = MERGED,
 ) -> Any:
     """The run -- with its data cut after ``until``, the book exactly as it stood then."""
 
@@ -102,7 +108,7 @@ def run(
         dataset,
         running_strategy_state("S", trader or margin.Trader(plan)),
         context_factory,
-        schedule=amended(*words, rates=(EUR_USD,) if settles else ()),
+        schedule=amended(*words, rates=(EUR_USD,) if settles else (), merged=merged),
     )
 
 
@@ -307,6 +313,14 @@ def test_a_run_holding_none_of_the_action_is_changed_by_nothing() -> None:
         lambda: amended(
             word(4.0, PaymentChange.FAILED), word(5.0, PaymentChange.DELAYED, payment_at=7.0)
         ),
+        # The payment is one, whichever way each word states the action's instant.
+        lambda: amended(
+            word(4.0, PaymentChange.FAILED),
+            replace(
+                word(5.0, PaymentChange.DELAYED, payment_at=7.0),
+                effective_at=Instant.of(seconds=3),
+            ),
+        ),
         # An exchange the schedule does not declare.
         lambda: RunSchedule.of(payments=[word(5.0, PaymentChange.FAILED)]),
         lambda: word(5.0, PaymentChange.DELAYED, payment_at=5.0),
@@ -351,6 +365,70 @@ def test_a_restored_book_rebuilds_the_amended_index_exactly() -> None:
     restored = restore_pipeline(pipeline_from_primitives(payload), objects)
     assert restored.portfolio.unsettled == state.portfolio.unsettled
     assert [type(e) for e in restored.portfolio.events][-2:] == [PaymentAmended, PaymentAmended]
+
+
+def test_a_payment_delayed_to_a_counted_instant_is_owed_until_that_nanosecond() -> None:
+    """Annotated as the count's text, and rebuilt from it as the count (v4.4, ADR-0092)."""
+
+    when = Instant.of(seconds=7, nanoseconds=500_000_001)
+    state = run(word(5.0, PaymentChange.DELAYED, payment_at=when), until=7.0).state
+    (owed,) = state.portfolio.unsettled
+    assert (type(owed.settles_at), owed.settles_at) == (Instant, when)
+    assert exchange_entries(run(DELAY))[-1].metadata["settles_at"] == 7.5
+    amendment = state.portfolio.ledger.transactions[-1]
+    assert amendment.metadata["settles_at"] == when
+    for nanoseconds, settled in ((500_000_000, "0.00"), (500_000_001, "12000.00")):
+        at = Instant.of(seconds=7, nanoseconds=nanoseconds)
+        assert PortfolioEngine.cash_position(state.portfolio, "USD", at).settled == D(settled)
+
+    cfg = paid.config()
+    objects = RuntimeObjects(
+        cfg.pipeline.sizing_model,
+        cfg.pipeline.simulator,
+        {"S": margin.Trader(paid.BUY_ALL)},
+        cfg.pipeline.instruments,
+    )
+    text = serialize(capture_pipeline(state))
+    restored = restore_pipeline(pipeline_from_primitives(deserialize(text)), objects)
+    (rebuilt,) = restored.portfolio.unsettled
+    assert (type(rebuilt.settles_at), rebuilt) == (Instant, owed)
+    assert serialize(capture_pipeline(restored)) == text
+
+
+def test_a_migrated_payment_is_still_the_one_its_amendment_names() -> None:
+    """Restating when the action took effect restates the key it is named by (v4.4, ADR-0092).
+
+    3.1234567 is no whole number of nanoseconds: a key left as it was written
+    would name a payment the migrated ledger does not hold.
+    """
+
+    effective = 3.1234567
+    late = replace(DELAY, effective_at=effective)
+    state = run(late, until=7.0, merged=PaidExchange(paid.MERGER, effective, 6.0)).state
+    cfg = paid.config()
+    objects = RuntimeObjects(
+        cfg.pipeline.sizing_model,
+        cfg.pipeline.simulator,
+        {"S": margin.Trader(paid.BUY_ALL)},
+        cfg.pipeline.instruments,
+    )
+    text = serialize(capture_pipeline(state))
+    book = to_whole_nanoseconds(
+        lambda: restore_pipeline(pipeline_from_primitives(deserialize(text)), objects),
+        partial(Instant.recorded, resolution=100),
+    ).state.portfolio
+
+    (before,) = entitlements(state.portfolio.ledger.transactions, 7.0)
+    (after,) = entitlements(book.ledger.transactions, 7.0)
+    stated = Instant(nanoseconds=3_123_456_700)
+    assert (type(after.effective_at), after.effective_at) == (Instant, stated)
+    assert after == replace(before, effective_at=stated)
+    assert (after.status, after.settles_at) == (EntitlementStatus.PENDING, 7.5)
+    # And the issuer's next word finds it.
+    failed = PortfolioEngine.amend_payment(
+        book, OLD.asset_id, stated, "USD", PaymentChange.FAILED, 7.0
+    )
+    assert book.unsettled and not failed.unsettled
 
 
 def test_amendments_resume_to_one_result_from_every_pause() -> None:

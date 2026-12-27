@@ -46,6 +46,7 @@ from uuid import UUID, uuid5
 from alphalab.cloud_research.exceptions import CloudResearchInputError
 from alphalab.cloud_research.task import run_task
 from alphalab.common.exceptions import AlphaLabRegistryError
+from alphalab.common.instant import kept_instant
 from alphalab.common.registry import RunnerRegistry
 from alphalab.distributed.engine import DistributedEngine
 from alphalab.distributed.job import Job, JobStatus, JobType
@@ -135,7 +136,7 @@ def _job_id(
             f"job_type={job_type.name}",
             f"task_path={json.dumps(task_path, ensure_ascii=False)}",
             f"priority={priority}",
-            f"timestamp={float(timestamp)!r}",
+            f"timestamp={kept_instant(timestamp)!r}",
         )
     )
     return str(uuid5(_JOB_NAMESPACE, key))

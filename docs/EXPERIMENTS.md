@@ -141,7 +141,7 @@ read is counted too: every look at held-back data is.
 `experiment_tracking` stays the governance registry. A tracker run cites an
 experiment by tag, `start_run(..., tags=experiment_tags(spec))`, and
 `tracked_runs(tracker, spec.experiment_id)` finds the runs that cite it
-(`EXPERIMENT_TAG`, until a typed field at 5.0).
+(`EXPERIMENT_TAG`).
 
 ## 8. Validate over backtests
 

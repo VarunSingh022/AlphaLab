@@ -13,6 +13,7 @@ import pickle
 import random
 from collections.abc import Mapping
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -102,6 +103,34 @@ def test_the_gross_of_every_group_equals_a_fresh_sum_after_every_change(seed: in
             # Grouping a book in one pass gives what was kept a change at a time.
             regrouped = PositionBook(dict(book)).grouped(groups)
             _assert_matches(regrouped, reference, groups)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_values_kept_from_a_book_answer_as_that_book_did(seed: int) -> None:
+    # A risk decision keeps the values it was judged on, and the book goes on.
+    rng = random.Random(seed)
+    groups = _groups(9, seed)
+    book = PositionBook().grouped(groups)
+    kept: list[tuple[Any, PositionBook, dict[str, Decimal], dict[tuple[str, str], Any]]] = []
+    for _ in range(200):
+        asset = f"A{rng.randrange(9)}"
+        if asset in book and rng.random() < 0.2:
+            book = book.delete(asset)
+        else:
+            quantity = str(rng.choice([-3, -1, 0, 1, 2]))
+            book = book.set(asset, _position(asset, quantity, str(rng.randrange(1, 999))))
+        labels = [(dimension, label) for dimension, held in LABELS.items() for label in held]
+        said = {each: book.group_gross(*each) for each in labels}
+        values = {name: position.market_value for name, position in book.items()}
+        kept.append((book.market_values, book, values, said))
+
+    for values_kept, of, values, said in kept:
+        assert dict(values_kept) == values and list(values_kept) == list(values)
+        assert values_kept.groups is groups
+        assert {each: values_kept.group_gross(*each) for each in said} == said
+        assert values_kept._are_of(of)
+        assert not values_kept._are_of(of.grouped(_groups(9, seed))), "another grouping's"
+    assert [values_kept._are_of(book) for values_kept, *_ in kept] == [False] * 199 + [True]
 
 
 def test_a_book_groups_by_nothing_unless_asked() -> None:

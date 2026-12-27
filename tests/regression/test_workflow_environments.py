@@ -165,9 +165,17 @@ def test_no_benchmark_imports_a_test_module() -> None:
 
 def _smoke_examples() -> list[str]:
     smoke = (ROOT / "tests" / "installed_smoke.py").read_text(encoding="utf-8")
-    names = re.findall(r'"(\d\d_\w+\.py)"', smoke)
+    names = re.findall(r'"(\d+_\w+\.py)"', smoke)
     assert names, "installed_smoke.py names the examples it runs; this test reads them"
     return names
+
+
+def test_every_example_since_the_smoke_began_runs_against_the_built_package() -> None:
+    """Until v4.4 the list stopped at 93, and fourteen examples ran from the checkout alone."""
+
+    numbered = {int(p.name.split("_")[0]): p.name for p in (ROOT / "examples").glob("[0-9]*.py")}
+    since = [name for number, name in sorted(numbered.items()) if number >= 70]
+    assert _smoke_examples() == [numbered[11], *since]
 
 
 @pytest.mark.parametrize("example", _smoke_examples())

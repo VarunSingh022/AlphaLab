@@ -987,11 +987,12 @@ def main() -> None:
         f"  total return {report.returns.total_return:.6f}  "
         f"max drawdown {report.drawdowns.max_drawdown:.6f}"
     )
+    made = report.attribution.pnl_by_asset
     for record in (ACME, IDX):
-        pnl = report.attribution.pnl_by_asset.get(record.asset_id, ZERO)
-        print(f"  closed-trade P&L, {record.symbol:6} {pnl}")
-    print("  (the future's daily variation margin is realized as it settles, so the")
-    print("   closed-trade figures need not sum to the realized total)")
+        print(f"  trading made, {record.symbol:6} {made.get(record.asset_id, ZERO)}")
+    # The future is paid at every mark, and what its trades made is all of it.
+    assert sum(made.values()) == valuation.realized_pnl
+    print("  (the future's variation margin included, so the two are what was realized)")
     optimistic = ", ".join(result.execution_assumptions.optimistic)
     print(f"  optimistic execution assumptions: {optimistic or 'none'}")
 

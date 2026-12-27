@@ -271,19 +271,21 @@ def test_no_capability_moved_another_ones_boundary() -> None:
     # observation cursor, and to 5 in v4.0 for the described fill policy
     # (PER-008). (ADR-0046 gave the run a ninth field in v3.11, the slice cursor;
     # v3.12 a tenth and an eleventh, the observation cursor.)
-    assert len(fields(RunState)) == 11
-    assert RUN_SNAPSHOT_SCHEMA == 5
+    assert len(fields(RunState)) == 12  # v4.4: schedule_binding (FUT-047)
+    assert RUN_SNAPSHOT_SCHEMA == 6  # v4.4: a recorded schedule binding (FUT-047)
 
     # FX added no field to run configuration and moved no pipeline schema (v3.10
     # moved it to 4, for minor units and the analytics basis; v3.11 to 5, for a
     # bar's interval code; v3.12 to 6, for venue calendars; v3.13 to 7, for the
     # strategy status enum's name; v4.0 to 8, for the described live objects;
-    # v4.3 to 9, for M8's execution options, written only when declared).
+    # v4.3 to 9, for M8's execution options, and v4.4 to 10, for an account's
+    # valuation of its forwards, both written only when declared).
     assert "fx_rates" not in {f.name for f in fields(ExecutionPipelineConfig)}
-    assert PIPELINE_SNAPSHOT_SCHEMA == 9
+    assert PIPELINE_SNAPSHOT_SCHEMA == 10
 
-    # Governance moved exactly one schema, and only its own.
+    # Governance moved exactly one schema, and only its own (to 2; v4.4 moved it
+    # to 3, for an instant counted in nanoseconds, ADR-0092).
     from alphalab.common.constants import DEFAULT_SCHEMA_VERSION
 
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
     assert DEFAULT_SCHEMA_VERSION == 1

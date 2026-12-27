@@ -18,6 +18,7 @@ from alphalab.execution.algorithms import (
     AlgorithmState,
     AlgorithmStatus,
     AlgorithmTerms,
+    Apportionment,
     ChildOrder,
     ChildProgress,
     ExecutionAlgorithm,
@@ -62,6 +63,8 @@ from alphalab.execution.commission import (
 )
 from alphalab.execution.costs import (
     FREE,
+    BookImpact,
+    BookSpread,
     CostContext,
     CostSettlement,
     ExecutionCostModel,
@@ -95,14 +98,19 @@ from alphalab.execution.events import (
     ExecutionSubmitted,
 )
 from alphalab.execution.exceptions import ExecutionError, ExecutionValidationError
+from alphalab.execution.feedback import OrderNews, VenueAsk
 from alphalab.execution.fill import FillStatus, OrderInstruction
 from alphalab.execution.latency import ConstantLatency, DeterministicLatency, LatencyModel
 from alphalab.execution.policy import (
+    BookFillPolicy,
+    BookWalkFill,
+    DisplayedLevel,
     FillDecision,
     FillPolicy,
     FillTiming,
     ImmediateFill,
     LatencyPricing,
+    LevelFill,
     LiquidityCappedFill,
     LiquidityContext,
     RestRemainder,
@@ -137,16 +145,24 @@ from alphalab.execution.quality import (
     venue_quality,
 )
 from alphalab.execution.queue import (
+    BookLevel,
     FillProbability,
     HiddenLiquidity,
+    MarketByOrderQueue,
     OrderAwareQueueModel,
+    OrderChange,
+    OrderReadingQueueModel,
     PriceTimeQueue,
     ProRataQueue,
     QueueBook,
     QueueModel,
     QueueObservation,
     QueuePosition,
+    QueueReach,
     QueueTurn,
+    RecordedBook,
+    RecordedOrder,
+    RecordedOrders,
 )
 from alphalab.execution.report import ExecutionReport
 from alphalab.execution.routing import (
@@ -173,7 +189,7 @@ from alphalab.execution.slippage import (
     PercentageSlippage,
     SlippageModel,
 )
-from alphalab.execution.state import ExecutionState
+from alphalab.execution.state import ExecutionState, WalkedBook
 from alphalab.execution.validation import validate_execution_parameters
 from alphalab.execution.venue_models import CheapestVenue, VenueExecution, VenueRouter
 from alphalab.execution.views import all_reports, report, reports_for_asset, reports_for_order
@@ -193,9 +209,15 @@ __all__ = [
     "AlgorithmState",
     "AlgorithmStatus",
     "AlgorithmTerms",
+    "Apportionment",
     "AssetCapacity",
     "AssetLiquidity",
     "AuctionReopening",
+    "BookFillPolicy",
+    "BookImpact",
+    "BookLevel",
+    "BookSpread",
+    "BookWalkFill",
     "CandidateStatus",
     "CapacityConstraint",
     "CapacityModel",
@@ -209,6 +231,7 @@ __all__ = [
     "CostContext",
     "CostSettlement",
     "DeterministicLatency",
+    "DisplayedLevel",
     "ExecutionAlgorithm",
     "ExecutionBenchmarks",
     "ExecutionCompleted",
@@ -247,10 +270,12 @@ __all__ = [
     "LatencyMeasurement",
     "LatencyModel",
     "LatencyPricing",
+    "LevelFill",
     "LifecycleMark",
     "LinearImpact",
     "LiquidityCappedFill",
     "LiquidityContext",
+    "MarketByOrderQueue",
     "MarketImpactSlippage",
     "MissingVolumePolicy",
     "NoFee",
@@ -259,9 +284,12 @@ __all__ = [
     "NoSpread",
     "NoTax",
     "OrderAwareQueueModel",
+    "OrderChange",
     "OrderExecution",
     "OrderInstruction",
+    "OrderNews",
     "OrderOutcome",
+    "OrderReadingQueueModel",
     "OrderTimeline",
     "Participation",
     "PerShareCommission",
@@ -276,8 +304,12 @@ __all__ = [
     "QueueModel",
     "QueueObservation",
     "QueuePosition",
+    "QueueReach",
     "QueueTurn",
     "QuotedHalfSpread",
+    "RecordedBook",
+    "RecordedOrder",
+    "RecordedOrders",
     "ReferencePrice",
     "RejectionRate",
     "RestRemainder",
@@ -305,12 +337,14 @@ __all__ = [
     "TrancheRandomization",
     "Urgency",
     "UrgencyEstimate",
+    "VenueAsk",
     "VenueExecution",
     "VenueProfile",
     "VenueQuality",
     "VenueQuote",
     "VenueRouter",
     "VolumeProfile",
+    "WalkedBook",
     "algorithm_configuration_id",
     "all_reports",
     "cancel_algorithm",

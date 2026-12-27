@@ -45,7 +45,9 @@ def start_strategy(
     ``subscribe(subscriptions)``, ``start`` -- in order, at the instant ``at``,
     through the supervisor itself: this is a convenience over the lifecycle
     authority, not a second one. Each input is the caller's decision and none is
-    defaulted -- a strategy subscribed to nothing is called for nothing.
+    defaulted -- a strategy subscribed to nothing is called for nothing. A
+    ``config`` given as a :class:`~alphalab.strategy.configuration.TypedConfiguration`
+    reads back after a restore with the type of every setting (v4.4, ADR-0093).
 
     The supervisor's transition events are not added to ``state.events``, as
     the hand-written sequence this replaces did not add them, and they draw

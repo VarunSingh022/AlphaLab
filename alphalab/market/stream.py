@@ -80,6 +80,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final
 
+from alphalab.common.instant import read_instant
 from alphalab.data.feed import Bar as WireBar
 from alphalab.data.feed import Quote as WireQuote
 from alphalab.data.feed import Trade as WireTrade
@@ -562,7 +563,9 @@ class StreamingSource:
         policy, and the unreported fields left at zero and documented as such.
         """
 
-        timestamp = float(payload["timestamp"])
+        # A number is decimal seconds; a count of whole nanoseconds is stated as its
+        # text, which no number is read as (v4.4, ADR-0092).
+        timestamp = read_instant(payload["timestamp"])
         if kind == _QUOTE:
             return normalize_wire_quote(
                 WireQuote(

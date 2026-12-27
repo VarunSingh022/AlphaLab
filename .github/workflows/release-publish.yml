@@ -15,6 +15,11 @@ name: Release Publish
 # push access -- runs the draft-assets guard on it, and publishes only when the
 # guard passes, in the same job, so nothing can change between the check and
 # the publication.
+#
+# v4.4 (REL-V43-1): the third job calls Release Validation on the tag just
+# published. A publication by this workflow's token starts no workflow, so the
+# validation its `release` trigger promised never ran for v4.3.0; it runs here,
+# read-only, as part of the publication's own run.
 
 on:
   workflow_dispatch:
@@ -117,3 +122,13 @@ jobs:
         run: |
           set -euo pipefail
           gh release edit "${TAG}" --repo "${REPO}" --draft=false
+
+  validate:
+    name: Release Validation on the published tag
+    needs: publish
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ inputs.tag }}

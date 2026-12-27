@@ -31,6 +31,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Any
 
+from alphalab.common.instant import finite_instant, kept_instant, seconds_between, stated_instant
 from alphalab.conventions.tick import RoundingDirection, TickSchedule, round_to_tick
 from alphalab.instrument.exceptions import InstrumentInputError
 
@@ -72,7 +73,7 @@ class BandAction(Enum):
 def _instant(value: Any, what: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise InstrumentInputError(f"{what} is an instant in Unix seconds, got {value!r}.")
-    return float(value)
+    return kept_instant(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -539,13 +540,15 @@ class PublishedAuction:
     def book_age(self) -> float | None:
         """Seconds since the book shown was published, or ``None``."""
 
-        return None if self.book is None else self.as_of - self.book.published_at
+        return None if self.book is None else seconds_between(self.book.published_at, self.as_of)
 
     @property
     def indication_age(self) -> float | None:
         """Seconds since the indication shown was published, or ``None``."""
 
-        return None if self.indication is None else self.as_of - self.indication.published_at
+        if self.indication is None:
+            return None
+        return seconds_between(self.indication.published_at, self.as_of)
 
     @property
     def withdrawn(self) -> bool:
@@ -567,7 +570,9 @@ class TradingHalt:
         auction: Whether trading reopens by auction (FUT-027, phase 3): at the
             first event after ``end`` the orders that rested through the halt
             cross at one price, that event's opening print, rather than each at
-            its own turn. A halt with no ``end`` never reopens.
+            its own turn. A bar that opened before the halt did shows no
+            reopening print, so there each order has its own turn instead
+            (v4.4). A halt with no ``end`` never reopens.
         uncross: How the auction's price is computed from the venue's
             published book (FUT-033, phase 4), instead of read from the first
             event's print; ``None`` reads the print. Only with ``auction``.
@@ -1008,7 +1013,7 @@ def _book_primitives(b: AuctionInterest) -> dict[str, Any]:
 def _book_from(b: Any) -> AuctionInterest:
     return AuctionInterest(
         b["asset_id"],
-        b["published_at"],
+        stated_instant(b["published_at"]),
         _levels(b["bids"]),
         _levels(b["offers"]),
         Decimal(b["market_buy"]),
@@ -1030,7 +1035,7 @@ def _indication_primitives(i: AuctionIndication) -> dict[str, Any]:
 def _indication_from(i: Any) -> AuctionIndication:
     return AuctionIndication(
         i["asset_id"],
-        i["published_at"],
+        stated_instant(i["published_at"]),
         _optional_decimal(i["price"]),
         _optional_decimal(i["matched"]),
         _optional_decimal(i["imbalance"]),
@@ -1070,7 +1075,7 @@ def delivered_from_primitives(value: Any) -> dict[str, tuple[DeliveredAuction, .
                 DeliveredAuction(
                     _book_from(item["book"]) if "book" in item else _indication_from(
                         item["indication"]),
-                    float(item["known_at"]),
+                    finite_instant(item["known_at"], "known_at"),
                     item["source"],
                     item["version"],
                 )
@@ -1078,7 +1083,7 @@ def delivered_from_primitives(value: Any) -> dict[str, tuple[DeliveredAuction, .
             )
             for asset, items in value.items()
         }  # fmt: skip
-    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"delivered auctions are not readable: {exc}.") from exc
 
 
@@ -1104,8 +1109,8 @@ def controls_from_primitives(value: Any, where: str = "controls") -> TradingCont
             tuple(
                 PriceBand(
                     b["asset_id"],
-                    b["start"],
-                    b["end"],
+                    stated_instant(b["start"]),
+                    stated_instant(b["end"]),
                     Decimal(b["lower"]),
                     Decimal(b["upper"]),
                     BandAction[b["beyond"]],
@@ -1114,8 +1119,8 @@ def controls_from_primitives(value: Any, where: str = "controls") -> TradingCont
             ),
             tuple(
                 TradingHalt(
-                    h["start"],
-                    h["end"],
+                    stated_instant(h["start"]),
+                    stated_instant(h["end"]),
                     h["asset_id"],
                     h["venue"],
                     h["reason"],
@@ -1125,14 +1130,19 @@ def controls_from_primitives(value: Any, where: str = "controls") -> TradingCont
                 for h in value["halts"]
             ),
             tuple(
-                BandReference(r["asset_id"], r["effective_at"], Decimal(r["price"]), r["source"])
+                BandReference(
+                    r["asset_id"],
+                    stated_instant(r["effective_at"]),
+                    Decimal(r["price"]),
+                    r["source"],
+                )
                 for r in value.get("references", ())
             ),
             tuple(
                 ReferenceBand(
                     r["asset_id"],
-                    r["start"],
-                    r["end"],
+                    stated_instant(r["start"]),
+                    stated_instant(r["end"]),
                     BandAction[r["beyond"]],
                     _optional_decimal(r["lower_rate"]),
                     _optional_decimal(r["upper_rate"]),
@@ -1145,7 +1155,7 @@ def controls_from_primitives(value: Any, where: str = "controls") -> TradingCont
             tuple(_book_from(b) for b in value.get("auction_books", ())),
             tuple(_indication_from(i) for i in value.get("indications", ())),
         )
-    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} is not trading controls: {exc}.") from exc
 
 
@@ -1387,27 +1397,34 @@ def delivered_controls_from_primitives(value: Any) -> tuple[DeliveredControl, ..
             control: TradingHalt | PriceBand | BandReference
             if "halt" in item:
                 h = item["halt"]
-                control = TradingHalt(h["start"], h["end"], h["asset_id"], h["venue"], h["reason"])
+                control = TradingHalt(
+                    stated_instant(h["start"]), stated_instant(h["end"]), h["asset_id"],
+                    h["venue"], h["reason"],
+                )  # fmt: skip
             elif "band" in item:
                 b = item["band"]
                 control = PriceBand(
-                    b["asset_id"], b["start"], b["end"], Decimal(b["lower"]),
+                    b["asset_id"], stated_instant(b["start"]), stated_instant(b["end"]),
+                    Decimal(b["lower"]),
                     Decimal(b["upper"]), BandAction[b["beyond"]],
                 )  # fmt: skip
             else:
                 r = item["reference"]
                 control = BandReference(
-                    r["asset_id"], r["effective_at"], Decimal(r["price"]), r["source"]
+                    r["asset_id"],
+                    stated_instant(r["effective_at"]),
+                    Decimal(r["price"]),
+                    r["source"],
                 )
             read.append(
                 DeliveredControl(
                     control,
-                    float(item["known_at"]),
+                    finite_instant(item["known_at"], "known_at"),
                     item["source"],
                     item["notice"],
                     item["version"],
                 )
             )
         return tuple(read)
-    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"delivered controls are not readable: {exc}.") from exc

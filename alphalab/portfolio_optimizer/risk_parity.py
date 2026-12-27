@@ -25,6 +25,12 @@ has a unique minimizer, whose first-order conditions are ``y_i (C y)_i = b_i``.
 Scaling ``w = y / sum(y)`` preserves every ratio, and summing the conditions
 gives ``y' C y = 1``, so ``w`` has exactly the stated shares.
 
+A portfolio with some assets short is this one with signs: for ``S`` the diagonal
+of the sides, ``w_i (C w)_i`` with ``w = S y`` is ``y_i (S C S y)_i``, so the
+shorts' rows and columns are turned over, the long-only portfolio of ``S C S``
+found, and its shorts turned back (v4.4, ADR-0088). It is unique for the same
+reason, and another choice of sides gives another portfolio with these budgets.
+
 The method
 ----------
 

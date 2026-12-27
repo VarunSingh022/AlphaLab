@@ -22,6 +22,15 @@ read as `orders` reads the contributions ledger; no reservation, budget or
 allocation decision is exposed, and the non-goal *Allocation visibility*
 stands.
 
+**Amended in v4.4.0 (ADR-0096)**: the context carries `capital`, the amount the run's
+budget gives the strategy. The non-goal refused what follows an intent -- what it will
+reserve, what others contributed, what is left -- because a strategy that saw it would
+size around it. That is still refused, and nothing on the context says it. The amount
+comes before an intent: it is what the strategy was given, it was the author's to pass
+in while it could not change, and since a run may now move it there is no other way for
+a strategy that sizes itself to follow it. The one strategy a budget names to divide the
+capital is also told each member's amount, which it set, and each member's `holdings`.
+
 Written before the implementation for the same reason ADR-0025 was: the
 decision that matters — *what a strategy is allowed to see, and who assembles
 it* — is cheap to settle now and expensive to change once strategy authors
@@ -234,6 +243,16 @@ Cross-strategy visibility is refused structurally rather than by convention:
 the slice for strategy A contains no reference reachable to strategy B's orders,
 so there is no accessor to misuse. This is `STRATEGY_CONTEXT.md` §4's strict
 exclusion, made true.
+
+**Amended in v4.4.0 (V44-F35, V44-F36).** The index follows
+`OMSState.active_orders`, looking up each order's contributions, rather than
+iterating the contribution ledger. A capture writes the ledger as a JSON object,
+whose keys come back sorted, so a restored run showed a strategy its orders by
+identifier, not in the order they were placed. The working orders are saved in
+that order. And the index is built when a strategy first reads its orders, once
+for all the strategies of the event, not on every event: `for_asset` and
+`net_quantity` read the asset's own working orders. A view holds the immutable
+state its event left, so when it is read changes nothing it says.
 
 `OrderBook.orders_for_strategy` is **not** used and must not be: it answers
 `()` for every pipeline-produced order, and a context built on it would be
@@ -529,7 +548,9 @@ The one behavioural change is intended and is the point: a strategy that reads
 - **Runtime unification.** `SessionState` and `BacktestState` are untouched.
 - **`config` semantics**, in either sense: `StrategyContext.config` stays
   caller-supplied, and `StrategyRecord.config` stays exactly as ADR-0025
-  decision 4 left it.
+  decision 4 left it. (In v4.4 ADR-0093 took the decision ADR-0025 asked for: a
+  record may keep its settings' types. `StrategyContext.config` is still the
+  caller's.)
 - **Reopening ADR-0025.** Decision 9 is about how much state a strategy should
   choose to declare, not about the contract for declaring it.
 - **Context pooling or arena allocation.**

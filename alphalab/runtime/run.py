@@ -57,10 +57,12 @@ from enum import Enum, auto
 from typing import Any
 
 from alphalab.alt_data.streaming import ObservationDelivery
+from alphalab.analytics.report import PerformanceReport
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.common.evolve import clonable, evolve, slot_init
 from alphalab.common.ids import IdStreamPosition, id_source_for, require_seed, use_id_source
+from alphalab.common.instant import Instant, rounded_beside_counted, unplaced
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.execution.policy import FillPolicy, ImmediateFill
 from alphalab.execution.queue import QueueBook
@@ -86,6 +88,8 @@ from alphalab.portfolio.corporate_actions import (
 from alphalab.portfolio.fx import NO_RATES, FxRate, FxRates
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
 from alphalab.risk.surfaces import ObservedSurface
+from alphalab.runtime._pipeline.common import _with_untold
+from alphalab.runtime._pipeline.performance import _in_account_currency
 from alphalab.runtime.assumptions import ExecutionAssumptions, execution_assumptions
 from alphalab.runtime.exceptions import AlphaLabRuntimeError, RuntimeValidationError
 from alphalab.runtime.execution_pipeline import (
@@ -104,6 +108,7 @@ from alphalab.runtime.execution_pipeline import (
     wants_slices,
 )
 from alphalab.runtime.retention import trimmed
+from alphalab.runtime.schedule_check import ScheduleBinding, ScheduleRecording
 from alphalab.strategy.events import LifecycleTransitioned, ObservationReceived, TimerEvent
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
@@ -246,6 +251,11 @@ class RunConfig:
             run. ``False`` keeps running the strategies that did not fail, as
             every run before v3.10 did -- and either way the failure is on
             :attr:`RunState.strategy_failures` and the result (ledger EXE-006).
+        schedule_recording: Where the binding of the schedule the run is given
+            is recorded (v4.4, ledger FUT-047). ``ScheduleRecording.BESIDE``,
+            the default, keeps it beside the record, as every run before v4.4;
+            ``IN_RECORD`` writes it into the run's own record -- its snapshot,
+            and so its ``result_id`` -- so every continuation is held to it.
     """
 
     pipeline: ExecutionPipelineConfig
@@ -260,10 +270,16 @@ class RunConfig:
     compile_analytics: bool = True
     periods_per_year: float | None = None
     halt_on_strategy_failure: bool = False
+    schedule_recording: ScheduleRecording = ScheduleRecording.BESIDE
 
     def __post_init__(self) -> None:
         if self.seed is not None:
             require_seed(self.seed, "RunConfig.seed")
+        if not isinstance(self.schedule_recording, ScheduleRecording):
+            raise RuntimeValidationError(
+                "RunConfig.schedule_recording is a ScheduleRecording, got "
+                f"{self.schedule_recording!r}."
+            )
         # The mode decides routing; a config that disagreed with its own mode
         # would execute one way and describe itself another. A historical run
         # may work its orders in children instead (FUT-009); any other run asked
@@ -353,16 +369,25 @@ class RunState:
     #: cursor, so a delivery at or before it -- a restarted stream sending a
     #: record again -- is not delivered twice.
     last_observation: tuple[float, str] | None = None
+    #: The binding of the schedule the run was given, when its configuration
+    #: records it in the run's own record (v4.4, FUT-047,
+    #: ``ScheduleRecording.IN_RECORD``); ``None`` otherwise, as every run before
+    #: v4.4. Set by the driver that starts the run, never changed after.
+    schedule_binding: ScheduleBinding | None = None
 
     @property
     def working_orders(self) -> tuple[OMSOrder, ...]:
         """Orders still open in the OMS.
 
         In a live run these are the orders awaiting routing, or already routed
-        and awaiting fills -- see :mod:`alphalab.runtime.broker_routing`.
+        and awaiting fills -- see :mod:`alphalab.runtime.broker_routing`. In the
+        order they were placed, read from the OMS's own set of working orders: a
+        live session asks on every step, and until v4.4 the whole book was walked
+        for them, every order the run had ever placed (V44-F34).
         """
 
-        return tuple(self.pipeline.oms.orders.open_orders())
+        oms = self.pipeline.oms
+        return tuple(oms.orders.find(order_id) for order_id in oms.active_orders)
 
     @property
     def strategy_failures(self) -> tuple[StrategyFailure, ...]:
@@ -522,7 +547,9 @@ class RunEngine:
         The canonical run step, and the one every driver takes. In order:
 
         1. the staleness gate, judged against ``now``;
-        2. the ordering gate, judged against ``last_record_timestamp``;
+        2. the ordering gate, judged against ``last_record_timestamp``: a record
+           whose instant was rounded has no place after one that counts whole
+           nanoseconds (v4.4, ADR-0092), as it has none beside it in a dataset;
         3. the price gate (since v3.11): a price the instrument's declared
            economics do not admit -- a non-positive one, unless they allow
            negative prices -- is recorded as skipped
@@ -556,7 +583,9 @@ class RunEngine:
                 ``config.ordering`` is ``CHRONOLOGICAL``. Acting on it would mark
                 the portfolio at a price the market has already moved past, and
                 the market engine's ``latest_*`` index would silently take the
-                older quote as current. See ADR-0014.
+                older quote as current. See ADR-0014. And, whatever
+                ``config.ordering`` says, if it is a rounded float after a record
+                that counts nanoseconds: whether it regresses cannot be told.
             RuntimeValidationError: If a queue book is given to a run that does
                 not simulate its orders: a venue, or an execution plan's
                 children, are filled elsewhere, and no queue governs them.
@@ -578,6 +607,12 @@ class RunEngine:
             return _retained(evolve(state, skipped=state.skipped.append(skipped))), None
 
         previous = state.last_record_timestamp
+        if (
+            type(previous) is Instant
+            and type(record.timestamp) is not Instant
+            and rounded_beside_counted((previous, record.timestamp)) is not None
+        ):
+            raise MarketValidationError(unplaced(f"Record {record.event_id!r}", record.timestamp))
         if previous is not None and record.timestamp < previous:
             skipped_state, _ = _out_of_order(state, record, previous)
             return _retained(skipped_state), None
@@ -600,13 +635,13 @@ class RunEngine:
             state.pipeline, record, context_factory, state.config.fill_policy, rates, queue=queue
         )
         step = RunStep(
-            index=state.processed,
-            event_id=record.event_id,
-            timestamp=record.timestamp,
-            orders=result.oms_orders,
-            reports=result.execution_reports,
-            fills=result.fills,
-            equity=result.state.portfolio_snapshots[-1].total_equity,
+            state.processed,  # index
+            record.event_id,
+            record.timestamp,
+            result.oms_orders,  # orders
+            result.execution_reports,  # reports
+            result.fills,
+            result.state.portfolio_snapshots[-1].total_equity,  # equity
         )
         advanced = evolve(
             state,
@@ -633,7 +668,7 @@ class RunEngine:
         return _retained(advanced), result
 
     @staticmethod
-    def resume(state: RunState) -> AbstractContextManager[None]:
+    def resume(state: RunState, *, branch: str | None = None) -> AbstractContextManager[None]:
         """The scope a restored run continues in.
 
         **The only definition in AlphaLab that derives an identifier source from
@@ -659,9 +694,27 @@ class RunEngine:
 
         The boundary is between :meth:`advance` calls. A run that processed N
         records resumes at record N+1; nothing is replayed.
+
+        ``branch`` (v4.4, ADR-0094) is for a continuation that is not that one:
+        the state is behind what the run went on to do -- a live session saved
+        before its last order went to the venue -- or is being continued a second
+        time, another way. Minting what the run would have minted would then give
+        one identifier to two facts. Named, the continuation mints from a stream
+        of its own (:meth:`IdStreamPosition.branched
+        <alphalab.common.ids.IdStreamPosition.branched>`), as reproducible as the
+        one it leaves, and every state after its first step records where it left
+        and under what name. Give each such continuation a name no other has. An
+        unseeded run needs none, and is resumed on ``uuid4`` either way.
+
+        Raises:
+            AlphaLabValidationError: If ``branch`` is given and is empty, or not
+                text.
         """
 
-        return use_id_source(RunEngine.id_source_at(state.pipeline.id_position))
+        position = state.pipeline.id_position
+        if branch is not None:
+            position = position.branched(branch)
+        return use_id_source(RunEngine.id_source_at(position))
 
     @staticmethod
     def id_source_at(position: IdStreamPosition) -> Callable[[], str] | None:
@@ -704,6 +757,28 @@ class RunEngine:
             pipeline=pipeline,
             current_timestamp=max(state.current_timestamp, timer.timestamp),
         )
+
+    @staticmethod
+    @in_accounting_context
+    def deliver_order_news(
+        state: RunState,
+        context_factory: ContextFactory,
+        now: float,
+        rates: FxRates = NO_RATES,
+    ) -> RunState:
+        """Tell the strategies now what has become of their orders since the last step (ADR-0098).
+
+        See :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.deliver_order_news`:
+        the next step would tell it. The run's clock moves to ``now`` when that is later
+        and there was something to tell.
+        """
+
+        if not state.pipeline.execution.untold:
+            return state
+        pipeline, _, _ = ExecutionPipeline.deliver_order_news(
+            state.pipeline, context_factory, now, rates
+        )
+        return evolve(state, pipeline=pipeline, current_timestamp=max(state.current_timestamp, now))
 
     @staticmethod
     @in_accounting_context
@@ -1242,6 +1317,9 @@ class RunEngine:
                 "option whose terms are declared, its OptionExpiry (FUT-013), and for a forward "
                 "its ForwardDelivery (ADR-0066)."
             )
+        if state.pipeline.execution.untold:
+            # No step follows to tell it, and no strategy is left to hear it.
+            state = evolve(state, pipeline=_with_untold(state.pipeline, ()))
         if not state.config.compile_analytics:
             return state
 
@@ -1255,3 +1333,47 @@ class RunEngine:
                 state.config.periods_per_year,
             ),
         )
+
+    @staticmethod
+    @in_accounting_context
+    def report(state: RunState, rates: FxRates | None = None) -> PerformanceReport | None:
+        """A finished run's performance report: what its trades made, in the account's currency.
+
+        ``None`` when analytics did not run. The equity curve is in the account's
+        currency already, so the returns, the ratios and the drawdowns are the record's.
+        The attribution, the average win and loss, the expectancy, the profit factor and
+        the turnover add up what the fills made and traded, and until v4.4 they added the
+        run's trade records as they stood (V44-F71, V44-F72). Here:
+
+        * **Each currency is added on its own**, and with ``rates`` its sum is converted at
+          them, as of the run's last instant. Without, a figure is stated where everything
+          in it is in the account's currency already.
+        * **A contract is worth its multiplier** in the turnover.
+        * **A trade made what it was bought and sold at.** A future or a perpetual is paid
+          at every mark, so its closing fill's own P&L is only what was left since the last;
+          each of its trades is taken here as one in a contract paid for in full is, at
+          average cost. What one still open has been paid is in the attribution, divided
+          among the strategies holding it, and is no closed trade. An NDF's trade is closed
+          by its fixing and made what that pays.
+
+        A figure that cannot be stated is absent: ``None`` in
+        :class:`~alphalab.analytics.summary.TradeMetrics`, and no entry in
+        :class:`~alphalab.analytics.attribution.AttributionMetrics`. That is one a rate
+        nobody gave would take, and what a contract's trades made where the run no longer
+        holds the fills that say: one that keeps a bounded history
+        (:class:`~alphalab.runtime.retention.RetentionPolicy`), or whose contract was split.
+        How many trades won and how long they were held need no rate.
+
+        It is a report of trades. A dividend, a coupon, a funding payment, interest, a fee
+        and what a merger paid are no trade's: the valuation's ``realized_pnl`` has them.
+
+        The report in ``state.pipeline.analytics`` is part of what a result is named
+        after, so it is as it was compiled, those sums included. Read it here.
+
+        Raises:
+            MissingRateError: If ``rates`` lacks one that a figure takes.
+            FutureDatedRateError: If one was not yet true at the run's last instant.
+            StaleRateError: If one is older than ``rates`` allows.
+        """
+
+        return _in_account_currency(state.pipeline, rates)

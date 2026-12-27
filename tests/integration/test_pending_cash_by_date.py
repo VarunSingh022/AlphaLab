@@ -19,6 +19,11 @@ forward selling euros is on a euro line (``test_fx_lines.py``).
 * **A credit still pays nothing before it arrives**, so proceeds not yet
   received are not spent (FUT-015).
 * **Buying power reads the same path**, in the base currency, by hand.
+* **A line's leg is gone once it settles** (v4.4, V44-F20). A payment made at or
+  after its value date is made from what it left, and a credit it takes pays no
+  later debit.
+* **A funded deal is booked by the rule it was passed by** (v4.4, V44-F21): one
+  that spends what a line has not yet taken leaves the line's leg owing.
 """
 
 from __future__ import annotations
@@ -27,14 +32,17 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import pytest
+
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.conventions.business_days import Tenor, TenorUnit
 from alphalab.core.enums import AssetType
 from alphalab.execution.commission import FixedCommission
 from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.instrument.record import InstrumentRecord
-from alphalab.instrument.terms import FxKind, FxTerms
+from alphalab.instrument.terms import FxKind, FxLine, FxTerms
 from alphalab.portfolio.engine import PortfolioEngine
+from alphalab.portfolio.exceptions import InsufficientFundsError
 from alphalab.runtime.execution_pipeline import (
     ExecutionPipeline,
     ExecutionPipelineResult,
@@ -51,6 +59,7 @@ from tests.integration.harness import (
 from tests.integration.test_fx_booking import (
     CALENDARS,
     CASH,
+    FORWARD,
     RATES,
     SPOT,
     THREE_MONTHS,
@@ -209,3 +218,192 @@ def test_buying_power_reads_the_same_path_in_the_base_currency() -> None:
     # are paid by October's. Buying power is the settled 2,000,000.
     result, _ = cut_back(None)
     assert result.state.risk.buying_power == CASH
+
+
+def euro_book(
+    plan: dict[tuple[float, str], Decimal],
+    marks: list[tuple[InstrumentRecord, float, str]],
+    euros: str,
+    *records: InstrumentRecord,
+) -> tuple[ExecutionPipelineResult, Trader]:
+    """:func:`played`, funded with ``euros`` as well, over ``records`` when any are named."""
+
+    trader = Trader(plan)
+    state = pipeline(trader)
+    if records:
+        state = replace(state, config=replace(state.config, instruments=registry_of(*records)))
+    if D(euros):
+        state = ExecutionPipeline.fund(state, D(euros), "EUR", WED, RATES)
+    result = None
+    for record, at, mid in marks:
+        result = ExecutionPipeline.process_quote(
+            state, quote(record.asset_id, at, D(mid)), context_factory, rates=RATES
+        )
+        state = result.state
+    assert result is not None
+    return result, trader
+
+
+@pytest.mark.parametrize(
+    ("euros", "sold", "can_pay"),
+    [("0", "1000000", "0.00"), ("1000000", "1500000", "1000000.00")],
+    ids=["none-held", "a-million-held"],
+)
+def test_a_deal_paying_after_a_lines_leg_settles_is_not_paid_with_that_legs_cash(
+    euros: str, sold: str, can_pay: str
+) -> None:
+    # A million euros sold on the line for 7 October and a million bought back for
+    # the same day: that day's credit pays that day's leg, and nothing is left of
+    # it for January. Until v4.4 the million was counted twice, the order passed,
+    # and booking it stopped the run (V44-F20).
+    plan = {
+        (WED, SOLD.asset_id): D("-1000000"),
+        (LATER, SOLD.asset_id): D("1000000"),
+        (LAST, SIX_MONTHS.asset_id): -D(sold),
+    }
+    marks = [(SOLD, WED, "1.0912"), (SOLD, LATER, "1.0912"), (SIX_MONTHS, LAST, "1.0950")]
+    result, trader = euro_book(plan, marks, euros)
+    (reason,) = trader.rejections
+    assert f"pays {sold}.000000 EUR, and the book can pay {can_pay} EUR" in reason
+    assert len(legs(result)) == 4
+
+
+def test_what_a_lines_leg_leaves_still_pays_a_later_deal() -> None:
+    # 800,000 euros held and 500,000 sold on the line for October leave 300,000 in
+    # January. A deal paying 300,000 then is booked; one paying 300,001 is not.
+    marks = [(SOLD, WED, "1.0912"), (SIX_MONTHS, LATER, "1.0950")]
+    plan = {(WED, SOLD.asset_id): D("-500000"), (LATER, SIX_MONTHS.asset_id): D("-300000")}
+    result, trader = euro_book(plan, marks, "800000")
+    assert trader.rejections == [] and len(legs(result)) == 4
+    assert result.state.portfolio.cash.balance("EUR") == D("0.00")
+    plan[(LATER, SIX_MONTHS.asset_id)] = D("-300001")
+    result, trader = euro_book(plan, marks, "800000")
+    (reason,) = trader.rejections
+    assert "pays 300001.000000 EUR, and the book can pay 300000.00 EUR" in reason
+
+
+def test_a_credit_a_lines_leg_takes_pays_no_later_debit() -> None:
+    # 500,000 euros held. October's million bought back pays October's million sold
+    # on the line. January's funded sale of 500,000 is paid by the euros held, so a
+    # share's purchase today may spend none of them (V44-F20).
+    share = InstrumentRecord("EUSH", AssetType.EQUITY, "XFXV", "EUR")
+    plan = {
+        (WED, SOLD.asset_id): D("-1000000"),
+        (WED + 30, SOLD.asset_id): D("1000000"),
+        (LATER, SIX_MONTHS.asset_id): D("-500000"),
+        (LAST, share.asset_id): D("4000"),
+    }
+    marks = [
+        (SOLD, WED, "1.0912"),
+        (SOLD, WED + 30, "1.0912"),
+        (SIX_MONTHS, LATER, "1.0950"),
+        (share, LAST, "100"),
+    ]
+    result, trader = euro_book(plan, marks, "500000", SOLD, SIX_MONTHS, share)
+    (reason,) = trader.rejections
+    assert "costs 400000.000000 EUR and the book can pay 0.00 EUR" in reason
+    # Every deal settles from cash, by hand: 500,000, then nothing, in January.
+    january = PortfolioEngine.cash_position(
+        result.state.portfolio, "EUR", value_date(7, 1, 2026)
+    ).settled
+    assert january == D("0.00")
+
+
+def test_buying_power_does_not_count_a_credit_a_lines_leg_takes() -> None:
+    # A dollar line. A million euros bought on it for October owes 1,091,225.00
+    # dollars; sold back for the same day they bring 1,091,175.00, which that leg
+    # takes, the last 50.00 staying owed on the line. 500,000 euros bought for
+    # January cost 547,525.00, which no credit pays. By hand: 2,000,000 less
+    # those 547,525.00; none of the euros has settled.
+    line = on_a_line(FxLine("USD", D("5000000")))
+    plan = {
+        (WED, line.asset_id): D("1000000"),
+        (LATER, line.asset_id): D("-1000000"),
+        (LAST, SIX_MONTHS.asset_id): D("500000"),
+    }
+    marks = [(line, WED, "1.0912"), (line, LATER, "1.0912"), (SIX_MONTHS, LAST, "1.0950")]
+    result, trader = euro_book(plan, marks, "0", line, SIX_MONTHS)
+    assert trader.rejections == []
+    assert result.state.risk.buying_power == CASH - D("547525.00")
+
+
+def test_a_funded_deal_spends_what_a_line_has_not_yet_taken_and_is_booked() -> None:
+    # 500,000 euros held and sold on the line for October. Until then they are the
+    # book's to spend (ADR-0077 point 6), so 100,000 sold spot for July pass, and
+    # the deal is booked as the obligation it leaves: 100,000 owed in October.
+    # Until v4.4 it passed and then stopped the run (V44-F21).
+    plan = {(WED, SOLD.asset_id): D("-500000"), (LATER, SPOT.asset_id): D("-100000")}
+    marks = [(SOLD, WED, "1.0912"), (SPOT, LATER, "1.0900")]
+    result, trader = euro_book(plan, marks, "500000")
+    assert trader.rejections == [] and len(legs(result)) == 4
+    portfolio = result.state.portfolio
+    july, october = (
+        PortfolioEngine.cash_position(portfolio, "EUR", at).settled
+        for at in (value_date(7, 7), value_date(7, 10))
+    )
+    assert (july, october) == (D("400000.00"), D("-100000.00"))
+    # 500,001 sold for July are more than the book has then.
+    plan[(LATER, SPOT.asset_id)] = D("-500001")
+    _, trader = euro_book(plan, marks, "500000")
+    (reason,) = trader.rejections
+    assert "pays 500001.000000 EUR, and the book can pay 500000.00 EUR" in reason
+
+
+@pytest.mark.parametrize(
+    ("bought", "cost"),
+    [("1500000", "1635025.00"), ("833738", "908799.42")],
+    ids=["beyond-trade-date-cash", "beyond-it-by-its-commission"],
+)
+def test_a_deal_buying_euros_may_spend_dollars_another_pairs_line_owes_later(
+    bought: str, cost: str
+) -> None:
+    # A dollar line owes 1,091,225.00 in October for a million euros bought, so
+    # trade-date cash is 908,775.00. The 2,000,000 held are there until then. By
+    # hand at 1.0900, with 25.00 of commission, the spot deals for July cost
+    # 1,635,025.00, and 908,774.42 and its commission: each more than trade-date
+    # cash and within what is held.
+    line = on_a_line(FxLine("USD", D("5000000")))
+    plan = {(WED, line.asset_id): D("1000000"), (LATER, SPOT.asset_id): D(bought)}
+    marks = [(line, WED, "1.0912"), (SPOT, LATER, "1.0900")]
+    result, trader = euro_book(plan, marks, "0", line, SPOT)
+    assert trader.rejections == [] and len(legs(result)) == 4
+    dollars = PortfolioEngine.cash_position(result.state.portfolio, "USD", value_date(7, 7))
+    assert dollars.settled == CASH - D(cost)
+
+
+def test_a_fill_beyond_what_the_book_can_pay_by_then_is_not_booked_as_owing() -> None:
+    # The dollar line's 1,091,225.00 leave 908,775.00 from October on. 829,920 euros
+    # bought at 1.0950 for January cost 908,762.40, which passes, and 25.00 of
+    # commission, which does not fit. No line owes anything by then, so the deal
+    # stops the run, as any accepted order the cash cannot pay does.
+    line = on_a_line(FxLine("USD", D("5000000")))
+    plan = {(WED, line.asset_id): D("1000000"), (LATER, SIX_MONTHS.asset_id): D("829920")}
+    marks = [(line, WED, "1.0912"), (SIX_MONTHS, LATER, "1.0950")]
+    with pytest.raises(InsufficientFundsError, match=r"Cannot withdraw 908787\.40 USD"):
+        euro_book(plan, marks, "0", line, SIX_MONTHS)
+
+
+def test_a_lines_leg_holds_nothing_back_from_a_deal_paying_before_it() -> None:
+    # A million euros bought spot arrive in July. A million sold on a line are owed
+    # in January. A funded sale for October is paid by July's million; January's leg
+    # is still owed on the line then, and holds none of it back (point 6).
+    terms = SIX_MONTHS.terms
+    assert isinstance(terms, FxTerms)
+    january = replace(SIX_MONTHS, terms=replace(terms, line=FxLine("EUR", D("5000000"))))
+    plan = {
+        (WED, SPOT.asset_id): D("1000000"),
+        (WED + 30, january.asset_id): D("-1000000"),
+        (LATER, FORWARD.asset_id): D("-1000000"),
+    }
+    marks = [(SPOT, WED, "1.0900"), (january, WED + 30, "1.0950"), (FORWARD, LATER, "1.0912")]
+    result, trader = euro_book(plan, marks, "0", SPOT, FORWARD, january)
+    assert trader.rejections == [] and len(legs(result)) == 6
+    july, october, after = (
+        PortfolioEngine.cash_position(result.state.portfolio, "EUR", at).settled
+        for at in (value_date(7, 7), value_date(7, 10), value_date(7, 1, 2026))
+    )
+    assert (july, october, after) == (D("1000000.00"), D("0.00"), D("-1000000.00"))
+    plan[(LATER, FORWARD.asset_id)] = D("-1000001")
+    _, trader = euro_book(plan, marks, "0", SPOT, FORWARD, january)
+    (reason,) = trader.rejections
+    assert "pays 1000001.000000 EUR, and the book can pay 1000000.00 EUR" in reason

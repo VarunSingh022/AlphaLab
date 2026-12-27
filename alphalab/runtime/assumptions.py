@@ -20,7 +20,7 @@ from dataclasses import dataclass, fields, is_dataclass, replace
 from decimal import Decimal
 from enum import Enum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from alphalab.execution.costs import ExecutionCostModel
 from alphalab.execution.latency import LatencyModel
@@ -36,6 +36,7 @@ from alphalab.runtime.exceptions import RuntimeValidationError
 
 if TYPE_CHECKING:
     from alphalab.instrument.registry import InstrumentRegistry
+    from alphalab.portfolio.account import Account
     from alphalab.runtime.execution_pipeline import ExecutionPipelineConfig, ExecutionRouting
 
 __all__ = ["ExecutionAssumptions", "conservative_execution", "describe", "execution_assumptions"]
@@ -118,6 +119,8 @@ class ExecutionAssumptions:
             rather than only stamping its fill (v4.3, ADR-0060).
         frictionless: Whether every cost role charged nothing by construction
             (:attr:`~alphalab.execution.simulator.ExecutionSimulator.is_frictionless`).
+            Never in a run whose fill policy walks the book, whose orders cross
+            the spread it displays (v4.4, ADR-0086).
         unlimited_liquidity: Whether every order filled in full
             (:class:`~alphalab.execution.policy.ImmediateFill`).
         queue_model: The queue model that decided which resting limit orders
@@ -130,7 +133,12 @@ class ExecutionAssumptions:
             and settlement terms -- one sentence each, empty when it declared
             none (phase 5 execution-realism audit). Each is the caller's
             declaration, not verified against a venue; a manifest identifies
-            them only with ``manifest_for_run(instruments=True)``.
+            them only with ``manifest_for_run(instruments=True)``. The last are
+            how the account values its unsettled forwards (v4.4, ADR-0084) and
+            each margin agreement it deals them under (ADR-0085), when it states
+            them, since the run's figures rest on both; and what a fill policy
+            that walks the book took its prices from (ADR-0086), when the run's
+            does.
     """
 
     routing: ExecutionRouting
@@ -211,6 +219,17 @@ class ExecutionAssumptions:
         return MappingProxyType(settings)
 
 
+#: What a run whose fill policy walks the book took its prices from, in a
+#: sentence (ADR-0086). Among the venue's conditions for the reason the account's
+#: forwards are: a field of its own would move every experiment's identity.
+_WALKS_THE_BOOK: Final = (
+    "orders that took liquidity traded at the prices their instrument's quotes and depth "
+    "displayed, an execution at each and none twice, waiting while no displayed book stood; "
+    "the spread and impact they paid are the book's, and the configured models of them were "
+    "not charged"
+)
+
+
 def execution_assumptions(
     pipeline: ExecutionPipelineConfig,
     fill_policy: FillPolicy,
@@ -234,6 +253,9 @@ def execution_assumptions(
         if pipeline.router is not None:
             costs = f"{costs}; router={describe(pipeline.router)}"
         frictionless = all(venue.simulator.is_frictionless for venue in pipeline.venues.values())
+    walks = getattr(fill_policy, "walk", None) is not None
+    if walks:
+        frictionless = False
     policy = describe(fill_policy)
     if pipeline.remainder is not None:
         # What a partial fill leaves is part of the fill model the evidence was
@@ -256,7 +278,11 @@ def execution_assumptions(
         frictionless=frictionless,
         unlimited_liquidity=isinstance(fill_policy, ImmediateFill),
         queue_model=None if queue_model is None else describe(queue_model),
-        venue_conditions=_venue_conditions(pipeline.instruments),
+        venue_conditions=(
+            *_venue_conditions(pipeline.instruments),
+            *_valuation_conditions(pipeline.account),
+            *((_WALKS_THE_BOOK,) if walks else ()),
+        ),
     )
 
 
@@ -316,6 +342,20 @@ def conservative_execution(
 
 def _count(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
+
+
+def _valuation_conditions(account: Account) -> tuple[str, ...]:
+    """How ``account`` values its unsettled forwards, and each agreement it margins them under.
+
+    A sentence each, when it states them (ADR-0084, ADR-0085).
+
+    Beside the venue's conditions rather than in a field of its own: an
+    experiment's identity holds the assumptions whole, so a new field would move
+    every one, and a sentence only a run that states a policy has moves its own.
+    """
+
+    valued = () if account.forwards is None else (account.forwards.statement,)
+    return (*valued, *(agreement.statement for agreement in account.agreements))
 
 
 def _venue_conditions(registry: InstrumentRegistry | None) -> tuple[str, ...]:

@@ -108,8 +108,9 @@ def configuration(mode: ExecutionMode) -> Any:
     )  # fmt: skip
     if mode is ExecutionMode.BACKTEST:
         return backtest
+    # A session's orders are named at random: a seed's names are not its own (ADR-0094).
     pipeline = replace(backtest.pipeline, routing=ExecutionRouting.EXTERNAL)
-    return replace(backtest, pipeline=pipeline, mode=mode, compile_analytics=False)
+    return replace(backtest, pipeline=pipeline, mode=mode, seed=None, compile_analytics=False)
 
 
 def strategy_state(strategy: Reacts) -> Any:

@@ -248,9 +248,14 @@ date are all wrong, or absent.
          8). A pending debit holds back only what the credits arriving by its
          own date leave unpaid, for a deal and for every other payment in the
          currency. A later debit that a credit pays holds back nothing.
+       - **Amended in v4.4.0 (V44-F40).** A working order holds back what it
+         pays when it fills. A non-deliverable forward's exchanges nothing until
+         its fixing, and a future's or a perpetual's settles by variation, so
+         neither holds back anything here. Each was counted at its whole value.
      - A venue's fill the cash cannot pay stops the run with
        `InsufficientFundsError`, since a fill that happened cannot be
-       declined.
+       declined. *Amended in v4.4.0 (V44-F59): for that very reason it is
+       booked, and the leg it pays is owed (ADR-0033).*
      - A record declaring `FxTerms` may state a lot or a minimum notional. A
        settlement rule, margin terms or borrow terms beside its FX terms are
        refused: a deal settles by its own rule, and it leaves no position for
@@ -316,7 +321,9 @@ date are all wrong, or absent.
      commission is in the quote, the pair's price currency, as every fill's
      is. Its deal is one `FX_LEG` with no cash of its own, recording what its
      fixing needs: the notional, the rate, the fixing date and the
-     settlement currency.
+     settlement currency. (Amended in v4.4, V44-F56: the commission is owed
+     whether or not the account holds the quote, where a deal was refused for
+     want of it. ADR-0097.)
    - **The fixing date** is the fixing lag, in business days, before the
      value date, in the calendars the deal settles in
      (`subtract_business_days`). A deal struck after its own fixing date is
@@ -383,12 +390,19 @@ recorded below.
      beyond its cash, so a currency hedge sells forward what a book holds in
      securities. A line is a limit, not a margin, and margining a pending leg
      stays unbuilt.
+   - **Settled in v4.4** (2026-12-23, ADR-0085). An account may state a dealer's
+     margin agreement on its forwards: collateral is posted, called and
+     returned, and an unpaid call answered as the agreement says. An account
+     stating none is funded, or dealt on its line, as above.
 2. **An NDF before its fixing** (settled point 5). An NDF is in the book at
    nothing until it is fixed: no position holds it, and nothing of it is
    pending but its commission. Its gain or loss enters the book at the
    fixing, so the equity curve does not show it from day to day before then.
    A deliverable forward is valued throughout, by its two pending amounts
    (section 3).
+   - **Settled in v4.4** (2026-12-23, ADR-0084). An account may state how its
+     forwards are valued before they settle, at forward rates the caller
+     supplies. An account stating nothing is valued as above.
 
 # Consequences
 

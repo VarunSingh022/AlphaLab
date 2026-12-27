@@ -32,6 +32,7 @@ the honest answer rather than a notice about something that no longer exists.
 from alphalab.persistence.decode import (
     as_decimal,
     as_float,
+    as_instant,
     as_int,
     as_mapping,
     as_named_enum,
@@ -49,6 +50,7 @@ from alphalab.persistence.exceptions import (
     StateDecodeError,
     StorageError,
 )
+from alphalab.persistence.migrate import InstantMigration, to_whole_nanoseconds
 from alphalab.persistence.run_state import RUN_STATE_ENVELOPE_SCHEMA, RunStateRef
 from alphalab.persistence.run_store import (
     FileRunStateStore,
@@ -60,6 +62,7 @@ from alphalab.persistence.serializer import deserialize, serialize
 __all__ = [
     "RUN_STATE_ENVELOPE_SCHEMA",
     "FileRunStateStore",
+    "InstantMigration",
     "MemoryRunStateStore",
     "PersistenceError",
     "PersistenceValidationError",
@@ -70,6 +73,7 @@ __all__ = [
     "StorageError",
     "as_decimal",
     "as_float",
+    "as_instant",
     "as_int",
     "as_mapping",
     "as_named_enum",
@@ -82,4 +86,5 @@ __all__ = [
     "require",
     "require_schema_version",
     "serialize",
+    "to_whole_nanoseconds",
 ]

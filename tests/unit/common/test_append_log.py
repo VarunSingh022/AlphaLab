@@ -188,6 +188,9 @@ def test_a_reader_following_a_log_gets_what_was_appended_since_and_the_counts() 
     grown = log.append(10)
     assert _since(grown, 10) == ((10,), 11, 11)
     assert _since(log, 10) == ((), 10, 10), "the older view never sees the newer entry"
+    # Nor does one that reads the older view's own last entry, from the same buffer.
+    assert _since(log, 9) == ((9,), 10, 10)
+    assert _since(grown, 9) == ((9, 10), 11, 11)
     # A count beyond the history reads nothing.
     assert _since(log, 12) == ((), 10, 10)
 
@@ -204,3 +207,6 @@ def test_a_reader_can_tell_a_trimmed_history_from_a_short_one() -> None:
     for read in range(11):
         entries, total, kept = _since(log, read)
         assert entries == tuple(range(max(read, 7), 10))
+    # One appended, and retention kept none of the history: nothing is there to give.
+    assert _since(log.retain_last(0), 9) == ((), 10, 0)
+    assert _since(AppendOnlyLog[int]().append(1).retain_last(0), 0) == ((), 1, 0)

@@ -74,7 +74,7 @@ def sortino_ratio(
     excess_returns = tuple(r - period_rf for r in returns)
     mean_excess = sum(excess_returns) / len(excess_returns)
 
-    downside_sq = [r**2 for r in excess_returns if r < 0.0]
+    downside_sq = [r * r for r in excess_returns if r < 0.0]
     if not downside_sq:
         return None
 

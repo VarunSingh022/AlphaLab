@@ -11,7 +11,7 @@ continuation the same check, as :mod:`~alphalab.runtime.registry_check` does
 for the instrument registry (FUT-041).
 
 A :class:`ScheduleBinding` names a schedule by the digest of its formula
-(``RUN_SCHEDULE_DIGEST_SCHEME`` in :mod:`alphalab.backtesting.schedule`), or
+(:data:`RUN_SCHEDULE_DIGEST_SCHEME`, which :mod:`alphalab.backtesting` computes), or
 says the run was given none. :class:`ScheduleVerification` says how far a check
 went, in the vocabulary ``RegistryVerification`` uses, and never claims more
 than was checked: a matching digest shows that the schedule supplied is the
@@ -27,10 +27,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum, auto
+from typing import Final
 
 from alphalab.persistence.exceptions import StateDecodeError
 
-__all__ = ["ScheduleBinding", "ScheduleVerification", "verify_schedule_binding"]
+__all__ = [
+    "NO_SCHEDULE",
+    "RUN_SCHEDULE_DIGEST_SCHEME",
+    "ScheduleBinding",
+    "ScheduleRecording",
+    "ScheduleVerification",
+    "verify_schedule_binding",
+]
+
+
+#: The formula of :attr:`RunSchedule.digest
+#: <alphalab.backtesting.schedule.RunSchedule.digest>`, named (ADR-0053, R53-6): SHA-256
+#: over ``repr`` of the rate table's maximum age, then one line per entry,
+#: ``kind|repr(at)|`` and the entry's canonical JSON. The name is never part of the
+#: digest, so every digest a paused replay or a manifest recorded before it was named
+#: stays valid; a change to the formula, to an entry kind's persisted value or to an
+#: item's encoded fields is a new scheme, and
+#: ``tests/regression/test_schedule_digest_pins.py`` holds this one to the digests
+#: v4.2.1 computed.
+RUN_SCHEDULE_DIGEST_SCHEME: Final = "alphalab.run_schedule.v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +80,30 @@ class ScheduleBinding:
             raise ValueError(
                 f"A schedule digest is 64 lowercase hexadecimal characters, not {self.digest!r}."
             )
+
+
+#: What a run given no schedule is bound to.
+NO_SCHEDULE: Final = ScheduleBinding(RUN_SCHEDULE_DIGEST_SCHEME, None)
+
+
+class ScheduleRecording(Enum):
+    """Where a run records the binding of the schedule it was given (v4.4, ledger FUT-047).
+
+    A choice of :class:`~alphalab.runtime.run.RunConfig`, stated by the caller.
+    """
+
+    #: Beside the record (v4.3, ADR-0053): the run's provenance, a checkpoint
+    #: chain's envelope or a paused replay's payload carries the binding when it
+    #: is given one, and the run's own record -- its ``result_id`` -- names none.
+    #: The default, and every run's before v4.4.
+    BESIDE = auto()
+    #: In the record (ADR-0053's option B): the run's record names the binding of
+    #: the schedule it was given, so every continuation, provenance and
+    #: checkpoint of it is held to that schedule by the record itself. The run
+    #: snapshot is written at version 6 for it, and its ``result_id`` and
+    #: ``configuration_id`` are those of a run that recorded the binding: the
+    #: identity reset, stated once, which only runs choosing it take.
+    IN_RECORD = auto()
 
 
 class ScheduleVerification(Enum):

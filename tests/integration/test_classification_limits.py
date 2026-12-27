@@ -33,6 +33,7 @@ from alphalab.instrument import (
     label_as_of,
     normalize_dimension,
 )
+from alphalab.instrument.snapshot import INSTRUMENT_SCHEMA_HISTORY
 from alphalab.instrument.snapshot import capture as capture_registry
 from alphalab.instrument.snapshot import from_primitives as registry_from_primitives
 from alphalab.instrument.snapshot import restore as restore_registry
@@ -52,6 +53,7 @@ from tests.integration.harness import (
     registry_of,
     running_strategy_state,
 )
+from tests.regression.older_payloads import aged
 
 ACME_A = InstrumentRecord("ACMEA", AssetType.EQUITY, "XNYS", "USD", sector="Industrials")
 ACME_B = InstrumentRecord("ACMEB", AssetType.EQUITY, "XNYS", "USD", sector="Industrials")
@@ -192,9 +194,8 @@ def test_dimensions_survive_a_registry_snapshot_and_rebuild_the_index() -> None:
 
 def test_a_version_2_registry_payload_reads_with_no_dimension() -> None:
     payload = deserialize(serialize(capture_registry(registry_of(ACME_A))))
-    payload["schema_version"] = 2
-    for entry in payload["instruments"]:
-        del entry["dimensions"]
+    payload = aged(payload, INSTRUMENT_SCHEMA_HISTORY, 2)
+    assert "dimensions" not in payload["instruments"][0]
 
     restored = restore_registry(registry_from_primitives(payload))
 

@@ -233,9 +233,9 @@ def test_no_documented_command_creates_a_published_release() -> None:
             assert forbidden not in text, (where, forbidden)
         assert "action-gh-release" not in text, where
     (created,) = _commands(RUNBOOK, "gh release create")
-    for asset in ("alphalab-4.3.0-py3-none-any.whl", "alphalab-4.3.0.tar.gz"):
+    for asset in ("alphalab-4.4.0-py3-none-any.whl", "alphalab-4.4.0.tar.gz"):
         assert asset in created, asset
-    assert "SHA256SUMS-4.3.0" in created and "VERIFICATION-4.3.0.txt" in created
+    assert "SHA256SUMS-4.4.0" in created and "VERIFICATION-4.4.0.txt" in created
 
 
 def test_only_the_guarded_job_publishes_and_only_it_can_write() -> None:
@@ -265,6 +265,29 @@ def test_only_the_guarded_job_publishes_and_only_it_can_write() -> None:
     assert "workflow_dispatch:" in PUBLISH and "${{ inputs.tag }}" not in "".join(
         line for line in PUBLISH.splitlines() if line.strip().startswith(("run:", "gh ", "python"))
     )
+
+
+def test_publication_calls_release_validation_on_the_tag_it_published() -> None:
+    """REL-V43-1 (v4.4): a token's publication starts no workflow, so publication calls it.
+
+    v4.3.0 was published by this workflow's GITHUB_TOKEN, and its validation's
+    ``release`` trigger never fired. The third job calls Release Validation on
+    the tag, after the publication and read-only, in the publication's own run.
+    """
+
+    validate = _workflow_job(PUBLISH, "validate")
+    assert "    needs: publish\n" in validate
+    assert "    uses: ./.github/workflows/release.yml\n" in validate
+    assert "      tag: ${{ inputs.tag }}\n" in validate
+    assert "      actions: read\n" in validate and "      contents: read\n" in validate
+    assert "write" not in validate and "environment" not in validate
+    release = WORKFLOWS["release.yml"]
+    for trigger in (
+        "  release:\n    types: [published]\n",
+        "  workflow_call:\n",
+        "  workflow_dispatch:\n",
+    ):
+        assert trigger in release, trigger
 
 
 def test_a_published_release_is_held_to_its_assets_after_the_fact() -> None:
@@ -304,18 +327,19 @@ def test_every_artifact_is_built_as_a_release_builds_it() -> None:
 def test_the_runbook_publishes_only_through_the_guard() -> None:
     """Plan section W.3: draft, guard, the owner's approval; never from the UI."""
 
-    assert RUNBOOK.startswith("# Release runbook: tagging and publishing AlphaLab 4.3.0\n")
+    assert RUNBOOK.startswith("# Release runbook: tagging and publishing AlphaLab 4.4.0\n")
     order = [
         "gh workflow run preflight.yml",
         "gh pr merge",
-        "git tag -a v4.3.0",
-        "shasum -a 256 -c SHA256SUMS-4.3.0",
+        "git tag -a v4.4.0",
+        "shasum -a 256 -c SHA256SUMS-4.4.0",
         "release_preflight.py rehearse release-assets",
-        "gh release create v4.3.0 --draft",
-        "release_preflight.py draft-assets --tag v4.3.0",
+        "gh release create v4.4.0 --draft",
+        "release_preflight.py draft-assets --tag v4.4.0",
         "gh workflow run release-publish.yml",
         'gh run watch "${PUBLISH_RUN}"',
-        'gh run watch "${VALIDATION_RUN}"',
+        # Since v4.4 (REL-V43-1) Release Validation runs in the publish run itself.
+        'gh run view "${PUBLISH_RUN}" --exit-status',
     ]
     positions = [RUNBOOK.index(step) for step in order]
     assert positions == sorted(positions), dict(zip(order, positions, strict=True))

@@ -86,6 +86,20 @@ class AssetType(StrEnum):
     #: :class:`~alphalab.instrument.terms.ForwardContractTerms` and settled at
     #: its delivery by them.
     FORWARD = "forward"
+    #: v4.4.0 (ADR-0079): a credit default swap, booked by its declared
+    #: :class:`~alphalab.rates.terms.CreditDefaultSwapTerms`: its premium paid,
+    #: and its protection settled at a credit event's auction or at nothing at
+    #: its end.
+    CREDIT_DEFAULT_SWAP = "credit_default_swap"
+    #: v4.4.0 (ADR-0079): a total return swap, booked by its declared
+    #: :class:`~alphalab.rates.terms.TotalReturnSwapTerms`.
+    TOTAL_RETURN_SWAP = "total_return_swap"
+    #: v4.4.0 (ADR-0079): a securities loan as an instrument, booked by its
+    #: declared :class:`~alphalab.rates.terms.SecuritiesLoanTerms`.
+    SECURITIES_LOAN = "securities_loan"
+    #: v4.4.0 (ADR-0079): a structured note, booked by its declared
+    #: :class:`~alphalab.rates.terms.StructuredNoteTerms`.
+    STRUCTURED_NOTE = "structured_note"
 
 
 @unique

@@ -33,12 +33,12 @@ this distribution beside it with the frameworks you use, each an
 extra:
 
 ```bash
-pip install "alphalab @ https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0/alphalab-4.3.0-py3-none-any.whl"
-pip install "alphalab-models[sklearn] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
-pip install "alphalab-models[xgboost] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
-pip install "alphalab-models[lightgbm] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
+pip install "alphalab @ https://github.com/VarunSingh022/AlphaLab/releases/download/v4.4.0/alphalab-4.4.0-py3-none-any.whl"
+pip install "alphalab-models[sklearn] @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0#subdirectory=distributions/alphalab-models"
+pip install "alphalab-models[xgboost] @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0#subdirectory=distributions/alphalab-models"
+pip install "alphalab-models[lightgbm] @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0#subdirectory=distributions/alphalab-models"
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install "alphalab-models[torch] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
+pip install "alphalab-models[torch] @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0#subdirectory=distributions/alphalab-models"
 ```
 
 The `xgboost` and `lightgbm` extras bring scikit-learn too: the adapters wrap
@@ -54,7 +54,7 @@ pip install -e . -e "distributions/alphalab-models[sklearn,xgboost,lightgbm,torc
 ## Use
 
 ```python
-from xgboost import XGBClassifier
+from xgboost.sklearn import XGBClassifier
 
 from alphalab.ml import restore_model, train_model
 from alphalab_models.xgboost import XGBoostModel
@@ -66,6 +66,10 @@ again = restore_model(XGBoostModel, store, record.artifact_id)
 ```
 
 `SklearnModel` and `LightGBMModel` are used the same way.
+
+`from xgboost import XGBClassifier` gives the same class. Under strict type
+checking, import it from `xgboost.sklearn`, the module that defines it: XGBoost
+3.5.0 no longer lists its estimators where a type checker can read them.
 
 ## Trust
 

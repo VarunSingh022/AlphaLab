@@ -37,6 +37,9 @@ from alphalab.common.ids import new_id
 #: Seconds in a year of 365.25 days: the span a curve's years are measured in.
 SECONDS_PER_YEAR: Final = 365.25 * 86400.0
 
+#: Zero, one value rather than a literal parsed on every instant (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
+
 
 @slot_init
 @dataclass(frozen=True, slots=True)
@@ -83,6 +86,10 @@ class AnalyticsEngine:
         declared, and otherwise over the curve's own span. The report records
         which basis each came from.
 
+        The trades are added as they stand, so they are in the currency the curve is
+        in. A run's need not be: :meth:`~alphalab.runtime.run.RunEngine.report` states
+        its report in the account's currency.
+
         Args:
             years_elapsed: Declared span for CAGR, in years. ``None`` derives it
                 from the curve's first and last instants (365.25-day years).
@@ -119,7 +126,7 @@ class AnalyticsEngine:
         for previous, current in itertools.pairwise(points):
             prev_eq = previous.total_equity
             curr_eq = current.total_equity
-            ret = float((curr_eq - prev_eq) / prev_eq) if prev_eq > Decimal("0") else 0.0
+            ret = float((curr_eq - prev_eq) / prev_eq) if prev_eq > _ZERO else 0.0
             period_returns.append(ret)
             equity_curve.append(float(curr_eq))
 
@@ -180,9 +187,7 @@ class AnalyticsEngine:
         )
 
         total_notional = sum((t.notional_value for t in trades), Decimal("0"))
-        avg_equity = ACCOUNTING_CONTEXT.divide(
-            sum((s.total_equity for s in points), Decimal("0")), Decimal(len(points))
-        )
+        avg_equity = _mean_equity(points)
 
         trade_metrics = calculate_trade_metrics(
             profits=tuple(t.realized_pnl for t in trades),
@@ -220,6 +225,18 @@ class AnalyticsEngine:
             reports=(*state.reports, report),
             events=(*state.events, event),
         )
+
+
+def average_equity(snapshots: Sequence[PortfolioSnapshot]) -> Decimal:
+    """The mean equity of a curve, one point per instant: what turnover is taken over."""
+
+    return _mean_equity(_per_instant(snapshots))
+
+
+def _mean_equity(points: Sequence[PortfolioSnapshot]) -> Decimal:
+    return ACCOUNTING_CONTEXT.divide(
+        sum((s.total_equity for s in points), Decimal("0")), Decimal(len(points))
+    )
 
 
 def _per_instant(snapshots: Sequence[PortfolioSnapshot]) -> tuple[PortfolioSnapshot, ...]:

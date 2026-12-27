@@ -72,8 +72,9 @@ def test_the_portfolio_snapshot_declares_its_current_version() -> None:
     """
 
     # Version 5 since v3.11 (each position's economics); versions 3 and 4 are
-    # upgraded, 1 and 2 refused.
-    assert PORTFOLIO_SNAPSHOT_SCHEMA == 5
+    # upgraded, 1 and 2 refused. Version 6 (v4.4, ADR-0084) is written only by an
+    # account that states how its forwards are valued; this one states nothing.
+    assert PORTFOLIO_SNAPSHOT_SCHEMA == 6
     assert capture(_state()).schema_version == 5
     assert _payload()["schema_version"] == 5
 

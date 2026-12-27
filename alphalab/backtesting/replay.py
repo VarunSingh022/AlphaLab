@@ -92,8 +92,9 @@ schema 2, another -- continues with exactly what remained (ledger FUT-003).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import Any, overload
 
 from alphalab.alt_data.streaming import ObservationDelivery
@@ -107,6 +108,7 @@ from alphalab.backtesting.algorithmic import _work as work_children
 from alphalab.backtesting.algorithmic import finish as finish_children
 from alphalab.backtesting.dataset import MarketDataset, MarketRecord
 from alphalab.backtesting.engine import (
+    _RunObserver,
     finalize,
     id_scope,
     id_source,
@@ -114,7 +116,13 @@ from alphalab.backtesting.engine import (
 )
 from alphalab.backtesting.exceptions import UnsupportedRecordError
 from alphalab.backtesting.queueing import _planned_result, queued_result, queued_run
-from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule, ScheduleCursor
+from alphalab.backtesting.schedule import (
+    EMPTY_SCHEDULE,
+    RunSchedule,
+    require_one_clock,
+)
+from alphalab.backtesting.schedule import _before as schedule_before
+from alphalab.backtesting.schedule import _finish as schedule_finish
 from alphalab.backtesting.state import AlgorithmicResult, BacktestResult, ReplayResult
 from alphalab.common.ids import IdStreamPosition, current_id_position, use_id_source
 from alphalab.execution.queue import QueueBook, QueueModel
@@ -123,8 +131,10 @@ from alphalab.replay.exceptions import InvalidReplayStateError
 from alphalab.replay.session import ReplaySession
 from alphalab.replay.state import ReplayState, ReplayStatus
 from alphalab.runtime.execution_pipeline import ContextFactory
+from alphalab.runtime.inputs import InputsReached
 from alphalab.runtime.retention import trimmed
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState, _nothing_to_close
+from alphalab.runtime.schedule_check import ScheduleRecording, verify_schedule_binding
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 
 __all__ = [
@@ -220,6 +230,14 @@ class PausedReplay:
         queue: The queue book, for a replay given a queue model (v4.1.1, ledger
             FUT-011): the model, and each resting limit order's place at its
             price level at the pause; ``None`` otherwise.
+        capture: For a captured replay (v4.4, ledger FUT-049), the capture's
+            state at the pause -- the series read so far, the point it has yet
+            to place, the trace's last link and what it has read of each log --
+            as the immutable primitives
+            :func:`~alphalab.backtesting.capture.resume_captured_replay` reads
+            back; ``None`` for a replay that is not captured. A captured pause
+            is continued by that function, never by :meth:`ReplayBacktest.resume`,
+            which would drop the capture.
 
     Raises:
         InvalidReplayStateError: If the three do not describe one replay paused
@@ -234,8 +252,13 @@ class PausedReplay:
     schedule: RunSchedule = EMPTY_SCHEDULE
     algorithms: AlgorithmBook | None = None
     queue: QueueBook | None = None
+    capture: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
+        if self.capture is not None and not isinstance(self.capture, Mapping):
+            raise InvalidReplayStateError(
+                f"A paused replay's capture is a capture's state or None, got {self.capture!r}."
+            )
         cursor = self.cursor
         if cursor.status is not ReplayStatus.PAUSED:
             raise InvalidReplayStateError(
@@ -371,29 +394,18 @@ class ReplayBacktest:
         every order's place, and a resume continues from it.
         """
 
-        config, book = algorithmic_run(config, execution, ExecutionMode.REPLAY)
-        queued = queued_run(config, queue)
-        cursor_ids = id_source(cursor_seed(config.seed))
-
-        with use_id_source(cursor_ids):
-            replay = ReplayBacktest.initialize(dataset)
-
-        with id_scope(config.seed):
-            state = replace(
-                initialize(replace(config, mode=ExecutionMode.REPLAY), strategy_state),
-                source_id=dataset.dataset_id,
-            )
-            return _drive(
-                state,
-                replay,
-                cursor_ids,
-                context_factory,
-                pause_when,
-                schedule.with_observations(observations),
-                book,
-                queued,
-                resumed=False,
-            )
+        return _start(
+            config,
+            dataset,
+            strategy_state,
+            context_factory,
+            pause_when,
+            observations,
+            schedule,
+            execution,
+            queue,
+            None,
+        )
 
     @overload
     @staticmethod
@@ -437,21 +449,121 @@ class ReplayBacktest:
         record it took (:meth:`~alphalab.backtesting.schedule.ScheduleCursor.start`).
         """
 
+        if paused.capture is not None:
+            raise InvalidReplayStateError(
+                "This paused replay is captured: resume it with "
+                "alphalab.backtesting.capture.resume_captured_replay, which continues the "
+                "capture. Resuming it here would end the run without the series and trace "
+                "it began (ledger FUT-049)."
+            )
         cursor_ids = RunEngine.id_source_at(paused.cursor_position)
         with RunEngine.resume(paused.run):
-            with use_id_source(cursor_ids):
-                replay = ReplayEngine.resume(paused.cursor, float(paused.cursor.current_index))
-            return _drive(
-                paused.run,
-                replay,
-                cursor_ids,
-                context_factory,
-                pause_when,
-                paused.schedule,
-                paused.algorithms,
-                paused.queue,
-                resumed=True,
-            )
+            return _resumed(paused, cursor_ids, context_factory, pause_when, None)
+
+
+def _frozen(value: Any) -> Any:
+    """``value`` with every mapping read-only and every list a tuple, as a paused replay is."""
+
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _frozen(item) for key, item in value.items()})
+    if isinstance(value, list | tuple):
+        return tuple(_frozen(item) for item in value)
+    return value
+
+
+def _thawed(value: Any) -> Any:
+    """``value`` as JSON primitives: what :func:`_frozen` made, as a checkpoint writes it."""
+
+    if isinstance(value, Mapping):
+        return {key: _thawed(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_thawed(item) for item in value]
+    return value
+
+
+def _start(
+    config: RunConfig,
+    dataset: MarketDataset,
+    strategy_state: StrategyRuntimeState,
+    context_factory: ContextFactory,
+    pause_when: Callable[[ReplayProgress], bool] | None,
+    observations: Iterable[ObservationDelivery[Any]],
+    schedule: RunSchedule,
+    execution: ExecutionPlan | None,
+    queue: QueueModel | None,
+    observer: _RunObserver | None,
+) -> ReplayResult | PausedReplay:
+    """:meth:`ReplayBacktest.run`'s body, which a captured replay drives with its observer."""
+
+    config, book = algorithmic_run(config, execution, ExecutionMode.REPLAY)
+    queued = queued_run(config, queue)
+    cursor_ids = id_source(cursor_seed(config.seed))
+
+    with use_id_source(cursor_ids):
+        replay = ReplayBacktest.initialize(dataset)
+
+    given = schedule.with_observations(observations)
+    require_one_clock(given, (record.timestamp for record in dataset.records))
+    with id_scope(config.seed):
+        state = replace(
+            initialize(replace(config, mode=ExecutionMode.REPLAY), strategy_state),
+            source_id=dataset.dataset_id,
+            # The run's record names the schedule it was given, when its
+            # configuration says so (v4.4, FUT-047).
+            schedule_binding=given.binding
+            if config.schedule_recording is ScheduleRecording.IN_RECORD
+            else None,
+        )
+        return _drive(
+            state,
+            replay,
+            cursor_ids,
+            context_factory,
+            pause_when,
+            given,
+            book,
+            queued,
+            resumed=False,
+            observer=observer,
+        )
+
+
+def _continue(
+    paused: PausedReplay,
+    context_factory: ContextFactory,
+    pause_when: Callable[[ReplayProgress], bool] | None,
+    observer: _RunObserver | None,
+) -> ReplayResult | PausedReplay:
+    """:meth:`ReplayBacktest.resume`, which a captured replay drives with its observer."""
+
+    cursor_ids = RunEngine.id_source_at(paused.cursor_position)
+    with RunEngine.resume(paused.run):
+        return _resumed(paused, cursor_ids, context_factory, pause_when, observer)
+
+
+def _resumed(
+    paused: PausedReplay,
+    cursor_ids: Callable[[], str] | None,
+    context_factory: ContextFactory,
+    pause_when: Callable[[ReplayProgress], bool] | None,
+    observer: _RunObserver | None,
+) -> ReplayResult | PausedReplay:
+    """The continuation, inside the run's resumed identifier scope."""
+
+    with use_id_source(cursor_ids):
+        replay = ReplayEngine.resume(paused.cursor, float(paused.cursor.current_index))
+    return _drive(
+        paused.run,
+        replay,
+        cursor_ids,
+        context_factory,
+        pause_when,
+        paused.schedule,
+        paused.algorithms,
+        paused.queue,
+        resumed=True,
+        observer=observer,
+    )
 
 
 def _drive(
@@ -465,6 +577,7 @@ def _drive(
     queue: QueueBook | None,
     *,
     resumed: bool,
+    observer: _RunObserver | None = None,
 ) -> ReplayResult | PausedReplay:
     """The replay loop -- the one :meth:`ReplayBacktest.run` and ``resume`` both take.
 
@@ -475,8 +588,16 @@ def _drive(
     every parent at its asset's events, after the run's step at each, as the
     backtest does; ``queue`` is threaded through each step, as the backtest
     threads it.
+
+    ``observer`` (v4.4, ledger FUT-049), when given, is told the state after
+    every operation the loop performs and the end of every step, exactly as
+    the backtest's loop tells a captured run's (ADR-0055): the run's
+    initialization (on a fresh replay), each record's schedule entries, slice
+    close, step and algorithms' work, and the end of the data. A pause tells it
+    nothing: the step it follows has ended.
     """
 
+    observe = None if observer is None else observer.seen
     total = len(replay.events)
     replayed = replay.current_index
     retention = state.config.pipeline.retention.audit_events
@@ -490,8 +611,22 @@ def _drive(
         last = previous
     # What of the schedule the replay has applied follows from the last record
     # it took, processed or skipped -- see alphalab.backtesting.schedule.
-    inputs = ScheduleCursor.start(schedule, None if last is None else last.timestamp)
+    if state.schedule_binding is not None:
+        # A run that records its schedule is held to it by its own record (v4.4,
+        # FUT-047), whatever a payload or a caller supplied beside it.
+        verify_schedule_binding(state.schedule_binding, schedule.binding)
+    # The registry's delisting settlements (v4.4, FUT-050) join the cursor's schedule
+    # only: the paused replay keeps the schedule it was given, and a resume merges
+    # them again from the same registry.
+    inputs = schedule.cursor_for(
+        state.config,
+        reached=None if last is None else InputsReached(last.timestamp, through=False),
+    )
     ask = not resumed
+    if observer is not None and not resumed:
+        # The run's initialization is its first step, as the backtest's loop counts it.
+        observer.seen(state, inputs.rates)
+        observer.step_ended()
 
     while True:
         if (
@@ -535,12 +670,15 @@ def _drive(
             raise UnsupportedRecordError(
                 f"Replay yielded {type(record).__name__}, not a MarketRecord"
             )
-        inputs, state = inputs.before(state, record.timestamp, context_factory)
+        inputs, state = schedule_before(inputs, state, record.timestamp, context_factory, observe)
         if not _nothing_to_close(state, record.timestamp):  # most records: nothing (TD-137)
             state = RunEngine.close_slice(
                 state, context_factory, inputs.rates, before=record.timestamp
             )
+            if observe is not None:
+                observe(state, inputs.rates)
         # Under a plan the queue book is the children's (ADR-0061), as in the backtest.
+        earlier = state.pipeline.market
         state, result = RunEngine.advance(
             state,
             record,
@@ -548,12 +686,25 @@ def _drive(
             rates=inputs.rates,
             queue=queue if book is None else None,
         )
+        if observe is not None:
+            observe(state, inputs.rates)
         if result is not None and result.queue is not None:
             queue = result.queue
         if book is not None and result is not None:
             book, state, queue = work_children(
-                book, state, result.market_event, inputs.rates, queue, context_factory
+                book,
+                state,
+                result.market_event,
+                inputs.rates,
+                queue,
+                context_factory,
+                earlier,
+                record.payload,
             )
+            if observe is not None:
+                observe(state, inputs.rates)
+        if observer is not None:
+            observer.step_ended()
         # The cursor's lifecycle log is an audit trail like any subsystem's, and
         # a declared retention bounds it as it bounds theirs (v4.1): until then
         # a replay kept one ReplayAdvanced per record whatever the run declared.
@@ -562,11 +713,19 @@ def _drive(
             replay = replace(replay, system_events=kept)
         last = record
         replayed += 1
-    inputs, state = inputs.finish(state, context_factory, None if last is None else last.timestamp)
+    inputs, state = schedule_finish(
+        inputs, state, context_factory, None if last is None else last.timestamp, observe
+    )
     state = RunEngine.close_slice(state, context_factory, inputs.rates)
+    if observe is not None:
+        observe(state, inputs.rates)
     backtest: BacktestResult
     if book is not None:
         book, state = finish_children(book, state)
+        if observe is not None:
+            observe(state, inputs.rates)
+    if observer is not None:
+        observer.step_ended()
     if book is not None and queue is not None:
         backtest = _planned_result(state, book, queue)
     elif queue is not None:

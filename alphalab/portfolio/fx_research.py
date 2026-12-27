@@ -197,12 +197,17 @@ def currency_exposures(positions: Mapping[str, Position]) -> CurrencyAmounts:
     :meth:`~alphalab.portfolio.amounts.CurrencyAmounts.total_in` converts when a
     caller supplies rates and names a currency.
 
-    Market value is ``quantity * market_price`` -- ``Position``'s own
-    definition, in units of whatever the position is denominated in. A
-    contract-bearing position needs its multiplier applied, which
-    :func:`alphalab.conventions.market.contract_notional` does and this does
-    not: applying it here would double it for a caller who had already applied
-    it, and ``Position`` carries no multiplier to tell the two apart.
+    Market value is ``Position``'s own definition, in the currency the position
+    is denominated in: ``quantity * market_price``, times the multiplier its
+    ``economics`` states (ledger ACC-005). A contract booked with its economics
+    is therefore counted at its notional, and nothing is multiplied again here.
+    A position that states no economics is one fully paid unit; for a contract
+    held that way, :func:`alphalab.portfolio.contracts.contract_exposures`
+    applies a declared convention's multiplier to the count and the price.
+
+    Positions alone: what a book is exposed to is its cash as well. A currency's
+    trade-date balance holds the legs of every deliverable FX deal still to settle,
+    so this and the balance together are the exposure with its hedges in it.
     """
 
     amounts = CurrencyAmounts()

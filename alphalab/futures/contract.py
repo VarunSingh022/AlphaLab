@@ -8,9 +8,10 @@ can be tracked as a Position without any change to the portfolio package.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC
 from decimal import Decimal
 
+from alphalab.common.instant import datetime_at
 from alphalab.conventions.tick import TickValue, tick_value
 from alphalab.futures.exceptions import FuturesInputError
 from alphalab.portfolio.position import Position
@@ -64,7 +65,7 @@ def futures_symbol(contract: FutureContract) -> str:
     Format: "{underlying}_{contract_month:%Y%m}", e.g. "CL_202612" for a December
     2026 crude oil contract. Used directly as `Position.asset_id`.
     """
-    month_code = datetime.fromtimestamp(contract.contract_month, tz=UTC).strftime("%Y%m")
+    month_code = datetime_at(contract.contract_month, UTC).strftime("%Y%m")
     return f"{contract.underlying_asset_id}_{month_code}"
 
 
@@ -79,9 +80,15 @@ def open_future_position(
     """Opens a new futures position using the unmodified portfolio Position model.
 
     `quantity` follows the same sign convention as every other Position in AlphaLab:
-    positive to go long, negative to go short. Notional exposure is
-    `quantity * price * contract.multiplier`, computed by the caller -- Position has
-    no concept of a multiplier, consistent with it never being modified for futures.
+    positive to go long, negative to go short.
+
+    The position states no ``economics`` (ledger ACC-005), so its ``market_value``
+    is `quantity * price`, a multiplier of one: notional exposure is
+    `quantity * price * contract.multiplier`, which
+    :func:`~alphalab.portfolio.contracts.contract_exposures` computes from a declared
+    convention. A run that trades a registered future books its positions with the
+    contract's economics, multiplier and daily settlement included, and its figures
+    are already scaled.
 
     ``minor_units`` is the number of decimals of the position's currency's minor
     unit, passed to :class:`~alphalab.portfolio.position.Position`. ``None`` means

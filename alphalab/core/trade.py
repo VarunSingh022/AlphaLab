@@ -2,11 +2,15 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Final
 
 from alphalab.common.evolve import slot_init
 from alphalab.core.enums import Side
 from alphalab.core.exceptions import DomainValidationError
 from alphalab.core.ids import AssetId, FillId, OrderId, TradeId, validate_uuid_id
+
+#: Zero, one value rather than a literal parsed on every trade (v4.4, FUT-054).
+_ZERO: Final = Decimal("0")
 
 
 @slot_init
@@ -42,7 +46,7 @@ class Trade:
             validate_uuid_id(self.order_id, "order_id")
         if not isinstance(self.side, Side):
             raise DomainValidationError("side must be a Side")
-        if self.quantity <= Decimal("0"):
+        if self.quantity <= _ZERO:
             raise DomainValidationError("quantity must be positive")
         if not self.average_price.is_finite():
             raise DomainValidationError("average_price must be a finite number")

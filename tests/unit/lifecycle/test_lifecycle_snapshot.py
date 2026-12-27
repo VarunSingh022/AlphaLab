@@ -19,9 +19,12 @@ from typing import Any
 
 import pytest
 
+from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.ids import id_scope
+from alphalab.common.instant import Instant
 from alphalab.experiment_tracking import complete_run, log_metrics, start_run
 from alphalab.lifecycle import (
+    ApprovalRecord,
     LifecycleState,
     MetricThreshold,
     ValidationMethod,
@@ -393,8 +396,25 @@ def test_a_payload_that_is_not_an_object_is_refused() -> None:
 
 
 def test_the_snapshot_declares_its_schema_version() -> None:
-    assert capture(_state()).schema_version == LIFECYCLE_SNAPSHOT_SCHEMA
-    assert _payload()["schema_version"] == LIFECYCLE_SNAPSHOT_SCHEMA
+    # Every instant of it is decimal seconds, so it is version 2's, as v4.3 wrote
+    # it: version 3 is one that counts nanoseconds (v4.4, ADR-0092).
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
+    assert capture(_state()).schema_version == 2
+    assert _payload()["schema_version"] == 2
+
+
+def test_an_approval_alone_given_at_a_count_needs_the_version_that_counts() -> None:
+    """The last of a lifecycle's instants, and the only one of this state's (ADR-0092)."""
+
+    at = Instant(nanoseconds=1_766_710_000_123_456_789)
+    for when, version in ((1_766_710_000.25, 2), (at, LIFECYCLE_SNAPSHOT_SCHEMA)):
+        approval = ApprovalRecord("momentum", 1, "live", "risk", when)
+        state = replace(LifecycleState(), approvals=AppendOnlyLog((approval,)))
+        snapshot = capture(state)
+        assert snapshot.schema_version == version
+        read = restore(from_primitives(deserialize(serialize(snapshot))), {})
+        assert read == state
+        assert type(read.approvals[0].timestamp) is type(when)
 
 
 def test_an_unknown_schema_version_is_refused() -> None:

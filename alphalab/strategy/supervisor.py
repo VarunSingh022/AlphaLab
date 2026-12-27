@@ -44,6 +44,9 @@ class RuntimeSupervisor:
         FUT-002) is configured only with a value of that type, so that a
         restore reads it back exactly -- see
         :mod:`alphalab.strategy.configuration`. Refused before anything moves.
+        One whose class declares none is read back as JSON reads it, unless
+        ``config`` is a :class:`~alphalab.strategy.configuration.TypedConfiguration`,
+        which keeps the type of every setting (v4.4, ADR-0093).
 
         Raises:
             InvalidTransitionError: If the strategy cannot be configured from

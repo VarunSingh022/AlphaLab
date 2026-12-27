@@ -44,6 +44,7 @@ change to its own.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from decimal import (
@@ -65,6 +66,7 @@ from alphalab.common.exceptions import AlphaLabValidationError
 __all__ = [
     "ACCOUNTING_CONTEXT",
     "ACCOUNTING_PRECISION",
+    "STARTING_CONTEXT",
     "accounting_context",
     "canonical_text",
     "in_accounting_context",
@@ -78,6 +80,22 @@ ACCOUNTING_PRECISION: Final = 34
 #: The pinned context. Never mutate it; :func:`accounting_context` installs a copy.
 ACCOUNTING_CONTEXT: Final = Context(
     prec=ACCOUNTING_PRECISION,
+    rounding=ROUND_HALF_EVEN,
+    Emin=-999999,
+    Emax=999999,
+    capitals=1,
+    clamp=0,
+    flags=[],
+    traps=[InvalidOperation, DivisionByZero, Overflow],
+)
+
+
+#: What :mod:`decimal` starts every process and thread with: 28 digits, half to even. For
+#: research whose result is filed under an identity and was never computed at the ledger's
+#: precision: it is what it always was for a caller who changed nothing, and the same for one
+#: whose own code, or a library it imports, set another (v4.4, V44-F69).
+STARTING_CONTEXT: Final = Context(
+    prec=28,
     rounding=ROUND_HALF_EVEN,
     Emin=-999999,
     Emax=999999,
@@ -198,6 +216,41 @@ def canonical_text(value: Decimal) -> str:
     # zeros and never rounds a digit away.
     exact = Context(prec=len(value.as_tuple().digits), Emin=-999999, Emax=999999)
     return format(value.normalize(exact), "f")
+
+
+def finite_decimal(value: object, field_name: str) -> Decimal:
+    """``Decimal(value)`` for a persisted decimal, refused unless it is finite.
+
+    For the decoders of persisted state that parse their own decimals (v4.4,
+    programme finding V44-F09): no state this library persists holds ``NaN``
+    or ``Infinity``, so one in a payload is corruption, refused as a
+    ``ValueError`` -- an :class:`AlphaLabValidationError` -- that each such
+    decoder already turns into its own refusal.
+
+    Raises:
+        AlphaLabValidationError: If ``value`` is not finite.
+        decimal.InvalidOperation: If ``value`` is not a decimal at all.
+        TypeError: If ``value`` is of a type ``Decimal`` does not read.
+    """
+
+    return require_finite(Decimal(value), field_name)  # type: ignore[arg-type]
+
+
+def finite_float(value: object, field_name: str) -> float:
+    """``float(value)`` for a persisted ratio, refused unless it is finite.
+
+    An instant is read by :func:`~alphalab.common.instant.finite_instant`, which
+    keeps one that counts nanoseconds.
+
+    Raises:
+        AlphaLabValidationError: If ``value`` is not finite.
+        ValueError, TypeError: If ``value`` is not a number ``float`` reads.
+    """
+
+    number = float(value)  # type: ignore[arg-type]
+    if not math.isfinite(number):
+        raise AlphaLabValidationError(f"{field_name} must be finite, got {value!r}")
+    return number
 
 
 def require_finite(

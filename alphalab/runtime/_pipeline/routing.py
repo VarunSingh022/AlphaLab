@@ -8,35 +8,46 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import replace
 from decimal import Decimal
 from types import MappingProxyType
+from typing import Final, NamedTuple
 
-from alphalab.allocation.engine import AllocationEngine
+from alphalab.allocation.alternatives import Alternative, SetOfAlternatives
+from alphalab.allocation.engine import AllocationEngine, DeclinedIntent
 from alphalab.allocation.sizing import SizingModel
 from alphalab.allocation.state import AllocationState
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, unpinned
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import current_id_position
+from alphalab.common.ids import id_position_after
+from alphalab.common.persistent_map import PersistentMap, keep, kept_since
 from alphalab.conventions.lot import LotSpecification
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.order_request import OrderRequest
 from alphalab.core.trade import Trade as CoreTrade
+from alphalab.execution.feedback import OrderNews
 from alphalab.execution.policy import FillPolicy, LatencyPricing
 from alphalab.execution.queue import QueueBook
 from alphalab.execution.report import ExecutionReport
+from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.market.events import MarketEvent
+from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.portfolio.valuation import PortfolioValuation
 from alphalab.risk.decision import RiskDecision
+from alphalab.runtime._pipeline.alternatives import _alternatives_working, _set_asked
 from alphalab.runtime._pipeline.cash import _currency_cash_refusal
 from alphalab.runtime._pipeline.common import (
     _HELD_TIMINGS,
     _NO_LOTS,
     _NO_MINIMUMS,
     _NO_MULTIPLIERS,
+    _asked_by,
     _Routed,
 )
+from alphalab.runtime._pipeline.displayed import _book_for, _held_from
 from alphalab.runtime._pipeline.economics import _economics_of, _working_shares
 from alphalab.runtime._pipeline.instruments import _currency_of, _fund_record
 from alphalab.runtime._pipeline.lifecycle import _await_dealing
@@ -45,10 +56,12 @@ from alphalab.runtime._pipeline.margin import (
     _borrow_refusal,
     _increases,
     _initial_margin_refusal,
+    _margin_standing,
+    _Standing,
     _tick_refusal,
-    margin_position,
 )
 from alphalab.runtime._pipeline.model import (
+    ExecutionPipelineConfig,
     ExecutionPipelineResult,
     ExecutionPipelineState,
     ExecutionRouting,
@@ -56,18 +69,21 @@ from alphalab.runtime._pipeline.model import (
     SettlementRefusal,
 )
 from alphalab.runtime._pipeline.records import (
+    _about,
     _analytics_snapshot,
+    _own_market,
     _settlement_refusal,
     _undelivered_refusal,
 )
 from alphalab.runtime._pipeline.reports import _accepted, _record_venue, _venue_for
+from alphalab.runtime._pipeline.resized import _filled_by, _gave_way, _signed, _yielded
 from alphalab.runtime._pipeline.risk_checks import (
     _committed_positions,
     _record_unpriced,
     _retire_dropped_request,
     _risk_decision,
 )
-from alphalab.runtime._pipeline.settlement import _terms_refusal
+from alphalab.runtime._pipeline.settlement import _forward_refusal, _terms_refusal
 from alphalab.runtime._pipeline.venues import _await_latency
 from alphalab.runtime._pipeline.working import _work_order
 from alphalab.strategy.events import Intent
@@ -76,14 +92,67 @@ from alphalab.strategy.events import Intent
 #: constant so the per-event path allocates nothing for it.
 _NO_BUDGET_PRICES: Mapping[str, Decimal] = MappingProxyType({})
 
+#: :meth:`~alphalab.allocation.engine.AllocationEngine.allocate` for an empty batch,
+#: without the accounting context's switch: it records that it started and does no
+#: arithmetic (v4.4, FUT-054).
+_allocate_nothing = unpinned(AllocationEngine.allocate)
+
+
+#: What :func:`_currencies_priced` keeps beside the prices, by name.
+_PRICED: Final = "the currencies the prices are in"
+
+#: What works of the sets a batch adds to, when none of its intents names one.
+_NO_SETS: Final[Mapping[SetOfAlternatives, tuple[Alternative, ...]]] = MappingProxyType({})
+
+
+class _Priced(NamedTuple):
+    """The currencies the prices of a run configured this way are in."""
+
+    config: ExecutionPipelineConfig
+    currencies: tuple[str, ...]
+
+
+def _currencies_priced(
+    config: ExecutionPipelineConfig,
+    registry: InstrumentRegistry,
+    market_prices: Mapping[str, Decimal],
+) -> tuple[str, ...]:
+    """The currencies ``market_prices`` are in, other than the budget's, that the run settles.
+
+    In the order they were first priced in. Kept beside the prices, so an event looks
+    up the assets priced since the last one asked and not every one the run has priced.
+
+    An instrument in a currency this pipeline cannot settle is not counted. Its
+    request is dropped by _settlement_refusal before an order exists, so pricing it
+    against the budget is work nobody uses -- and would demand a rate for a pair the
+    run has no reason to hold, turning a settlement refusal into a MissingRateError
+    that names the wrong problem.
+    """
+
+    found: tuple[str, ...] = ()
+    priced: Iterable[str] = market_prices
+    kept = market_prices if isinstance(market_prices, PersistentMap) else None
+    before = None if kept is None else kept_since(kept, _PRICED)
+    if before is not None and before[0].config is config:
+        found, priced = before[0].currencies, before[1]
+    settled = config.settlement_currencies - {config.budget.currency}
+    for asset_id in priced:
+        currency = _currency_of(registry, asset_id)
+        if currency in settled and currency not in found:
+            found += (currency,)
+    if kept is not None:
+        keep(kept, _PRICED, _Priced(config, found))
+    return found
+
 
 def _budget_prices(
     state: ExecutionPipelineState,
+    intents: tuple[Intent, ...],
     market_prices: Mapping[str, Decimal],
     rates: FxRates,
     as_of: float,
 ) -> Mapping[str, Decimal]:
-    """Every observed price, expressed in the capital budget's currency.
+    """The price of each asset ``intents`` name, expressed in the capital budget's currency.
 
     The seam that keeps ``alphalab.allocation`` free of exchange rates. That
     package sizes and nets in arithmetic and has never imported
@@ -100,7 +169,13 @@ def _budget_prices(
 
     A pair no rate covers raises rather than being summed anyway: an order whose
     cost against the budget nobody can state is not an order this pipeline will
-    size.
+    size. That is asked of every currency something has been priced in, whatever
+    the batch is for.
+
+    The figure is a price, so it is not rounded to the budget currency's minor unit
+    the way money is. Until v4.4 it was, and a target weight in an instrument worth
+    two yen was sized a third too large, one worth a third of a cent stopped the
+    run, and what an order committed was counted at the rounded price (V44-F39).
 
     Raises:
         MissingRateError: If an asset trades in a currency the table cannot
@@ -113,20 +188,16 @@ def _budget_prices(
     if not state.config.is_multi_currency or registry is None or not budget_currency:
         return _NO_BUDGET_PRICES
 
-    permitted = state.config.settlement_currencies
+    in_force = {
+        currency: rates.rate_at(currency, budget_currency, as_of).rate
+        for currency in _currencies_priced(state.config, registry, market_prices)
+    }
     converted: dict[str, Decimal] = {}
-    for asset_id, price in market_prices.items():
-        currency = _currency_of(registry, asset_id)
-        if currency is None or currency == budget_currency:
-            continue
-        if currency not in permitted:
-            # An instrument this pipeline cannot settle. Its request is dropped
-            # by _settlement_refusal before an order exists, so pricing it
-            # against the budget is work nobody uses -- and would demand a rate
-            # for a pair the run has no reason to hold, turning a settlement
-            # refusal into a MissingRateError that names the wrong problem.
-            continue
-        converted[asset_id] = rates.convert(price, currency, budget_currency, as_of).converted
+    for intent in intents:
+        price = market_prices.get(intent.instrument)
+        rate = in_force.get(_currency_of(registry, intent.instrument) or "")
+        if price is not None and rate is not None:
+            converted[intent.instrument] = ACCOUNTING_CONTEXT.multiply(price, rate)
     return converted
 
 
@@ -161,6 +232,10 @@ def _route_requests(
     unpriced: list[OrderRequest] = []
     refusals: list[SettlementRefusal] = []
     dropped: list[tuple[OrderRequest, str]] = []
+    # What has filled, in this batch, of each set of alternatives, where it moved the
+    # position, and by which order: an alternative asked for with it is placed with that
+    # much less (ADR-0099).
+    spent: dict[SetOfAlternatives, tuple[Decimal, Decimal, OrderId]] = {}
     current = state
     # An intent for an asset the run never priced can end before it is a
     # request: a sizing model that needs a price refuses it (ledger ALC-003), so
@@ -184,7 +259,9 @@ def _route_requests(
         ):
             current = _record_unpriced(current, asset_id, instant)
 
-    breached: MarginPosition | bool | None = False  # not yet asked
+    breached: MarginPosition | _Standing | bool | None = False  # not yet asked
+    shown_in = _about(event) if requests else None
+    simulated = state.config.routing is ExecutionRouting.SIMULATED
     for request in requests:
         # An order that would increase a position while the account is below
         # its maintenance margin is refused: only reductions trade while a
@@ -192,11 +269,12 @@ def _route_requests(
         # Margin, an initial margin and a borrow are an instrument's declarations:
         # a run that declares no instruments refuses no growth, and is not asked
         # whether this order grows a position (v4.3, WS-15, TD-142).
-        if current.config.instruments is not None and _increases(current, request):
+        if current.config.instruments is not None and _increases(current, request, instant):
             if breached is False:
-                margin = margin_position(current, rates, instant)
-                breached = margin if margin is not None and margin.in_breach else None
-            if isinstance(breached, MarginPosition):
+                standing = _margin_standing(current, rates, instant)
+                below = standing is not None and standing.equity < standing.maintenance
+                breached = standing if below else None
+            if isinstance(breached, MarginPosition | _Standing):
                 dropped.append(
                     (
                         request,
@@ -268,7 +346,7 @@ def _route_requests(
         # A book settling several currencies pays each fill from the cash of its
         # own: a purchase that cash cannot pay is refused here, not at the fill
         # (ACC-017; buying power is the base currency's sum of them all).
-        unpayable = _currency_cash_refusal(current, request, instant)
+        unpayable = _currency_cash_refusal(current, request, rates, instant)
         if unpayable is not None:
             dropped.append((request, unpayable))
             current = _retire_dropped_request(current, request.order_id, instant)
@@ -280,6 +358,9 @@ def _route_requests(
             current = _retire_dropped_request(current, request.order_id, instant)
             continue
         unworkable = _terms_refusal(current, request, instant)
+        if unworkable is None and current.config.account.forwards is not None:
+            # A forward this account must value before it settles, and could not (ADR-0084).
+            unworkable = _forward_refusal(current, request.asset_id, instant, rates)
         if unworkable is not None:
             dropped.append((request, unworkable))
             current = _retire_dropped_request(current, request.order_id, instant)
@@ -309,26 +390,29 @@ def _route_requests(
         current = evolve(current, risk=risk, oms=oms)
         if venue is not None:
             current, order = _record_venue(current, order, venue, instant)
-        if (
-            current.config.routing is ExecutionRouting.SIMULATED
-            and _fund_record(current, order.asset_id) is not None
-        ):
+        of = None if request.terms.one_of is None else _set_asked(request)
+        if of is not None and of in spent:
+            current, order = _yielded(current, order, *spent[of], instant)
+            if order.is_closed:
+                orders.append(order)
+                continue
+        if simulated and _fund_record(current, order.asset_id) is not None:
             # An open-ended fund deals at its NAV: held until its dealing day's
             # close, it fills at the fund's first price after (ADR-0076).
             current, dealt = _await_dealing(current, order, instant)
             orders.append(dealt)
             continue
-        if (
-            current.config.routing is ExecutionRouting.SIMULATED
-            and current.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT
-        ):
+        if simulated and current.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT:
             current, held = _await_latency(current, order, instant, event.timestamp)
             if held is not None:
                 # Kept from the market until its latency has passed: its first
-                # turn is its asset's first event at or after then (ADR-0060).
+                # turn is its asset's first event at or after then (ADR-0060). The
+                # step records the order as it was sent, and the state what it is to
+                # do where it arrives (V44-F58).
                 orders.append(held)
+                current, _ = _held_from(current, held, event)
                 continue
-        if current.config.routing is not ExecutionRouting.SIMULATED:
+        if not simulated:
             # The order is now working and belongs to whoever routes it -- the
             # venue, or the execution algorithm working it in children. No fill
             # is invented, the order is not closed out, and its reservation
@@ -341,14 +425,34 @@ def _route_requests(
             # whose feedback placed it (EXE-005). Its reservation stays held
             # until then.
             orders.append(order)
+            current, _ = _held_from(current, order, event)
             continue
+        asked, book = policy, None
+        if current.execution.walked is not None:
+            # Its own instrument's book, as the orders before it left it (ADR-0086).
+            asked, book = _book_for(current, event, order.asset_id, policy)
         current, new_reports, new_fills, new_trades = _work_order(
-            current, order, event, policy, rates, arriving=True
+            current,
+            order,
+            # Most orders are placed on their own instrument's event, which is its market.
+            event if shown_in == order.asset_id else _own_market(current, event, order.asset_id),
+            asked,
+            rates,
+            arriving=True,
+            book=book,
         )
         orders.append(order)
         reports.extend(new_reports)
         fills.extend(new_fills)
         trades.extend(new_trades)
+        if of is not None and new_reports:
+            current, gave = _gave_way(current, order, new_reports, instant)
+            orders.extend(gave)
+            nothing, filled = Decimal("0"), _filled_by(new_reports)
+            taken, moved, _ = spent.get(of, (nothing, nothing, order.order_id))
+            taken = ACCOUNTING_CONTEXT.add(taken, filled)
+            moved = ACCOUNTING_CONTEXT.add(moved, _signed(order, filled))
+            spent[of] = taken, moved, order.order_id
 
     return current, _Routed(
         tuple(decisions),
@@ -389,7 +493,7 @@ def _step_result(
         portfolio_snapshots=current.portfolio_snapshots.append(
             _analytics_snapshot(valuation, event.timestamp)
         ),
-        id_position=current_id_position(),
+        id_position=id_position_after(current.id_position),
     )
 
     return ExecutionPipelineResult(
@@ -416,7 +520,9 @@ def _allocate(
     rates: FxRates,
     timestamp: float,
     sizing_model: SizingModel | None = None,
-) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
+    *,
+    loose: Collection[str] = (),
+) -> tuple[AllocationState, tuple[OrderRequest, ...], tuple[OrderNews, ...]]:
     """Allocate intents with everything allocation reads and cannot see for itself.
 
     The one call every allocation on the path makes -- a market event's, a
@@ -424,6 +530,13 @@ def _allocate(
     same facts: prices in the budget's currency, the committed positions long-only
     judges, each target strategy's working share (FEA-001), and each asset's lot
     grid and minimum notional from its declared economics (ACC-005).
+
+    ``loose`` names the assets whose intents are several strategies' parts of one trade
+    the account is made to make, where a part is no order by itself. Together they are
+    one: whole lots, whole units and no less than the smallest order. So none of those is
+    asked of each, which would round every part to nothing (V44-F54).
+
+    With the requests comes what was declined, for whoever asked to be told (ADR-0098).
     """
 
     constraints = state.config.allocation_constraints
@@ -433,30 +546,54 @@ def _allocate(
         # or any asset's grid, each of which an empty batch leaves empty (v4.3,
         # WS-15). The budget's prices are still read: converting them is what
         # can refuse, in a multi-currency run, and a refusal is not skipped.
-        return AllocationEngine.allocate(
+        # It computes nothing either, so it needs no context of its own.
+        allocation, requests = _allocate_nothing(
             state.allocation,
             intents,
             market_prices,
             state.config.sizing_model if sizing_model is None else sizing_model,
             constraints,
             timestamp,
-            _budget_prices(state, market_prices, rates, timestamp),
+            _budget_prices(state, intents, market_prices, rates, timestamp),
         )
+        return allocation, requests, ()
     lots, minimums, multipliers = _instrument_grid(state, intents)
-    return AllocationEngine.allocate(
+    if loose:
+        lots = {asset_id: lot for asset_id, lot in lots.items() if asset_id not in loose}
+        minimums = {asset_id: each for asset_id, each in minimums.items() if asset_id not in loose}
+        constraints = replace(constraints, enforce_integer_quantities=False)
+    declined: list[DeclinedIntent] = []
+    for intent in intents:
+        if intent.terms.one_of is not None:
+            names_a_set = True
+            break
+    else:
+        names_a_set = False
+    allocation, requests = AllocationEngine.allocate(
         state.allocation,
         intents,
         market_prices,
         state.config.sizing_model if sizing_model is None else sizing_model,
         constraints,
         timestamp,
-        _budget_prices(state, market_prices, rates, timestamp),
+        _budget_prices(state, intents, market_prices, rates, timestamp),
         positions=_committed_positions(state, intents),
         working=_working_shares(state, intents),
         lots=lots,
         minimum_notionals=minimums,
         multipliers=multipliers,
+        declined=declined,
+        alternatives=_alternatives_working(state, intents) if names_a_set else _NO_SETS,
     )
+    if not declined:
+        return allocation, requests, ()
+    return allocation, requests, tuple(
+        OrderNews(
+            each.refusal_id, _asked_by(*each.strategy_ids), reason=each.reason,
+            refused=each.asset_id,
+        )
+        for each in declined
+    )  # fmt: skip
 
 
 def _instrument_grid(

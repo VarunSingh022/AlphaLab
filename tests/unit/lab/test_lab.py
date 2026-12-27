@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import inspect
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -47,7 +47,7 @@ from alphalab.runtime.assumptions import execution_assumptions
 from alphalab.runtime.execution_pipeline import ExecutionPipelineConfig
 from alphalab.runtime.retention import RetentionPolicy
 from alphalab.runtime.run import ExecutionMode, RunConfig
-from alphalab.strategy import Staged, TargetWeightIntents, TopScores
+from alphalab.strategy import Staged, TargetWeightIntents, TopScores, TypedConfiguration
 
 D = Decimal
 ROOT = Path(__file__).resolve().parents[3]
@@ -160,6 +160,17 @@ def test_every_choice_a_builder_takes_is_required() -> None:
             assert parameter.default is inspect.Parameter.empty, f"lab.{name}({parameter.name})"
 
 
+def test_a_configuration_names_the_strategy_that_may_divide_its_capital() -> None:
+    built = lab.run_config(**_arguments())
+    divided = lab.with_allocator(built, "META")
+    assert divided.pipeline.budget.allocator == "META" and built.pipeline.budget.allocator == ""
+    undone = replace(divided.pipeline.budget, allocator="")
+    assert replace(divided, pipeline=replace(divided.pipeline, budget=undone)) == built
+    for nobody in ("", 7):
+        with pytest.raises(lab.LabError, match="named by its strategy id"):
+            lab.with_allocator(built, nobody)  # type: ignore[arg-type]
+
+
 def test_a_session_is_named_by_its_name_and_hypothesis_wherever_it_is_stored(
     tmp_path: Path,
 ) -> None:
@@ -263,6 +274,28 @@ def test_an_experiment_through_lab_is_the_experiment_written_by_hand() -> None:
     )  # fmt: skip
     assert grid.spec == by_hand and grid.spec.experiment_id == by_hand.experiment_id
     assert grid.definition.spec == grid.spec
+
+
+class _Asking(Staged):
+    """A strategy whose author asks for its settings with their types (ADR-0093)."""
+
+    configuration_type = TypedConfiguration
+
+
+def test_a_strategy_that_asks_for_typed_settings_is_given_its_candidate_as_them() -> None:
+    def asking(settings: Settings) -> Staged:
+        return _Asking("LABIDEA", signal=Recent(settings.days), construction=TopScores(1, D("0.5")),
+                       expression=TargetWeightIntents(MARKET), trade_from=T0)  # fmt: skip
+
+    grid = lab.experiment(_session(), **{**_experiment_arguments(), "idea": asking})
+    trial = grid.spec.trials()[0]
+    (held,) = grid.registry.runner(grid.runner)(trial).strategy_state.strategies.values()
+    assert held.config == TypedConfiguration.of(trial.configuration)
+    assert held.config.value == Settings(1)
+
+    plain = lab.experiment(_session(), **_experiment_arguments())
+    (held,) = plain.registry.runner(plain.runner)(trial).strategy_state.strategies.values()
+    assert held.config == Settings(1)
 
 
 def test_an_experiment_refuses_what_it_cannot_derive_an_identity_from() -> None:

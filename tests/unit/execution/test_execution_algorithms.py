@@ -8,6 +8,7 @@ from uuid import UUID
 
 import pytest
 
+from alphalab.common.instant import Instant
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import OrderStatus, OrderType, Side
 from alphalab.core.order_request import OrderRequest
@@ -227,6 +228,53 @@ def test_a_partly_covered_interval_expects_its_volume_pro_rata() -> None:
         (100.0, 200.0, D("18")),
         (200.0, 250.0, D("36")),
     ]
+
+
+def test_a_schedule_of_counted_instants_is_the_one_its_floats_give() -> None:
+    """Shares of a span are decimal: a counted instant enters one by its count (ADR-0092)."""
+
+    start, end = Instant.of(seconds=50), Instant.of(seconds=250, nanoseconds=500_000_000)
+    counted = VolumeProfile(
+        tuple(
+            IntervalVolume(Instant.of(seconds=100 * k), Instant.of(seconds=100 * (k + 1)), volume)
+            for k, volume in enumerate((D("5000"), D("1000"), D("4000")))
+        ),
+        "twenty-day average",
+    )
+    for profile, basis in (
+        (_profile("5000", "1000", "4000"), ScheduleBasis.VOLUME),
+        (_profile("5000", None, "4000"), ScheduleBasis.TIME_FALLBACK),
+    ):
+        volumes = counted if basis is ScheduleBasis.VOLUME else profile
+        stated, held = (
+            plan_schedule(
+                D("100"),
+                VWAP(over, MissingVolumePolicy.TIME_WEIGHTED, Urgency.neutral()),
+                _terms(start=low, end=high),
+            )
+            for over, low, high in ((profile, 50.0, 250.5), (volumes, start, end))
+        )
+        assert stated.basis is held.basis is basis
+        assert held.slices == stated.slices
+        assert type(held.slices[0].start) is Instant
+
+
+def test_shares_of_a_window_of_nanoseconds_are_of_its_nanoseconds() -> None:
+    """Intervals of 300, 100 and 600, which as floats are 238, 238 and 477 (ADR-0092)."""
+
+    edges = [Instant(nanoseconds=1_766_710_000 * 10**9 + k) for k in (0, 300, 400, 1_000)]
+
+    def shares(quantity: int, start: Instant, end: Instant, volume: Decimal | None) -> list[int]:
+        intervals = tuple(IntervalVolume(low, high, volume) for low, high in pairwise(edges))
+        profile = VolumeProfile(intervals, "the tape")
+        vwap = VWAP(profile, MissingVolumePolicy.TIME_WEIGHTED, Urgency.neutral())
+        schedule = plan_schedule(D(quantity), vwap, _terms(start=start, end=end))
+        return [int(each.quantity) for each in schedule.slices]
+
+    assert shares(100, edges[0], edges[-1], None) == [30, 10, 60]
+    # Clipped to a third of the first interval and half of the last, of equal volumes.
+    late, soon = (Instant(nanoseconds=edges[0].nanoseconds + k) for k in (200, 700))
+    assert shares(11, late, soon, D("6000")) == [2, 6, 3]
 
 
 def test_an_interval_expected_to_trade_nothing_gets_nothing() -> None:

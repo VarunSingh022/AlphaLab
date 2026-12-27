@@ -161,7 +161,8 @@ fixtures every later build reads (`tests/fixtures/snapshots/v3.13.0`).
 
 **Known limitations**
 
-- **A strategy's configuration is persisted as JSON reads it.** A `Decimal` in
+- **A strategy's configuration is persisted as JSON reads it.** (Settled in v4.4,
+  ADR-0093: one given as a `TypedConfiguration` keeps its types.) A `Decimal` in
   `configure`'s value reads back as a string; nothing on the execution path reads
   it, and a run's identity is unaffected.
 - **Certified identities are per host class.** A float computed through another

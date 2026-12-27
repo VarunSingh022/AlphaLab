@@ -327,7 +327,9 @@ ADR-0026 refuses it permanently and with a reason: showing a strategy the
 capital its own intent will later reserve invites it to pre-size, duplicating
 `AllocationEngine`'s authority (ADR-0015). v2.15 does not add it. A strategy sees
 its *share* of live orders through `orders`, which is attribution, and no
-allocation decision is exposed.
+allocation decision is exposed. (Since v4.4 it also sees the amount it was given,
+which precedes an intent and which a run may now change; what follows one is still
+refused. ADR-0026 says why, as ADR-0096 amended it.)
 
 ## 12. Credentials are held by one type that will not render them
 

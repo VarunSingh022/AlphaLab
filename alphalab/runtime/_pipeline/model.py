@@ -263,7 +263,9 @@ class ExecutionPipelineConfig:
     def is_multi_currency(self) -> bool:
         """Whether this pipeline may produce a book holding two currencies."""
 
-        return len(self.settlement_currencies) > 1
+        # Without a second currency declared there is one; asked on every order, so the
+        # set is built only when one is (v4.4, FUT-054).
+        return bool(self.also_settles) and len(self.settlement_currencies) > 1
 
 
 class UnpricedReason(Enum):
@@ -377,6 +379,9 @@ class ChildTurn:
             in full; ``CANCELLED`` for a market child's unfilled remainder, which
             is withdrawn after its one attempt, as a market order's is;
             ``REJECTED`` or ``EXPIRED`` when the fill policy decided so.
+        waits: Whether the child has still to take: it had no turn at this event,
+            since the run's fill policy walks a book and none stood (v4.4,
+            ADR-0086), or since its venue let nothing trade (V44-F58).
     """
 
     state: ExecutionPipelineState
@@ -385,6 +390,7 @@ class ChildTurn:
     trades: tuple[CoreTrade, ...]
     filled: Decimal
     outcome: OrderStatus | None
+    waits: bool = False
 
 
 @clonable
@@ -491,6 +497,10 @@ class MarginHolding:
     #: An option the account's model reprices: its facts, ``units`` per
     #: contract held (FUT-026); ``None`` otherwise.
     option: OptionRisk | None = None
+    #: What it lends the account beyond its own requirement (v4.4, ADR-0097): the value of
+    #: a long holding its terms let be bought on margin, less its haircut and what it
+    #: requires at the initial rate. Zero for any other.
+    lent: Decimal = Decimal("0")
 
     def exposure(self, quantity: Decimal | None = None) -> MarginExposure:
         """This position as a margin model reads it, at ``quantity`` units (its own by default).
@@ -593,6 +603,30 @@ class MarginPosition:
         """What a liquidation restores: the initial requirement less the equity."""
 
         return max(Decimal("0"), self.initial - self.equity)
+
+    @property
+    def excess(self) -> Decimal:
+        """What new margined positions may require: the equity less the initial requirement.
+
+        Of the positions held. What the orders still working would require as well is
+        for the reader to take from it (v4.4, ADR-0097).
+        """
+
+        return max(Decimal("0"), ACCOUNTING_CONTEXT.subtract(self.equity, self.initial))
+
+    @property
+    def lent(self) -> Decimal:
+        """What the holdings bought on margin lend beyond their own requirement (v4.4, ADR-0097).
+
+        An order charged its margin may commit it once the cash is spent. What of it is
+        borrowed already is the account's cash below zero.
+        """
+
+        ctx = ACCOUNTING_CONTEXT
+        total = Decimal("0")
+        for holding in self.holdings:
+            total = ctx.add(total, holding.lent)
+        return total
 
 
 @dataclass(frozen=True, slots=True)

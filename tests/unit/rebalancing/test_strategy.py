@@ -17,7 +17,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
@@ -265,6 +265,17 @@ def test_its_book_is_its_share_of_each_fill() -> None:
     assert rebalancer.holdings == {A: Decimal("6"), B: Decimal("-3")}
     rebalancer.on_fill(context(), fill(A, Decimal("-6")))
     assert rebalancer.holdings == {B: Decimal("-3")}
+
+
+def test_its_share_of_an_order_netted_with_another_strategys_is_not_the_orders_side() -> None:
+    """The account bought ten: four of them its own, and then three it sold among them."""
+
+    rebalancer = strategy()
+    bought = fill(A, Decimal("10"))
+    rebalancer.on_fill(context(), replace(bought, attributed_quantity=Decimal("4")))
+    assert rebalancer.holdings == {A: Decimal("4")}
+    rebalancer.on_fill(context(), replace(bought, attributed_quantity=Decimal("-3")))
+    assert rebalancer.holdings == {A: Decimal("1")}
 
 
 def test_a_certified_answer_is_sent_as_lot_rounded_targets() -> None:

@@ -283,10 +283,14 @@ def test_the_loop_tells_the_observer_of_no_state_it_was_last_told_of(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     told: list[bool] = []
+    last: RunState | None = None
     real = capture._Capture.seen
 
     def seen(self: capture._Capture, state: RunState, rates: FxRates) -> None:
-        told.append(state is self._state)
+        # Kept here: the capture reads what it is told in batches (FUT-054).
+        nonlocal last
+        told.append(state is last)
+        last = state
         real(self, state, rates)
 
     monkeypatch.setattr(capture._Capture, "seen", seen)
@@ -308,17 +312,16 @@ class Measures:
 
 
 def test_a_record_of_numbers_is_written_by_one_template_as_serialize_writes_it() -> None:
-    assert capture._numeric_fields(Measures, ("amount", "at", "count")) == (
-        (Decimal, float, int),
-        (1,),
-    )
-    assert capture._numeric_fields(One, ("value",)) is None
+    """By one function that writes the Decimals and floats in place, since v4.4 (FUT-054)."""
+
+    assert capture._declared(Measures) == {"amount": [Decimal], "at": [float], "count": []}
+    assert capture._declared(One) == {"value": []}
     numbers: Any = [
         Measures(Decimal("-1.50"), 2.5, 7),
         Measures(Decimal("NaN"), -0.0, -(10**30)),
         Measures(Decimal("1E+3"), 5e-324, 0),
     ]
-    # A value not of its declared exact type is written field by field, as before.
+    # A value not of its declared exact type is written by its own type's writer.
     five: Any = 5
     two: Any = 2.0
     numbers += [

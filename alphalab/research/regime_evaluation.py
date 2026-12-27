@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Final
 
+from alphalab.common.instant import kept_instant, with_instants_written
 from alphalab.econometrics.regimes import RegimeFit
 from alphalab.research.exceptions import ResearchValidationError
 from alphalab.research.metrics import (
@@ -95,7 +96,7 @@ def labels_from_fit(
         raise ResearchValidationError(f"Labels come from a RegimeFit, got {fit!r}.")
     if not isinstance(decoding, Decoding):
         raise ResearchValidationError(f"A decoding is a Decoding, got {decoding!r}.")
-    stamps = [float(instant) for instant in instants]
+    stamps = [kept_instant(instant) for instant in instants]
     if len(stamps) != len(fit.filtered):
         raise ResearchValidationError(
             f"The fit holds {len(fit.filtered)} observations; {len(stamps)} instants were given."
@@ -187,7 +188,7 @@ def regime_conditioned_evaluation(
             not valid, or no period begins at a labelled instant.
     """
 
-    stamps = [float(instant) for instant in instants]
+    stamps = [kept_instant(instant) for instant in instants]
     series = [float(value) for value in returns]
     if len(series) != len(stamps) - 1:
         raise ResearchValidationError(
@@ -244,8 +245,10 @@ def regime_conditioned_evaluation(
     present = set(stamps)
     identity = json.dumps(
         {
-            "instants": stamps,
-            "labels": sorted([stamp, label] for stamp, label in labels.items() if stamp in present),
+            "instants": with_instants_written(stamps),
+            "labels": with_instants_written(
+                sorted([stamp, label] for stamp, label in labels.items() if stamp in present)
+            ),
             "periods_per_year": periods_per_year,
             "returns": series,
             "risk_free_rate": float(risk_free_rate),

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from alphalab.common.instant import Instant
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import OrderStatus, Side
 from alphalab.core.order_request import OrderRequest
@@ -281,6 +282,20 @@ def test_latency_names_its_ends_units_and_clocks() -> None:
     assert fill.seconds == D("1.25") and not fill.mixed_clocks
     missing = measure_latency(timeline, LifecycleMark.SUBMISSION, LifecycleMark.TERMINAL)
     assert missing.seconds is None and "terminal" in missing.reason
+
+
+def test_a_latency_between_counted_instants_is_exact() -> None:
+    """Forty-one nanoseconds, where the two floats nearest them are one number (ADR-0092)."""
+
+    sent = Instant(nanoseconds=1_700_000_000_123_456_700)
+    heard = Instant(nanoseconds=1_700_000_000_123_456_741)
+    assert float(sent) == float(heard)
+    timeline = _timeline(
+        (LifecycleMark.SUBMISSION, sent, ClockSource.LOCAL),
+        (LifecycleMark.ACKNOWLEDGEMENT, heard, ClockSource.LOCAL),
+    )
+    measured = measure_latency(timeline, LifecycleMark.SUBMISSION, LifecycleMark.ACKNOWLEDGEMENT)
+    assert measured.seconds == D("0.000000041")
 
 
 def test_an_end_before_its_start_is_inconsistent_never_negative() -> None:

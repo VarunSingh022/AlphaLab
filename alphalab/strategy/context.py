@@ -171,6 +171,23 @@ class DepthViewProtocol(Protocol):
         ...
 
 
+@runtime_checkable
+class OrderFeedViewProtocol(Protocol):
+    """A market view that reads the orders of an order-by-order feed (v4.4, ADR-0100).
+
+    The view the pipeline hands a strategy implements it: ``feed_orders(asset_id)`` is
+    every order the feed has resting in the asset, by the feed's id --
+    a :class:`~alphalab.market.depth.RestingOrder`, its side, price and what is left of
+    it -- or ``None`` where no such feed has built a book. The run's own orders are not
+    among them: they are in ``context.orders``. A protocol of its own, as
+    :class:`DepthViewProtocol` is.
+    """
+
+    def feed_orders(self, asset_id: str) -> Mapping[str, Any] | None:
+        """``asset_id``'s resting orders by id, or ``None`` when no feed has listed any."""
+        ...
+
+
 class ScopedLoggerProtocol(Protocol):
     """Structured, strategy-scoped write-only logger."""
 
@@ -218,7 +235,7 @@ class RiskViewProtocol(Protocol):
 
     @property
     def margin(self) -> Any:
-        """Current margin status."""
+        """Current margin status: gross exposure against net asset value."""
         ...
 
     @property
@@ -228,6 +245,34 @@ class RiskViewProtocol(Protocol):
 
     def volatility_surface(self, underlying: str, source: str | None = None) -> Any:
         """The latest volatility surface delivered for ``underlying``, or ``None`` (FUT-039)."""
+        ...
+
+
+@runtime_checkable
+class MarginViewProtocol(Protocol):
+    """A risk view that reads what an account on margin and its dealers require (v4.4, ADR-0097).
+
+    The view the pipeline hands a strategy implements it, as :attr:`StrategyContext.risk_view`.
+    A protocol of its own, not members added to :class:`RiskViewProtocol`, so no
+    implementation of that protocol outside AlphaLab stops satisfying it:
+    ``isinstance(context.risk_view, MarginViewProtocol)`` says whether a view reads margin.
+    """
+
+    @property
+    def account_margin(self) -> Any | None:
+        """What the account's positions on margin require now, or ``None`` where none is held.
+
+        A :class:`~alphalab.runtime.execution_pipeline.MarginPosition`: the figures the run
+        calls margin on (v4.4, ADR-0097).
+        """
+        ...
+
+    @property
+    def dealer_margin(self) -> Sequence[Any]:
+        """What each of the account's FX margin agreements requires now, and holds.
+
+        A :class:`~alphalab.portfolio.fx_margin.FxMarginPosition` for each (v4.4, ADR-0097).
+        """
         ...
 
 
@@ -488,6 +533,11 @@ class NoMarket:
 
         return None
 
+    def feed_orders(self, asset_id: str) -> Mapping[str, Any] | None:
+        """No orders either (ADR-0100)."""
+
+        return None
+
     def price(self, asset_id: str) -> Decimal | None:
         return None
 
@@ -502,6 +552,8 @@ class NoRiskView:
     ``active_limits``, ``margin`` and ``exposure`` answer ``None``: there is no
     honest empty value for a limit set, and inventing a permissive one would
     read as "no limits apply" to a strategy checking its own headroom.
+    ``account_margin`` is ``None`` and ``dealer_margin`` empty, as they are where
+    nothing is held on margin: :attr:`available` says which.
     """
 
     @property
@@ -535,6 +587,14 @@ class NoRiskView:
     @property
     def margin(self) -> Any:
         return None
+
+    @property
+    def account_margin(self) -> Any | None:
+        return None
+
+    @property
+    def dealer_margin(self) -> Sequence[Any]:
+        return ()
 
     @property
     def exposure(self) -> Any:
@@ -679,6 +739,74 @@ class NoHoldings:
         return ()
 
 
+@runtime_checkable
+class CapitalProtocol(Protocol):
+    """What a strategy's target weights are fractions of, and what an allocator divides (v4.4).
+
+    Every strategy reads its own ``amount``. The one the run's budget names as its
+    allocator (ADR-0096) also reads each member's: who they are, what each has and what
+    each holds. To any other strategy there are no members.
+    :class:`~alphalab.runtime.context_views.CapitalView` implements it, and the pipeline
+    overlays it on every dispatch.
+    """
+
+    @property
+    def available(self) -> bool:
+        """Whether the run says what this strategy's capital is at all."""
+        ...
+
+    @property
+    def amount(self) -> Decimal:
+        """This strategy's capital now, in the budget's currency: what a weight is a fraction of."""
+        ...
+
+    @property
+    def members(self) -> tuple[str, ...]:
+        """The strategies this one divides capital among, by id; none unless it is the allocator."""
+        ...
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        """What a member has now, or ``None`` for a strategy that is not one of ``members``."""
+        ...
+
+    def holdings(self, strategy_id: str) -> HoldingsProtocol:
+        """What a member holds, as its own ``context.holdings`` says it.
+
+        For a strategy that is not one of ``members``, a view whose ``available`` is false.
+        """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class NoCapital:
+    """Capital for a context built outside the execution pipeline (v4.4, ADR-0096).
+
+    The counterpart of :class:`NoHoldings`, and the same rule: :attr:`available` says
+    nothing was supplied, so zero is never mistaken for a strategy given nothing.
+    """
+
+    @property
+    def available(self) -> bool:
+        return False
+
+    def __bool__(self) -> bool:
+        return False
+
+    @property
+    def amount(self) -> Decimal:
+        return Decimal("0")
+
+    @property
+    def members(self) -> tuple[str, ...]:
+        return ()
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        return None
+
+    def holdings(self, strategy_id: str) -> HoldingsProtocol:
+        return NoHoldings()
+
+
 @dataclass(frozen=True, slots=True)
 class NoUniverse:
     """A universe for a context built outside the execution pipeline.
@@ -737,10 +865,12 @@ class NoUniverse:
 class StrategyContext:
     """
     The single object through which a strategy observes the outside world.
-    Constructed or pooled per hook invocation. Purely immutable and read-only.
+    Constructed for each hook invocation; nothing is pooled. Purely immutable and
+    read-only.
 
     ``history``, ``universe`` and, since v4.3, ``holdings`` default to
-    :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`. A caller
+    :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`, and since v4.4
+    ``capital`` to :class:`NoCapital`. A caller
     building a context outside the execution
     pipeline -- a test, the reinforcement-learning environment -- omits them
     rather than fabricating a placeholder, and gets a value that *says* it
@@ -767,6 +897,7 @@ class StrategyContext:
     history: HistoryAccessorProtocol = field(default_factory=NoHistory)
     universe: UniverseProtocol = field(default_factory=NoUniverse)
     holdings: HoldingsProtocol = field(default_factory=NoHoldings)
+    capital: CapitalProtocol = NoCapital()
 
 
 @dataclass(frozen=True, slots=True)

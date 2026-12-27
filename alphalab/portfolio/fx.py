@@ -78,17 +78,34 @@ The default is ``None`` -- no check -- for the same reason
 what tolerance a given desk runs to, and a default either way would be an
 invented policy presented as an architectural one. What it will not do is use a
 stale rate silently.
+
+Forward rates
+-------------
+
+A table may also hold forward curves, one a pair, and discount factors, one set
+a currency (v4.4, ADR-0084): what an account that states a
+:class:`~alphalab.portfolio.forwards.ForwardValuationPolicy` values its unsettled
+forwards at. They convert nothing. :meth:`FxRates.convert` reads spot rates
+alone, and a table holding only curves is one no rate was supplied to.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import date
 from decimal import Decimal
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, plain
 from alphalab.common.currency_units import STANDARD_CURRENCY_UNITS, CurrencyUnits
 from alphalab.portfolio.exceptions import PortfolioError
+from alphalab.portfolio.forwards import (
+    ForwardRate,
+    ForwardValuationPolicy,
+    FxForwardCurve,
+    MissingForwardError,
+    SettlementDiscounts,
+)
 from alphalab.portfolio.money import to_money
 
 __all__ = [
@@ -253,11 +270,17 @@ class FxRates:
         currency_units: The minor units a converted amount is rounded to. ISO
             4217 unless the table declares more; a conversion into a currency
             with no known minor unit is refused.
+        forwards: ``(base, quote)`` -> the forward curve for that pair (v4.4,
+            ADR-0084). One curve a pair, as there is one rate.
+        discounts: Currency -> its discount factors by payment date (v4.4,
+            ADR-0084).
     """
 
     rates: Mapping[tuple[str, str], FxRate] = field(default_factory=dict)
     max_age_seconds: float | None = None
     currency_units: CurrencyUnits = STANDARD_CURRENCY_UNITS
+    forwards: Mapping[tuple[str, str], FxForwardCurve] = field(default_factory=dict)
+    discounts: Mapping[str, SettlementDiscounts] = field(default_factory=dict)
 
     @classmethod
     def of(
@@ -265,12 +288,16 @@ class FxRates:
         quoted: Iterable[FxRate],
         max_age_seconds: float | None = None,
         currency_units: CurrencyUnits = STANDARD_CURRENCY_UNITS,
+        *,
+        forwards: Iterable[FxForwardCurve] = (),
+        discounts: Iterable[SettlementDiscounts] = (),
     ) -> FxRates:
-        """Build a table from quoted rates.
+        """Build a table from quoted rates, forward curves and discount factors.
 
         Raises:
-            PortfolioError: If two rates quote the same pair. Which one is right
-                is not a question this table will answer by picking.
+            PortfolioError: If two rates or two curves quote the same pair, or
+                two sets of factors the same currency. Which one is right is not
+                a question this table will answer by picking.
         """
 
         table: dict[tuple[str, str], FxRate] = {}
@@ -282,12 +309,38 @@ class FxRates:
                     f"{rate.rate} from {rate.source!r}. Supply one."
                 )
             table[rate.pair] = rate
-        return cls(table, max_age_seconds, currency_units)
+        curves: dict[tuple[str, str], FxForwardCurve] = {}
+        for curve in forwards:
+            if curve.pair in curves:
+                raise PortfolioError(
+                    f"Two forward curves quote {curve.base}/{curve.quote}, from "
+                    f"{curves[curve.pair].source!r} and {curve.source!r}. Supply one."
+                )
+            curves[curve.pair] = curve
+        factors: dict[str, SettlementDiscounts] = {}
+        for discount in discounts:
+            if discount.currency in factors:
+                raise PortfolioError(
+                    f"Two sets of discount factors are for {discount.currency}, from "
+                    f"{factors[discount.currency].source!r} and {discount.source!r}. Supply one."
+                )
+            factors[discount.currency] = discount
+        return cls(table, max_age_seconds, currency_units, curves, factors)
 
     def with_rate(self, rate: FxRate) -> FxRates:
         """A table with ``rate`` added or replacing the one for its pair."""
 
         return replace(self, rates={**self.rates, rate.pair: rate})
+
+    def with_forwards(self, curve: FxForwardCurve) -> FxRates:
+        """A table with ``curve`` added or replacing the one for its pair (v4.4, ADR-0084)."""
+
+        return replace(self, forwards={**self.forwards, curve.pair: curve})
+
+    def with_discounts(self, factors: SettlementDiscounts) -> FxRates:
+        """A table with ``factors`` added or replacing their currency's (v4.4, ADR-0084)."""
+
+        return replace(self, discounts={**self.discounts, factors.currency: factors})
 
     def with_inverses(self) -> FxRates:
         """A table that also holds the derived opposite of every quoted rate.
@@ -429,6 +482,57 @@ class FxRates:
                 )
         return rate
 
+    def forward_at(
+        self, base: str, quote: str, value_date: date, as_of: float, policy: ForwardValuationPolicy
+    ) -> ForwardRate:
+        """``base``/``quote``'s forward for ``value_date``, as ``policy`` reads it at ``as_of``.
+
+        Checked as :meth:`rate_at` checks a spot rate, against the policy's own
+        age limit. The curve of the opposite pair is not read: a forward's
+        inverse is a rate nobody quoted, as a spot rate's is.
+
+        Raises:
+            MissingForwardError: If no curve is held for the pair, or its curve
+                has no rate for the date under the policy.
+            FutureDatedRateError: If the curve was not yet true at ``as_of``.
+            StaleRateError: If it is older than the policy allows.
+        """
+
+        curve = self.forwards.get((base, quote))
+        if curve is None:
+            held = ["/".join(pair) for pair in sorted(self.forwards)]
+            raise MissingForwardError(
+                f"No forward curve for {base}/{quote}. This table holds {held}. AlphaLab "
+                "derives, inverts and crosses no forward rate: supply the pair's own curve "
+                "(FxForwardCurve)."
+            )
+        named = f"The {base}/{quote} forward curve"
+        _require_current(named, curve.as_of, curve.source, as_of, policy.max_age_seconds)
+        return curve.rate_on(value_date, policy.interpolation)
+
+    def discount_at(
+        self, currency: str, value_date: date, as_of: float, policy: ForwardValuationPolicy
+    ) -> Decimal:
+        """What one unit of ``currency`` paid on ``value_date`` is worth at ``as_of``.
+
+        Raises:
+            MissingForwardError: If no factors are held for the currency, or
+                none for the date under the policy.
+            FutureDatedRateError: If the factors were not yet true at ``as_of``.
+            StaleRateError: If they are older than the policy allows.
+        """
+
+        factors = self.discounts.get(currency)
+        if factors is None:
+            raise MissingForwardError(
+                f"No discount factors for {currency}. This table holds "
+                f"{sorted(self.discounts)}, and the account's policy discounts what a forward "
+                "pays: supply them (SettlementDiscounts), or state discounted=False."
+            )
+        named = f"The set of {currency} discount factors"
+        _require_current(named, factors.as_of, factors.source, as_of, policy.max_age_seconds)
+        return factors.factor_on(value_date, policy.interpolation)
+
     def convert(
         self,
         amount: Decimal,
@@ -479,6 +583,23 @@ class FxRates:
         # docstring: a rate is a price, and a converted amount is money.
         return FxConversion(
             amount, to_money(ACCOUNTING_CONTEXT.multiply(amount, rate.rate), quote, rounding), rate
+        )
+
+
+def _require_current(
+    named: str, true_at: float, source: str, as_of: float, max_age_seconds: float | None
+) -> None:
+    """Refuse a curve or factors not yet true at ``as_of``, or older than allowed."""
+
+    if true_at > as_of:
+        raise FutureDatedRateError(
+            f"{named} was true at {true_at}, after the valuation instant {as_of}. It came from "
+            f"{source!r}. Valuing a deal at a forward that did not exist yet is a look-ahead."
+        )
+    if max_age_seconds is not None and as_of - true_at > max_age_seconds:
+        raise StaleRateError(
+            f"{named} is {as_of - true_at:.0f}s old at {as_of}, and the account's policy "
+            f"tolerates {max_age_seconds:.0f}s. It came from {source!r} as of {true_at}."
         )
 
 

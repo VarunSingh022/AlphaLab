@@ -1,5 +1,9 @@
 # AlphaLab Strategy Capability Matrix (v4.1.1 audit, v4.2.0 candidate)
 
+**This is the audit as it was made, for v4.2, kept true since.** A row a later release
+changed says so and names the test. Which strategy families trade now, and what each is
+held to, is in [`STRATEGY_FAMILY_COVERAGE.md`](STRATEGY_FAMILY_COVERAGE.md) (v4.4).
+
 **Baseline:** `v4.1.0`, commit `33e61d3edbd041bcd125d5dea913c00cdc9da613` (tag
 and `main` identical at the start of this work; working tree clean, no stash).
 **Working branch:** `work/v4.1.1-future-readiness`, uncommitted. The audit's
@@ -137,7 +141,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | --- | --- |
 | (1) | v1.x strategy runtime design; context populated v2.10 (ADR-0026); `on_fill`/`on_order`/`on_timer` and `on_start` delivered v3.11 (EXE-005, OFE-014); `on_slice` v3.11 (EXE-004); `on_observation` v3.12 (OFE-009); class registry v2.17 (ADR-0035). |
 | (2) | `alphalab/strategy/protocol.py`, `context.py`, `dispatcher.py`, `events.py`, `registry.py`, `state.py`, `supervisor.py`; context views in `alphalab/runtime/context_views.py`. |
-| (3) | `StrategyProtocol` (ten hooks) + `SliceStrategyProtocol` + `ObservationStrategyProtocol` + `StrategyStateProtocol`; `BaseStrategy`; `StrategyContext` (portfolio, market, history bounded at the event, universe, risk view, orders, clock, logger, config); `Intent` with `IntentKind.DELTA` / `TARGET_QUANTITY` / `TARGET_WEIGHT` and `OrderTerms`. |
+| (3) | `StrategyProtocol` (ten hooks) + `SliceStrategyProtocol` + `ObservationStrategyProtocol` + `ChildFillStrategyProtocol` and `DepthStrategyProtocol` (v4.3) + `StrategyStateProtocol`; `BaseStrategy`; `StrategyContext` (portfolio, market, history bounded at the event, universe, risk view, orders, clock, logger, config); `Intent` with `IntentKind.DELTA` / `TARGET_QUANTITY` / `TARGET_WEIGHT` and `OrderTerms`. |
 | (4) | `alphalab.strategy` (103 names): `BaseStrategy`, `Intent`, `IntentKind`, `StrategyContext`, `start_strategy`, `context_factory`, `StrategyClassRegistry`, `StrategyDefinition`, `runtime_for`. |
 | (5) | `alphalab.common` only (pinned by `tests/regression/test_v37_invariants.py`). |
 | (6) | runtime, allocation, backtesting, api, lifecycle, reinforcement_learning, research_assistant. |
@@ -145,7 +149,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (8) | **VERIFIED**, with one **DEFECT fixed in v4.1.1**: `context.market.bar(asset_id)` returned `None` for every asset since v2.10 -- `MarketView.bar` looked up the bare asset id in an index keyed `"<asset_id>_<interval>"`, and no test read a bar through the context. |
 | (9) | `tests/integration/test_strategy_building_end_to_end.py` (example 70); `test_slices.py`; `test_external_information.py`; `test_strategy_feedback.py`; `tests/regression/test_strategy_context_visibility.py`, `test_strategy_context_history_and_universe.py`; v4.1.1: `tests/regression/test_strategy_context_reads_bars.py` (fails on v4.1.0's lookup), `tests/integration/test_multi_asset_composition.py`. |
 | (10) | No finite list of strategy types exists anywhere: the registry maps an identity to *any* factory returning a `StrategyProtocol` (`registry.py`), which is what makes the universe open. Hooks run in-process with the caller's code: hosting untrusted strategies is the host's isolation problem (BOUNDARY, `docs/INTEGRATION.md`). `MarketView.bar` is linear in the latest-bar index (same order as `prices`). |
-| (11) | `MarketView.bar` fixed (v4.1.1). A strategy's own working orders could not be withdrawn in a historical run, so re-targeting traded against them: **MISSING** until v4.2.0, now **VERIFIED** -- `IntentKind.CANCEL` withdraws what the strategy alone has working, and a cancel with a new limit replaces a quote (EXE-012, `test_strategy_cancels_orders.py`). |
+| (11) | `MarketView.bar` fixed (v4.1.1). A strategy's own working orders could not be withdrawn in a historical run, so re-targeting traded against them: **MISSING** until v4.2.0, now **VERIFIED** -- `IntentKind.CANCEL` withdraws what the strategy alone has working, and a cancel with a new limit replaces a quote (EXE-012, `test_strategy_cancels_orders.py`). One quote of several is withdrawn or moved by its name, and the rest keep their places (v4.4, ADR-0099, `test_a_strategy_names_one_order.py`). |
 | (12) | A researcher's class, unknown to AlphaLab, trades several instruments from several input kinds through the public API and is reproduced -- met by example 72 and its test. |
 
 ### 2.2 Strategy state, capture and restore
@@ -176,9 +180,9 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (5) | runtime, market, replay cursor, broker (live). |
 | (6) | api, lifecycle (certification, evidence). |
 | (7) | B, Re, P, L. |
-| (8) | **VERIFIED** for market records and for every timed input. Was, at the audit: `ReplayBacktest.run` took no observations, the facade took none, `LiveSession` could not deliver one, a durable paused replay with deliveries outstanding was refused (FUT-003), and no historical driver took rates, funding, cash flows, timers or settlements (FUT-004). Now one `RunSchedule` (`alphalab.backtesting.schedule`) carries observations, rates, funding, cash flows, per-unit distributions, funding rates, splits, timers and contract settlements, applied by `BacktestEngine.run`, `ReplayBacktest.run` and the facade through one `ScheduleCursor`; a paused replay's payload (replay schema 2) records the schedule's digest and resumes durably; `LiveSession.deliver_observation` delivers and routes. Inputs dated after the data are not applied. `TradingSession.run` (paper over a source) takes no schedule -- a host applies inputs with the `RunEngine` calls between records. |
+| (8) | **VERIFIED** for market records and for every timed input. Was, at the audit: `ReplayBacktest.run` took no observations, the facade took none, `LiveSession` could not deliver one, a durable paused replay with deliveries outstanding was refused (FUT-003), and no historical driver took rates, funding, cash flows, timers or settlements (FUT-004). Now one `RunSchedule` (`alphalab.backtesting.schedule`) carries observations, rates, funding, cash flows, per-unit distributions, funding rates, splits, timers and contract settlements, applied by `BacktestEngine.run`, `ReplayBacktest.run` and the facade through one `ScheduleCursor`; a paused replay's payload (replay schema 2) records the schedule's digest and resumes durably; `LiveSession.deliver_observation` delivers and routes. Inputs dated after the data are not applied. `TradingSession.run` (paper over a source) took no schedule until v4.4, when it, `LiveSession` and `EpisodeEnvironment` were given the same one (ADR-0095, `tests/integration/test_timed_inputs_on_every_driver.py`). A live session's strategies heard nothing of their orders once accepted until v4.4, when `LiveSession.advance(reports=)` and `apply_venue_events` took what a venue says, the book followed it, and each strategy was told as in a backtest and its cancels and amendments sent (ADR-0098, `tests/integration/test_a_session_hears_its_venue.py`, which lays each strategy's backtest beside its session). |
 | (9) | `tests/integration/test_backtest_replay_parity.py`, `test_paper_and_live_sessions.py`, `test_live_session.py`, `test_streaming_session.py`; v4.1.1: `tests/regression/test_heterogeneous_inputs_on_every_driver.py` (82, a payload round trip at every boundary among them), `tests/integration/test_scheduled_inputs.py` (34). |
-| (10) | A schedule is fixed before the run; a host whose inputs arrive during a run uses `LiveSession` or the `RunEngine` calls. |
+| (10) | A historical run's schedule is fixed before it; what arrives during a session joins its cursor (v4.4, `ScheduleCursor.joined`). |
 | (11) | Done (OFE-027, FUT-003, FUT-004). |
 | (12) | Every driver delivers the same information at the same step; a paused replay with information outstanding round-trips durably. |
 
@@ -189,13 +193,13 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (1) | ADR-0015 (v2.6); target intents v3.11 (FEA-001); strategy ceilings v3.12 (OFE-003); capital allocation v3.8 (ADR-0043). |
 | (2) | `alphalab/allocation/` (engine, budget, sizing, capital, snapshot). |
 | (3) | `AllocationEngine`, `CapitalBudget`, sizing models, reservation and contribution ledgers. |
-| (4) | `alphalab.allocation` (60 names). |
+| (4) | `alphalab.allocation` (64 names). |
 | (5) | common, core, conventions, strategy, persistence. |
 | (6) | runtime, reinforcement_learning. |
 | (7) | B, Re, P, L. |
 | (8) | **VERIFIED**. |
 | (9) | `tests/integration/test_target_intents.py`, `test_strategy_ceilings.py`, `test_v39_capabilities.py::test_two_strategies_net_into_one_parent_that_keeps_both`, `test_v38_capabilities.py::test_strategy_pnl_attribution_is_each_run_s_own_and_sums_to_the_book`. |
-| (10) | Allocation visibility in the strategy context is withheld on purpose (BDY-002). |
+| (10) | Allocation visibility in the strategy context is withheld on purpose (BDY-002): a strategy reads the amount it was given (ADR-0096) and nothing of what is reserved or committed against it. |
 | (11) | none. |
 | (12) | met. |
 
@@ -205,7 +209,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | --- | --- |
 | (1) | v1 risk engine; defects KD-001-003 fixed v3.10; classification-bucket limits v3.12 (OFE-001). |
 | (2) | `alphalab/risk/`. |
-| (3) | `RiskEngine`, `RiskLimits` (order size, position, exposure, leverage, margin, daily loss, drawdown), `RiskDecision` with `violations`; since v4.2.0 (FUT-017) `MarginCall`, and the pipeline's margin checks: an order growing a margined position held to the initial requirement, none while in breach, and a margined future charged its initial margin of buying power. |
+| (3) | `RiskEngine`, `RiskLimits` (order size, position, exposure, leverage, margin, daily loss, drawdown), `RiskDecision` with `violations`; since v4.2.0 (FUT-017) `MarginCall`, and the pipeline's margin checks: an order growing a margined position held to the initial requirement, none while in breach, and a margined future charged its initial margin of buying power. Since v4.4 (ADR-0097) such an order may commit what the holdings bought on margin lend once the cash is spent, a forced trade is placed whatever its strategies' own orders would be refused for, and a strategy reads its account's margin in `context.risk_view.account_margin` and each FX dealer's in `dealer_margin`. |
 | (4) | `alphalab.risk` (53 names). |
 | (5) | common, core, data, instrument. |
 | (6) | runtime, lifecycle, reinforcement_learning. |
@@ -227,7 +231,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (5) | common, core, persistence. |
 | (6) | runtime, backtesting, lifecycle. |
 | (7) | B, Re, P, L. |
-| (8) | **VERIFIED**. Since v4.2.0 a strategy withdraws its own working orders (`IntentKind.CANCEL`, EXE-012); a bracket, a one-cancels-other pair and a trailing stop are composed from it over `on_fill`, `on_order` and `on_quote`. |
+| (8) | **VERIFIED**. Since v4.2.0 a strategy withdraws its own working orders (`IntentKind.CANCEL`, EXE-012), all it has in an instrument or, since v4.4, one it names (ADR-0099, `tests/integration/test_a_strategy_names_one_order.py`); a trailing stop is composed from it over `on_quote`. Since v4.4 a strategy is told of the end of everything it asked for, whoever ended it, and of every request refused, by allocation as by risk (ADR-0098, `tests/regression/test_every_order_is_told_of_to_its_end.py`). Orders of one strategy that name the same `one_of` are alternatives, of which one trades: within a bar, in a queue or an auction and at a venue, counted once wherever what is working is counted (v4.4, ADR-0099, `tests/integration/test_orders_that_are_alternatives.py`, held to a book kept outside the engine, and `test_alternatives_at_a_venue.py`). |
 | (9) | `tests/integration/test_order_terms.py`, `test_day_order_sessions.py`, `test_strategy_cancels_orders.py`, `tests/regression/test_v39_*`. |
 | (10) | Per-order memory grows with orders (LIMITATION PRF-011). Cancelling part of a netted order is not modelled. Since FUT-020 a venue's declared price bands and halts are applied at every order's turn (`test_trading_controls.py`), and since FUT-028 a band rule around a declared reference price (`test_reference_bands.py`); a halt declaring an auction reopens by crossing the orders that waited at the first event's opening print (FUT-027, `test_reopening_auctions.py`), or at the uncross computed from the venue's published auction book (FUT-033, `test_computed_auctions.py`); a strategy is shown the book and the venue's indications as published by its instant (FUT-040, `test_published_auctions.py`). A limit or stop off an instrument's declared price grid is refused at placement (EXE-013, `test_tick_grid.py`); a strategy amends its own working order with `IntentKind.AMEND`, a reduction in place keeping its queue priority (FUT-029, `test_strategy_amends.py`). |
 | (11) | none. |
@@ -240,15 +244,15 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (1) | v1 simulator; v3.3 cost model, capacity, liquidity-capped fills (ADR-0038); fill timing v3.10 (EXE-002). |
 | (2) | `alphalab/execution/simulator.py`, `costs.py`, `policy.py`, `capacity.py`, `slippage.py`, `commission.py`. |
 | (3) | `ExecutionSimulator`, `ExecutionCostModel` (spread, slippage, impact, commission, fee, tax), `FillTiming`, `LiquidityCappedFill`, `ExecutionAssumptions` (each optimistic default named on the result). |
-| (4) | `alphalab.execution` (141 names). |
+| (4) | `alphalab.execution` (176 names). |
 | (5) | common, core. |
 | (6) | runtime, broker, backtesting, lifecycle. |
 | (7) | B, Re, P (simulated venue). |
-| (8) | **VERIFIED**. A declared queue model decides passive fills on both historical drivers (v4.2.0 candidate, FUT-011): **VERIFIED** for price-time priority over displayed liquidity (`PriceTimeQueue`); a fill-probability model: not shipped (section 2.18). |
+| (8) | **VERIFIED**. A declared queue model decides passive fills on both historical drivers (v4.2.0 candidate, FUT-011): **VERIFIED** for price-time priority over displayed liquidity (`PriceTimeQueue`); since v4.3 (ADR-0070) for pro-rata books (`ProRataQueue`) and a declared probability of a fill at the level (`FillProbability`), and since v4.4 (ADR-0087) for a feed's own orders one by one (`MarketByOrderQueue`). Since v4.4 (ADR-0086) a fill policy may walk the displayed book (`BookWalkFill`). |
 | (9) | `tests/integration/test_v33_capabilities.py`, `tests/regression/test_v33_invariants.py`; v4.1.1: example 72 runs with `NEXT_EVENT` timing, a 10% participation cap and a six-role cost model, and `execution_assumptions.optimistic == ()`. |
 | (10) | Defaults are optimistic and are *stated*, not hidden (`result.execution_assumptions`). |
 | (11) | none. |
-| (12) | met for bar- and quote-driven simulation. |
+| (12) | met for simulation driven by bars, by quotes and by displayed depth. |
 
 ### 2.8 Execution algorithms, routing and execution quality
 
@@ -263,7 +267,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (7) | B, Re, L (and paper through `PaperBroker`). Paper over a source (`TradingSession`) routes to its broker, not to an algorithm book. |
 | (8) | **VERIFIED** on the live path and, since the FUT-009 milestone, on both historical drivers (was **PARTIAL**: a backtest filled every order whole). Each parent is one OMS order, held under `ALGORITHMIC` routing -- risk judged it whole, allocation reserved it -- and worked in children at its asset's events; each child is filled by the run's own fill policy and cost model (`work_child`) and settled on the parent through the canonical report path, so the OMS, portfolio, reservation and attributed trade records see one order. TWAP, VWAP, slicing, iceberg and participation (`LEAVE_UNFILLED`) are evidenced; participation with `COMPLETE_AT_END` is refused by the plan. |
 | (9) | `tests/integration/test_algorithms_on_the_historical_path.py` (57: quantities reconcile, nothing overfills, partial fills and catch-up, no liquidity, rejection, a venue declaration refusing a child, a split cancelling the parent, incomplete at the data's end, both fill timings, no look-ahead in price or volume, costs per fill, attribution of a netted parent, replay parity, a replay paused at every boundary resumed from its payload, the same children the live route sends a `PaperBroker`); `tests/integration/test_execution_algorithm_example.py`; `examples/74_evaluate_an_execution_algorithm.py`; `test_v39_capabilities.py` for the live path. Eight mutants of the guards, each caught. |
-| (10) | Passive (limit) children fill by the simulator's resting rule: a queue model governs a run's own orders, not an execution plan's children, and is refused beside a plan (FUT-011). A child's fill reaches its strategy through the portfolio, not `on_fill`, as a venue fill does live. A `PaperBroker` fills a market child at the parent's reference price, so the backtest equals the paper route child for child, not price for price (ADR-0051 decision 13). |
+| (10) | A queue model governs a plan's resting children as it does a run's own orders since v4.3 (ADR-0061, `test_plans_with_queues.py`); until then it was refused beside a plan. A child's fill reaches a strategy that defines `on_child_fill` (v4.3, `test_child_fill_feedback.py`), and any other through the portfolio; the end of its parent reaches `on_order` since v4.4 (ADR-0098). A `PaperBroker` fills a market child at the parent's reference price, so the backtest equals the paper route child for child, not price for price (ADR-0051 decision 13). |
 | (11) | Done (FUT-009). |
 | (12) | Met: an algorithm's children are evaluated by `BacktestEngine` and `ReplayBacktest` with the run's own fills, child for child the ones the live route sends. |
 
@@ -415,7 +419,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (7) | R. Features reach a *trading* strategy only as code the strategy runs, or as values a study computed and the strategy reads -- there is no feature-serving component on the execution path. |
 | (8) | Research: **VERIFIED**. Feature Store: **ISOLATED** (consumed only by `ml`). |
 | (9) | `tests/integration/test_v32_capabilities.py`, `test_v37_capabilities.py::test_knowledge_frames_feed_the_feature_engine_with_lineage`; examples 17-24. |
-| (10) | Was: nothing checked a study's features against a strategy's (FUT-006). Now a strategy evaluates the study's own `FeatureDefinition`s with `compute_feature` over the history it has been shown and equals the study panel at every instant (`examples/73_train_and_trade_a_model.py`; `tests/integration/test_model_on_the_execution_path.py::test_the_strategy_computes_the_studys_features_exactly`, 111 instants). There is no incremental evaluator: each evaluation recomputes its window (ADR-0051 known limitation). |
+| (10) | Was: nothing checked a study's features against a strategy's (FUT-006). Now a strategy evaluates the study's own `FeatureDefinition`s with `compute_feature` over the history it has been shown and equals the study panel at every instant (`examples/73_train_and_trade_a_model.py`; `tests/integration/test_model_on_the_execution_path.py::test_the_strategy_computes_the_studys_features_exactly`, 111 instants). Since v4.3 `IncrementalFeature` evaluates the same definitions as each observation arrives, equal to `compute_feature` at every instant (`test_incremental_features_on_the_execution_path.py`); until then each evaluation recomputed its window. |
 | (11) | Done as evidence (FUT-006). |
 | (12) | The same `FeatureDefinition` gives the same value in a study panel and in a strategy at the same instant. |
 
@@ -432,7 +436,7 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (7) | R. |
 | (8) | **VERIFIED** on research payloads. |
 | (9) | examples 20-23; `tests/unit/research/`; `tests/integration/test_v32_capabilities.py`. |
-| (10) | Walk-forward over a *backtest* (re-running the execution path per fold) is user code; `walk_forward_optimization` evaluates a supplied function. |
+| (10) | `walk_forward_optimization` evaluates a supplied function. Walk-forward over *backtests*, each candidate run on each fold's windows and every trial counted, is `alphalab.lifecycle.designs.WalkForward` since v4.3 (ADR-0073, `test_walk_forward_over_backtests.py`); until then it was user code. |
 | (11) | none required. |
 | (12) | met. |
 
@@ -446,8 +450,8 @@ dependencies; **(12)** acceptance criteria for "ready".
 | (4) | `alphalab.ml`, `alphalab.deep_learning`, `alphalab.reinforcement_learning`, `alphalab.strategy`. |
 | (5) | ml: common, feature_store; dl: common, ml; rl: runtime, strategy, risk, allocation, portfolio, market, deep_learning. |
 | (6) | ml: cloud_research, deep_learning; dl: rl; rl: nobody. |
-| (7) | Adaptive: R, B, Re, P, L. ML: R, B (example 73). DL: R. RL: its own loop over the pipeline step. |
-| (8) | Adaptive: **VERIFIED**. ML: **VERIFIED** (was **NOT E2E**, FUT-007) -- example 73 fits a linear model only on samples whose label was known before a boundary, declares it as the strategy's parameters, trades it after the boundary, restores it exactly from a stored run, and reproduces it under two hash seeds; a counterfactual on every price after the boundary changes neither the model nor an earlier decision. DL: **NOT E2E** -- a network is held the same way, but no test trades one. RL: **VERIFIED** for its environment; a **DEFECT fixed in v4.1.1**: its package and module docstrings still described a `PortfolioEngine.apply_fill` defect as unfixed, fixed in v2.0.0 (CHANGELOG D1) and asserted correct by its own test. |
+| (7) | Adaptive: R, B, Re, P, L. ML: R, B (example 73). DL: R, and B through an adapter (v4.3). RL: its own loop over the pipeline step. |
+| (8) | Adaptive: **VERIFIED**. ML: **VERIFIED** (was **NOT E2E**, FUT-007) -- example 73 fits a linear model only on samples whose label was known before a boundary, declares it as the strategy's parameters, trades it after the boundary, restores it exactly from a stored run, and reproduces it under two hash seeds; a counterfactual on every price after the boundary changes neither the model nor an earlier decision. DL: **VERIFIED** since v4.3 through the optional `alphalab-models` distribution (was **NOT E2E**): a network trained by its PyTorch adapter is filed, traded and rerun (`distributions/alphalab-models/tests/test_s07.py`); the networks in `alphalab.deep_learning` are references (ADR-0069). RL: **VERIFIED** for its environment; a **DEFECT fixed in v4.1.1**: its package and module docstrings still described a `PortfolioEngine.apply_fill` defect as unfixed, fixed in v2.0.0 (CHANGELOG D1) and asserted correct by its own test. |
 | (9) | `tests/integration/test_model_on_the_execution_path.py` (12); `tests/integration/test_v37_capabilities.py::test_backtest_and_replay_agree_for_an_adaptive_strategy`; `tests/unit/ml/`, `tests/unit/deep_learning/`, `tests/unit/reinforcement_learning/test_reinforcement_learning.py::test_environment_round_trip_realizes_correct_pnl`. |
 | (10) | Pure-Python linear algebra (no numpy, `dependencies = []`): models are small and slow by design; a GPU or large-model workflow is the host's (BOUNDARY OFE-026). |
 | (11) | Done for ML (FUT-007). |
@@ -491,16 +495,16 @@ dependencies; **(12)** acceptance criteria for "ready".
 
 | | |
 | --- | --- |
-| (1) | Order-book snapshots in the market model (ADR-0011); no depth hook (ADR-0032 decision 1). |
-| (2) | `alphalab/market/book.py`, `snapshot.py`, `events.py`. |
-| (3) | `OrderBookSnapshot` published to market state. |
+| (1) | Order-book snapshots in the market model (ADR-0011); no depth hook until v4.3 (ADR-0032 decision 1, ADR-0070). |
+| (2) | `alphalab/market/book.py`, `snapshot.py`, `events.py`; `depth.py` (v4.3). |
+| (3) | `OrderBookSnapshot` published to market state; since v4.3 an L2 or L3 depth record replayed into its instrument's book (`replay_depth`). |
 | (4) | `alphalab.market`. |
 | (5)-(6) | market. |
-| (7) | Depth reaches market state; **not** a strategy hook (BOUNDARY BDY-003). Quotes and trades do. |
-| (8) | Quote/trade-driven strategies (spread, imbalance from top of book, inventory via positions): supported through `on_quote`/`on_trade`. Depth-driven strategies: **BOUNDARY** BDY-003. Queue position: **VERIFIED** with a declared `PriceTimeQueue` (FUT-011) -- top of book and signed prints, not depth beyond it; fill probability: not modelled. Latency-sensitive trading: **BOUNDARY** (single-threaded, host-driven; LIM-006). |
+| (7) | Quotes, trades and, since v4.3, depth: `on_depth`, for a strategy that defines it, and no other hook (BDY-003). Since v4.4 it is handed the record that changed the book, each order's change on an order-by-order feed, and reads the feed's resting orders by id (`context.market.feed_orders`, ADR-0100, `tests/integration/test_an_order_feed_is_read_by_a_strategy.py`). |
+| (8) | Quote/trade-driven strategies (spread, imbalance from top of book, inventory via positions): supported through `on_quote`/`on_trade`. Depth-driven strategies: **VERIFIED** since v4.3 (was a boundary; `test_depth_backtest.py`, `test_depth_replay_resumes.py`). Queue position: **VERIFIED** with a declared model (FUT-011): from the top of the book and signed prints, from displayed depth and in a pro-rata book since v4.3 (ADR-0070), and from a feed's own orders since v4.4 (ADR-0087); a probability of a fill at the level is `FillProbability` (v4.3). Latency-sensitive trading: **BOUNDARY** (single-threaded, host-driven; LIM-006). |
 | (9) | `tests/integration/test_trade_prints.py`, `test_streaming_session.py`. |
 | (10) | Without a queue model a market-making backtest fills resting limits when the market reaches them -- optimistic, and stated by `execution_assumptions.passive_fills`; with one, only what reached the front of the level fills, and the model is named on the result and the manifest (`tests/integration/test_queue_model.py`). |
-| (11) | none (FUT-011 delivered); pro-rata books, depth-driven queues and a fill probability would be further queue models. |
+| (11) | none (FUT-011, and its further models, delivered). |
 | (12) | -- |
 
 ### 2.23 Reproducibility, lineage and research-result identity
@@ -589,7 +593,7 @@ end to end against them.
 | --- | --- | --- |
 | `scenario` | **VERIFIED**, standalone by design | Shocks any flat book; a test reads the source to keep it free of edges. |
 | `scheduler` | **VERIFIED**; driver connection **VERIFIED** | Session and cron timers produce `TimerEvent`s; `RunSchedule.of(timers=...)` puts them on either historical driver (was a caller's `RunEngine.fire_timer`, FUT-004). |
-| `distributed`, `cloud_research`, `cluster_scheduler` | **NOT E2E** for strategy work | Process-pool parameter sweeps; nothing joins them to a backtest's identity, though a sweep can call one per point. |
+| `distributed`, `cloud_research`, `cluster_scheduler` | **NOT E2E** for strategy work | Process-pool parameter sweeps; nothing joins them to a backtest's identity, though a sweep can call one per point. Trials that are backtests, spawned or not, each filed under its identity, are `alphalab.lifecycle.experiments` (v4.3, ADR-0073). |
 | `research_assistant` | **VERIFIED** as a deterministic grid driver | No LLM by design. |
 | `reporting` | **VERIFIED** | Report exports; presentation is the host's. |
 | `brokers` | **VERIFIED**, standalone | Many-venue registry, distinct from `broker` (pinned). |
@@ -604,10 +608,10 @@ end to end against them.
 | Research and factor composition | VERIFIED on the study path (2.17), and a strategy evaluating the study's definitions equals it (example 73). |
 | Alternative- and fundamental-data integration | VERIFIED: ingestion with availability rules, sets, delivery to strategies on B (v3.12) and now Re/L/api (2.14). |
 | Macro-data integration | VERIFIED as observations with period, release and vintage kept apart (2.16); `alphalab.macro` series lifted by `observations_from_indicator`. |
-| External event delivery into backtest, replay and execution | B: VERIFIED since v3.12. Re, api, L: **closed in v4.1.1**, a durable paused replay included (replay schema 2). Paper over a source: host-delivered. |
+| External event delivery into backtest, replay and execution | B: VERIFIED since v3.12. Re, api, L: **closed in v4.1.1**, a durable paused replay included (replay schema 2). Paper over a source: closed in v4.4 (ADR-0095). |
 | Social/news sentiment | VERIFIED as an input stream; scoring text is EXTERNAL (2.15). |
 | Multiple asset classes in one strategy and portfolio | VERIFIED: equity + future in example 72; options and futures to expiry, perpetual funding, bonds and a two-currency book through the drivers (2.11, 2.21). Options exercised, assigned and delivered, and futures delivered, since the FUT-013 milestone (2.21). |
-| ML/DL/RL training, validation, inference and persistence | Adaptive: VERIFIED. ML: VERIFIED end to end (example 73). DL: NOT E2E. RL: environment VERIFIED; stale defect claim fixed. |
+| ML/DL/RL training, validation, inference and persistence | Adaptive: VERIFIED. ML: VERIFIED end to end (example 73). DL: VERIFIED through an adapter since v4.3 (2.19). RL: environment VERIFIED; stale defect claim fixed. |
 | Multi-strategy allocation and attribution | VERIFIED (2.4, 2.20). |
 | Execution algorithms evaluated historically | VERIFIED since the FUT-009 milestone: TWAP, VWAP, slicing, iceberg and participation work their children through both historical drivers (2.8). |
 | Derivative lifecycle: exercise, assignment, delivery | VERIFIED since the FUT-013 milestone for American and European options, cash or one deliverable, and futures cash or delivered (2.21); the global-convention support boundary is 2.27. |

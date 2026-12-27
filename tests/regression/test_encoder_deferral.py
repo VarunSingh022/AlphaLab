@@ -13,18 +13,29 @@ hash of the whole.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
 import pytest
 
+from alphalab.backtesting import BacktestEngine, BacktestResult
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import Instant
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.common.serialization import dataclass_to_dict, encoder_dict
 from alphalab.lifecycle import reproducibility
 from alphalab.persistence.serializer import serialize
+from alphalab.runtime.run_snapshot import capture
+from tests.integration.harness import (
+    ScriptedStrategy,
+    backtest_config,
+    context_factory,
+    dataset_of_quotes,
+    running_strategy_state,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +116,57 @@ def _converted_whole(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: _converted_whole(item) for key, item in value.items()}
     return dataclass_to_dict(value)
+
+
+@dataclass(frozen=True, slots=True)
+class _Ceilings:
+    """What writes itself, and hands over the mapping it was given."""
+
+    by_name: Mapping[str, Any]
+
+    def __serializable__(self) -> dict[str, Any]:
+        return {"by_name": self.by_name}
+
+
+def test_a_mapping_nobody_may_edit_is_written_as_the_one_it_is_a_view_of() -> None:
+    """Wherever the encoder meets one: bare, in a list, or in what a class writes of itself."""
+
+    held = {"b": Decimal("1.50"), "a": {"deep": _leaf(1)}}
+    view = MappingProxyType({**held, "a": MappingProxyType(held["a"])})  # type: ignore[arg-type]
+
+    assert serialize(view) == serialize(held)
+    assert serialize([view]) == serialize([held])
+    assert serialize(_Ceilings(view)) == serialize(_Ceilings(held)) == serialize({"by_name": held})
+
+
+def test_an_instant_in_such_a_mapping_is_written_whole() -> None:
+    at = Instant(nanoseconds=1_700_000_000_123_456_789)
+
+    written = serialize(_Ceilings(MappingProxyType({"at": at})))
+
+    assert written == '{"by_name":{"at":"1700000000123456789ns"}}'
+
+
+def test_a_run_whose_ceilings_are_read_only_is_the_run_it_was() -> None:
+    """v4.3.0 named and saved one. A budget writing itself had made it unnameable (V44-F77)."""
+
+    given = {"FIRST": Decimal("500")}
+    plain, frozen = (_budgeted(ceilings) for ceilings in (given, MappingProxyType(given)))
+
+    assert reproducibility.digest_run(frozen) == reproducibility.digest_run(plain)
+    assert serialize(capture(frozen.run)) == serialize(capture(plain.run))
+
+
+def _budgeted(ceilings: Mapping[str, Decimal]) -> BacktestResult:
+    config = backtest_config("FIRST")
+    budget = replace(config.pipeline.budget, strategy_budgets=ceilings)
+    data = dataset_of_quotes("ENCODED", [Decimal("100"), Decimal("101")])
+    return BacktestEngine.run(
+        replace(config, pipeline=replace(config.pipeline, budget=budget)),
+        data,
+        running_strategy_state("FIRST", ScriptedStrategy("FIRST", "ENCODED", {})),
+        context_factory,
+    )
 
 
 def test_a_collection_s_plain_dataclass_items_are_left_for_the_encoder() -> None:

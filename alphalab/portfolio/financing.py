@@ -11,7 +11,9 @@ a debit pays, a credit receives, nothing for a balance of zero.
 
 The period's balance is the account's trade-date cash or, by declaration, its
 settled cash (ledger FUT-015) -- a broker that finances settled balances charges
-nothing on a sale's unreceived proceeds until they arrive.
+nothing on a sale's unreceived proceeds until they arrive. Neither counts what is
+posted with an FX dealer as margin (v4.4, ADR-0085), which is the third balance:
+a dealer may pay interest on what it holds.
 """
 
 from __future__ import annotations
@@ -59,6 +61,8 @@ class BalanceBasis(Enum):
     TRADE_DATE = auto()
     #: What has settled: trade-date cash undone by what has not (FUT-015).
     SETTLED = auto()
+    #: What FX dealers hold as margin; a debit when the account holds theirs (v4.4, ADR-0085).
+    COLLATERAL = auto()
 
 
 @dataclass(frozen=True, slots=True)

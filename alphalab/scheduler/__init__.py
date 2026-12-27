@@ -5,14 +5,16 @@ trading-day opens and closes as its :class:`~alphalab.data.calendar.MarketCalend
 declares them (ledger SCF-003), and -- since v3.13 -- cron timers, which fire at
 the instants a :class:`CronSchedule` names on its zone's wall clock. The engine is driven by
 :meth:`SchedulerEngine.advance_clock` with instants the caller supplies, so a
-schedule replays identically; ``SystemClock`` is the one wall clock here and the
-engine never reads it.
+schedule replays identically; ``SystemClock`` and ``NanosecondClock`` read the one
+wall clock here, in decimal seconds and in whole nanoseconds, and the engine never
+does.
 """
 
 from alphalab.scheduler.clock import (
     BacktestClock,
     ClockProtocol,
     ClockState,
+    NanosecondClock,
     SystemClock,
     VirtualClock,
 )
@@ -58,6 +60,7 @@ __all__ = [
     "ClockState",
     "CronSchedule",
     "InvalidClockStateError",
+    "NanosecondClock",
     "ScheduleType",
     "ScheduledSession",
     "SchedulerEngine",

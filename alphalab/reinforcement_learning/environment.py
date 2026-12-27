@@ -38,6 +38,7 @@ from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.constraints import AllocationConstraints
 from alphalab.market.quote import Quote
 from alphalab.portfolio.account import Account
+from alphalab.portfolio.fx import NO_RATES
 from alphalab.portfolio.nav import NAVCalculator
 from alphalab.reinforcement_learning.action import Action, action_to_signed_quantity
 from alphalab.reinforcement_learning.exceptions import RLInputError
@@ -252,9 +253,7 @@ def create_environment(config: TradingEnvConfig, timestamp: float) -> TradingEnv
         }
     )
     pipeline_state = ExecutionPipeline.initialize(pipeline_config, strategy_state, timestamp)
-    equity = NAVCalculator.calculate(
-        pipeline_state.portfolio.cash, pipeline_state.portfolio.positions, config.currency
-    )
+    equity = NAVCalculator.of(pipeline_state.portfolio, config.currency, NO_RATES, timestamp)
     return TradingEnvState(config=config, pipeline=pipeline_state, equity=equity, step_count=0)
 
 
@@ -302,8 +301,8 @@ def step_environment(
             pipeline_state, portfolio=replace(pipeline_state.portfolio, positions=marked_positions)
         )
 
-    new_equity = NAVCalculator.calculate(
-        pipeline_state.portfolio.cash, pipeline_state.portfolio.positions, state.config.currency
+    new_equity = NAVCalculator.of(
+        pipeline_state.portfolio, state.config.currency, NO_RATES, timestamp
     )
     reward = new_equity - state.equity
 

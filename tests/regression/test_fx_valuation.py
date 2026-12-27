@@ -499,8 +499,9 @@ def test_the_pipeline_config_carries_no_rate_table() -> None:
     assert "rates" not in names
     # v3.10 minor units; v3.11 interval code; v3.12 calendars; v3.13 the status enum's
     # name; v4.0 the described live objects (PER-008); v4.3 M8's execution options,
-    # written only when declared (ADR-0060)
-    assert PIPELINE_SNAPSHOT_SCHEMA == 9
+    # written only when declared (ADR-0060); v4.4 how an account values its forwards,
+    # written only when stated (ADR-0084): the policy, and still no rate
+    assert PIPELINE_SNAPSHOT_SCHEMA == 10
 
 
 # --------------------------------------------------------------------------- #

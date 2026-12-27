@@ -141,8 +141,15 @@ max_iterations=..., maximum_condition=...)` returns, for each rank `r`:
 The case is one of Osterwald-Lenum's five (`JohansenCase`).
 
 **The critical values are asymptotic.** In small samples the tests
-over-reject. With a restricted trend, 150 observations read a 5 percent test
-at 7 to 10 percent (FUT-053).
+over-reject: at 100 observations, four random walks read the 5 percent trace
+test at 8.7 to 10 percent across the five cases. Since v4.4 (FUT-053) a
+researcher may state `correction=SmallSampleCorrection.REINSEL_AHN`, which
+scales each statistic by `(T - p k) / T`, `k = lags + 1` (Reinsel and Ahn,
+1992). Corrected, every case rejects a true null within three standard
+deviations of 5 percent at 100 observations, for two to four series and up to
+three lags, slightly conservatively as the system grows. Each rank keeps the
+uncorrected statistics beside the corrected; nothing is corrected unless the
+correction is stated.
 
 ### The VECM of a stated rank
 
@@ -303,6 +310,12 @@ ADR-0075 decides these, and they close OFE-010.
 - `fit_markov_switching_regression(response, regressors, intercept=...,
   states=K, ...)` lets coefficients and variance switch with the state. A
   switching autoregression passes the response's own lags as regressors.
+- `fit_multivariate_gaussian_hmm(series, states=K, start=..., ...)` (v4.4,
+  FUT-052) reads a regime from several series jointly: each state has a mean
+  vector and a full covariance matrix. Its `QuantileStart` orders the
+  observations by the first series; an explicit start names
+  `state_k_mean_i`, `state_k_covariance_i_j` (`i <= j`), `transition_j_k` and
+  `initial_k`. The states are ordered by their first series' mean.
 
 Both are fitted by EM, through Hamilton's filter and Kim's smoother.
 
@@ -332,7 +345,9 @@ several estimates.
 **Refusals.**
 
 - A state whose variance collapses to zero raises `CollapsedStateError`, a
-  `ConvergenceError` naming the state.
+  `ConvergenceError` naming the state. In the multivariate model a state whose
+  covariance becomes singular -- collapsed onto a line or a plane, where the
+  likelihood also grows without bound -- is refused the same way.
 - A transition the data do not show leaves the information singular. The fit
   names it, to be stated as a structural zero (`0.0`) in an explicit start.
   EM keeps a structural zero, and it has no standard error.

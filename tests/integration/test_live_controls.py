@@ -278,7 +278,8 @@ def test_a_live_session_keeps_what_it_heard_across_a_restart_its_envelope_unchan
     state, _ = LiveSession.advance(state, records[0], context_factory, venue)
     state = LiveSession.deliver_halt(state, delivered(halt(5.5), 2.6), 2.8)
     payload = deserialize(serialize(capture_live(state)))
-    assert payload["schema_version"] == LIVE_SNAPSHOT_SCHEMA == 3
+    # Version 4 states a request issued at a count of nanoseconds (v4.4, ADR-0092).
+    assert payload["schema_version"] == 3 == LIVE_SNAPSHOT_SCHEMA - 1
     cfg = state.run.config
     objects = RunObjects(
         RuntimeObjects(

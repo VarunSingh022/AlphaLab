@@ -21,6 +21,13 @@ These are class-3 values in ADR-0058's sense: they go through the host's
 ``exp``, ``log`` and ``lgamma``, so they may differ in the last bits on another
 host and never enter an identity.
 
+The exception, since v4.4 (ledger FUT-051): :func:`correctly_rounded_normal_cdf`,
+:func:`correctly_rounded_normal_sf` and :func:`correctly_rounded_normal_quantile`
+return the binary64 number nearest the exact value, computed in ``decimal`` and
+rounded once (Ziv's strategy), so they are class 2 -- the same bits on every
+host -- and may enter an identity. They cost about a tenth of a millisecond a
+call, against well under a microsecond for the host's.
+
 Accuracy near the tails
 -----------------------
 A survival function is computed directly, never as ``1 - cdf``: a p-value of
@@ -43,6 +50,11 @@ import sys
 from collections.abc import Callable
 from typing import Final
 
+from alphalab.common._exact_normal import (
+    correctly_rounded_normal_cdf,
+    correctly_rounded_normal_quantile,
+    correctly_rounded_normal_sf,
+)
 from alphalab.common.exceptions import AlphaLabValidationError, ConvergenceError
 from alphalab.common.statistics import normal_cdf, normal_quantile
 
@@ -59,6 +71,9 @@ __all__ = [
     "chi_squared_cdf",
     "chi_squared_quantile",
     "chi_squared_sf",
+    "correctly_rounded_normal_cdf",
+    "correctly_rounded_normal_quantile",
+    "correctly_rounded_normal_sf",
     "f_cdf",
     "f_quantile",
     "f_sf",

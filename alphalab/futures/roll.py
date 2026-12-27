@@ -7,9 +7,10 @@ from switching contracts. Three standard methods are supported.
 """
 
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from enum import Enum, auto
 
+from alphalab.common.arithmetic import STARTING_CONTEXT
 from alphalab.futures.contract import FutureContract
 from alphalab.futures.exceptions import FuturesInputError
 from alphalab.market.bar import Bar
@@ -106,12 +107,20 @@ def build_continuous_series(
             current/active contract last).
         method: How to adjust historical segments relative to the current contract.
 
+    The prices are one series wherever they are computed: a series is cited by what
+    defines it, so what defines it decides them, and not the decimal context of the
+    caller (v4.4, V44-F69).
+
     Raises:
         FuturesInputError: If segments is empty, or (for BACK_ADJUSTED/RATIO_ADJUSTED)
             any non-final segment is missing roll prices.
     """
     _validate_segments(segments, method)
+    with localcontext(STARTING_CONTEXT):
+        return _spliced(segments, method)
 
+
+def _spliced(segments: tuple[RollSegment, ...], method: AdjustmentMethod) -> tuple[Bar, ...]:
     if method is AdjustmentMethod.UNADJUSTED:
         return tuple(bar for segment in segments for bar in segment.bars)
 

@@ -236,7 +236,10 @@ class StrategyStateProtocol(Protocol):
         ``payload`` is the JSON-decoded primitives, not the value
         :meth:`capture_state` returned: a ``Decimal`` arrives as a ``str`` and a
         tuple as a ``list``, because JSON records no type. Reconstructing them
-        is what this method is for, and is why the contract is two-sided.
+        is what this method is for, and is why the contract is two-sided. An
+        event's timestamp that counts whole nanoseconds arrives as the text of
+        its count: :func:`alphalab.common.read_instant` reads an instant kept in
+        either form, and ``float`` refuses the text (v4.4, ADR-0092).
 
         May mutate **only this instance's own state**. It must not mint an
         identifier, emit an event, or process a record. Raising here refuses the

@@ -22,6 +22,10 @@ A record's price is a bar's close, a quote's mid and a tick's price.
   from where the window left it rather than jumping back. A record whose price
   has no earlier record to return from keeps its price.
 
+A **rate shock** and a **distribution cut** read the schedule instead: the pair's
+exchange rates, with every rate of its forward curves (v4.4, ADR-0084), and the
+asset's distributions.
+
 Every stressed decimal is quantized to its field's own decimal places, half to
 even, so a price stays on its grid. Every random draw is ``random.Random``'s,
 which gives the same sequence on every host.
@@ -35,12 +39,13 @@ from __future__ import annotations
 
 import random
 from dataclasses import replace
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any
 
 from alphalab.backtesting.dataset import MarketDataset, MarketInput
 from alphalab.backtesting.exceptions import BacktestError
 from alphalab.backtesting.schedule import RunSchedule, ScheduleEntry, ScheduleKind
+from alphalab.common.arithmetic import STARTING_CONTEXT
 from alphalab.market.bar import Bar
 from alphalab.market.quote import Quote
 from alphalab.market.tick import Tick
@@ -177,6 +182,19 @@ def _schedule(schedule: RunSchedule, stress: RateShock | DistributionCut) -> Run
         ):
             entry = replace(entry, item=replace(item, rate=item.rate * (Decimal(1) + stress.move)))
         elif (
+            isinstance(stress, RateShock)
+            and entry.kind is ScheduleKind.FORWARDS
+            and item.pair == (stress.base, stress.quote)
+            and stress.start <= item.as_of <= stress.end
+        ):
+            # The pair's forwards move with its spot, by the same factor, so the
+            # interest differential between them stays as quoted (ADR-0084).
+            points = tuple(
+                replace(point, rate=point.rate * (Decimal(1) + stress.move))
+                for point in item.points
+            )
+            entry = replace(entry, item=replace(item, points=points))
+        elif (
             isinstance(stress, DistributionCut)
             and entry.kind is ScheduleKind.DISTRIBUTION
             and item.asset_id == stress.asset_id
@@ -193,6 +211,10 @@ def stressed(
 ) -> tuple[MarketDataset, RunSchedule]:
     """The dataset and schedule ``scenario``'s stresses describe; the inputs are left as they were.
 
+    One dataset of one name, wherever it is made: the name is of the dataset stressed and of
+    the scenario, so neither the prices nor the rates follow the caller's decimal context
+    (v4.4, V44-F69).
+
     Raises:
         StressError: If a stress names an asset no record is about, a
             correlation break meets a price at or below zero, or a record is
@@ -201,6 +223,13 @@ def stressed(
 
     if not isinstance(scenario, StressScenario):
         raise StressError(f"A stress is applied by a StressScenario, got {scenario!r}.")
+    with localcontext(STARTING_CONTEXT):
+        return _stressed(dataset, schedule, scenario)
+
+
+def _stressed(
+    dataset: MarketDataset, schedule: RunSchedule, scenario: StressScenario
+) -> tuple[MarketDataset, RunSchedule]:
     payloads: list[MarketInput] = [record.payload for record in dataset.records]
     assets = {payload.asset_id for payload in payloads}
     moved = False

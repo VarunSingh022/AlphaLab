@@ -96,12 +96,12 @@ from __future__ import annotations
 import math
 from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime
 from itertools import islice
 from typing import Any, Final, NoReturn, Protocol
 from zoneinfo import ZoneInfo
 
 from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.instant import datetime_at, kept_instant, stated_instant
 from alphalab.common.statistics import sample_variance
 from alphalab.data.time import resolve_zone
 from alphalab.factor_library.definition import FeatureDefinition, FeatureKind, FeatureScope
@@ -228,7 +228,7 @@ class _Calendar:
         self._zone = zone
 
     def step(self, index: int, stamp: float, value: float) -> float | None:
-        local = datetime.fromtimestamp(stamp, self._zone)
+        local = datetime_at(stamp, self._zone)
         if self._seconds:
             return float(local.hour * 3600 + local.minute * 60 + local.second)
         return float(local.weekday())
@@ -657,7 +657,7 @@ class IncrementalFeature:
 
         if self._failure is not None:
             self._raise_failure(self._failure)
-        stamp = float(timestamp)
+        stamp = kept_instant(timestamp)
         observed = float(value)
         last = self._last
         if not math.isfinite(stamp) or (last is not None and stamp <= last):
@@ -718,8 +718,7 @@ class IncrementalFeature:
         if isinstance(kernel, _Exponential):
             kernel.level = state["level"]
         feature._count = observations
-        last = state["last_timestamp"]
-        feature._last = None if last is None else float(last)
+        feature._last = stated_instant(state["last_timestamp"])
         failure = state["failure"]
         feature._failure = None if failure is None else (failure["error"], failure["message"])
         return feature
@@ -747,7 +746,7 @@ def _require_state(
     observations = state["observations"]
     if type(observations) is not int or observations < 0:
         raise _refuse(definition, f"it reports {observations!r} observations")
-    last = state["last_timestamp"]
+    last = stated_instant(state["last_timestamp"])
     if (last is None) != (observations == 0) or (
         last is not None and not (isinstance(last, float) and math.isfinite(last))
     ):

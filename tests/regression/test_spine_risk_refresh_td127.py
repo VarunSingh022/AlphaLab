@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import math
 import random
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 
+from alphalab.common import instant as instant_module
+from alphalab.common.instant import Instant
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
 from alphalab.portfolio.book import PositionBook
@@ -29,7 +31,6 @@ from alphalab.portfolio.cash import CashLedger
 from alphalab.portfolio.money import ZERO_MONEY
 from alphalab.portfolio.position import Position
 from alphalab.portfolio.valuation import foreign_currencies
-from alphalab.risk import limits as limits_module
 from alphalab.risk.exceptions import RiskValidationError
 from alphalab.risk.limits import DailyLossLimit
 
@@ -92,6 +93,22 @@ def test_a_utc_trading_day_is_the_converted_one_at_and_around_every_boundary(
             assert limit.trading_day(inside) == _converted(limit, inside), inside
 
 
+@pytest.mark.parametrize("start", DAY_STARTS)
+def test_an_instants_trading_day_is_the_one_its_count_falls_in(start: time) -> None:
+    """At every nanosecond about a boundary, where the nearest float is the next day's."""
+
+    limit = DailyLossLimit(Decimal("1"), "UTC", start)
+    begins = (start.hour * 3600 + start.minute * 60 + start.second) * 1_000_000 + start.microsecond
+    rng = random.Random(f"counted{start}")
+    nudges = (0, 1, -1, 119, -119, 120, -120, 499, -500, 999_999, -999_999, 1_000_001, -1_000_001)
+    last_day = int(WINDOWS_END // 86_400) - 1
+    for day in [rng.randrange(1, last_day) for _ in range(400)] + [1, last_day]:
+        boundary = (day * 86_400_000_000 + begins) * 1_000
+        for count in [boundary + nudge for nudge in nudges] + [boundary + rng.randrange(10**14)]:
+            named = date(1970, 1, 1) + timedelta(days=(count - begins * 1_000) // (86_400 * 10**9))
+            assert limit.trading_day(Instant(nanoseconds=count)) == named, count
+
+
 @pytest.mark.parametrize("timestamp", [0.0, 1e-7, 2.0, 4001.0, 86_399.999, 86_400.0, 86_400.0001])
 def test_the_first_day_since_1970_is_the_converted_one(timestamp: float) -> None:
     for start in DAY_STARTS:
@@ -140,7 +157,7 @@ def test_the_arithmetic_answers_only_where_windows_converts(
     """Under Windows' clock a trading day answers, or refuses, as the conversion does."""
 
     limit = DailyLossLimit(Decimal("1"), "UTC", start)
-    monkeypatch.setattr(limits_module, "datetime", _WindowsClock)
+    monkeypatch.setattr(instant_module, "datetime", _WindowsClock)
     instants = [
         WINDOWS_END + offset
         for offset in (-3 * 86_400.0, -86_400.0, -43_200.0, -1.0, -0.002, 0.0, 0.5, 1.0, 43_200.0)

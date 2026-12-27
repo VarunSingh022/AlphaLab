@@ -17,6 +17,15 @@ restores it -- and it means a *content identity* must not hash this rendering
 when two equal amounts may arrive with different exponents. Identities that
 compare numbers across sources (the broker's reconciliation evidence, for
 example) normalize them first.
+
+Instants, and the count rule
+----------------------------
+An instant is written as it was given: a ``float`` of decimal seconds as a
+number, and a moment counted in whole nanoseconds
+(:class:`~alphalab.common.instant.Instant`) as text, its count and its unit --
+``"1700000000123456789ns"`` (v4.4, ADR-0092). Never the one as the other: JSON's
+encoder would write the nearest decimal for it, being a ``float``, and a count
+written as a number would read back as that many seconds.
 """
 
 import json
@@ -24,10 +33,12 @@ from dataclasses import is_dataclass
 from datetime import date, time
 from decimal import Decimal
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 from uuid import UUID
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.instant import with_instants_written
 from alphalab.common.serialization import dataclass_to_dict, encoder_dict
 from alphalab.persistence.exceptions import SerializationError
 
@@ -58,7 +69,7 @@ class DeterministicEncoder(json.JSONEncoder):
             # PositionBook -- serializes as that projection, as it does inside a
             # dataclass (see alphalab.common.serialization). Reached when one is
             # serialized bare.
-            return obj.__serializable__()
+            return with_instants_written(obj.__serializable__())
         if is_dataclass(obj) and not isinstance(obj, type):
             # A dataclass declaring a projection is handled above; this is
             # unreachable, and kept as the branch the order states.
@@ -67,7 +78,12 @@ class DeterministicEncoder(json.JSONEncoder):
             # A log serializes as the sequence it stands in for. Reached only
             # when a bare log is serialized; inside a dataclass, the conversion
             # has already happened in dataclass_to_dict.
-            return list(obj)
+            return with_instants_written(list(obj))
+        if isinstance(obj, MappingProxyType):
+            # A mapping nobody may edit is written as the one it is a view of, as it is inside
+            # a dataclass. Reached when one is serialized bare, or a projection holds one: a
+            # budget's ceilings given read-only (v4.4, V44-F77).
+            return with_instants_written(dict(obj))
         if isinstance(obj, Enum):
             # StrEnum members never reach here (json encodes them natively);
             # plain Enum members serialize by name, as they always have.
@@ -96,7 +112,7 @@ def serialize(obj: Any) -> str:
     """Serializes an object into a strict, deterministic, sorted JSON string."""
     try:
         return json.dumps(
-            obj,
+            with_instants_written(obj),
             cls=DeterministicEncoder,
             sort_keys=True,
             separators=(",", ":"),
@@ -107,8 +123,13 @@ def serialize(obj: Any) -> str:
 
 
 def deserialize(payload: str) -> Any:
-    """Deserializes a strict JSON string back into primitive Python structures."""
+    """Deserializes a strict JSON string back into primitive Python structures.
+
+    Raises:
+        SerializationError: If it is not JSON, or is JSON no payload is: a whole number of
+            more digits than Python reads, or nested deeper than it does (v4.4, V44-F67).
+    """
     try:
         return json.loads(payload)
-    except json.JSONDecodeError as e:
+    except (ValueError, RecursionError) as e:
         raise SerializationError(f"Failed to deserialize payload. Corrupt JSON: {e}") from e

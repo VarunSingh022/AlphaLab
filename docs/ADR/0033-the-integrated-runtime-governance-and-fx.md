@@ -97,6 +97,15 @@ does not.** `SettledExecution.booked` (did the portfolio move) is a different
 property from `decision.applied` (did the venue-side ledger move), and both are
 kept because both are asked.
 
+**Amended in v4.4.0 (V44-F59).** A fill is what happened, and the portfolio books it
+whatever its cash: what the cash does not cover is a debit, which leaves nothing to buy
+with until it is made good. It raised `InsufficientFundsError`, so an order sent for all
+the cash, filled a cent higher or charged a dollar, was a trade the book could never hold
+and a session delivered it went no further. A fill of an order the run has ended and the
+venue had not is the `TERMINAL_ORDER` break it already was at the broker layer: recorded,
+not booked, and no obstacle to the fills reported with it. A fill this run's own model
+makes is still paid from cash the account holds, and stops the run when it cannot be.
+
 ## 4. The venue binding is durable, in its own envelope
 
 `BrokerState` and `ExternalOrderMap` had no snapshot at all through v2.15. The

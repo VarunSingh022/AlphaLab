@@ -134,11 +134,14 @@ triggers are where they were.
 | --- | --- |
 | `FixedCapital(amount)` | A constant: a mandate's size, or the budget the run's allocation gives the strategy |
 | `AccountEquity(currency)` | The account's cash in `currency` plus its positions in the strategy's assets, marked at the slice: capital that grows and shrinks with the strategy |
+| `AllocatedCapital()` | What the run's budget gives the strategy now: its amount in `CapitalBudget.strategy_budgets`, as the run's allocator last set it (v4.4, ADR-0096) |
 | A `CapitalRule` of your own | Whatever it states; `None`, or an amount that is not positive, skips the slice |
 
 `AccountEquity` is the strategy's worth only when it trades the account alone,
 and it converts nothing. Beside other strategies, give it its budget with
-`FixedCapital`.
+`FixedCapital`, or with `AllocatedCapital` where another strategy may move it. Under that
+rule zero is an answer: the strategy closes what it holds, and builds its book again when
+it is given capital and a trigger fires.
 
 ---
 
@@ -199,11 +202,12 @@ Either way, leave room for prices to move between sizing and filling. A net
 exposure below one is the model's to state; the engine chooses no buffer.
 
 A purchase the run refuses before it is an order -- one its currency's cash
-cannot pay (ACC-017), or one the risk gate refuses -- reaches the strategy as an
-order event, and only if it subscribes to its orders. Its book does not hold
-what was refused, so the next rebalance targets it again. To see a refusal when
-it happens, subscribe to orders, or reconcile the account to the last targets
-at every rebalance, as S-14's test does
+cannot pay (ACC-017), or one the risk gate refuses, as it does one that covers a
+short and goes on to a long the cash cannot pay for as well (v4.4) -- reaches the
+strategy as an order event, and only if it subscribes to its orders. Its book
+does not hold what was refused, so the next rebalance targets it again. To see a
+refusal when it happens, subscribe to orders, or reconcile the account to the
+last targets at every rebalance, as S-14's test does
 (`tests/integration/test_hedged_book_end_to_end.py`).
 
 ---
@@ -354,8 +358,9 @@ warned.
 * Exact integer programs. A cardinality limit is relaxed, with its gap stated.
 * Multi-period construction.
 * A quadratic objective under a scenario limit, which has no certified method
-  at M9.
+  here (ADR-0063).
 * A rate table inside a strategy's context, and a construction whose objective
   prices the hedge itself (ADR-0077).
-* Per-venue costs in the construction, and the walk-forward search over
-  construction rules: the rest of S-01, at M13.
+* A venue's own costs in a construction's objective. The objective takes the costs you
+  state, and the run charges each order what the venue it went to charges. A walk-forward
+  search over construction rules is an experiment like any other (`docs/EXPERIMENTS.md`).

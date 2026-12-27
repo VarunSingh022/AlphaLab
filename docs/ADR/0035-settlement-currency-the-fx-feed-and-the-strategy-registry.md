@@ -158,6 +158,17 @@ instrument's **own** currency, because that is what the venue executes at and
 what the fill will be denominated in. Only the budget *comparison* moves into
 one currency, because a budget is one number.
 
+**Amended in v4.4.0 (V44-F39).** What the budget is held to is the price at the rate,
+unrounded. Until then it was converted as money is, to the budget currency's minor
+unit, and only afterwards multiplied by the quantity: at 0.0067 dollars a yen a target
+weight in a share at two yen was sized a third too large, and one at half a yen, whose
+price in dollars rounded to nothing, stopped the run. An amount is money and has a
+smallest unit. A price is not, and has none.
+
+A batch also converts the prices of the instruments it names, and no others (V44-F38).
+A rate is still asked for in every currency the run has priced something in, so what is
+refused for want of one is what was.
+
 ## 7. Risk reads the whole book, or refuses it
 
 Blocker 4. `_sync_risk_from_portfolio` read cash with

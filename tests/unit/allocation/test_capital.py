@@ -407,6 +407,23 @@ def test_an_allocation_can_become_enforced_per_strategy_ceilings() -> None:
     assert budget.strategy_ceiling("OTHER") is None
 
 
+def test_an_allocation_can_name_the_strategy_that_will_change_it() -> None:
+    result = allocate_capital(plan(WEIGHTS), RATES)
+    ceiling, buffer = Decimal("10000000"), Decimal("0")
+    fixed = capital_budget(
+        result, account_id="ACC-US", maximum_exposure=ceiling, cash_buffer=buffer
+    )
+    divided = capital_budget(
+        result,
+        account_id="ACC-US",
+        maximum_exposure=ceiling,
+        cash_buffer=buffer,
+        allocator="META",
+    )
+    assert (fixed.allocator, divided.allocator) == ("", "META")
+    assert fixed.strategy_budgets == divided.strategy_budgets
+
+
 def test_an_allocation_becomes_an_execution_budget_that_admits_exactly_the_allocation() -> None:
     result = allocate_capital(plan(WEIGHTS), RATES)
     budget = capital_budget(

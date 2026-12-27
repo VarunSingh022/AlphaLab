@@ -307,10 +307,11 @@ def test_an_unseeded_run_round_trips_without_claiming_identifier_continuity() ->
 def test_the_run_schema_moved_in_v3_10_v3_11_v3_12_and_v4_0() -> None:
     """Version 2 in v3.10 (the analytics basis), 3 in v3.11 (each step's orders
     carry their terms), 4 in v3.12 (the observation cursor), 5 in v4.0 (how the
-    fill policy was configured, PER-008); every earlier version is upgraded, not
-    refused."""
+    fill policy was configured, PER-008), 6 in v4.4 (a recorded schedule binding,
+    written only for a run recording one, FUT-047); every earlier version is
+    upgraded, not refused."""
 
-    assert RUN_SNAPSHOT_SCHEMA == 5
+    assert RUN_SNAPSHOT_SCHEMA == 6
 
 
 @pytest.mark.parametrize(
@@ -325,7 +326,7 @@ def test_the_constant_is_not_an_alias_of_the_shared_default(module: str, name: s
     source = inspect.getsource(loaded)
 
     assert not hasattr(loaded, "DEFAULT_SCHEMA_VERSION")
-    assert f"{name}: Final = 5" in source
+    assert f"{name}: Final = 6" in source
     assert "= DEFAULT_SCHEMA_VERSION" not in source
 
 
@@ -333,7 +334,8 @@ def test_session_capture_declares_the_version() -> None:
     state = _uninterrupted()
     payload = deserialize(serialize(capture_run(state)))
 
-    assert capture_run(state).schema_version == RUN_SNAPSHOT_SCHEMA
+    # A run recording no schedule binding is written at version 5 (FUT-047).
+    assert capture_run(state).schema_version == 5 and RUN_SNAPSHOT_SCHEMA == 6
     assert payload["schema_version"] == 5
     # Each envelope carries its own version: the run moved to 2 and the nested
     # pipeline to 4 in v3.10, independently -- ADR-0023 decision 1's split -- and
@@ -353,7 +355,7 @@ def test_a_missing_session_version_is_refused_with_no_legacy_path() -> None:
         run_from_primitives(payload)
 
 
-@pytest.mark.parametrize("version", [6, 99, 0, -1])
+@pytest.mark.parametrize("version", [7, 99, 0, -1])
 def test_an_unreadable_session_version_is_refused(version: int) -> None:
     payload = dict(deserialize(serialize(capture_run(_uninterrupted()))))
     payload["schema_version"] = version
@@ -373,7 +375,7 @@ def test_a_malformed_session_version_is_refused(version: object) -> None:
 
 def test_the_refusal_names_the_run_subsystem() -> None:
     payload = dict(deserialize(serialize(capture_run(_uninterrupted()))))
-    payload["schema_version"] = 6
+    payload["schema_version"] = 7
 
     with pytest.raises(StateDecodeError) as excinfo:
         run_from_primitives(payload)
@@ -983,6 +985,7 @@ def test_every_session_config_field_is_carried_or_supplied() -> None:
         {field.name for field in fields(RunConfig)}
         - carried
         - {"pipeline", "fill_policy"}  # nested snapshot's config; supplied object
+        - {"schedule_recording"}  # the presence of schedule_binding (FUT-047)
     )
 
     assert not missing, f"RunConfig fields absent from RunSnapshot: {sorted(missing)}"
@@ -998,7 +1001,11 @@ def test_the_backtest_snapshot_covers_every_backtest_state_field() -> None:
 
 def test_every_backtest_config_field_is_carried_or_supplied() -> None:
     carried = {field.name for field in fields(RunSnapshot)}
-    missing = {field.name for field in fields(RunConfig)} - carried - {"pipeline", "fill_policy"}
+    missing = (
+        {field.name for field in fields(RunConfig)}
+        - carried
+        - {"pipeline", "fill_policy", "schedule_recording"}  # FUT-047: the binding's presence
+    )
 
     assert not missing, f"RunConfig fields absent from RunSnapshot: {sorted(missing)}"
     assert "fill_policy_type" in carried

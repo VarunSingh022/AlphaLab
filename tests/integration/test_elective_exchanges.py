@@ -39,7 +39,7 @@ from alphalab.portfolio.corporate_actions import ExchangeLeg, HoldingExchange
 from alphalab.runtime.run_snapshot import RunObjects
 from alphalab.runtime.snapshot import RuntimeObjects
 from alphalab.strategy.context import StrategyContext
-from alphalab.strategy.events import ElectionMade, Intent, IntentKind
+from alphalab.strategy.events import ElectionMade, Intent, IntentKind, TimerEvent
 from alphalab.strategy.exceptions import InvalidIntentError
 from alphalab.strategy.runtime import create_runtime, register_strategy
 from alphalab.strategy.supervisor import RuntimeSupervisor
@@ -169,6 +169,46 @@ def test_an_election_the_action_does_not_count_leaves_the_default(
 def test_the_latest_election_before_the_deadline_counts() -> None:
     assert not took_cash(run({2.3: 1, 2.6: 0}))
     assert took_cash(run({2.3: 0, 2.6: 1}))
+
+
+class FromAHook(Elector):
+    """Elects cash from ``hook``, and from no other, while elections are open."""
+
+    def __init__(self, hook: str) -> None:
+        super().__init__(exchanges.BUY, {})
+        self._hook = hook
+
+    def _elect(self, hook: str, at: float) -> tuple[Intent, ...]:
+        if hook != self._hook or not 2.2 < at < 2.8:
+            return ()
+        named = {"action": REF}
+        kind = IntentKind.ELECT
+        return (Intent(self.sid, OLD.asset_id, D(1), timestamp=at, kind=kind, metadata=named),)
+
+    def on_slice(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        return self._elect("on_slice", event.timestamp)
+
+    def on_timer(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
+        return self._elect("on_timer", event.timestamp)
+
+
+@pytest.mark.parametrize("hook", ["on_slice", "on_timer"])
+def test_an_election_made_between_events_is_paid_as_elected(hook: str) -> None:
+    """Until v4.4.0 it was dropped without a record, and the default paid (V44-F52)."""
+
+    result = exchanges.run(
+        STOCK,
+        OLD,
+        NEW,
+        mids={OLD.asset_id: dict.fromkeys(STEPS, "100"), NEW.asset_id: {3.1: "200"}},
+        strategies=strategies(("S", FromAHook(hook))),
+        schedule=RunSchedule.of(
+            exchanges=[action()], timers=[TimerEvent("T", 2.45, "decide", "once")]
+        ),
+    )
+    assert any(isinstance(event, ElectionMade) for event in result.state.strategy.events)
+    assert took_cash(result)
+    assert exchanges.usd(result) == exchanges.START - D("10000") + D("12000")
 
 
 def test_an_election_for_another_action_is_not_counted() -> None:

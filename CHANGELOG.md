@@ -14,6 +14,1148 @@ changed. The current state of the project is in `README.md`, `ROADMAP.md` and
 
 ---
 
+# [4.4.0] - 2026-12-27
+
+**The engine completed. What every release since v2.0 had left for later is built or
+decided, the engine was searched for what it lacked over fifty-two families of strategy,
+and every change is held to v4.3.0's own calls, payloads, results and tests. Additive on
+the v4.3 contract: new behaviour starts when a caller asks for it.**
+
+- **Contracts and currencies.** Credit default swaps and an index of them, total return
+  swaps that reset, securities loans marked daily, structured notes on one name or
+  several, barriers watched at every price (FUT-055, LIM-014). FX forwards valued before
+  they settle and dealt on margin (LIM-017). A run's series in another currency (LIM-012).
+  The conventions of overnight and term rates, and a linker's deflation floor (LIM-015,
+  LIM-016).
+- **Execution.** Orders filled through the displayed book, a place kept among the orders a
+  feed records (LIM-018), and orders of which one trades (ADR-0099).
+- **Strategies.** Every driver tells a strategy what a backtest does; a strategy hears what
+  becomes of its orders, at a venue too; an account on margin; capital moved between
+  strategies during a run; each order of an order-by-order feed (ADR-0095 to ADR-0100).
+- **Time, settings and names.** Instants counted in whole nanoseconds (DAT-008), settings
+  kept with their types (LIM-004), and a branch for a run that cannot repeat (ADR-0094).
+- **Statistics and construction.** A normal distribution alike on every host (FUT-051), a
+  hidden Markov model over several series (FUT-052), Johansen's small-sample correction
+  (FUT-053), and portfolios within limits on turnover and volatility (LIM-002).
+- **Records.** A paused replay captured (FUT-049), a record that names its schedule
+  (FUT-047), and a manifest that leaves nothing out (FUT-042).
+- **Corrections.** Over fifty faults that earlier releases shipped, each listed under
+  *Fixed*. The figures of a run that met one are other than they were: performance reports
+  of futures, perpetuals and books in two currencies, limit orders already within the
+  market, brackets, margin calls, and live sessions among them.
+- **Speed.** Every run path read 1.807 to 2.114 times M11's start on hosted Linux
+  (benchmarks run 52082674755). The original objective, twice (FUT-054), was not achieved
+  and is retired by the owner's decision (D-17).
+
+The record: `docs/work/v4.4.0/REPORT.md`, `docs/work/v4.4.0/PROGRAMME.md` and this section.
+
+## Added
+
+- **A manifest that says all a run was produced from** (FUT-042, ADR-0052, W35).
+  `lifecycle.manifest_with_provenance(result, dataset, fingerprint, engine, build=, schedule=)`
+  makes a run's provenance and the manifest that cites it (`ManifestedRun`), which records the
+  instrument registry the run held. Two runs under different terms never share one.
+  `manifest_for_run` returns what it always has, so what is on file keeps its id.
+- **A report of a run in several currencies, in one** (ADR-0101, W35).
+  `BacktestResult.report_at(rates)`, and `RunEngine.report(state, rates)` for a session or a run
+  stepped by hand, state the performance report in the account's currency at rates the caller
+  gives, as `valuation_in` states the book. `evidence_from_backtest(..., rates=)` records it.
+- **Every call a release accepted, held to by the next** (V44-F65, ADR-0101, W35).
+  `docs/api/history/calls/` records how each public function and method can be called, and what
+  each protocol asks of an implementation, from v4.3.0 on.
+- **Each order of an order-by-order feed, read by a strategy** (ADR-0100, W34). `on_depth` is
+  handed the depth record with the book it left, as `event.record`: which order was added,
+  changed, withdrawn or traded with, and for how much. `context.market.feed_orders(asset_id)`
+  is every order the feed has resting there, by its id (`OrderFeedViewProtocol`). A strategy
+  was shown the total at each price, in which a cancel and a trade look the same. The record is
+  a field of `DepthReceived` and `BookUpdated`. No result, payload or digest moves: a run keeps
+  the book and not the record.
+- **Orders that are alternatives: a target and a stop of which one trades** (ADR-0099, W34).
+  `OrderTerms.limit(target, one_of="exit")` and `OrderTerms.stop(guard, one_of="exit")`:
+  what one of a strategy's orders in an instrument fills is taken from the others that name
+  the same, and one left with nothing is withdrawn, with the reason told in `on_order`.
+  - *Within a bar* that reaches both, the one it opened at or beyond came first, and between
+    two prices inside it the worse for the strategy: the stop. In a queue, a walked book, an
+    auction or filled in parts, no more trades than one of them would.
+  - *They count once* wherever what is working is counted: a long-only book, a target, a
+    ceiling, the risk gate, margin, borrow, cash at the dearest, and `context.orders`. So a
+    long-only account takes both exits of a bracket, which it declined.
+  - *At a venue* the session asks for what a fill takes from the others, and
+    `BrokerOrder.one_of` names the set for an adapter whose venue links orders itself. What
+    such a venue has taken is not asked for again, whichever it tells of first.
+  - *A cancel or an amendment may name one order* of several, by its id:
+    `metadata={"order": share.order_id}`. A maker moves one bid of a ladder and the others
+    keep their places in the queue; an entry is given up and the stop under what is held
+    stays. A cancel withdrew every order a strategy had in the instrument, and an amendment
+    was refused if there were two. One that names none is now of the order of its type and
+    time in force: a stop is raised while its target stands.
+  - `OrderTerms` has the field, and so do the default terms in the signatures of `Intent` and
+    `OrderRequest`; `AllocationEngine.allocate` takes `alternatives` (`Alternative`,
+    `SetOfAlternatives`). An execution plan and a package refuse one. A run that names none is
+    unchanged to the byte; one is written at pipeline version 10 while an alternative works.
+    Example 107.
+- **A live session hears its venue, and a strategy what becomes of all it asks for**
+  (ADR-0098, W34). A bracket, one order cancelling another and a quote moved after each
+  trade ran in a backtest and not at a venue, where a strategy heard that its order was
+  accepted and nothing after. The review's strategies now hear, ask for and trade the same
+  at a stand-in venue as in the backtest that made its fills, restarted at every turn.
+  - `LiveSession.advance(reports=)` and `apply_venue_events` take what an adapter normalizes,
+    a `VenueEvent` for each message, in the venue's order. The mirror moves, and then the
+    book: an order the venue ended is over, its capital free, and one it amended is the size
+    it has there. `LiveStep.heard` says what was made of each (`HeardEvent`), and which are
+    breaks.
+  - *The strategies are told* at the end of the next record's step: `on_fill`, then
+    `on_order` with where the order stands and the venue's own reason.
+    `deliver_order_news` (`LiveSession`, `RunEngine`, `ExecutionPipeline`) tells them at once,
+    for a market that is quiet.
+  - *What they ask of an order there is sent.* A strategy's `CANCEL` and `AMEND` of an order
+    at a venue were refused. `route_working_orders` now sends them, once each, before the new
+    orders. An amendment is judged by allocation and risk first, and the book changes when
+    the venue says that it did it.
+  - *Both survive a restart.* What is still to be told and to be sent
+    (`ExecutionState.untold` and `unsent`; `OrderNews`, `VenueAsk`) is in the pipeline's
+    payload at version 10 when there is any, and only then.
+  - `AllocationEngine.allocate(declined=)` says who asked for each thing it declines
+    (`DeclinedIntent`), and `ExecutionPipeline.apply_amendment` takes in a venue's change to an
+    order. Example 106.
+- **What an account on margin may borrow, and what a strategy is told of it** (ADR-0097,
+  W34). A holding bought on margin lends its value, less its haircut and what it requires.
+  Once the cash falls short, that is what the next order on margin may commit and what a
+  fill may be paid with, so a leveraged book can be built, added to and hedged in steps.
+  - `context.risk_view.account_margin` is the `MarginPosition` the run calls margin on, at the
+    instant of the hook: equity, both requirements, each position's part, and the new
+    `excess` and `lent`. `context.risk_view.dealer_margin` is what each FX dealer requires and
+    holds. Both are worked out when read. `MarginViewProtocol`, `RiskView` and `NoRiskView` have
+    them, and `MarginHolding` gains `lent`.
+  - `RiskEngine.evaluate` and `project` take `lent`: what an order charged its margin may
+    commit beyond the cash. An order the cash covers is judged, and recorded, as it was.
+  - Example 105 keeps such a book from ever being called.
+- **Capital moved between a run's strategies while it runs** (ADR-0096, W34). Each
+  strategy's amount was the configuration's from the first record to the last, so a book
+  whose capital follows a regime, or each member's own risk, could be researched and not
+  run. `CapitalBudget` takes `allocator`, the id of the one strategy that may move the
+  amounts. It answers an event with `IntentKind.CAPITAL` intents, each stating what a
+  member has from then on.
+  - *It is asked first*, wherever it stands in the run, so what a member reads in
+    `context.capital` is what it is sized against, in the same slice.
+  - *It moves amounts and not positions*: a member trades to its new one at its next
+    decision, and over a lowered ceiling can only reduce. The account's own capital and
+    exposure limit are not an allocator's.
+  - *Every move is in the allocation's log* (`StrategyCapitalSet`), and one the budget does
+    not allow in the strategies' (`CapitalRefused`). A run stopped between two goes on with
+    the amounts in force.
+  - `StrategyContext` gains `capital` (`CapitalProtocol`, `CapitalView`, `NoCapital`): the
+    amount a strategy was given and, for the allocator, each member's amount and holdings.
+    What is reserved or committed against an amount is still shown to nobody (ADR-0026).
+  - `alphalab.rebalancing.AllocatedCapital` is a rebalancer's rule of capital that reads
+    it, `capital_budget` takes `allocator`, `lab.with_allocator` names one for a
+    configuration, and `StrategyEngine.process_event` takes `only` and `skip`.
+  - **A run nobody divides is unchanged to the byte.** One somebody does is written at
+    pipeline version 10 and allocation version 4. Example 104.
+- **A captured return for each of a market's sessions** (ADR-0055, W34).
+  `ReturnExtractor(grid=CalendarSessions(calendar), ...)` reads a run's equity at each
+  close a declared calendar states. `FixedInterval` read a daily series every twenty-four
+  hours, so each weekend and holiday added a return of zero to its mean and its deviation,
+  and a close moved by an hour twice a year. A half day closes early, an overnight session
+  on the day after it opened, and a run beyond the dates a calendar states is refused.
+  ADR-0055 had left this until calendars could be had from a pack. Every other series, and
+  its identity, is unchanged.
+- **Every strategy family traded, and held to outside arithmetic** (W34).
+  `docs/audit/STRATEGY_FAMILY_COVERAGE.md` names, for each of the repository's fifty-two
+  families, the tests that trade it. Twenty-one strategies were written where a family, or
+  part of one, rested on parts or on an example: each runs as a backtest, a replay stopped and finished from its
+  file, and a paper session, and its positions and money are worked out from the prices
+  without the engine.
+- **What a run is told between its records, on every driver** (ADR-0095, W34). A
+  backtest and a replay took exchange rates, timers, dividends, interest, borrow fees,
+  splits, releases and expiries as one `RunSchedule`. A paper session took none of them,
+  and a live one had no call for a timer or a payment. Now `TradingSession.run` takes
+  `schedule=`, and each of v4.3.0's eighteen frozen workloads a session can run gives its
+  backtest's record; ten of them could not be run as one before.
+  - *A live session*: `LiveSession.advance` takes `inputs=` and `LiveSession.deliver_due`
+    applies what falls due while the market is quiet, each sending what the strategies
+    asked for. `ScheduleCursor.joined` adds what arrives during the session. How far it
+    was told is on `LiveRunState` and in its envelope (`LiveRunSnapshot`), as
+    `inputs_reached` at live version 4, so a restart fires no timer twice; `LiveStep`
+    carries the place the next step goes on from.
+  - *An episode*: `EpisodeSpec` takes `schedule=`, so an agent is trained on its book's
+    dividends and financing. An environment told nothing keeps its `environment_id`.
+  - *By hand*: `BacktestEngine.advance`, `BacktestEngine.close_slice` and
+    `TradingSession.advance` take exchange rates.
+  - `alphalab.runtime` exports `TimedInputs`, `InputCursor` and `InputsReached`.
+    `RunSchedule.cursor_for` and `ScheduleCursor.through` are what answer to them.
+- **A branch of a run's identifiers, for a continuation that is not a repeat** (ADR-0094,
+  W33; HIS-012.47, .48, .49, .51 and .53 decided). A run taken up from its saved place
+  mints the identifiers it would have minted. That names two facts alike when the save
+  is behind what happened, or is continued twice, two ways. `RunEngine.resume`,
+  `LiveSession.resume`, `TradingSession.resume` and `BacktestEngine.resume` take
+  `branch="..."`, a name for the continuation: it then mints from a stream of its own, a
+  function of the seed, the place and the name, and every state after its next step
+  records it. A run that takes none is unchanged to the byte; one that does is written at
+  pipeline version 10. An unseeded run needs none.
+  - *Decided with it*: one identifier algorithm and one stream a run. A test of v4.3.0's
+    twenty frozen workloads finds nothing that a run decides to depend on its seed.
+  - *The interpreter is held to the algorithm*: the first seeded source a process builds
+    asks Python's generator for a known answer, and one that draws other bits is refused.
+    Python documents only `random()` to be the same in every version.
+  - *Taking a long run up* no longer writes out every identifier it passes over.
+  - `docs/LIVE_SESSIONS.md` says what an order is called at its venue and how a session is
+    saved and restarted; `examples/103_restart_a_live_session.py` does it.
+
+- **A strategy's settings, kept with their types** (ledger LIM-004, ADR-0093, W32). What
+  a strategy is configured with is recorded as JSON, so after a restore a `Decimal` was
+  its text, a tuple a list and a set refused, unless the strategy's class declared the
+  type (FUT-002). Settings given as `alphalab.strategy.TypedConfiguration.of(settings)`
+  now read back as what they were, though the class declares nothing: decimals, tuples,
+  sets, mappings keyed by anything, dates, times in their zones, enum members,
+  dataclasses and named tuples, at any depth. What would not read back is refused there
+  and then, by where it is. **A run given its settings plainly is unchanged to the
+  byte**, its identities included; one that keeps the types is written at pipeline
+  version 10, which v4.3.0 refuses, and has identities of its own.
+  - *Restoring*: a payload names each class and loads none. `RuntimeObjects` gains
+    `configuration_types`, the enums, dataclasses and named tuples each strategy's
+    settings hold, and a missing one is refused by name. A `StrategyRecord` read from a
+    payload holds the `TypedConfiguration`, so a process that builds its strategy from
+    the settings reads them first: `names`, `resolved(classes)`, `value`.
+  - *Asking for it*: a class that declares `configuration_type = TypedConfiguration` is
+    configured with nothing else, and `alphalab.lab.experiment` gives it its candidates
+    so.
+  - *Declaring a type* (FUT-002): an `Instant`, a `date`, and a `time` with no zone can
+    now be declared.
+  - `examples/102_keep_a_strategys_settings_with_their_types.py`.
+
+- **Time in whole nanoseconds** (ledger DAT-008, ADR-0070 limitation 3, ADR-0092,
+  W31). `alphalab.common.Instant` counts nanoseconds since the Unix epoch, exactly, and
+  is still a `float` of seconds to whatever takes one, so it goes wherever an instant
+  does: on a quote, a bar, an order-book event, a schedule's entry. Two events a
+  nanosecond apart are two, in order, and what the run makes of them -- an order, a
+  latency's arrival, a fill, a payment, a captured series -- keeps the count. A run
+  counts because its records do; there is no setting, and **a run given floats is
+  unchanged to the byte**, its identities, payloads and speed included. A float is never
+  taken for a count: `Instant.exactly`, `Instant.recorded` (at a source's own
+  resolution) and `Instant.nearest` restate one, each saying what becomes of its
+  fraction.
+  - *Reading a source*: `TimestampFormat` gains `EPOCH_NANOSECONDS`,
+    `EPOCH_MICROSECONDS`, `EPOCH_MILLISECONDS_EXACT`, `EPOCH_SECONDS_EXACT`,
+    `ISO_8601_AWARE_EXACT`, `ISO_8601_NAIVE_EXACT` and `DATE_ONLY_EXACT`, which a
+    caller declares in `IngestionRequest` or `declare_trade_schema`. `detect_schema`
+    never chooses one. A stream's message may state its timestamp as a count's text.
+    `alphalab.scheduler.NanosecondClock` reads the wall clock.
+  - *Order*: `alphalab.market.merge_records` puts several feeds in one order, by time
+    and then by the order they are given in, and `restamp_records` restates records held
+    as floats. A float that was rounded has no place among counted instants, and a
+    dataset, a merge, a schedule or a run's next record that would give it one is
+    refused.
+  - *Saved states*: a count is written as the text `"1700000000000000100ns"`; a number is
+    always decimal seconds. A payload that states one is written at a version v4.3.0
+    refuses, and any other at the version it was: `OMS_SNAPSHOT_SCHEMA` and
+    `BROKER_SNAPSHOT_SCHEMA` are 3, `LIVE_SNAPSHOT_SCHEMA` and
+    `ALLOCATION_SNAPSHOT_SCHEMA` 4, `LIFECYCLE_SNAPSHOT_SCHEMA` 3 and
+    `RUN_PROVENANCE_SCHEMA` 2. `alphalab.persistence.to_whole_nanoseconds` migrates an
+    older saved state for an owner who can say what its source stamped, and returns an
+    `InstantMigration` listing every instant that was rounded. What a float lost is not
+    recovered, and a paused replay, which is held to its records by their digest, is
+    refused.
+  - *Writing your own*: `read_instant` and `alphalab.persistence.as_instant` read either
+    form back, `instant_key` names a moment in an identifier, `seconds_between` is the
+    time between two, `decimal_seconds` an instant's exact decimal, `datetime_at` its
+    wall clock, and `NANOSECONDS_PER_SECOND` the number.
+
+- **The normal distribution, correctly rounded** (ledger FUT-051, W02).
+  `alphalab.common.correctly_rounded_normal_cdf`,
+  `correctly_rounded_normal_sf` and `correctly_rounded_normal_quantile` (also
+  in `alphalab.common.distributions`) return the binary64 number nearest the
+  exact value, the same bits on every host: computed in `decimal` and rounded
+  once, with Ziv's check that the rounding is unambiguous. Held to an mpmath
+  oracle on 5,500 inputs, from the smallest subnormal probability to one ulp
+  below one, and pinned. About a tenth of a millisecond a call.
+- **The deflated Sharpe ratio in promotion evidence** (FUT-051).
+  `probabilistic_sharpe_ratio`, `expected_maximum_sharpe` and
+  `deflated_sharpe_ratio` (`alphalab.research`), and
+  `alphalab.lifecycle.assess_experiment`, take a keyword-only
+  `numerical_class`. `NumericalClass.CORRECTLY_ROUNDED` computes the ratio on
+  class-2 paths (ADR-0058), and `evidence_from_experiment` then records it as
+  `EXPERIMENT_DEFLATED_SHARPE_METRIC` (`experiment.deflated_sharpe`), which a
+  `ValidationPolicy` may threshold. `SharpeInference` gains a trailing
+  `numerical_class` field, `HOST_LIBM` by default.
+
+- **A small-sample correction for Johansen's tests** (ledger FUT-053, W03).
+  `alphalab.econometrics.johansen` takes a keyword-only `correction`;
+  `SmallSampleCorrection.REINSEL_AHN` scales each trace and maximum-eigenvalue
+  statistic by `(T - p k) / T` (Reinsel and Ahn, 1992), still class 2. At 100
+  observations the uncorrected 5 percent trace test rejects a true null up to
+  10 percent of the time with four series; corrected, every case is within
+  three standard deviations of 5 percent. `JohansenRank` gains trailing
+  `uncorrected_trace` and `uncorrected_maximum_eigenvalue` fields and
+  `JohansenTest` a trailing `correction`, each `None` without a correction.
+
+- **A Gaussian hidden Markov model over several series** (ledger FUT-052,
+  W04). `alphalab.econometrics.fit_multivariate_gaussian_hmm` and
+  `MULTIVARIATE_GAUSSIAN_HMM_METHOD`: each state with a mean vector and a full
+  covariance matrix, fitted by EM with standard errors from the observed
+  information; a state whose covariance becomes singular is refused with
+  `CollapsedStateError`, naming it. Recovered from simulated data within its
+  standard errors.
+
+- **Capturing a replay that pauses** (ledger FUT-049, W05).
+  `alphalab.backtesting.capture.run_captured_replay` and
+  `resume_captured_replay` capture a replay as `run_captured` captures a
+  backtest, across any number of pauses, in this process or from the
+  checkpoint; a finished one returns `CapturedReplay`. `PausedReplay` gains a
+  trailing `capture` field, the capture's state at the pause
+  (`CAPTURE_STATE_SCHEME`), and the replay checkpoint
+  (`alphalab.backtesting.replay_snapshot`) gains schema 4 to carry it:
+  `REPLAY_SNAPSHOT_SCHEMA` is 4 and `ReplaySnapshot` gains a trailing
+  `capture`. Version 4 is written only for a captured replay; an uncaptured
+  one is written at version 3, byte for byte as v4.3 wrote it, and every older
+  payload reads as a replay that was not captured. The resumed replay ends
+  with the series, trace and record of the replay that never paused.
+
+- **A delisting settles what is held through it** (ledger FUT-050, W06).
+  `alphalab.instrument.MembershipChange` gains trailing `cash_per_unit` and
+  `cash_currency` fields, which only a `DELISTING` may state.
+  `RunSchedule.with_delistings` turns each stated delisting into an exchange
+  of every position held through it at its effective instant -- a cash-out at
+  the stated value, or the holding extinguished for a stated zero -- and the
+  backtest and the replay apply it from the run's registry. A delisting that
+  states nothing ends membership only, as before.
+
+- **Exact apportionment of an execution schedule** (ledger FUT-048, W07).
+  `alphalab.execution.Apportionment`; `TWAP` and `VWAP` gain a trailing
+  `apportionment` field. `Apportionment.EXACT` ranks exact shares, so equal
+  shares tie and the earliest slice takes the unit -- ten units over three
+  TWAP slices are 4, 3, 3 -- and is part of the configuration's identity.
+  `ROUNDED`, the default, is every earlier run's 34-digit apportionment (3,
+  4, 3), identity for identity.
+
+- **A run whose own record names its schedule** (ledger FUT-047, W08).
+  `alphalab.runtime.ScheduleRecording`; `RunConfig` gains a trailing
+  `schedule_recording` and `RunState` a trailing `schedule_binding`.
+  `ScheduleRecording.IN_RECORD` records the binding of the schedule a run was
+  given in its record -- run snapshot version 6 (`RUN_SNAPSHOT_SCHEMA` is 6) --
+  so its continuations (`ScheduleCursor.continuing`, a checkpoint chain, a
+  paused replay) and its provenance are held to that schedule by the record
+  itself. Its `result_id` and `configuration_id` are its own: the identity
+  reset, taken only by a run that chooses it. Every other run is written at
+  version 5, byte for byte as before. The run snapshot module's `RunSnapshot`
+  gains a trailing `schedule_binding`, written only when the run records one.
+
+- **A migration to identity version 2** (ledger FUT-042, W09).
+  `alphalab.lifecycle.migrate_manifest` and `ManifestMigration`: a verified
+  identity-version-1 run manifest and the run it names give that run's
+  version-2 manifest -- exactly what `manifest_for_run(identity_version=2)`
+  makes, nothing re-run -- and the old and new `manifest_id` to re-key a store
+  by; ADR-0052 documents the procedure. `manifest_for_run`'s default stays version 1 for
+  good (D-20).
+
+- **Credit default swaps, total return swaps, securities loans and
+  structured notes** (ledger FUT-055, W10; ADR-0079). `AssetType` -- and
+  `alphalab.broker.BrokerAssetClass`, its name there -- gains
+  `CREDIT_DEFAULT_SWAP`, `TOTAL_RETURN_SWAP`, `SECURITIES_LOAN` and
+  `STRUCTURED_NOTE`; `alphalab.rates` gains their terms --
+  `CreditDefaultSwapTerms`, `TotalReturnSwapTerms`, `SecuritiesLoanTerms`,
+  `StructuredNoteTerms`, with a note's `NoteCoupon`, `NoteAutocall` and
+  `PayoffSegment` -- and their valuations: `value_credit_default_swap` (on a
+  `CreditCurve`, with accrual on default), `value_total_return_swap`,
+  `value_securities_loan` (its fee leg, or with `market_fee` its mark against
+  the market), `loan_periods`, and `value_structured_note` from an
+  `UnderlyingModel`, in closed form where one exists and by seeded Monte Carlo
+  otherwise (`NoteValuation` states which, and its standard error).
+  `alphalab.backtesting` gains their
+  payments: `credit_default_payments` (a `CreditEvent` settles the swap at
+  one less its auction's recovery), `total_return_payments` (on the
+  reference's `PublishedPrice` and `ReferenceDividend`),
+  `securities_loan_payments` and `structured_note_payments`, each refusing
+  a figure published after the payment that reads it. `RatesTerms` widens to
+  hold the four terms classes; `CouponTerms` names the five it held.
+
+- **A credit index, a resetting swap, a loan marked each day, a note on several
+  underlyings and a barrier that is watched** (ledger LIM-014, W22; ADR-0083):
+  what those four classes left out.
+  - `CreditIndexTerms` is a swap on every `IndexConstituent` at its weight, one
+    `CREDIT_DEFAULT_SWAP` record. `credit_index_payments` pays its premium on
+    what survives and each name's event at its own auction, and
+    `value_credit_index` values it on one curve or one a name.
+    `jump_to_default` gives what each name's default would change a swap's or
+    an index's value by.
+  - `TotalReturnSwapTerms.reset` sets the funding notional or the units again
+    each period (`TotalReturnReset`), and `total_return_swap_present_value`
+    values every period to the swap's end.
+  - `SecuritiesLoanTerms.revaluation` (`LoanRevaluation`), in place of a stated
+    value, accrues the fee on the security's published price each day;
+    `loan_marks` lists the marks a bill reads.
+  - `StructuredNoteTerms.underlying` may be a `NoteBasket`, read as its
+    `BasketMember`s' worst, best or weighted performance, and its `barrier` a
+    `NoteBarrier`, watched on each day's published price or continuously, on
+    the day's `PublishedRange`. `value_structured_note` simulates several
+    underlyings under a stated correlation and weighs a continuous barrier's
+    crossing between two steps by its Brownian bridge;
+    `structured_note_sensitivities` gives deltas, vegas and rho on the same
+    paths. `barrier_touched` and `barrier_days` say what a barrier's window
+    has read. A barrier a day's ranges cannot decide is refused.
+
+- **A futures roll on published open interest** (ADR-0066 known limitation
+  2, W11). `RollTrigger.OPEN_INTEREST_CROSSOVER`, appended, and
+  `alphalab.futures.OpenInterest`, one contract's figure for one session with
+  the instant it was published: the roll is at the first publication showing
+  the next contract holding more than the front one for the same session, a
+  revision superseding its session from its own publication.
+  `roll_schedule` and `continuous_series` take the figures as a keyword-only
+  `open_interest`, required by that trigger and refused by every other.
+
+- **Overnight rates compounded in arrears, and payment dates** (ledger
+  FEA-010 and ADR-0065 known limitations 1 and 4, W11; ADR-0080). A
+  `FloatingLeg` gains a trailing `compounding`, a `CompoundedInArrears` --
+  lookback, observation shift, lockout -- under which each period compounds
+  every business day's published rate, `(prod(1 + r_i d_i / B) - 1) B / D`,
+  the spread added after: a SOFR, ESTR, SONIA or TONA swap or note, and a
+  TRS's overnight funding. `alphalab.rates` gains `overnight_days`,
+  `overnight_rate`, `OvernightDay` and `OVERNIGHT_BASES`. A `LegSchedule`
+  gains a trailing `payment_lag` and a `CouponPeriod` a trailing `payment`
+  (read as `pays`): each coupon is booked and discounted on the day it pays,
+  as an overnight-rate swap's payment delay states. A `BondQuote` may state
+  a `payment` convention and `calendars`, its coupons discounted from the
+  business day each is paid on. Each is written only when stated: a
+  compounded leg in place of a reset lag, which a release that knows one
+  fixing a period refuses, and `INSTRUMENT_SNAPSHOT_SCHEMA` is 5, version 5
+  written only for a registry whose terms pay late or compound, or state a
+  convention below (W29), every other registry at version 4 as before.
+
+- **A captured series in another currency** (ledger LIM-012, W21, ADR-0082).
+  `ReturnExtractor` gains a trailing `conversion`, a
+  `alphalab.backtesting.SeriesConversion`: the caller's own dated `FxRate`s from
+  the run's base currency, and how old one may be. Each grid instant's equity is
+  converted at the last quote known by then, exactly and unrounded, so a return
+  is the run's own compounded with the currency's; excluded flows convert at the
+  closing instant's quote; a missing or stale quote refuses the capture. The
+  rates are part of the extractor's identity (`canonical_conversion_key`,
+  `CAPTURE_CONVERSION_SCHEME`, `CAPTURE_CONVERTED_EXTRACTOR_SCHEME`), stay on
+  the record (`CaptureRecord` gains a trailing `conversion`) and travel with a
+  paused replay (`CAPTURE_CONVERTED_STATE_SCHEME`). A currency other than the
+  run's base is still refused without them, and every capture that states no
+  conversion keeps its identities and its checkpoint, byte for byte.
+
+- **A forward valued before it settles** (ledger LIM-017, W24, ADR-0084). A
+  non-deliverable forward was in the book at nothing until its fixing, so a
+  carry strategy's equity, returns, volatility and drawdown were flat for a
+  month and then moved at once. An `Account` gains a trailing `forwards`, a
+  `alphalab.portfolio.ForwardValuationPolicy`: which value dates a curve may be
+  interpolated between, whether a payment is discounted, whether deliverable
+  forwards are valued so too, and how old a curve may be, none with a default.
+  The forward rates are the caller's own `FxForwardCurve`s and the factors
+  `SettlementDiscounts`, given to a run through `RunSchedule.of(forwards=,
+  discounts=)`, to a live run through `FxFeed.apply_curve`, and held by `FxRates`.
+  Equity, risk's net asset value, margin, the report and a captured series then
+  read the marks, `PortfolioValuationSnapshot` names each input
+  (`forward_marks`), an order whose deal could not be valued is refused before it
+  exists, a `StrategySleeve` carries what its forwards add (`pending`), a
+  `RateShock` moves the pair's curves with its spot, and the run records the
+  policy. `FxRates`, `PendingSettlement`, `PortfolioValuationSnapshot`,
+  `StrategySleeve`, `StrategyValuation`, `BookValuation`, `FxFeedState` and
+  `FxFeedSnapshot` each gain trailing fields, empty by default;
+  `apply_broker_execution`'s signature changes only in how its default, empty
+  `FxRates` prints. An account that states no policy -- the default -- books,
+  values and is written byte for byte as before: `PORTFOLIO_SNAPSHOT_SCHEMA` is
+  6, `PIPELINE_SNAPSHOT_SCHEMA` 10 and `FX_FEED_SNAPSHOT_SCHEMA` 2, each written
+  only by a state that needs it.
+- **FX forwards dealt on margin** (ledger LIM-017, W23, ADR-0085). A forward was
+  paid for in full, or owed on a line that asks for nothing. An `Account` gains a
+  trailing `agreements`: a `FxMarginAgreement` for each dealer, stating the
+  initial and maintenance rate of every pair it covers (`FxMarginRate`), what
+  offsets what (`FxNetting`), the thresholds, the least it moves, its rounding,
+  and what follows a call the cash cannot pay (`FxCloseOut`: nothing, the least
+  that restores the requirement, or every deal). None has a default. A covered
+  forward, deliverable or not, then posts its initial margin at the deal and is
+  marked at the end of every step: the dealer calls below the maintenance
+  requirement and returns what is beyond the initial one. Collateral moves no
+  balance and no equity. It is reserved in the `CashLedger` (`posted`), so it
+  cannot be spent; `CashPosition` and the `PortfolioSnapshot` state it, each
+  transfer is a `TransactionType.COLLATERAL` entry and each call an
+  `alphalab.risk.FxMarginCall`, and `BalanceBasis.COLLATERAL` is the balance a
+  dealer pays interest on. An order the free cash could not margin is refused
+  before it exists; one that reduces what is owed never is.
+  `fx_margin_positions` reads what every agreement requires of a state, as
+  `FxMarginPosition`s and their `FxMarginExposure`s, and
+  `alphalab.portfolio.snapshot.account_from` decodes an account. An account that
+  states no agreement -- the default -- books and is written byte for byte as
+  before.
+
+- **An order filled through the displayed book** (ledger LIM-018, W25,
+  ADR-0086). A marketable order traded at one price, for all of its size or for
+  what the best price showed; the rest of a replayed book was not read. A run may
+  now state `BookWalkFill(participation_rate, otherwise)`, a fill policy that takes
+  one displayed price after another, best first, with an execution at each: its
+  own report, commission and place in the order. The spread and the distance
+  walked are read from the book (`BookSpread`, `BookImpact`), and the configured
+  spread and impact models are not charged on them. The run keeps what it took of
+  each price (`WalkedBook`), so a feed that goes on displaying it does not sell it
+  twice, and an order waits while no displayed book stands. A limit order takes
+  what is within its limit and rests with the remainder. Plans' children,
+  packages, routed orders and queued orders all meet the same book.
+  - A caller's own policy walks by defining `walk` (`BookFillPolicy`), given each
+    `DisplayedLevel` and answering with a `LevelFill` for each it takes; the
+    pipeline refuses an answer the book cannot give.
+  - Trailing defaulted fields and parameters: `FillDecision.fills`,
+    `CostContext.level_price`, `ExecutionState.walked`, `AlgorithmBook.arriving`,
+    `ChildTurn.waits`, `ExecutionSimulator`'s `level_price` and `book_costs`, and
+    `ExecutionEngine.simulate_levels`.
+  - A run that walks is written at pipeline version 10, and an execution plan's
+    book at version 2 while a child has still to meet a displayed book. A run
+    whose policy does not walk is what it was, byte for byte.
+
+- **A place in the queue kept order by order** (ledger LIM-018, W26, ADR-0087).
+  Every queue model read displayed sizes: when a level of 500 became one of 300,
+  nothing said whether the 200 had been ahead of a resting order or behind it.
+  On an order-by-order (L3) feed a run may now state `MarketByOrderQueue`, which
+  keeps the place by the ids of the feed's orders: what is ahead leaves by
+  cancellation, execution or reduction, and what comes later is behind. Once
+  nothing is ahead an order fills at its limit, as a maker, by what met it: a
+  trade with an order behind it or at a worse price, or an order coming to the
+  other side within its limit. Resting orders and plans' children share what one
+  event offers, best limit first, and an event that empties a side of the book
+  moves and fills them too.
+  - No exact place is claimed where the data gives none. An order that would rest
+    in an instrument without recorded orders, or that was there before the feed
+    began, is refused, or kept by the model named in `otherwise`.
+  - A caller's own model reads orders by saying `reads_orders`
+    (`OrderReadingQueueModel`): it is given `QueueObservation.orders`, the
+    `RecordedBook` before and after the event as `RecordedOrder`s and what
+    changed as an `OrderChange` (`RecordedOrders`), and may answer how an order
+    was met (`QueueReach`).
+  - Trailing defaulted fields and parameters: `QueueObservation.orders`,
+    `QueuePosition.behind` and `.unmet`, `QueueTurn.reach`, and `before` and
+    `change` on `ExecutionPipeline.process_market_event`, whose caller gives the
+    two for an order-by-order feed under such a model or is refused.
+    `FillProbability` may wrap a model that reads orders; `HiddenLiquidity`,
+    which scales displayed sizes, refuses one.
+  - A place kept so is written at queue book version 2. A run given another queue
+    model, or none, is what it was, byte for byte.
+
+- **Portfolio construction within limits that depend on a book's size** (ledger
+  LIM-002, W27, ADR-0088). Construction refused four problems its methods could
+  not certify. Each now has a method that can, no objective or constraint is
+  bent to fit one, and what cannot hold is `INFEASIBLE` and names the conflict.
+  - `MaximumDiversification` takes a turnover limit and a volatility cap: the
+    most diversified book the trading allowed can reach, or that keeps to a
+    volatility.
+  - `GroupVolatilityLimit(classification, label, maximum)`, in the trailing
+    `ConstraintSet.group_volatility`, is a risk budget for one group inside any
+    objective solved by quadratic programs: a cap on what the group would have
+    moved by itself, which its contribution to the portfolio's volatility never
+    exceeds. `ConstructionDiagnostics.limit_values` reports each.
+  - `RiskParity` takes two trailing fields: `shorts`, the assets held short, each
+    contributing its share like a long, and `gross_exposure`, which sizes a book
+    whose net exposure cannot.
+  - `NearestRiskParity(target)`, a `ConstructionObjective`, is the portfolio
+    nearest stated risk budgets that keeps every constraint. It is `RiskParity`'s
+    own wherever that keeps them. How far it is comes back as
+    `budget_deviation` and `objective_value`. `RiskParity` itself never relaxes a
+    budget.
+  - A quadratic objective of the protocol takes a volatility cap, as
+    `MeanVariance` does.
+  - A problem that states none of this keeps its identity and its weights, to the
+    last bit.
+- **What a rates document states, stated** (ledger LIM-015 and LIM-016, W29;
+  ADR-0090, ADR-0091). Each is a field that is absent unless stated, and what states
+  none keeps its days, its payloads and its identities.
+  - An overnight leg may state how its rate is rounded, and each day's interest
+    (`alphalab.conventions.DecimalRounding(places, ties)`, with
+    `alphalab.conventions.Ties` for where a tie goes); its index's own calendars; and
+    a last period cut off earlier than the others: `CompoundedInArrears.rounding`,
+    `.daily_rounding`, `.calendars` and `.last_lockout`. `AveragedInArrears` states
+    the same of a rate averaged over its days, as a federal funds swap's or a loan's
+    daily simple interest is. Such a leg may be unadjusted where its index's calendars
+    are stated.
+  - `LegSchedule.payment_calendars`, `.payment_convention` and `.last_payment_lag`: a
+    payment counted in calendars of its own, moved off a holiday with no change to the
+    accrual, or paid at maturity with the principal.
+  - `IndexConventions`, in `FloatingLeg.index_conventions`: a term index's own
+    deposit, over which its forward is read. `CouponPeriod.deposit` is where it falls.
+  - `ParSwapQuote(terms, calendars, fixings)`, a `RateQuote`: a par swap on its own
+    terms. A swap booked on the terms it was quoted on is worth nothing on the curve
+    solved from it.
+  - `value_linker` takes a `nominal` curve and a `floor`: a floored linker's deflation
+    floor by the `IndexRatioModel` stated, `LognormalIndexRatio`, `NormalIndexRatio`
+    or the caller's own. No volatility is assumed: with no model the floor is left out,
+    as it was.
+  - `LinkerTerms.index_rounding`: a linker whose document rounds its reference index
+    and its index ratio, as a US TIPS does to five places. `index_ratio` is the ratio a
+    payment and a value read.
+- **How large a run can grow, and how fast one process takes events in, measured**
+  (ledger LIM-006, HIS-038, W28; `docs/SCALE.md`). `benchmark_scale_envelope.py`
+  grows one run along twelve axes and fails when its next record costs more at the
+  largest size than at the smallest; at 40,000 assets, 8,000 strategies, 800 venues,
+  two million records or a million orders it does not. `benchmark_event_rates.py`
+  takes quotes in on one thread for one strategy to a thousand, and reports the rate,
+  the slowest events, the collector's pauses and what arriving events wait. Both are
+  benchmarks of the library and say so: no feed, network, venue or deployment is in
+  either.
+
+## Changed
+
+- A step on a stream that is behind its run is refused (ADR-0094). A scope opened again
+  from a run's seed starts that seed's identifiers again, and gave the run its own first
+  names a second time. `RunEngine.resume(state)` takes a run up where it stands.
+- A recorded identifier position is read whole: a key this build does not know, a count
+  or a seed below zero, or a place in a stream with no seed, is refused (ADR-0094). No
+  release wrote one.
+- `LiveSession.resume` is annotated as the context manager it returns, where it said
+  `object`.
+- `RunProvenance.schema_version` is what the record's own `produced_at` needs -- 2 when
+  it counts nanoseconds, 1 otherwise -- whatever is passed, and is left out of equality,
+  as `produced_at` is (ADR-0092). It was always 1.
+- **A payload's version is what its contents need, and may be below its format's newest**
+  (ADR-0053, ADR-0084, ADR-0092). `RUN_SNAPSHOT_SCHEMA` is 6 and most runs are written
+  at 5, `LIVE_SNAPSHOT_SCHEMA` is 4 and most sessions are written at 3, and so on, as a
+  pipeline's has been since v4.3. That is why such a payload is byte for byte v4.3.0's. An
+  application that compares a payload's `schema_version` with the constant, as v4.3.0's own
+  consumer contract did, should let `from_primitives` decide: it reads every version there
+  has been and refuses any other.
+- The default of every function that takes a normal distribution is the host's, as in
+  v4.3, and evidence assessed that way carries no deflated Sharpe ratio and keeps its
+  `evidence_id`.
+- `ReplayBacktest.resume` refuses a `PausedReplay` that carries a capture,
+  naming `resume_captured_replay`: resuming it uncaptured would end the run
+  without the series and trace it began. No pause before v4.4 carries one.
+- Reading a checkpoint costs about half what it did. A payload written below
+  its current schema version because nothing in it needs the current one --
+  an uncaptured replay at 3, a run recording no schedule binding at 5, a
+  registry whose terms neither pay late nor compound at 4, and, since v4.3, a
+  pipeline declaring no execution option at 8 -- is no longer deep-copied
+  before the step that reads it up: those steps build new mappings and modify
+  nothing they are given, and say so (`SchemaStep.in_place`, V44-F12). A
+  paused replay's checkpoint decodes in 32 to 46% less time than v4.3.0's;
+  a payload an older release wrote is copied first, as before.
+- **A record costs less on every run path** (ledger FUT-054, the owner's D-16,
+  W19). Eleven changes to how the pipeline's step builds what it builds, and
+  none to what that is: values built by position, which the interpreter
+  constructs without a call of its own; a state constructed, and copied, by its
+  dictionary, whole; an order's next state written field by field; an identifier
+  already written handed out as it is; one lookup where a persistent map made
+  two; events always recorded together appended together; a batch netted in one
+  pass; a fill booked with one read of the book; one zero a module, where some
+  twenty literals a record were parsed; and questions the configuration answers
+  no longer built into sets to ask. Every result, configuration and manifest
+  identity, every digest, every event and its order, and every persisted byte is
+  what it was: held by the pinned identities, by comparison with the code each
+  replaced, and by thirty-four mutations (VF38-VF67, VF77-VF80). In four hosted
+  Linux runs each run path read 1.783 to 2.334 times M11's start, against 1.565
+  to 1.782 before, above the owner's revised minimum of 1.70 (D-16). With
+  everything else this release adds, they read 1.807 to 2.114 (run 52082674755): a
+  run is asked once, and not at every record, about what it does not declare
+  (V44-F79). The
+  original objective, twice, was not achieved and is retired by the owner's
+  decision (D-17): `docs/work/v4.4.0/FUT-054-CLOSURE.md`. Against v3.11.0, whose
+  one-asset paths v3.12 and v3.13 cost more than (PRF-012), they take 0.53 to
+  0.62 of its time on one machine under all three interpreters. What a caller's own
+  identifier source answers is still what `alphalab.common.ids.new_id` returns,
+  the object itself, and its text is still what an engine records;
+  `use_id_source` now says so.
+- **A capture's series and trace cost 18 to 40 percent less** (ADR-0055, PC-07,
+  the owner's D-16, W19). A cheaper record raised the capture's share of a run,
+  and hosted Linux read 15.59 percent in one cell before this change: over
+  PC-07's 15, a failed gate. A traced record is now written by one function
+  built for its kind, an order's id from the text it keeps, a step's lists in
+  one write, and a log's one new entry read without a slice. Every `trace_id`
+  and `series_id` is what it was, the text held to `serialize` for every kind
+  of entry and field and by nine mutations (VF68-VF76); PC-07's limits and what
+  a trace covers are unchanged. On the reference machine series and trace went
+  from 10.2 to 11.9 percent of the run to 7.2 to 9.1; hosted Linux has since read
+  6.82 to 12.82.
+- **A record costs the same however much of the book waits beside it** (ledger
+  LIM-006, V44-F36, W28). Four things made a record cost more as a book grew,
+  though the record touched none of them, and none does now. A trade still to
+  settle was read again by every record, up to six times: what settles is now
+  summed by currency and date as it is booked. A strategy's view of its orders
+  was built from every working order whether or not it looked: it is read when
+  asked, and an asset's from that asset's orders. A ledger held past its
+  `results` bound, by a trade to settle or an accrual to post, was read back
+  whole on every record: it is read from its oldest entry. And posting one key's
+  accruals read the whole ledger: their places are now known. With 2,000 trades
+  to settle, a record that trades makes 1,795 calls where it made 36,161, and one
+  that does not 466 where it made 14,454. Every figure, identity, saved byte and
+  trimmed entry is what it was, a sum that would drop a digit being read entry by
+  entry as before.
+- **An order costs the same however large the book beside it** (ledger LIM-006,
+  V44-F38, W28). Judging one went through every order already working, every
+  instrument on margin, every member of a limited sector in a book of two
+  currencies and every price the run had seen, so a daily rebalance whose orders
+  wait for the next open cost the square of the names in it: 919 microseconds an
+  order at 250 names and 3,219 at 1,000, now 230 and 292. What each asset adds to
+  those sums is now kept with them, and only the assets something was written for
+  since are read again. Beside 2,000 waiting purchases, in a run that may settle two
+  currencies, an order makes 1,431 calls where it made 65,703; in a book of 500
+  names on margin, 2,091 where it made 62,896, and a record nobody trades on 532
+  where it made 16,110. A lender's recall is looked for among the shorts held, not in
+  every instrument that may be recalled: with 5,000 of those and ten held short, a
+  record makes 321 calls where it made 40,352. Every decision, figure, identity and
+  saved byte is what it was: a sum that might round is added up one by one as before,
+  and a declared margin model is still given every position on margin.
+- **A captured trace costs less again** (ledger LIM-013, ADR-0055, W28). What a
+  capture adds to a step fell 5 to 6 percent under CPython 3.12, 3.13 and 3.14:
+  whether a record's plain fields hold what they declare is asked once a record.
+  Every `trace_id` and `series_id` is what it was, and PC-07's limits are unchanged.
+- **A kept risk decision holds the values it was judged on, and not the book**
+  (ledger LIM-006, V44-F41, W28). `RiskDecision.exposure.asset_exposure` read them
+  through the book itself, so a run held every position its book had been through
+  for as long as it held a decision: 36,000 replaced positions for the last 500
+  decisions of a run marking fifty names, and every one of them for a run that
+  bounds nothing. The longest pause of the garbage collector in a run of 200,000
+  quotes is 22 milliseconds where it was 47. What a decision says is what it said.
+- **A run that bounds its histories keeps its closed orders as bytes** (ledger
+  PRF-011, ADR-0089, W28). A run keeps every order it placed, since a report may
+  come for any of them, late or twice, and until now kept each as objects: 2,573
+  bytes an order in a simulated run and 5,668 in a live session, however short its
+  `RetentionPolicy`. Once enough have closed they are written into one buffer,
+  430 bytes an order and about 1,050, and read back when they are asked for. No
+  order is dropped, and every value, identity, snapshot, checkpoint segment and
+  refusal is what it was. An order of a run of 200,000 takes as long at its end as
+  at its start, and a run of 40,000 is 6 percent faster and peaks at half the
+  memory; one of 6,000 is 6 percent slower. A run that keeps every history is
+  left as it is. `CheckpointMark` holds the maps it compares, not a list of their
+  entries, and lists `entries` when it is asked for them.
+
+- **A live session names currencies its run settles, or does not start**
+  (HIS-018.106, ADR-0028, W30). `LiveSession.initialize` refuses a
+  `RoutingConfig.currency` its run does not settle, whose first fill would have been
+  refused after the venue had filled the order, and a venue account held in one, in
+  whose currency the run keeps no cash. `LiveSession.connect` asks the first of a
+  restored session. Both raise `RuntimeValidationError` before anything is funded or
+  an adapter is called. A host whose venue reports its account in a currency the run
+  does not trade opens the session on its balance in one the run settles, or names the
+  currency in `also_settles`.
+
+## Fixed
+
+- **What a future or a perpetual made was missing from its performance report** (V44-F72,
+  ADR-0101; since v3.11). It is paid at every mark, and the report counted what the closing
+  fill was paid: a trade that made 700 was closed for nothing, its win rate was zero, and its
+  strategy had made nothing. An NDF's fixing was missing too (since v4.3.0).
+  `BacktestResult.report` now takes each trade at what it was bought and sold at, as it does
+  a share's, and the attribution has what an open contract has been paid. Evidence taken
+  from a run reads the same.
+- **A performance report added what was made in different currencies** (V44-F71, ADR-0101;
+  since v2.17). A book that made 100 dollars and 10,000 yen was reported as having made
+  10,100: in `attribution`, and in the average win and loss, the expectancy, the profit
+  factor and the turnover. Turnover also counted a contract as its price, and left out its
+  multiplier (since v3.11). `BacktestResult.report` states each in the account's currency,
+  with a contract at what it is worth, or not at all where that takes a rate:
+  `report_at(rates)` has every figure. The report inside a run's record, which its
+  `result_id` names, is as it was, here and in the entry above.
+- **A settlement's gain was divided among strategies by size and not by side** (V44-F73,
+  ADR-0101; since v4.1.1). With one strategy long ten of a contract and another short four
+  when it settled or expired, both were given a share of what it gained. A part of a
+  settlement is now negative for a strategy on the other side, as an order's always was.
+  The trade record changes, and so the `result_id`, of such a run and no other.
+- **What an adaptive strategy learned could differ in a replay of the same observations**
+  (V44-F70, ADR-0101; since v3.7). Inside a run a rule computes in the run's `decimal`
+  context, and `replay_updates` left it in the caller's. One that divides `Decimal`s
+  learned two states, and `state_divergence` reported a fault in a sound run. A rule now
+  computes in the run's context wherever `apply_update` and `initial_state` apply it.
+- **A continuous series and a stressed dataset followed their caller's rounding** (V44-F69,
+  ADR-0101; since v4.3.0). Each has an id made from what defines it, and its prices were
+  computed in whatever `decimal` context the caller had set, so one id stood for several
+  series of prices. Each is computed in the context Python starts with, which is what a
+  caller who had set none always got.
+- **A date was read differently by different Pythons** (V44-F68, ADR-0101; since v3.1).
+  A row stamped `24:00` was read on 3.14 and refused on 3.12 and 3.13; a session closing at
+  `24:00` closed at `00:00` on 3.14; and `T10.5` was half a second past ten on the older
+  two. The forms that are read are now stated once and are the same everywhere. A date with
+  the hour 24 is the midnight that ends the day, a time of day alone has no such hour, and
+  a compact time with an odd digit left over, which was dropped, is refused.
+- **The run-state store wrote one state as two files, and could not read some back**
+  (V44-F78, ADR-0101; since v2.13). `FileRunStateStore` read and wrote its file as a text:
+  on Windows it had other bytes than elsewhere, and on every host a payload holding a
+  carriage return was stored and then refused as altered. It writes and reads bytes. What
+  an earlier release wrote on Windows is read.
+- **A run with a time frame among its settings could be saved and not restored** (V44-F76,
+  ADR-0101; since v4.2.0). A strategy that declares the type of its settings
+  (`configuration_type`) reads them back as that type, and the reader looked for the
+  fields of a `TimeFrame` where the run had written `"1h"`. A class that writes itself in
+  a form of its own (`__serializable__`) now says how that is read, by
+  `__from_serializable__`; `TimeFrame` and `CurrencyAmounts` do, and what earlier
+  releases saved of them is read. An experiment's candidate may name either form.
+- **A payload said to be older than it is was read with part of it gone** (V44-F75, ADR-0101;
+  since v3.10). Each step up from an older version writes that an older state had nothing
+  of the field the next version added, and wrote it over one that was there. A registry
+  whose `schema_version` was changed to 3 lost its contracts' terms. Such a payload is now
+  refused, by the field: a step names what it adds in `SchemaStep.adds`. No payload any
+  release wrote is refused for it.
+- **A damaged execution plan could keep a restore from ever ending** (V44-F74, ADR-0101;
+  since v4.1.1). A saved plan's number of slices was planned before the plan was compared
+  with its recorded name. The name is now asked first.
+- **Damage to a saved run could be reported as a Python error** (V44-F67, ADR-0101; since
+  v2.5). A number of five thousand digits, a list nested deeper than Python reads, and an
+  amount in the ledger that is no number came out as `ValueError`, `RecursionError` or
+  `decimal.InvalidOperation`. Each is now a `SerializationError` or a `StateDecodeError`,
+  which says where.
+- **A run that had declined a depth record could be saved and not read back** (V44-F66,
+  ADR-0101; since v4.3.0). A record out of order is declined and kept, and the reader knew
+  a quote, a bar and a tick. It knows the three depth records too, so such a run already on
+  file is read.
+- **A margin call, a buy-in or a close-out is placed, whatever its strategies' own orders
+  would be refused for** (V44-F54, ADR-0097; since v4.2.0). Each was recorded with nothing
+  placed, or not recorded, at every record while the account ran on to less than nothing:
+  - beside a take-profit resting for the whole of a long, or a bid under a short, which the
+    checks counted as filled first. What is in the way is now withdrawn, the newest first,
+    and its strategy told;
+  - when it was larger than the run's largest order (it is now made at the calls after, each
+    as large as one may be) or smaller than the instrument's smallest;
+  - when two strategies held the position in an instrument that trades in lots, each
+    one's part rounding to nothing;
+  - while a halt held the position that comes first, which kept every other from being
+    sold; and while a package that would have closed it waited for a halted leg. What can
+    trade is now sold before what cannot, and a package puts a call off for one instant.
+- **A bracket over a bar that reached both its exits sold twice** (V44-F61, ADR-0099; since
+  v3.11). The recipe in `docs/MICROSTRUCTURE.md` withdrew the stop when the target filled,
+  from `on_fill`, which comes after the bar: a strategy that had sold its position was short
+  as much again. Nothing could tell the run that the two were one decision. `one_of` does,
+  and the recipe now uses it. Two orders that name nothing fill as they did.
+- **A strategy read the whole of a half-filled order as still working** (V44-F62; since v2.10).
+  `context.orders.net_quantity` summed what each order had asked for and not what it had
+  left, so forty bought of a hundred read as forty held and a hundred to come. A strategy
+  that adds the two, as `RebalancingStrategy` does, took its position for larger than
+  allocation measured it. It is now what is left, divided among strategies as the order's
+  fills are (`OrderShare.remaining`).
+- **A strategy was not told what became of its orders** (V44-F60, ADR-0098; since v3.11).
+  `on_order` told of an order a step touched, and of a request risk refused at once.
+  Silent, in a backtest as anywhere:
+  - an order asked for in `on_fill` or `on_order` and refused, so that a stop too large for
+    the run's limits left its strategy sure that it was protected;
+  - whatever allocation declined: the second exit of a bracket in a long-only book, an
+    order over the budget or a ceiling, one off its lots;
+  - a parent an execution plan had filled, or given up; and what a split, a merger or a
+    settlement withdrew;
+  - a cancel, an amendment or a package that could not be made.
+
+  Each is now told once, with the reason. A strategy that acts on it trades differently, and
+  any other as it did. **At a venue** an order rejected, cancelled or expired there kept
+  working in the book with its capital reserved, unless the host reached into the run to end
+  it, and one amended to more than it was sent for stopped the session at its next fill
+  (since v3.9).
+- **A live session could not book a trade its venue had made** (V44-F59, ADR-0033 amended;
+  since v2.16). An order sent for all the cash and filled a cent higher, or charged a
+  dollar of commission, raised `InsufficientFundsError` out of `LiveSession.settle` and
+  `advance`, and the session went no further. A venue's fill is now booked whatever the
+  cash, and what the cash does not cover is a debit. A fill of an order the run had ended
+  raised too, and took every fill reported with it: it is now the `TERMINAL_ORDER` break
+  the broker layer already called it. A fill a run's own model makes is paid from cash the
+  account holds, as before.
+- **A limit order sent through the market was filled as if it had been waiting** (V44-F58,
+  ADR-0060 amended; since v3.11). Held to a later event -- by `NEXT_EVENT` or `NEXT_OPEN`,
+  by a latency or a halt, or sent from a slice, a timer or a fill -- it paid its own limit at a quote
+  or a print: 110 in a market offering 100. At a bar it had the open and paid neither
+  spread, slippage nor a taker's commission, so generous limits in place of market orders
+  traded for nothing. It now takes at the first price it meets, costs included and within
+  its limit, as it always has when it trades at the event that sends it. An execution
+  plan's limit children are held to the same. An immediate-or-cancel or fill-or-kill limit
+  order never waits, so it takes at its first turn or goes: it was filled as one that had
+  waited wherever its limit was, and by a bar that came to its price only later, and it
+  rested on past a reopening auction that did not fill it. An order priced to wait is
+  unchanged. `examples/82_research_execution_across_venues.py` had bid 50.10 in a market
+  at 50.02 and called its order passive; its limit is now one that waits.
+- **An account on margin could spend its cash and no more** (V44-F55, ADR-0045 amended,
+  ADR-0097; since v4.2.0). The requirement of an order on margin was asked of the cash
+  alone. 180 shares at half down could be bought with ten thousand in one order and not in
+  four, what a position gained could not be borrowed on, and no short could be added once the
+  longs were on. A purchase resting on cash that a margined one had spent since stopped
+  the run at its fill.
+- **A fee could stop a run** (V44-F56, ADR-0097; since v3.11). A commission was paid from
+  cash the account held or refused, so a margin call that closed futures after the losses had
+  taken the cash ended the run. The fee of a sale past what it brings, of a contract that
+  moves no notional and of a non-deliverable forward is owed, as every other fee has been.
+  `PortfolioEngine.apply_ndf_deal` no longer raises `InsufficientFundsError`. A purchase paid
+  in cash still has to find its fee with its price.
+- **A run that kept fewer market events than an instant has records traded differently**
+  (V44-F57; since v3.12). `RetentionPolicy(market_history=100)` over a thousand instruments
+  gave a strategy slices of the last hundred or so, and dealt no package of more. The events
+  of the instant still open are now all kept, whatever the bound.
+- **An election made between events was dropped** (V44-F52). A holder's `ELECT` counted
+  when it was returned from a market event, a fill or an order event. Returned from
+  `on_slice`, `on_timer`, `on_observation` or `on_shutdown` it left no record and the
+  holder was given the action's default: stock, to one who had asked for cash. Every step
+  that asks a strategy anything now carries out all it instructs.
+- **A venue's fill could be booked on another order** (V44-F49, ADR-0094). A seeded live
+  session restored from an envelope older than its last sent order gave its next order the
+  lost one's identifier, and so its handle at the venue. The venue's fill of the lost
+  order -- ten of one share at 100 -- was booked as ten of whatever the next was for. A
+  fill of another AlphaLab instrument than its order's is now a break, `INVALID`, and
+  booked nowhere. Two orders in one instrument cannot be told apart so: restart such a
+  session on a branch, save before sending, or leave its seed unset, which is the default
+  and never had the defect.
+- **A saved run could use its identifiers twice** (V44-F48, ADR-0022). Four transitions
+  between a run's records drew identifiers and did not record how many: a deposit
+  (`fund`), a conversion of cash (`convert_cash`), a day's accrual, and the close of an
+  accrual that rounds to nothing. So did every `LiveSession` call whose adapter names its
+  events from the run's stream, as `PaperBroker` does. A seeded run saved right after one
+  gave the same names out again when it was restored. Each now records its place, and a
+  test holds every transition to it. An envelope saved short by an earlier release is
+  continued as it would have been there; a `branch` repeats nothing.
+- **A manifest vouched for a run its seed did not name** (V44-F50). `manifest_for_run`
+  refuses an unseeded run, since no rerun reproduces its record, and asked only the
+  configuration. A run that declares a seed and is stepped by hand with no
+  `id_scope(seed)` open, or was funded before it was opened, was vouched for with no gap,
+  and an identical rerun had another result. It is refused, as `migrate_manifest` refuses
+  such a manifest: every order, fill, trade, report and transaction a run kept is held to
+  what its seed's stream minted.
+- **An episode's identifiers were not its configuration's** (V44-F51, ADR-0069).
+  `EpisodeEnvironment` said they came from its configuration's seed. They came from
+  whatever stream the caller had open, which it moved, or from none. Each episode now
+  mints from the start of its configuration's seed and leaves the caller's stream alone;
+  observations, rewards and `environment_id` are what they were.
+- **A declared configuration could read back as another value** (V44-F47, FUT-002). A
+  restore rebuilds a strategy's declared dataclass from what it held. One that changes
+  what it is given, such as basis points held as a fraction, changed it a second time: a
+  limit of `0.0005` came back as `0.00000005`, and the restored run's record, and so its
+  identity, was of a configuration it was never given. No trade was affected: nothing on
+  the execution path reads the record. A restore now compares each field with what was
+  recorded and refuses one that differs, naming it; `decode_configuration` takes
+  `recorded=True` for the same check. A payload so refused still reads, as JSON reads it
+  and with its identity, under the class without its declaration.
+- **A snapshot never written out was refused its own configuration** (V44-F46, FUT-002).
+  `restore(capture(state), objects)` raised `StateDecodeError` for a declared `Decimal`,
+  tuple, enum, `UUID` or dataclass, whose text it expected and whose value it was given.
+  The value is held to the declared type and restored as it is.
+- **A damaged instrument registry could stop with a bare Python error** (V44-F45). A
+  payload whose margin scenarios, lot sizes, lags or carry yields were damaged raised
+  `AttributeError`, `TypeError`, `KeyError`, `OverflowError` or `decimal.InvalidOperation`
+  from inside the reader, or an error of the options package, instead of the
+  `StateDecodeError` every reader promises: 254 of 16,677 single-field corruptions of the
+  registries v3.9.0 to v4.3.0 wrote. Each is now refused by name, in an older version's
+  upgrade as in the reader itself.
+- **A live fill could be booked in another currency than its instrument's** (V44-F44,
+  ADR-0028). A venue's fill does not say what it is in, and a live session put every
+  one in its `RoutingConfig.currency`. In a run settling several currencies, ten shares
+  bought at 100 euros in a session addressed in dollars were held, and paid for, as
+  1,000 dollars. `apply_broker_execution` now denominates a fill in what the run's
+  registry says its instrument trades in, as a simulated one has been since v2.17, and
+  `ExecutionPipeline.apply_execution_report` refuses a report a caller builds in another
+  currency the run settles. A fill of an instrument no registry describes is in
+  `RoutingConfig.currency`, as before, and a run settling one currency is unchanged.
+- **A linker's value depended on the caller's decimal precision** (V44-F43,
+  ADR-0091). `value_linker` divided its reference index by its base in whatever
+  decimal context the caller had set, so one working in fewer digits got another value
+  and one trapping `Inexact` an error. It divides in the accounting context, as a
+  linker's payments always did. In the default context the value is the same, to the
+  last bit.
+- **A budget in several currencies was held to prices rounded to cents** (V44-F39,
+  ADR-0035). A target weight is sized, and every order held to the capital budget, by
+  the instrument's price in the budget's currency, and a run settling several
+  currencies converted that price as if it were money. At 0.0067 dollars a yen a
+  target of $100,000 bought $100,500 of a share at ¥150, $134,000 at ¥2 and $67,000
+  at ¥1; a share at ¥0.5 stopped the run with `decimal.DivisionByZero`; and an order
+  worth $1.34 million passed a budget of $1 million. The price is now what the rate
+  gives, unrounded, as the risk gate's was. A run settling one currency is unchanged.
+- **An order that pays nothing held back cash** (V44-F40, ADR-0067). In a book settling
+  several currencies a purchase leaves what the orders already working will pay in its
+  currency, and the purchase of a future was counted at its whole value, though it pays
+  none of it, as was a non-deliverable forward's: beside one contract worth €90,000
+  waiting on a limit, a €1,000 purchase of shares was refused with €45,454.55 in hand.
+  Each order now counts for what it pays when it fills.
+- **A line's cash could be counted twice** (V44-F20, ADR-0077). A leg dealt on
+  an `FxLine` is owed until its value date. The cash a payment may spend left
+  it out after that date too, while counting the credit that pays it. So a
+  hedge sold on a line and bought back for the same day read as cash still to
+  come: a deal paying later was accepted on it and stopped the run with
+  `InsufficientFundsError`, and a purchase could spend what a later funded deal
+  had earmarked. Both are now refused, naming what the book can pay, and risk's
+  buying power reads the same rule. A run that declares no line is unchanged.
+- **A funded FX deal that spent what a line still owed stopped the run**
+  (V44-F21, ADR-0077). It was accepted, as ADR-0077 allows, then booked as paid
+  from cash that was not there. It is now booked as the obligation it leaves,
+  as a purchase is. No run that completed changes.
+- **A conversion, a delivery and a purchase read a currency's cash differently
+  from every other payment** (V44-F22, ADR-0077). Cash a pair's line owes only
+  later could buy shares and pay a deal, and not be converted or pay for what an
+  option, a package or a forward delivers: both were refused. Both now may. A
+  purchase was held back by a deal still waiting to be owed on a line, and is
+  not. It did not count a sale of its own currency still waiting, so the two
+  could both be accepted and the second to fill stopped the run with
+  `InsufficientFundsError`; the purchase is now refused, naming what the book can
+  pay. A run is changed only by one of these.
+- **A purchase could be accepted on cash that would not pay for it, and stop the
+  run at its fill** (V44-F23, ADR-0045). Buying power is charged for what an order
+  adds to a position, so a purchase covering a short on its way to a long was
+  charged for the long alone, while its fill pays for both and raised
+  `InsufficientFundsError`. So could the fill of a purchase that waited beside a
+  cover, or that a working short sale would have offset. A purchase that needs
+  the cash to be there is now refused, as an order, unless the cash pays for all
+  of it beside what the purchases already working pay, each at its limit where
+  that is below the market. One that fills at once goes ahead of a working cover
+  or a purchase on margin, and one within the short is not asked, as before. In a
+  book of several currencies a purchase past a short is held to its own
+  currency's cash. `RiskEngine.evaluate` and `project` take what an order pays and
+  the cash there is for it (`payment`), and `RiskProjection` carries both; a
+  caller stating neither is judged as before.
+- **An order placed on another instrument's event was filled by that
+  instrument's spread and size** (V44-F24, ADR-0045). Under
+  `FillTiming.SAME_EVENT`, the default, a strategy trading one instrument on
+  another's event -- a pair's second leg, a hedge -- had its order filled from its
+  own instrument's mark, plus the *other's* quoted spread, capped by the other's
+  size, with a participation of the other's volume; and the other's quote decided
+  whether its stop was reached and its limit could be taken. The order now meets
+  what its own instrument last showed: the quote, print or bar its mark came from,
+  restated by a split since. A venue router prices it there too, where it was shown
+  no quote and a venue priced by one was refused. This changes the fills of such an
+  order under a cost model or fill policy that reads a quote or a size, or on stop
+  or limit terms. Every other order is filled as it was, and the frictionless
+  default reads neither.
+- **A plan's child was allocated nothing pro rata, and every child drew one
+  chance of a fill** (V44-F25, ADR-0061, ADR-0070). Under an execution plan the
+  queue model was asked about a child without its key or its size, which v4.3.0's
+  order-aware models read: `ProRataQueue` never gave a child its share of a print,
+  so it filled only when the market traded through its limit or its level emptied,
+  and `FillProbability` drew once for all the children asked at an instant. Each is
+  now asked with the child's own key and what of it still works, as an order is. A
+  run with an execution plan changes only under one of those two models, or a
+  caller's own that reads the order.
+- **An order could be filled from the part of a bar before it was placed**
+  (V44-F26, V44-F27, ADR-0060, ADR-0061). A bar arrives when it closes, and
+  every order working then was given its open and range. So an order decided at
+  one instrument's daily close filled at another's open of that morning under
+  `FillTiming.NEXT_OPEN`, and a limit, stop or auction order did under every
+  timing. One placed at a quote, by a timer or at a finer bar filled from a range
+  already over, and an execution plan's limit child from the very bar it was
+  released at. No order could have traded at those prices. An order now meets a
+  bar from its open only if it was in the market as the bar opened, and
+  otherwise meets the bar's close alone. A reopening auction crosses at a bar's
+  open only when the bar opened within the halt, and a fund deals at the price
+  it published under `NEXT_OPEN` too, not at its bar's open. This changes the
+  fills of a run that trades several instruments by bars, that mixes bar
+  intervals, or that decides at quotes or timers between bars; and of a plan's
+  limit children. A run of one interval of bars that decides at an instrument's
+  bar and trades that instrument is unchanged. A daily bar opens with its
+  session where the venue's calendar is declared; without one, an order decided
+  inside a daily bar is taken to have missed its open.
+  `ExecutionPipeline.process_market_event` and
+  `alphalab.backtesting.algorithmic.work` take the market as it stood before the
+  event (`before`), and `ExecutionPipeline.work_child` whether the bar opened
+  before the child was released (`late`); each has a default.
+- **A package traded at a pre- or post-market bar** (V44-F28, ADR-0062). Under
+  `NEXT_OPEN` with a calendar declared, a bar outside its venue's sessions gives
+  no order a turn, but it gave a package's legs one. The package now waits for an
+  instant when every leg's venue is in session.
+- **What a partly filled stop left could work without end** (V44-F29, ADR-0060).
+  Under a `RestRemainder` a stop's remainder had a turn only at an event whose
+  price reached the stop again, and no other event was counted, so it could be
+  filled long after its rest or never withdrawn. A stop reached stays reached:
+  what is left of it is a market order's, with a turn at each of its asset's
+  events until its rest ends. This changes the fills of a stop order partly
+  filled in a run that declares a resting remainder, and of nothing else.
+- **An order placed as another ended was not held in its queue** (V44-F30,
+  ADR-0051). Under a queue model, an order placed at an event that also cancelled
+  or replaced one in the same instrument joined no queue there: it started from
+  an unknown one at the next event, and filled nothing where the same order
+  placed alone filled. This changes the fills of a run with a queue model whose
+  strategy re-quotes: every one of its orders now joins the queue at the event it
+  is placed at. Found in v4.1.1's queue models.
+- **An order placed after a halt was not held in its queue at the reopening**
+  (V44-F31, ADR-0051). Under a queue model, a limit order that reached the market
+  between a halt's end and the event its reopening auction was held at was filled
+  there at a touch of its limit, whatever was ahead of it. Its turn is now the one
+  any resting order has. An order that waited for the auction is unchanged.
+- **A package with a leg in another currency stopped the run** (V44-F19). Since
+  packages were added in v4.3.0 their legs were sized and risk-checked with no
+  exchange rates, so a leg priced in a currency other than the account's raised
+  `MissingRateError` even in a run that supplied the rate. They now read the
+  run's own rates, as a single order does. No run that completed changes.
+- **Integer powers went through the host's `pow`** (ledger NUM-019, W02).
+  CPython computes `x ** 2` with the host's `pow`, which IEEE 754 does not
+  require to be correctly rounded; on macOS arm64 it is not, for about 0.13%
+  of squares. `sample_variance`, `standardized_moments`,
+  `pearson_correlation`, `linear_regression` and the report path's Sortino
+  ratio squared their deviations so, although these figures are documented as
+  the same on every host. Each now multiplies, which is the correctly rounded
+  square, and the host-independence guard refuses a power of anything but an
+  integer literal. No certified identity or pinned fixture moved on the
+  development host; a figure moves only where the host's `pow` was not
+  correctly rounded.
+- The execution algorithms' module documentation said ten units over three
+  TWAP slices were apportioned 4, 3, 3; the default apportionment has always
+  given 3, 4, 3 (EXE-015). It now says so, and names `Apportionment.EXACT`
+  for 4, 3, 3.
+- **A corrupt persisted payload could escape its decoder, or load** (ledger
+  PER-011, W14). Corrupting every frozen v4.2.1 and v4.3.0 payload one change
+  at a time -- about 30,000 decodes -- found raw `ValueError`, `TypeError`,
+  `KeyError` and `InvalidOperation` escaping the OMS and broker decoders, the
+  observed surfaces' and the instrument economics' readers, and domain refusals
+  (a fill's, a trade's, a rate's, a position's, a strategy definition's,
+  evidence's) escaping where a decoder promised its own; and a `NaN` or an
+  `Infinity` in any of hundreds of amounts, prices and quantities read without
+  complaint, a quiet `NaN` then passing through additions into cash and
+  equity. Every site now checks its field or turns the domain's refusal into
+  the decoder's, naming the field: `StateDecodeError`, or the OMS's and the
+  broker's own decode errors, which reach an enclosing decoder's caller as
+  themselves, as they always have. `alphalab.persistence.as_decimal` -- and
+  so `as_optional_decimal` and `as_decimal_mapping` -- refuses `NaN` and
+  `Infinity`: its contract is a monetary or quantity value, which neither is,
+  and no state this library persists holds either. The annotations a run
+  reads back from an order's metadata as instants or counts are held to being
+  them when a run's payload is read.
+- **`newey_west_standard_error` raised a bare `ValueError` on finite values
+  whose products overflow** (ledger NUM-020, W14). `math.fsum` met an
+  overflowed product of each sign, `-inf + inf`. It now refuses with
+  `AlphaLabValidationError`, "exceeds the float range", as `sample_variance`
+  and `sample_covariance` always have; every finite result is unchanged.
+- **A swap was closed at its fixed leg's last payment** (ledger ACC-019).
+  Legs whose conventions end them on different days -- a fixed leg modified
+  following, a floating leg following, to a Saturday -- made a record trading
+  until the floating leg's last coupon refused, and one stopped earlier lose
+  that coupon. A swap is now closed after both legs' last payments; for legs
+  on one schedule that is the day it always was.
+- **Six docstrings said a position carries no contract multiplier** (ledger
+  ACC-005, W20). It has since v3.11: a position's `economics` states what one
+  unit is worth and scales its `market_value`, and one that states none counts
+  fully paid units. `portfolio.contracts`, `portfolio.multi_strategy`,
+  `portfolio.fx_research`, `conventions.market`, `futures.contract` and
+  `options.contract` now say so, with example 40 and invariant 30. No figure
+  changes: the code was right and the sentence was not, but a caller who followed
+  it and multiplied a booked position's `market_value` again would have
+  overstated the exposure by the multiplier.
+- **`alphalab-models` did not type-check with XGBoost 3.5.0** (V44-F14).
+  XGBoost 3.5.0, released 2026-12-21, hands its scikit-learn estimators on
+  only when they are first asked for, and names them in `__all__` through a
+  tuple. A type checker cannot read that as an export, so strict checking
+  refused every `xgboost.XGBClassifier`, `XGBRegressor` and `XGBRanker`. The
+  adapter now imports them from `xgboost.sklearn`, the module that defines
+  them in every supported XGBoost. They are the same classes: nothing changes
+  at run time, in an artifact or in the supported range (`>=3.0,<4`).
+- **A long-only portfolio could come back without its diversification ratio**
+  (V44-F33, ADR-0088). The solvers leave a weight held at zero within rounding of
+  it, and below it as often as above. One weight of `-3e-17` had the diagnostics
+  read the portfolio as long-short, so `diversification_ratio` was `None`, as were
+  a maximum-diversification answer's `objective_value` and, through it, the `gap`
+  a cardinality result states. A portfolio is now long to within the tolerance
+  its bounds were held to. The weights and every identity are what they were.
+- **A restored run could show a strategy its orders in another order** (V44-F35,
+  ADR-0026). `context.orders` followed the allocation ledger, which a saved state
+  writes as a JSON object: read back, its keys are sorted. So after a restore a
+  strategy saw its working orders by identifier rather than as they were placed,
+  and one that cancels its oldest order, say, could cancel another and leave the
+  run that was never interrupted. The view now follows the OMS's own working
+  orders, which are saved in the order they were placed. An uninterrupted run's
+  strategies see what they saw, but for an FX swap named far leg first, whose
+  near leg is placed, and so now shown, first.
+- **A run's working orders were found by walking every order it had placed**
+  (V44-F34). `RunState.working_orders` filtered the whole order book, and a live
+  session asks for them on every step, so each step cost more the longer the
+  session had traded. They are read from the OMS's working set: the same orders,
+  in the same order.
+- **A live session booked no fill of an order an algorithm works in children**
+  (V44-F37, ADR-0044). `LiveSession.settle` and `advance` looked a fill's order
+  up among those sent whole, so a child's fill reached the venue's mirror and
+  the session's log and never the parent, the positions or the cash. The parent
+  went on showing its whole quantity as unfilled, so `LiveSession.route_child`
+  accepted children beyond it: with four of ten done, ten more. A child's fill is
+  now booked on its parent, as a directly routed one is on its order;
+  `route_child` reads what the parent has left from the run's own book, whichever
+  copy the caller passes; and a child of an order the run does not hold is
+  refused with `RoutingRefusal.INVALID_CHILD`. A session saved with such a fill
+  books it when the fill is delivered again. A session that sends its orders
+  whole is unchanged, as is every backtest, whose children always settled.
+
+---
+
 # [4.3.0] - 2026-12-19
 
 **The universal research engine's next stage: a researcher's search counted

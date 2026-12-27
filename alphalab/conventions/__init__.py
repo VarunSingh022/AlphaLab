@@ -73,6 +73,7 @@ from alphalab.conventions.exceptions import (
 from alphalab.conventions.lot import LotSpecification, lots_in, round_down_to_lot
 from alphalab.conventions.market import ContractNotional, MarketConvention, contract_notional
 from alphalab.conventions.rates import Compounding, compound_factor, discount_factor
+from alphalab.conventions.rounding import MAX_ROUNDING_PLACES, DecimalRounding, Ties
 from alphalab.conventions.settlement import (
     MAX_SETTLEMENT_SEARCH_DAYS,
     SettlementBasis,
@@ -92,6 +93,7 @@ from alphalab.conventions.tick import (
 
 __all__ = [
     "CASH_EQUITY",
+    "MAX_ROUNDING_PLACES",
     "MAX_SETTLEMENT_SEARCH_DAYS",
     "BusinessDayConvention",
     "Compounding",
@@ -101,6 +103,7 @@ __all__ = [
     "ConventionViolationError",
     "DayCount",
     "DayCountTerms",
+    "DecimalRounding",
     "InstrumentEconomics",
     "LotSpecification",
     "MarketConvention",
@@ -113,6 +116,7 @@ __all__ = [
     "TickBand",
     "TickSchedule",
     "TickValue",
+    "Ties",
     "TradingDayCalendar",
     "ValueDateRule",
     "add_business_days",

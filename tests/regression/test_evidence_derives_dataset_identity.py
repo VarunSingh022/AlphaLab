@@ -165,7 +165,8 @@ def test_the_dataset_id_parameter_is_gone_rather_than_ignored() -> None:
 
     parameters = inspect.signature(evidence_from_backtest).parameters
 
-    assert list(parameters) == ["result", "subject", "produced_at"]
+    # ``rates`` (v4.4, ADR-0101) states the run's own report in one currency.
+    assert list(parameters) == ["result", "subject", "produced_at", "rates"]
     assert "dataset_id" not in parameters
 
 
@@ -173,7 +174,7 @@ def test_passing_an_alternate_dataset_id_is_a_hard_error() -> None:
     result = _run(dataset_id="REAL")
 
     with pytest.raises(TypeError):
-        evidence_from_backtest(result, "s@1", 1.0, "CLAIMED")  # type: ignore[call-arg]
+        evidence_from_backtest(result, "s@1", 1.0, "CLAIMED")  # type: ignore[call-arg, arg-type]
 
 
 # --------------------------------------------------------------------------- #
@@ -325,7 +326,8 @@ def test_the_lifecycle_snapshot_schema_did_not_move_for_evidence_provenance() ->
     ADR-0017 shipped evidence provenance with zero schema impact, and that is
     what this asserts: nothing here moved it. v2.16 moved it to 2 for governance
     actors, which ADR-0018 planned as the deliberate, batched bump this release
-    deferred to -- so the constant's *value* is not what this test is about.
+    deferred to, and v4.4 to 3 for an instant counted in nanoseconds (ADR-0092) --
+    so the constant's *value* is not what this test is about.
     """
 
     import inspect
@@ -333,7 +335,7 @@ def test_the_lifecycle_snapshot_schema_did_not_move_for_evidence_provenance() ->
     from alphalab.lifecycle import evidence as evidence_module
     from alphalab.lifecycle.snapshot import LIFECYCLE_SNAPSHOT_SCHEMA
 
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
     # None of the evidence types carry a version of their own, which is the
     # actual v2.7 property: provenance rides on records that already existed.
     assert "schema_version" not in inspect.getsource(evidence_module)

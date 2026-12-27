@@ -22,6 +22,7 @@ from alphalab.backtesting.capture import (
     Costs,
     Insolvency,
     ReturnExtractor,
+    SeriesConversion,
 )
 from alphalab.backtesting.schedule import EMPTY_SCHEDULE
 from alphalab.lifecycle.designs import CombinatorialPurged, PurgeSpec, WalkForward
@@ -41,6 +42,7 @@ from alphalab.lifecycle.experiments import (
 )
 from alphalab.model_registry.artifact_store import MemoryArtifactStore
 from alphalab.model_registry.evidence import EvidenceStore, MemoryEvidenceIndex
+from alphalab.portfolio.fx import FxRate
 from alphalab.research.selection import SelectionMeasure
 from alphalab.research.walk_forward import WindowMode
 from alphalab.research.walk_forward_optimization import ParameterSpace, Refit
@@ -248,6 +250,33 @@ DEFINITION = ExperimentDefinition(spec(), REGISTRY)
 
 #: The same experiment with a two-second limit a trial may take.
 SLOW_DEFINITION = ExperimentDefinition(spec(TrialLimits(2.0)), REGISTRY)
+
+
+#: The reference experiment judged in euros, at quotes it states (ADR-0082), where a
+#: spawned worker loads it.
+EURO_DEFINITION = ExperimentDefinition(
+    replace(
+        spec(),
+        capture=CaptureSpec(
+            ReturnExtractor(
+                EVERY_INSTANT,
+                Costs.NET,
+                CashFlows.INCLUDED,
+                "EUR",
+                Insolvency.TRUNCATE,
+                SeriesConversion(
+                    tuple(
+                        FxRate("USD", "EUR", Decimal(f"0.9{at % 7}"), float(at), "reference")
+                        for at in range(0, RECORDS + 10, 5)
+                    ),
+                    max_age_seconds=None,
+                ),
+            ),
+            trace=True,
+        ),
+    ),
+    REGISTRY,
+)
 
 
 def walk_forward_spec(refit: Refit = Refit.TRAIN) -> ExperimentSpec:

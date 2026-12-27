@@ -78,6 +78,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
+from alphalab.common.instant import kept_instant
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.record import normalize_sector_label
 
@@ -164,7 +165,7 @@ class SectorClassification:
             )
         if self.as_of != self.as_of or self.as_of in {float("inf"), float("-inf")}:
             raise InstrumentInputError(f"as_of must be a finite timestamp, got {self.as_of!r}.")
-        object.__setattr__(self, "as_of", float(self.as_of))
+        object.__setattr__(self, "as_of", kept_instant(self.as_of))
 
     @property
     def classified(self) -> bool:

@@ -1,11 +1,13 @@
 """The stated precision of an instant (ledger DAT-008, v3.12).
 
-Instants are float Unix seconds, and that is kept: these tests pin the envelope
-the documentation states, so a statement about it cannot drift from the numbers.
+An instant given as a float of Unix seconds stays one: these tests pin the envelope
+the documentation states for it, so a statement about it cannot drift from the
+numbers. One given as a count of nanoseconds (v4.4, ADR-0092) has the count's.
 """
 
 from datetime import UTC, datetime
 
+from alphalab.common.instant import Instant
 from alphalab.common.time import instant_resolution
 
 
@@ -30,3 +32,11 @@ def test_two_moments_closer_than_the_resolution_are_one_instant() -> None:
 def test_the_resolution_coarsens_with_the_epoch() -> None:
     assert instant_resolution(_instant(2040)) == 2.0**-21
     assert instant_resolution(_instant(1990)) == 2.0**-23
+
+
+def test_a_count_of_nanoseconds_resolves_to_one_whenever_it_is() -> None:
+    for year in (1990, 2026, 2040):
+        now = Instant.exactly(_instant(year))
+        assert instant_resolution(now) == 1e-9
+        after = now + instant_resolution(now)
+        assert after != now and after - now == 1e-9

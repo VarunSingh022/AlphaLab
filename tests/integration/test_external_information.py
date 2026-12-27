@@ -36,7 +36,7 @@ from alphalab.persistence import deserialize, serialize
 from alphalab.portfolio.fx import FutureDatedRateError, FxRate, FxRates
 from alphalab.runtime import RuntimeValidationError
 from alphalab.runtime.run import RunEngine
-from alphalab.runtime.run_snapshot import capture, from_primitives
+from alphalab.runtime.run_snapshot import RUN_SCHEMA_HISTORY, capture, from_primitives
 from alphalab.strategy import BaseStrategy, ObservationReceived, defines_on_observation
 from alphalab.strategy.context import StrategyContext
 from alphalab.strategy.events import Intent, SliceClosed
@@ -47,6 +47,7 @@ from tests.integration.harness import (
     dataset_of_quotes,
     running_strategy_state,
 )
+from tests.regression.older_payloads import aged
 from tests.unit.alt_data.pit_harness import SOURCE, SOURCE_V2, fundamental, observation, quarter
 
 ASSET = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -291,9 +292,9 @@ def test_the_cursor_survives_a_run_snapshot_and_a_version_3_payload_delivered_no
     assert payload["last_observation"][0] == 3.5
     assert from_primitives(payload).last_observation == result.run.last_observation
 
-    payload["schema_version"] = 3
-    del payload["observations_delivered"], payload["last_observation"]
-    upgraded = from_primitives(payload)
+    older = aged(payload, RUN_SCHEMA_HISTORY, 3)
+    assert not {"observations_delivered", "last_observation"} & set(older)
+    upgraded = from_primitives(older)
     assert (upgraded.observations_delivered, upgraded.last_observation) == (0, None)
 
 

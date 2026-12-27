@@ -40,6 +40,7 @@ from alphalab.data.exceptions import DataValidationError
 from alphalab.data.transforms import TransformCitation
 from alphalab.futures.chain import (
     ContractChain,
+    OpenInterest,
     RollEvent,
     RollPolicy,
     SessionCalendar,
@@ -168,9 +169,15 @@ def _key(transform: ContinuousFutures, rolls: Sequence[RollEvent]) -> str:
 
 
 def continuous_series(
-    transform: ContinuousFutures, observations: Mapping[str, Sequence[Bar]]
+    transform: ContinuousFutures,
+    observations: Mapping[str, Sequence[Bar]],
+    *,
+    open_interest: Mapping[str, Sequence[OpenInterest]] | None = None,
 ) -> ContinuousSeries:
     """The series ``transform`` defines, from each contract's bars by ``futures_symbol``.
+
+    A transform rolling on an open-interest crossover reads ``open_interest``,
+    each contract's figures as published (v4.4); every other refuses it.
 
     Raises:
         FuturesInputError: If the rule cannot be resolved, a front contract has
@@ -186,6 +193,7 @@ def continuous_series(
             transform.policy,
             transform.calendar,
             observations if transform.policy.needs_observations else None,
+            open_interest=open_interest,
         )
     except DataValidationError as exc:
         raise FuturesInputError(

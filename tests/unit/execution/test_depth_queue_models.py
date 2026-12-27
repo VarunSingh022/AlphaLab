@@ -12,6 +12,7 @@ from decimal import Decimal
 
 import pytest
 
+from alphalab.common.instant import Instant
 from alphalab.core.enums import Side
 from alphalab.execution.queue import (
     FillProbability,
@@ -254,6 +255,9 @@ def test_a_draw_is_a_function_of_the_seed_the_order_and_the_instant() -> None:
         == 4
     )
     assert D(0) <= fill_draw(7, "o1", 6.0) < D(1)
+    # The instant is the moment, however it is held (ADR-0092).
+    assert fill_draw(7, "o1", Instant.of(seconds=6)) == fill_draw(7, "o1", 6.0)
+    assert fill_draw(7, "o1", Instant.of(seconds=6, nanoseconds=1)) != fill_draw(7, "o1", 6.0)
     # The formula, re-derived: SHA-256 is the same on every host and interpreter.
     assert fill_draw(0, "", 0.0) == D(
         int.from_bytes(__import__("hashlib").sha256(b"0\x1f\x1f0.0").digest()[:8], "big")

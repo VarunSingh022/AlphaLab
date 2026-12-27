@@ -1,10 +1,12 @@
 """Comprehensive tests validating strict reporting synthesis and immutable formats."""
 
+import json
 from dataclasses import replace
 from decimal import Decimal
 
 import pytest
 
+from alphalab.common.instant import Instant
 from alphalab.reporting import (
     ExportError,
     Report,
@@ -213,6 +215,23 @@ def test_immutability(base_state: ReportingState, sample_report: Report) -> None
     assert base_state is not s1
     assert len(base_state.reports) == 0
     assert len(s1.reports) == 1
+
+
+def test_export_json_writes_a_counted_instant_as_its_count(sample_report: Report) -> None:
+    """Every digit of it, as text; a number is decimal seconds, as it was (v4.4, ADR-0092)."""
+
+    at = Instant(nanoseconds=1_766_710_000_123_456_789)
+    section = ReportSection(
+        name="Fills",
+        section_type=ReportSectionType.TABLE,
+        content=[{"at": at, "price": Decimal("10.50")}, {"at": 1_766_710_000.25}],
+    )
+    written = json.loads(export_json(replace(sample_report, timestamp=at, sections=(section,))))
+    assert written["timestamp"] == "1766710000123456789ns"
+    assert [row["at"] for row in written["sections"][0]["content"]] == [
+        "1766710000123456789ns",
+        1_766_710_000.25,
+    ]
 
 
 def test_export_json_refuses_a_value_it_cannot_write_exactly(sample_report: Report) -> None:

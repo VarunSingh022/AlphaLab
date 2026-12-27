@@ -33,7 +33,7 @@ from alphalab.backtesting import (
     ScheduledSplit,
 )
 from alphalab.backtesting.engine import initialize
-from alphalab.backtesting.queueing import QUEUE_BOOK_SCHEMA, capture_queue, queue_from_primitives
+from alphalab.backtesting.queueing import capture_queue, queue_from_primitives
 from alphalab.backtesting.replay_snapshot import capture as capture_replay
 from alphalab.backtesting.replay_snapshot import from_primitives as replay_from_primitives
 from alphalab.backtesting.replay_snapshot import restore as restore_replay
@@ -290,7 +290,7 @@ def test_a_queue_book_round_trips_and_is_held_to_its_model() -> None:
         .placed("b", QueuePosition(D("101"), None))
     )
     payload = json.loads(json.dumps(capture_queue(book)))
-    assert payload["schema_version"] == QUEUE_BOOK_SCHEMA
+    assert payload["schema_version"] == 1  # version 2 is a place kept order by order (ADR-0087)
     assert queue_from_primitives(payload, PriceTimeQueue()) == book
     with pytest.raises(QueueModelError, match="was supplied"):
         queue_from_primitives(payload, PriceTimeQueue(count_unsigned_trades=True))

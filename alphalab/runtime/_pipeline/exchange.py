@@ -22,6 +22,7 @@ from alphalab.portfolio.corporate_actions import (
     ExchangeLeg,
     HoldingExchange,
     Split,
+    _ExtinguishedHolding,
 )
 from alphalab.portfolio.fx import FxRates, MissingRateError, StaleRateError
 from alphalab.portfolio.position import Position
@@ -141,6 +142,10 @@ def _exchange_plan(
         realized = ctx.add(
             realized, ctx.multiply(sign, ctx.subtract(convert(paid, currency, source), share))
         )
+    elif isinstance(exchange, _ExtinguishedHolding):
+        # A worthless delisting (v4.4, FUT-050): the whole basis realized against
+        # nothing -- a long's loss, a short's gain -- and no cash moves.
+        realized = ctx.add(realized, ctx.multiply(sign, ctx.minus(basis)))
     retained = (
         None
         if exchange.retained_basis_share is None

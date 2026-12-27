@@ -25,7 +25,7 @@ families, and a new idea needs no change to the engine.
 | `on_slice` | `SliceClosed(timestamp, assets)` | once every record of an instant is in -- the one moment a cross-sectional decision sees every price of that instant |
 | `on_observation` | `ObservationReceived(record, delivery_id, subject)` | when a point-in-time record becomes knowable |
 | `on_timer` | `TimerEvent` | when the driver fires a timer |
-| `on_fill`, `on_order` | the strategy's own fills and order changes | after the step that produced them |
+| `on_fill`, `on_order` | the strategy's own fills and order changes, wherever they came about: a model's fill, a venue's, a plan's end, a split | at the end of the step that produced them, or of the next one for what came between two (ADR-0098) |
 | `on_child_fill` | `ChildFillReceived(child_id, parent_order_id, attributed_quantity, ...)` | each fill of a child an execution plan works the strategy's order in, at the event it filled (v4.3) |
 | `on_start`, `on_shutdown`, `on_stop` | -- | lifecycle |
 
@@ -44,14 +44,34 @@ strategy affects anything: allocation nets intents, risk gates the requests,
 the OMS works them and the portfolio books the fills, exactly as for every
 other strategy.
 
-Two kinds are instructions, not orders, and never reach allocation. `EXERCISE`
-exercises the strategy's own option contracts (FUT-014). `CANCEL` (target 0)
-withdraws every order the strategy alone has working in an instrument, at once,
+**A target is reached with money the account has.** A sale's proceeds are not cash
+until the sale fills, so a cash account that moves whole from one asset to another
+sells at one decision and buys at the next (ADR-0046): the first purchase is refused
+for buying power, and the target, asked for again, is met. A strategy that states its
+targets at every slice does this by itself; `RebalancingStrategy` holds its purchases
+until its sales fill (`RebalanceExecution.SELLS_FIRST`); a book that leaves a turn's
+worth in cash never meets it.
+
+Six kinds are instructions, not orders. Each is carried out whichever hook returns it,
+and one the run cannot carry out is recorded in its strategies' events with the reason. A
+cancel, an amendment or a package so refused is told to its strategy too, in `on_order`:
+
+| Kind | Asks for | Refused as |
+| --- | --- | --- |
+| `EXERCISE` | an exercise of the strategy's own option contracts (FUT-014) | `ExerciseRefused` |
+| `CANCEL` | what the strategy alone has working in an instrument, or one order it names, withdrawn | `CancelRefused` |
+| `AMEND` | one order the strategy alone has working in an instrument, changed | `AmendRefused` |
+| `PACKAGE` | several instruments traded together, all or none (ADR-0062) | `PackageRefused` |
+| `ELECT` | an alternative a corporate action offers (FUT-024) | the action counts it or does not |
+| `CAPITAL` | what one strategy of the run has as its capital, below | `CapitalRefused` |
+
+`CANCEL` (target 0) takes effect at once,
 after the event's fills and before the batch's orders are placed -- so a cancel
-and a new limit in one return replace a quote, and a bracket, a one-cancels-other
-pair or a trailing stop is the strategy's own logic over `on_fill`, `on_order`
-and `on_quote`. An order netted with another strategy's, or worked by an
-execution plan, is left working and recorded as a `CancelRefused`. Without a
+and a new limit in one return replace a quote, and a trailing stop is the strategy's
+own logic over `on_quote`. An order netted with another strategy's, or worked by an
+execution plan, is left working and recorded as a `CancelRefused`. At a venue the session
+sends the cancel, and the order works, and may fill, until the venue has confirmed it:
+`on_order` says `"cancelled"` then (v4.4, ADR-0098). Without a
 cancel, a new target counts a resting order as held: a target of zero beside a
 resting buy sells against it. `AMEND` (phase 3) changes the one order the strategy alone has
 working in an instrument: its target the quantity to leave working, its terms
@@ -59,7 +79,46 @@ the order's own type and time in force. A reduction at the same price keeps
 the order's queue priority; any other amend prepares a replacement, judged by
 allocation, risk and routing as a new order is, and commits it only if it is
 placed. If any of them refuses it, the original keeps working with its
-reservations held, and an `AmendRefused` records why (FUT-031).
+reservations held, and an `AmendRefused` records why (FUT-031). At a venue what they
+accept is asked for, and the order is as it was until the venue has changed it.
+
+**One of several orders is named by its id** (v4.4, ADR-0099): `metadata={"order": order_id}`
+on a cancel or an amendment, with the id `on_order` gave or `share.order_id` for a share in
+`context.orders.for_asset(asset_id)`. The others work on, in their places in the queue. So a
+maker moves one rung of a ladder, and an entry is given up without the stop under what is held:
+
+- `for share in context.orders.for_asset(asset_id) if share.one_of == "entry"` is each order of
+  one set;
+- a name that is not working, or is another strategy's, is refused and told, and nothing else is
+  withdrawn in its place.
+
+**What became of a request is always said** (v4.4, ADR-0098). An order's end reaches
+`on_order` whoever ended it: `"filled"`, `"cancelled"`, `"expired"`, or `"rejected"` with the
+reason, which may be the venue's own words. A request refused before it was an order is
+`"rejected"` too, whether risk refused it or allocation did, for want of budget, off its
+lots, or short in a long-only book. One asked for from `on_fill` or `on_order` is told of at
+the end of the next step. Only what comes to nothing goes unsaid: a target held already, or
+a size less than a unit.
+
+**A bracket's two exits are one decision** (v4.4, ADR-0099). Give both one name,
+`OrderTerms.limit(target, one_of="exit")` and `OrderTerms.stop(guard, one_of="exit")`, and
+what either fills is taken from the other, in a backtest and at a venue. They count once
+wherever what is working is counted. Two orders that name nothing are two orders: over a bar
+that reaches both prices both fill, and a long-only book takes the first and declines the
+second, and says so. An `AMEND` that names no order is of the only one a strategy has working
+in an instrument or, of several, of the one of its type and time in force, so a stop is raised
+while its target stands. Example 107.
+
+**Capital that moves during a run** (v4.4, ADR-0096). A run's budget states each
+strategy's amount, which its target weights are fractions of and, where the budget
+enforces ceilings, the most it may commit. `CapitalBudget(allocator="META")`, or
+`lab.with_allocator(config, "META")`, lets the strategy of that id change them: it returns `Intent("META", member, amount,
+kind=IntentKind.CAPITAL)` from any hook. It is asked before the others at every event, so
+what it sets is what they read in `context.capital.amount` and are sized against, in the
+same slice. `context.capital` also tells it who its members are, what each has and what
+each holds; no other strategy is told. An amount moves nothing a member holds: its next
+decision does. The account's own capital and exposure limit are not an allocator's to
+change. Example 104 moves capital by a published regime.
 
 ## 2. Several assets, several datasets
 
@@ -246,6 +305,26 @@ resting until the asset's next event (v4.3, ADR-0061). Give the run a queue mode
 beside the plan and its limit children wait their turn at their price level,
 filling only as far as the model says has reached the front; the result is then
 an `AlgorithmicQueuedResult`, holding both books (v4.3, ADR-0061).
+
+**An account on margin.** An instrument that declares `MarginTerms` ties up its initial
+requirement, and one whose terms say `purchase_on_margin` is bought on it, the rest being
+borrowed. What the holdings lend is there for the next such order, so a leveraged book
+can be built in steps, and for a fill whose cash a purchase on margin has spent (v4.4,
+ADR-0097). `context.risk_view.account_margin` is what the run calls margin on, read at the
+hook:
+
+```python
+margin = context.risk_view.account_margin
+if margin is not None and margin.equity < margin.maintenance * Decimal("1.5"):
+    (held, *_) = margin.holdings  # in the order a call would sell them
+    fewer = margin.deficit / held.unit_initial
+```
+
+Below the maintenance requirement the run sells for the account: the least that restores
+the initial one, at each instrument's next event, in the order the terms' `priority` gives
+and whatever can trade before what is halted. What a strategy has resting in the way is
+withdrawn, and it hears of it in `on_order`. A lender's buy-in is made the same way.
+Example 105 builds such a book, and keeps it from ever being called.
 
 ## 6. Features, factors and models
 

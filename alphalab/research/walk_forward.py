@@ -47,10 +47,10 @@ and one that survives every check that only looks at the training set.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Sequence
 from enum import Enum, auto
 
+from alphalab.common.instant import just_after
 from alphalab.research.exceptions import ResearchValidationError
 from alphalab.research.purging import PurgePolicy, apply_purge_and_embargo
 from alphalab.research.splits import (
@@ -83,7 +83,7 @@ def _span(instants: Sequence[float]) -> SplitInterval:
     parts from sharing an instant.
     """
 
-    return SplitInterval(instants[0], math.nextafter(instants[-1], math.inf))
+    return SplitInterval(instants[0], just_after(instants[-1]))
 
 
 def walk_forward_splits(

@@ -32,13 +32,29 @@ by :class:`~alphalab.allocation.ceilings.StrategyCapital`. An intent that would
 take a strategy over its ceiling is refused, and the reason recorded; a
 strategy with no declared amount has no ceiling but the account's. ``False``,
 the default, is every run before v3.12 and changes nothing.
+
+Capital that moves during a run
+-------------------------------
+The amounts are the configuration's for the whole run unless ``allocator`` names
+the strategy that may divide them again (v4.4, ADR-0096). That strategy answers an
+event with ``IntentKind.CAPITAL`` intents, each stating what one member has from then
+on, and the run's budget -- :attr:`AllocationState.budget
+<alphalab.allocation.state.AllocationState.budget>` -- is the one with that amount in
+it. A **member** is a strategy ``strategy_budgets`` states an amount for, zero
+included. The account's own capital and exposure limit are not divided and cannot be
+raised: an allocator decides whose the capital is, never how much there is.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
+from typing import Any, Final
 
 from alphalab.allocation.exceptions import AllocationValidationError
+
+#: Nothing, at the cent: one value rather than a literal parsed on every read of what a
+#: budget has available (v4.4, FUT-054).
+_ZERO_MONEY: Final = Decimal("0.00")
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,10 +74,15 @@ class CapitalBudget:
         enforce_strategy_budgets: Whether each amount in ``strategy_budgets``
             is a ceiling on the execution path (ledger OFE-003). See the module
             docstring.
+        allocator: The strategy that may divide ``strategy_budgets`` again
+            during a run, by its identity; ``""``, the default, is none, and
+            every amount stands for the whole run (v4.4, ADR-0096).
 
     Raises:
-        AllocationValidationError: If ceilings are enforced and one is not a
-            finite, non-negative amount.
+        AllocationValidationError: If ceilings are enforced, or an allocator is
+            named, and an amount in ``strategy_budgets`` is not finite and
+            non-negative; or an allocator is named with nobody's capital to
+            divide.
     """
 
     global_capital: Decimal
@@ -70,16 +91,46 @@ class CapitalBudget:
     strategy_budgets: Mapping[str, Decimal] = field(default_factory=dict)
     currency: str = ""
     enforce_strategy_budgets: bool = False
+    allocator: str = ""
 
     def __post_init__(self) -> None:
-        if not self.enforce_strategy_budgets:
+        if not self.enforce_strategy_budgets and not self.allocator:
             return
+        if self.allocator:
+            if not isinstance(self.allocator, str):
+                raise AllocationValidationError(
+                    f"A budget names its allocator by strategy id, got {self.allocator!r}."
+                )
+            if not self.strategy_budgets:
+                raise AllocationValidationError(
+                    f"{self.allocator} is named to divide this budget's capital among its "
+                    "strategies, and strategy_budgets states an amount for none: state each "
+                    "member's, zero for one that starts with nothing."
+                )
+        why = "enforced as a ceiling" if self.enforce_strategy_budgets else "an allocator's to set"
         for strategy_id, ceiling in self.strategy_budgets.items():
             if not ceiling.is_finite() or ceiling < 0:
                 raise AllocationValidationError(
-                    f"{strategy_id}'s budget is enforced as a ceiling and must be a finite, "
+                    f"{strategy_id}'s budget is {why} and must be a finite, "
                     f"non-negative amount, got {ceiling}."
                 )
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The budget's fields, ``allocator`` only when one is named.
+
+        A budget nobody divides is written, and identified, as it was before a run
+        could name an allocator.
+        """
+
+        return {
+            "global_capital": self.global_capital,
+            "maximum_exposure": self.maximum_exposure,
+            "cash_buffer": self.cash_buffer,
+            "strategy_budgets": self.strategy_budgets,
+            "currency": self.currency,
+            "enforce_strategy_budgets": self.enforce_strategy_budgets,
+            **({"allocator": self.allocator} if self.allocator else {}),
+        }
 
     def strategy_ceiling(self, strategy_id: str) -> Decimal | None:
         """The most ``strategy_id`` may commit, or ``None`` when it has no ceiling of its own.
@@ -95,7 +146,7 @@ class CapitalBudget:
     @property
     def available_global_capital(self) -> Decimal:
         """Total capital allowed to be deployed after cash buffer."""
-        return max(Decimal("0.00"), self.global_capital - self.cash_buffer)
+        return max(_ZERO_MONEY, self.global_capital - self.cash_buffer)
 
     def available_strategy_capital(self, strategy_id: str) -> Decimal:
         """Capital available for a specific strategy."""

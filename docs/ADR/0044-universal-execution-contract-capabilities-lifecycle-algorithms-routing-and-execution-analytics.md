@@ -93,6 +93,11 @@ produced them.
 | Projection to the v3.5 record; children in book-to-mirror reconciliation; execution identities in a fingerprint | `lifecycle.specification`, `lifecycle.reconciliation`, `lifecycle.fingerprint` | the lifecycle's existing joins |
 | The currency-conversion protocols | `common.currency` | `execution` may import neither `allocation` nor `portfolio`; moved unchanged and re-exported, so every v3.8 import resolves to the same objects |
 
+**Amended in v4.4.0 (ADR-0098).** A live session is a caller of `broker.lifecycle` now:
+`LiveSession.apply_venue_events` applies a venue's events to the mirror, and then brings
+the run's book up to it. Until then each host carried them, and what no host carried, a
+rejection, a cancel, an expiry or an amendment, never reached the book.
+
 Every import these modules make follows an edge that already existed;
 `test_v39_invariants.py` pins the package set and every edge, and the graph has
 no cycle. `broker` re-exports the capability model and `ExecutionEventKind`, so
@@ -278,6 +283,14 @@ still working, and the child not putting more at the venue than the parent has
 unfilled; not already bound; and a supplied capability report `COMPATIBLE`.
 `route_order` gains the same capability gate as a keyword-only argument whose
 default checks nothing, so every v3.8 call is unchanged.
+
+**Amended in v4.4.0 (V44-F37).** Since v3.11 the bindings are a live session's
+own (ADR-0046, section 7), and `LiveSession.settle` did not read them: it looked a
+fill's order up in the `ExternalOrderMap` alone, so in a session a child's fill
+was recorded by the mirror and settled on nothing. It now settles on the parent,
+as this section says, and the session's `route_child` asks its own book what the
+parent has unfilled, not the caller's copy of the parent. A child of a parent the
+session does not hold is refused: nothing could be booked for it.
 
 Configuration, run and schedule identities: `alphalab.execution_algorithm.v1`,
 `alphalab.execution_algorithm_run.v1`, `alphalab.execution_schedule.v1`.

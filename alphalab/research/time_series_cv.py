@@ -55,10 +55,10 @@ they answer different questions, and neither is a substitute for the other.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Sequence
 from enum import Enum, auto
 
+from alphalab.common.instant import just_after
 from alphalab.research.exceptions import ResearchValidationError
 from alphalab.research.purging import PurgePolicy, apply_purge_and_embargo
 from alphalab.research.splits import (
@@ -87,7 +87,7 @@ class CVMethod(Enum):
 def _span(instants: Sequence[float]) -> SplitInterval:
     """The tightest half-open interval containing exactly ``instants``."""
 
-    return SplitInterval(instants[0], math.nextafter(instants[-1], math.inf))
+    return SplitInterval(instants[0], just_after(instants[-1]))
 
 
 def _forward_folds(

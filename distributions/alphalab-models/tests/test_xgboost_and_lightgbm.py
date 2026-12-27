@@ -41,6 +41,7 @@ from alphalab_models.xgboost import XGBOOST_SCHEME, XGBoostModel
 from sklearn.base import clone
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.validation import check_is_fitted
+from xgboost.sklearn import XGBClassifier, XGBRanker, XGBRegressor
 
 from alphalab.ml import FeatureMatrix, TrainingSet, restore_model, train_model
 from alphalab.ml.exceptions import MLInputError
@@ -66,12 +67,12 @@ def _data(classes: bool) -> TrainingSet:
     return TrainingSet.of(NAMES, rows, labels)
 
 
-def _xgb_classifier() -> xgboost.XGBClassifier:
-    return xgboost.XGBClassifier(n_estimators=20, max_depth=3, subsample=0.8, n_jobs=1)
+def _xgb_classifier() -> XGBClassifier:
+    return XGBClassifier(n_estimators=20, max_depth=3, subsample=0.8, n_jobs=1)
 
 
-def _xgb_regressor() -> xgboost.XGBRegressor:
-    return xgboost.XGBRegressor(n_estimators=20, max_depth=3, subsample=0.8, n_jobs=1)
+def _xgb_regressor() -> XGBRegressor:
+    return XGBRegressor(n_estimators=20, max_depth=3, subsample=0.8, n_jobs=1)
 
 
 def _lgbm_classifier() -> lightgbm.LGBMClassifier:
@@ -199,10 +200,28 @@ def test_a_ledgers_64_bit_seed_enters_the_frameworks_range(
     assert model.fit(training, seed=-1).capture() == model.fit(training, seed=states - 1).capture()
 
 
+@pytest.mark.parametrize(
+    ("name", "defined"),
+    [("XGBClassifier", XGBClassifier), ("XGBRegressor", XGBRegressor)],
+)
+def test_xgboosts_own_name_and_its_defining_module_give_one_class(name: str, defined: Any) -> None:
+    """The adapter takes an estimator imported either way, in every XGBoost it supports.
+
+    XGBoost 3.5.0 hands its estimators on when they are first asked for, and a
+    type checker does not read them as exported; the adapter imports them from
+    ``xgboost.sklearn``, which defines them. A user may import them from either.
+    """
+
+    exported = getattr(xgboost, name)
+    assert exported is defined
+    assert defined.__module__ == "xgboost.sklearn"
+    assert XGBoostModel(exported(n_estimators=2, n_jobs=1)).model_kind == f"xgboost:{name}"
+
+
 def test_xgboost_records_no_seed_and_lightgbm_records_its_seed_and_threads() -> None:
     """A booster that draws nothing is XGBoost's same bytes; LightGBM writes its parameters."""
 
-    plain = XGBoostModel(xgboost.XGBRegressor(n_estimators=10, max_depth=2, n_jobs=1))
+    plain = XGBoostModel(XGBRegressor(n_estimators=10, max_depth=2, n_jobs=1))
     training = _data(False)
     assert plain.fit(training, seed=1).capture() == plain.fit(training, seed=2).capture()
     drawn = LightGBMModel(lightgbm.LGBMRegressor(n_estimators=10, n_jobs=1, verbose=-1))
@@ -231,7 +250,7 @@ def test_a_model_is_trained_filed_and_restored_through_an_artifact_store(
 
 
 def test_parameters_are_stated_exactly_and_a_parameter_that_is_code_is_refused() -> None:
-    estimator = xgboost.XGBClassifier(n_estimators=5, monotone_constraints=(1, 0, -1), n_jobs=1)
+    estimator = XGBClassifier(n_estimators=5, monotone_constraints=(1, 0, -1), n_jobs=1)
     artifact = XGBoostModel(estimator).fit(_data(True), seed=0).capture()
     stated = json.loads(artifact.partition(b"\n")[0])["parameters"]
     assert stated["missing"] == {"float": "nan"} and stated["n_estimators"] == 5
@@ -240,9 +259,9 @@ def test_parameters_are_stated_exactly_and_a_parameter_that_is_code_is_refused()
     assert restored.hyperparameters()["monotone_constraints"] == "(1, 0, -1)"
     assert restored.hyperparameters()["missing"] == "nan"
     with pytest.raises(MLInputError, match=r"'objective' is .*bytes cannot carry code"):
-        XGBoostModel(xgboost.XGBRegressor(objective=lambda labels, scores: (labels, scores)))
+        XGBoostModel(XGBRegressor(objective=lambda labels, scores: (labels, scores)))
     with pytest.raises(MLInputError, match="'callbacks'"):
-        XGBoostModel(xgboost.XGBRegressor(callbacks=[object()]))
+        XGBoostModel(XGBRegressor(callbacks=[object()]))
     with pytest.raises(MLInputError, match="'class_weight'"):
         LightGBMModel(lightgbm.LGBMClassifier(class_weight={0.0: 1.0, 1.0: 2.0}))
     values = {"a": None, "b": [1.5, (math.inf, -math.inf)], "c": "x", "d": True}
@@ -255,7 +274,7 @@ def test_parameters_are_stated_exactly_and_a_parameter_that_is_code_is_refused()
 
 def test_a_classifier_is_binary_and_predicts_a_probability() -> None:
     with pytest.raises(MLInputError, match="objective is 'binary:logistic'"):
-        XGBoostModel(xgboost.XGBClassifier(objective="binary:logitraw"))
+        XGBoostModel(XGBClassifier(objective="binary:logitraw"))
     with pytest.raises(MLInputError, match="objective is 'binary'"):
         LightGBMModel(lightgbm.LGBMClassifier(objective="multiclass"))
     rows = _data(True).features.rows
@@ -266,7 +285,7 @@ def test_a_classifier_is_binary_and_predicts_a_probability() -> None:
             with pytest.raises(MLInputError, match="labels 0 and 1, both present"):
                 adapter(make()).fit(labels, seed=0)
     with pytest.raises(MLInputError, match="XGBClassifier or an XGBRegressor"):
-        XGBoostModel(xgboost.XGBRanker())
+        XGBoostModel(XGBRanker())
     with pytest.raises(MLInputError, match="LGBMClassifier or an LGBMRegressor"):
         LightGBMModel(lightgbm.LGBMRanker())
     with pytest.raises(MLInputError, match="seed is an integer"):

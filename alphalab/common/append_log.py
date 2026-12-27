@@ -52,6 +52,7 @@ T = TypeVar("T")
 #: Dropped entries a buffer holds before they are released, at the least: a
 #: copy is not worth making for fewer.
 _RELEASE_AFTER: Final = 32
+_new: Final = object.__new__
 
 
 class AppendOnlyLog(Sequence[T]):
@@ -122,7 +123,7 @@ class AppendOnlyLog(Sequence[T]):
             buffer.append(item)
             start = 0
         # _view, inline: every engine appends on every transition (v4.3, TD-113).
-        log: AppendOnlyLog[T] = AppendOnlyLog.__new__(AppendOnlyLog)
+        log: AppendOnlyLog[T] = _new(AppendOnlyLog)
         log._buffer = buffer
         log._start = start
         log._length = length + 1
@@ -158,10 +159,11 @@ class AppendOnlyLog(Sequence[T]):
 
         What appending each in turn leaves -- the same buffer, copied first when
         this is not the newest view, and this log itself when ``items`` is empty --
-        built as one view rather than one an element (v4.3, WS-15, TD-140).
+        built as one view rather than one an element (v4.3, WS-15, TD-140). A tuple
+        is read as it stands; anything else once, into a list (v4.4, FUT-054).
         """
 
-        added = list(items)
+        added: Sequence[T] = items if type(items) is tuple else list(items)
         if not added:
             return self
         buffer = self._buffer
@@ -173,7 +175,7 @@ class AppendOnlyLog(Sequence[T]):
             buffer = buffer[start : start + length]
             buffer.extend(added)
             start = 0
-        log: AppendOnlyLog[T] = AppendOnlyLog.__new__(AppendOnlyLog)
+        log: AppendOnlyLog[T] = _new(AppendOnlyLog)
         log._buffer = buffer
         log._start = start
         log._length = length + len(added)
@@ -274,10 +276,21 @@ def _since[E](log: AppendOnlyLog[E], read: int) -> tuple[tuple[E, ...], int, int
     (ADR-0055).
     """
 
-    kept = log._length
+    try:
+        kept = log._length
+    except AttributeError:
+        # Some of its entries are kept as bytes (ADR-0089), and it has no buffer
+        # they could be read from here.
+        kept = len(log)
+        total = kept + log.dropped
+        return (log[-min(total - read, kept) :] if total > read and kept else ()), total, kept
     total = kept + log._dropped
     added = total - read
     if added <= 0:
         return (), total, kept
     end = log._start + kept
+    if added == 1 and kept:
+        # What a reader that follows every operation finds: one new entry, read
+        # without a slice or a copy of one (v4.4, PC-07).
+        return (log._buffer[end - 1],), total, kept
     return tuple(log._buffer[end - min(added, kept) : end]), total, kept

@@ -15,18 +15,30 @@ is reproducible from its configuration.
 Policies deliberately depend on nothing but :mod:`alphalab.core`: the pipeline
 projects the order and the market event into a context, so a policy never needs
 to know how an order or a quote is modelled.
+
+One price, or several (v4.4, ADR-0086)
+--------------------------------------
+A fill policy sizes a fill at one price -- the event's -- from the size shown
+there. A book displays more than one price, and an order larger than the best
+takes the next. A policy that defines :meth:`BookFillPolicy.walk` is asked that
+instead: which of the displayed prices an order takes, and how much at each.
+:class:`BookWalkFill` is the one AlphaLab ships. Every other policy is asked what
+it always was.
 """
 
 import math
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 from typing import Protocol
 
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import slot_init
 from alphalab.core.enums import Side
 from alphalab.execution.exceptions import ExecutionValidationError
 from alphalab.execution.fill import FillStatus
+
+_ZERO = Decimal("0")
 
 
 class FillTiming(StrEnum):
@@ -40,13 +52,17 @@ class FillTiming(StrEnum):
     #: order -- the bar close or quote midpoint the strategy has just seen. No
     #: real order trades at the price that triggered it, so this is optimistic by
     #: construction. It is what every simulated run did before v3.10, and stays
-    #: the default so that a v3.9 run means what it meant.
+    #: the default so that a v3.9 run means what it meant. An order in an
+    #: instrument other than the event's meets what its own last showed.
     SAME_EVENT = "same_event"
     #: The order works until its asset's next market event and fills at that
     #: event's price and instant -- for bars, the next bar's close. The strategy
     #: decides on one observation and trades on the next: no look-ahead, at the
     #: cost of one event's delay. It gets one attempt there, as a same-event
-    #: order gets one at its event; what a partial fill leaves is withdrawn.
+    #: order gets one at its event; what a partial fill leaves is withdrawn. The
+    #: next event may be of the same instant: decided at one instrument's close,
+    #: an order in another meets that one's bar of the same close, if it comes
+    #: after.
     NEXT_EVENT = "next_event"
     #: As ``NEXT_EVENT``, but a market order's turn at a bar fills at the bar's
     #: **open**, where ``NEXT_EVENT`` fills it at the close (v4.3, ADR-0060):
@@ -58,6 +74,11 @@ class FillTiming(StrEnum):
     #: calendar declared for the order's listing venue, an intraday bar outside
     #: the venue's sessions gives no working order its turn, so an order decided
     #: after a session's last bar fills at the next session's first bar's open.
+    #: The open is one that came after the decision (v4.4): a bar that closed as
+    #: the order was decided gives it no turn, and one that opened before then --
+    #: decided inside it, at a quote, a timer or a finer bar -- fills it at the
+    #: close. Declare a calendar and a daily bar opens with its venue's session;
+    #: without one, a decision inside its day is taken to be after its open.
     #: Like ``NEXT_EVENT`` it governs simulated orders: an execution plan's
     #: children are worked at the events their algorithm schedules.
     NEXT_OPEN = "next_open"
@@ -168,21 +189,99 @@ class LiquidityContext:
 
 @slot_init
 @dataclass(frozen=True, slots=True)
+class DisplayedLevel:
+    """One price a book displays, as an order that would take it finds it (v4.4, ADR-0086).
+
+    Attributes:
+        price: The displayed price.
+        size: The size the book displays there.
+        taken: What of that size this run has taken already. The replayed book
+            never met the run's orders, so it goes on displaying it.
+    """
+
+    price: Decimal
+    size: Decimal
+    taken: Decimal = Decimal("0")
+
+    @property
+    def left(self) -> Decimal:
+        """What is displayed there that this run has not taken."""
+
+        return ACCOUNTING_CONTEXT.subtract(self.size, self.taken)
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class LevelFill:
+    """What an order takes at one displayed price: one execution of its own (v4.4, ADR-0086)."""
+
+    price: Decimal
+    quantity: Decimal
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
 class FillDecision:
     """The venue's answer: what to fill, and how much of it.
 
     ``quantity`` of ``None`` means "whatever remains on the order", which is the
     only sensible reading for a non-trading status.
+
+    ``fills`` is what the order takes at each displayed price, best first, when
+    a policy walked the book (:meth:`BookFillPolicy.walk`); ``quantity`` is then
+    their total. Empty for a fill at one price.
     """
 
     status: FillStatus
     quantity: Decimal | None = None
+    fills: tuple[LevelFill, ...] = ()
 
 
 class FillPolicy(Protocol):
     """Decides the execution outcome for one order at one market event."""
 
     def decide(self, context: LiquidityContext) -> FillDecision: ...
+
+
+class BookFillPolicy(FillPolicy, Protocol):
+    """A fill policy that may fill one order at several displayed prices (v4.4, ADR-0086).
+
+    Optional: a run whose policy defines :meth:`walk` *walks the book*, and one
+    whose policy does not is asked :meth:`FillPolicy.decide` for every order, so
+    every policy written against :class:`FillPolicy` keeps working. In a run that
+    walks, ``decide`` still answers for what trades at one price: an auction, a
+    bar's open, a stop reached inside a bar, and a resting order whose limit a
+    print or a bar reached.
+    """
+
+    def walk(
+        self,
+        context: LiquidityContext,
+        levels: tuple[DisplayedLevel, ...] | None,
+        *,
+        whole_units: bool,
+    ) -> FillDecision:
+        """What the order takes of ``levels``, and at which of them.
+
+        ``levels`` are the prices the order may take, best first: those the book
+        displays on the side it crosses, within its limit and the venue's band,
+        that this run has not taken whole. Empty when there is none. ``None``
+        when the asset has never shown a book or a quote, so nothing says at which
+        prices the order would trade: the answer is then a fill at
+        ``context.price``, as ``decide``'s is, or a refusal. An order whose book
+        no longer stands is not asked about: it waits for the next one displayed.
+
+        Given levels, an answer that fills names in :attr:`FillDecision.fills` the
+        displayed prices it takes, best first and each once, none for more than
+        is left there or in all than the order asks for -- and, where the run
+        trades ``whole_units``, in whole units but for what completes the order.
+        The pipeline refuses any other.
+
+        Asked for an order that takes liquidity, which trades at the prices named,
+        an execution at each; and for a resting order the displayed prices
+        crossed, which trades once at its own limit for what reached it there.
+        """
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,11 +362,7 @@ class StrictLiquidityCappedFill:
     participation_rate: Decimal = Decimal("1")
 
     def __post_init__(self) -> None:
-        rate = self.participation_rate
-        if not isinstance(rate, Decimal) or not rate.is_finite() or not 0 < rate <= 1:
-            raise ExecutionValidationError(
-                f"A participation rate is a Decimal in (0, 1], got {rate!r}."
-            )
+        _require_rate(self.participation_rate)
 
     def decide(self, context: LiquidityContext) -> FillDecision:
         available = context.available_quantity
@@ -282,3 +377,107 @@ class StrictLiquidityCappedFill:
         if cap >= context.requested_quantity:
             return FillDecision(FillStatus.FULL_FILL, context.requested_quantity)
         return FillDecision(FillStatus.PARTIAL_FILL, cap)
+
+
+@dataclass(frozen=True, slots=True)
+class BookWalkFill:
+    """Take what the book displays, price by price, until the order is filled (v4.4, ADR-0086).
+
+    An order larger than the best displayed size does not stop there: it takes
+    the next price, and the next. Each price it takes is an execution of its
+    own, at that price, best first and at one instant -- so an order's average
+    price is what its size cost against the book it met, with no model of impact
+    between. What the book does not display is not filled, and what remains
+    follows the order's terms and the run's remainder policy.
+
+    A limit order takes only the prices within its limit, and rests with what is
+    left. A quote is a book of one price a side.
+
+    A displayed book stands until the asset trades at its best prices or beyond
+    them, a bar closes beyond them, or it splits. While it stands an order takes
+    from it at any event, a print's or a bar's included; after that, what is left
+    of it is not known, and an order that would take waits for the next book or
+    quote the asset displays. Each displayed size is taken once: what the run took
+    of a price stays taken while the feed goes on displaying it.
+
+    An asset that has never shown a book or a quote displays no price to take.
+    ``otherwise`` is the policy its orders are filled by, at the event's one
+    price; without it such an order is refused with the reason, since a run that
+    declared a walk would otherwise not be told that its data shows no book.
+
+    Attributes:
+        participation_rate: The share of the size displayed at each price that
+            this run may take, a ``Decimal`` in ``(0, 1]``. It bounds every
+            order of the run together at a price, not each of them apart; and a
+            resting order's fill, as a share of what reached it.
+        otherwise: What fills an order in an asset that has never shown a book or
+            a quote, or ``None`` to refuse it.
+
+    Raises:
+        ExecutionValidationError: When made with another rate; from :meth:`walk`,
+            given no levels and no ``otherwise``; and from :meth:`decide`, given
+            an event with no size.
+    """
+
+    participation_rate: Decimal = Decimal("1")
+    otherwise: FillPolicy | None = None
+
+    def __post_init__(self) -> None:
+        _require_rate(self.participation_rate)
+
+    def walk(
+        self,
+        context: LiquidityContext,
+        levels: tuple[DisplayedLevel, ...] | None,
+        *,
+        whole_units: bool,
+    ) -> FillDecision:
+        """What the order takes at each of ``levels``: this run's share, best price first.
+
+        Where the run trades ``whole_units``, the whole units of that share.
+        """
+
+        if levels is None:
+            if self.otherwise is not None:
+                return self.otherwise.decide(context)
+            raise ExecutionValidationError(
+                f"The run walks the book, and {context.asset_id} has shown none by "
+                f"{context.timestamp!r}, nor a quote: nothing says at which prices an order for "
+                f"{context.requested_quantity} would trade. Give the run its depth, or name on "
+                "BookWalkFill.otherwise the policy that fills an order without a book."
+            )
+        ctx = ACCOUNTING_CONTEXT
+        wanted = context.requested_quantity
+        fills: list[LevelFill] = []
+        for level in levels:
+            allowed = ctx.subtract(ctx.multiply(level.size, self.participation_rate), level.taken)
+            if whole_units:
+                allowed = allowed.to_integral_value(rounding=ROUND_DOWN)
+            quantity = min(allowed, wanted)
+            if quantity <= _ZERO:
+                continue
+            fills.append(LevelFill(level.price, quantity))
+            wanted = ctx.subtract(wanted, quantity)
+            if wanted <= _ZERO:
+                break
+        if not fills:
+            return FillDecision(FillStatus.NO_FILL, None)
+        filled = ctx.subtract(context.requested_quantity, wanted)
+        status = FillStatus.FULL_FILL if wanted <= _ZERO else FillStatus.PARTIAL_FILL
+        return FillDecision(status, filled, tuple(fills))
+
+    def decide(self, context: LiquidityContext) -> FillDecision:
+        """A fill at one price: this run's share of what the event showed there.
+
+        :class:`StrictLiquidityCappedFill`'s answer: an order's share of an
+        auction, of the bar it opens with, or of what reached its limit.
+        """
+
+        return StrictLiquidityCappedFill(self.participation_rate).decide(context)
+
+
+def _require_rate(rate: Decimal) -> None:
+    if not isinstance(rate, Decimal) or not rate.is_finite() or not 0 < rate <= 1:
+        raise ExecutionValidationError(
+            f"A participation rate is a Decimal in (0, 1], got {rate!r}."
+        )

@@ -14,6 +14,7 @@ from alphalab.allocation.engine import AllocationEngine
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import new_id
+from alphalab.common.instant import instant_key
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import OptionTerms
@@ -35,6 +36,25 @@ from alphalab.runtime._pipeline.packages import _book_package, _package_plan
 from alphalab.runtime._pipeline.records import _after_book_change
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.events import ElectionMade, ExerciseRefused, Intent, IntentKind, UnitsElected
+
+
+def _instructed_at_the_end(
+    state: ExecutionPipelineState,
+    intents: tuple[Intent, ...],
+    timestamp: float,
+    rates: FxRates,
+) -> ExecutionPipelineState:
+    """Carry out what a step's strategies instruct for its end: exercises, then elections.
+
+    One function for every step a strategy answers in -- a market event, a
+    slice, a timer, an observation, a child's fill, its own shutdown -- so none
+    carries out the one and not the other. Until v4.4.0 an election returned
+    from a slice, a timer, an observation or a shutdown was dropped without a
+    record, and its holder was given the action's default (V44-F52).
+    """
+
+    current = _exercises_requested(state, intents, timestamp, rates)
+    return _elections_requested(current, intents, timestamp)
 
 
 def _exercises_requested(
@@ -151,7 +171,7 @@ def _strategy_exercise(
         value,
         timestamp,
         rates,
-        f"EXERCISE-{asset_id}-{timestamp!r}-{strategy_id}-{number}",
+        f"EXERCISE-{asset_id}-{instant_key(timestamp)}-{strategy_id}-{number}",
         parts={strategy_id: contracts},
         instructed=True,
     )
@@ -246,7 +266,13 @@ def _resolve_option(
     elif not cash_settled:
         # Refused before anything moves.
         financed = _require_deliverable(
-            state, record, terms.deliverable, delivered_units, terms.strike, economics.multiplier
+            state,
+            record,
+            terms.deliverable,
+            delivered_units,
+            terms.strike,
+            economics.multiplier,
+            timestamp,
         )[3]
     current = evolve(
         state, allocation=AllocationEngine.apply_lifecycle(state.allocation, asset_id, parts)

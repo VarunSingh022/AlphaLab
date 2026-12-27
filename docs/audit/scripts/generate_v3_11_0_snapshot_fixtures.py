@@ -39,7 +39,7 @@ ASSET = str(uuid.UUID(int=0x3110_0001))
 
 
 def _write(root: Path, name: str, payload: str) -> None:
-    (root / name).write_text(payload + "\n", encoding="utf-8")
+    (root / name).write_text(payload + "\n", encoding="utf-8", newline="\n")
     print("wrote", name, len(payload), "bytes")
 
 

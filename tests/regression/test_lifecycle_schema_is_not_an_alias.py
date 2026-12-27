@@ -41,10 +41,15 @@ def _payload() -> dict[str, object]:
     return payload
 
 
-def test_the_lifecycle_version_is_two_and_the_shared_one_did_not_follow() -> None:
-    """The bump the de-alias was performed to make possible."""
+def test_the_lifecycle_version_moved_and_the_shared_one_did_not_follow() -> None:
+    """The bump the de-alias was performed to make possible.
 
-    assert LIFECYCLE_SNAPSHOT_SCHEMA == 2
+    To 2 in v2.16, for governance actors, and to 3 in v4.4, for an instant
+    counted in nanoseconds (ADR-0092) -- which only a lifecycle holding one is
+    written at.
+    """
+
+    assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
     assert capture(LifecycleState()).schema_version == 2
     assert _payload()["schema_version"] == 2
     assert DEFAULT_SCHEMA_VERSION == 1, (
@@ -81,13 +86,14 @@ def test_the_shared_constant_itself_did_not_move() -> None:
     from alphalab.portfolio.snapshot import PORTFOLIO_SNAPSHOT_SCHEMA
 
     assert DEFAULT_SCHEMA_VERSION == 1
-    assert PORTFOLIO_SNAPSHOT_SCHEMA == 5  # v3.11: economics, upgraded from 4 and 3
+    # v3.11 moved it to 5 for economics, and v4.4 to 6 for an account's forwards (ADR-0084).
+    assert PORTFOLIO_SNAPSHOT_SCHEMA == 6
 
 
 def test_a_payload_this_build_writes_is_a_payload_this_build_reads() -> None:
     payload = _payload()
 
-    assert from_primitives(payload).schema_version == LIFECYCLE_SNAPSHOT_SCHEMA
+    assert from_primitives(payload).schema_version == payload["schema_version"] == 2
 
 
 def test_a_version_one_payload_is_refused_rather_than_read() -> None:

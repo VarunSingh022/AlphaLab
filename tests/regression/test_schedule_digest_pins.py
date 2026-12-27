@@ -14,7 +14,8 @@ the public API alone, and twelve taken from the schedule of the frozen workload
 that has them (``tests/regression/v4_2_1_workloads.py``), whose paused replays
 recorded the whole schedule's digest -- which these tests hold too. A kind added
 since is pinned from the release that adds it, built here: v4.3.0's ``fixing``
-(ADR-0067). The digest of every kind's entries together is v4.2.1's kinds',
+(ADR-0067) and ``control`` (FUT-044), and v4.4.0's ``forwards`` and ``discounts``
+(ADR-0084). The digest of every kind's entries together is v4.2.1's kinds',
 as v4.2.1 computed it.
 
 ``RUN_SCHEDULE_DIGEST_SCHEME``, the constant that will name the formula without
@@ -27,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -53,6 +55,7 @@ from alphalab.portfolio.corporate_actions import (
     ContractSettlement,
     Split,
 )
+from alphalab.portfolio.forwards import FxForwardCurve, SettlementDiscounts
 from alphalab.portfolio.fx import FxRate
 from alphalab.strategy.events import TimerEvent
 from tests.regression import v4_2_1_workloads as workloads
@@ -86,10 +89,18 @@ PERSISTED_KINDS = {
     "FIXING": "fixing",
     # v4.3.0 (FUT-044): a venue's halt, band or reference delivered during a run.
     "CONTROL": "control",
+    # v4.4.0 (ADR-0084): a pair's forward curve and a currency's discount factors.
+    "FORWARDS": "forwards",
+    "DISCOUNTS": "discounts",
 }
 
 #: The kinds added since v4.2.1, by the release that added each.
-ADDED_SINCE = {ScheduleKind.FIXING: "4.3.0", ScheduleKind.CONTROL: "4.3.0"}
+ADDED_SINCE = {
+    ScheduleKind.FIXING: "4.3.0",
+    ScheduleKind.CONTROL: "4.3.0",
+    ScheduleKind.FORWARDS: "4.4.0",
+    ScheduleKind.DISCOUNTS: "4.4.0",
+}
 
 #: The frozen workload each kind no hand-built entry covers is taken from.
 FROM_WORKLOADS = {
@@ -132,6 +143,9 @@ GOLDEN: dict[str, str] = {
     # What v4.3.0 computed, the release that added it.
     "fixing": "ec61b3f2af060200132068e68f155084ab5a2ad218adeba272c3a99a3e72c869",
     "control": "aa787f563b487252c8f3a3b094f072cf77e82a7a143cf6dbf61cdffbd535b75e",
+    # What v4.4.0 computed, the release that added them.
+    "forwards": "ba6e85041e9e766085726644c566a373bac929a942714f13d6f71ad6741c784e",
+    "discounts": "5ad537feebc188821588c5d1890075e61f590632c84ac2ea4609112cb8871080",
 }
 
 #: An empty schedule, and one stating only a maximum rate age: the age enters the digest.
@@ -174,6 +188,24 @@ def built() -> dict[ScheduleKind, RunSchedule]:
         ScheduleKind.FIXING: RunSchedule.of(
             fixings=[
                 ScheduledFixing(ASSET, FxRate("USD", "INR", Decimal("84.00"), 4.0, "RBI"), 4.0)
+            ]
+        ),
+        ScheduleKind.FORWARDS: RunSchedule.of(
+            forwards=[
+                FxForwardCurve.of(
+                    "USD",
+                    "INR",
+                    {date(2025, 7, 7): Decimal("83.60"), date(2025, 8, 7): Decimal("83.81")},
+                    3.0,
+                    "a dealer's quotes",
+                )
+            ]
+        ),
+        ScheduleKind.DISCOUNTS: RunSchedule.of(
+            discounts=[
+                SettlementDiscounts.of(
+                    "USD", {date(2025, 8, 7): Decimal("0.9964")}, 3.0, "a desk's curve"
+                )
             ]
         ),
         ScheduleKind.CONTROL: RunSchedule.of(

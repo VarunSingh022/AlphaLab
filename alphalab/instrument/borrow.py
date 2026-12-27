@@ -25,6 +25,8 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Any
 
+from alphalab.common.arithmetic import finite_decimal
+from alphalab.common.instant import finite_instant, kept_instant
 from alphalab.conventions.daycount import DayCount, require_accrual_basis
 from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.instrument.exceptions import InstrumentInputError
@@ -119,7 +121,7 @@ class BorrowAvailability:
                     "A buy-in recalls a short beyond what is available; an entry stating no "
                     "limit recalls nothing."
                 )
-            object.__setattr__(self, "buy_in_at", float(self.buy_in_at))
+            object.__setattr__(self, "buy_in_at", kept_instant(self.buy_in_at))
         for name in ("buy_in_premium", "buy_in_fee"):
             value = getattr(self, name)
             if value is not None and (
@@ -273,10 +275,14 @@ def borrow_from_primitives(value: Any, where: str = "borrow") -> BorrowTerms | N
         return BorrowTerms(
             tuple(
                 BorrowAvailability(
-                    float(entry["effective_at"]),
-                    None if entry["available"] is None else Decimal(entry["available"]),
-                    Decimal(entry["annual_rate"]),
-                    None if entry.get("buy_in_at") is None else float(entry["buy_in_at"]),
+                    finite_instant(entry["effective_at"], "effective_at"),
+                    None
+                    if entry["available"] is None
+                    else finite_decimal(entry["available"], "available"),
+                    finite_decimal(entry["annual_rate"], "annual_rate"),
+                    None
+                    if entry.get("buy_in_at") is None
+                    else finite_instant(entry["buy_in_at"], "buy_in_at"),
                     _optional(entry.get("buy_in_premium")),
                     _optional(entry.get("buy_in_fee")),
                     tuple((name, Decimal(q)) for name, q in entry.get("allocations", ())),
@@ -285,5 +291,5 @@ def borrow_from_primitives(value: Any, where: str = "borrow") -> BorrowTerms | N
             ),
             DayCount[value["day_count"]],
         )
-    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} is not borrow terms: {exc}.") from exc

@@ -50,6 +50,7 @@ from alphalab.strategy.context import StrategyContext
 from alphalab.strategy.events import Intent, ObservationReceived
 from tests.integration import replay_workload as workload
 from tests.integration.harness import context_factory, running_strategy_state
+from tests.regression.older_payloads import aged
 from tests.unit.alt_data.pit_harness import SOURCE, observation
 
 PUBLICATION = VisibilityRule.PUBLICATION
@@ -335,11 +336,10 @@ def test_a_version_1_payload_reads_as_a_replay_given_no_schedule() -> None:
     assert isinstance(plain, PausedReplay)
     payload = deserialize(serialize(replay_snapshot.capture(plain)))
     assert payload["schema_version"] == 3
-    payload["schema_version"] = 1
-    del payload["schedule_digest"]
-    del payload["instruments_digest"]  # schema 3's (FUT-041)
+    older = aged(payload, replay_snapshot.REPLAY_SCHEMA_HISTORY, 1)
+    assert not {"schedule_digest", "instruments_digest"} & set(older)
 
-    assert replay_snapshot.from_primitives(payload).schedule_digest is None
+    assert replay_snapshot.from_primitives(older).schedule_digest is None
 
 
 def test_deliveries_known_only_after_the_data_round_trip_and_are_never_made() -> None:

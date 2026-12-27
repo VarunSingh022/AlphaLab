@@ -26,7 +26,7 @@ from alphalab.persistence.serializer import deserialize, serialize
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.events import NdfDealt, NdfFixed
-from alphalab.portfolio.exceptions import InsufficientFundsError, InvalidTransactionError
+from alphalab.portfolio.exceptions import InvalidTransactionError
 from alphalab.portfolio.settlement import (
     FX_DEAL,
     NDF_FIXES_ON,
@@ -192,15 +192,26 @@ def test_a_fixing_is_refused_for_what_it_cannot_fix(funded: PortfolioState) -> N
         PortfolioEngine.fix_ndf(open_, deal_of(open_), D("0"), SOURCE, 45.0, 60.0)
 
 
+def test_a_commission_is_owed_whatever_there_is_of_its_currency(funded: PortfolioState) -> None:
+    """The deal is struck. Until v4.4 it was refused for want of 100,000 rupees (V44-F56)."""
+
+    state = dealt(funded, commission="200000")
+    assert state.cash.balance("INR") == D("100000") - D("200000.00")
+    assert state.cash.balance("USD") == D("2000000")
+    (entry,) = state.unsettled
+    assert (entry.cash, entry.currency) == (D("-200000.00"), "INR")
+    # What the account holds covers it: the book is the one it always was.
+    assert dealt(funded).cash.balances == {"USD": D("2000000"), "INR": D("99500.00")}
+
+
 @pytest.mark.parametrize(
     ("notional", "rate", "commission", "settles_in", "error", "reason"),
     [
         ("1000000", "83.50", "500", "EUR", InvalidTransactionError, "one of its two currencies"),
         ("0", "83.50", "500", "USD", InvalidTransactionError, "non-zero notional"),
         ("1000000", "0", "500", "USD", InvalidTransactionError, "a rate is positive"),
-        ("1000000", "83.50", "200000", "USD", InsufficientFundsError, "Cannot withdraw"),
     ],
-    ids=["settles-elsewhere", "no-notional", "no-rate", "commission-uncovered"],
+    ids=["settles-elsewhere", "no-notional", "no-rate"],
 )
 def test_a_deal_that_cannot_be_booked_is_refused(
     funded: PortfolioState,

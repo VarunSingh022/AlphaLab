@@ -1,5 +1,6 @@
 """Reconciliation: identity mapping, fill classification, and venue comparison."""
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -199,6 +200,42 @@ def test_a_negative_price_and_a_rebate_are_data_since_v3_11() -> None:
         "E-1", "B-1", "AAPL", Decimal("10"), Decimal("-3.25"), Decimal("-0.02"), 1001.0
     )
     assert classify_execution(_state(_order()), execution).outcome is ExecutionOutcome.APPLIED
+
+
+_SHARE = "5d41402a-bc4b-4a76-b971-9d911017c592"
+_OTHER_SHARE = "7d793037-a076-4186-8e20-d4a2f0e6b1c9"
+
+
+def test_a_fill_of_another_instrument_than_its_orders_is_surfaced_not_applied() -> None:
+    """The venue holds another order under that handle than this state does (V44-F49)."""
+
+    state = _state(replace(_order(), symbol=_SHARE))
+    after, decision, log = apply_execution(state, replace(_fill(), symbol=_OTHER_SHARE))
+
+    assert decision.outcome is ExecutionOutcome.INVALID
+    assert f"a fill of {_OTHER_SHARE}, and order B-1 is for {_SHARE}" in decision.reason
+    assert after is state
+    assert tuple(log.breaks) == (decision,)
+
+
+@pytest.mark.parametrize(
+    ("ordered", "filled"),
+    [
+        (_SHARE, _SHARE),
+        (_SHARE, _SHARE.upper()),
+        (_SHARE, "ACME"),
+        (_SHARE, ""),
+        ("ACME", "ACME.N"),
+        ("ACME", _SHARE),
+    ],
+    ids=["same", "written-in-capitals", "a-ticker", "unsaid", "two-tickers", "a-venues-order"],
+)
+def test_a_venues_own_words_for_an_instrument_are_not_compared(ordered: str, filled: str) -> None:
+    """Only two AlphaLab identifiers say which instrument each is; ADR-0040 joins the rest."""
+
+    state = _state(replace(_order(), symbol=ordered))
+    decision = classify_execution(state, replace(_fill(), symbol=filled))
+    assert decision.outcome is ExecutionOutcome.APPLIED
 
 
 def test_duplicate_detection_precedes_every_other_check() -> None:

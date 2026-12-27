@@ -13,18 +13,20 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Final
 
-from alphalab.common.evolve import slot_init
+from alphalab.common.evolve import evolve, slot_init
 from alphalab.conventions.lot import LotSpecification
+from alphalab.core.contribution import StrategyContribution
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.order_request import OrderRequest
 from alphalab.core.trade import Trade as CoreTrade
+from alphalab.execution.feedback import OrderNews, VenueAsk
 from alphalab.execution.latency import ConstantLatency
 from alphalab.execution.policy import FillTiming, ImmediateFill
 from alphalab.execution.report import ExecutionReport
 from alphalab.market.bar import IntervalUnit
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.risk.decision import RiskDecision
-from alphalab.runtime._pipeline.model import SettlementRefusal
+from alphalab.runtime._pipeline.model import ExecutionPipelineState, SettlementRefusal
 from alphalab.strategy.events import IntentKind
 
 
@@ -42,6 +44,11 @@ class _Routed:
     refusals: tuple[SettlementRefusal, ...] = ()
     #: Every request that never became an order, and why.
     dropped: tuple[tuple[OrderRequest, str], ...] = ()
+    #: The resting orders withdrawn to make way for a forced trade (V44-F54).
+    withdrawn: tuple[OMSOrder, ...] = ()
+    #: What was refused before there was a request: an intent allocation declined, and
+    #: an amendment, a cancel or a package that could not be made (ADR-0098).
+    refused: tuple[OrderNews, ...] = ()
 
     def then(self, later: _Routed) -> _Routed:
         """This, followed by ``later``."""
@@ -59,6 +66,8 @@ class _Routed:
             (*self.unpriced, *later.unpriced),
             (*self.refusals, *later.refusals),
             (*self.dropped, *later.dropped),
+            (*self.withdrawn, *later.withdrawn),
+            (*self.refused, *later.refused),
         )
 
 
@@ -81,11 +90,14 @@ _NOT_ORDERS: Final = (
     IntentKind.AMEND,
     # Placed whole, by _packages_requested (ADR-0062).
     IntentKind.PACKAGE,
+    # Set by _capital_requested (ADR-0096).
+    IntentKind.CAPITAL,
 )
 
 #: Where a leg records its package's identity -- the first leg's order id --
 #: and its legs' order ids, in its metadata, which every snapshot carries.
 _PACKAGE: Final = "package_id"
+_PACKAGE_LEGS: Final = "package_legs"
 
 _NO_LOTS: Mapping[str, LotSpecification] = MappingProxyType({})
 
@@ -103,6 +115,38 @@ _REST_UNTIL: Final = "remainder_until"
 #: may first meet it, in its metadata (ADR-0060).
 _READY_AT: Final = "latency_ready_at"
 
+#: When a package may first fill: at the close of the instant it was decided in
+#: (``_PACKAGE_FROM``) or of a later one (``_PACKAGE_AFTER``) -- the run's fill
+#: timing, or a package placed from feedback, which rests.
+_PACKAGE_FROM: Final = "package_from"
+
+_PACKAGE_AFTER: Final = "package_after"
+
+#: The bar that opened before a package's leg was decided, by its event's id: at
+#: that bar the leg is priced at the close, not at the open (V44-F27).
+_MISSED_OPEN: Final = "package_missed_open"
+
+#: What a note that something is still due says while it is; it is gone once it is not.
+_DUE: Final = "1"
+
+#: That a limit order priced to take has still to meet a displayed book, in a run
+#: that walks one (ADR-0086).
+_BOOK_ARRIVAL: Final = "book_arrival"
+
+#: That a limit order held to a later event found the market within its limit, or must
+#: trade at once, and has still to take there, its instrument displaying no book
+#: (V44-F58).
+_TO_TAKE: Final = "to_take"
+
+#: The annotations a run writes in an order's metadata and reads back as an
+#: instant, the one it reads back as a count, and those that say something is due
+#: (``_DUE``, or nothing): a payload restoring an order is held to them, so a corrupt
+#: one is refused when it is read, not followed as an instant no time ever reaches
+#: (v4.4, programme finding V44-F09).
+INSTANT_ANNOTATIONS: Final = (_READY_AT, _REST_UNTIL, _PACKAGE_FROM, _PACKAGE_AFTER, BUY_IN)
+COUNT_ANNOTATIONS: Final = (_REST_TURNS,)
+DUE_ANNOTATIONS: Final = (_BOOK_ARRIVAL, _TO_TAKE)
+
 #: How a fund's order fills at its NAV: in full (ADR-0076).
 _DEALT_IN_FULL: Final = ImmediateFill()
 
@@ -117,3 +161,25 @@ _SESSION_UNITS: Final = frozenset({IntervalUnit.DAY, IntervalUnit.WEEK, Interval
 #: The fill timings under which every simulated order is held to its asset's
 #: next event: it has no turn at the event that decided it (EXE-001, ADR-0060).
 _HELD_TIMINGS: Final = frozenset({FillTiming.NEXT_EVENT, FillTiming.NEXT_OPEN})
+
+
+def _asked_by(*strategy_ids: str) -> tuple[StrategyContribution, ...]:
+    """Who asked for what became no part of an order: each with a share of nothing."""
+
+    return tuple(StrategyContribution(strategy_id, Decimal("0")) for strategy_id in strategy_ids)
+
+
+def _with_untold(
+    state: ExecutionPipelineState, untold: tuple[OrderNews, ...]
+) -> ExecutionPipelineState:
+    """``state`` with ``untold`` for its strategies still to hear (ADR-0098)."""
+
+    return evolve(state, execution=evolve(state.execution, untold=untold))
+
+
+def _with_unsent(
+    state: ExecutionPipelineState, unsent: tuple[VenueAsk, ...]
+) -> ExecutionPipelineState:
+    """``state`` with ``unsent`` still to be asked of its orders' venue (ADR-0098)."""
+
+    return evolve(state, execution=evolve(state.execution, unsent=unsent))

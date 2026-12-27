@@ -63,7 +63,8 @@ def test_a_v3_11_allocation_is_upgraded_with_no_ceiling_enforced() -> None:
     snapshot = from_primitives(payload)
 
     assert payload == original, "an upgrade must not modify the payload it reads"
-    assert snapshot.schema_version == ALLOCATION_SNAPSHOT_SCHEMA == 3
+    # Version 4 is one holding an instant counted in nanoseconds (v4.4, ADR-0092).
+    assert snapshot.schema_version == 3 == ALLOCATION_SNAPSHOT_SCHEMA - 1
     state = restore(snapshot)
     assert not state.budget.enforce_strategy_budgets
     recaptured = deserialize(serialize(snapshot))
@@ -147,7 +148,7 @@ def test_a_v3_11_backtest_run_is_upgraded_restored_and_continues() -> None:
     )
     assert continued.processed == 7
     recaptured = deserialize(serialize(capture(continued)))
-    assert recaptured["schema_version"] == RUN_SNAPSHOT_SCHEMA == 5
+    assert recaptured["schema_version"] == 5 and RUN_SNAPSHOT_SCHEMA == 6
     assert recaptured["pipeline"]["schema_version"] == 8
     assert recaptured["pipeline"]["allocation"]["schema_version"] == 3
     assert recaptured["pipeline"]["dropped"] == {} and recaptured["dropped"] == {}

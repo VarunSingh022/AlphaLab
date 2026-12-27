@@ -1,0 +1,379 @@
+{
+  "written_by": "docs/audit/scripts/generate_v4_4_0_snapshot_fixtures.py",
+  "replays": {
+    "replay_paused.json": {
+      "workload": "tests/integration/replay_workload.py",
+      "paused_after": 11,
+      "records": 24,
+      "uninterrupted_result_id": "7813604e4255ab453df89695dd8c09188cbc8474eb5d3a5f5327f231c7029a3c"
+    },
+    "replay_execution_plan.json": {
+      "workload": "examples/74_evaluate_an_execution_algorithm.py",
+      "paused_after": 7,
+      "records": 60,
+      "uninterrupted_result_id": "08932c8499751141d19a33c5efaddc4229278d7afe89495e6d4f339504522c29"
+    },
+    "replay_queue.json": {
+      "workload": "tests/integration/test_queue_model.py",
+      "paused_after": 2,
+      "records": 5,
+      "uninterrupted_result_id": "d2ee00b339e98bbaa9217072126b24e55f72905e83615ffae70ca9369a14224e"
+    },
+    "replay_option_life.json": {
+      "workload": "examples/75_exercise_assign_and_deliver.py",
+      "paused_after": 40,
+      "records": 95,
+      "uninterrupted_result_id": "4d0b2a72c3b87a4679b0757d1fa67798c059ab332702baa4f4e1f86e47db71e5"
+    },
+    "replay_financed_book.json": {
+      "workload": "examples/76_a_financed_long_short_book.py",
+      "paused_after": 6,
+      "records": 10,
+      "uninterrupted_result_id": "c1f398c5af59ad6b9a8c5742b8eb7dd5f811f333a8154400ee1935013ec05e22"
+    },
+    "replay_recalled_short.json": {
+      "workload": "examples/77_a_short_squeezed_by_its_lender.py",
+      "paused_after": 5,
+      "records": 9,
+      "uninterrupted_result_id": "4685c1aa16a9e891519630b19a5b9c4f2d2c771c45bfd4f8b09e00e9248ef0e8"
+    },
+    "replay_prorated_tender.json": {
+      "workload": "examples/78_a_tender_split_between_holders.py",
+      "paused_after": 10,
+      "records": 17,
+      "uninterrupted_result_id": "9d82376a5073ad9d3e4fbbcdc2de6c9aadf3106e45985f470c56d98ac0b73b58"
+    },
+    "replay_reopening_auction.json": {
+      "workload": "examples/79_bid_into_a_reopening_auction.py",
+      "paused_after": 6,
+      "records": 7,
+      "uninterrupted_result_id": "9216570100f9c13a042533a3eb10c5f97d3cf30dde9437301725ea57dd6fef4c"
+    },
+    "replay_delivered_surfaces.json": {
+      "workload": "tests/integration/test_surface_feeds.py",
+      "paused_after": 3,
+      "records": 6,
+      "uninterrupted_result_id": "df2012748f79399b67d715ef92f8ea7b5bf4bc97a04f1efde52f74a4e74945e3"
+    },
+    "replay_delivered_auctions.json": {
+      "workload": "tests/integration/test_live_auctions.py",
+      "paused_after": 4,
+      "records": 6,
+      "uninterrupted_result_id": "0cdb87f80ffafeec4c2615b735b6f2b52628b9ef70dcc58f3ee4a2367d039340"
+    },
+    "replay_observations.json": {
+      "workload": "tests/regression/test_heterogeneous_inputs_on_every_driver.py",
+      "paused_after": 4,
+      "records": 24,
+      "uninterrupted_result_id": "acc447507c7c439e485445ea52b94dc7bc990628f1962fe063d7e0c88d2ab8a2"
+    },
+    "replay_package_next_open.json": {
+      "workload": "tests/integration/test_package_intents.py",
+      "paused_after": 3,
+      "records": 6,
+      "uninterrupted_result_id": "904aca1b060661b5c53f5bb52c165090bad5a84274d8f404dfc26c73adf6afcb"
+    },
+    "replay_package_remainder.json": {
+      "workload": "tests/integration/test_package_intents.py",
+      "paused_after": 2,
+      "records": 6,
+      "uninterrupted_result_id": "42d2e6b2c2ddaafc1c43a1b90123a70b802f31b20ded42fa4da3bebf8cf92615"
+    },
+    "replay_latency.json": {
+      "workload": "tests/regression/test_latency_pricing.py",
+      "paused_after": 3,
+      "records": 6,
+      "uninterrupted_result_id": "d11ddcc0dbfb54307588392b09cc7340ec5f587b21eb75d3887d15ec2ff267b8"
+    },
+    "replay_venues.json": {
+      "workload": "examples/82_research_execution_across_venues.py",
+      "paused_after": 12,
+      "records": 60,
+      "uninterrupted_result_id": "76e6c6240056fdaa240f74092d79a4935e7162062d5c067959b3e149a57c132c"
+    },
+    "replay_keep_equity.json": {
+      "workload": "tests/integration/replay_workload.py",
+      "paused_after": 11,
+      "records": 24,
+      "uninterrupted_result_id": "138f307965d0ba527d7b08c0401a64505270d763bccc78e9bf4c9dc6b61911c5"
+    },
+    "replay_delivered_controls.json": {
+      "workload": "tests/integration/test_live_controls.py",
+      "paused_after": 4,
+      "records": 5,
+      "uninterrupted_result_id": "28dcdcb1af315509c159220497436ac4e26acf773776a6bff9d0e925fcce5521"
+    },
+    "replay_fx_roll.json": {
+      "workload": "tests/integration/test_fx_booking.py",
+      "paused_after": 1,
+      "records": 3,
+      "uninterrupted_result_id": "45b4d7c32646e4f548521eb4a7a7b54172e4acdc718a33b94a7ba033dbcb10b4"
+    },
+    "replay_ndf.json": {
+      "workload": "tests/integration/test_ndf_settlement.py",
+      "paused_after": 2,
+      "records": 3,
+      "uninterrupted_result_id": "3356bdd97625e1056d2b9e144d43feee82b99667f966a6161df90b9f22941f5b"
+    },
+    "replay_universe.json": {
+      "workload": "tests/integration/test_survivorship_is_caught.py",
+      "paused_after": 6,
+      "records": 480,
+      "uninterrupted_result_id": "a4a2a7ff92550f3b977d9249617ad8be9805922b5dc3691c79a777ecaa49b0ef"
+    },
+    "replay_valued_forward.json": {
+      "workload": "tests/integration/test_forward_valuation_in_a_run.py",
+      "paused_after": 2,
+      "records": 5,
+      "uninterrupted_result_id": "d8227fb248b32346208df22368aca3fa14e449524002659fe0c8706c0622a1af"
+    },
+    "replay_margined_forward.json": {
+      "workload": "tests/integration/test_fx_margin_in_a_run.py",
+      "paused_after": 5,
+      "records": 7,
+      "uninterrupted_result_id": "5936f02398d526f4c30df4f58e2deb420d7db6cb39d2d46bad42dcd48bfbd01a"
+    },
+    "replay_walked_book.json": {
+      "workload": "tests/integration/test_orders_walk_the_displayed_book.py",
+      "paused_after": 2,
+      "records": 6,
+      "uninterrupted_result_id": "d2bd552ea06d0665737bc62ea073e08bd8834ac7380e386ad8359c59ca78dbb8"
+    },
+    "replay_walked_plan.json": {
+      "workload": "tests/integration/test_orders_walk_the_displayed_book.py",
+      "paused_after": 2,
+      "records": 6,
+      "uninterrupted_result_id": "355118c8285ce3a6b85f131ce65ffd74785f3ed02a29dce5c0aac4eb67290011"
+    },
+    "replay_recorded_queue.json": {
+      "workload": "tests/integration/test_orders_queue_among_recorded_ones.py",
+      "paused_after": 6,
+      "records": 15,
+      "uninterrupted_result_id": "3ebc5d768858e1b87be02faad4bca5c26dbd48f69d8b420db06867da56a9b4e0"
+    },
+    "replay_typed_settings.json": {
+      "workload": "tests/regression/test_settings_keep_their_types.py",
+      "paused_after": 3,
+      "records": 6,
+      "uninterrupted_result_id": "1d175bd5704e77f8f2166cfe4f09f2a5867939faa1f2dc325e9cc93dff8db454"
+    },
+    "replay_divided_capital.json": {
+      "workload": "tests/integration/test_capital_divided_during_a_run.py",
+      "paused_after": 10,
+      "records": 20,
+      "uninterrupted_result_id": "385d458f5758fb7ac609728e44e1272867053ec062a51c20b3deca45dd456281"
+    },
+    "replay_bracket.json": {
+      "workload": "tests/integration/test_orders_that_are_alternatives.py",
+      "paused_after": 3,
+      "records": 5,
+      "uninterrupted_result_id": "449733f8c0056bbc9e06c0d3586a8fd54f10bbe8aec31219892dc363a05385ca"
+    },
+    "replay_call_put_off.json": {
+      "workload": "tests/integration/test_a_forced_trade_is_placed.py",
+      "paused_after": 13,
+      "records": 14,
+      "uninterrupted_result_id": "37eee1f40b187c19c49e432788d04e2b4f69613d58e3c10b399f342d07c11dc5"
+    },
+    "replay_contracts.json": {
+      "workload": "examples/95_hold_an_index_through_a_default_and_a_note_through_its_barrier.py",
+      "paused_after": 9,
+      "records": 58,
+      "uninterrupted_result_id": "a81a18bdb2126827e01af06aa79c6374ef5dbc904e9a33d6f6083e95e5a7a542"
+    },
+    "replay_nanoseconds.json": {
+      "workload": "tests/integration/nanosecond_workload.py",
+      "paused_after": 90,
+      "records": 590,
+      "uninterrupted_result_id": "40808713960ccbe5c77a85350c875903ff01e25cc247d1c65c6ce1a49ab51778"
+    },
+    "replay_recorded_schedule.json": {
+      "workload": "tests/integration/test_schedule_in_the_record.py",
+      "paused_after": 3,
+      "records": 5,
+      "uninterrupted_result_id": "8f950746061580d66a6b4b3fbe45fb8a03e427cdb49b175b99c9f739e10e698b"
+    },
+    "replay_captured.json": {
+      "workload": "tests/integration/test_capturing_a_paused_replay.py",
+      "paused_after": 11,
+      "records": 24,
+      "uninterrupted_result_id": "7813604e4255ab453df89695dd8c09188cbc8474eb5d3a5f5327f231c7029a3c"
+    }
+  },
+  "captures": {
+    "replay_captured.json": {
+      "series_id": "bc5b9c9f3a76d6ae5ab6b9483c31d0fd4785ea8ecdc124bf8287c80b8cbb0bff",
+      "trace_id": "ec9f21a0efd740a7f2a5a5992b0ddca2f8b2a34e6af8b31c58d2b82db5b7a3bd",
+      "returns": 12
+    }
+  },
+  "checkpoints": {
+    "chain": {
+      "workload": "tests/integration/replay_workload.py, run as a session",
+      "taken": [
+        6,
+        12,
+        18
+      ],
+      "records": 24,
+      "uninterrupted_result_id": "4c772c310e877afb3f4bbfff712068b13b9d25a80c6d0371bb13b18943e6f965"
+    },
+    "bound": {
+      "workload": "tests/integration/test_run_provenance.py, driven by hand",
+      "taken": 3,
+      "uninterrupted_result_id": "84037e34750421e84eee5dcfa5eb85da099436b684886cb84d24c93ea41d1eb9"
+    }
+  },
+  "sessions": {
+    "live_bracket.json": "3f5f30fa9f173ffac921adaa76b729a02d2ae4600157ca9fcd161958729b7a55",
+    "run_branch.json": "a88fdb3ee30b0437fc081b26a0b1da5edfe824eb99e0b171b2f15ab808ef3ff3"
+  },
+  "registries": {
+    "instrument_execution_plan.json": "604ee4cf6b3420292644987188b354455d6115d3c755a1591c026da20e538888",
+    "instrument_queue.json": "e2cbef1865c5b2e5090b4e446c96bde2b08af03cff9a412a2a899429cc15d489",
+    "instrument_option_life.json": "107cbe2e9f76f03ba6db33544dda93dfdddd4638e7b96f6665e706549c605779",
+    "instrument_financed_book.json": "461d0bc32849ca206d4ca9c5fb3c8cd89f372ee8a78347809f2ce59dd767aeee",
+    "instrument_recalled_short.json": "d02f8ea94b8afb697000eab20befe03a7cc5ad42220def555d250eed62e5704b",
+    "instrument_prorated_tender.json": "da4b5307a9a72fa091e4bc733bc7e0f9764c9686ab72ece97ed969bc8f2c93f2",
+    "instrument_reopening_auction.json": "536041ba2227f08746187d1da96bb641f579e2930e0283c8bb4a1bf137d3b713",
+    "instrument_delivered_surfaces.json": "4d4c0362e5bffeb5eb1c1164bc381432cc3092ebcb7c9d95f1e85991dad8835e",
+    "instrument_delivered_auctions.json": "dc5cb6e67f1469c5fa9c4ad670b3161445c5427c41ed1779a3a106e5fdea3d73",
+    "instrument_latency.json": "35e0d2a5a78190ad6b6e2a805164cddd719c63d0b8425cb3cd194aa82000daf5",
+    "instrument_venues.json": "604ee4cf6b3420292644987188b354455d6115d3c755a1591c026da20e538888",
+    "instrument_delivered_controls.json": "19754f66b1dd1e12ed83458b9edf46911ad2dbaf92fc7b3364862e38befd64c9",
+    "instrument_fx_roll.json": "3c3d6d88f43ded6fc5a3d7f2931169a7ec8b63d453f6b2883191094ee834d955",
+    "instrument_ndf.json": "0f7332bf4eb45165a9b96f816d6c74671b44db2742189044628cc5c1d3a078f8",
+    "instrument_universe.json": "f4e812f04735ad2bd94da1d31deca993aeaca5f15d5972f732f9d86183cb30bc",
+    "instrument_valued_forward.json": "0f7332bf4eb45165a9b96f816d6c74671b44db2742189044628cc5c1d3a078f8",
+    "instrument_margined_forward.json": "2f6de3bccad19ab25df284191f4b057055f04df5f686e8bac05cdfaa6dace63e",
+    "instrument_walked_book.json": "365846d223e6a8de6df7d741a448c42def50ed855d39e21b64cd5aab842f24a0",
+    "instrument_walked_plan.json": "365846d223e6a8de6df7d741a448c42def50ed855d39e21b64cd5aab842f24a0",
+    "instrument_recorded_queue.json": "8986b697dc249986d4bc247f034f46539e4e86b4191495aacff2ec20248e78ca",
+    "instrument_divided_capital.json": "24204d193fb958092bd1b110060b49337833e668210fa6a8306a395c1e78128d",
+    "instrument_bracket.json": "6762919dd6fe5eb71715748b1164ffebc9af9a588fa550667c6acad6598101af",
+    "instrument_call_put_off.json": "6fb9e7c52dab451cf176d2db80245e12d06d38fdce4806019d486d5b309f460b",
+    "instrument_contracts.json": "055c61aa6f17bd93ab0c3763b7eebbc3b16d5037dc5593c721e87a55d53db200",
+    "instrument_nanoseconds.json": "6e1a8e8c402f0d65ce1cd9432cc54ec6ad302a861fdd9c2f2deee2babcb5cc5b",
+    "instrument_recorded_schedule.json": "4aa0168734f4f5aad5c32d0249207b3420f16b7818b4c6fd299925815bd1f38a"
+  },
+  "evidence": [
+    {
+      "kind": "reproducibility_manifest",
+      "identity": "041fbc1a1393a84449a53528286b1178e2ba0807f50a373f3c6fc1d37e53b32d",
+      "digest": "7544f3c43e496b331639c05366413ba8e7890d0b01638e2fbd6f26ac5dea3e6b"
+    },
+    {
+      "kind": "strategy_fingerprint",
+      "identity": "v36-momentum@a1765857f597cbd4ac60987a1be86a42a988fabc0a0c16ee79ed847dcbd50c7e",
+      "digest": "b1d76d53c19ce774b05e24453bad6b95553fc28d0ad32bf6d6344aa16ced012a"
+    },
+    {
+      "kind": "run_provenance",
+      "identity": "0e3575e4ef238da72ba4b3406b320804a800bfc5d9054d11612a8942e62068f5",
+      "digest": "73b0acc4dcf9b025856710ccea348d24ca9c5189c17a558f6a5ff916cab87503"
+    },
+    {
+      "kind": "reproducibility_manifest",
+      "identity": "7b32d77a99eca3bb72a0c6f299e455c4361bf90b6d97658e93ca032bbd41201e",
+      "digest": "77831fd9a2250949f96aeb7a0b5a18eadbc305dcd0f66529533de27c76217f4f"
+    },
+    {
+      "kind": "run_provenance",
+      "identity": "a2977b71b4c6a5b12b7293c0e6a0c7e545ff54260a25be0860680ccebcb3a538",
+      "digest": "9d3b93ffca86da53918ab36343814e5724467e0de4a481598d81887d13b95233"
+    }
+  ],
+  "files": {
+    "allocation.json": "0a1fe41c2cb65aaf873558193dcad3977f9ff08ab9f40ef5e46e019466954fbc",
+    "allocation_eur.json": "a67576cc5b560579d04785ab5cd88e1ec90ac18c64924e8f021131bfac6ee937",
+    "broker.json": "6404dcd0220b9dbf9be7e1a98b662915006350b0c18fe4dacd52ef91fbde3726",
+    "checkpoints/bound_3.json": "8a477910d99ebb2e641537cacf996d3259a1d65e3d22828248946d177e51848c",
+    "checkpoints/chain_0.json": "de402adf6f4dbd24974d313367aaf85e0bbf3a7ded28197f948656d078bf179d",
+    "checkpoints/chain_1.json": "89cb535fd5d468c65ab518eb1635661bffe4fe87a65e68cb3011582e5e9f5fec",
+    "checkpoints/chain_2.json": "9f52a38e6719d2838f4ecae4891dcb30538aa73bc3eb21f6a161b62cf74e0ad7",
+    "checkpoints/full_18.json": "0d16f4d24e8521a6faaaaf8a216e6788c5b953fcb8d8470462c4e51b46032e24",
+    "evidence_store/artifacts/73/73b0acc4dcf9b025856710ccea348d24ca9c5189c17a558f6a5ff916cab87503.artifact": "73b0acc4dcf9b025856710ccea348d24ca9c5189c17a558f6a5ff916cab87503",
+    "evidence_store/artifacts/75/7544f3c43e496b331639c05366413ba8e7890d0b01638e2fbd6f26ac5dea3e6b.artifact": "7544f3c43e496b331639c05366413ba8e7890d0b01638e2fbd6f26ac5dea3e6b",
+    "evidence_store/artifacts/77/77831fd9a2250949f96aeb7a0b5a18eadbc305dcd0f66529533de27c76217f4f.artifact": "77831fd9a2250949f96aeb7a0b5a18eadbc305dcd0f66529533de27c76217f4f",
+    "evidence_store/artifacts/9d/9d3b93ffca86da53918ab36343814e5724467e0de4a481598d81887d13b95233.artifact": "9d3b93ffca86da53918ab36343814e5724467e0de4a481598d81887d13b95233",
+    "evidence_store/artifacts/b1/b1d76d53c19ce774b05e24453bad6b95553fc28d0ad32bf6d6344aa16ced012a.artifact": "b1d76d53c19ce774b05e24453bad6b95553fc28d0ad32bf6d6344aa16ced012a",
+    "evidence_store/index/reproducibility_manifest/1bc4ca93863405b97cfb2aa031420e2c6739a82364e2204bb5e3ab1726291113.json": "dfd81a2da43c365879341ae81da65a51169ba35a270aef64fb541c53ead4350e",
+    "evidence_store/index/reproducibility_manifest/b123283a48f36af5c316d19a27142fc7db8306d180b4cfc44991bb16778e182c.json": "74bb479992d86553f13e9acfd799c3c49c7650a73a8d41a174dc4d6dcad24f83",
+    "evidence_store/index/run_provenance/6936e38733902de2614f20ed14821320fd8ef2b0ac8363303a44b3806ca324ca.json": "389f61a787870338ea715e25da0e24104d787647b60affcccffe1a14899bc0de",
+    "evidence_store/index/run_provenance/d4e26f03fcd45d32becc01b3fefe282e038b6f66e183038edf7d0c8dcd1ca876.json": "bcf12d890f36d29ade67f2f155c83754bf867d3a988608b903cc761bbf2ae97c",
+    "evidence_store/index/strategy_fingerprint/d4b0e83a8e1f2dd2ff8bf6034aa5d639ec2bb9a571bd22795c222e8a791d46c0.json": "1171ca8e9b53de504a710a269480b455d6dd945165fe5e976dbb48c75949a639",
+    "fx_feed.json": "280589b5a8172ed2f01274a25e77e1f083a7e995faeb1bae7c91b81df1fdbc44",
+    "fx_feed_curves.json": "2b3d163f49627743ce77fb9147c1a2adc441eb8e478d7d973690acc8bf86d1e4",
+    "instrument.json": "dda10f1e5c9989bc25572aba007244749b0328a428d66e72f1627db832263bfb",
+    "instrument_bracket.json": "ead5f999115e135b0141ebfabf9798c65588216c84d26e32f7a6b5ea452ce402",
+    "instrument_call_put_off.json": "eaedadbfb3b22a40bedab306f04f56d2005a1c24a288a94b2d90bb1feb05622e",
+    "instrument_contracts.json": "3341f28a5181c61d296f3b6f6c664c42156f7c326fc5acd07b251b96061a9858",
+    "instrument_delivered_auctions.json": "20963391d48abcc220850b82d21c479c65e5ce9d60891c3bca2fddef87221496",
+    "instrument_delivered_controls.json": "6b0529bbbd31e695480748e64947f16bc754d000b2c962440bb3c2e8f35483e2",
+    "instrument_delivered_surfaces.json": "93a149678426c12a01876de3a28d555c04f07dac1106fbe50c5fcc5d8666f5b5",
+    "instrument_divided_capital.json": "cc07d1e5a4f775c2f8fa039cba88a218f8abbc30f4406dff15f3776260967e70",
+    "instrument_execution_plan.json": "eb6546f7d1969ae3a5955ebbc4e69ffd695b2ef0edde79866522b577431ff812",
+    "instrument_financed_book.json": "78d4bf178acc62d60dc811bafe8408c2eed92d7bb20cad6796a52ce8f80dccbd",
+    "instrument_fx_roll.json": "c2ca058bea85c1f14c45455894c85a46cb80d1df4cd483caa33e7e94c5639a90",
+    "instrument_latency.json": "6154fd164268bb630fd764949ceb63c941148ebcfd2ad455ec5d8aa3ab5edaac",
+    "instrument_margined_forward.json": "1f1d09323feab5b6735924eefd1f5039181036070f1c78ddf0dc20c3f70a94c5",
+    "instrument_nanoseconds.json": "00f94d426e12bf6bcebeedf3cbf0ff50a4b195bf63183777180bc2ae58f6ff37",
+    "instrument_ndf.json": "bc72d168444ed3ba17d1092e098a9c579eae3446f4b5983ad8b6b3c767e5f455",
+    "instrument_option_life.json": "0f1daa113b3e9753780e1442ab4b01b8b1acc0c5d0cd639f9dd48f6154dfd040",
+    "instrument_prorated_tender.json": "0561082e518790fdc885b6b335978e8d14d4a044b60d6fe4b4dafec313bd3f3f",
+    "instrument_queue.json": "6fe507fca1402db0fa6a47ab9a4cd413404d29bd8f3958c8b9d90367bf28bfd1",
+    "instrument_recalled_short.json": "c6f75a799f666c8c33b2df05cc9c897287c31ba691a7187040d3fd2a8929e077",
+    "instrument_recorded_queue.json": "ede9e6fb72e19afab47bc1cb6a683b3c39b25d943d31096ea1512109a8039a67",
+    "instrument_recorded_schedule.json": "cfd47202a5c5ea1746b24304ccf0993cee64e09ab21d9738183c9129b040e9fb",
+    "instrument_reopening_auction.json": "ec5dbd84ed1eabce991ecee59c002169ffc79df5ff66d832e4d787d6b8427834",
+    "instrument_universe.json": "d0322a2b38de1a74b68d16c62d015f396ea5b6a3d947b0c6db269f33306b2e4b",
+    "instrument_valued_forward.json": "bc72d168444ed3ba17d1092e098a9c579eae3446f4b5983ad8b6b3c767e5f455",
+    "instrument_venues.json": "eb6546f7d1969ae3a5955ebbc4e69ffd695b2ef0edde79866522b577431ff812",
+    "instrument_walked_book.json": "771d6cc6da7ea30ef8e8f90370709d6ca9e46735b4ee1811c81f72c8d5e56369",
+    "instrument_walked_plan.json": "771d6cc6da7ea30ef8e8f90370709d6ca9e46735b4ee1811c81f72c8d5e56369",
+    "lifecycle.json": "3564106f0eedb5700ce1a17c0d6b21f0a9dfec39f9f2f77852484ccd64382d9d",
+    "lifecycle_counted.json": "0b493ff9faf86f061a245278d953a95f57cc0ff4d23e664b4d3da70197785f3f",
+    "live.json": "08f7b306276d5cd923c0763fac5b99b71348f8b9fde394456163effd6dc5cea6",
+    "live_bracket.json": "c7543a687cf4c551efe017a3b52eca8df6a2e2ff26fb27da30d766b015d30667",
+    "oms.json": "e4a4f8aae981d4424801b509aa2aecb13bc365ee83fd402a17485b26519ac8be",
+    "portfolio.json": "8026004d83715ee84f320ac7e0ee123d3826365a53a3d0a0a3c1b7f9dcd76b00",
+    "replay_bracket.json": "94d29b1df43de7a912d15dfa766412b15e6b9dcd5b39e5f5c81203dd385486aa",
+    "replay_call_put_off.json": "407e458b8908ca22ff18039c9cca307d075f8220a7efa0dbf5f2390a7282752b",
+    "replay_captured.json": "630bfde3adae57ee3650ed091d6c62259f4766416cca62794a5bfdc99ec6683d",
+    "replay_contracts.json": "ce548d7ceb590d1851173338793b51fe82b30a5cc1678d0dbc47294ba7d7b12e",
+    "replay_delivered_auctions.json": "0df1e8fc1c8fcb5a98babbbb97e24b7955b639ef1dd513a82cba10090a35dca8",
+    "replay_delivered_controls.json": "446908a87b4ac45e89b150a591c918a555ae9abcdef7c67f2f64640bc43ddcf2",
+    "replay_delivered_surfaces.json": "d546872a9c5010cd20751c0248afbf720662db5cb7f169783cfb6e5aff5024d3",
+    "replay_divided_capital.json": "bd0da410246e2a1ed8f6ecac811bb243b1df34dd7f24c30c3dc37bd4283d7319",
+    "replay_execution_plan.json": "4614a03e89412791716c8392769761dead99a2aa50a9df7259eeff14b1d9a1c4",
+    "replay_financed_book.json": "544ba797d31998bba972a7093b1f645385380453b232137468521d86b9c79278",
+    "replay_fx_roll.json": "34ef05efe7f311f7cf69374450a24af35f058f61827634227443517f3217165b",
+    "replay_keep_equity.json": "a611ccfda401f64ba434badfeda9e67aabe777f04e287d46f89ccab2e22338f1",
+    "replay_latency.json": "59b1de515116e6635275f46568bc48a3c0d064758009b3d359b61d41da74f48f",
+    "replay_margined_forward.json": "d25bec38f5cdc0d51379bc3c8e9ca047eac6b345424ad8df08a139140ef37759",
+    "replay_nanoseconds.json": "c7e344fc44dc7a046eb9bf53f61048084c4660e9b98dfd0bd80cc5a857dbb372",
+    "replay_ndf.json": "8bb251f340e5f33fce562d30e9bf0df9f5f7677dcea020f945a38ab57374ceb3",
+    "replay_observations.json": "2ae7689ba01557d6a72fe57f9b833ba8cacfb88c05501174616cfef539cc14e2",
+    "replay_option_life.json": "964aa36e103bd0b4389c1be6fa42414273f6bf97137fdbb565f1cb26ba251381",
+    "replay_package_next_open.json": "49d85adbd76594f632a9376e0a5c0b745b8a7a463bd93dd0a9c7af17cc100add",
+    "replay_package_remainder.json": "86781cca357fc5849242f91e6de852ed94d51af02d0a31697e219298d31f1fe2",
+    "replay_paused.json": "05846b2bde8466d8b3beb6ba437302b57436ae5a72af62cd072776dd92c346c3",
+    "replay_prorated_tender.json": "327033e0f644306d525a17367743886ab882a639d5a1c08a4745fe8f979aa8f8",
+    "replay_queue.json": "3c39a05feb450f683c0d3a05072175da57abc6936786f55ad930adbb1c9f31a8",
+    "replay_recalled_short.json": "55d8d684fda2b967d77936659e0102ba9aa2890dcedd5e7b9309bcb855db54e4",
+    "replay_recorded_queue.json": "3b327a02d5e7a316f4c389ac902aaeb4cd9bcf383ec8d2404c1b59f9e627c19a",
+    "replay_recorded_schedule.json": "102ad3b7683935841c2f88e2e4d772fe304c5e0e6c5d9e45b0548e2f12cdad2a",
+    "replay_reopening_auction.json": "038201750517f0194f88f8e4ffcb3da24846dbd6aba08a59050764a62391c4e1",
+    "replay_typed_settings.json": "dc01e04d8f9d9d4fa5aee419e43911b7c0b591e42d4d62e8f1fcfa9085e1ba3e",
+    "replay_universe.json": "e443c70176286b711029ec1b8f3dce129b2e4d63343d19baaf1f16fed926b3dd",
+    "replay_valued_forward.json": "0d1e858535224b53b82da3945b9db9deefb305427f8f1335a74d15e08363d5ad",
+    "replay_venues.json": "ff74b9262f411b14fd3870ae40b6b897e1fe1d2ad7d776d8fc5041b4208799dc",
+    "replay_walked_book.json": "8f35526bc7bc99f8369d50efca02464a2d5162c9040f434632fa2b491a614b20",
+    "replay_walked_plan.json": "16e242c44b3aa11c75015d31b52024b1d074077b5e0433b199c4241a62968b28",
+    "run_backtest.json": "6c9f3cfc719ba0279f0362fe67a549b9fb3b858d3286e9f5be7a2434e5855b7d",
+    "run_branch.json": "ab8b24df9a9654a1f4535fe2ff3a1b25264b539538b21f29ee965c6e9a4ec698",
+    "run_store/493d823df17a2dc2cf3a73d915bc1df7/00000000000000000001.runstate": "dad6fee02459d95073860c4eec2784821596628e5d4fc720cddd3378703e7c59",
+    "run_store/493d823df17a2dc2cf3a73d915bc1df7/run.identity": "e143d6e21a51075af8873860d24dcbf4c322d08e2dc8c1b764e77c1cc9009038",
+    "run_ticks.json": "5995b1be9985aa1f9867d8c95406cfd99928a108d8eb2e6316814b882ff28c90"
+  }
+}

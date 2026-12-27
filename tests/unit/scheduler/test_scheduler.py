@@ -2,14 +2,17 @@
 
 import pytest
 
+from alphalab.common.instant import Instant
 from alphalab.scheduler import (
     ClockProtocol,
     InvalidClockStateError,
+    NanosecondClock,
     ScheduledSession,
     SchedulerEngine,
     SchedulerValidationError,
     ScheduleType,
     SessionPhase,
+    SystemClock,
     Timer,
     VirtualClock,
     active_sessions,
@@ -125,3 +128,16 @@ def test_clock_reset() -> None:
     # Timers persist across pure time resets, but output events record the discontinuity
     assert len(scheduled_timers(state)) == 1
     assert any(type(e).__name__ == "ClockReset" for e in state.events)
+
+
+def test_the_two_live_clocks_read_one_wall_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """In decimal seconds and, for a feed stamped in them, in whole nanoseconds (v4.4)."""
+
+    count = 1_766_710_000_123_456_789
+    monkeypatch.setattr("alphalab.scheduler.clock.time.time_ns", lambda: count)
+    monkeypatch.setattr("alphalab.scheduler.clock.time.time", lambda: count / 10**9)
+
+    counted, stated = NanosecondClock().now(), SystemClock().now()
+    assert (type(counted), counted.nanoseconds) == (Instant, count)
+    assert (type(stated), stated) == (float, float(counted))
+    assert counted != stated

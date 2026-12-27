@@ -123,7 +123,8 @@ travels from the intent through allocation, risk and the OMS to the venue
 (ledger EXE-003). Allocation nets only intents with equal terms: a limit and a
 market order for one asset are two orders. Simulation rests what cannot fill
 now: a resting limit fills at its limit, or better at a bar's open, as a
-*maker* — no spread, slippage or impact, and the maker commission; a stop
+*maker* — no spread, slippage or impact, and the maker commission (one the market
+was within as it was sent has not rested, and takes: ADR-0060, V44-F58); a stop
 becomes a taker at the price that triggered it; a stop-limit records when it
 triggered and then works as a limit; IOC and FOK end after one turn; GTD and DAY
 expire at `expire_at`. **A simulated DAY order must state its `expire_at`**

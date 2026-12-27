@@ -79,6 +79,10 @@ def test_overlap_widens_the_standard_error() -> None:
         ([1.0, 2.0], 1, "more than 2"),
         ([1.0, 1.0, 1.0, 1.0], 1, "no variation"),
         ([1.0, math.inf, 3.0, 4.0], 1, "inf"),
+        # v4.4 (W14): finite values whose products leave the float range --
+        # until then fsum raised a bare ValueError on -inf + inf.
+        ([1e308, -1e308, 1e308] * 10, 2, "exceeds the float range"),
+        ([1e300, -1e300] * 10, 0, "exceeds the float range"),
     ],
 )
 def test_newey_west_refusals(values: list[float], lag: int, message: str) -> None:

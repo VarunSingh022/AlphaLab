@@ -283,12 +283,24 @@ def test_what_no_certified_method_takes_is_refused_before_solving(
         construct(problem(objective))
 
 
-def test_a_volatility_cap_under_an_objective_of_the_protocol_is_refused() -> None:
+def test_a_volatility_cap_holds_a_tracking_error_to_it() -> None:
+    """Refused until v4.4 (ADR-0088). The answer is the benchmark's nearest under the cap."""
+
+    benchmark = {"A": 0.5, "B": 0.3, "C": 0.2}
+    unlimited = construct(problem(TrackingError(benchmark))).diagnostics.volatility
+    least = construct(problem(MinimumVariance())).diagnostics.volatility
+    assert unlimited is not None and least is not None
+    cap = 0.5 * (least + unlimited)
     capped = ConstraintSet(
-        net_exposure=ExposureRange.exactly(1.0), bounds=WeightBounds(0.0, 1.0), max_volatility=0.3
+        net_exposure=ExposureRange.exactly(1.0), bounds=WeightBounds(0.0, 1.0), max_volatility=cap
     )
-    with pytest.raises(ConstructionInputError, match="volatility cap"):
-        construct(problem(TrackingError({"A": 0.5, "B": 0.3, "C": 0.2}), capped))
+    result = construct(problem(TrackingError(benchmark), capped))
+
+    assert result.diagnostics.volatility == pytest.approx(cap, abs=1e-9)
+    assert f"volatility <= {cap!r}" in result.diagnostics.binding
+    # The cap raised the multiple of the covariance the objective states.
+    assert result.diagnostics.effective_risk_aversion is not None
+    assert result.diagnostics.effective_risk_aversion > 2.0
 
 
 def test_a_form_that_does_not_cover_the_universe_is_refused() -> None:

@@ -7,9 +7,10 @@ without any change to the portfolio package.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC
 from decimal import Decimal
 
+from alphalab.common.instant import datetime_at
 from alphalab.crypto.enums import InstrumentType
 from alphalab.crypto.exceptions import CryptoInputError
 from alphalab.portfolio.position import Position
@@ -67,7 +68,7 @@ def crypto_symbol(instrument: CryptoInstrument) -> str:
         instrument.instrument_type.name,
     ]
     if instrument.expiry is not None:
-        parts.append(datetime.fromtimestamp(instrument.expiry, tz=UTC).strftime("%Y%m"))
+        parts.append(datetime_at(instrument.expiry, UTC).strftime("%Y%m"))
     return "_".join(parts)
 
 

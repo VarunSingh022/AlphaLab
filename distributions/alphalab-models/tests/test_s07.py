@@ -32,7 +32,7 @@ from alphalab_models.torch import FeedForwardNetwork
 from alphalab_models.xgboost import XGBoostModel
 from lightgbm import LGBMClassifier
 from sklearn.ensemble import GradientBoostingClassifier
-from xgboost import XGBClassifier
+from xgboost.sklearn import XGBClassifier
 
 from alphalab.lifecycle import RerunOutcome, assess_reproducibility, digest_run
 from alphalab.lifecycle.designs import ExperimentError

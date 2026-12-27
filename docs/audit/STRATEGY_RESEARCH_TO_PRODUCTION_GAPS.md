@@ -1,5 +1,8 @@
 # Strategy Families: From Research to Production (v4.1.1 audit, v4.2.0 candidate)
 
+**This is the audit as it was made, for v4.2.** What trades each family now, and what each
+is held to, is in [`STRATEGY_FAMILY_COVERAGE.md`](STRATEGY_FAMILY_COVERAGE.md) (v4.4).
+
 What each family of quantitative strategy can do in AlphaLab today, judged from
 source, tests and executed runs, and what stands between it and each stage. The
 component-level evidence is [`STRATEGY_CAPABILITY_MATRIX.md`](STRATEGY_CAPABILITY_MATRIX.md)

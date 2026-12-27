@@ -29,6 +29,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+from alphalab.common.instant import kept_instant
 from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.research.combinatorial_cv import (
     CombinatorialSplitReport,
@@ -112,7 +113,7 @@ class Lockbox:
             raise ExperimentError(f"Lockbox.start must be an instant, got {self.start!r}.")
         if not math.isfinite(self.start):
             raise ExperimentError(f"Lockbox.start must be finite, got {self.start!r}.")
-        object.__setattr__(self, "start", float(self.start))
+        object.__setattr__(self, "start", kept_instant(self.start))
         if self.reread is not None:
             _require_text(self.reread, "Lockbox.reread")
 

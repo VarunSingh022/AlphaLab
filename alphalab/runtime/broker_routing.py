@@ -83,7 +83,7 @@ already routed directly takes no children.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from enum import Enum, auto
 
@@ -105,6 +105,8 @@ from alphalab.execution.fill import FillStatus
 from alphalab.execution.report import ExecutionReport
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.portfolio.fx import NO_RATES, FxRates
+from alphalab.runtime._pipeline.alternatives import _set_of
+from alphalab.runtime._pipeline.values import _traded_currency
 from alphalab.runtime.execution_pipeline import ExecutionPipeline, ExecutionPipelineState
 
 __all__ = [
@@ -155,7 +157,12 @@ class RoutingConfig:
         venue: Venue label recorded on execution reports.
         currency: Currency execution reports are denominated in. A venue fill
             does not say, so this is what it settles in -- and a currency the
-            pipeline does not settle is refused, never converted.
+            pipeline does not settle is refused, never converted: since v4.4 as
+            a live session starts, before anything reaches the venue
+            (:meth:`~alphalab.runtime.live.LiveSession.initialize`). In a run
+            that settles several currencies, a fill of an instrument its
+            registry describes is in the instrument's own, whichever this names
+            (:func:`apply_broker_execution`).
         order_type: The venue order type a *market* order is sent as. Defaults
             to ``MARKET``. Since v3.11 an order that asked for a limit, a stop or
             a stop-limit is sent as what it asked for (ledger EXE-003); until
@@ -334,6 +341,7 @@ def route_order(
         timestamp,
         stop_price=oms_order.stop_price,
         time_in_force=oms_order.time_in_force,
+        one_of="/".join(_set_of(oms_order) or ()),
     )
     new_state, events = broker.submit_order(broker_state, broker_order, timestamp)
 
@@ -360,6 +368,17 @@ def child_broker_order_id(parent: OMSOrder, sequence: int) -> str:
     """
 
     return f"{broker_order_id_for(parent)}.{sequence}"
+
+
+def child_id_of(handle: str) -> str:
+    """The child a venue handle is of, ``""`` for an order's own (v4.4, ADR-0098).
+
+    As the algorithm that released it names it:
+    :attr:`~alphalab.execution.algorithms.ChildOrder.child_id`.
+    """
+
+    parsed = _parse_child_handle(handle)
+    return "" if parsed is None else f"{parsed[0]}/{parsed[1]}"
 
 
 def _parse_child_handle(handle: str) -> tuple[str, int] | None:
@@ -598,6 +617,8 @@ def apply_broker_execution(
     execution: BrokerExecution,
     config: RoutingConfig,
     rates: FxRates = NO_RATES,
+    *,
+    child_id: str = "",
 ) -> tuple[ExecutionPipelineState, tuple[CoreFill, ...], tuple[CoreTrade, ...]]:
     """Apply a venue fill through the canonical execution path.
 
@@ -608,8 +629,24 @@ def apply_broker_execution(
     ``rates`` is passed straight through to that method and is only read when
     the book this fill lands in holds more than one currency. It defaults to the
     empty table, so a single-currency live run is unchanged.
+
+    In a run that settles several currencies the fill is denominated in what the
+    run's registry says its instrument trades in, as a simulated one is, and in
+    ``config.currency`` only where no registry says. Until v4.4 it was in
+    ``config.currency`` whatever it bought, so a session addressed in dollars
+    booked a share priced at 100 euros as one that cost 100 dollars (V44-F44). A
+    ``config.currency`` the run does not settle is refused as before.
+
+    ``child_id`` names the child of ``oms_order`` that filled, for one an execution
+    algorithm works: its strategies are told of it as a child's fill (v4.4, ADR-0098).
     """
 
+    report = execution_report_from_broker(execution, oms_order, config)
+    pipeline = state.config
+    if pipeline.also_settles and report.currency in pipeline.settlement_currencies:
+        traded_in = _traded_currency(state, oms_order.asset_id)
+        if traded_in is not None and traded_in != report.currency:
+            report = replace(report, currency=traded_in)
     return ExecutionPipeline.apply_execution_report(
-        state, oms_order, execution_report_from_broker(execution, oms_order, config), rates
+        state, oms_order, report, rates, child_id=child_id
     )

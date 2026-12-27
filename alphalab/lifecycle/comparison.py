@@ -102,6 +102,7 @@ from typing import Protocol
 
 from alphalab.backtesting.state import BacktestResult
 from alphalab.broker.state import BrokerState
+from alphalab.common.instant import seconds_between
 from alphalab.core.enums import Side
 from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.lifecycle.tolerance import Tolerance, ToleranceOutcome
@@ -818,6 +819,10 @@ def compare_expected_paper_live(
 # --------------------------------------------------------------------------- #
 
 
+def _latency(sent: float | None, filled: float) -> Decimal | None:
+    return None if sent is None else Decimal(repr(seconds_between(sent, filled)))
+
+
 def _trade_key(alignment: AlignmentKey, order_id: str, asset_id: str, timestamp: float) -> str:
     if alignment is AlignmentKey.ORDER_ID:
         return order_id
@@ -908,7 +913,7 @@ def observations_from_backtest(
                 commission=report.commission,
                 filled_at=report.timestamp,
                 slippage=report.slippage,
-                latency_seconds=(None if sent is None else Decimal(str(report.timestamp - sent))),
+                latency_seconds=_latency(sent, report.timestamp),
             )
         )
 
@@ -990,9 +995,7 @@ def observations_from_broker(
                 commission=execution.commission,
                 filled_at=execution.timestamp,
                 slippage=None,
-                latency_seconds=(
-                    None if sent is None else Decimal(str(execution.timestamp - sent))
-                ),
+                latency_seconds=_latency(sent, execution.timestamp),
             )
         )
 

@@ -44,8 +44,10 @@ class TradeRecord:
             AlphaLab has no security master, so the execution path supplies
             ``None`` and the sector breakdown is empty rather than bucketed
             under a placeholder.
-        realized_pnl: P&L this fill crystallised. Zero for an opening fill.
-        notional_value: ``fill_quantity * fill_price``.
+        realized_pnl: P&L this fill crystallised, in the currency the asset settles in.
+            Zero for an opening fill.
+        notional_value: ``fill_quantity * fill_price``, in that currency. A contract's
+            multiplier is not in it.
         holding_period_seconds: How long the reduced or closed position had been
             held, or ``None`` for a fill that opened or increased one -- such a
             fill has held nothing, and ``0.0`` would be a measurement it never
@@ -63,7 +65,11 @@ class TradeRecord:
 
 @dataclass(frozen=True, slots=True)
 class AttributionMetrics:
-    """Immutable view of PnL grouped by distinct architectural domains."""
+    """Immutable view of PnL grouped by distinct architectural domains.
+
+    Read from a run (:meth:`~alphalab.runtime.run.RunEngine.report`), every figure is in
+    the account's currency, and one that would take a rate nobody gave has no entry.
+    """
 
     pnl_by_strategy: Mapping[str, Decimal]
     pnl_by_asset: Mapping[str, Decimal]
@@ -108,6 +114,10 @@ def split_realized_pnl(
 #: arithmetic this module has divided P&L by since v2.6.
 _MONEY_QUANTUM = Decimal("0.01")
 
+#: Nothing, at the cent: what a strategy, an asset or a sector starts from. One value
+#: rather than a literal parsed on every trade (v4.4, FUT-054).
+_ZERO_MONEY = Decimal("0.00")
+
 
 def calculate_attribution(trades: Sequence[TradeRecord]) -> AttributionMetrics:
     """Generates immutable PnL groupings based on standard metadata tags.
@@ -123,11 +133,11 @@ def calculate_attribution(trades: Sequence[TradeRecord]) -> AttributionMetrics:
     by_sector: dict[str, Decimal] = {}
 
     for t in trades:
-        by_asset[t.asset_id] = by_asset.get(t.asset_id, Decimal("0.00")) + t.realized_pnl
+        by_asset[t.asset_id] = by_asset.get(t.asset_id, _ZERO_MONEY) + t.realized_pnl
         if t.sector_id is not None:
-            by_sector[t.sector_id] = by_sector.get(t.sector_id, Decimal("0.00")) + t.realized_pnl
+            by_sector[t.sector_id] = by_sector.get(t.sector_id, _ZERO_MONEY) + t.realized_pnl
         for strategy_id, share in split_realized_pnl(t.realized_pnl, t.contributions):
-            by_strat[strategy_id] = by_strat.get(strategy_id, Decimal("0.00")) + share
+            by_strat[strategy_id] = by_strat.get(strategy_id, _ZERO_MONEY) + share
 
     return AttributionMetrics(
         pnl_by_strategy=by_strat,

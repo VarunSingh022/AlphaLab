@@ -258,7 +258,9 @@ cardinality is an integer program and stays a boundary.
      method of its own, a `LINEAR` one, a quadratic one without its form, and
      a quadratic one under a volatility cap are each refused with the reason.
      The volatility cap is refused because only minimum variance's check and
-     mean-variance's bisection on its aversion take one. A `LINEAR` objective
+     mean-variance's bisection on its aversion take one. (Amended in v4.4,
+     ADR-0088: a quadratic objective of the protocol takes one too, by the same
+     bisection on its multiple of the covariance.) A `LINEAR` objective
      waits for the linear program.
    - **Identity.** A shipped objective's lines are its rendering alone, so its
      problem keeps the identity it had. Another objective's lines are its
@@ -584,7 +586,8 @@ cardinality is an integer program and stays a boundary.
      nothing: a history shorter than its estimate needs is the case. A
      problem is refused if it is not a `ConstructionProblem`, weights an asset
      the strategy was not given, or weights one unpriced at the slice.
-   - **Capital is a rule** (`CapitalRule`): `FixedCapital`, or `AccountEquity`
+   - **Capital is a rule** (`CapitalRule`; since v4.4 `AllocatedCapital` is one, for a
+     strategy whose capital its run moves, ADR-0096): `FixedCapital`, or `AccountEquity`
      in a stated currency, which converts nothing.
    - **Records and state.**
      - A `RebalanceRecord` carries what fired, the problem's and result's

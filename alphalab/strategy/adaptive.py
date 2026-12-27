@@ -86,6 +86,8 @@ from itertools import pairwise
 from types import MappingProxyType
 from typing import Any, Final, Protocol
 
+from alphalab.common.arithmetic import in_accounting_context
+from alphalab.common.instant import kept_instant, stated_instant
 from alphalab.strategy.exceptions import AdaptiveOrderingError, AdaptiveStateError
 
 __all__ = [
@@ -567,6 +569,7 @@ def _genesis(configuration_id: str, payload: Mapping[str, StateValue]) -> str:
     )
 
 
+@in_accounting_context
 def initial_state(configuration: AdaptiveConfiguration, rule: AdaptiveRule) -> AdaptiveState:
     """The state a component starts from, derived from its configuration and rule.
 
@@ -658,6 +661,7 @@ def _require_outputs(outputs: Mapping[str, float], rule_id: str) -> dict[str, fl
     return checked
 
 
+@in_accounting_context
 def apply_update(
     state: AdaptiveState,
     observation: AdaptiveObservation,
@@ -666,6 +670,10 @@ def apply_update(
     mode: AdaptationMode,
 ) -> AdaptiveStep:
     """Move ``state`` forward by one observation. Pure and deterministic.
+
+    The rule's own arithmetic runs in the accounting context, as a strategy's hooks do in
+    a run: a rule that divides one ``Decimal`` by another learns the same in a run and in
+    its research replay, whatever precision the caller of either has set (v4.4, V44-F70).
 
     Raises:
         AdaptiveStateError: If the state belongs to another configuration, the
@@ -933,11 +941,12 @@ def checkpoint(state: AdaptiveState) -> dict[str, Any]:
     }
 
 
-def _optional_number(value: Any, what: str) -> float | None:
+def _optional_instant(value: Any, what: str) -> float | None:
     if value is None:
         return None
-    _require_number(value, what)
-    return float(value)
+    instant = stated_instant(value)
+    _require_number(instant, what)
+    return kept_instant(instant)
 
 
 def _restore_value(key: str, value: Any) -> StateValue:
@@ -1002,9 +1011,9 @@ def restore(
         version=payload["version"],
         observations=payload["observations"],
         payload={str(key): _restore_value(str(key), value) for key, value in learned.items()},
-        last_timestamp=_optional_number(payload["last_timestamp"], "last_timestamp"),
+        last_timestamp=_optional_instant(payload["last_timestamp"], "last_timestamp"),
         last_sequence=sequence,
-        last_adapted_at=_optional_number(payload["last_adapted_at"], "last_adapted_at"),
+        last_adapted_at=_optional_instant(payload["last_adapted_at"], "last_adapted_at"),
         lineage=lineage,
     )
     if state.state_id != payload["state_id"]:

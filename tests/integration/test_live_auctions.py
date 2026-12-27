@@ -257,8 +257,8 @@ def live() -> tuple[Any, Any, Feedback]:
     state = LiveSession.initialize(
         cfg,
         running_strategy_state("S", strategy),
-        BrokerEngine.initialize("VENUE-X", D("1000000"), "USD"),
-        RoutingConfig(venue="VENUE-X", currency="USD"),
+        BrokerEngine.initialize("VENUE-X", D("1000000"), "CNY"),
+        RoutingConfig(venue="VENUE-X", currency="CNY"),
     )
     state, _ = LiveSession.connect(state, venue, 1.5)
     return state, venue, strategy

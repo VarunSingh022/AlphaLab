@@ -16,9 +16,10 @@ the one this module computed before.
 """
 
 import math
-from datetime import UTC, datetime
+from datetime import UTC
 from decimal import ROUND_HALF_EVEN, Decimal
 
+from alphalab.common.instant import datetime_at
 from alphalab.options.carry import Carry
 from alphalab.options.contract import OptionContract
 from alphalab.options.enums import OptionType
@@ -60,7 +61,7 @@ def time_to_expiry_years(contract: OptionContract, valuation_timestamp: float) -
     """
     seconds_remaining = contract.expiry - valuation_timestamp
     if seconds_remaining <= 0:
-        expiry_date = datetime.fromtimestamp(contract.expiry, tz=UTC).isoformat()
+        expiry_date = datetime_at(contract.expiry, UTC).isoformat()
         raise OptionInputError(f"Contract expired at {expiry_date}; cannot price.")
     return seconds_remaining / _SECONDS_PER_YEAR
 

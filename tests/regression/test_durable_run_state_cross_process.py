@@ -523,6 +523,7 @@ def test_each_class_one_subtree_is_identical(crossing: dict[str, Any], subtree: 
         "last_slice_at",
         "observations_delivered",
         "last_observation",
+        "schedule_binding",
     ],
 )
 def test_each_run_bookkeeping_field_is_identical(crossing: dict[str, Any], field: str) -> None:
@@ -535,7 +536,11 @@ def test_each_run_bookkeeping_field_is_identical(crossing: dict[str, Any], field
     did.
     """
 
-    assert deserialize(crossing["continued"])[field] == deserialize(crossing["control"])[field]
+    # ``schedule_binding`` is written only for a run recording one (FUT-047):
+    # both are absent here, and absent alike.
+    continued, control = deserialize(crossing["continued"]), deserialize(crossing["control"])
+    assert continued.get(field) == control.get(field)
+    assert (field in continued) == (field in control)
 
 
 def test_the_localization_list_covers_every_run_bookkeeping_field() -> None:

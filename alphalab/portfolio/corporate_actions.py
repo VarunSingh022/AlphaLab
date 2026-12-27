@@ -435,6 +435,33 @@ class HoldingExchange:
 
 
 @dataclass(frozen=True, slots=True)
+class _ExtinguishedHolding(HoldingExchange):
+    """A holding extinguished for nothing: a delisting that pays its holders zero (v4.4).
+
+    Not a declaration a caller makes. A :class:`HoldingExchange` must deliver
+    something, which catches the exchange whose cash was forgotten; a delisting
+    whose registry entry states a cash-out of exactly zero (ledger FUT-050) is
+    the one case where nothing is the answer, and the schedule builds this from
+    it. The holding is closed and its whole basis realized against nothing --
+    a long's loss, a short's gain. It is never persisted: the portfolio records
+    the amounts an exchange moves, never the exchange.
+    """
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.asset_id, str) or not self.asset_id:
+            raise InvalidTransactionError("An extinguished holding names its instrument.")
+        if (
+            self.legs
+            or self.cash_per_unit
+            or self.cash_currency is not None
+            or self.retained_basis_share is not None
+        ):
+            raise InvalidTransactionError(
+                "An extinguished holding delivers nothing and keeps nothing."
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class ExchangedHolding:
     """One holding an exchange delivers, as the pipeline computed it (FUT-021).
 

@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import decimal
 import json
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -27,6 +28,7 @@ from pathlib import Path
 import pytest
 
 from alphalab.backtesting.provenance import payload_provenance, provenance_from_primitives
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.data.calendar import MarketCalendar
 from alphalab.data.packs import calendar_from_pack, load_pack
 from alphalab.futures import (
@@ -177,3 +179,31 @@ def test_the_transform_states_its_calendar_exactly_when_its_rule_reads_one() -> 
         ContinuousFutures(CHAIN, FIVE_TRADING_DAYS, AdjustmentMethod.UNADJUSTED, None, None)
     with pytest.raises(FuturesInputError, match="identity it is cited by"):
         ContinuousFutures(CHAIN, FIVE_TRADING_DAYS, AdjustmentMethod.UNADJUSTED, NEW_YORK, None)
+
+
+@pytest.mark.parametrize(
+    "method", [AdjustmentMethod.RATIO_ADJUSTED, AdjustmentMethod.BACK_ADJUSTED]
+)
+@pytest.mark.parametrize(
+    "context",
+    [
+        decimal.Context(prec=7, rounding=decimal.ROUND_UP),
+        decimal.Context(prec=50, rounding=decimal.ROUND_FLOOR),
+        ACCOUNTING_CONTEXT,
+    ],
+    ids=["few digits", "many", "inside a run"],
+)
+def test_one_identity_is_one_series_whatever_its_callers_precision(
+    method: AdjustmentMethod, context: decimal.Context
+) -> None:
+    """The id is of what defines a series, and is cited for its prices (V44-F69)."""
+
+    stated = transform(adjustment=method)
+    reference = continuous_series(stated, OBSERVATIONS)
+    with decimal.localcontext(context):
+        again = continuous_series(stated, OBSERVATIONS)
+    assert (again.transform_id, again.bars) == (reference.transform_id, reference.bars)
+    assert [str(bar.close) for bar in again.bars] == [str(bar.close) for bar in reference.bars]
+    if method is AdjustmentMethod.RATIO_ADJUSTED:
+        # As it always was for a caller who changed nothing: twenty-eight digits.
+        assert max(len(bar.close.as_tuple().digits) for bar in reference.bars) == 28

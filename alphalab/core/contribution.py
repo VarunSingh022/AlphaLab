@@ -68,7 +68,7 @@ def contributions_from(
 
     totals: dict[str, Decimal] = {}
     for strategy_id, quantity in sized:
-        totals[strategy_id] = totals.get(strategy_id, Decimal("0")) + quantity
+        totals[strategy_id] = totals.get(strategy_id, _ZERO) + quantity
     return _ordered(totals)
 
 

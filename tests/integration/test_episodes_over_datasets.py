@@ -23,17 +23,33 @@ import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from alphalab.backtesting import BacktestEngine, EpisodeError, ExecutionMode, MarketDataset
+from alphalab.backtesting import (
+    EMPTY_SCHEDULE,
+    BacktestEngine,
+    BacktestResult,
+    EpisodeError,
+    ExecutionMode,
+    MarketDataset,
+    RunSchedule,
+    ScheduledDistribution,
+    ScheduledInterest,
+)
 from alphalab.backtesting.episodes import EpisodeEnvironment, EpisodeSpec
+from alphalab.common.ids import IdStreamPosition, current_id_position, id_scope, new_id
+from alphalab.conventions import DayCount
 from alphalab.factor_library import FeatureDefinition, FeatureField, FeatureKind
+from alphalab.lifecycle import digest_run
 from alphalab.market.bar import Bar, TimeFrame
+from alphalab.portfolio.financing import FinancingTier
 from alphalab.portfolio.nav import NAVCalculator
+from alphalab.portfolio.types import TransactionType
 from alphalab.reinforcement_learning import (
     AgentAction,
     ContinuousActions,
@@ -45,6 +61,7 @@ from alphalab.reinforcement_learning import (
     Transition,
 )
 from alphalab.reinforcement_learning.environment import TradingEnvConfig
+from alphalab.runtime.run import RunEngine
 from alphalab.strategy.state import RuntimeState, StrategyState, StrategyStatus
 from tests.integration.harness import (
     backtest_config,
@@ -178,6 +195,64 @@ def test_an_episode_is_reproduced_by_its_seed() -> None:
     assert len(starts) > 1, "seeds draw different windows"
 
 
+def _record_of(environment: EpisodeEnvironment, seed: int) -> str:
+    _play(environment, _Leaning(WEIGHTS), seed)
+    return digest_run(BacktestResult(environment.state)).result_id
+
+
+def test_an_episodes_identifiers_come_from_its_configurations_seed() -> None:
+    """As the module says, and as they did not until v4.4 (V44-F51)."""
+
+    spec = _spec(config=replace(CONFIG, seed=7))
+    environment = EpisodeEnvironment(spec)
+    record = _record_of(environment, 23)
+    position = environment.state.pipeline.id_position
+    assert position.seed == 7 and position.draws > 500 and position.branches == ()
+
+    # Played again, after another, and by another environment, it is the same record.
+    _record_of(environment, 5)
+    assert _record_of(environment, 23) == record
+    assert _record_of(EpisodeEnvironment(spec), 23) == record
+    # Whatever stream the caller has open, which it does not move.
+    with id_scope(99):
+        new_id()
+        assert _record_of(EpisodeEnvironment(spec), 23) == record
+        assert current_id_position() == IdStreamPosition(99, 1)
+
+
+def test_an_unseeded_episode_draws_from_no_stream_around_it() -> None:
+    spec = _spec(config=replace(CONFIG, seed=None))
+    with id_scope(99):
+        environment = EpisodeEnvironment(spec)
+        first, second = _record_of(environment, 23), _record_of(environment, 23)
+        assert first != second
+        assert environment.state.pipeline.id_position == IdStreamPosition()
+        assert current_id_position() == IdStreamPosition(99, 0)
+
+
+def test_an_episodes_run_is_taken_up_where_it_stands() -> None:
+    environment = EpisodeEnvironment(_spec(config=replace(CONFIG, seed=7)))
+    environment.reset(3)
+    environment.step((0.45, 0.45))
+    state = environment.state
+    with RunEngine.resume(state):
+        assert current_id_position() == state.pipeline.id_position
+    environment.step((0.1, 0.1))
+    assert environment.state.pipeline.id_position.draws > state.pipeline.id_position.draws
+
+
+def test_an_environments_name_owes_nothing_to_its_seed_or_the_stream_around_it() -> None:
+    """The identifiers are not its configuration: v4.3.0 gave each of these the same name."""
+
+    named = {
+        EpisodeEnvironment(_spec(config=replace(CONFIG, seed=seed))).environment_id
+        for seed in (7, 8, None)
+    }
+    with id_scope(99):
+        named.add(EpisodeEnvironment(_spec(config=replace(CONFIG, seed=7))).environment_id)
+    assert len(named) == 1
+
+
 def test_rewards_are_the_change_in_the_accounts_net_asset_value() -> None:
     environment = EpisodeEnvironment(_spec())
     environment.reset(5)
@@ -199,11 +274,42 @@ def test_rewards_are_the_change_in_the_accounts_net_asset_value() -> None:
     assert navs[-1] == NAVCalculator.calculate(portfolio.cash, portfolio.positions, "USD")
 
 
+#: A dividend a week on each equity, one at a decision's own instant and one between two,
+#: and a week's interest on the cash: what the run is told between its records.
+PAID = {TransactionType.DIVIDEND, TransactionType.INTEREST}
+TOLD = RunSchedule.of(
+    distributions=[
+        *(
+            ScheduledDistribution(AAA, Decimal("0.25"), "USD", T0 + n * DAY)
+            for n in range(0, SESSIONS, 7)
+        ),
+        *(
+            ScheduledDistribution(BBB, Decimal("0.40"), "USD", T0 + (n + 0.5) * DAY)
+            for n in range(3, SESSIONS, 7)
+        ),
+    ],
+    interest=[
+        ScheduledInterest(
+            "USD",
+            date(2020, 1, 1),
+            date(2020, 1, 8),
+            T0 + (n + 0.25) * DAY,
+            DayCount.ACT_360,
+            (FinancingTier(None, Decimal("0.05")),),
+            credit_rate=Decimal("0.03"),
+            reference=str(n),
+        )
+        for n in range(1, SESSIONS, 7)
+    ],
+)
+
+
+@pytest.mark.parametrize("schedule", [EMPTY_SCHEDULE, TOLD], ids=["told-nothing", "told"])
 @pytest.mark.parametrize("space", [WEIGHTS, CHOICES], ids=["target-weights", "discrete"])
 def test_an_episode_and_a_backtest_of_its_policy_take_the_same_decisions(
-    space: ContinuousActions | DiscreteActions,
+    space: ContinuousActions | DiscreteActions, schedule: RunSchedule
 ) -> None:
-    environment = EpisodeEnvironment(_spec(actions=space))
+    environment = EpisodeEnvironment(_spec(actions=space, schedule=schedule))
     policy = _Leaning(space)
     _play(environment, policy, 31)
     episode = environment.state.pipeline
@@ -221,10 +327,74 @@ def test_an_episode_and_a_backtest_of_its_policy_take_the_same_decisions(
             )
         }
     )
-    result = BacktestEngine.run(CONFIG, MarketDataset("window", window), runtime, context_factory)
+    result = BacktestEngine.run(
+        CONFIG, MarketDataset("window", window), runtime, context_factory, schedule=schedule
+    )
     assert _fills(result.run.pipeline) == _fills(episode)
     assert len(_fills(episode)) > 10
     assert result.run.pipeline.risk.current_nav == episode.risk.current_nav
+    paid = [entry for entry in episode.portfolio.ledger.transactions if entry.type in PAID]
+    assert [(e.timestamp, e.quantity * e.price) for e in paid] == [
+        (entry.timestamp, entry.quantity * entry.price)
+        for entry in result.run.pipeline.portfolio.ledger.transactions
+        if entry.type in PAID
+    ]
+    assert (len(paid) > 6) == bool(schedule)
+
+
+def test_an_episodes_rewards_hold_what_its_book_was_paid() -> None:
+    """The same actions on the same prices: the difference in reward is the payments."""
+
+    told, bare = (EpisodeEnvironment(_spec(schedule=s)) for s in (TOLD, EMPTY_SCHEDULE))
+    rewards: dict[bool, list[Decimal]] = {}
+    for environment in (told, bare):
+        environment.reset(31)
+        steps = [environment.step((0.0, 0.0)) for _ in range(20)]
+        rewards[environment is told] = [step.reward for step in steps]
+    assert set(rewards[False]) == {Decimal(0)}, "nothing held, and nothing paid on it"
+    decided = DAY * 5 + told.first_instant
+    interest = [
+        entry.quantity * entry.price
+        for entry in told.state.pipeline.portfolio.ledger.transactions
+        if entry.type is TransactionType.INTEREST and entry.timestamp > decided
+    ]
+    assert len(interest) == 3
+    assert sum(rewards[True], Decimal(0)) == sum(interest, Decimal(0)) > 0
+
+
+def test_what_is_dated_at_a_decision_is_in_the_account_it_is_made_on() -> None:
+    """Interest posted at the instant of the third decision: its step's reward, and no other's."""
+
+    environment = EpisodeEnvironment(_spec())
+    environment.reset(31)
+    third = environment.first_instant + (5 + 3) * DAY
+    posted = ScheduledInterest(
+        "USD",
+        date(2020, 1, 1),
+        date(2020, 1, 8),
+        third,
+        DayCount.ACT_360,
+        (FinancingTier(None, Decimal("0.05")),),
+        credit_rate=Decimal("0.03"),
+    )
+    told = EpisodeEnvironment(_spec(schedule=RunSchedule.of(interest=[posted])))
+    told.reset(31)
+    rewards = [told.step((0.0, 0.0)).reward for _ in range(6)]
+
+    assert [reward > 0 for reward in rewards] == [False, False, True, False, False, False]
+
+
+#: The name v4.3.0 gives ``_spec()``.
+NAMED_BY_V4_3_0 = "4695ec3ae30492d3c7d573e2ce9de044c60bbb54026a1ea380159db1323e84ee"
+
+
+def test_an_environment_told_something_is_another_and_one_told_nothing_is_what_it_was() -> None:
+    bare = EpisodeEnvironment(_spec()).environment_id
+    assert bare == NAMED_BY_V4_3_0
+    assert EpisodeEnvironment(_spec(schedule=EMPTY_SCHEDULE)).environment_id == bare
+    assert EpisodeEnvironment(_spec(schedule=TOLD)).environment_id != bare
+    with pytest.raises(EpisodeError, match="schedule is a RunSchedule"):
+        _spec(schedule=None)
 
 
 def test_an_action_outside_its_space_is_refused_and_the_episode_goes_on() -> None:

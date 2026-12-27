@@ -80,11 +80,12 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from enum import Enum, auto
 from typing import Any
 
-from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, finite_decimal
+from alphalab.common.instant import finite_instant, read_instant
 from alphalab.conventions.business_days import BusinessDayConvention, Tenor
 from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.instrument.exceptions import InstrumentInputError
@@ -93,11 +94,17 @@ from alphalab.options.expiration import SettlementStyle
 from alphalab.rates.exceptions import RatesInputError
 from alphalab.rates.terms import (
     RATES_TERMS_KINDS,
+    CreditDefaultSwapTerms,
+    CreditIndexTerms,
     FloaterTerms,
     FraTerms,
     LinkerTerms,
+    RatesTerms,
     RepoTerms,
+    SecuritiesLoanTerms,
+    StructuredNoteTerms,
     SwapTerms,
+    TotalReturnSwapTerms,
     rates_terms_from_primitives,
     rates_terms_to_primitives,
 )
@@ -832,7 +839,9 @@ class FxLine:
     line may leave ``currency`` owing beyond its cash, by at most ``amount``:
     the deficit a currency hedge carries, selling forward what the book holds
     in securities rather than cash. A line is a limit, not a margin: nothing
-    is required against it.
+    is required against it. A dealer that asks for collateral is an
+    :class:`~alphalab.portfolio.agreements.FxMarginAgreement` on the account
+    (v4.4, ADR-0085), and a pair is on one or the other.
 
     Attributes:
         currency: The currency deals in the pair may owe: the pair's base or
@@ -941,6 +950,11 @@ type ContractTerms = (
     | FloaterTerms
     | LinkerTerms
     | RepoTerms
+    | CreditDefaultSwapTerms
+    | CreditIndexTerms
+    | TotalReturnSwapTerms
+    | SecuritiesLoanTerms
+    | StructuredNoteTerms
 )
 
 
@@ -960,7 +974,7 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
 
     if terms is None:
         return None
-    if isinstance(terms, SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms):
+    if isinstance(terms, RatesTerms):
         return rates_terms_to_primitives(terms)
     if isinstance(terms, FxTerms):
         dates = terms.value_dates
@@ -1056,7 +1070,7 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
 def _deliverable_in(value: Any) -> Deliverable | None:
     if value is None:
         return None
-    return Deliverable(str(value["asset_id"]), Decimal(value["units"]))
+    return Deliverable(str(value["asset_id"]), finite_decimal(value["units"], "units"))
 
 
 def _basket_in(value: Any) -> tuple[Deliverable, ...]:
@@ -1074,13 +1088,15 @@ def _adjustment_in(value: Any) -> TermsAdjustment:
     if deliverable is None:
         raise InstrumentInputError("An adjustment's deliverable is never null.")
     return TermsAdjustment(
-        effective_at=float(value["effective_at"]),
-        strike=Decimal(value["strike"]),
+        effective_at=finite_instant(value["effective_at"], "effective_at"),
+        strike=finite_decimal(value["strike"], "strike"),
         deliverable=deliverable,
         basket=_basket_in(value["basket"]),
-        cash_per_contract=Decimal(value["cash_per_contract"]),
+        cash_per_contract=finite_decimal(value["cash_per_contract"], "cash_per_contract"),
         reason=str(value["reason"]),
-        announced_at=None if value.get("announced_at") is None else float(value["announced_at"]),
+        announced_at=None
+        if value.get("announced_at") is None
+        else finite_instant(value["announced_at"], "announced_at"),
     )
 
 
@@ -1148,8 +1164,8 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
         if kind == "forward":
             return ForwardContractTerms(
                 underlying=str(value["underlying"]),
-                delivers_at=float(value["delivers_at"]),
-                delivery_price=Decimal(value["delivery_price"]),
+                delivers_at=finite_instant(value["delivers_at"], "delivers_at"),
+                delivery_price=finite_decimal(value["delivery_price"], "delivery_price"),
                 settlement=SettlementStyle[value["settlement"]],
                 deliverable=_deliverable_in(value["deliverable"]),
             )
@@ -1162,15 +1178,17 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
             fractions = value.get("fractions")
             return OptionTerms(
                 option_type=OptionType[value["option_type"]],
-                strike=Decimal(value["strike"]),
+                strike=finite_decimal(value["strike"], "strike"),
                 exercise_style=ExerciseStyle[value["exercise_style"]],
                 settlement=SettlementStyle[value["settlement"]],
                 deliverable=deliverable,
-                expires_at=float(value["expires_at"]),
+                expires_at=finite_instant(value["expires_at"], "expires_at"),
                 automatic_exercise=None if rule is None else AutomaticExercise(Decimal(rule)),
-                exercisable_from=None if start is None else float(start),
+                exercisable_from=None if start is None else read_instant(start),
                 basket=_basket_in(value.get("basket", ())),
-                cash_per_contract=Decimal(value.get("cash_per_contract", "0")),
+                cash_per_contract=finite_decimal(
+                    value.get("cash_per_contract", "0"), "cash_per_contract"
+                ),
                 consideration_currency=value.get("consideration_currency"),
                 fractions=None
                 if fractions is None
@@ -1178,16 +1196,17 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
                     None if fractions["price"] is None else Decimal(fractions["price"])
                 ),
                 exercise_windows=tuple(
-                    (float(start), float(end)) for start, end in value.get("exercise_windows", ())
+                    (read_instant(start), read_instant(end))
+                    for start, end in value.get("exercise_windows", ())
                 ),
                 adjustments=tuple(_adjustment_in(a) for a in value.get("adjustments", ())),
                 consideration_rate=(
                     None
                     if value.get("consideration_rate") is None
-                    else Decimal(value["consideration_rate"])
+                    else finite_decimal(value["consideration_rate"], "consideration_rate")
                 ),
             )
-    except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} are not contract terms: {exc}.") from exc
     raise InstrumentInputError(
         f"{where} are of kind {value.get('kind')!r}, not option, future, forward, fx, "

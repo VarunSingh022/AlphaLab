@@ -63,8 +63,8 @@ its hash, as `docs/INTEGRATION.md` shows -- so that this distribution's
 this distribution beside it:
 
 ```bash
-pip install "alphalab @ https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0/alphalab-4.3.0-py3-none-any.whl"
-pip install "alphalab-compute @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-compute"
+pip install "alphalab @ https://github.com/VarunSingh022/AlphaLab/releases/download/v4.4.0/alphalab-4.4.0-py3-none-any.whl"
+pip install "alphalab-compute @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0#subdirectory=distributions/alphalab-compute"
 ```
 
 From a checkout, install both in editable mode:

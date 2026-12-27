@@ -92,6 +92,38 @@ class MarginCall(RiskEvent):
 
 @slot_init
 @dataclass(frozen=True, slots=True)
+class FxMarginCall(RiskEvent):
+    """An FX dealer called for margin on the account's forwards (v4.4, ADR-0085).
+
+    Recorded at the market event the collateral is found below the maintenance
+    requirement at, with what the run did about it: what it paid from its cash,
+    and the offsetting orders it placed for what it could not -- each strategy's
+    own, through the canonical path -- or none.
+
+    Attributes:
+        dealer: Whose margin agreement called.
+        currency: The agreement's collateral currency, which every amount is in.
+        initial_requirement: What the deals require at the initial rates.
+        maintenance_requirement: What they require at the maintenance rates.
+        posted: What the dealer held before the call; negative for the dealer's
+            cash the account held.
+        called: What restores the initial requirement, as the agreement moves it.
+        paid: What the account's cash paid of it.
+        orders: The offsetting orders placed, by order id; empty when none was.
+    """
+
+    dealer: str
+    currency: str
+    initial_requirement: Decimal
+    maintenance_requirement: Decimal
+    posted: Decimal
+    called: Decimal
+    paid: Decimal
+    orders: tuple[str, ...]
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
 class BuyIn(RiskEvent):
     """A recalled short was bought in (v4.2.0, ledger FUT-022).
 

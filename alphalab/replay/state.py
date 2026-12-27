@@ -13,6 +13,7 @@ from enum import Enum, auto
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import slot_init
+from alphalab.common.instant import seconds_between
 from alphalab.replay.events import ReplaySystemEvent
 from alphalab.replay.loader import HistoricalEventProtocol
 from alphalab.replay.metrics import ReplayMetrics
@@ -50,6 +51,6 @@ class ReplayState:
         return ReplayMetrics(
             events_processed=self.current_index,
             total_events=len(self.events),
-            elapsed_replay_time=self.current_timestamp - self.session.start_time,
+            elapsed_replay_time=seconds_between(self.session.start_time, self.current_timestamp),
             elapsed_real_time=elapsed_real,
         )

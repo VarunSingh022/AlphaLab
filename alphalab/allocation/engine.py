@@ -1,11 +1,13 @@
 """Pure functional Allocation Engine."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal
 from types import MappingProxyType
 from typing import Final
 
 from alphalab.allocation.allocator import IntentAllocator
+from alphalab.allocation.alternatives import Alternative, SetOfAlternatives, _Sets
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.ceilings import StrategyCapital, adding_exposure
 from alphalab.allocation.constraints import AllocationConstraints
@@ -18,20 +20,20 @@ from alphalab.allocation.events import (
     AllocationStarted,
     BudgetExceeded,
     NettingCompleted,
+    StrategyCapitalSet,
 )
 from alphalab.allocation.exceptions import (
     AllocationValidationError,
     SizingRefusedError,
     UnknownReservationError,
 )
-from alphalab.allocation.netting import NettingEngine
+from alphalab.allocation.netting import _netted
 from alphalab.allocation.sizing import QUANTITY_QUANTUM, SizingModel
 from alphalab.allocation.state import AllocationState
 from alphalab.allocation.validation import validate_long_only, validate_net_quantity
-from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import new_id
+from alphalab.common.ids import _new_id_text
 from alphalab.common.order_terms import OrderTerms
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.conventions.lot import LotSpecification, round_down_to_lot
@@ -40,15 +42,37 @@ from alphalab.core.enums import Side
 from alphalab.core.order_request import OrderRequest
 from alphalab.strategy.events import Intent, IntentKind
 from alphalab.strategy.exceptions import InvalidIntentError
-from alphalab.strategy.validation import validate_intent
+from alphalab.strategy.validation import _ORDERS, validate_intent
+
+
+@dataclass(frozen=True, slots=True)
+class DeclinedIntent:
+    """What a batch asked for and no request was made of (v4.4, ADR-0098).
+
+    What :class:`~alphalab.allocation.events.AllocationRejected` and
+    :class:`~alphalab.allocation.events.BudgetExceeded` record of a batch, addressed: so
+    that a caller can tell each strategy what it will not get.
+
+    Attributes:
+        refusal_id: The event that records it. For an order dropped with its whole batch,
+            which one event records, the order's own identifier.
+        asset_id: The instrument.
+        strategy_ids: Who asked for it.
+        reason: Why, in the event's words.
+    """
+
+    refusal_id: str
+    asset_id: str
+    strategy_ids: tuple[str, ...]
+    reason: str
 
 
 class AllocationEngine:
     """Stateless engine responsible for sizing, netting, and budgeting."""
 
-    @staticmethod
-    def _create_id() -> str:
-        return str(new_id())
+    #: An identifier's text, minted in one call: a record mints some twenty, and a
+    #: method of its own was a frame each (v4.4, FUT-054).
+    _create_id = staticmethod(_new_id_text)
 
     @staticmethod
     def initialize(budget: CapitalBudget) -> AllocationState:
@@ -71,6 +95,8 @@ class AllocationEngine:
         lots: Mapping[str, LotSpecification] = MappingProxyType({}),
         minimum_notionals: Mapping[str, Decimal] = MappingProxyType({}),
         multipliers: Mapping[str, Decimal] = MappingProxyType({}),
+        declined: list[DeclinedIntent] | None = None,
+        alternatives: Mapping[SetOfAlternatives, tuple[Alternative, ...]] = MappingProxyType({}),
     ) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
         """
                 Processes a batch of intents, sizes them, applies cross-strategy netting,
@@ -96,7 +122,9 @@ class AllocationEngine:
         ``budget_prices`` is the same assets priced in the **budget's** currency, and
                 it is empty for the single-currency run that is every run before v2.17. An
                 asset absent from it is priced by ``market_prices``, which is what this
-                always did.
+                always did. Only the assets ``intents`` name are read from it, and each
+                price is exact: it is multiplied by a quantity here, so rounding it as
+                money is rounded would mis-size what is bought (V44-F39).
 
                 The two maps exist because two different questions are being asked, and
                 the asymmetry is deliberate:
@@ -145,10 +173,27 @@ class AllocationEngine:
                 commits is the exposure it adds to the strategy's own position plus
                 its share of its working orders -- ``working`` -- so a reduction
                 commits nothing and always passes. See :mod:`alphalab.allocation.ceilings`.
+
+        ``declined``, where the caller gives a list, is given a :class:`DeclinedIntent`
+                for everything the batch asked for and is refused (v4.4, ADR-0098). An
+                intent that comes to nothing -- its target is held already, or it rounds
+                to no unit -- is not refused, and nor is one stated twice, which is
+                counted once.
+
+        ``alternatives`` is what already works of each set an intent adds to: orders
+                whose terms name the same ``one_of`` (v4.4, ADR-0099), each of which
+                ``positions`` and ``working`` count once. An intent is judged in place
+                of the others of its set, so a stop beside a target adds nothing to
+                what they close, and a target quantity is measured without them. It
+                nets with no other strategy's. Each order still reserves what it alone
+                would add.
         """
-        events = state.events.append(
-            AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
-        )
+        started = AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
+        if not intents:
+            return evolve(state, events=state.events.append(started)), ()
+        # The batch's events, appended to the state's together where it is
+        # returned: a view an event was read by nothing (v4.4, FUT-054).
+        events: list[AllocationEvent] = [started]
 
         # 1. Validation. Only a validation refusal is a rejection: anything else
         # raised here is a defect and propagates, where until v3.12 every
@@ -162,72 +207,22 @@ class AllocationEngine:
             try:
                 validate_intent(intent)
             except InvalidIntentError as refusal:
-                events = events.append(
-                    AllocationRejected(AllocationEngine._create_id(), timestamp, str(refusal))
-                )
+                _decline(
+                    events, declined, timestamp, str(refusal),
+                    intent.instrument, (intent.strategy_id,),
+                )  # fmt: skip
                 continue
-            if intent.kind is IntentKind.EXERCISE:
-                # Not an order (FUT-014): sized here it would read as a target.
-                events = events.append(
+            if intent.kind not in _ORDERS:
+                events.append(
                     AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s exercise of {intent.target} {intent.instrument} "
-                        "is not an order and is not allocated: the execution pipeline carries "
-                        "it out (ExecutionPipeline routes it before allocation).",
+                        AllocationEngine._create_id(), timestamp, _not_an_order(intent)
                     )
                 )
                 continue
-            if intent.kind is IntentKind.AMEND:
-                # Not an order: the pipeline amends the order, or places its
-                # replacement as an ordinary delta (FUT-029).
-                events = events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s amend in {intent.instrument} is not an "
-                        "order and is not allocated: the execution pipeline carries it out.",
-                    )
-                )
-                continue
-            if intent.kind is IntentKind.ELECT:
-                # Not an order: an election is recorded for its action (FUT-024).
-                events = events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s election in {intent.instrument} is not an "
-                        "order and is not allocated: the execution pipeline records it.",
-                    )
-                )
-                continue
-            if intent.kind is IntentKind.CANCEL:
-                # Not an order either: the pipeline withdraws working orders.
-                events = events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s cancel in {intent.instrument} is not an order "
-                        "and is not allocated: the execution pipeline carries it out.",
-                    )
-                )
-                continue
-            if intent.kind is IntentKind.PACKAGE:
-                # Not one order but several, which the pipeline allocates as its
-                # legs, each package in a batch of its own (ADR-0062): sized
-                # here it would read as a delta of its label.
-                events = events.append(
-                    AllocationRejected(
-                        AllocationEngine._create_id(),
-                        timestamp,
-                        f"{intent.strategy_id}'s package {intent.instrument} is not one order "
-                        "and is not allocated whole: the execution pipeline allocates its legs.",
-                    )
-                )
-                continue
-            key = _intent_key(intent)
-            if key in seen:
-                events = events.append(
+            counted = len(seen)
+            seen.add(_intent_key(intent))
+            if len(seen) == counted:
+                events.append(
                     AllocationRejected(
                         AllocationEngine._create_id(),
                         timestamp,
@@ -237,17 +232,17 @@ class AllocationEngine:
                     )
                 )
                 continue
-            seen.add(key)
             valid_intents.append(intent)
 
         if not valid_intents:
-            return evolve(state, events=events), ()
+            return evolve(state, events=state.events.extend(events)), ()
 
         # 2. Sizing, one intent at a time: a refusal names its intent and the
         # rest of the batch is sized. A model that sizes by value reads what one
         # unit is worth, which the multiplier scales.
-        unit_prices = _per_unit(market_prices, multipliers)
-        unit_budget_prices = _per_unit(budget_prices, multipliers)
+        sets = _Sets(alternatives)
+        unit_prices = _per_unit(market_prices, multipliers, valid_intents)
+        unit_budget_prices = _per_unit(budget_prices, multipliers, valid_intents)
         sized_deltas: list[tuple[str, str, OrderTerms, Decimal]] = []
         for intent in valid_intents:
             try:
@@ -265,11 +260,13 @@ class AllocationEngine:
                         lots.get(intent.instrument),
                         minimum_notionals.get(intent.instrument),
                         whole_units=constraints.enforce_integer_quantities,
+                        sets=sets,
                     )
             except SizingRefusedError as refusal:
-                events = events.append(
-                    AllocationRejected(AllocationEngine._create_id(), timestamp, str(refusal))
-                )
+                _decline(
+                    events, declined, timestamp, str(refusal),
+                    intent.instrument, (intent.strategy_id,),
+                )  # fmt: skip
                 continue
             if intent.kind is not IntentKind.DELTA and quantity == 0:
                 # The strategy already holds its target, to the nearest lot.
@@ -280,13 +277,13 @@ class AllocationEngine:
         # exposure an order adds (OFE-003).
         strategy_commitments: Mapping[tuple[str, str, OrderTerms], Decimal] = _NO_COMMITMENTS
         if state.budget.enforce_strategy_budgets and sized_deltas:
-            sized_deltas, strategy_commitments, events = _within_ceilings(
-                state, sized_deltas, unit_prices, unit_budget_prices, working, timestamp, events
-            )
+            sized_deltas, strategy_commitments = _within_ceilings(
+                state, sized_deltas, unit_prices, unit_budget_prices, working, timestamp, events,
+                declined, _Sets(alternatives),
+            )  # fmt: skip
 
         # 3. Netting, per asset and terms: only equal terms net (EXE-003).
-        net_quantities = NettingEngine.net_by_terms(sized_deltas)
-        contributions_by_key = NettingEngine.contributions_by_terms(sized_deltas)
+        netted = _netted(sized_deltas)
 
         # 4. Enforce constraints & Budget Pre-check
         total_notional = _ZERO_MONEY
@@ -298,7 +295,7 @@ class AllocationEngine:
         # now take two.
         projected = dict(positions) if positions is not None else None
 
-        for (asset_id, terms), net_qty in net_quantities.items():
+        for asset_id, terms, net_qty, asked in netted:
             if constraints.enforce_integer_quantities:
                 # Nearest unit, ties to even, before anything reads the quantity:
                 # long-only judges the order that will be sent.
@@ -316,18 +313,26 @@ class AllocationEngine:
                         "refused rather than rounded to an order nobody asked for."
                     )
                 held = None if projected is None else projected.get(asset_id, _ZERO)
+                of: SetOfAlternatives | None = None
+                if terms.one_of is not None and held is not None:
+                    # Judged in place of the others of its set, which it nets with no
+                    # other strategy's of (ADR-0099).
+                    of = (asked[0].strategy_id, asset_id, terms.one_of)
+                    held = sets.beside(of, held)
                 if not constraints.allow_shorting:
                     if held is None:
                         validate_net_quantity(net_qty, enforce_long_only=True)
                     else:
                         validate_long_only(asset_id, net_qty, held)
             except AllocationValidationError as e:
-                events = events.append(
-                    AllocationRejected(AllocationEngine._create_id(), timestamp, str(e))
-                )
+                _decline(events, declined, timestamp, str(e), asset_id, _askers(asked))
                 continue
             if projected is not None and held is not None:
-                projected[asset_id] = held + net_qty
+                projected[asset_id] = (
+                    held + net_qty
+                    if of is None
+                    else sets.with_one_more(of, projected.get(asset_id, _ZERO), net_qty)
+                )
 
             side = Side.BUY if net_qty > _ZERO else Side.SELL
             abs_qty = abs(net_qty)
@@ -357,7 +362,7 @@ class AllocationEngine:
             commitment = adding * budget_price.copy_abs()
             total_notional += commitment
 
-            events = events.append(
+            events.append(
                 NettingCompleted(
                     AllocationEngine._create_id(), timestamp, asset_id, abs_qty, side.name
                 )
@@ -366,20 +371,20 @@ class AllocationEngine:
             emitted.append(
                 (
                     OrderRequest(
-                        order_id=AllocationEngine._create_id(),
+                        AllocationEngine._create_id(),  # order_id
                         # A netted order can represent several strategies, so it has
                         # no single owner and says so. Until v2.6 this carried the
                         # fabricated "ALLOC-NETTED", which the OMS then indexed as
                         # though it were a strategy. Attribution reads
                         # ``contributions``. See ADR-0015 decision 4.
-                        strategy_id="",
-                        asset_id=asset_id,
-                        side=side,
-                        quantity=abs_qty,
-                        price=price,
-                        timestamp=timestamp,
-                        contributions=contributions_by_key.get((asset_id, terms), ()),
-                        terms=terms,
+                        "",  # strategy_id
+                        asset_id,
+                        side,
+                        abs_qty,  # quantity
+                        price,
+                        timestamp,
+                        asked,  # contributions
+                        terms,
                     ),
                     commitment,
                     reduces,
@@ -419,7 +424,7 @@ class AllocationEngine:
                 "Requested notional plus outstanding commitment exceeds global "
                 "capital or exposure limits."
             )
-            events = events.append(
+            events.append(
                 BudgetExceeded(
                     AllocationEngine._create_id(), timestamp, reason, total_notional, remaining
                 )
@@ -428,10 +433,14 @@ class AllocationEngine:
             # returned state differs from the input only by these events --
             # history, reservations and notional_allocated are untouched, so a
             # rejected allocation changes no prior reservation.
-            return evolve(state, events=events), ()
+            if declined is not None:
+                for order in orders:
+                    askers = _askers(order.contributions)
+                    declined.append(DeclinedIntent(order.order_id, order.asset_id, askers, reason))
+            return evolve(state, events=state.events.extend(events)), ()
 
         # 6. Finalization
-        events = events.append(
+        events.append(
             AllocationCompleted(
                 AllocationEngine._create_id(), timestamp, len(orders), total_notional
             )
@@ -461,7 +470,7 @@ class AllocationEngine:
         new_state = evolve(
             state,
             history=state.history.extend(orders),
-            events=events,
+            events=state.events.extend(events),
             notional_allocated=state.notional_allocated + total_notional,
             reservations=reservations,
             contributions=contributions,
@@ -469,6 +478,66 @@ class AllocationEngine:
         )
 
         return new_state, tuple(orders)
+
+    @staticmethod
+    def set_strategy_capital(
+        state: AllocationState,
+        strategy_id: str,
+        capital: Decimal,
+        timestamp: float,
+        *,
+        allocator: str,
+    ) -> AllocationState:
+        """Give ``strategy_id`` ``capital`` from here on, for the budget's allocator (ADR-0096).
+
+        It is what the strategy's later intents are sized against and, where
+        the budget enforces ceilings, the most it may commit. Nothing the
+        strategy holds or has working moves: one that has committed more than a
+        lower ceiling can only reduce until it is under it. An amount the
+        strategy already has changes nothing and is not recorded; any other is,
+        as a :class:`~alphalab.allocation.events.StrategyCapitalSet`.
+
+        Raises:
+            AllocationValidationError: If the budget names another allocator, or
+                none; states no amount for ``strategy_id``; or ``capital`` is not
+                a finite, non-negative amount.
+        """
+
+        budget = state.budget
+        if not budget.allocator or allocator != budget.allocator:
+            named = f"it is {budget.allocator}'s" if budget.allocator else "it names no allocator"
+            raise AllocationValidationError(
+                f"{allocator} may not divide this budget's capital: {named} "
+                "(CapitalBudget.allocator)."
+            )
+        previous = budget.strategy_budgets.get(strategy_id)
+        if previous is None:
+            raise AllocationValidationError(
+                f"The budget states no amount for {strategy_id!r}, so there is none to change: "
+                "state each member's in CapitalBudget.strategy_budgets, zero for one that starts "
+                f"with nothing. It states one for {sorted(budget.strategy_budgets)}."
+            )
+        if not isinstance(capital, Decimal) or not capital.is_finite() or capital < 0:
+            raise AllocationValidationError(
+                f"A strategy's capital is a finite, non-negative Decimal, got {capital!r}."
+            )
+        if capital == previous:
+            return state
+        divided = {**budget.strategy_budgets, strategy_id: capital}
+        return evolve(
+            state,
+            budget=replace(budget, strategy_budgets=divided),
+            events=state.events.append(
+                StrategyCapitalSet(
+                    AllocationEngine._create_id(),
+                    timestamp,
+                    strategy_id,
+                    capital,
+                    previous,
+                    allocator,
+                )
+            ),
+        )
 
     @staticmethod
     def reserved_notional(state: AllocationState, order_id: str) -> Decimal:
@@ -550,7 +619,7 @@ class AllocationEngine:
         unit_value = (
             ACCOUNTING_CONTEXT.divide(executed_notional, abs(signed_quantity))
             if ceilinged and executed_notional is not None
-            else Decimal("0")
+            else _ZERO
         )
         strategy_capital = state.strategy_capital
         for strategy_id, share in split_by_contribution(
@@ -560,7 +629,7 @@ class AllocationEngine:
             if held is None:
                 # Built only when missing, not as get's default on every fill (v4.3, WS-15).
                 held = PersistentMap()
-            before = held.get(asset_id, Decimal("0"))
+            before = held.get(asset_id, _ZERO)
             positions = positions.set(strategy_id, held.set(asset_id, before + share))
             if ceilinged and state.budget.strategy_ceiling(strategy_id) is not None:
                 capital = strategy_capital.get(strategy_id, _NO_CAPITAL)
@@ -601,7 +670,9 @@ class AllocationEngine:
         from a ceilinged strategy's deployed capital -- a target measured against
         a position the venue has closed would ask for it back as a trade. Returns
         the state and each strategy's share as it stood, the attribution of the
-        settlement. Nothing is recorded where nothing was.
+        settlement: positive on the side the position was, and negative for a
+        strategy that held the other (since v4.4: V44-F73). Nothing is recorded
+        where nothing was.
         """
 
         positions = state.strategy_positions
@@ -610,11 +681,12 @@ class AllocationEngine:
         shares: list[StrategyContribution] = []
         restated = positions
         capital = state.strategy_capital
+        net = sum((held.get(asset_id, _ZERO) for held in positions.values()), _ZERO)
         for strategy_id, held in positions.items():
             quantity = held.get(asset_id)
             if quantity is None or quantity == 0:
                 continue
-            shares.append(StrategyContribution(strategy_id, quantity.copy_abs()))
+            shares.append(StrategyContribution(strategy_id, -quantity if net < 0 else quantity))
             restated = restated.set(strategy_id, held.delete(asset_id))
             if strategy_id in capital:
                 capital = capital.set(
@@ -733,14 +805,14 @@ class AllocationEngine:
         if reserved is None:
             # The order holds no reservation (it was released, or fully
             # consumed by earlier fills). Record the execution; nothing to free.
-            consumed = Decimal("0.00")
+            consumed = _ZERO_MONEY
             reservations = state.reservations
         else:
             consumed = min(reserved, executed_notional)
             remaining = reserved - consumed
             reservations = (
                 state.reservations.delete(order_id)
-                if remaining <= Decimal("0.00")
+                if remaining <= _ZERO_MONEY
                 else state.reservations.set(order_id, remaining)
             )
 
@@ -788,22 +860,70 @@ class AllocationEngine:
         )
 
 
-def _per_unit(
-    prices: Mapping[str, Decimal], multipliers: Mapping[str, Decimal]
-) -> Mapping[str, Decimal]:
-    """``prices`` with each multiplied asset's price scaled to one unit's value.
+def _not_an_order(intent: Intent) -> str:
+    """Why an instruction is not allocated: the execution pipeline carries it out."""
 
-    The same mapping, untouched, when nothing has a multiplier -- which is every
-    run that declares none, so its arithmetic is exactly what it was.
+    asked = f"{intent.strategy_id}'s"
+    if intent.kind is IntentKind.EXERCISE:
+        # Sized here it would read as a target (FUT-014).
+        return (
+            f"{asked} exercise of {intent.target} {intent.instrument} "
+            "is not an order and is not allocated: the execution pipeline carries "
+            "it out (ExecutionPipeline routes it before allocation)."
+        )
+    if intent.kind is IntentKind.AMEND:
+        # The pipeline amends the order, or places its replacement as an ordinary
+        # delta (FUT-029).
+        return (
+            f"{asked} amend in {intent.instrument} is not an "
+            "order and is not allocated: the execution pipeline carries it out."
+        )
+    if intent.kind is IntentKind.ELECT:
+        # An election is recorded for its action (FUT-024).
+        return (
+            f"{asked} election in {intent.instrument} is not an "
+            "order and is not allocated: the execution pipeline records it."
+        )
+    if intent.kind is IntentKind.CANCEL:
+        # The pipeline withdraws working orders.
+        return (
+            f"{asked} cancel in {intent.instrument} is not an order "
+            "and is not allocated: the execution pipeline carries it out."
+        )
+    if intent.kind is IntentKind.CAPITAL:
+        # The pipeline divides the budget (ADR-0096).
+        return (
+            f"{asked} capital for {intent.instrument} is not an order "
+            "and is not allocated: the execution pipeline sets it."
+        )
+    # A package is not one order but several, which the pipeline allocates as its
+    # legs, each package in a batch of its own (ADR-0062): sized here it would read
+    # as a delta of its label.
+    return (
+        f"{asked} package {intent.instrument} is not one order "
+        "and is not allocated whole: the execution pipeline allocates its legs."
+    )
+
+
+def _per_unit(
+    prices: Mapping[str, Decimal], multipliers: Mapping[str, Decimal], intents: Sequence[Intent]
+) -> Mapping[str, Decimal]:
+    """What one unit of each asset ``intents`` name is worth: its price, times any multiplier.
+
+    ``prices`` itself, untouched, when nothing has a multiplier -- which is every
+    run that declares none, so its arithmetic is exactly what it was. Otherwise the
+    batch's own assets alone: until v4.4 every price of the run was copied to scale
+    one of them.
     """
 
     if not multipliers or not prices:
         return prices
-    scaled = dict(prices)
-    for asset_id, multiplier in multipliers.items():
-        price = scaled.get(asset_id)
+    scaled: dict[str, Decimal] = {}
+    for intent in intents:
+        price = prices.get(intent.instrument)
         if price is not None:
-            scaled[asset_id] = price * multiplier
+            multiplier = multipliers.get(intent.instrument)
+            scaled[intent.instrument] = price if multiplier is None else price * multiplier
     return scaled
 
 
@@ -819,6 +939,28 @@ _ZERO: Final = Decimal("0")
 _ZERO_MONEY: Final = Decimal("0.00")
 
 
+def _askers(contributions: tuple[StrategyContribution, ...]) -> tuple[str, ...]:
+    """The strategies whose intents an order nets."""
+
+    return tuple(contribution.strategy_id for contribution in contributions)
+
+
+def _decline(
+    events: list[AllocationEvent],
+    declined: list[DeclinedIntent] | None,
+    timestamp: float,
+    reason: str,
+    asset_id: str,
+    strategy_ids: tuple[str, ...],
+) -> None:
+    """Record a refusal in the batch's events, and address it for a caller that tells of it."""
+
+    refusal_id = AllocationEngine._create_id()
+    events.append(AllocationRejected(refusal_id, timestamp, reason))
+    if declined is not None:
+        declined.append(DeclinedIntent(refusal_id, asset_id, strategy_ids, reason))
+
+
 def _within_ceilings(
     state: AllocationState,
     sized_deltas: list[tuple[str, str, OrderTerms, Decimal]],
@@ -826,18 +968,22 @@ def _within_ceilings(
     unit_budget_prices: Mapping[str, Decimal],
     working: Mapping[tuple[str, str], Decimal],
     timestamp: float,
-    events: AppendOnlyLog[AllocationEvent],
+    events: list[AllocationEvent],
+    declined: list[DeclinedIntent] | None = None,
+    sets: _Sets | None = None,
 ) -> tuple[
     list[tuple[str, str, OrderTerms, Decimal]],
     Mapping[tuple[str, str, OrderTerms], Decimal],
-    AppendOnlyLog[AllocationEvent],
 ]:
-    """The sized deltas each strategy's ceiling admits, what each commits, and the refusals.
+    """The sized deltas each strategy's ceiling admits and what each commits.
+
+    Each refusal is appended to ``events``, the batch's own.
 
     Judged in batch order, one delta at a time, against the strategy's committed
     capital plus what its earlier admitted deltas commit; a refused delta is not
     counted toward its strategy's position, so a later reduction is judged
-    against what was admitted. A strategy with no ceiling commits nothing here.
+    against what was admitted. A strategy with no ceiling commits nothing here. An
+    alternative is judged in place of the others of its set (ADR-0099).
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -861,7 +1007,9 @@ def _within_ceilings(
                 else positions.get(strategy_id, PersistentMap()).get(asset_id, Decimal("0"))
             )
             held = ctx.add(own, working.get(key, Decimal("0")))
-        added = adding_exposure(held, quantity)
+        of = None if terms.one_of is None or sets is None else (*key, terms.one_of)
+        before = held if of is None or sets is None else sets.beside(of, held)
+        added = adding_exposure(before, quantity)
         unit = unit_budget_prices.get(asset_id, unit_prices.get(asset_id, Decimal("0")))
         commitment = ctx.multiply(added, unit.copy_abs())
         if commitment > 0:
@@ -880,17 +1028,19 @@ def _within_ceilings(
                     "orders that reduce what it holds are not."
                 )
             if refusal is not None:
-                events = events.append(
-                    AllocationRejected(AllocationEngine._create_id(), timestamp, refusal)
-                )
+                _decline(events, declined, timestamp, refusal, asset_id, (strategy_id,))
                 continue
             running[strategy_id] = ctx.add(running.get(strategy_id, Decimal("0")), commitment)
-        projected[key] = ctx.add(held, quantity)
+        projected[key] = (
+            ctx.add(held, quantity)
+            if of is None or sets is None
+            else sets.with_one_more(of, held, quantity)
+        )
         commitments[(strategy_id, asset_id, terms)] = ctx.add(
             commitments.get((strategy_id, asset_id, terms), Decimal("0")), commitment
         )
         admitted.append((strategy_id, asset_id, terms, quantity))
-    return admitted, commitments, events
+    return admitted, commitments
 
 
 def _plain(amount: Decimal) -> str:
@@ -927,6 +1077,7 @@ def _target_delta(
     minimum_notional: Decimal | None,
     *,
     whole_units: bool,
+    sets: _Sets,
 ) -> Decimal:
     """The signed quantity that takes a strategy from what it has to its target.
 
@@ -966,7 +1117,11 @@ def _target_delta(
         target = ctx.divide(
             ctx.multiply(capital, scale), budget_prices.get(intent.instrument, price)
         )
-    committed = ctx.add(held, working.get((intent.strategy_id, intent.instrument), Decimal("0")))
+    share = working.get((intent.strategy_id, intent.instrument), Decimal("0"))
+    if intent.terms.one_of is not None:
+        of = (intent.strategy_id, intent.instrument, intent.terms.one_of)
+        share = sets.already(of, share, intent.terms)
+    committed = ctx.add(held, share)
     # Toward zero: a target is approached, never overshot by rounding.
     delta = ctx.subtract(target, committed).quantize(
         QUANTITY_QUANTUM, rounding=ROUND_DOWN, context=ctx
@@ -1003,6 +1158,6 @@ def _intent_key(intent: Intent) -> tuple[object, ...]:
         intent.terms,
         intent.correlation_id,
         intent.timestamp,
-        tuple(sorted(intent.metadata.items())),
+        tuple(sorted(intent.metadata.items())) if intent.metadata else (),
         intent.kind,
     )

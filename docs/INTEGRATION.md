@@ -1,7 +1,7 @@
-# Depending on AlphaLab 4.3 from an application
+# Depending on AlphaLab 4.4 from an application
 
 How a host application -- iluvtrade is the one this page was first prepared for --
-installs AlphaLab 4.3.0 and what it may rely on. Every statement here is held by
+installs AlphaLab 4.4.0 and what it may rely on. Every statement here is held by
 a test, a release gate or the certificate; where something is *not* established,
 this page says so. The checklist at the end is the order to wire it in.
 
@@ -11,7 +11,7 @@ this page says so. The checklist at the end is the order to wire it in.
 
 | | |
 | --- | --- |
-| Distribution | `alphalab` **4.3.0**: a wheel `alphalab-4.3.0-py3-none-any.whl` (pure Python) and an sdist `alphalab-4.3.0.tar.gz`, attached to the release with `SHA256SUMS-4.3.0` and `VERIFICATION-4.3.0.txt`. The optional distributions are built from the tag (below) |
+| Distribution | `alphalab` **4.4.0**: a wheel `alphalab-4.4.0-py3-none-any.whl` (pure Python) and an sdist `alphalab-4.4.0.tar.gz`, attached to the release with `SHA256SUMS-4.4.0` and `VERIFICATION-4.4.0.txt`. The optional distributions are built from the tag (below) |
 | Python | `Requires-Python: >=3.12`. **Tested on CPython 3.12, 3.13 and 3.14** -- every release gate on each, in CI and in every release's verification (ledger LIM-007). Other implementations are not tested |
 | Operating systems | **Linux, macOS and Windows**, each a required CI cell under all three interpreters (since v4.3, GAP-35; ledger BDY-027). Windows ships no IANA time-zone database: install `tzdata` there, as the Windows cells do -- the core declares no dependency, and a refused zone names the package. The benchmarks run on Linux and macOS |
 | Runtime dependencies | **None.** The standard library is the whole of it. The `dev` extra is the lint, type-check, test and build toolchain and is not needed to use the library |
@@ -22,28 +22,28 @@ this page says so. The checklist at the end is the order to wire it in.
 Preflight before publication and Release Validation after it -- run against each
 built distribution in a fresh environment, from outside any checkout: `pip
 check` finds nothing broken, no runtime requirement is declared, every module
-imports without a warning, the version is 4.3.0, `py.typed` is present, every
-public name is the one the manifest records, examples `11` and `70` to `93` run
+imports without a warning, the version is 4.4.0, `py.typed` is present, every
+public name is the one the manifest records, examples `11` and `70` to `107` run
 end to end with every socket operation refused, and `tests/consumer_contract.py` --
 the contract below, exercised through public names, a replay paused in one
 process and resumed in another included -- passes against the artifact.
 
 ## How to install it
 
-AlphaLab 4.3.0 is **not published on PyPI**, and no project of that name there
-belongs to it. Do not write a bare `alphalab==4.3.0` against a public index: if
+AlphaLab 4.4.0 is **not published on PyPI**, and no project of that name there
+belongs to it. Do not write a bare `alphalab==4.4.0` against a public index: if
 somebody registers the name, that requirement installs their package. Install
 the released artifact by a direct reference instead, and pin its hash.
 
-From the release's wheel (recommended). Download the `v4.3.0` release's
-`SHA256SUMS-4.3.0` from GitHub beside the wheel and write the pinned
+From the release's wheel (recommended). Download the `v4.4.0` release's
+`SHA256SUMS-4.4.0` from GitHub beside the wheel and write the pinned
 requirement from it -- no value is typed by hand:
 
 ```bash
-RELEASE="https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0"
-curl -fsSLO "${RELEASE}/SHA256SUMS-4.3.0"
-WHEEL_SHA256="$(grep ' alphalab-4.3.0-py3-none-any.whl$' SHA256SUMS-4.3.0 | cut -d ' ' -f 1)"
-printf 'alphalab @ %s/alphalab-4.3.0-py3-none-any.whl --hash=sha256:%s\n' "${RELEASE}" "${WHEEL_SHA256}" > requirements-alphalab.txt
+RELEASE="https://github.com/VarunSingh022/AlphaLab/releases/download/v4.4.0"
+curl -fsSLO "${RELEASE}/SHA256SUMS-4.4.0"
+WHEEL_SHA256="$(grep ' alphalab-4.4.0-py3-none-any.whl$' SHA256SUMS-4.4.0 | cut -d ' ' -f 1)"
+printf 'alphalab @ %s/alphalab-4.4.0-py3-none-any.whl --hash=sha256:%s\n' "${RELEASE}" "${WHEEL_SHA256}" > requirements-alphalab.txt
 python -m pip install --require-hashes -r requirements-alphalab.txt
 ```
 
@@ -51,7 +51,7 @@ From the tag, building the sdist locally (needs network access to fetch
 `hatchling` for the build):
 
 ```bash
-python -m pip install "alphalab @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0"
+python -m pip install "alphalab @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0"
 ```
 
 An editable install or a checkout on `sys.path` is for working on AlphaLab, not
@@ -67,7 +67,7 @@ python -m pip check
 python -c "import alphalab, alphalab.api; print(alphalab.__version__, alphalab.__file__)"
 ```
 
-The version must be `4.3.0` and the path must be inside the environment's
+The version must be `4.4.0` and the path must be inside the environment's
 `site-packages`.
 
 **The optional distributions** -- `alphalab-models` (scikit-learn, XGBoost,
@@ -79,7 +79,7 @@ above, so that its `alphalab>=4.3,<5` requirement is met by the release and
 never looked up on an index:
 
 ```bash
-python -m pip install "alphalab-models[sklearn] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
+python -m pip install "alphalab-models[sklearn] @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0#subdirectory=distributions/alphalab-models"
 ```
 
 The core never imports them (ADR-0057); each distribution's README lists its
@@ -94,15 +94,17 @@ schedule, an execution plan, a queue model, declared contract terms or a typed
 configuration needs 4.2, and one using what 4.3 added -- the trial ledger and
 validation over backtests, the model protocol, next-open fills, latency and
 per-venue execution, venue controls, depth, `alphalab.lab` and the rest of the
-CHANGELOG's 4.3.0 section --
-needs 4.3, so it can accept `>=4.3,<5`; pinning `4.3.0` exactly, with its hash,
+CHANGELOG's [4.3.0] entry -- needs 4.3. One using what 4.4 added -- timed inputs on
+every driver, an account on margin, order news at a venue, alternatives, whole
+nanoseconds, typed settings and the rest of the CHANGELOG's 4.4.0 section -- needs 4.4,
+so it can accept `>=4.4,<5`; pinning `4.4.0` exactly, with its hash,
 is what makes a deployment reproducible, and is what this release recommends.
 
 ## What the application may rely on
 
 **The public API.** Every name in `docs/api/public_api.json`: each package's
 `__all__`, and the `__all__` of `alphalab.api` and of each durable state's
-snapshot module -- 3,421 names. `tests/regression/test_public_api_manifest.py`
+snapshot module -- 3,572 names. `tests/regression/test_public_api_manifest.py`
 fails on any name added, removed or re-signed without the manifest changing,
 and each release's CHANGELOG names every removal or rebinding. Since v4.1 one
 signature reads the same on every supported interpreter (API-008). A name with a
@@ -146,8 +148,9 @@ the pause. What `restore` is given back, and refuses when it differs, by name:
   a missing, extra, reordered or altered record is refused;
 - the **live objects** -- sizing model, simulator, strategies, instrument
   registry and fill policy, configured as the run recorded them (PER-008);
-- a payload of another schema, one whose cursor and run disagree about how far
-  they have read, or one whose identifier stream does not match its log.
+- a payload of another schema, or that says it is of an older one than what it holds
+  (v4.4); one whose cursor and run disagree about how far they have read; or one whose
+  cursor's identifier stream does not match its log.
 
 `pause_when` is caller code: it runs with `uuid4` installed, so nothing it mints
 moves the replay's identifiers, and an exception it raises propagates with
@@ -162,7 +165,12 @@ v4.1 the cursor's log too) -- and about as long to capture as to replay
 
 **Determinism.** A seeded run produces the byte-identical record in one process,
 in fresh interpreters under other hash seeds, and under a hostile ambient
-`decimal` context (certificate DET-1, DET-2). Backtest, replay and paper runs of
+`decimal` context (certificate DET-1, DET-2). A run, its strategies' hooks
+included, computes in `decimal` at 34 digits, rounding half-even, whatever its
+caller has set. Outside a run a function given `Decimal`s computes in its
+caller's context, as Python's own operators do, unless its result is named by
+what defines it: a continuous futures series, a stressed dataset, and what an
+adaptive strategy learned are the same in any context (since v4.4, ADR-0101). Backtest, replay and paper runs of
 one dataset produce the same orders, fills and accounting (PAR-1). Since v4.1 a
 run's record -- and so its `result_id` -- does not depend on the host: money is
 `Decimal`, and every float a run records comes from IEEE-exact operations or a
@@ -177,15 +185,15 @@ compared by a stated tolerance.
 
 **Persistence.** A run stopped, serialized, read back and continued finishes
 byte-identical to one never stopped (certificate REP-2), and so does a paused
-replay (FUT-001). Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0 and
-v4.2.1 wrote and froze is read by 4.3.0, and so are 4.3.0's own (REP-3). Where a
-run uses nothing 4.3 added, 4.3.0 writes what 4.2.1 wrote, the run and pipeline
-schemas 4.0.0 wrote (5 and 8) among them, so it reads 4.0.0's payloads as 4.0.0
-does; a format steps only for what is new -- checkpoint 3 for a chain bound to
-its schedule, pipeline 9 for a run declaring next-open fills, a resting
-remainder, latency pricing, venues or a router. A later 4.x
-reading what 4.2 and 4.3 write is the stability policy's commitment (a persisted
-format moves only by a schema step that reads every older payload). A restore
+replay (FUT-001). Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0,
+v4.2.1 and v4.3.0 wrote and froze is read by 4.4.0, and so are 4.4.0's own (REP-3).
+Where a run uses nothing 4.3 or 4.4 added, 4.4.0 writes what 4.2.1 wrote, the run and
+pipeline schemas 4.0.0 wrote (5 and 8) among them; a format steps only for what is new.
+A later 4.x
+reading what 4.2 to 4.4 write is the stability policy's commitment (a persisted
+format moves only by a schema step that reads every older payload). A payload's
+`schema_version` is therefore often below its format's newest. Let
+`from_primitives` decide what is read, and compare it with no constant. A restore
 must be given the same sizing model, simulator and fill policy, configured the
 same way, as the run was captured with; it refuses anything else and names both
 (ledger PER-008, PER-009).
@@ -195,11 +203,41 @@ reads back after a restore as `docs/STATE_MODEL.md` states, row by row (LIM-004)
 JSON natives exactly; a `Decimal` as its exact text (rebuild it with `Decimal`),
 a tuple as a list, a non-string key as its text, an enum, `UUID` or dataclass as
 its projection; a set, a non-finite float or any other object is refused at
-capture. A strategy whose class declares `configuration_type` -- a dataclass,
-say, with `Decimal`, tuple and enum fields -- is configured only with a value of
-that type and reads it back exactly, as that type (FUT-002,
-`alphalab.strategy.configuration`). Keep a strategy's durable memory in
-`StrategyStateProtocol` state, which round-trips exactly.
+capture. A strategy whose class declares `configuration_type` -- a dataclass, say,
+with `Decimal`, tuple and enum fields -- is configured only with a value of that
+type and reads it back exactly, as that type (FUT-002,
+`alphalab.strategy.configuration`). A dataclass of yours that writes itself
+(`__serializable__`) also says how that is read: `__from_serializable__` (v4.4). For
+a class that declares nothing, an application whose users compose the settings
+passes them as `TypedConfiguration.of(settings)` (v4.4, ADR-0093):
+
+- Every value reads back as what it was, a set or a time in its zone included, and
+  `TypedConfiguration.of` refuses at once, by name, what would not.
+- The payload names each enum, dataclass and named tuple in the settings and loads none.
+  Supply them again as `RuntimeObjects.configuration_types`; a missing one is refused.
+- A process that builds its strategy from the settings reads them first: the snapshot's
+  strategy record holds the `TypedConfiguration`, `names` lists the classes it needs, and
+  `resolved(classes).value` is the settings.
+- It is another record of the configuration, so runs started so have other identities
+  than runs given the same settings plainly. Choose one way for a strategy and keep it.
+
+Keep a strategy's durable memory in `StrategyStateProtocol` state, which round-trips
+exactly.
+
+**Instants, in seconds or in whole nanoseconds.** Every instant is a float of Unix
+seconds, or, since v4.4 (ADR-0092), an `Instant`: a whole count of nanoseconds that is
+still a `float` to whatever takes one. A run keeps whichever its records state. An
+application that feeds counts keeps three rules:
+
+- Write an instant with `serialize`, `repr` or `Instant.isoformat`. `json.dumps` alone
+  writes the nearest float, and asks no one. In JSON a count is the string
+  `"1700000000000000100ns"`; a number is always decimal seconds.
+- Read one back with `alphalab.common.read_instant`, which takes either. A strategy's
+  saved state holds a count as that same text, so its `restore_state` reads an instant
+  it saved with `read_instant`, not `float`, which raises on it.
+- State every feed of a run one way. A rounded float beside counted instants is refused,
+  because which of the two came first cannot be told. `Instant.recorded` restates a
+  float at its source's own resolution, and `NanosecondClock` reads the wall clock.
 
 **What the application owns.** The process and its scheduling, broker and data
 adapters, credentials, persistence locations, the decision when to pause, and
@@ -211,19 +249,17 @@ between threads -- but running several runs concurrently in one process is
 ## What this release does not provide
 
 A vendor adapter or credential of any kind, a running service, incremental
-checkpoints of a paused replay (each is a whole capture), a configuration that
-reads back typed without declaring its type (LIM-004), timestamps in integer
-nanoseconds (5.0's, ADR-0070), testing on any implementation but CPython, and
-concurrency within one process. `ROADMAP.md`
+checkpoints of a paused replay (each is a whole capture), testing on any
+implementation but CPython, and concurrency within one process. `ROADMAP.md`
 lists each boundary and limitation with its reason.
 
 ## Checklist for iluvtrade's build
 
 In order; each step names what holds it.
 
-1. **Pin the artifact.** Depend on `alphalab-4.3.0-py3-none-any.whl` by direct
-   reference with its SHA-256 from `SHA256SUMS-4.3.0` (above), never a bare
-   `alphalab==4.3.0`. Use CPython 3.12, 3.13 or 3.14 on Linux, macOS or
+1. **Pin the artifact.** Depend on `alphalab-4.4.0-py3-none-any.whl` by direct
+   reference with its SHA-256 from `SHA256SUMS-4.4.0` (above), never a bare
+   `alphalab==4.4.0`. Use CPython 3.12, 3.13 or 3.14 on Linux, macOS or
    Windows, with `tzdata` installed on Windows.
 2. **Verify the install** in iluvtrade's own environment: `pip check`, then the
    version and import location (above). Then run the release's consumer
@@ -234,9 +270,9 @@ In order; each step names what holds it.
 
    ```bash
    SCRATCH="$(mktemp -d)"
-   curl -fsSL -o "${SCRATCH}/alphalab-4.3.0.tar.gz" "https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0/alphalab-4.3.0.tar.gz"
-   tar -xzf "${SCRATCH}/alphalab-4.3.0.tar.gz" -C "${SCRATCH}"
-   (cd "${SCRATCH}" && python -W error "${SCRATCH}/alphalab-4.3.0/tests/consumer_contract.py" 4.3.0)
+   curl -fsSL -o "${SCRATCH}/alphalab-4.4.0.tar.gz" "https://github.com/VarunSingh022/AlphaLab/releases/download/v4.4.0/alphalab-4.4.0.tar.gz"
+   tar -xzf "${SCRATCH}/alphalab-4.4.0.tar.gz" -C "${SCRATCH}"
+   (cd "${SCRATCH}" && python -W error "${SCRATCH}/alphalab-4.4.0/tests/consumer_contract.py" 4.4.0)
    ```
 3. **Import public names only** -- those in `docs/api/public_api.json`.
    Anything else may change in a patch release.

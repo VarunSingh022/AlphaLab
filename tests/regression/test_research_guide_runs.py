@@ -23,7 +23,7 @@ BLOCK = re.compile(r"^```python\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 
 def test_every_code_block_of_the_guide_runs_in_order(tmp_path: Path) -> None:
     blocks = BLOCK.findall(GUIDE.read_text(encoding="utf-8"))
-    assert len(blocks) == 10
+    assert len(blocks) == 12
     # One script, as a reader writes it: a file, so ``lab.fingerprint`` reads the
     # idea's source, imported as a module of its own.
     script = tmp_path / "research_guide.py"

@@ -257,7 +257,11 @@ result = backtest(run_config, dataset, runtime, contexts, normalization)
 unrealized P&L; `result.state.portfolio.positions` what is held;
 `result.report` the performance report; `result.strategy_failures` any hook that
 raised; `result.execution_assumptions` the timing, costs and fill policy the run
-assumed, so a result says how optimistic it is.
+assumed, so a result says how optimistic it is. A run that traded in several currencies is
+stated in one at rates you give: `result.valuation_in(currency, rates)` and, since v4.4,
+`result.report_at(rates)`. Without them the valuation refuses, and the report leaves out each
+figure that would add two currencies. The report is of trades: dividends, coupons, funding and
+fees are in the valuation's realized P&L.
 
 Check the numbers you can check by hand. Example 70 recomputes every fill, the
 cash, the realized P&L and the commission in plain arithmetic and asserts the
@@ -275,13 +279,25 @@ refuses a sizing model, simulator or fill policy configured otherwise than the
 one the run was captured with.
 
 A run's record does not name the schedule it was given -- its rates, funding and
-delivered observations -- so keep that beside it:
-`alphalab.backtesting.run_provenance(result, schedule=schedule)` binds the run's
-`result_id` to the schedule's digest and the registry it held, and
-`verify_provenance(result, provenance, schedule)` re-derives each. A manifest
-made with `manifest_for_run(..., provenance=provenance, identity_version=2)`
-records the registry and cites the provenance, and
-`lifecycle.rerun_from_manifest` reruns it under the same contract (ADR-0053).
+delivered observations -- and names the instruments it held by type. File both with it (v4.4):
+
+```python
+filed = lifecycle.manifest_with_provenance(
+    result,
+    dataset,
+    fingerprint,
+    lifecycle.running_engine(),
+    build=lifecycle.running_build(),
+    schedule=schedule,
+)
+```
+
+`filed.provenance` binds the run's `result_id` to the schedule's digest and the registry's, and
+`verify_provenance(result, filed.provenance, schedule)` re-derives each (ADR-0053).
+`filed.manifest` names the data, the configuration, the strategy, the engine and the registry,
+and cites the provenance. `lifecycle.rerun_from_manifest` runs it again and says whether it is
+the same. `manifest_for_run` makes a manifest that names the registry by type alone, as it
+always has, so what is on file keeps its id (ADR-0052).
 
 ---
 

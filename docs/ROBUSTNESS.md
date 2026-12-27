@@ -44,7 +44,7 @@ imports `alphalab.common` alone:
 | `PriceGap(asset_id, at, move)` | An asset, an instant, a fraction above `-1` | Moves every price of the asset from the instant on |
 | `LiquidityDrought(asset_id, start, end, spread, depth)` | An asset, a window, a spread multiple of at least 1 and a depth fraction in `(0, 1]` | Within the window, widens a quote's spread around its mid and shrinks its sizes, a bar's volume and a tick's quantity |
 | `CorrelationBreak(assets, start, end, seed)` | Two or more assets, a window, a seed | Within the window, reorders each asset's own returns by its own seeded permutation |
-| `RateShock(base, quote, start, end, move)` | A currency pair, a window, a fraction | Moves the schedule's exchange rates of the pair within the window |
+| `RateShock(base, quote, start, end, move)` | A currency pair, a window, a fraction | Moves the schedule's exchange rates of the pair within the window, spot and forward alike |
 | `DistributionCut(asset_id, start, end, scale)` | An asset, a window, a scale of at least 0 | Scales the schedule's distributions of the asset within the window |
 
 A `StressScenario(name, stresses)` applies its stresses in order. Its
