@@ -79,6 +79,7 @@ from alphalab.common.estimate import NumericalClass
 from alphalab.lifecycle.assessment import ExperimentAssessment
 from alphalab.lifecycle.exceptions import LifecycleInputError
 from alphalab.lifecycle.experiments import ExperimentRecord, ExperimentSpec
+from alphalab.portfolio.fx import FxRates
 from alphalab.research.state import ResearchState
 from alphalab.research.study import StudyResult
 
@@ -235,7 +236,7 @@ def verify_evidence_id(evidence: ValidationEvidence) -> bool:
 
 
 def evidence_from_backtest(
-    result: BacktestResult, subject: str, produced_at: float
+    result: BacktestResult, subject: str, produced_at: float, *, rates: FxRates | None = None
 ) -> ValidationEvidence:
     """Extracts evidence from a finished run through the execution path.
 
@@ -254,6 +255,12 @@ def evidence_from_backtest(
     than accepted and ignored: an argument that is silently discarded leaves a
     caller believing they set something. See ADR-0017.
 
+    Args:
+        rates: For a run that traded in several currencies, the rates its turnover and
+            profit factor are stated at (v4.4). Without them neither is in the evidence,
+            unless it needs no rate:
+            :meth:`~alphalab.backtesting.state.BacktestResult.report_at`.
+
     Raises:
         LifecycleInputError: If the run compiled no report, which is what
             ``RunConfig(compile_analytics=False)`` produces, or if the run
@@ -261,7 +268,7 @@ def evidence_from_backtest(
             and neither is a measurement over data nobody can identify; both
             are refused rather than recorded as an empty pass.
     """
-    report = result.report
+    report = result.report if rates is None else result.report_at(rates)
     if report is None:
         raise LifecycleInputError(
             "The backtest compiled no performance report, so there is nothing to "

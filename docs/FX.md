@@ -144,6 +144,16 @@ A deal is paid from available cash, less working orders that pay in the
 currency. The one exception: a credit that arrives by the deal's own value date
 counts, because a forward maturing that day delivers what the deal pays.
 
+## What a run in several currencies made
+
+What a fill made is in the currency its instrument settles in, and `result.report` never adds
+two of them. `result.report_at(rates)` states the attribution, the average win and loss, the
+expectancy, the profit factor and the turnover in the account's currency, each currency's sum
+converted once at your rates, as `valuation_in` states the book's realized P&L (v4.4). A deal
+of a million euros at 1.10 has turned over 1,100,000 dollars. A deliverable deal makes nothing
+there, since what it leaves is two balances; an NDF's trade is closed by its fixing and made
+what that pays. `RunEngine.report(session.run, rates)` reads a session the same way.
+
 ## On a line
 
 A pair declaring an `FxLine` (v4.3, ADR-0077) may leave one of its currencies

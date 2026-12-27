@@ -47,6 +47,7 @@ from datetime import date, time
 from types import MappingProxyType
 from typing import Any
 
+from alphalab.common.iso import read_time
 from alphalab.conventions.exceptions import ConventionInputError, ConventionViolationError
 from alphalab.conventions.settlement import SettlementRule, settlement_date
 from alphalab.data.calendar import MarketCalendar, SessionWindow
@@ -174,7 +175,7 @@ def _calendar_payload(calendar: MarketCalendar) -> dict[str, Any]:
 def _time(value: Any, where: str) -> time:
     text = as_str(value, where)
     try:
-        return time.fromisoformat(text)
+        return read_time(text)
     except ValueError as exc:
         raise StateDecodeError(f"{where} is not an ISO time: {text!r}.") from exc
 

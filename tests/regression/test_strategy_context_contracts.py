@@ -43,6 +43,7 @@ from alphalab.strategy.context import (
     DepthViewProtocol,
     HistoryAccessorProtocol,
     HoldingsProtocol,
+    MarginViewProtocol,
     MarketViewProtocol,
     NoCapital,
     NoHistory,
@@ -85,7 +86,8 @@ SURFACES: tuple[tuple[str, type, type, type], ...] = (
 
 #: The optional protocols a view implements beside its surface's (ADR-0070).
 OPTIONAL_VIEW_PROTOCOLS: dict[type, tuple[type, ...]] = {
-    MarketView: (DepthViewProtocol, OrderFeedViewProtocol)
+    MarketView: (DepthViewProtocol, OrderFeedViewProtocol),
+    RiskView: (MarginViewProtocol,),
 }
 
 
@@ -99,6 +101,7 @@ def test_every_view_and_null_object_satisfies_its_optional_protocols() -> None:
     assert isinstance(NoMarket(), DepthViewProtocol)
     assert NoMarket().book("ANY") is None
     assert isinstance(NoMarket(), OrderFeedViewProtocol) and NoMarket().feed_orders("ANY") is None
+    assert isinstance(NoRiskView(), MarginViewProtocol) and NoRiskView().account_margin is None
 
 
 def _declared_members(protocol: type) -> frozenset[str]:

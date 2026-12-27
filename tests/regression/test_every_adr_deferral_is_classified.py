@@ -316,6 +316,9 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0099", "An execution plan and a package keep no sets"): "FUT-009",
     # ADR-0100, v4.4 (W34): what a strategy reads of an order-by-order feed.
     ("0100", "An event read back from a saved run has no record"): "BDY-003",
+    # ADR-0101, v4.4 (W35): what a release keeps for the one before.
+    ("0101", "The report inside a run's record adds currencies as they stand"): "ANA-003",
+    ("0101", "A run that keeps a bounded history may not hold a contract's fills"): "ANA-003",
 }
 
 

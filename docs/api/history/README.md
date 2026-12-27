@@ -16,6 +16,18 @@ two of them can be compared entry by entry.
 | `4.3.0.json` | v4.3.0 (published 2026-12-19) | `docs/api/public_api.json` as released: 49 packages and 12 documented modules, 3,421 exports, 35 shared names. Against 4.2.1: 667 names added, none removed, and 43 re-signed -- 31 by trailing parameters or fields with defaults, nine enums by members appended, `MarketInput` widened to the depth records and `ConstructionProblem.objective` given the objective protocol (CHANGELOG `[4.3.0]`). Since v4.3 a release's copy here is its manifest from the commit that gave the package the release's version, the two changing together (CHANGELOG `[4.3.0]`, *Changed*). |
 | `4.4.0.json` | v4.4.0 | `docs/api/public_api.json` of the release, the two changing together from the commit that gave the package version 4.4.0 (as since v4.3). The next release is compared with it. |
 
+## `calls/`
+
+A manifest gives a class's constructor and no method's parameters. `calls/4.3.0.json` and
+`calls/4.4.0.json` record how every public function and method can be called and what each
+protocol asks of an implementation, as `docs/api/generate_public_calls.py` writes them: 4.3.0's
+from the `v4.3.0` tag's own source, by `--root`, and 4.4.0's with the release. The same file is
+written under Python 3.12, 3.13 and 3.14.
+`tests/regression/test_a_released_call_is_still_accepted.py` holds this source to every one of
+them.
+
+## How they are used
+
 `tests/regression/test_api_changes_are_in_the_changelog.py` compares the current
 manifest with the newest file here older than the current release, and requires
 every name removed or changed since then to be named in this release's

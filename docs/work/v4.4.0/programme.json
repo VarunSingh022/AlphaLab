@@ -619,8 +619,10 @@
       "obligations": [
         "FUT-042"
       ],
-      "status": "Not started",
-      "evidence": []
+      "status": "In progress",
+      "evidence": [
+        "ADR-0101; ADR-0052 (The default); docs/api/history/calls/; docs/api/PUBLIC_API.md; tests/regression/test_a_released_call_is_still_accepted.py; tests/regression/test_what_a_run_saved_is_read_back.py; tests/regression/test_a_saved_run_goes_on_in_the_order_it_had.py; tests/regression/test_a_date_reads_alike_on_every_python.py; tests/regression/test_what_has_an_identity_is_one_thing_in_any_context.py; tests/integration/test_a_report_in_the_accounts_money.py; tests/integration/test_a_contracts_trades_are_reported.py"
+      ]
     },
     {
       "id": "W36",
@@ -858,6 +860,18 @@
       "rationale": "The claim is about v3.11.0, so it is tested against v3.11.0. The rule was fixed before the reading was taken.",
       "compatibility": "None: a measurement.",
       "record": "Ledger PRF-012; HISTORICAL_RECONCILIATION.md (HIS-037.245); ROADMAP.md (Known limitations); this register's benchmark history."
+    },
+    {
+      "id": "D-20",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "title": "FUT-042 closed: what records a run's registry by default is a call of its own, and no default moves",
+      "problem": "A manifest asked for nothing more names the instrument registry a run held by type alone, so two experiments under different terms whose records agree share one. FUT-042 held the remedy, making identity version 2 manifest_for_run's default, for 5.0, since it changes what an existing call returns. D-18 leaves nothing for a later release.",
+      "alternatives": "(a) Flip the default in v4.4.0: a run already on file would be filed a second time under another id by the same call, against the contract that every v4.3 identity is reproduced. (b) Record the registry in the default manifest outside its identity: an evidence store refuses a different value under an id it holds, so re-filing a run would fail. (c) Report the absence as a gap: certifications that passed would fail. (d) A call of its own that records everything, and the default left as it is for good.",
+      "decision": "(d). lifecycle.manifest_with_provenance makes the run's provenance and its version-2 manifest together, with the schedule and the build required, and is the call the guides give. manifest_for_run's default does not move in any release.",
+      "rationale": "No later release makes a moved default safer for a store keyed by the ids it returned, so waiting was not an answer. What a researcher needs is a call that leaves nothing out, and it can have a name.",
+      "compatibility": "None moves: every manifest, id, verification and assessment is what it was.",
+      "record": "ADR-0052 (The default); ledger FUT-042; ROADMAP (Future work); docs/GETTING_STARTED.md; tests/integration/test_a_manifest_with_its_provenance.py."
     }
   ],
   "findings": [
@@ -1597,6 +1611,105 @@
       "fix": "ADR-0100. DepthReceived and BookUpdated carry record, the feed's own, for the strategy to read and not for the run to keep: it is written in no payload and compared in no equality. context.market.feed_orders(asset_id) is the feed's resting orders by id, gone through in the order of the ids, which a saved run keeps. OrderFeedViewProtocol names it.",
       "tests": "tests/integration/test_an_order_feed_is_read_by_a_strategy.py: a strategy that trades on what was withdrawn against what was traded, held to a book of orders kept outside the engine, on every driver; examples/98",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F65",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (v4.4.0's own, unreleased)",
+      "what": "Two calls and one protocol of v4.3.0 were no longer what they had been. ReplaySnapshot and RunSnapshot had a new field ahead of schema_version, so an argument given there by position landed in the new one; and RiskViewProtocol asked for account_margin and dealer_margin, which a risk view written to v4.3.0's does not have.",
+      "cause": "The API manifest records a class's constructor and no method, and names a protocol without what it asks for, so neither change showed in it.",
+      "fix": "ADR-0101 sections 1 and 2. The two fields come after every one there was. MarginViewProtocol names what ADR-0097 added. docs/api/history/calls records, for v4.3.0 from its tag's source and for this release, how every public function and method can be called and what every protocol asks.",
+      "tests": "tests/regression/test_a_released_call_is_still_accepted.py calls each of v4.3.0's 4,646 as it was and compares each protocol; tests/integration/test_a_strategy_reads_its_margin.py reads the two through the new protocol",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F66",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped in v4.3.0)",
+      "what": "A run that had declined a depth record could be saved and not read back: the payload was written, and restoring it was refused as naming a payload type no run knows.",
+      "cause": "A run has kept what it declined since v3.x, and its reader named a quote, a bar and a tick. ADR-0070 let a run be fed depth and did not come to this table.",
+      "fix": "The reader knows the six kinds a run can be fed. A payload v4.3.0 wrote of such a run is read as it stands.",
+      "tests": "tests/regression/test_what_a_run_saved_is_read_back.py saves and reads a run that declined each kind, and holds the reader's kinds to those a record can carry",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F67",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v2.5)",
+      "what": "A damaged payload was refused by Python and not by AlphaLab: ValueError for a whole number of more digits than Python reads, RecursionError for one nested past its depth, and decimal.InvalidOperation, Overflow, ValueError or PortfolioError out of the portfolio for an amount, an instant or a multiplier that is none.",
+      "cause": "deserialize caught JSONDecodeError alone. The portfolio's restore rebuilt its ledger, its positions and its settlements from fields it had not read as what they must be.",
+      "fix": "deserialize refuses the two as SerializationError, and the portfolio reads each field as what it is and refuses what is not as StateDecodeError, naming it.",
+      "tests": "tests/regression/test_what_a_run_saved_is_read_back.py; 538,715 random damages to v4.3.0's and this release's payloads (oms 109,557, allocation 195,811, portfolio 144,677, whole replays 88,670) end in AlphaLab's own refusals, where the portfolio had let 1,366 through",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F68",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v3.1)",
+      "what": "A date was read differently by different Pythons. 2024-01-01T24:00:00 was the next midnight on 3.14 and refused on 3.12 and 3.13. A session closing at 24:00 closed at 00:00 on 3.14, the other end of its day. T10.5 was half a second past ten on 3.12 and 3.13, where ISO 8601 has half past, and refused on 3.14. All three dropped an odd digit at the end of a compact time.",
+      "cause": "datetime.fromisoformat and time.fromisoformat are read as one function and are not: CPython changed what they accept.",
+      "fix": "alphalab/common/iso.py states the forms that are read, and every reader of a date, an instant, a session's hours and a saved day's start goes through it. The hour 24 with nothing past it is a date's next midnight, and no time of day's.",
+      "tests": "tests/regression/test_a_date_reads_alike_on_every_python.py, run on 3.12, 3.13 and 3.14; 190,000 texts read alike by the three",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F69",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped in v4.3.0)",
+      "what": "Two results are named after what defines them and held prices that followed their caller's decimal context: a continuous futures series, whose transform_id is made from its rule and contracts, and a stressed dataset, whose dataset_id is the dataset's and the scenario's. One id stood for several series of prices.",
+      "cause": "Both compute in Decimal with Python's own operators, which round to the current context, and neither set one.",
+      "fix": "Each is computed in STARTING_CONTEXT, what decimal starts every thread with, so a caller who has set none reads what they always read.",
+      "tests": "tests/unit/futures/test_continuous_transform.py and tests/regression/test_what_has_an_identity_is_one_thing_in_any_context.py, each under three contexts, both seen to fail without the change",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F70",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v3.7)",
+      "what": "An adaptive strategy's research replay could end in a state the run did not reach, over the same observations and with nothing wrong. A rule that divides Decimals learned 34 digits of a quotient in the run and 28 in replay_updates, and state_divergence, which exists to find a real difference, reported one.",
+      "cause": "A run computes in the accounting context and calls its strategies' hooks in it. apply_update and initial_state ran a rule in whatever context they were called in.",
+      "fix": "Both run the rule in the accounting context. What a run learns is what it always was.",
+      "tests": "tests/regression/test_what_has_an_identity_is_one_thing_in_any_context.py: a mean kept in Decimal, learned in a run and replayed under three contexts, seen to differ without the change",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F71",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v2.17; the turnover of contracts since v3.11)",
+      "what": "A performance report added currencies. A dollar account that made 100 dollars on one share and 10,000 yen on another read pnl_by_strategy 10,100, an average win of 5,050, and a turnover with yen counted as dollars; the frozen NDF run reads 41.7 where it turned over half its book. Turnover also took a contract at its price and not its multiplier, so an option on 100 units counted for a hundredth. Evidence recorded the turnover and the profit factor.",
+      "cause": "A trade record states its P&L in its instrument's currency and its notional as quantity times price, and the report compiled at the end of a run adds the records. ADR-0035 separated settlement truth from reporting truth for the portfolio, and the report was not looked at.",
+      "fix": "ADR-0101 section 7. RunEngine.report, BacktestResult.report and report_at(rates) state it in the account's currency: each currency's sum converted once at the caller's rates, a contract at its multiplier, and what takes a rate nobody gave absent. The report in the record is as it was, since a result's name covers it.",
+      "tests": "tests/integration/test_a_report_in_the_accounts_money.py: hand arithmetic for two currencies, losses, a ratio in one currency, 300 fills rounded once, contracts, the sum held to the valuation's realized P&L, the record and the result's name unmoved, the frozen NDF, a session, and evidence",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F72",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v3.11; an NDF's since v4.3.0)",
+      "what": "What a future, a perpetual or an NDF made was missing from its performance report. A future bought at 100, sold at 107 and worth 100 a point made 700: the valuation said so, and the report read pnl_by_strategy 0.00, a win rate of 0.0, no average win and an expectancy of 0. Evidence recorded that win rate, so a promotion policy judged every futures strategy on it.",
+      "cause": "A contract settled at its marks is paid as it goes, and a trade record holds what the closing fill was paid, which is what was left since the last mark. An NDF is paid at its fixing, by no fill. The report was compiled from the records alone.",
+      "fix": "ADR-0101 section 7. RunEngine.report takes a contract's fills from the ledger through the position's own arithmetic, as a position paid for in full, so each closing one makes what it was bought and sold at; what a position still open has been paid is in the attribution, divided among those holding it; an NDF's trade is closed by its fixing. Where the run no longer holds what would say, the figures are absent.",
+      "tests": "tests/integration/test_a_contracts_trades_are_reported.py: forty-eight random books of three strategies netted against each other, in two currencies, report the trades the same book of a premium-paid contract does and sum to what the account was paid; an open position, a settlement, the frozen NDF, a bounded history, a split, a session, and evidence. examples/72, whose stock and future had not added up to what the account realized and said why, now checks that they do",
+      "status": "Fixed"
+    },
+    {
+      "id": "V44-F73",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (shipped since v4.1.1)",
+      "what": "When a contract settled or expired while two strategies held opposite sides of it, its gain was divided between them by size. A was long ten from 100 and B short four from 110; settled at 120, A had made 200 and lost nothing, B had lost 40, and the report read A 85.71 and B 74.29.",
+      "cause": "AllocationEngine.settle_asset and the lifecycle bookings recorded each strategy's part without its sign, and the division every fill's P&L goes through weighs signed parts over their sum.",
+      "fix": "ADR-0101 section 8. A part is negative for a strategy on the other side from the position. Parts all on one side are written as they were.",
+      "tests": "tests/integration/test_a_contracts_trades_are_reported.py, for a future and an option, each way round and both on one side; tests/integration/test_option_lifecycle.py, at an option's expiry",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -1899,6 +2012,54 @@
       "kind": "additive",
       "moves": "No run and no payload: the record is written nowhere and compared nowhere.",
       "migration": "None."
+    },
+    {
+      "change": "ADR-0101 section 1: ReplaySnapshot.capture and RunSnapshot.schedule_binding come last",
+      "kind": "correction of unreleased code",
+      "moves": "Nothing v4.3.0 accepted: both are v4.4.0's own fields.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0101 section 2: account_margin and dealer_margin are asked for by MarginViewProtocol, not RiskViewProtocol",
+      "kind": "correction of unreleased code",
+      "moves": "Nothing: a risk view written to v4.3.0's protocol satisfies it again, and the run's own satisfies both.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0101 section 3: the six kinds of record a run can decline, read back; damage refused as a PersistenceError",
+      "kind": "correction",
+      "moves": "No payload. An error's type for a payload no run wrote.",
+      "migration": "Catch PersistenceError, as for any refused payload."
+    },
+    {
+      "change": "ADR-0101 section 4: the forms a date is read in",
+      "kind": "correction",
+      "moves": "A dataset is read alike everywhere. On 3.14, a session's close given as the time 24:00 is refused and not taken as 00:00; everywhere, a compact time with an odd digit left over is refused and not shortened, and T10.5 is refused.",
+      "migration": "Give a session's close as its last minute, or a time in one of the stated forms."
+    },
+    {
+      "change": "ADR-0101 section 5: a continuous series, a stressed dataset and what a rule learns are the same in any decimal context",
+      "kind": "correction",
+      "moves": "None for a caller who sets no context, but the state replay_updates ends in for a rule that computes in Decimal past 28 digits, which becomes the run's.",
+      "migration": "Replay again what was compared with a run."
+    },
+    {
+      "change": "ADR-0101 section 7: BacktestResult.report of a run that traded in another currency or in contracts",
+      "kind": "correction",
+      "moves": "The attribution, average win and loss, expectancy, profit factor and turnover read from such a run, and the evidence made from them. No payload and no result_id: the recorded report is as it was compiled.",
+      "migration": "Pass the rates: report_at(rates), evidence_from_backtest(..., rates=rates)."
+    },
+    {
+      "change": "ADR-0101 section 7: the trades of a future, a perpetual or an NDF in BacktestResult.report",
+      "kind": "correction",
+      "moves": "What was read as 0 or None is what the trades made, in the report and in evidence made from it. No payload and no result_id.",
+      "migration": "None."
+    },
+    {
+      "change": "ADR-0101 section 8: a trade record's parts of a settlement have their sides",
+      "kind": "correction",
+      "moves": "The payload and result_id of a run in which a contract settled while its strategies held opposite sides of it. No other.",
+      "migration": "Run again what is to be compared: v4.3.0's record of such a run divides its gain by size."
     }
   ],
   "benchmarks": [
@@ -2632,6 +2793,10 @@
     {
       "date": "2026-12-27",
       "entry": "W34: a strategy trading beside an order-by-order feed could not read what the feed says, though the run's queue model could. It is handed each record, and may look up any order (ADR-0100, V44-F64)."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "W35 begun: v4.3.0 compared with this source call by call, protocol by protocol, saved run by saved run, and every public call the unit tests make repeated under another decimal context. FUT-042 closed (D-20). Nine corrections (V44-F65 to V44-F73), eight of them of what v4.3.0 or an earlier release shipped. One moves a record: a contract settled between strategies on opposite sides."
     }
   ]
 }

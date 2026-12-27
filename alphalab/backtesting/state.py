@@ -32,7 +32,7 @@ from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.portfolio.valuation import PortfolioValuation, PortfolioValuationSnapshot
 from alphalab.runtime.assumptions import ExecutionAssumptions, execution_assumptions
 from alphalab.runtime.execution_pipeline import ExecutionPipelineState, UnpricedAsset
-from alphalab.runtime.run import RunConfig, RunState, RunStep, StrategyFailure
+from alphalab.runtime.run import RunConfig, RunEngine, RunState, RunStep, StrategyFailure
 
 if TYPE_CHECKING:
     from alphalab.backtesting.algorithmic import AlgorithmBook
@@ -166,13 +166,13 @@ class BacktestResult:
         """Final mark-to-market valuation in ``currency``, converting at ``rates``.
 
         The rates are the caller's: a result does not keep the rates its run was
-        stepped with, and which to value a finished book at -- the last record's,
-        or a later close -- is a choice about *when* it is valued. Every
-        conversion is recorded on the snapshot.
+        stepped with. The book is valued at the run's last instant, so a rate first
+        true after it is refused. Every conversion is recorded on the snapshot.
 
         Raises:
             MixedCurrencyValuationError: If the book holds a currency ``rates``
                 cannot convert to ``currency``.
+            FutureDatedRateError: If a rate it takes was not yet true then.
         """
 
         return PortfolioValuation.snapshot(
@@ -184,10 +184,31 @@ class BacktestResult:
 
     @property
     def report(self) -> PerformanceReport | None:
-        """The compiled performance report, if analytics ran."""
+        """The performance report, if analytics ran, in the run's currency.
 
-        reports = self.state.analytics.reports
-        return reports[-1] if reports else None
+        What a contract's trades made is worked out from what each was bought and sold at.
+        For a run that traded in another currency, the figures that would add two
+        currencies are absent, as :attr:`valuation` refuses one: :meth:`report_at` takes
+        the rates. :meth:`RunEngine.report <alphalab.runtime.run.RunEngine.report>` says
+        how it differs from the one in the run's record.
+        """
+
+        return RunEngine.report(self.run)
+
+    def report_at(self, rates: FxRates) -> PerformanceReport | None:
+        """The performance report, with what each currency made converted at ``rates`` (v4.4).
+
+        The rates are the caller's, as :meth:`valuation_in`'s are, and convert as of
+        the same instant.
+
+        Raises:
+            MissingRateError: If ``rates`` lacks a currency the run made or lost money in,
+                or traded in.
+            FutureDatedRateError: If a rate it takes was not yet true then.
+            StaleRateError: If one is older than ``rates`` allows.
+        """
+
+        return RunEngine.report(self.run, rates)
 
     @property
     def unpriced_assets(self) -> tuple[UnpricedAsset, ...]:

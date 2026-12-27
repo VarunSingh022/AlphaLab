@@ -86,6 +86,10 @@ class AnalyticsEngine:
         declared, and otherwise over the curve's own span. The report records
         which basis each came from.
 
+        The trades are added as they stand, so they are in the currency the curve is
+        in. A run's need not be: :meth:`~alphalab.runtime.run.RunEngine.report` states
+        its report in the account's currency.
+
         Args:
             years_elapsed: Declared span for CAGR, in years. ``None`` derives it
                 from the curve's first and last instants (365.25-day years).
@@ -183,9 +187,7 @@ class AnalyticsEngine:
         )
 
         total_notional = sum((t.notional_value for t in trades), Decimal("0"))
-        avg_equity = ACCOUNTING_CONTEXT.divide(
-            sum((s.total_equity for s in points), Decimal("0")), Decimal(len(points))
-        )
+        avg_equity = _mean_equity(points)
 
         trade_metrics = calculate_trade_metrics(
             profits=tuple(t.realized_pnl for t in trades),
@@ -223,6 +225,18 @@ class AnalyticsEngine:
             reports=(*state.reports, report),
             events=(*state.events, event),
         )
+
+
+def average_equity(snapshots: Sequence[PortfolioSnapshot]) -> Decimal:
+    """The mean equity of a curve, one point per instant: what turnover is taken over."""
+
+    return _mean_equity(_per_instant(snapshots))
+
+
+def _mean_equity(points: Sequence[PortfolioSnapshot]) -> Decimal:
+    return ACCOUNTING_CONTEXT.divide(
+        sum((s.total_equity for s in points), Decimal("0")), Decimal(len(points))
+    )
 
 
 def _per_instant(snapshots: Sequence[PortfolioSnapshot]) -> tuple[PortfolioSnapshot, ...]:

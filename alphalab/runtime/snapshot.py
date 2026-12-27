@@ -80,7 +80,6 @@ import math
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
-from datetime import time
 from decimal import Decimal
 from typing import Any, Final
 
@@ -104,6 +103,7 @@ from alphalab.common.evolve import evolve
 from alphalab.common.exceptions import AlphaLabError
 from alphalab.common.ids import IdStreamBranch, IdStreamPosition
 from alphalab.common.instant import holds_whole_nanoseconds, read_instant, restated, stated_instant
+from alphalab.common.iso import read_time
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.common.serialization import to_serializable
 from alphalab.core.contribution import StrategyContribution
@@ -142,7 +142,15 @@ from alphalab.instrument.controls import (
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.registry import InstrumentRegistry
 from alphalab.market.bar import Bar, TimeFrame
-from alphalab.market.depth import BookSide, RestingOrder
+from alphalab.market.depth import (
+    BookSide,
+    DepthAction,
+    DepthOrderEvent,
+    DepthSnapshot,
+    DepthUpdate,
+    LevelChange,
+    RestingOrder,
+)
 from alphalab.market.events import (
     BarClosed,
     BookUpdated,
@@ -2303,7 +2311,7 @@ def _daily_loss_limit(value: Any, where: str) -> DailyLossLimit | None:
                 require(payload, "max_daily_loss"), f"{where}.max_daily_loss"
             ),
             zone=as_str(require(payload, "zone"), f"{where}.zone"),
-            day_start=time.fromisoformat(raw_start),
+            day_start=read_time(raw_start),
         )
     except (ValueError, AlphaLabError) as exc:
         raise StateDecodeError(f"{where} is not a valid daily loss limit: {exc}") from exc
@@ -2365,23 +2373,74 @@ def _timeframe(value: Any, where: str) -> TimeFrame:
         raise StateDecodeError(f"{where}: {error}") from None
 
 
+def _level(value: Any, where: str) -> OrderBookLevel:
+    payload = as_mapping(value, where)
+    return OrderBookLevel(
+        price=as_decimal(require(payload, "price"), f"{where}.price"),
+        size=as_decimal(require(payload, "size"), f"{where}.size"),
+        orders=as_int(require(payload, "orders"), f"{where}.orders"),
+    )
+
+
 def _book(value: Any, where: str) -> OrderBookSnapshot:
     payload = as_mapping(value, where)
-
-    def level(item: Any, at: str) -> OrderBookLevel:
-        inner = as_mapping(item, at)
-        return OrderBookLevel(
-            price=as_decimal(require(inner, "price"), f"{at}.price"),
-            size=as_decimal(require(inner, "size"), f"{at}.size"),
-            orders=as_int(require(inner, "orders"), f"{at}.orders"),
-        )
-
     return OrderBookSnapshot(
         asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
         timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
-        bids=_sequence_of(require(payload, "bids"), f"{where}.bids", level),
-        asks=_sequence_of(require(payload, "asks"), f"{where}.asks", level),
+        bids=_sequence_of(require(payload, "bids"), f"{where}.bids", _level),
+        asks=_sequence_of(require(payload, "asks"), f"{where}.asks", _level),
         sequence=as_int(require(payload, "sequence"), f"{where}.sequence"),
+    )
+
+
+def _depth_snapshot(value: Any, where: str) -> DepthSnapshot:
+    payload = as_mapping(value, where)
+    return DepthSnapshot(
+        asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
+        sequence=as_int(require(payload, "sequence"), f"{where}.sequence"),
+        bids=_sequence_of(require(payload, "bids"), f"{where}.bids", _level),
+        asks=_sequence_of(require(payload, "asks"), f"{where}.asks", _level),
+        venue=as_str(require(payload, "venue"), f"{where}.venue"),
+        currency=as_str(require(payload, "currency"), f"{where}.currency"),
+    )
+
+
+def _level_change(value: Any, where: str) -> LevelChange:
+    payload = as_mapping(value, where)
+    return LevelChange(
+        side=as_value_enum(BookSide, require(payload, "side"), f"{where}.side"),
+        price=as_decimal(require(payload, "price"), f"{where}.price"),
+        size=as_decimal(require(payload, "size"), f"{where}.size"),
+        orders=as_int(require(payload, "orders"), f"{where}.orders"),
+    )
+
+
+def _depth_update(value: Any, where: str) -> DepthUpdate:
+    payload = as_mapping(value, where)
+    return DepthUpdate(
+        asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
+        sequence=as_int(require(payload, "sequence"), f"{where}.sequence"),
+        changes=_sequence_of(require(payload, "changes"), f"{where}.changes", _level_change),
+        venue=as_str(require(payload, "venue"), f"{where}.venue"),
+        currency=as_str(require(payload, "currency"), f"{where}.currency"),
+    )
+
+
+def _depth_order_event(value: Any, where: str) -> DepthOrderEvent:
+    payload = as_mapping(value, where)
+    return DepthOrderEvent(
+        asset_id=as_str(require(payload, "asset_id"), f"{where}.asset_id"),
+        timestamp=as_instant(require(payload, "timestamp"), f"{where}.timestamp"),
+        sequence=as_int(require(payload, "sequence"), f"{where}.sequence"),
+        action=as_value_enum(DepthAction, require(payload, "action"), f"{where}.action"),
+        order_id=as_str(require(payload, "order_id"), f"{where}.order_id"),
+        side=as_value_enum(BookSide, require(payload, "side"), f"{where}.side"),
+        price=as_decimal(require(payload, "price"), f"{where}.price"),
+        size=as_decimal(require(payload, "size"), f"{where}.size"),
+        venue=as_str(require(payload, "venue"), f"{where}.venue"),
+        currency=as_str(require(payload, "currency"), f"{where}.currency"),
     )
 
 

@@ -251,8 +251,8 @@ class ReplaySnapshot:
     algorithms: Mapping[str, Any] | None = None
     queue: Mapping[str, Any] | None = None
     instruments_digest: str | None = None
-    capture: Mapping[str, Any] | None = None
     schema_version: int = _UNCAPTURED
+    capture: Mapping[str, Any] | None = None
 
     def __serializable__(self) -> dict[str, Any]:
         """Every field, but ``capture`` at version 3 (v4.4, FUT-049).

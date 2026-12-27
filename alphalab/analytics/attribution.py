@@ -44,8 +44,10 @@ class TradeRecord:
             AlphaLab has no security master, so the execution path supplies
             ``None`` and the sector breakdown is empty rather than bucketed
             under a placeholder.
-        realized_pnl: P&L this fill crystallised. Zero for an opening fill.
-        notional_value: ``fill_quantity * fill_price``.
+        realized_pnl: P&L this fill crystallised, in the currency the asset settles in.
+            Zero for an opening fill.
+        notional_value: ``fill_quantity * fill_price``, in that currency. A contract's
+            multiplier is not in it.
         holding_period_seconds: How long the reduced or closed position had been
             held, or ``None`` for a fill that opened or increased one -- such a
             fill has held nothing, and ``0.0`` would be a measurement it never
@@ -63,7 +65,11 @@ class TradeRecord:
 
 @dataclass(frozen=True, slots=True)
 class AttributionMetrics:
-    """Immutable view of PnL grouped by distinct architectural domains."""
+    """Immutable view of PnL grouped by distinct architectural domains.
+
+    Read from a run (:meth:`~alphalab.runtime.run.RunEngine.report`), every figure is in
+    the account's currency, and one that would take a rate nobody gave has no entry.
+    """
 
     pnl_by_strategy: Mapping[str, Decimal]
     pnl_by_asset: Mapping[str, Decimal]

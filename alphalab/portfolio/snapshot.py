@@ -60,7 +60,7 @@ written at.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from decimal import Decimal
 from typing import Any, Final
@@ -79,6 +79,7 @@ from alphalab.conventions.economics import InstrumentEconomics, economics_from_p
 from alphalab.conventions.exceptions import ConventionError
 from alphalab.persistence.decode import (
     as_bool,
+    as_date,
     as_decimal,
     as_decimal_mapping,
     as_float,
@@ -137,10 +138,18 @@ from alphalab.portfolio.forwards import ForwardInterpolation, ForwardValuationPo
 from alphalab.portfolio.ledger import TransactionLedger
 from alphalab.portfolio.position import Position
 from alphalab.portfolio.settlement import (
+    DELIVERS,
     DELIVERY_OF,
     ENTITLEMENT,
+    FORWARD_QUOTE_CASH,
+    FX_PARTS,
     NDF_FIXED_AS_OF,
+    NDF_FIXES_ON,
+    NDF_NOTIONAL,
+    NDF_RATE,
+    SETTLEMENT_CASH,
     SETTLES_AT,
+    VALUE_DATE,
     entitlement_key,
     pending_from,
 )
@@ -332,6 +341,16 @@ class PortfolioSnapshot:
 #: What a ledger entry's metadata records as an instant, and the ledger reads as one.
 _RECORDED_INSTANTS: Final = (SETTLES_AT, NDF_FIXED_AS_OF)
 
+#: What a pending payment is rebuilt from, each as :mod:`alphalab.portfolio.settlement`
+#: reads it: an amount, a date, or an amount for each strategy.
+_READ_AS: Final[Mapping[str, Callable[[Any, str], Any]]] = {
+    **dict.fromkeys(
+        (SETTLEMENT_CASH, DELIVERS, NDF_NOTIONAL, NDF_RATE, FORWARD_QUOTE_CASH), as_decimal
+    ),
+    **dict.fromkeys((NDF_FIXES_ON, VALUE_DATE), as_date),
+    FX_PARTS: as_decimal_mapping,
+}
+
 
 def _counted(snapshot: PortfolioSnapshot) -> bool:
     """Whether an instant of the book counts whole nanoseconds (ADR-0092)."""
@@ -387,8 +406,21 @@ def restore(snapshot: PortfolioSnapshot) -> PortfolioState:
     The positions mapping is rebuilt from the position array, keyed by each
     position's own ``asset_id``, so the restored state indexes exactly as the
     captured one did.
+
+    Raises:
+        StateDecodeError: If the record holds a position or a payment no book can: a
+            quantity too large to be valued, say (V44-F67).
     """
 
+    try:
+        return _rebuilt(snapshot)
+    except (ArithmeticError, LookupError, TypeError, ValueError, PortfolioError) as refused:
+        raise StateDecodeError(
+            f"The portfolio cannot be rebuilt from its record: {refused or repr(refused)}"
+        ) from refused
+
+
+def _rebuilt(snapshot: PortfolioSnapshot) -> PortfolioState:
     return PortfolioState(
         account=snapshot.account,
         cash=CashLedger(
@@ -588,6 +620,9 @@ def _optional_instant(value: Any, field_name: str) -> float | None:
 def _metadata(value: Any, where: str) -> dict[str, Any]:
     """A ledger entry's metadata, as it was recorded: free text, but for its instants.
 
+    What a pending payment is rebuilt from -- its cash, its dates, its parts -- is held to
+    being that (V44-F67).
+
     A migration restates those, and the instant in each key an amendment is
     matched by, so a payment is named after it as its entry is (ADR-0092).
     """
@@ -596,6 +631,9 @@ def _metadata(value: Any, where: str) -> dict[str, Any]:
     for name in _RECORDED_INSTANTS:
         if name in metadata:
             metadata[name] = as_instant(metadata[name], f"{where}.{name}")
+    for name in metadata.keys() & _READ_AS.keys():
+        # Kept as it was written, and held to what the pending cash is rebuilt from it as.
+        _READ_AS[name](metadata[name], f"{where}.{name}")
     if restated():
         for name in (ENTITLEMENT, DELIVERY_OF):
             if name in metadata:

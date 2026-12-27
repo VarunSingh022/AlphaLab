@@ -31,7 +31,9 @@ class TradeMetrics:
 
     Every statistic is ``None`` when it is undefined -- a win rate over no
     closing trades, a profit factor with no losses, a turnover over no equity --
-    rather than a zero that would read as a measurement.
+    rather than a zero that would read as a measurement. So is, read from a run
+    (:meth:`~alphalab.runtime.run.RunEngine.report`), one that adds several
+    currencies with no rates to state it in the account's.
 
     Attributes:
         fills: How many fill records were supplied.

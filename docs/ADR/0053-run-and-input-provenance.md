@@ -272,7 +272,8 @@ remains 5.0's decision.
   identity, which only a major release may do.
 - **A default manifest still names the registry by type.** Identity version 2
   records it, opt-in; making version 2 the default changes `manifest_id` for
-  every registry-holding run's default manifest.
+  every registry-holding run's default manifest. (Settled in v4.4, ADR-0052:
+  `manifest_with_provenance` records it, and `manifest_for_run`'s default stays.)
 
 # Consequences
 

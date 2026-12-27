@@ -60,6 +60,7 @@ from uuid import UUID
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.exceptions import AlphaLabValidationError
+from alphalab.common.iso import read_datetime
 
 __all__ = [
     "NANOSECONDS_PER_SECOND",
@@ -578,8 +579,10 @@ def iso_moment(text: str) -> tuple[datetime, int]:
     if found is None:
         raise AlphaLabValidationError(f"{text!r} is not an ISO 8601 date and time.")
     hour, minute, second, fraction, offset = (part or "" for part in found.groups())
+    if hour.endswith("24") and fraction.strip("0"):
+        raise AlphaLabValidationError(f"{text!r} names no moment: it is past the end of its day.")
     try:
-        moment = datetime.fromisoformat(
+        moment = read_datetime(
             f"{hour}{minute}{second}{'+00:00' if offset in ('Z', 'z') else offset}"
         )
     except ValueError as error:

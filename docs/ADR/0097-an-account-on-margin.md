@@ -153,8 +153,10 @@ Both are worked out when read, so a strategy that does not read them costs its r
 # Compatibility
 
 - **Additive.** `RiskEngine.evaluate` and `project` take `lent`; `MarginHolding` gains `lent`,
-  and `MarginPosition` `lent` and `excess`; `RiskViewProtocol`, `RiskView` and `NoRiskView`
-  gain `account_margin` and `dealer_margin`. Nothing is written that was not.
+  and `MarginPosition` `lent` and `excess`; `RiskView` and `NoRiskView` gain `account_margin`
+  and `dealer_margin`. `MarginViewProtocol` names the two, a protocol of its own (ADR-0101): a
+  risk view written outside AlphaLab goes on satisfying `RiskViewProtocol`. Nothing is written
+  that was not.
 - **A run moves only where an order of its own was refused, or it stopped, for one of these.**
   In a run where a package put a call off, the leg that did now says so in its metadata
   (`put_off`).

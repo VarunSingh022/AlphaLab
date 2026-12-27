@@ -66,6 +66,7 @@ from alphalab.common.exceptions import AlphaLabValidationError
 __all__ = [
     "ACCOUNTING_CONTEXT",
     "ACCOUNTING_PRECISION",
+    "STARTING_CONTEXT",
     "accounting_context",
     "canonical_text",
     "in_accounting_context",
@@ -79,6 +80,22 @@ ACCOUNTING_PRECISION: Final = 34
 #: The pinned context. Never mutate it; :func:`accounting_context` installs a copy.
 ACCOUNTING_CONTEXT: Final = Context(
     prec=ACCOUNTING_PRECISION,
+    rounding=ROUND_HALF_EVEN,
+    Emin=-999999,
+    Emax=999999,
+    capitals=1,
+    clamp=0,
+    flags=[],
+    traps=[InvalidOperation, DivisionByZero, Overflow],
+)
+
+
+#: What :mod:`decimal` starts every process and thread with: 28 digits, half to even. For
+#: research whose result is filed under an identity and was never computed at the ledger's
+#: precision: it is what it always was for a caller who changed nothing, and the same for one
+#: whose own code, or a library it imports, set another (v4.4, V44-F69).
+STARTING_CONTEXT: Final = Context(
+    prec=28,
     rounding=ROUND_HALF_EVEN,
     Emin=-999999,
     Emax=999999,

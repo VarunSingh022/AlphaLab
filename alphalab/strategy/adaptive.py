@@ -86,6 +86,7 @@ from itertools import pairwise
 from types import MappingProxyType
 from typing import Any, Final, Protocol
 
+from alphalab.common.arithmetic import in_accounting_context
 from alphalab.common.instant import kept_instant, stated_instant
 from alphalab.strategy.exceptions import AdaptiveOrderingError, AdaptiveStateError
 
@@ -568,6 +569,7 @@ def _genesis(configuration_id: str, payload: Mapping[str, StateValue]) -> str:
     )
 
 
+@in_accounting_context
 def initial_state(configuration: AdaptiveConfiguration, rule: AdaptiveRule) -> AdaptiveState:
     """The state a component starts from, derived from its configuration and rule.
 
@@ -659,6 +661,7 @@ def _require_outputs(outputs: Mapping[str, float], rule_id: str) -> dict[str, fl
     return checked
 
 
+@in_accounting_context
 def apply_update(
     state: AdaptiveState,
     observation: AdaptiveObservation,
@@ -667,6 +670,10 @@ def apply_update(
     mode: AdaptationMode,
 ) -> AdaptiveStep:
     """Move ``state`` forward by one observation. Pure and deterministic.
+
+    The rule's own arithmetic runs in the accounting context, as a strategy's hooks do in
+    a run: a rule that divides one ``Decimal`` by another learns the same in a run and in
+    its research replay, whatever precision the caller of either has set (v4.4, V44-F70).
 
     Raises:
         AdaptiveStateError: If the state belongs to another configuration, the

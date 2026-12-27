@@ -255,7 +255,7 @@ Source: `docs/ADR/0028-currency-authority-and-the-settlement-boundary.md`.
 | A per-currency breakdown on PortfolioValuationSnapshot. Under this decision a pipeline book holds one curre... | BOUNDARY | ADR-0035 | Settlement records are per-currency; equity is one figure. The item's reason, that a book holds one currency, ended in v2.17: a mixed book is valued through stated rates. |
 | Per-currency minor units. CURRENCY_QUANT stays 0.01, and a JPY or KWD book still rounds to two places. | DELIVERED | ACC-001 (v3.10) | alphalab.common.currency_units. |
 | Automatic cash conversion on a foreign buy — that is an FX trade, with an FX position and its own P&L attri... | BOUNDARY | ADR-0035 | An FX trade is a stated act. |
-| Currency on TradeRecord, OrderRequest or oms.Order. | DELIVERED | alphalab/analytics/attribution.py:TradeRecord | TradeRecord's attribution facts carry the settlement currency (v3.3). |
+| Currency on TradeRecord, OrderRequest or oms.Order. | DELIVERED | alphalab/analytics/attribution.py:TradeFacts | TradeFacts carries it beside the record (v3.3). A run reads it from the instrument, whose identity includes it, and states its report in one currency (V44-F71). |
 | NormalizationPolicy.currency reaching the execution path. | BOUNDARY | V09 mutation pin | A normalization currency is the record's, not the pipeline's. |
 | Collapsing Account.base_currency and ExecutionPipelineConfig.currency, which ADR-0019 rejected for reasons ... | BOUNDARY | ADR-0019 | Distinct roles. |
 | Making ExecutionPipelineConfig.instruments mandatory, or threading it automatically from a NormalizationPol... | BOUNDARY | ADR-0028 | Optional; UnpricedReason says which reading applies. |

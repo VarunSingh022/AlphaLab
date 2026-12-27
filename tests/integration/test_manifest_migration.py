@@ -1,13 +1,10 @@
-"""Migrating a store keyed by manifest identity ahead of 5.0's default (v4.4, ledger FUT-042).
+"""Re-keying a store of manifests to those that record the registry (v4.4, ledger FUT-042).
 
-FUT-042's remaining part is the default flip: 5.0 makes identity version 2 the
-default, which gives every registry-holding run's default manifest a new
-``manifest_id``. That moves what an existing call returns, which a 4.x release
-may not do, so it stays 5.0's. What v4.4 delivers is the migration the flip
-needs -- FUT-042's last completion criterion, "the migration documented for
-stores keyed by manifest identity": ``migrate_manifest`` turns a verified
-version-1 manifest, and the run it names, into that run's version-2 manifest
-and the pair of identities to re-key by, without re-running anything.
+``manifest_with_provenance`` records the instrument registry a run held, and
+``manifest_for_run`` goes on returning what it always has, so what is on file keeps its id
+(ADR-0052). A store that wants one kind goes over to it with ``migrate_manifest``, which
+turns a verified version-1 manifest, and the run it names, into that run's version-2
+manifest and the pair of identities to re-key by, without re-running anything.
 
 The run is example 72's multi-asset composition, which holds a registry and is
 given a schedule of delivered observations.

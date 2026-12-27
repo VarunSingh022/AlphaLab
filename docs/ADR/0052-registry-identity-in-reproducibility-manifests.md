@@ -2,8 +2,10 @@
 
 ## Status
 
-**Accepted** (2026-11-10): **option C, opt-in, in v4.3; the default flip held
-for 5.0** -- the v4.3.0 plan's decision D-F42, which the owner delegated to its
+**Accepted** (2026-11-10): **option C, opt-in, in v4.3**, and **completed in v4.4.0**
+(2026-12-27, D-20): what records the registry by default is a call of its own,
+`manifest_with_provenance`, and `manifest_for_run` keeps its default for good (*The default*,
+below). The first was the v4.3.0 plan's decision D-F42, which the owner delegated to its
 milestone and which was taken under that delegation (`docs/work/v4.3.0`). Since
 v4.3 `manifest_for_run(identity_version=2)` makes a version-2 manifest, as
 ADR-0053 section 6 states; version 1 stays the default, so every manifest made
@@ -170,9 +172,8 @@ the meaning of existing evidence without recording that it did.
    registry-holding run gets a new `manifest_id`.
 
 **The migration, delivered in v4.4 (ledger FUT-042).** Steps 1 to 6 shipped in
-v4.3, opt-in. Step 7 moves what an existing call returns, so it is 5.0's by the
-stability policy (`docs/api/PUBLIC_API.md`). What a store keyed by manifest
-identity needs before it is in v4.4: `migrate_manifest(manifest, result, *,
+v4.3, opt-in. Step 7 is not taken (*The default*, below). What a store keyed by
+manifest identity needs to go over to version 2 is in v4.4: `migrate_manifest(manifest, result, *,
 schedule=None, provenance=None)` takes a verified version-1 run manifest and the
 finished run it names -- its schedule and provenance where the original named
 them -- and returns a `ManifestMigration`: `old_id`, `new_id` and the version-2
@@ -194,12 +195,25 @@ compared by version 1's rules (step 4).
 
 ---
 
-# The decision required
+# The default (v4.4.0, D-20)
 
-**Should a default reproducibility manifest identify the instrument registry,
-and if so, under which identity contract and from which release?** Concretely:
-choose A (no), or C (yes, versioned -- and the release whose `manifest_for_run`
-defaults to version 2). B is listed for completeness and not recommended.
+**Decided: C, and step 7 is not taken.** The question was whether a default manifest should
+identify the registry, and from which release `manifest_for_run` should default to version 2.
+A manifest is filed under its id. The day that default moved, a run already on file would be
+filed a second time under another id by the same call, and whoever looks one up by the id the
+call returns would find nothing. No later release makes that better, so waiting for one was not
+an answer.
 
-Until then the behaviour is A, with REP-007's finding stating the limitation
-on every affected assessment.
+What a researcher needs is a call that leaves nothing out, and it can have a name of its own:
+
+- **`manifest_with_provenance(result, dataset, fingerprint, engine, build=, schedule=)`** makes
+  the run's provenance and its version-2 manifest together, which records the registry and cites
+  the provenance. `schedule` and `build` are required, so giving none is a statement. It is the
+  call the guides give.
+- **`manifest_for_run` returns what it always has** for a run asked about in the words it always
+  took. An assessment of what it makes says that the registry is named by type alone (REP-007).
+- A manifest made by either is assessed against one made by the other by the original's rules
+  (step 4), and `migrate_manifest` re-keys a store that wants one kind.
+
+Two experiments under different terms whose records agree can still share a manifest that
+`manifest_for_run` made. They cannot share one that `manifest_with_provenance` made.

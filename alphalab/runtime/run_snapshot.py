@@ -99,6 +99,9 @@ from alphalab.runtime.snapshot import (
     PipelineSnapshot,
     RuntimeObjects,
     _bar,
+    _depth_order_event,
+    _depth_snapshot,
+    _depth_update,
     _fill,
     _quote,
     _report,
@@ -160,15 +163,24 @@ _UNBOUND: Final = 5
 _SUBSYSTEM: Final = "run"
 
 #: A market record's payload is a union, so it carries the tag that says which.
-_PAYLOAD_TYPES: Mapping[str, Any] = {"Quote": _quote, "Bar": _bar, "Tick": _tick}
+_PAYLOAD_TYPES: Mapping[str, Any] = {
+    "Quote": _quote,
+    "Bar": _bar,
+    "Tick": _tick,
+    # A run has been fed depth since v4.3 (ADR-0070), and declines a record of it as any
+    # other. Until v4.4 it could write one and not read it back (V44-F66).
+    "DepthSnapshot": _depth_snapshot,
+    "DepthUpdate": _depth_update,
+    "DepthOrderEvent": _depth_order_event,
+}
 
 
 @dataclass(frozen=True, slots=True)
 class SkippedRecordRecord:
     """One record the run declined to act on, with its payload tagged.
 
-    ``MarketRecord.payload`` is a ``Quote | Bar | Tick``; without the tag a
-    decoder cannot know which of the three a payload describes.
+    ``MarketRecord.payload`` is a quote, a bar, a print or one of the depth records;
+    without the tag a decoder cannot know which a payload describes.
     """
 
     payload_type: str
@@ -217,8 +229,8 @@ class RunSnapshot:
     #: The binding of the schedule the run was given, when its configuration
     #: records it (v4.4, FUT-047); ``None`` otherwise, and not written at all at
     #: version 5, which knew none.
-    schedule_binding: ScheduleBinding | None = None
     schema_version: int = _UNBOUND
+    schedule_binding: ScheduleBinding | None = None
 
     def __serializable__(self) -> dict[str, Any]:
         """Every field, but ``schedule_binding`` at version 5 (v4.4).

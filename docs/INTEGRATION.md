@@ -162,7 +162,12 @@ v4.1 the cursor's log too) -- and about as long to capture as to replay
 
 **Determinism.** A seeded run produces the byte-identical record in one process,
 in fresh interpreters under other hash seeds, and under a hostile ambient
-`decimal` context (certificate DET-1, DET-2). Backtest, replay and paper runs of
+`decimal` context (certificate DET-1, DET-2). A run, its strategies' hooks
+included, computes in `decimal` at 34 digits, rounding half-even, whatever its
+caller has set. Outside a run a function given `Decimal`s computes in its
+caller's context, as Python's own operators do, unless its result is named by
+what defines it: a continuous futures series, a stressed dataset, and what an
+adaptive strategy learned are the same in any context (since v4.4, ADR-0101). Backtest, replay and paper runs of
 one dataset produce the same orders, fills and accounting (PAR-1). Since v4.1 a
 run's record -- and so its `result_id` -- does not depend on the host: money is
 `Decimal`, and every float a run records comes from IEEE-exact operations or a

@@ -117,8 +117,13 @@ def serialize(obj: Any) -> str:
 
 
 def deserialize(payload: str) -> Any:
-    """Deserializes a strict JSON string back into primitive Python structures."""
+    """Deserializes a strict JSON string back into primitive Python structures.
+
+    Raises:
+        SerializationError: If it is not JSON, or is JSON no payload is: a whole number of
+            more digits than Python reads, or nested deeper than it does (v4.4, V44-F67).
+    """
     try:
         return json.loads(payload)
-    except json.JSONDecodeError as e:
+    except (ValueError, RecursionError) as e:
         raise SerializationError(f"Failed to deserialize payload. Corrupt JSON: {e}") from e

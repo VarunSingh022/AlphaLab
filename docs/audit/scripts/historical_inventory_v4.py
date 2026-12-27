@@ -1067,8 +1067,9 @@ CLASSIFICATION: dict[str, tuple[Row, ...]] = {
         (
             "Currency on TradeRecord, OrderRequest or oms.Order",
             "DELIVERED",
-            "alphalab/analytics/attribution.py:TradeRecord",
-            "TradeRecord's attribution facts carry the settlement currency (v3.3).",
+            "alphalab/analytics/attribution.py:TradeFacts",
+            "TradeFacts carries it beside the record (v3.3). A run reads it from the instrument, "
+            "whose identity includes it, and states its report in one currency (V44-F71).",
         ),
         (
             "NormalizationPolicy.currency reaching the execution path",

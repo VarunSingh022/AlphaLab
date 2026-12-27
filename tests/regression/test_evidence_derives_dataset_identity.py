@@ -165,7 +165,8 @@ def test_the_dataset_id_parameter_is_gone_rather_than_ignored() -> None:
 
     parameters = inspect.signature(evidence_from_backtest).parameters
 
-    assert list(parameters) == ["result", "subject", "produced_at"]
+    # ``rates`` (v4.4, ADR-0101) states the run's own report in one currency.
+    assert list(parameters) == ["result", "subject", "produced_at", "rates"]
     assert "dataset_id" not in parameters
 
 
@@ -173,7 +174,7 @@ def test_passing_an_alternate_dataset_id_is_a_hard_error() -> None:
     result = _run(dataset_id="REAL")
 
     with pytest.raises(TypeError):
-        evidence_from_backtest(result, "s@1", 1.0, "CLAIMED")  # type: ignore[call-arg]
+        evidence_from_backtest(result, "s@1", 1.0, "CLAIMED")  # type: ignore[call-arg, arg-type]
 
 
 # --------------------------------------------------------------------------- #

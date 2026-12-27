@@ -733,7 +733,9 @@ class AllocationEngine:
         from a ceilinged strategy's deployed capital -- a target measured against
         a position the venue has closed would ask for it back as a trade. Returns
         the state and each strategy's share as it stood, the attribution of the
-        settlement. Nothing is recorded where nothing was.
+        settlement: positive on the side the position was, and negative for a
+        strategy that held the other (since v4.4: V44-F73). Nothing is recorded
+        where nothing was.
         """
 
         positions = state.strategy_positions
@@ -742,11 +744,12 @@ class AllocationEngine:
         shares: list[StrategyContribution] = []
         restated = positions
         capital = state.strategy_capital
+        net = sum((held.get(asset_id, _ZERO) for held in positions.values()), _ZERO)
         for strategy_id, held in positions.items():
             quantity = held.get(asset_id)
             if quantity is None or quantity == 0:
                 continue
-            shares.append(StrategyContribution(strategy_id, quantity.copy_abs()))
+            shares.append(StrategyContribution(strategy_id, -quantity if net < 0 else quantity))
             restated = restated.set(strategy_id, held.delete(asset_id))
             if strategy_id in capital:
                 capital = capital.set(

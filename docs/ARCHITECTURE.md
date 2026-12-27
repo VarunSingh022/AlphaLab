@@ -1033,6 +1033,14 @@ rate. Translating at fill time would have kept both fields scalars, and it
 destroys the only record of what was actually earned while baking one instant's
 rate into a cumulative figure.
 
+A performance report did not keep them apart until v4.4: its attribution, average win and
+loss, expectancy, profit factor and turnover added what each fill's record said, whatever
+currency that was in, and counted a contract as its price. Nor did it see what a future or a
+perpetual was paid at its marks, or an NDF at its fixing. `RunEngine.report(state, rates)`,
+`BacktestResult.report` and `report_at(rates)` state what the trades made in the account's
+currency, or leave out what takes a rate nobody gave. The report inside a run's record is part
+of what a `result_id` names, so it is as it was compiled (V44-F71, V44-F72, ADR-0101).
+
 `ExecutionPipelineConfig.also_settles` is **empty by default**, which is the
 single-currency pipeline every run had before v2.17 and byte-identical to it.
 Naming a currency there widens both ADR-0028 seams and makes the resulting book

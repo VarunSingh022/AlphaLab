@@ -12,11 +12,11 @@ benchmark or example it cites, each checked to exist; the suite the gate runs is
 behavioural evidence. An item this programme takes up names its workstream in
 `docs/work/v4.4.0/programme.json`.
 
-**818 items.**
+**819 items.**
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 639 |
+| 1. Completed and verified | 640 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 1 |
 | 4. To be implemented in v4.4 | 0 |
@@ -368,7 +368,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | FUT-039 | A repriced option's volatility surface is declared on the margin model before the run: surfaces arriving during it as dated observations -- a vendor's daily surface -- are not read. | v4.2.0 | implemented (phase 5, on the development branch after the phase 4 checkpoint at cde89f6; assigned to v4.2.0 by the ma... | tests/integration/test_surface_feeds.py; tests/integration/test_surface_feeds.py; tests/integration/test_surface_feeds.py; tests/integration/test_surface_fee... | 1. Completed and verified |  |
 | FUT-040 | A strategy is told an instrument is halted, and in an auction's extension, but not what the venue publishes of a reopening auction: its book, its indicative price and its imbalance. | v4.2.0 | implemented (phase 5, on the development branch after the phase 4 checkpoint at cde89f6; assigned to v4.2.0 by the ma... | tests/integration/test_published_auctions.py; tests/integration/test_published_auctions.py; tests/integration/test_published_auctions.py; tests/integration/t... | 1. Completed and verified |  |
 | FUT-041 | A resumed run checks the instrument registry it is given back by type alone (ADR-0027 decision 5), so a run paused under one set of terms -- margin model, controls, borrow, surfaces -- and resumed under another contin... | v4.2.0 | implemented (phase 6, on the development branch after the phase 5 checkpoint at c348e69; assigned to v4.2.0 by the ma... | tests/integration/test_registry_on_resume.py; tests/integration/test_registry_on_resume.py; tests/integration/test_registry_on_resume.py; tests/integration/t... | 1. Completed and verified |  |
-| FUT-042 | A manifest asked for nothing new names a run's instrument registry by type alone: since phase 5 an assessment says so as a finding (REP-007), not as a gap, and manifest_for_run records the registry only when asked (in... | v4.2.0 | accepted as future work (v5.0: the default flip; ADR-0052 option C was adopted opt-in in v4.3.0 -- manifest_for_run(i... | tests/integration/test_manifest_migration.py; tests/integration/test_manifest_migration.py; tests/integration/test_manifest_provenance.py | 3. Partially implemented | W09 |
+| FUT-042 | A manifest asked for nothing new names a run's instrument registry by type alone: since phase 5 an assessment says so as a finding (REP-007), not as a gap, and manifest_for_run records the registry only when asked (in... | v4.2.0 | implemented (v4.4.0) | tests/integration/test_a_manifest_with_its_provenance.py; tests/integration/test_manifest_migration.py; tests/integration/test_manifest_migration.py; tests/i... | 3. Partially implemented | W09 |
 | FUT-043 | A venue's published auction books (FUT-033) and indications (FUT-040) are declared on the trading controls with their publication instants before the run: a live or paper session cannot declare what a venue will publi... | v4.2.0 | implemented (phase 6, on the development branch after the phase 5 checkpoint at c348e69; assigned to v4.2.0 by the ma... | tests/integration/test_live_auctions.py; tests/integration/test_live_auctions.py; tests/integration/test_live_auctions.py; tests/integration/test_live_auctio... | 1. Completed and verified |  |
 | FUT-044 | A venue's halts, price bands and band references are declared on the registry before a run: a live session cannot be told of a halt, a band or a new reference as the venue announces it, so its strategies' context.univ... | v4.2.0 | implemented (v4.3.0) | tests/integration/test_live_controls.py; tests/unit/instrument/test_delivered_controls.py; tests/regression/test_schedule_digest_pins.py | 1. Completed and verified |  |
 | FUT-045 | One simulated run has one ExecutionSimulator: every instrument, whatever venue lists it, is priced by one cost and one latency model, so venue-specific fees, spreads and latency are not modelled and a choice between v... | v4.2.0 | implemented (v4.3.0) | tests/regression/test_per_venue_execution.py | 1. Completed and verified |  |
@@ -515,7 +515,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## Architecture decision records
 
-100 items: completed and verified 96, superseded or reclassified 3, deliberately excluded 1.
+101 items: completed and verified 97, superseded or reclassified 3, deliberately excluded 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -570,7 +570,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0049 | the v4 freeze the history classified the engine re audited and the public contract held |  | **Accepted and implemented in v4.0.0.** The release the four pre-v4 releases prepared for (ADR-0045 to ADR-0048). It ... | 0049-the-v4-freeze-the-history-classified-the-engine-re-audited-and-the-public-contract-held.md | 1. Completed and verified |  |
 | ADR-0050 | v4 1 a replay that pauses and resumes three interpreters and release verification at its root |  | **Accepted and implemented in v4.1.0.** The first minor release under the v4.0 stability policy (ADR-0049 decision 4,... | 0050-v4-1-a-replay-that-pauses-and-resumes-three-interpreters-and-release-verification-at-its-root.md | 1. Completed and verified |  |
 | ADR-0051 | v4 1 1 information on every driver and the strategy capability audit |  | **Accepted and implemented in the v4.1.1 candidate** (branch `work/v4.1.1-future-readiness`), in two milestones: the ... | 0051-v4-1-1-information-on-every-driver-and-the-strategy-capability-audit.md | 1. Completed and verified |  |
-| ADR-0052 | registry identity in reproducibility manifests |  | **Accepted** (2026-11-10): **option C, opt-in, in v4.3; the default flip held for 5.0** -- the v4.3.0 plan's decision... | 0052-registry-identity-in-reproducibility-manifests.md | 1. Completed and verified |  |
+| ADR-0052 | registry identity in reproducibility manifests |  | **Accepted** (2026-11-10): **option C, opt-in, in v4.3**, and **completed in v4.4.0** (2026-12-27, D-20): what record... | 0052-registry-identity-in-reproducibility-manifests.md | 1. Completed and verified |  |
 | ADR-0053 | run and input provenance |  | **Accepted** (2026-11-10), revision 3. The draft's revision 2 (sha256 `e490e6b8…`, kept outside the repository) was r... | 0053-run-and-input-provenance.md | 1. Completed and verified |  |
 | ADR-0054 | selection statistics measuring a search over backtests |  | **Accepted** (2026-11-14). This is the selection-statistics half of a draft ADR ("Research Validation, Experiment Man... | 0054-selection-statistics-measuring-a-search-over-backtests.md | 1. Completed and verified |  |
 | ADR-0055 | streaming research capture and the identity of an economic history |  | **Accepted** (2026-11-14). It is the capture record the v4.3.0 plan needs before M3 (plan section K.1, workstream WS-... | 0055-streaming-research-capture-and-the-identity-of-an-economic-history.md | 1. Completed and verified |  |
@@ -619,6 +619,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ADR-0098 | what a strategy hears of its orders and may ask of a venue |  | **Accepted** (2026-12-26), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0098-what-a-strategy-hears-of-its-orders-and-may-ask-of-a-venue.md | 1. Completed and verified |  |
 | ADR-0099 | orders that are alternatives |  | **Accepted** (2026-12-27), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0099-orders-that-are-alternatives.md | 1. Completed and verified |  |
 | ADR-0100 | each order of an order by order feed |  | **Accepted** (2026-12-27), under the owner's mandate of 2026-12-23 (D-18), whose seventh phase reviews the engine aga... | 0100-each-order-of-an-order-by-order-feed.md | 1. Completed and verified |  |
+| ADR-0101 | what a release keeps for the one before |  | **Accepted** (2026-12-27), under the owner's mandate of 2026-12-23 (D-18), whose eighth phase reviews every requireme... | 0101-what-a-release-keeps-for-the-one-before.md | 1. Completed and verified |  |
 
 ## The v4.0 historical inventory (v2.0 to v3.13)
 
@@ -727,7 +728,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | HIS-018.99 | A per-currency breakdown on PortfolioValuationSnapshot. Under this decision a pipeline book holds one curre... |  | BOUNDARY | ADR-0035 | 6. Deliberately excluded |  |
 | HIS-018.100 | Per-currency minor units. CURRENCY_QUANT stays 0.01, and a JPY or KWD book still rounds to two places. |  | DELIVERED | ACC-001 (v3.10) | 1. Completed and verified |  |
 | HIS-018.101 | Automatic cash conversion on a foreign buy — that is an FX trade, with an FX position and its own P&L attri... |  | BOUNDARY | ADR-0035 | 6. Deliberately excluded |  |
-| HIS-018.102 | Currency on TradeRecord, OrderRequest or oms.Order. |  | DELIVERED | alphalab/analytics/attribution.py:TradeRecord | 1. Completed and verified |  |
+| HIS-018.102 | Currency on TradeRecord, OrderRequest or oms.Order. |  | DELIVERED | alphalab/analytics/attribution.py:TradeFacts | 1. Completed and verified |  |
 | HIS-018.103 | NormalizationPolicy.currency reaching the execution path. |  | BOUNDARY | V09 mutation pin | 6. Deliberately excluded |  |
 | HIS-018.104 | Collapsing Account.base_currency and ExecutionPipelineConfig.currency, which ADR-0019 rejected for reasons ... |  | BOUNDARY | ADR-0019 | 6. Deliberately excluded |  |
 | HIS-018.105 | Making ExecutionPipelineConfig.instruments mandatory, or threading it automatically from a NormalizationPol... |  | BOUNDARY | ADR-0028 | 6. Deliberately excluded |  |

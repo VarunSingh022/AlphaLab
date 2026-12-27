@@ -337,6 +337,7 @@ from alphalab.lifecycle.experiments import (
     run_trial,
     tracked_runs,
 )
+from alphalab.lifecycle.filing import ManifestedRun, manifest_with_provenance
 from alphalab.lifecycle.fingerprint import (
     ADAPTIVE_SETTING_PREFIX,
     CAPITAL_SETTING_PREFIX,
@@ -695,6 +696,7 @@ __all__ = [
     "Lockbox",
     "LockboxRead",
     "ManifestMigration",
+    "ManifestedRun",
     "MarketAvailability",
     "MarketRequirements",
     "MeasurementBasis",
@@ -834,6 +836,7 @@ __all__ = [
     "manifest_for_run",
     "manifest_for_study",
     "manifest_gaps",
+    "manifest_with_provenance",
     "migrate_manifest",
     "normalize_distribution_name",
     "observation_from_live_run",

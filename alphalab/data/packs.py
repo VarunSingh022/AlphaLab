@@ -60,6 +60,7 @@ from alphalab.common.instant import (
     stated_instant,
     with_instants_written,
 )
+from alphalab.common.iso import read_time
 from alphalab.data.calendar import MarketCalendar, SessionWindow
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.time import resolve_zone
@@ -474,7 +475,7 @@ def _local_days(pack: ReferencePack, zone: str) -> tuple[date, date]:
 
 def _clock(text: str, where: str) -> time:
     try:
-        return time.fromisoformat(text)
+        return read_time(text)
     except ValueError as exc:
         raise DataValidationError(f"{where} is not an ISO time: {text!r}.") from exc
 

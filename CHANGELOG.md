@@ -28,6 +28,18 @@ v4.3 identity is reproduced without it.
 
 ## Added
 
+- **A manifest that says all a run was produced from** (FUT-042, ADR-0052, W35).
+  `lifecycle.manifest_with_provenance(result, dataset, fingerprint, engine, build=, schedule=)`
+  makes a run's provenance and the manifest that cites it (`ManifestedRun`), which records the
+  instrument registry the run held. Two runs under different terms never share one.
+  `manifest_for_run` returns what it always has, so what is on file keeps its id.
+- **A report of a run in several currencies, in one** (ADR-0101, W35).
+  `BacktestResult.report_at(rates)`, and `RunEngine.report(state, rates)` for a session or a run
+  stepped by hand, state the performance report in the account's currency at rates the caller
+  gives, as `valuation_in` states the book. `evidence_from_backtest(..., rates=)` records it.
+- **Every call a release accepted, held to by the next** (V44-F65, ADR-0101, W35).
+  `docs/api/history/calls/` records how each public function and method can be called, and what
+  each protocol asks of an implementation, from v4.3.0 on.
 - **Each order of an order-by-order feed, read by a strategy** (ADR-0100, W34). `on_depth` is
   handed the depth record with the book it left, as `event.record`: which order was added,
   changed, withdrawn or traded with, and for how much. `context.market.feed_orders(asset_id)`
@@ -90,7 +102,7 @@ v4.3 identity is reproduced without it.
   - `context.risk_view.account_margin` is the `MarginPosition` the run calls margin on, at the
     instant of the hook: equity, both requirements, each position's part, and the new
     `excess` and `lent`. `context.risk_view.dealer_margin` is what each FX dealer requires and
-    holds. Both are worked out when read. `RiskViewProtocol`, `RiskView` and `NoRiskView` gain
+    holds. Both are worked out when read. `MarginViewProtocol`, `RiskView` and `NoRiskView` have
     them, and `MarginHolding` gains `lent`.
   - `RiskEngine.evaluate` and `project` take `lent`: what an order charged its margin may
     commit beyond the cash. An order the cash covers is judged, and recorded, as it was.
@@ -682,6 +694,51 @@ v4.3 identity is reproduced without it.
 
 ## Fixed
 
+- **What a future or a perpetual made was missing from its performance report** (V44-F72,
+  ADR-0101; since v3.11). It is paid at every mark, and the report counted what the closing
+  fill was paid: a trade that made 700 was closed for nothing, its win rate was zero, and its
+  strategy had made nothing. An NDF's fixing was missing too (since v4.3.0).
+  `BacktestResult.report` now takes each trade at what it was bought and sold at, as it does
+  a share's, and the attribution has what an open contract has been paid. Evidence taken
+  from a run reads the same.
+- **A performance report added what was made in different currencies** (V44-F71, ADR-0101;
+  since v2.17). A book that made 100 dollars and 10,000 yen was reported as having made
+  10,100: in `attribution`, and in the average win and loss, the expectancy, the profit
+  factor and the turnover. Turnover also counted a contract as its price, and left out its
+  multiplier (since v3.11). `BacktestResult.report` states each in the account's currency,
+  with a contract at what it is worth, or not at all where that takes a rate:
+  `report_at(rates)` has every figure. The report inside a run's record, which its
+  `result_id` names, is as it was, here and in the entry above.
+- **A settlement's gain was divided among strategies by size and not by side** (V44-F73,
+  ADR-0101; since v4.1.1). With one strategy long ten of a contract and another short four
+  when it settled or expired, both were given a share of what it gained. A part of a
+  settlement is now negative for a strategy on the other side, as an order's always was.
+  The trade record changes, and so the `result_id`, of such a run and no other.
+- **What an adaptive strategy learned could differ in a replay of the same observations**
+  (V44-F70, ADR-0101; since v3.7). Inside a run a rule computes in the run's `decimal`
+  context, and `replay_updates` left it in the caller's. One that divides `Decimal`s
+  learned two states, and `state_divergence` reported a fault in a sound run. A rule now
+  computes in the run's context wherever `apply_update` and `initial_state` apply it.
+- **A continuous series and a stressed dataset followed their caller's rounding** (V44-F69,
+  ADR-0101; since v4.3.0). Each has an id made from what defines it, and its prices were
+  computed in whatever `decimal` context the caller had set, so one id stood for several
+  series of prices. Each is computed in the context Python starts with, which is what a
+  caller who had set none always got.
+- **A date was read differently by different Pythons** (V44-F68, ADR-0101; since v3.1).
+  A row stamped `24:00` was read on 3.14 and refused on 3.12 and 3.13; a session closing at
+  `24:00` closed at `00:00` on 3.14; and `T10.5` was half a second past ten on the older
+  two. The forms that are read are now stated once and are the same everywhere. A date with
+  the hour 24 is the midnight that ends the day, a time of day alone has no such hour, and
+  a compact time with an odd digit left over, which was dropped, is refused.
+- **Damage to a saved run could be reported as a Python error** (V44-F67, ADR-0101; since
+  v2.5). A number of five thousand digits, a list nested deeper than Python reads, and an
+  amount in the ledger that is no number came out as `ValueError`, `RecursionError` or
+  `decimal.InvalidOperation`. Each is now a `SerializationError` or a `StateDecodeError`,
+  which says where.
+- **A run that had declined a depth record could be saved and not read back** (V44-F66,
+  ADR-0101; since v4.3.0). A record out of order is declined and kept, and the reader knew
+  a quote, a bar and a tick. It knows the three depth records too, so such a run already on
+  file is read.
 - **A margin call, a buy-in or a close-out is placed, whatever its strategies' own orders
   would be refused for** (V44-F54, ADR-0097; since v4.2.0). Each was recorded with nothing
   placed, or not recorded, at every record while the account ran on to less than nothing:

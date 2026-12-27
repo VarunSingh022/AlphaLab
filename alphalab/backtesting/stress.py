@@ -39,12 +39,13 @@ from __future__ import annotations
 
 import random
 from dataclasses import replace
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any
 
 from alphalab.backtesting.dataset import MarketDataset, MarketInput
 from alphalab.backtesting.exceptions import BacktestError
 from alphalab.backtesting.schedule import RunSchedule, ScheduleEntry, ScheduleKind
+from alphalab.common.arithmetic import STARTING_CONTEXT
 from alphalab.market.bar import Bar
 from alphalab.market.quote import Quote
 from alphalab.market.tick import Tick
@@ -210,6 +211,10 @@ def stressed(
 ) -> tuple[MarketDataset, RunSchedule]:
     """The dataset and schedule ``scenario``'s stresses describe; the inputs are left as they were.
 
+    One dataset of one name, wherever it is made: the name is of the dataset stressed and of
+    the scenario, so neither the prices nor the rates follow the caller's decimal context
+    (v4.4, V44-F69).
+
     Raises:
         StressError: If a stress names an asset no record is about, a
             correlation break meets a price at or below zero, or a record is
@@ -218,6 +223,13 @@ def stressed(
 
     if not isinstance(scenario, StressScenario):
         raise StressError(f"A stress is applied by a StressScenario, got {scenario!r}.")
+    with localcontext(STARTING_CONTEXT):
+        return _stressed(dataset, schedule, scenario)
+
+
+def _stressed(
+    dataset: MarketDataset, schedule: RunSchedule, scenario: StressScenario
+) -> tuple[MarketDataset, RunSchedule]:
     payloads: list[MarketInput] = [record.payload for record in dataset.records]
     assets = {payload.asset_id for payload in payloads}
     moved = False

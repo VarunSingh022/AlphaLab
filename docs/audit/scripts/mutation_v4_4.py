@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1533) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1598) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -99,8 +99,9 @@ every instruction from every hook, capital moved between a run's strategies, a s
 read at a calendar's sessions, and what an account on margin must trade, may borrow and is
 told, and what a limit order sent through the market pays, what a
 venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF1383),
-and orders of which one trades (W34, VF1384-VF1525); and what a strategy
-reads of an order-by-order feed (W34, VF1526-VF1533).
+and orders of which one trades (W34, VF1384-VF1525); what a strategy
+reads of an order-by-order feed (W34, VF1526-VF1533); and what a release keeps for the
+one before (W35, VF1534-VF1598).
 Run them with ``--only VF01,...``.
 """
 
@@ -672,6 +673,17 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_COMMON_ISO_PY = "alphalab/common/iso.py"
+_FUTURES_ROLL_PY = "alphalab/futures/roll.py"
+_RUNTIME_CALENDARS_PY = "alphalab/runtime/calendars.py"
+_LIFECYCLE_EVIDENCE_PY = "alphalab/lifecycle/evidence.py"
+_STRATEGY_ADAPTIVE_PY = "alphalab/strategy/adaptive.py"
+_LIFECYCLE_FILING_PY = "alphalab/lifecycle/filing.py"
+_RUNTIME_PIPELINE_PERFORMANCE_PY = "alphalab/runtime/_pipeline/performance.py"
+_COMMON_ARITHMETIC_PY = "alphalab/common/arithmetic.py"
+_ANALYTICS_ENGINE_PY = "alphalab/analytics/engine.py"
+_RUNTIME_PIPELINE_INSTRUMENTS_PY = "alphalab/runtime/_pipeline/instruments.py"
+_BACKTESTING_STATE_PY = "alphalab/backtesting/state.py"
 _MARKET_ENGINE = "alphalab/market/engine.py"
 _STRATEGY_CONTEXT = "alphalab/strategy/context.py"
 _MARKET_EVENTS_PY = "alphalab/market/events.py"
@@ -12265,6 +12277,486 @@ V44: tuple[Any, ...] = (
         _STRATEGY_CONTEXT,
         '        """No orders either (ADR-0100)."""\n\n        return None\n',
         '        """No orders either (ADR-0100)."""\n\n        return {}\n',
+    ),
+    # --- ADR-0101 / V44-F65 to V44-F73, FUT-042: what a release keeps for the one before -----
+    Mutation(
+        "VF1534",
+        "A figure that takes a rate nobody gave would be stated short of it.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            if any(amount and held != base for held, amount in amounts.items()):\n"
+        "                return None\n"
+        "            return amounts.of(base)\n",
+        "            return amounts.of(base)\n",
+    ),
+    Mutation(
+        "VF1535",
+        "Nothing made in another currency would take a rate.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            if any(amount and held != base for held, amount in amounts.items()):\n",
+        "            if any(held != base for held in amounts):\n",
+    ),
+    Mutation(
+        "VF1536",
+        "A report would be converted as of the run's first instant.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        self._as_of = state.portfolio_snapshots[-1].timestamp\n",
+        "        self._as_of = state.portfolio_snapshots[0].timestamp\n",
+    ),
+    Mutation(
+        "VF1537",
+        "A strategy whose figure takes a rate would be reported as having made nothing.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        return {name: amount for name, amount in stated if amount is not None}\n",
+        "        return {name: amount or _ZERO for name, amount in stated}\n",
+    ),
+    Mutation(
+        "VF1538",
+        "A run that went on after its report would be reported with its later trades.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "    records = state.trade_records[: report.trades.fills]\n",
+        "    records = state.trade_records[:]\n",
+    ),
+    Mutation(
+        "VF1539",
+        "A book in two currencies would read the report it recorded.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        and all(currency == state.config.currency for currency in currencies.values())\n",
+        "",
+    ),
+    Mutation(
+        "VF1540",
+        "A contract worth a hundred would turn the book over by its price.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        and all(_multiplier(terms) == 1 for terms in economics.values())\n",
+        "",
+    ),
+    Mutation(
+        "VF1541",
+        "A trade below zero would be taken off what was traded, unasked.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        and all(record.notional_value >= _ZERO for record in records)\n",
+        "",
+    ),
+    Mutation(
+        "VF1542",
+        "A trade below zero would be taken off what was traded.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            record.notional_value.copy_abs(), _multiplier(economics[record.asset_id])\n",
+        "            record.notional_value, _multiplier(economics[record.asset_id])\n",
+    ),
+    Mutation(
+        "VF1543",
+        "Turnover would leave a contract's multiplier out.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            record.notional_value.copy_abs(), _multiplier(economics[record.asset_id])\n",
+        "            record.notional_value.copy_abs(), Decimal(1)\n",
+    ),
+    Mutation(
+        "VF1544",
+        "What was traded would all be in the account's currency.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        turnover.add(worth, currencies[record.asset_id])\n",
+        "        turnover.add(worth, state.config.currency)\n",
+    ),
+    Mutation(
+        "VF1545",
+        "A ratio within one currency would take a rate.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "    if len(either) == 1:\n",
+        "    if not either:\n",
+    ),
+    Mutation(
+        "VF1546",
+        "A run that lost nothing would divide by it.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        profit_factor=float(ctx.divide(top, bottom)) if top is not None and "
+        "bottom else None,\n",
+        "        profit_factor=float(ctx.divide(top, bottom)) if top is not None and "
+        "bottom is not None else None,\n",
+    ),
+    Mutation(
+        "VF1547",
+        "What was lost would be averaged over what was won.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        avg_loss=ctx.divide(-loss, Decimal(losses)) if losses and loss is "
+        "not None else None,\n",
+        "        avg_loss=ctx.divide(-loss, Decimal(wins)) if losses and loss is not "
+        "None else None,\n",
+    ),
+    Mutation(
+        "VF1548",
+        "Expectancy would leave what was lost out.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            ctx.divide(gain - loss, Decimal(closed))\n",
+        "            ctx.divide(gain, Decimal(closed))\n",
+    ),
+    Mutation(
+        "VF1549",
+        "A sector's P&L would not be stated.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        if record.sector_id is not None:\n"
+        "            sectors[record.sector_id].add(each.amount, each.currency)\n",
+        "",
+    ),
+    Mutation(
+        "VF1550",
+        "Equity would be averaged over every point an instant has.",
+        _ANALYTICS_ENGINE_PY,
+        "    return _mean_equity(_per_instant(snapshots))\n",
+        "    return _mean_equity(snapshots)\n",
+    ),
+    Mutation(
+        "VF1551",
+        "A result would read the report in its record.",
+        _BACKTESTING_STATE_PY,
+        "        return RunEngine.report(self.run)\n",
+        "        return next(reversed(self.state.analytics.reports), None)\n",
+    ),
+    Mutation(
+        "VF1552",
+        "A result would not pass on the rates it was given.",
+        _BACKTESTING_STATE_PY,
+        "        return RunEngine.report(self.run, rates)\n",
+        "        return RunEngine.report(self.run)\n",
+    ),
+    Mutation(
+        "VF1553",
+        "Evidence would leave out what it was given rates for.",
+        _LIFECYCLE_EVIDENCE_PY,
+        "    report = result.report if rates is None else result.report_at(rates)\n",
+        "    report = result.report\n",
+    ),
+    Mutation(
+        "VF1554",
+        "A future's trades would be what their last fill was paid.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        not elsewhere\n        and not fixings\n",
+        "        not fixings\n",
+    ),
+    Mutation(
+        "VF1555",
+        "A contract would be taken as settled at its marks, so its closing fill alone would pay.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            economics=replace(terms, settlement=SettlementModel.OPTION_PREMIUM),\n",
+        "            economics=terms,\n",
+    ),
+    Mutation(
+        "VF1556",
+        "A contract still open would be valued at its last fill.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        self.last = entry.price\n        if entry.type in _FILLS:\n",
+        "        if entry.type in _FILLS:\n            self.last = entry.price\n",
+    ),
+    Mutation(
+        "VF1557",
+        "What an open contract was paid would be left out.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "    for asset_id, each in paid.items():\n",
+        "    for asset_id, each in dict[str, _Made]().items():\n",
+    ),
+    Mutation(
+        "VF1558",
+        "What an open contract was paid would be no strategy's.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        for strategy_id, share in _divided(each, holders):\n"
+        "            strategies[strategy_id].add(share, each.currency)\n",
+        "",
+    ),
+    Mutation(
+        "VF1559",
+        "A contract whose first fills were let go of would be reported from its second.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        if contract.bought == _held(state, asset_id):\n",
+        "        if contract.made:\n",
+    ),
+    Mutation(
+        "VF1560",
+        "A contract would be reported past the run's report.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "    if went_on:\n        told.clear()\n",
+        "",
+    ),
+    Mutation(
+        "VF1561",
+        "A trade the ledger no longer has would be taken from another's fills.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        if len(entries) + place < 0:\n",
+        "        if not entries:\n",
+    ),
+    Mutation(
+        "VF1562",
+        "A trade that cannot be told would be counted as made for nothing.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            results.append(_Made(_ZERO if opened else None, currency, held))\n",
+        "            results.append(_Made(_ZERO, currency, held))\n",
+    ),
+    Mutation(
+        "VF1563",
+        "Win rates would be stated of trades nobody can tell.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            counted, win_rate=None, loss_rate=None, avg_win=None, avg_loss=None,\n",
+        "            counted, avg_win=None, avg_loss=None,\n",
+    ),
+    Mutation(
+        "VF1564",
+        "A strategy whose trades cannot be told would have what could be.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        if amount is None:\n            self.amounts = None\n",
+        "        if amount is None:\n            pass\n",
+    ),
+    Mutation(
+        "VF1565",
+        "An NDF's fixing would be no trade's.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "        and not fixings\n",
+        "",
+    ),
+    Mutation(
+        "VF1566",
+        "An NDF would be held from its fixing to its deal.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "    held = seconds_between(deal.timestamp, fixing.timestamp)\n",
+        "    held = seconds_between(fixing.timestamp, deal.timestamp)\n",
+    ),
+    Mutation(
+        "VF1567",
+        "An NDF's trade would be closed for no time held.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "    return _Made(fixing.quantity, fixing.currency, held)\n",
+        "    return _Made(fixing.quantity, fixing.currency, None)\n",
+    ),
+    Mutation(
+        "VF1568",
+        "An NDF settled in dollars would have made rupees.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "    return _Made(fixing.quantity, fixing.currency, held)\n",
+        "    return _Made(fixing.quantity, deal.currency, held)\n",
+    ),
+    Mutation(
+        "VF1569",
+        "A settlement would be divided by the size of each part.",
+        _ALLOCATION_ENGINE,
+        "            shares.append(StrategyContribution(strategy_id, -quantity if "
+        "net < 0 else quantity))\n",
+        "            shares.append(StrategyContribution(strategy_id, quantity.copy_abs()))\n",
+    ),
+    Mutation(
+        "VF1570",
+        "A short position's settlement would record its parts the other way round.",
+        _ALLOCATION_ENGINE,
+        "            shares.append(StrategyContribution(strategy_id, -quantity if "
+        "net < 0 else quantity))\n",
+        "            shares.append(StrategyContribution(strategy_id, quantity))\n",
+    ),
+    Mutation(
+        "VF1571",
+        "An exercise would be divided by the size of each part.",
+        _RUNTIME_PIPELINE_INSTRUMENTS_PY,
+        "        StrategyContribution(sid, -part if net < 0 else part) for sid, part "
+        "in parts.items() if part\n",
+        "        StrategyContribution(sid, part.copy_abs()) for sid, part in "
+        "parts.items() if part\n",
+    ),
+    Mutation(
+        "VF1572",
+        "Half past midnight of no day would be read as the next's.",
+        _COMMON_ISO_PY,
+        '_NOTHING_PAST_24: Final = re.compile(r"24[0:.,]*", re.ASCII)\n',
+        '_NOTHING_PAST_24: Final = re.compile(r"24.*", re.ASCII)\n',
+    ),
+    Mutation(
+        "VF1573",
+        "The hour 24 would be the midnight its day began with.",
+        _COMMON_ISO_PY,
+        "        return datetime.fromisoformat(began) + timedelta(days=1)\n",
+        "        return datetime.fromisoformat(began)\n",
+    ),
+    Mutation(
+        "VF1574",
+        "A fraction of an hour would be read as one of a second.",
+        _COMMON_ISO_PY,
+        '    r"\\d\\d(?::\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?)?",\n',
+        '    r"\\d\\d(?:[.,]\\d+)?(?::\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?)?",\n',
+    ),
+    Mutation(
+        "VF1575",
+        "The last day there is would end in Python's own error.",
+        _COMMON_ISO_PY,
+        "    except OverflowError as error:\n",
+        "    except KeyError as error:\n",
+    ),
+    Mutation(
+        "VF1576",
+        "A column's dates would be read as this Python reads them.",
+        _DATA_TIME,
+        "        parsed = read_datetime(normalized)\n",
+        "        parsed = datetime.fromisoformat(normalized)\n",
+    ),
+    Mutation(
+        "VF1577",
+        "A stamp would be read as this Python reads it.",
+        _DATA_TIME,
+        "            moment = read_datetime(text)\n",
+        "            moment = datetime.fromisoformat(text)\n",
+    ),
+    Mutation(
+        "VF1578",
+        "A nanosecond past the end of a day would be a moment of it.",
+        _INSTANT,
+        '    if hour.endswith("24") and fraction.strip("0"):\n',
+        '    if hour.endswith("24") and fraction.strip("0") and not fraction:\n',
+    ),
+    Mutation(
+        "VF1579",
+        "When a run was filed would not be kept.",
+        _LIFECYCLE_FILING_PY,
+        "        result, schedule=schedule, produced_at=produced_at, packs=packs, "
+        "transforms=transforms\n",
+        "        result, schedule=schedule, packs=packs, transforms=transforms\n",
+    ),
+    Mutation(
+        "VF1580",
+        "A payment's date that is no date would raise Python's own error.",
+        _PORTFOLIO_SNAPSHOT,
+        "    **dict.fromkeys((NDF_FIXES_ON, VALUE_DATE), as_date),\n",
+        "    **dict.fromkeys((NDF_FIXES_ON,), as_date),\n",
+    ),
+    Mutation(
+        "VF1581",
+        "A saved calendar's hours would be read as this Python reads them.",
+        _RUNTIME_CALENDARS_PY,
+        "        return read_time(text)\n",
+        "        return time.fromisoformat(text)\n",
+    ),
+    Mutation(
+        "VF1582",
+        "A pack's hours would be read as this Python reads them.",
+        _DATA_PACKS,
+        "        return read_time(text)\n",
+        "        return time.fromisoformat(text)\n",
+    ),
+    Mutation(
+        "VF1583",
+        "A continuous series would follow its caller's rounding.",
+        _FUTURES_ROLL_PY,
+        "    with localcontext(STARTING_CONTEXT):\n",
+        "    with localcontext():\n",
+    ),
+    Mutation(
+        "VF1584",
+        "A stressed dataset would follow its caller's rounding.",
+        _STRESS,
+        "    with localcontext(STARTING_CONTEXT):\n",
+        "    with localcontext():\n",
+    ),
+    Mutation(
+        "VF1585",
+        "Both would be other prices than a caller who set nothing has always had.",
+        _COMMON_ARITHMETIC_PY,
+        "STARTING_CONTEXT: Final = Context(\n    prec=28,\n",
+        "STARTING_CONTEXT: Final = Context(\n    prec=34,\n",
+    ),
+    Mutation(
+        "VF1586",
+        "A rule would learn at its caller's precision.",
+        _STRATEGY_ADAPTIVE_PY,
+        "@in_accounting_context\ndef apply_update(\n",
+        "def apply_update(\n",
+    ),
+    Mutation(
+        "VF1587",
+        "A rule would start at its caller's precision.",
+        _STRATEGY_ADAPTIVE_PY,
+        "@in_accounting_context\ndef initial_state(",
+        "def initial_state(",
+    ),
+    Mutation(
+        "VF1588",
+        "A text that is no payload would raise Python's own error.",
+        _SERIALIZER,
+        "    except (ValueError, RecursionError) as e:\n",
+        "    except json.JSONDecodeError as e:\n",
+    ),
+    Mutation(
+        "VF1589",
+        "A run that declined a change to a book would be saved and not read.",
+        _RUN_SNAPSHOT,
+        '    "DepthUpdate": _depth_update,\n',
+        "",
+    ),
+    Mutation(
+        "VF1590",
+        "A payment's amount that is no number would raise Decimal's own error.",
+        _PORTFOLIO_SNAPSHOT,
+        "        (SETTLEMENT_CASH, DELIVERS, NDF_NOTIONAL, NDF_RATE, "
+        "FORWARD_QUOTE_CASH), as_decimal\n",
+        "        (DELIVERS, NDF_NOTIONAL, NDF_RATE, FORWARD_QUOTE_CASH), as_decimal\n",
+    ),
+    Mutation(
+        "VF1591",
+        "A position no book can value would raise Decimal's own error.",
+        _PORTFOLIO_SNAPSHOT,
+        "    except (ArithmeticError, LookupError, TypeError, ValueError, "
+        "PortfolioError) as refused:\n",
+        "    except (LookupError, TypeError, ValueError, PortfolioError) as refused:\n",
+    ),
+    Mutation(
+        "VF1592",
+        "An argument given to a run's record by its place would be another field's.",
+        _RUN_SNAPSHOT,
+        "    schema_version: int = _UNBOUND\n    schedule_binding: ScheduleBinding | None = None\n",
+        "    schedule_binding: ScheduleBinding | None = None\n    schema_version: int = _UNBOUND\n",
+    ),
+    Mutation(
+        "VF1593",
+        "A risk view written to v4.3's protocol would no longer satisfy it.",
+        _STRATEGY_CONTEXT,
+        '    and the risk engine judging its order read the same numbers.\n    """\n',
+        "    and the risk engine judging its order read the same numbers.\n"
+        '    """\n'
+        "\n"
+        "    @property\n"
+        "    def account_margin(self) -> Any: ...\n",
+    ),
+    Mutation(
+        "VF1594",
+        "What a run's data came from would be cited nowhere.",
+        _LIFECYCLE_FILING_PY,
+        "        result, schedule=schedule, produced_at=produced_at, packs=packs, "
+        "transforms=transforms\n",
+        "        result, schedule=schedule, produced_at=produced_at\n",
+    ),
+    Mutation(
+        "VF1595",
+        "A manifest would not name the plan that worked the run's orders.",
+        _LIFECYCLE_FILING_PY,
+        "        execution=execution, provenance=provenance, identity_version=2,\n",
+        "        provenance=provenance, identity_version=2,\n",
+    ),
+    Mutation(
+        "VF1596",
+        "A manifest would not cite the provenance made with it.",
+        _LIFECYCLE_FILING_PY,
+        "        execution=execution, provenance=provenance, identity_version=2,\n",
+        "        execution=execution, identity_version=2,\n",
+    ),
+    # --- ADR-0101 / V44-F72: a report of a session, and of what the ledger let go of -----
+    Mutation(
+        "VF1597",
+        "A venue's stamp later than the last quote would blank a finished session's figures.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "    went_on = state.portfolio_snapshots[-1].timestamp > report.timestamp\n",
+        "    went_on = any(\n"
+        "        each.timestamp > report.timestamp for each in "
+        "state.portfolio.ledger.transactions\n"
+        "    )\n",
+    ),
+    Mutation(
+        "VF1598",
+        "A forward gone from the ledger would have made nothing.",
+        _RUNTIME_PIPELINE_PERFORMANCE_PY,
+        "            opened = held is None and asset_id in contracts\n",
+        "            opened = held is None\n",
     ),
 )
 

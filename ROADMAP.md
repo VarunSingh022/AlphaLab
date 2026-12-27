@@ -489,7 +489,7 @@ holds each milestone's evidence and hosted results.
   book, the queue models behind it, and at least 50,000 book events a second.
 
 Accepted for later: FUT-049 to FUT-055 for v4.4, and FUT-042, FUT-047 and
-FUT-048 for 5.0 (*Future work*, below).
+FUT-048 for 5.0. (v4.4.0 delivered them, but for FUT-054, which the owner retired.)
 
 # Deliberate boundaries
 
@@ -989,9 +989,9 @@ phase 6 engine integration audit (`docs/audit/ENGINE_INTEGRATION_AUDIT_PHASE6.md
 proposed three more.
 Every horizon is a proposal for the maintainer to confirm.
 
-| ID | What it is not yet | Meanwhile | Horizon | Builds on (delivered unless new) |
-|---|---|---|---|---|
-| FUT-042 | **A default manifest that names the registry** (the default flip; ADR-0052's option C is adopted, opt-in) | `manifest_for_run(identity_version=2)` or `instruments=True`; run provenance records the registry; the assessment's finding; since v4.4 `migrate_manifest` re-keys a store ahead of the flip (ADR-0052) | v5.0 | REP-006, REP-007, ADR-0053 |
+Nothing is accepted for later now. v4.4.0 delivered the last of it, a manifest that names a run's
+registry without being asked to (`manifest_with_provenance`, ADR-0052), and moved no identity to
+do it. What is proposed next is listed here again, by ledger id.
 
 ---
 

@@ -20,7 +20,7 @@ from alphalab.execution import FillTiming
 from alphalab.portfolio.fx import NO_RATES, FxRate
 from alphalab.runtime.execution_pipeline import MarginPosition, margin_position
 from alphalab.runtime.run import RunConfig, RunState
-from alphalab.strategy.context import NoRiskView, StrategyContext
+from alphalab.strategy.context import MarginViewProtocol, NoRiskView, StrategyContext
 from alphalab.strategy.events import Intent, TimerEvent
 from alphalab.strategy.protocol import BaseStrategy
 from tests.integration import test_fx_margin_in_a_run as fx
@@ -40,6 +40,14 @@ from tests.integration.test_fx_booking import FORWARD, WED, Trader
 D = Decimal
 #: Equity, initial and maintenance requirements, what is over the one, and what is lent.
 type Figures = tuple[Decimal, Decimal, Decimal, Decimal, Decimal]
+
+
+def margins(context: StrategyContext) -> MarginViewProtocol:
+    """What ``context`` shows of margin: a protocol of its own, which the run's view satisfies."""
+
+    view = context.risk_view
+    assert isinstance(view, MarginViewProtocol)
+    return view
 
 
 def figures(margin: MarginPosition | None) -> Figures | None:
@@ -64,8 +72,8 @@ class Reads(BaseStrategy):
 
     def _look(self, hook: str, at: float, context: StrategyContext) -> tuple[Intent, ...]:
         if self._reads:
-            self.seen.append((hook, at, figures(context.risk_view.account_margin)))
-            assert context.risk_view.dealer_margin == ()
+            self.seen.append((hook, at, figures(margins(context).account_margin)))
+            assert margins(context).dealer_margin == ()
         return ()
 
     def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
@@ -157,7 +165,7 @@ class KeepsAway(BaseStrategy):
         at = event.quote.timestamp
         if at == 2.0:
             return (Intent(SID, LEVERED.asset_id, D(180), timestamp=at),)
-        margin = context.risk_view.account_margin
+        margin = margins(context).account_margin
         if margin is None or margin.equity >= margin.maintenance * self._cushion:
             return ()
         (held,) = margin.holdings
@@ -188,8 +196,8 @@ def test_an_account_with_nothing_on_margin_is_shown_none(margined: bool) -> None
 
     class Holds(BaseStrategy):
         def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
-            view = context.risk_view
-            shown.append((view.account_margin, view.dealer_margin, view.margin.margin_used))
+            view, used = margins(context), context.risk_view.margin.margin_used
+            shown.append((view.account_margin, view.dealer_margin, used))
             if event.quote.timestamp != 2.0:
                 return ()
             return (Intent(SID, plain.asset_id, D(10), timestamp=2.0),)
@@ -218,9 +226,9 @@ def test_what_each_dealer_requires_and_holds_is_shown() -> None:
         def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
             shown[event.quote.timestamp] = [
                 (each.agreement.dealer, each.initial, each.posted)
-                for each in context.risk_view.dealer_margin
+                for each in margins(context).dealer_margin
             ]
-            assert context.risk_view.account_margin is None
+            assert margins(context).account_margin is None
             return super().on_quote(context, event)
 
     result, _ = fx.played("200000", trader=Hedger(dict(fx.HEDGE)))
@@ -242,7 +250,7 @@ def test_a_position_in_another_currency_is_shown_in_the_accounts() -> None:
 
     class Buys(BaseStrategy):
         def on_quote(self, context: StrategyContext, event: Any) -> Iterable[Intent]:
-            shown.append(figures(context.risk_view.account_margin))
+            shown.append(figures(margins(context).account_margin))
             if event.quote.timestamp != 2.0:
                 return ()
             return (Intent(SID, euro.asset_id, D(100), timestamp=2.0),)

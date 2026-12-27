@@ -22,8 +22,11 @@ durability table.
 | [`public_api.json`](public_api.json) | Every package's exported names, each with what it is bound to (`class alphalab.oms.order.Order`), and every name two packages export as different objects, with the reason |
 | [`generate_public_api.py`](generate_public_api.py) | Writes the manifest from the package. Keeps the reasons already written; leaves a new shared name's reason empty |
 | `tests/regression/test_public_api_manifest.py` | Fails on any export added, removed or rebound, on a shared name without a reason, and on a manifest for another release |
+| [`history/calls/`](history/calls) | What every public function and method could be called with at each release since v4.3.0, and what each protocol asked of an implementation |
+| [`generate_public_calls.py`](generate_public_calls.py) | Writes that record, from this source or another checkout's |
+| `tests/regression/test_a_released_call_is_still_accepted.py` | Fails on a call a recorded release accepted and this source does not, and on a protocol that asks for more |
 
-At v4.4.0 the manifest records 49 packages and 12 documented modules, 3,569 exports and 35 shared names
+At v4.4.0 the manifest records 49 packages and 12 documented modules, 3,572 exports and 35 shared names
 (`test_public_api_manifest.py` holds this sentence to the manifest).
 
 ## Stability from v4.0
@@ -38,6 +41,12 @@ v4.0.0 freezes this surface. From it on:
   computes. Each change is listed in the release's CHANGELOG section, and
   `tests/regression/test_api_changes_are_in_the_changelog.py` requires every
   removed or rebound name to be named there.
+* **What a release accepted, a later 4.x accepts**: a method as much as a function, and an
+  argument given by position as much as one given by name. A field added to a public
+  dataclass comes after every field there was.
+* **A protocol asks for no more than it did.** A class written to one of AlphaLab's protocols
+  still satisfies it. What a later release can use beside is another protocol
+  (`MarginViewProtocol` beside `RiskViewProtocol`, ADR-0101).
 * **A breaking change waits for 5.0**, with an ADR, a migration row in the
   CHANGELOG, and -- where a persisted format is involved -- a schema step that
   reads every older payload.

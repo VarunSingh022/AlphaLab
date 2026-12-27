@@ -202,7 +202,16 @@ def _strategy_parts(
 
 
 def _contributions(parts: Mapping[str, Decimal]) -> tuple[StrategyContribution, ...]:
-    return tuple(StrategyContribution(sid, part.copy_abs()) for sid, part in parts.items() if part)
+    """Each strategy's part of a position closed, less than nothing for one on the other side.
+
+    What the close made is divided by the parts over their sum. Until v4.4 a part had lost its
+    sign, so a short held against a longer position was given a share of its gain (V44-F73).
+    """
+
+    net = sum(parts.values(), Decimal("0"))
+    return tuple(
+        StrategyContribution(sid, -part if net < 0 else part) for sid, part in parts.items() if part
+    )
 
 
 def _deliverable_multiplier(

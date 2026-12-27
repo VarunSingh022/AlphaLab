@@ -125,7 +125,9 @@ def test_accepted_future_work_is_stated_and_on_the_roadmap() -> None:
     # phase 6 takes up in turn.
     assert statuses["FUT-041"].startswith("implemented ("), statuses["FUT-041"]
     assert statuses["FUT-043"].startswith("implemented ("), statuses["FUT-043"]
-    assert accepted, "the ledger's accepted future work was misread as none"
+    # The last of it was FUT-042, delivered in v4.4.0. A status in the words of one that
+    # is accepted would still be read, so none is a fact here too.
+    assert statuses["FUT-042"].startswith("implemented ("), statuses["FUT-042"]
     for identifier, _ in accepted:
         entry = text.split(f'\n  - id: "{identifier}"', 1)[1].split('\n  - id: "', 1)[0]
         change = re.search(r'\n    required_change: "([^"]*)"', entry)

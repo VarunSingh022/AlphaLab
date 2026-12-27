@@ -57,6 +57,7 @@ from enum import Enum, auto
 from typing import Any
 
 from alphalab.alt_data.streaming import ObservationDelivery
+from alphalab.analytics.report import PerformanceReport
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import in_accounting_context, unpinned
 from alphalab.common.evolve import clonable, evolve, slot_init
@@ -88,6 +89,7 @@ from alphalab.portfolio.fx import NO_RATES, FxRate, FxRates
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime._pipeline.common import _with_untold
+from alphalab.runtime._pipeline.performance import _in_account_currency
 from alphalab.runtime.assumptions import ExecutionAssumptions, execution_assumptions
 from alphalab.runtime.exceptions import AlphaLabRuntimeError, RuntimeValidationError
 from alphalab.runtime.execution_pipeline import (
@@ -1331,3 +1333,47 @@ class RunEngine:
                 state.config.periods_per_year,
             ),
         )
+
+    @staticmethod
+    @in_accounting_context
+    def report(state: RunState, rates: FxRates | None = None) -> PerformanceReport | None:
+        """A finished run's performance report: what its trades made, in the account's currency.
+
+        ``None`` when analytics did not run. The equity curve is in the account's
+        currency already, so the returns, the ratios and the drawdowns are the record's.
+        The attribution, the average win and loss, the expectancy, the profit factor and
+        the turnover add up what the fills made and traded, and until v4.4 they added the
+        run's trade records as they stood (V44-F71, V44-F72). Here:
+
+        * **Each currency is added on its own**, and with ``rates`` its sum is converted at
+          them, as of the run's last instant. Without, a figure is stated where everything
+          in it is in the account's currency already.
+        * **A contract is worth its multiplier** in the turnover.
+        * **A trade made what it was bought and sold at.** A future or a perpetual is paid
+          at every mark, so its closing fill's own P&L is only what was left since the last;
+          each of its trades is taken here as one in a contract paid for in full is, at
+          average cost. What one still open has been paid is in the attribution, divided
+          among the strategies holding it, and is no closed trade. An NDF's trade is closed
+          by its fixing and made what that pays.
+
+        A figure that cannot be stated is absent: ``None`` in
+        :class:`~alphalab.analytics.summary.TradeMetrics`, and no entry in
+        :class:`~alphalab.analytics.attribution.AttributionMetrics`. That is one a rate
+        nobody gave would take, and what a contract's trades made where the run no longer
+        holds the fills that say: one that keeps a bounded history
+        (:class:`~alphalab.runtime.retention.RetentionPolicy`), or whose contract was split.
+        How many trades won and how long they were held need no rate.
+
+        It is a report of trades. A dividend, a coupon, a funding payment, interest, a fee
+        and what a merger paid are no trade's: the valuation's ``realized_pnl`` has them.
+
+        The report in ``state.pipeline.analytics`` is part of what a result is named
+        after, so it is as it was compiled, those sums included. Read it here.
+
+        Raises:
+            MissingRateError: If ``rates`` lacks one that a figure takes.
+            FutureDatedRateError: If one was not yet true at the run's last instant.
+            StaleRateError: If one is older than ``rates`` allows.
+        """
+
+        return _in_account_currency(state.pipeline, rates)

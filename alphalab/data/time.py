@@ -65,6 +65,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from alphalab.common.exceptions import AlphaLabValidationError
 from alphalab.common.instant import Instant, fraction_nanoseconds, iso_moment
+from alphalab.common.iso import read_datetime
 from alphalab.data.exceptions import DataValidationError
 
 __all__ = [
@@ -347,7 +348,7 @@ def _is_numeric(value: str) -> bool:
 def _try_iso(value: str) -> _IsoShape | None:
     normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
-        parsed = datetime.fromisoformat(normalized)
+        parsed = read_datetime(normalized)
     except ValueError:
         try:
             date.fromisoformat(value)
@@ -441,7 +442,7 @@ def parse_timestamp(
         if exact:
             moment, nanoseconds = iso_moment(text)
         else:
-            moment = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+            moment = read_datetime(text)
     except AlphaLabValidationError as error:
         raise DataValidationError(str(error)) from error
     except ValueError as error:

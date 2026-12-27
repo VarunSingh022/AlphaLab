@@ -239,6 +239,26 @@ class RiskViewProtocol(Protocol):
         ...
 
     @property
+    def exposure(self) -> Any:
+        """Current exposure status, including the sector breakdown."""
+        ...
+
+    def volatility_surface(self, underlying: str, source: str | None = None) -> Any:
+        """The latest volatility surface delivered for ``underlying``, or ``None`` (FUT-039)."""
+        ...
+
+
+@runtime_checkable
+class MarginViewProtocol(Protocol):
+    """A risk view that reads what an account on margin and its dealers require (v4.4, ADR-0097).
+
+    The view the pipeline hands a strategy implements it, as :attr:`StrategyContext.risk_view`.
+    A protocol of its own, not members added to :class:`RiskViewProtocol`, so no
+    implementation of that protocol outside AlphaLab stops satisfying it:
+    ``isinstance(context.risk_view, MarginViewProtocol)`` says whether a view reads margin.
+    """
+
+    @property
     def account_margin(self) -> Any | None:
         """What the account's positions on margin require now, or ``None`` where none is held.
 
@@ -253,15 +273,6 @@ class RiskViewProtocol(Protocol):
 
         A :class:`~alphalab.portfolio.fx_margin.FxMarginPosition` for each (v4.4, ADR-0097).
         """
-        ...
-
-    @property
-    def exposure(self) -> Any:
-        """Current exposure status, including the sector breakdown."""
-        ...
-
-    def volatility_surface(self, underlying: str, source: str | None = None) -> Any:
-        """The latest volatility surface delivered for ``underlying``, or ``None`` (FUT-039)."""
         ...
 
 
