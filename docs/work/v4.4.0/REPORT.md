@@ -1,305 +1,209 @@
-# AlphaLab v4.4.0: the consolidated programme report
+# AlphaLab v4.4.0: the final report of the programme
 
-> On `work/fut-054-bounded` this report describes the v4.4.0 candidate as it was
-> handed over, at `76c1392`. What came after it is recorded elsewhere: the
-> owner's D-14 work, closed by D-15 with nothing adopted (ADR-0081, the
-> register's W17 and W18), and the bounded performance work of D-16 with
-> FUT-054's closure (D-17, W19, `FUT-054-CLOSURE.md`). Section 7 ends with that
-> outcome.
+For the owner's review of pull request
+[#23](https://github.com/VarunSingh022/AlphaLab/pull/23). It describes the candidate the
+mandate of 23 December 2026 (D-18) asked for. The first candidate, `76c1392`, has its own
+report, kept as it was: [`REPORT-76c1392.md`](REPORT-76c1392.md).
 
-For the owner's review. The release candidate is the head of
-`work/v4.4.0-development` (draft pull request #23); its records are
-`docs/work/v4.4.0/programme.json` (rendered as `PROGRAMME.md`),
-`docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md`, the completion ledger
-(`docs/audit/PRE_V4_COMPLETION_LEDGER.yaml`) and `CHANGELOG.md`, section
-`[4.4.0]`. The tree is a development tree: no v4.4.0 tag, GitHub Release or
-package publication exists, and the release commit -- the dated heading and
-the documents moved to 4.4.0 -- is the owner's to make at release time
-(`docs/work/v4.4.0/RELEASE_COMMIT.md`).
+**What it says in brief.** Everything the mandate named is built, measured or decided in
+v4.4.0. Nothing is left for a later version. Every result below names the commit it was read
+on. No tag, release or package exists: those are yours to make (section 9).
 
-## 1. The starting state
+## 1. What was asked, and what was done
 
-- `main` at `e9f2916`, the merge of pull request #22; the tag `v4.3.0`
-  (annotated object `fc6c402`, tree `dfefc0d`), published 2026-12-19; a clean
-  working tree; the branch `work/v4.4.0-development` cut from `main`.
-- The baseline full gate at the programme's first commit passed: 16,695 tests
-  under `-W error`, the certificate's 11 checks, the 1,013-mutation catalogue,
-  every example, the build, `twine`, the distributions check and the
-  publication rehearsal (which refused, correctly, a release already
-  published).
-- Found at the start: Release Validation had never run for v4.3.0
-  (REL-V43-1).
-
-## 2. The historical audit, v2.0 to v4.3
-
-`docs/audit/scripts/historical_reconciliation_v44.py` builds one register from
-every record AlphaLab kept: the completion ledger, the v4.0 historical
-inventory of the v2.0 to v3.13 ADRs and CHANGELOG, v4.3.0's gap register, the
-ADRs, the v4.3 ADRs' settled limitations and what v4.4 itself found. Each item
-gets one of the brief's six dispositions, and a disposition resting on a test,
-a benchmark or an example is held to it existing; a regression test fails when
-the register is stale.
-
-| Disposition | Items |
-| --- | ---: |
-| 1. Completed and verified | 585 |
-| 2. Implemented, further validation required | 0 |
-| 3. Partially implemented | 4 |
-| 4. To be implemented in v4.4 | 0 |
-| 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 161 |
-| **Total** | **798** |
-
-The four partially implemented: FUT-042 (the migration delivered, the default
-flip 5.0's), FUT-054 and its gap GAP-14 (performance, section 7), and GAP-22
-(depth built in v4.3; nanosecond time excluded, DAT-008).
-
-## 3. Every obligation's disposition
-
-The register lists every FUT, GAP, LIM, ADR and defect item with its evidence;
-by family:
-
-- **The inherited future work.** FUT-047, FUT-048, FUT-049, FUT-050, FUT-051,
-  FUT-052, FUT-053 and FUT-055 implemented with their completion criteria met;
-  FUT-042 partial (D-09); FUT-054 not met and presented (D-13).
-- **The v4.3 ADRs' eighteen settled limitations**, classified for the first
-  time (TST-027): four built (a bond quote's and a leg's payment dates, the
-  open-interest roll), fourteen kept with their reasons (LIM-010, LIM-016 to
-  LIM-019, DAT-008).
-- **What v4.4 found**: REL-V43-1, TST-027, NUM-019, FEA-010 (overnight rates),
-  ACC-019 (a swap's last coupon), PER-011 (corrupt payloads) and NUM-020
-  (Newey-West overflow), each fixed and pinned.
-
-## 4. The capabilities v4.4.0 delivers
-
-| Workstream | What | Record |
+| The mandate | What was done | Record |
 | --- | --- | --- |
-| W02 | The normal distribution correctly rounded on every host; the deflated Sharpe ratio in promotion evidence on it; integer powers by multiplication | FUT-051, NUM-019 |
-| W03 | Reinsel and Ahn's small-sample correction for Johansen's tests | FUT-053 |
-| W04 | A Gaussian hidden Markov model over several series | FUT-052 |
-| W05 | Capturing a replay that pauses and resumes | FUT-049 |
-| W06 | A delisting that states its settlement settles what is held through it | FUT-050 |
-| W07 | Exact apportionment of an execution schedule | FUT-048 |
-| W08 | A run whose own record names the schedule it was given | FUT-047 |
-| W09 | The migration a store keyed by manifest identity needs before 5.0 | FUT-042 |
-| W10 | Credit default swaps, total return swaps, securities loans, structured notes | FUT-055, ADR-0079 |
-| W11 | Overnight rates compounded in arrears; payment delays; a bond quote's payment dates; the open-interest roll | FEA-010, FEA-011, ADR-0080 |
-| W13 | Release Validation called by the publication it validates | REL-V43-1 |
-| W14 | Corrupt persisted state refused; non-finite decimals refused; the Newey-West overflow | PER-011, NUM-020 |
+| Phase 1: XGBoost 3.5.0 | `alphalab-models` type-checks against XGBoost 3.0.5, 3.4.1 and 3.5.0 under Python 3.12, 3.13 and 3.14, with no ignored error and no new dependency | V44-F14, W20 |
+| Phase 2: the 162-item package | Its corrections made: nine records closed on their evidence, the citations and reasons corrected, fourteen clarifications, and the multiplier statement in the library itself. v3.11 measured properly. The release workflow tested without publishing | W20, D-18, D-19 |
+| Phase 3: the six v4.5 candidates | All six built | W21 to W26, ADR-0082 to ADR-0087 |
+| Phase 4: the section 5.3 work | All of it built or measured | W27 to W30, ADR-0088 to ADR-0091 |
+| Phase 5: the v5.0 candidates | Whole-nanosecond time and typed settings built, each chosen by the caller, so no old record moves | W31, W32, ADR-0092, ADR-0093 |
+| Phase 6: identifiers and events | The five questions decided together. Four keep what there was, with the reason, and the safe part is built: a branch, for a run that goes on where it cannot repeat | W33, ADR-0094 |
+| Phase 7: the engine review | Held to the repository's own 52 strategy families: 51 traded by a cited test, one external by its nature. Six gaps built | W34, ADR-0095 to ADR-0100 |
+| Phase 8: the compatibility review | v4.3.0's calls, protocols, payloads, results and tests tried on this library, and this release's formats frozen | W35, ADR-0101 |
 
-## 5. Architecture and its decisions
+The 35-strategy list was not supplied and was not invented. The 52 families the repository
+already names were used, as the mandate said:
+[`STRATEGY_FAMILY_COVERAGE.md`](../../audit/STRATEGY_FAMILY_COVERAGE.md).
 
-Two new ADRs: ADR-0079 (four instrument classes on ADR-0065's declared-terms
-booking) and ADR-0080 (overnight compounding and payment dates). Notes added
-to ADR-0052, 0053, 0055, 0059, 0065, 0066, 0073, 0074 and 0075. Thirteen
-programme decisions, D-01 to D-13, each with its problem, alternatives,
-rationale and compatibility, in the register; the governing one is D-01:
-work that would move an identity is a keyword-only, stated choice, and a
-persisted payload is written at the lowest schema version that represents it.
+## 2. The 29 records of work
 
-## 6. Compatibility and migration
+| Record | Outcome | Where |
+| --- | --- | --- |
+| LIM-012 | A run's series captured in a currency the caller asks for, at the caller's rates | ADR-0082 |
+| LIM-014 | A credit index, a swap that resets, a loan marked daily, a note on several names, a barrier watched at every price | ADR-0083 |
+| ADR-0067 L1, LIM-017 | FX forwards dealt on margin, on terms the account states | ADR-0085 |
+| ADR-0067 L2 | A forward, a non-deliverable one included, valued before it settles at the caller's curves | ADR-0084 |
+| ADR-0070 L1, LIM-018 | An order filled through several displayed prices | ADR-0086 |
+| ADR-0070 L2 | An exact place in a recorded queue, and a refusal where the data cannot say | ADR-0087 |
+| LIM-002 | Limits on turnover and volatility, budgets for groups, risk parity that may short | ADR-0088 |
+| LIM-006, HIS-038.248, HIS-038.249 | One run grown along twelve axes, and one process fed for up to a thousand strategies | [`SCALE.md`](../../SCALE.md) |
+| HIS-037.243 | A bounded run's closed orders kept as bytes: a sixth of the memory, and none dropped | ADR-0089 |
+| LIM-013 | A captured trace costs 5 to 6 percent less again, within the limits you approved | ADR-0055 |
+| LIM-015, LIM-016, ADR-0065 L2 | The rounding, calendars and reset dates a rates document states | ADR-0090 |
+| ADR-0065 L3 | A linker's deflation floor, by a model the caller states and none by default | ADR-0091 |
+| HIS-018.106 | A live session in a currency its run does not settle is refused before its venue is reached | ADR-0028 |
+| DAT-008, ADR-0070 L3 | Instants counted in whole nanoseconds, beside decimal seconds | ADR-0092 |
+| LIM-004, HIS-015.75, HIS-016.84 | A strategy's undeclared settings kept with their types | ADR-0093 |
+| HIS-012.47, .48, .49, .51, .53 | Decided: one identifier algorithm, one stream a run, the source ambient, a place kept and not a generator's state | ADR-0094 |
 
-Every v4.3 identity, payload and digest is reproduced: the frozen v4.2.1 and
-v4.3.0 payloads read and write back byte for byte, and every pin holds.
+Of the 819 obligations recorded from v2.0 on, 641 are completed and verified, 48 superseded,
+128 deliberately excluded with their reason, and two closed by your decision without being
+achieved. None is partial and none is still to do
+([`HISTORICAL_RECONCILIATION.md`](HISTORICAL_RECONCILIATION.md), held by a test).
 
-- Schema versions: the replay snapshot is 4 (3 written for an uncaptured
-  replay), the run snapshot 6 (5 written unless the run records its schedule),
-  the instrument registry 5 (4 written unless a record's terms pay late or
-  compound); each snapshot class defaults to the version written without the
-  new content, v4.3's (V44-F07).
-- One behaviour change that is a fix: a swap whose legs end on different days
-  closes after both legs' last payments (ACC-019).
-- Corrections: a corrupt payload is refused by its decoder's declared error;
-  `alphalab.persistence.as_decimal` refuses NaN and Infinity, which no valid
-  payload holds; integer powers no longer read the host's `pow`.
-- The default manifest flip stays 5.0's, its migration delivered (FUT-042).
+## 3. What the engine review added
 
-## 7. FUT-054: twice M11's start
+Each is what a strategy family needed and could not have:
 
-Not met. Side by side with `892470b` on hosted Linux (benchmarks run
-50582395378), each path's speed-up:
+- **Every driver told what a backtest is told** (ADR-0095): a paper session, a live one and an
+  episode take the same timed schedule of rates, dividends, curves and readings.
+- **Capital moved between strategies during a run** (ADR-0096).
+- **An account on margin** (ADR-0097): what it must trade, may borrow and is told.
+- **A strategy told what becomes of its orders, and heard at a venue** (ADR-0098).
+- **Orders that are alternatives** (ADR-0099): a target and a stop of which one trades.
+- **Each order of an order-by-order feed, read by a strategy** (ADR-0100).
 
-| Path | 3.12 | 3.13 | 3.14 |
-| --- | --- | --- | --- |
-| pipeline | 1.699 | 1.599 | 1.557 |
-| backtest | 1.667 | 1.624 | 1.554 |
-| replay | 1.664 | 1.602 | 1.553 |
-| marks | 1.802 | 1.772 | 1.672 |
+## 4. Faults found
 
-At `af234f4` (benchmarks run 50641869873), whose run paths are the candidate's
--- V44-F12's fix after it changes only how a checkpoint is decoded, which no
-spine-set path does:
+The programme records 82 findings, and 57 of them are faults of the library that an earlier
+release had shipped. Each of those is fixed, with a test that fails without the fix, and is in
+the changelog. The ones most
+likely to matter to somebody already using AlphaLab:
 
-| Path | 3.12 | 3.13 | 3.14 |
-| --- | --- | --- | --- |
-| pipeline | 1.633 | 1.647 | 1.577 |
-| backtest | 1.587 | 1.676 | 1.570 |
-| replay | 1.565 | 1.616 | 1.577 |
-| marks | 1.756 | 1.778 | 1.782 |
+| What was wrong | Since | Finding |
+| --- | --- | --- |
+| A performance report missed what futures, perpetuals and NDFs were paid, and added currencies together | v2.17, v3.11 | V44-F71, V44-F72 |
+| A limit order already within the market was filled as if it had been waiting | v3.11 | V44-F58 |
+| An order was filled from the part of a bar before it was placed | v3.10 | V44-F27 |
+| A bracket over a bar that reached both prices sold its position twice | v3.11 | V44-F61 |
+| A live session could not book a trade its venue had made for a cent more than the cash | v2.16 | V44-F59 |
+| A margin call was recorded with nothing placed | v4.2 | V44-F54 |
+| A contract settled between strategies on opposite sides paid them by size, not by side | v4.1.1 | V44-F73 |
+| A restarted live session could give its next order a lost one's identifier | v4.2.1 or before | V44-F49 |
 
-v4.4's changes cost nothing measurable (a paired A/B against v4.3.0 within
-0.3% on every path; peak allocation +0.6% on two paths). The profile, with the
-collector paused as the benchmark pauses it, is flat. The options were
-presented in `docs/work/v4.4.0/PERFORMANCE_BACKLOG.md` (D-13).
+A run in which one of these happened ends with other figures on v4.4.0; the changelog's *Fixed*
+section says which and why. Every other run ends as it did.
 
-**The owner's decision (D-14, 2026-12-20).** FUT-054 stays open, its
-requirement unchanged: each of the four paths at least 2.00 times M11's start
-in every authoritative hosted Linux cell, under CPython 3.12, 3.13 and 3.14. A
-structural pure-Python programme pursues it on its own branch, outside this
-candidate, which it does not modify. Each change is measured against its
-predecessor and M11's start, and any change that affects a frozen architecture
-or a persistence contract comes back to the owner before it is adopted.
+## 5. Compatibility
 
-**The outcome (D-16 and D-17, 2026-12-22).** The owner withdrew the 2.00
-requirement and set a bounded one: at least 1.70 on every path in every cell,
-1.75 as the stretch. Eleven small changes to the step, on their own branch
-(`work/fut-054-bounded`), bring the paths to 1.783 to 2.334 in four hosted
-Linux runs, every identity unchanged. A twelfth, to the capture, keeps its cost
-within PC-07's limit, which a cheaper step had pushed it over in one cell.
-**Twice was not achieved:** 28 of the 48 readings reach 2.00, not every path in
-every cell as it required. The owner retires it permanently, and FUT-054 is
-closed by that decision, not completed: `FUT-054-CLOSURE.md`.
+- **Every payload v4.2.1 and v4.3.0 froze is read and written back byte for byte**, and each
+  paused run among them finishes with the result that release computed.
+- **v4.3.0's own test suite, run on this library:** 16,559 of 16,732 tests hold. The 173 others
+  are named one group at a time, with the reason, in
+  `docs/audit/scripts/earlier_suite_v4_4.py`: 142 state a version, a list or a manifest that
+  has grown, 9 read AlphaLab's own source, 9 give a new payload an old version's number, and 13
+  meet a correction or a capability above.
+- **New behaviour is chosen.** Nanoseconds, typed settings, a walked book, a kept queue, margin
+  agreements and valued forwards each start when a caller asks. A run that asks for none is
+  written as v4.3.0 wrote it.
+- **This release's own formats are frozen** in `tests/fixtures/snapshots/v4.4.0`, and every
+  build writes them again and compares every byte.
+- **What an application should change:** let `from_primitives` decide whether a payload can be
+  read. A payload's version is now often below the constant that names its format's newest.
 
-## 8. Tests, mutation, security and stress
+## 6. Speed and scale
 
-- **The suite.** 17,067 tests passed under `-W error` at `af234f4`'s full local
-  gate and 17,072 at the final head's (16,695 at the baseline), with ruff, ruff
-  format, `mypy .` (strict, CI's newest mypy), the release certificate's 11
-  checks, both registers and the mutation catalogue (1,050 patterns at the
-  final head, every one applying exactly once). Every head pushed from
-  `92a1d03` on passed this gate before it was pushed; `df1dcec`, pushed after
-  only its own guards, did not, and hosted CI caught what that missed (V44-F05,
-  section 9).
-- **Mutation.** v4.4's own series, VF01-VF37, one mutation per rule the
-  programme added. Read against the suite's data before the run, four
-  predicted survivors got tests first. Each mutant compiles and binds no new
-  name. **The whole suite catches all 37** (`mutation_v4_4.py --workers 3`:
-  every test, with `-x`, per mutant, the clock-reading tests deselected, an
-  unmutated baseline first): VF01-VF04, VF06 and VF07 at `5bb4dfa` (baseline
-  16,950 passed), VF05 and VF08-VF34 at `adcb314` (16,952) and VF35-VF37,
-  V44-F12's, at `9c65927` (16,956). Every first failure is a test of the
-  mutated rule but VF11's, which the public API manifest reaches first, since
-  the mutant moves a public default. At `9c65927`, each of the 37 replayed
-  against the tests written for its rule is caught by one of them, VF11 by
-  `test_snapshot_defaults_are_v43s.py`. The eight v4.3 mutations whose lines
-  v4.4 moved were retargeted, each checked caught.
-- **Hardening found and fixed** (W14): corrupt persisted payloads escaping
-  their decoders or loading NaN silently, about 30,000 corrupted decodes
-  (PER-011, 26 tests failing on the code before the fix); the Newey-West
-  overflow (NUM-020); and, in review, a compounded floater's accrual
-  (V44-F11). A probe of 381 public numerical functions with degenerate
-  series, and of the run with empty, single, duplicate-time, out-of-order and
-  extreme-price datasets, found nothing else. The full stress programme then
-  found a paused replay's restore at twice v4.3.0's cost (V44-F12): what this
-  build writes below the current version (D-01) was deep-copied whole before
-  decoding, three times over. Steps that modify nothing now say so and are
-  read uncopied, and the checkpoint decodes in 32 to 46% less time than
-  v4.3.0's.
-- **Stress** (`docs/audit/scripts/stress_v4_4.py`, every scenario -- v4.3's
-  nineteen and v4.4's four -- on mains power at `9c65927`): all 23 pass, each
-  asserting its outcome. A paused replay resumed through its checkpoint equals
-  the uninterrupted one at 2,000, 8,000 and 32,000 records, every history kept
-  or bounded; a captured replay paused 19 times resumes to the uninterrupted
-  record; a ten-year overnight book costs 0.90x the two-year's a year, and a
-  thirty-year compounded swap is within 4.4e-14 of its term read; 1,000 notes
-  cost 0.97x 200's a note; 30,945 corrupted payloads are decoded, none
-  escaping. Against v4.3.0's release run every scenario is within 4% of its
-  wall time or faster. Restoring a paused replay with every history kept costs
-  70, 119 and 123 microseconds a record, where v4.3.0's cost 129, 170 and 185;
-  the first run of the programme read 255, 305 and 348, which is how V44-F12
-  was found.
-- **Security.** CodeQL passes; no runtime dependency was added (the
-  distributions check confirms none); no untrusted code is executed; the
-  release workflows are clean under actionlint and shellcheck, and
-  publication now validates what it published (REL-V43-1).
+**Against M11's start.** D-16 asks every run path for at least 1.70 times M11's start in every
+hosted Linux cell, side by side on one runner. The finished library, `31a03b6`, reads
+(benchmarks run [52082674755](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082674755)):
 
-## 9. Hosted CI across platforms and interpreters
+| Python | pipeline | backtest | replay | marks |
+| --- | --- | --- | --- | --- |
+| 3.12 | 2.057 | 2.037 | 2.005 | 2.114 |
+| 3.13 | 1.841 | 1.807 | 1.815 | 1.929 |
+| 3.14 | 1.868 | 1.851 | 1.820 | 1.909 |
 
-At `af234f4`: Continuous Integration run 50641070618 passed in all nine Quality
-Gates cells -- Linux, macOS and Windows under CPython 3.12, 3.13 and 3.14 --
-each running ruff, `mypy .`, the whole suite under `-W error`, every example,
-the build, `twine` and the distributions check as release validation runs it;
-CodeQL (50641070347) and the optional distributions (50641070346) passed; the
-benchmarks (50641869873) ran clean in every cell. At `adcb314`, which holds
-every test but V44-F12's, Continuous Integration run 50646891559 passed in all
-nine cells too, with CodeQL (50646891600) and the optional distributions
-(50646891519). `9c65927` then fixed V44-F12 in the upgrade chain and the four
-steps it declares; the final head carrying it passed the same local gate before
-it was pushed, and its hosted CI is on the pull request. The Release Preflight
-workflow stays skipped on the development branch by design: it validates the
-owner's release commit, and its local equivalent passed on that commit made in
-scratch (`docs/work/v4.4.0/RELEASE_COMMIT.md`, section 4). Earlier in the
-programme, `df1dcec` failed one guard in every cell (V44-F05), fixed at
-`92a1d03` before anything else was pushed.
+Every reading is above that minimum and above the 1.75 stretch. FUT-054's original 2.00 is not
+reached, and stays retired (section 10).
 
-## 10. Documentation and public API
+**What the mandate's work had cost.** The final measurements found a step 3.4 to 4.9 percent
+dearer than before W21, because every run was asked at every record about things it does not
+declare. It is now within 2 percent (V44-F79,
+[`PERFORMANCE_BACKLOG.md`](PERFORMANCE_BACKLOG.md)).
 
-The API manifest records 3,464 exports (3,436 at v4.4's first commit), each
-change named in the CHANGELOG. New guides' sections in `docs/RATES.md` and
-`docs/FUTURES.md`; `docs/STATE_MODEL.md`'s schema table; the release runbook
-for 4.4.0.
+**Against v3.11.0.** The one-asset paths take 0.53 to 0.62 of its time under all three
+interpreters: one machine on mains power, fresh processes taking turns, five rounds
+(`docs/audit/scripts/one_asset_against_v3_11.py`, D-19).
 
-## 11. Limitations and deferrals
+**A capture** of a run's series and trace adds 6.4 to 10.2 percent on hosted Linux. The limit
+you set is 15.
 
-- FUT-054 not met (section 7). It was open at the hand-over; the owner has
-  since closed it by decision, not achieved (D-17, `FUT-054-CLOSURE.md`).
-- FUT-042's default flip: 5.0's by the stability policy.
-- Kept with their reasons: LIM-014 (what the four new classes do not express),
-  LIM-015 (overnight compounding's stated readings), LIM-016 to LIM-019 (the
-  v4.3 ADRs' remaining limitations, among them an NDF's mark before its fixing
-  and a walk of the book).
+**Size.** One run grown along twelve axes, to 40,000 assets, 8,000 strategies or two million
+records, makes at most 3 percent more calls for its next record. One process takes in 386
+quotes a second for a thousand strategies that each hear every one, and 10,189 when each hears
+only its own asset ([`SCALE.md`](../../SCALE.md)).
 
-## 12. Commits, branches and pull requests
+## 7. How it was verified
 
-Branch `work/v4.4.0-development`, draft pull request #23
-(https://github.com/VarunSingh022/AlphaLab/pull/23), on `main` at `e9f2916`.
-The programme's commits, oldest first:
+Read on `31a03b6`, the last commit to change the library, but where a row names another. The
+commit this report arrived in changes documents, the register, one mutation's aim and one test.
+It passed the same local gate, and its own hosted runs are on the pull request.
 
-| Commit | What |
+| Check | Result |
 | --- | --- |
-| `a7d22a5` | W01: the programme register and the historical reconciliation |
-| `2fd7c6b` | W16: 4.4.0 developed under its own version |
-| `693349e` | W02: the correctly rounded normal; NUM-019 |
-| `9070b94` | W03: Johansen's small-sample correction |
-| `ed21024` | W04: the multivariate HMM |
-| `a8e53d7` | W05: capturing a replay that pauses |
-| `8fe27d4` | W06: a delisting's settlement |
-| `50bf6a2` | V44-F02: an uncaptured checkpoint byte for byte |
-| `df1dcec` | W07: exact apportionment |
-| `572c857` | W08: the schedule in the run's record |
-| `80b3abd` | W09: the manifest migration |
-| `92a1d03` | V44-F05: three guards |
-| `87022b8` | W10: CDS, TRS, securities loans, structured notes |
-| `e8906bc` | W11: the open-interest roll |
-| `8e488ce` | W11: overnight compounding and payment dates; ACC-019 |
-| `67c6d78` | W13: REL-V43-1 |
-| `c15401c` | W12: FUT-054 presented |
-| `8cfc8e1` | W11: TST-027, the eighteen limitations classified |
-| `ecd4ffb` | C04 retargeted |
-| `abea3b0` | W14: PER-011, corrupt payloads |
-| `38ff5ee` | W14: NUM-020, the Newey-West overflow |
-| `42d7e4d` | W15: the VF01-VF34 series |
-| `5bb4dfa` | W15: the predicted survivors' tests |
-| `567a544` | W16: the 4.4.0 runbook, the release commit drafted, stress_v4_4 |
-| `af234f4` | V44-F11: a compounded floater's accrual |
-| `bf18432` | W15: VF33 pinned, the stress scenarios run |
-| `c8649e4` | W16: the release commit verified in scratch |
-| `adcb314` | W16: this report's final figures, and the register's |
-| `9c65927` | V44-F12: what this build writes below the current version read uncopied |
-| later | This report's corrections (what was gated before each push), the full-suite mutation run and the stress programme completed on mains power, and the owner's D-14 |
+| The suite, warnings as errors | 21,849 tests passed, every one collected |
+| Types, lint and format | Strict MyPy over 1,842 files and Ruff, clean |
+| Examples | All 107 run, and print what they printed before the last change to the library but for process numbers, paths, timings and names of the source |
+| Mutations | 2,674 faults put into the library one at a time, each against the tests that run its line. 2,673 are caught. The other changes nothing that can be seen, and is recorded as that |
+| Stress | All 34 scenarios pass. Of 61,260 corrupted payloads none was taken for a good one |
+| Build | The same bytes when built twice; installed, tried and its publication rehearsed |
+| v4.3.0's own tests, on this library | 16,559 of 16,732 hold. The 173 others are named, each with its reason |
+| Hosted CI | Python 3.12, 3.13 and 3.14 on Linux, macOS and Windows: all nine cells, run [52082668890](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082668890) (macOS 3.14 on a second attempt, no runner having been assigned at the first) |
+| CodeQL and the optional distributions | Passed, XGBoost 3.5.0 included: runs [52082668865](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082668865) and [52082668905](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082668905) |
+| Hosted benchmarks | All six cells passed: run [52082674755](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082674755) |
+| Your release commit, rehearsed | Made on a private copy and put through the whole local gate. Its one failure, a mutation aimed at a line that names the release, is fixed (`RELEASE_COMMIT.md`, section 4) |
 
-## 13. Pushed
+Release Preflight, the hosted workflow that approves a candidate, refuses a tree whose
+changelog says *Unreleased*. So it can pass only once your release commit is made. Each of the
+gates it runs has passed on its own, as above.
 
-Every commit above is pushed to `origin/work/v4.4.0-development`. Each head
-pushed from `92a1d03` on passed the full local gate first -- `df1dcec`, pushed
-after only its own guards, did not (V44-F05) -- and the branch protection
-ruleset was checked before each push. Nothing was force-pushed, and no
-history was rewritten.
+## 8. The execution ledger
 
-## 14. No release action
+The full ledger, one entry a workstream with its decision, files, tests, commands and results,
+is [`PROGRAMME.md`](PROGRAMME.md). In one table:
 
-No `v4.4.0` tag, GitHub Release, draft release or package publication was
-made: on 2026-12-20, `git ls-remote --tags origin 'v4.4*'` and `git tag -l
-'v4.4*'` list nothing, the repository's newest release is v4.3.0, and nothing
-was published to PyPI or any registry. The release commit, the tag and the
-publication are the owner's (`docs/audit/RELEASE_RUNBOOK.md`).
+| Workstream | Record | Commits | Mutations, each caught |
+| --- | --- | --- | --- |
+| W20 | the package, XGBoost, v3.11 | `42470e3`, `6aef33d`, `57ee0d7`, `dd04569` | records and types only |
+| W21 | LIM-012 | `b1abc28` | VF81 to VF85 |
+| W22 | LIM-014 | `c381dc1` | VF86 to VF109 |
+| W23 | ADR-0067 L1 | `424dbd1`, `cc286fb`, `814fe43` | VF160 to VF297 |
+| W24 | ADR-0067 L2 | `970b928` | VF110 to VF159 |
+| W25 | ADR-0070 L1 | `e6d82d4`, `1b5c4e2`, `43a9b22`, `4bbcd86` | VF298 to VF306, VF311 to VF437, VF522 to VF524 |
+| W26 | ADR-0070 L2 | `2c1ce39`, `d431464`, `e66f382` | VF307 to VF310, VF438 to VF521 |
+| W27 | LIM-002 | `7ed8f8d` | VF525 to VF595 |
+| W28 | LIM-006, LIM-013, HIS-037.243 | `d34e060`, `c1dcd76`, `734c1ec`, `3f7b982`, `fbe638c`, `0632213` | VF596 to VF787 |
+| W29 | LIM-015, LIM-016 | `ff8d515` | VF788 to VF835 |
+| W30 | HIS-018.106 | `c4b8f2b` | VF836 to VF844 |
+| W31 | DAT-008 | `10a4d14` | VF845 to VF955 |
+| W32 | LIM-004 | `1cf17b1` | VF956 to VF1018 |
+| W33 | HIS-012.47 to .53 | `d4bab21` | VF1019 to VF1084 |
+| W34 | the engine review | `2b20f47`, `78fbe8d`, `a0f996e`, `2699def`, `ef4c991`, `e0d3428`, `b4ae60e`, `a6d3d7e`, `c669e7e` | VF1085 to VF1533 |
+| W35 | the compatibility review | `e737b8a`, `b1aca8b`, `278424e` | VF1534 to VF1636 |
+| W36 | the final gates and these documents | `278424e`, `31a03b6`, and the commit of this report | VF1637 to VF1661, and the whole catalogue again (section 7) |
+
+## 9. What waits for you
+
+Engineering cannot do these, and nothing else waits on them:
+
+1. **Review and merge pull request #23.** It stays a draft until you decide otherwise.
+   Its two predecessors, #24 and #25, are merged into it.
+2. **Make the release commit, the tag and the release.** One command makes the commit's changes
+   ([`RELEASE_COMMIT.md`](RELEASE_COMMIT.md)), and a test holds it to the documents as they
+   are; the steps after it are the runbook's (`docs/audit/RELEASE_RUNBOOK.md`). Publishing
+   cannot be undone, which is why it is yours.
+3. **Watch the first publication's validation job.** The workflow that validates a release was
+   run for v4.3.0 without publishing, and passed. The job that publishes and then calls it can
+   only run by publishing. If that call fails, the release stands, and Release Validation can be
+   started by hand on the tag.
+
+## 10. What is not claimed
+
+- **FUT-054's 2.00 was not reached.** You withdrew it (D-16) and retired it (D-17). The bounded
+  target that replaced it is met.
+- **No broker, venue or vendor was reached.** A live session was tested against a stand-in venue
+  over a real socket. An adapter and an account at the venue are the application's.
+- **No result here says that a strategy makes money.** Every market in the tests, examples and
+  benchmarks is made up.
+- **The trial worker is not a sandbox.** It runs code you give it, and should be given no other.

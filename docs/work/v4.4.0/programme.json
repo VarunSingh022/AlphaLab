@@ -620,23 +620,33 @@
       "obligations": [
         "FUT-042"
       ],
-      "status": "In progress",
+      "status": "Hosted CI passed",
       "evidence": [
         "ADR-0101; ADR-0052 (The default); docs/api/history/calls/; docs/api/PUBLIC_API.md; tests/regression/test_a_released_call_is_still_accepted.py; tests/regression/test_what_a_run_saved_is_read_back.py; tests/regression/test_a_saved_run_goes_on_in_the_order_it_had.py; tests/regression/test_a_date_reads_alike_on_every_python.py; tests/regression/test_what_has_an_identity_is_one_thing_in_any_context.py; tests/integration/test_a_report_in_the_accounts_money.py; tests/integration/test_a_contracts_trades_are_reported.py; tests/fixtures/snapshots/v4.4.0; tests/regression/test_schema_upgrades_v4_4_0.py; docs/audit/scripts/generate_v4_4_0_snapshot_fixtures.py",
         "tests/regression/test_schema_upgrades_v4_4_0.py::test_another_hosts_maths_library_writes_the_same_set: the ninety-one files written alike with a maths library off in the last digit",
         "docs/audit/scripts/earlier_suite_v4_4.py: v4.3.0's own 16,732 tests on this library, 16,559 holding and each of the 173 others named with its reason",
         "Pushed as e737b8a and b1aca8b. The full local gate passed at b1aca8b: 21,798 tests, 2,645 mutations each applying once, 107 of 107 examples, the build, the installed distributions and the publication rehearsal",
-        "Hosted: Continuous Integration 52062545860 on e737b8a, all nine cells at the first attempt"
+        "Hosted: Continuous Integration 52062545860 on e737b8a, all nine cells at the first attempt",
+        "Pushed as 278424e: the run-state store's file alike on every host (V44-F78)",
+        "Hosted: Continuous Integration 52067874683 on b1aca8b passed its six Linux and macOS cells and failed the three Windows ones on one file of the frozen set (V44-F78). 52082668890 on 31a03b6, with the fix, passed all nine (macOS 3.14 on a second attempt, no runner having been assigned at the first)"
       ]
     },
     {
       "id": "W36",
       "title": "The extended candidate: mutation, stress, benchmarks, documents, every local and hosted gate, and the report",
       "obligations": [],
-      "status": "In progress",
+      "status": "Complete",
       "evidence": [
         "docs/audit/scripts/stress_v4_4.py: five scenarios for what W34 built, each held to an account kept outside the engine: bracketed_book, margined_book, order_flow, heard_session, moved_capital",
-        "docs/audit/scripts/mutation_covering.py: every mutation of the catalogue against the tests that run the line it changes"
+        "docs/audit/scripts/mutation_covering.py: every mutation of the catalogue against the tests that run the line it changes",
+        "docs/audit/scripts/mutation_covering.py over the whole catalogue: 2,649 at 278424e, and the 276 in files changed since, or added, again on 31a03b6's tree. Every one is caught but X17, which changes nothing that can be seen. Three had survived first: VF272 changed a sign nothing read, now removed, and the tests of SP115 and CR41 had stopped noticing and notice again. CR07 and CR08 leave a solver that never ends, and are caught by that",
+        "tests/regression/test_a_run_is_asked_only_about_what_it_declares.py: the step's cost taken back (V44-F79)",
+        "The full local gate passed at 31a03b6: 21,849 tests, 2,674 mutations each applying once, 107 of 107 examples, the build, the installed distributions and the publication rehearsal",
+        "docs/audit/scripts/earlier_suite_v4_4.py on 31a03b6: 16,559 of v4.3.0's own 16,732 tests hold, and each of the 173 others is named with its reason, as before",
+        "docs/audit/scripts/stress_v4_4.py on 31a03b6: 34 scenarios, each passing its checks, and 61,260 corrupted payloads of which none was taken for a good one",
+        "The release commit made on a private copy of 31a03b6 and put through the whole local gate: everything passed but one mutation's aim, which named the release and is fixed, with a test (docs/work/v4.4.0/RELEASE_COMMIT.md section 4)",
+        "Hosted on 31a03b6: Continuous Integration 52082668890, CodeQL 52082668865, Optional Distributions 52082668905, Benchmarks 52082674755, each passed",
+        "docs/work/v4.4.0/REPORT.md"
       ]
     }
   ],
@@ -2326,6 +2336,48 @@
       "where": "the reference machine, mains power",
       "what": "benchmarks/benchmark_capture.py: what capturing the series and the trace adds, at a trade every 1, 2, 4 and 8 steps (PC-07: 15%)",
       "result": "3.12.4: 7.21, 7.18, 6.95, 7.40%. 3.13.18: 7.88, 7.55, 7.60, 7.76%. 3.14.10: 7.03, 7.12, 7.12, 7.64%."
+    },
+    {
+      "date": "2026-12-27",
+      "commit": "31a03b6",
+      "where": "hosted Linux, benchmarks run 52082674755",
+      "what": "spine set side by side with M11's start (892470b), with W20 to W36 in the library",
+      "result": "3.12: 2.057, 2.037, 2.005, 2.114. 3.13: 1.841, 1.807, 1.815, 1.929. 3.14: 1.868, 1.851, 1.820, 1.909. Every path above 1.75 (D-16's stretch); the original 2.00, every path in every cell, not achieved (FUT-054, D-17). Series and trace 6.35 to 10.20 percent (PC-07: 15)."
+    },
+    {
+      "date": "2026-12-27",
+      "commit": "31a03b6",
+      "where": "the reference machine, mains power, nothing else running",
+      "what": "spine set side by side with M11's start (892470b)",
+      "result": "Pipeline, backtest, replay, marks: 3.12.4: 2.013, 1.864, 1.845, 2.117. 3.13.18: 1.970, 1.812, 1.799, 2.040. 3.14.10: 1.933, 1.789, 1.775, 2.014."
+    },
+    {
+      "date": "2026-12-27",
+      "commit": "31a03b6",
+      "where": "the reference machine, mains power, nothing else running",
+      "what": "the one-asset paths against v3.11.0, five alternating rounds of 4,000 records, medians of paired ratios (below 1.00 is faster)",
+      "result": "Backtest, replay, pipeline: 3.12.4: 0.574, 0.580, 0.528. 3.13.18: 0.594, 0.598, 0.544. 3.14.10: 0.610, 0.615, 0.561. Identical totals in every process."
+    },
+    {
+      "date": "2026-12-27",
+      "commit": "31a03b6",
+      "where": "the reference machine, mains power, nothing else running",
+      "what": "benchmarks/benchmark_capture.py: what capturing the series and the trace adds, at a trade every 1, 2, 4 and 8 steps (PC-07: 15%)",
+      "result": "3.12.4: 7.77, 7.52, 7.47, 8.10%. 3.13.18: 7.67, 7.53, 7.73, 8.02%. 3.14.10: 7.09, 7.67, 7.94, 8.31%."
+    },
+    {
+      "date": "2026-12-27",
+      "commit": "31a03b6",
+      "where": "the reference machine, mains power, nothing else running",
+      "what": "benchmarks/benchmark_depth.py: order-book events on floats and on counted instants",
+      "result": "Book events a second, floats and counts: L2 247,456 and 233,929 (3.12.4), 265,689 and 250,111 (3.13.18), 276,260 and 253,986 (3.14.10); L3 168,265 and 161,791, 178,827 and 170,442, 184,992 and 174,058; 50,000 required."
+    },
+    {
+      "date": "2026-12-27",
+      "commit": "31a03b6",
+      "where": "the reference machine, mains power, nothing else running",
+      "what": "benchmarks/benchmark_scale_envelope.py --envelope and benchmark_event_rates.py --full (docs/SCALE.md)",
+      "result": "Along twelve axes the next record makes at most 1.03 times the calls and takes at most 1.13 times the time, but for an order filled beside 16,000 trades waiting to settle (1.25). Quotes a second in one process: 20,367 for one strategy, 13,506 for ten, 3,326 for a hundred, 386 for a thousand that each hear every quote, 10,189 for a thousand that each hear one asset's."
     }
   ],
   "release_checklist": [
@@ -2354,12 +2406,12 @@
       "status": "Hosted CI passed"
     },
     {
-      "item": "Every mutation of the catalogue, 2,645, is run on the final library against the tests that run its line (mutation_covering.py), and each is caught but X17, which changes nothing",
-      "status": "In progress"
+      "item": "Every mutation of the catalogue, 2,674, is run on the final library against the tests that run its line (mutation_covering.py), and each is caught but X17, which changes nothing",
+      "status": "Local validation passed"
     },
     {
       "item": "The stress programme passes on the final library, the five scenarios for W34's work included",
-      "status": "In progress"
+      "status": "Local validation passed"
     },
     {
       "item": "FUT-054's spine set read side by side with M11's start in every authoritative hosted Linux cell (the reading; FUT-054 itself is closed by the owner's decision, not achieved: D-17)",
@@ -2392,8 +2444,38 @@
   ],
   "state": {
     "updated": "2026-12-27",
-    "remote_head": "work/v4.4.0-development (PR #23) carries every workstream to W35 at b1aca8b, and W36 after it. PR #24 and PR #25 are merged into it",
+    "remote_head": "work/v4.4.0-development (PR #23) carries every workstream. 31a03b6 is the last commit to change the library; the one after it holds the final documents. PR #24 and PR #25 are merged into it",
     "hosted_ci": [
+      {
+        "sha": "31a03b6",
+        "workflow": "Continuous Integration",
+        "run": "52082668890",
+        "result": "success: all nine cells (macOS 3.14 on a second attempt, no runner having been assigned at the first)"
+      },
+      {
+        "sha": "31a03b6",
+        "workflow": "CodeQL",
+        "run": "52082668865",
+        "result": "success"
+      },
+      {
+        "sha": "31a03b6",
+        "workflow": "Optional Distributions",
+        "run": "52082668905",
+        "result": "success: every cell, XGBoost 3.5.0 included"
+      },
+      {
+        "sha": "31a03b6",
+        "workflow": "Benchmarks",
+        "run": "52082674755",
+        "result": "success: the three authoritative Linux cells and the three macOS diagnostic ones"
+      },
+      {
+        "sha": "b1aca8b",
+        "workflow": "Continuous Integration",
+        "run": "52067874683",
+        "result": "failure: the three Windows cells, on one file of the frozen set (V44-F78, fixed in 278424e); the six Linux and macOS cells passed"
+      },
       {
         "sha": "e737b8a",
         "workflow": "Continuous Integration",
@@ -2959,6 +3041,10 @@
     {
       "date": "2026-12-27",
       "entry": "Hosted CI on b1aca8b failed the three Windows cells on one file of the frozen set: the run-state store's, which it wrote as a text. Fixed (V44-F78); the six Linux and macOS cells passed or were running."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "W36: the final measurements found that the mandate's work had made a step 3.4 to 4.9% dearer, and it was taken back to within 2% (V44-F79). The whole mutation catalogue run: three survivors besides the one that changes nothing, each dealt with. The release commit rehearsed on a private copy through the whole gate, which found one mutation aimed at a line that names the release. 31a03b6 passed every local and hosted gate; hosted Linux reads 1.807 to 2.114 times M11's start."
     }
   ]
 }

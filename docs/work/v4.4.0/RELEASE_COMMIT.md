@@ -58,7 +58,7 @@ Read the change (`git diff`), run the suite, and commit it.
 >   *Fixed*. The figures of a run that met one are other than they were: performance reports
 >   of futures, perpetuals and books in two currencies, limit orders already within the
 >   market, brackets, margin calls, and live sessions among them.
-> - **Speed.** Every run path read 1.783 to 2.334 times M11's start on hosted Linux. The
+> - **Speed.** Every run path reads 1.807 to 2.114 times M11's start on hosted Linux. The
 >   original objective, twice (FUT-054), was not achieved and is retired by the owner's
 >   decision (D-17).
 >
@@ -92,6 +92,10 @@ The whole suite must pass on the commit before step 1 of the runbook.
 `tests/regression/test_the_release_commit_can_be_made.py` makes the commit's changes on a copy
 of the documents in every run of the suite, and holds the copy to the release gate and to each
 version marker, so a change to a document that the command could no longer follow is seen when
-it is made. On 2026-12-27 the command was also run on a copy of the whole tree, with the day
-2026-12-30: it printed the release identity, and the 207 tests that read a version, a release
-or a document's claims passed there.
+it is made. On 2026-12-27 the command was also run on a private copy of `31a03b6`, with the day
+2026-12-30, and committed there. It printed the release identity, and the whole local release
+gate was run on that commit: all 21,849 tests, both type and lint gates, the certificate, the
+107 examples, the build, the installed artifacts and the rehearsed publication passed. One
+check did not: an entry of the mutation catalogue changed a line of `docs/INTEGRATION.md` that
+names the release, so it no longer applied. It is aimed at a line that does not, and a test
+now holds every entry of the documents the command moves to applying after it as before.

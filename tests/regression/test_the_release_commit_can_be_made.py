@@ -8,6 +8,7 @@ held to the documents here, on a copy, since they go on changing until it is run
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import shutil
 import subprocess
@@ -78,6 +79,23 @@ def test_the_command_moves_every_document_to_this_release_or_has_done_so(copy: P
     again = _made(copy)
     assert again.returncode != 0
     assert "found of" in again.stderr
+
+
+def test_the_mutations_of_the_documents_it_moves_apply_after_it_as_before(copy: Path) -> None:
+    """The release gate holds each to applying once, and one named the version it moves."""
+
+    if _to_make():
+        assert _made(copy).returncode == 0
+    script = ROOT / "docs" / "audit" / "scripts" / "mutation_v4_4.py"
+    spec = importlib.util.spec_from_file_location("mutation_v4_4_of_the_release", script)
+    assert spec is not None and spec.loader is not None
+    catalogue = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(catalogue)
+    documents = [m for m in catalogue.MUTATIONS if m.path.endswith(".md")]
+    assert documents, "the catalogue has some of documents"
+    for mutation in documents:
+        text = (copy / mutation.path).read_text(encoding="utf-8")
+        assert text.count(mutation.old) == 1, mutation.ident
 
 
 def test_what_a_reader_installs_is_this_release_and_history_keeps_its_own(copy: Path) -> None:

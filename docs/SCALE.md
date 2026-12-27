@@ -30,30 +30,31 @@ python benchmarks/benchmark_event_rates.py --full          # the figures below; 
 ## A run grown along twelve axes
 
 The next record costs what it did at the smallest size, along every axis: at most 3
-percent more Python calls, and at most 9 percent more time except in the row marked. The
+percent more Python calls, and at most 13 percent more time except in the row marked. The
 benchmark fails when either grows past its bound (2.0 times the time, 1.25 times the
 calls), at the sizes below and at the smaller ones CI runs.
 
 | Grown in | From | To | Next record, µs | With an order, µs | Bytes for each one more |
 |---|---:|---:|---:|---:|---:|
-| Assets held, under a limit on each sector | 10,000 | 40,000 | 44 → 45 | 221 → 219 | 5,900 |
-| Strategies, each with a budget of its own | 1,000 | 8,000 | 40 → 43 | 192 → 199 | 11,000 |
-| Venues, each with its own trading days | 100 | 800 | 42 → 46 | 223 → 233 | 8,300 |
-| Records read, histories bounded | 500,000 | 2,000,000 | 29 → 30 | 183 → 183 | 0 |
-| Records read, every one and every step kept | 250,000 | 1,000,000 | 23 → 24 | 178 → 172 | 1,750 |
-| Orders placed and filled, histories bounded | 100,000 | 1,000,000 | 40 → 41 | 193 → 192 | 170 |
-| Orders resting, each in an asset of its own | 1,000 | 8,000 | 32 → 33 | 204 → 207 | 7,100 |
-| Names rebalanced daily, filled at the next open | 500 | 4,000 | 40 → 42 | 298 → 324 | 9,900 |
-| Trades to settle, in one asset | 4,000 | 16,000 | 44 → 45 | **240 → 303** | 1,900 |
-| Names held in two currencies, the rate moving | 1,000 | 8,000 | 69 → 72 | 261 → 266 | 6,100 |
-| Names short on margin, on recallable borrow | 1,000 | 8,000 | 69 → 72 | 284 → 287 | 7,800 |
-| Orders sent to a venue by a live session | 25,000 | 100,000 | 57 → 54 | 238 → 242 | 375 |
+| Assets held, under a limit on each sector | 10,000 | 40,000 | 45 → 46 | 229 → 222 | 6,200 |
+| Strategies, each with a budget of its own | 1,000 | 8,000 | 40 → 43 | 191 → 199 | 11,000 |
+| Venues, each with its own trading days | 100 | 800 | 44 → 47 | 226 → 233 | 13,000 |
+| Records read, histories bounded | 500,000 | 2,000,000 | 30 → 30 | 184 → 183 | 0 |
+| Records read, every one and every step kept | 250,000 | 1,000,000 | 24 → 24 | 174 → 173 | 1,700 |
+| Orders placed and filled, histories bounded | 100,000 | 1,000,000 | 40 → 41 | 193 → 196 | 230 |
+| Orders resting, each in an asset of its own | 1,000 | 8,000 | 33 → 34 | 211 → 210 | 6,500 |
+| Names rebalanced daily, filled at the next open | 500 | 4,000 | 41 → 42 | 313 → 340 | 9,800 |
+| Trades to settle, in one asset | 4,000 | 16,000 | 47 → 48 | **252 → 314** | 1,500 |
+| Names held in two currencies, the rate moving | 1,000 | 8,000 | 72 → 73 | 269 → 273 | 6,200 |
+| Names short on margin, on recallable borrow | 1,000 | 8,000 | 72 → 81 | 298 → 312 | 8,400 |
+| Orders sent to a venue by a live session | 25,000 | 100,000 | 65 → 61 | 275 → 281 | 840 |
 
-One Apple M2, macOS, CPython 3.12.4, 24 December 2026; CPU time with the garbage
-collector paused, the fastest of three stretches; the bytes are what the most memory held
-grew by between the two largest sizes. The largest run held 1.8 GB: a million records,
-every one of them and every step kept. A run that bounds its histories
-(`RetentionPolicy`) held 63 MB after two million.
+One Apple M2, macOS, CPython 3.12.4, 27 December 2026, at `31a03b6`; CPU time with the
+garbage collector paused, the fastest of three stretches. The bytes are what the most memory
+held grew by between the two largest sizes. That repeats to within a few megabytes, which is
+some 150 bytes an order either way in the last row and less in the rows above it. The largest
+run held 1.8 GB: a million records, every one of them and every step kept. A run that bounds
+its histories (`RetentionPolicy`) held 65 MB after two million.
 
 **The row marked.** `PortfolioState.unsettled` is a tuple, so a fill copies it: about 5
 nanoseconds for each trade already waiting to settle. Its calls do not grow.
@@ -82,7 +83,7 @@ And three grow with what a run keeps:
 
 - **Every order it placed**, since a venue may report on any of them late or twice: a
   few hundred bytes each, once closed, in a run that bounds its histories (ADR-0089).
-- **Every history it does not bound**: 1,750 bytes a record above. A `RetentionPolicy`
+- **Every history it does not bound**: 1,700 bytes a record above. A `RetentionPolicy`
   bounds each.
 - **A checkpoint** is the size of the state it captures.
 
@@ -100,19 +101,19 @@ measured is the engine and not a strategy's own work. Histories are bounded.
 
 | Strategies | Each hears | Events a second | Half take | 99% within | 99.9% within |
 |---:|---|---:|---:|---:|---:|
-| 1 | every quote | 20,988 | 39 µs | 174 µs | 0.5 ms |
-| 10 | every quote | 14,236 | 62 µs | 196 µs | 0.5 ms |
-| 100 | every quote | 3,482 | 281 µs | 417 µs | 0.7 ms |
-| 1,000 | every quote | 409 | 2.4 ms | 2.6 ms | 3.1 ms |
-| 1,000 | one asset's | 10,529 | 88 µs | 221 µs | 0.5 ms |
+| 1 | every quote | 20,367 | 41 µs | 176 µs | 0.5 ms |
+| 10 | every quote | 13,506 | 66 µs | 205 µs | 0.5 ms |
+| 100 | every quote | 3,326 | 294 µs | 433 µs | 0.6 ms |
+| 1,000 | every quote | 386 | 2.6 ms | 2.8 ms | 3.1 ms |
+| 1,000 | one asset's | 10,189 | 91 µs | 224 µs | 0.5 ms |
 
 What decides the rate is how many strategies *hear* an event, not how many there are: a
-strategy more costs an event about 2.5 microseconds, whether a hundred hear it or a
-thousand. Subscribing each to its own assets (`quotes:<asset>`) is worth a factor of 25
+strategy more costs an event 2.9 microseconds when a hundred hear it and 2.6 when a
+thousand do. Subscribing each to its own assets (`quotes:<asset>`) is worth a factor of 26
 in the last two rows.
 
 **The slowest events are the collector's.** A full pass of CPython's garbage collector
-stopped this process for up to 22 milliseconds, about once in ten thousand events. More
+stopped this process for up to 23 milliseconds, about once in ten thousand events. More
 than half of that went on what was loaded before the run began: with `gc.freeze()` called
 once the run is initialized, the longest was 9 milliseconds.
 
@@ -124,11 +125,11 @@ of the rate above, and dealt with in turn:
 
 | Strategies | Each hears | At 25% of it | At 50% | At 75% | At 90% | 1,000 at once |
 |---:|---|---:|---:|---:|---:|---:|
-| 1 | every quote | 40 µs / 5.9 ms | 48 µs / 14 ms | 95 µs / 19 ms | 261 µs / 24 ms | 48 ms |
-| 10 | every quote | 63 µs / 0.5 ms | 75 µs / 10 ms | 136 µs / 16 ms | 318 µs / 19 ms | 70 ms |
-| 100 | every quote | 283 µs / 0.8 ms | 309 µs / 1.2 ms | 538 µs / 2.5 ms | 1.0 ms / 4.5 ms | 287 ms |
-| 1,000 | every quote | 2.4 ms / 6.6 ms | 2.5 ms / 10 ms | 4.6 ms / 22 ms | 8.9 ms / 42 ms | 2.4 s |
-| 1,000 | one asset's | 89 µs / 0.3 ms | 103 µs / 0.7 ms | 180 µs / 9.7 ms | 377 µs / 14 ms | 95 ms |
+| 1 | every quote | 42 µs / 6.6 ms | 50 µs / 15 ms | 98 µs / 20 ms | 265 µs / 24 ms | 49 ms |
+| 10 | every quote | 67 µs / 0.5 ms | 79 µs / 11 ms | 144 µs / 17 ms | 342 µs / 20 ms | 74 ms |
+| 100 | every quote | 296 µs / 0.8 ms | 324 µs / 1.3 ms | 561 µs / 2.6 ms | 1.1 ms / 4.7 ms | 301 ms |
+| 1,000 | every quote | 2.6 ms / 6.8 ms | 2.7 ms / 11 ms | 4.9 ms / 22 ms | 9.3 ms / 39 ms | 2.6 s |
+| 1,000 | one asset's | 92 µs / 0.3 ms | 106 µs / 3.3 ms | 186 µs / 12 ms | 386 µs / 15 ms | 98 ms |
 
 Each pair is the median wait and the 99th percentile, from arriving to being dealt with.
 They are worked out from the times above and a stated arrival pattern, not observed on a

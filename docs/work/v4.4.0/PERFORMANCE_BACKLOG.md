@@ -330,7 +330,20 @@ a share of `5430b19`'s time:
 
 By the instructions a record retires, the measure D-16's changes were judged by, the four
 are within 0.6%. What is left is fields the features declare, written on every record that
-carries them. `tests/regression/test_a_run_is_asked_only_about_what_it_declares.py` holds a
+carries them.
+
+Side by side with M11's start on hosted Linux, `31a03b6` reads (benchmarks run 52082674755):
+
+| Python | pipeline | backtest | replay | marks | series and trace, at most |
+| --- | --- | --- | --- | --- | --- |
+| 3.12 | 2.057 | 2.037 | 2.005 | 2.114 | 7.25% |
+| 3.13 | 1.841 | 1.807 | 1.815 | 1.929 | 9.64% |
+| 3.14 | 1.868 | 1.851 | 1.820 | 1.909 | 10.20% |
+
+Every reading is above D-16's minimum of 1.70 and its stretch of 1.75, and a capture is within
+PC-07's 15 percent. 2.00 is not reached: 4 of the 12 readings are above it.
+
+`tests/regression/test_a_run_is_asked_only_about_what_it_declares.py` holds a
 plain run to entering none of the twelve functions that answer these questions, so the next
 feature's question is seen when it comes.
 

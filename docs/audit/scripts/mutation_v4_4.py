@@ -153,6 +153,13 @@ _QUEUES = "alphalab/runtime/_pipeline/queues.py"
 #: v4.3's mutations whose patterns v4.4 moved: the same defect, now.
 
 RETARGETED: dict[str, Any] = {
+    "G02": Mutation(
+        "G02",
+        "a continuation broken by a trailing space",
+        "docs/INTEGRATION.md",
+        "python -m pip install --require-hashes -r requirements-alphalab.txt\n",
+        "python -m pip install --require-hashes \\ \n  -r requirements-alphalab.txt\n",
+    ),
     "SP73": Mutation(
         "SP73",
         "what only feedback asked is neither exercised nor elected",

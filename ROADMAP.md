@@ -531,9 +531,10 @@ workstream's evidence and hosted results.
   stream a run, with a branch for a continuation that is not a repeat.
 - **Held to the releases before it** (ADR-0101): every call, protocol, payload and
   result of v4.3.0 tried on this one, and this release's own formats frozen.
-- **Speed** (ADR-0081, `docs/work/v4.4.0/FUT-054-CLOSURE.md`): 1.783 to 2.334
-  times M11's start on hosted Linux. The objective was twice; it was not reached
-  and is retired by the owner's decision (D-17).
+- **Speed** (ADR-0081, `docs/work/v4.4.0/FUT-054-CLOSURE.md`): every run path
+  1.807 to 2.114 times M11's start on hosted Linux, with everything above in the
+  library. The objective was twice; it was not reached and is retired by the
+  owner's decision (D-17).
 
 # Deliberate boundaries
 
@@ -922,8 +923,9 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   its replay and marks -- to run at least 1.50 times as fast as at M11's start,
   side by side on one runner in every authoritative hosted Linux cell
   (`benchmarks/benchmark_spine_set.py`; the owner's revision of 2026-12-06).
-  Since v4.4 they read 1.783 to 2.334 times there, in four runs, above the
-  owner's revised minimum of 1.70 (D-16). The original objective, twice
+  Since v4.4 they read 1.783 to 2.334 times there in four runs, and 1.807 to 2.114
+  with all of v4.4 in the library, above the owner's revised minimum of 1.70
+  (D-16). The original objective, twice
   (FUT-054), was not achieved and is retired by the owner's decision (D-17,
   `docs/work/v4.4.0/FUT-054-CLOSURE.md`): what limits a record now is the
   step's intermediate states and the identifiers and events a run records. The

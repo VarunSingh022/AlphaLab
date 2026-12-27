@@ -50,6 +50,10 @@ authoritative cell, in all four hosted runs and in the corrected library's two,
 below.** The lowest of the four runs' 48 readings is 1.783 (3.14's backtest) and
 the highest 2.334. The 1.75 stretch is met as well, by every reading.
 
+**It is met with the rest of v4.4.0 in the library too.** W20 to W36 were built on
+this work, and `31a03b6` reads 1.807 to 2.114 on the same benchmark (run 52082674755,
+2026-12-27; `PERFORMANCE_BACKLOG.md`, *After D-16*).
+
 **The original 2.00 is not met.** It asked for every path in every cell. 28 of
 the 48 readings reach it: 13 of 16 under 3.12 (1.964 to 2.334), 12 of 16 under
 3.13 (1.942 to 2.331) and 3 of 16 under 3.14 (1.783 to 2.172).
