@@ -1,0 +1,257 @@
+{
+  "release": "v4.3.0",
+  "library": "25f94725b62047047e68011edca7e1018c8f7c04741c72b431f3ecfec2b7fd3f",
+  "before": 16695,
+  "collected": 16733,
+  "left_out": {
+    "tests/unit/test_package_metadata.py::test_package_exposes_version": "asks which version is installed beside the tests"
+  },
+  "hold": 16559,
+  "do_not_hold": [
+    {
+      "kind": "grown",
+      "why": "states the package's version, or a file that names it",
+      "tests": [
+        "tests/regression/test_one_version_source.py::test_the_changelog_leads_with_this_version",
+        "tests/regression/test_release_certification.py::test_the_build_matches_its_committed_certificate",
+        "tests/regression/test_release_certification.py::test_the_certificate_is_this_releases_and_it_passed",
+        "tests/regression/test_release_certification.py::test_the_committed_certificate_certifies_this_source",
+        "tests/regression/test_release_preflight.py::test_push_and_pull_request_runs_require_the_release_and_a_manual_run_names_its_own[pull_request--{later}-but {version} was expected]",
+        "tests/regression/test_release_preflight.py::test_push_and_pull_request_runs_require_the_release_and_a_manual_run_names_its_own[pull_request--{version}-version={version}]",
+        "tests/regression/test_release_preflight.py::test_push_and_pull_request_runs_require_the_release_and_a_manual_run_names_its_own[push--{later}-but {version} was expected]",
+        "tests/regression/test_release_preflight.py::test_push_and_pull_request_runs_require_the_release_and_a_manual_run_names_its_own[push--{version}-version={version}]",
+        "tests/regression/test_release_preflight.py::test_the_candidate_s_release_is_the_one_the_push_branch_names",
+        "tests/regression/test_release_preflight.py::test_this_release_identity_agrees_everywhere",
+        "tests/unit/test_package_metadata.py::test_the_declared_version_is_the_release_version"
+      ]
+    },
+    {
+      "kind": "grown",
+      "why": "states the public names v4.3.0 had; every one is held by the manifest's history",
+      "tests": [
+        "tests/regression/test_api_changes_are_in_the_changelog.py::test_every_removed_or_changed_name_is_in_the_changelog",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.allocation]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.backtesting.replay_snapshot]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.backtesting]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.broker]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.brokers]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.common]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.conventions]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.core]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.data]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.econometrics]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.execution]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.futures]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.instrument]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.lab]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.lifecycle]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.market]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.persistence]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.portfolio.fx_feed]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.portfolio.snapshot]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.portfolio]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.portfolio_optimizer]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.rates]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.rebalancing]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.research]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.risk]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.runtime.live_snapshot]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.runtime.run_snapshot]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.runtime.snapshot]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.runtime]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.scheduler]",
+        "tests/regression/test_public_api_manifest.py::test_every_export_is_the_one_the_manifest_records[alphalab.strategy]",
+        "tests/regression/test_public_api_manifest.py::test_every_shared_name_is_listed_with_its_reason",
+        "tests/regression/test_public_api_manifest.py::test_the_manifest_is_exactly_what_the_generator_writes",
+        "tests/regression/test_public_api_manifest.py::test_the_manifest_is_this_releases",
+        "tests/regression/test_public_api_manifest.py::test_the_readme_states_the_manifest_it_describes"
+      ]
+    },
+    {
+      "kind": "grown",
+      "why": "states a format's newest version, which is written only when something needs it",
+      "tests": [
+        "tests/integration/test_live_controls.py::test_a_live_session_keeps_what_it_heard_across_a_restart_its_envelope_unchanged",
+        "tests/integration/test_live_session.py::test_a_live_run_captures_and_restores_as_one_envelope",
+        "tests/integration/test_live_session.py::test_the_run_snapshot_schema_did_not_move",
+        "tests/integration/test_queue_model.py::test_a_queue_book_round_trips_and_is_held_to_its_model",
+        "tests/regression/test_allocation_snapshot.py::test_capture_declares_the_version",
+        "tests/regression/test_allocation_snapshot.py::test_the_constant_is_not_an_alias_of_the_shared_default",
+        "tests/regression/test_allocation_snapshot.py::test_the_schema_constant_is_three",
+        "tests/regression/test_consumer_contract.py::test_the_consumer_contract_holds_against_this_tree",
+        "tests/regression/test_currency_authority.py::test_every_environment_refuses_the_same_instrument_the_same_way",
+        "tests/regression/test_dataset_identity_survives_a_run.py::test_neither_identity_enters_any_persisted_snapshot",
+        "tests/regression/test_documented_schemas_are_current.py::test_every_schema_constant_in_the_package_is_known_here",
+        "tests/regression/test_documented_schemas_are_current.py::test_every_schema_version_a_document_states_is_current[docs/ARCHITECTURE.md]",
+        "tests/regression/test_documented_schemas_are_current.py::test_every_schema_version_a_document_states_is_current[docs/STATE_MODEL.md]",
+        "tests/regression/test_documented_schemas_are_current.py::test_every_schema_version_a_document_states_is_current[nowandfuture.md]",
+        "tests/regression/test_durable_run_continuation.py::test_an_unreadable_session_version_is_refused[6]",
+        "tests/regression/test_durable_run_continuation.py::test_session_capture_declares_the_version",
+        "tests/regression/test_durable_run_continuation.py::test_the_constant_is_not_an_alias_of_the_shared_default[alphalab.runtime.run_snapshot-RUN_SNAPSHOT_SCHEMA]",
+        "tests/regression/test_durable_run_continuation.py::test_the_refusal_names_the_run_subsystem",
+        "tests/regression/test_durable_run_continuation.py::test_the_run_schema_moved_in_v3_10_v3_11_v3_12_and_v4_0",
+        "tests/regression/test_evidence_derives_dataset_identity.py::test_the_lifecycle_snapshot_schema_did_not_move_for_evidence_provenance",
+        "tests/regression/test_fx_rate_feed.py::test_an_unreadable_version_is_refused",
+        "tests/regression/test_fx_rate_feed.py::test_the_snapshot_declares_its_own_version",
+        "tests/regression/test_fx_valuation.py::test_the_pipeline_config_carries_no_rate_table",
+        "tests/regression/test_lifecycle_governance.py::test_the_schema_moved_once_and_says_what_for",
+        "tests/regression/test_lifecycle_schema_is_not_an_alias.py::test_a_payload_this_build_writes_is_a_payload_this_build_reads",
+        "tests/regression/test_lifecycle_schema_is_not_an_alias.py::test_the_lifecycle_version_is_two_and_the_shared_one_did_not_follow",
+        "tests/regression/test_lifecycle_schema_is_not_an_alias.py::test_the_shared_constant_itself_did_not_move",
+        "tests/regression/test_oms_snapshot_schema.py::test_capture_declares_the_version",
+        "tests/regression/test_oms_snapshot_schema.py::test_other_subsystems_keep_their_own_schema_rules",
+        "tests/regression/test_oms_snapshot_schema.py::test_reading_a_legacy_payload_does_not_make_the_payload_version_one",
+        "tests/regression/test_oms_snapshot_schema.py::test_the_oms_constant_is_not_an_alias_of_the_shared_default",
+        "tests/regression/test_oms_snapshot_schema.py::test_the_schema_constant_is_two",
+        "tests/regression/test_pipeline_snapshot.py::test_capture_declares_the_version_its_configuration_implies",
+        "tests/regression/test_pipeline_snapshot.py::test_every_nested_oms_payload_this_build_writes_carries_its_version",
+        "tests/regression/test_pipeline_snapshot.py::test_the_constant_is_not_an_alias_of_the_shared_default",
+        "tests/regression/test_pipeline_snapshot.py::test_the_nested_snapshots_declare_their_own_versions",
+        "tests/regression/test_pipeline_snapshot.py::test_the_schema_constant_is_nine",
+        "tests/regression/test_portfolio_snapshot_schema_2.py::test_the_portfolio_snapshot_declares_its_current_version",
+        "tests/regression/test_replay_pause_and_resume.py::test_a_nested_older_run_payload_is_upgraded_by_the_run_history",
+        "tests/regression/test_replay_pause_and_resume.py::test_a_payload_of_another_schema_is_refused[4-declares schema version 4]",
+        "tests/regression/test_replay_pause_and_resume.py::test_capture_is_pure_and_repeatable",
+        "tests/regression/test_replay_pause_and_resume.py::test_the_run_is_nested_exactly_as_the_run_snapshot_writes_it",
+        "tests/regression/test_run_runtime_boundary.py::test_a_current_payload_still_reads",
+        "tests/regression/test_run_runtime_boundary.py::test_the_lifecycle_constant_moved_on_its_own_terms",
+        "tests/regression/test_run_runtime_boundary.py::test_the_pipeline_schema_does_not_move",
+        "tests/regression/test_run_runtime_boundary.py::test_the_run_envelope_is_the_only_new_constant",
+        "tests/regression/test_run_state_store.py::test_no_existing_snapshot_schema_moved",
+        "tests/regression/test_schema_upgrades.py::test_a_v3_9_backtest_run_is_upgraded_restored_and_continues",
+        "tests/regression/test_schema_upgrades.py::test_a_v3_9_portfolio_is_upgraded_and_keeps_every_amount",
+        "tests/regression/test_schema_upgrades_v3_11.py::test_a_v3_11_allocation_is_upgraded_with_no_ceiling_enforced",
+        "tests/regression/test_schema_upgrades_v3_11.py::test_a_v3_11_backtest_run_is_upgraded_restored_and_continues",
+        "tests/regression/test_schema_upgrades_v3_12.py::test_a_v3_12_backtest_run_is_upgraded_restored_and_continues",
+        "tests/regression/test_schema_upgrades_v3_13.py::test_a_v3_13_backtest_run_is_upgraded_restored_and_continues",
+        "tests/regression/test_sector_classification_reaches_attribution.py::test_a_payload_carrying_a_null_sector_still_restores",
+        "tests/regression/test_settlement_multi_currency.py::test_the_payload_records_each_currency_separately",
+        "tests/regression/test_shared_names_stay_distinct.py::test_the_three_new_states_are_not_the_runtime_state",
+        "tests/regression/test_strategy_context_visibility.py::test_the_context_is_not_added_to_any_snapshot",
+        "tests/regression/test_strategy_state_continuation.py::test_the_backtest_round_trips_and_the_backtest_schema_did_not_move",
+        "tests/regression/test_strategy_state_continuation.py::test_the_readable_versions_are_every_one_ever_written",
+        "tests/regression/test_strategy_state_continuation.py::test_the_session_round_trips_and_the_session_schema_did_not_move",
+        "tests/regression/test_v35_invariants.py::test_the_lifecycle_state_and_its_snapshot_are_unchanged_by_v35",
+        "tests/regression/test_v36_invariants.py::test_the_lifecycle_state_is_unchanged_by_v36",
+        "tests/regression/test_v37_invariants.py::test_v37_added_no_snapshot_owner_and_no_schema_constant",
+        "tests/regression/test_v38_invariants.py::test_v38_added_no_snapshot_owner_and_no_schema_constant",
+        "tests/unit/lifecycle/test_lifecycle_snapshot.py::test_the_snapshot_declares_its_schema_version",
+        "tests/unit/portfolio/test_portfolio_snapshot.py::test_the_snapshot_declares_its_schema_version"
+      ]
+    },
+    {
+      "kind": "grown",
+      "why": "states every field, kind or tag there was, and there are more",
+      "tests": [
+        "tests/integration/test_integrated_runtime.py::test_the_run_state_still_carries_no_deployment_reference",
+        "tests/integration/test_live_session.py::test_the_live_state_holds_no_accounting_of_its_own",
+        "tests/integration/test_live_session.py::test_the_run_state_gained_no_broker_fields",
+        "tests/integration/test_v216_capabilities.py::test_no_capability_moved_another_ones_boundary",
+        "tests/integration/test_v217_capabilities.py::test_no_capability_moved_another_ones_boundary",
+        "tests/regression/test_allocation_semantics.py::test_an_intent_is_a_delta_by_construction",
+        "tests/regression/test_durable_run_continuation.py::test_every_backtest_config_field_is_carried_or_supplied",
+        "tests/regression/test_durable_run_continuation.py::test_every_session_config_field_is_carried_or_supplied",
+        "tests/regression/test_durable_run_state_cross_process.py::test_the_localization_list_covers_every_run_bookkeeping_field",
+        "tests/regression/test_evidence_derives_dataset_identity.py::test_the_dataset_id_parameter_is_gone_rather_than_ignored",
+        "tests/regression/test_id_stream_continuation.py::test_the_generator_state_is_not_the_persistence_contract",
+        "tests/regression/test_persisted_enum_names.py::test_a_plain_enum_keeps_its_class_and_member_names[alphalab.portfolio.types.TransactionType]",
+        "tests/regression/test_persisted_enum_names.py::test_an_enum_written_by_value_keeps_its_values[alphalab.core.enums.AssetType]",
+        "tests/regression/test_persisted_enum_names.py::test_every_enum_a_decoder_reads_is_pinned",
+        "tests/regression/test_persisted_enum_names.py::test_every_event_tag_is_its_class_name_and_pinned[alphalab.allocation.snapshot._EVENT_TYPES]",
+        "tests/regression/test_persisted_enum_names.py::test_every_event_tag_is_its_class_name_and_pinned[alphalab.portfolio.snapshot._EVENT_TYPES]",
+        "tests/regression/test_persisted_enum_names.py::test_every_event_tag_is_its_class_name_and_pinned[alphalab.runtime.snapshot._RISK_EVENTS]",
+        "tests/regression/test_persisted_enum_names.py::test_every_event_tag_is_its_class_name_and_pinned[alphalab.runtime.snapshot._STRATEGY_EVENTS]",
+        "tests/regression/test_replay_pause_and_resume.py::test_the_snapshot_covers_every_cursor_field",
+        "tests/regression/test_run_runtime_boundary.py::test_the_round_trip_covers_every_bookkeeping_field",
+        "tests/regression/test_run_runtime_boundary.py::test_the_run_snapshot_covers_every_run_config_field",
+        "tests/regression/test_schedule_digest_pins.py::test_each_kind_digests_as_v4_2_1_did[discounts]",
+        "tests/regression/test_schedule_digest_pins.py::test_each_kind_digests_as_v4_2_1_did[forwards]",
+        "tests/regression/test_schedule_digest_pins.py::test_every_kind_is_pinned_by_its_persisted_value",
+        "tests/regression/test_snapshot_field_coverage.py::test_the_portfolio_snapshot_carries_nothing_the_state_does_not_have",
+        "tests/regression/test_strategy_context_contracts.py::test_the_context_still_refuses_to_grow_an_allocation_surface",
+        "tests/regression/test_strategy_context_contracts.py::test_the_declared_members_are_the_view_members_and_not_a_subset_chosen_by_hand",
+        "tests/regression/test_strategy_context_contracts.py::test_the_table_names_the_views_the_pipeline_actually_overlays",
+        "tests/unit/backtesting/test_capture_types.py::test_an_extractor_has_no_defaults"
+      ]
+    },
+    {
+      "kind": "source",
+      "why": "reads AlphaLab's own source, or calls a function it keeps to itself",
+      "tests": [
+        "tests/integration/test_live_session.py::test_a_fill_finds_its_order_by_key_and_never_by_scanning",
+        "tests/regression/test_capture_costs_td143.py::test_a_record_of_numbers_is_written_by_one_template_as_serialize_writes_it",
+        "tests/regression/test_sector_classification_reaches_attribution.py::test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else",
+        "tests/regression/test_spine_quiet_record_td135.py::test_an_empty_batch_is_allocated_as_with_every_fact_allocation_reads",
+        "tests/regression/test_spine_risk_refresh_td127.py::test_the_arithmetic_answers_only_where_windows_converts[start0]",
+        "tests/regression/test_spine_risk_refresh_td127.py::test_the_arithmetic_answers_only_where_windows_converts[start1]",
+        "tests/regression/test_spine_risk_refresh_td127.py::test_the_arithmetic_answers_only_where_windows_converts[start2]",
+        "tests/regression/test_spine_risk_refresh_td127.py::test_the_arithmetic_answers_only_where_windows_converts[start3]",
+        "tests/regression/test_spine_risk_refresh_td127.py::test_the_arithmetic_answers_only_where_windows_converts[start4]"
+      ]
+    },
+    {
+      "kind": "relabelled",
+      "why": "gives a payload of today an older version's number (V44-F75)",
+      "tests": [
+        "tests/integration/test_classification_limits.py::test_a_version_2_registry_payload_reads_with_no_dimension",
+        "tests/integration/test_external_information.py::test_the_cursor_survives_a_run_snapshot_and_a_version_3_payload_delivered_nothing",
+        "tests/regression/test_allocation_snapshot.py::test_a_version_one_request_is_a_market_order_good_for_the_day",
+        "tests/regression/test_heterogeneous_inputs_on_every_driver.py::test_a_version_1_payload_reads_as_a_replay_given_no_schedule",
+        "tests/regression/test_interval_value_type.py::test_a_version_4_payload_is_upgraded_to_interval_codes",
+        "tests/regression/test_strategy_state_continuation.py::test_a_declaring_strategy_against_a_schema_one_payload_is_refused",
+        "tests/regression/test_strategy_state_continuation.py::test_a_schema_one_payload_carrying_state_is_refused",
+        "tests/regression/test_strategy_state_continuation.py::test_a_schema_one_payload_records_that_nobody_was_asked",
+        "tests/regression/test_strategy_state_continuation.py::test_a_schema_one_payload_restores_a_non_declaring_strategy"
+      ]
+    },
+    {
+      "kind": "corrected",
+      "why": "trades a run in one currency through a venue account in another (V44-F44, ADR-0028)",
+      "tests": [
+        "tests/integration/test_live_auctions.py::test_a_live_session_records_a_publication_as_known_when_it_arrived",
+        "tests/integration/test_live_auctions.py::test_a_replay_of_what_a_live_session_heard_shows_the_strategy_the_same"
+      ]
+    },
+    {
+      "kind": "corrected",
+      "why": "files a run whose identifiers its seed did not make (V44-F50, ADR-0094)",
+      "tests": [
+        "tests/integration/test_v36_capabilities.py::test_the_paper_run_is_another_result_of_the_same_strategy"
+      ]
+    },
+    {
+      "kind": "corrected",
+      "why": "has a fee refused for want of its currency (V44-F56, ADR-0097)",
+      "tests": [
+        "tests/unit/portfolio/test_ndf_deals.py::test_a_deal_that_cannot_be_booked_is_refused[commission-uncovered]"
+      ]
+    },
+    {
+      "kind": "corrected",
+      "why": "fills a limit order the market was through as if it had waited (V44-F58, ADR-0060)",
+      "tests": [
+        "tests/integration/test_algorithms_on_the_historical_path.py::test_a_limit_parents_children_rest_at_its_limit_and_fill_only_when_crossed",
+        "tests/integration/test_execution_research_end_to_end.py::test_each_venue_fills_the_queued_children_at_its_own_commission",
+        "tests/integration/test_execution_research_end_to_end.py::test_the_router_prices_taking_the_market_and_routes_a_passive_order_to_beta",
+        "tests/integration/test_plans_with_queues.py::test_the_fill_policy_is_not_asked_about_a_child_the_queue_has_not_reached"
+      ]
+    },
+    {
+      "kind": "corrected",
+      "why": "has a strategy not told, or a venue not asked, of an amendment (V44-F60, ADR-0098)",
+      "tests": [
+        "tests/integration/test_strategy_amends.py::test_an_amend_routed_to_a_venue_is_the_venues_request_and_never_made_here",
+        "tests/integration/test_strategy_amends.py::test_an_increase_the_cash_cannot_pay_keeps_the_order_and_its_reservation"
+      ]
+    },
+    {
+      "kind": "corrected",
+      "why": "has a construction refused that is now solved (LIM-002, ADR-0088)",
+      "tests": [
+        "tests/unit/portfolio_optimizer/test_construction.py::test_maximum_diversification_refuses_what_it_cannot_express[constraints1]",
+        "tests/unit/portfolio_optimizer/test_construction.py::test_maximum_diversification_refuses_what_it_cannot_express[constraints2]",
+        "tests/unit/portfolio_optimizer/test_objective_protocol.py::test_a_volatility_cap_under_an_objective_of_the_protocol_is_refused"
+      ]
+    }
+  ]
+}

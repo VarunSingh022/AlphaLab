@@ -66,10 +66,9 @@ Each is what a strategy family needed and could not have:
 
 ## 4. Faults found
 
-The programme records 82 findings, and 57 of them are faults of the library that an earlier
+The programme records 83 findings, and 57 of them are faults of the library that an earlier
 release had shipped. Each of those is fixed, with a test that fails without the fix, and is in
-the changelog. The ones most
-likely to matter to somebody already using AlphaLab:
+the changelog. The ones most likely to matter to somebody already using AlphaLab:
 
 | What was wrong | Since | Finding |
 | --- | --- | --- |
@@ -89,11 +88,10 @@ section says which and why. Every other run ends as it did.
 
 - **Every payload v4.2.1 and v4.3.0 froze is read and written back byte for byte**, and each
   paused run among them finishes with the result that release computed.
-- **v4.3.0's own test suite, run on this library:** 16,559 of 16,732 tests hold. The 173 others
-  are named one group at a time, with the reason, in
-  `docs/audit/scripts/earlier_suite_v4_4.py`: 142 state a version, a list or a manifest that
-  has grown, 9 read AlphaLab's own source, 9 give a new payload an old version's number, and 13
-  meet a correction or a capability above.
+- **v4.3.0's own test suite, run on this library:** 16,559 of 16,732 hold; of the other 173,
+  142 state a version, a list or a manifest that has grown, 9 read AlphaLab's own source, 9
+  give a new payload an old version's number, and 13 meet a correction or a capability recorded
+  elsewhere. The table below adds them up.
 - **New behaviour is chosen.** Nanoseconds, typed settings, a walked book, a kept queue, margin
   agreements and valued forwards each start when a caller asks. A run that asks for none is
   written as v4.3.0 wrote it.
@@ -101,6 +99,25 @@ section says which and why. Every other run ends as it did.
   build writes them again and compares every byte.
 - **What an application should change:** let `from_primitives` decide whether a payload can be
   read. A payload's version is now often below the constant that names its format's newest.
+
+| | Cases |
+| --- | ---: |
+| Cases v4.3.0's tests make on this library | 16,733 |
+| Left out, since it asks which version is installed beside the tests and nothing of the library | 1 |
+| **Asked of the library** | 16,732 |
+| Hold | 16,559 |
+| **Do not hold** | 173 |
+| State a version, a list or a manifest that has grown | 142 |
+| Read AlphaLab's own source | 9 |
+| Give a new payload an old version's number | 9 |
+| Meet a correction or a capability recorded elsewhere | 13 |
+
+The 16,695 cases they make on v4.3.0's own library are all among them. The other 38 are of
+tests asked once of each class or kind the library has.
+
+Each test that does not hold is named, with its one reason, in
+[`earlier_suite_v4_4.json`](../../audit/earlier_suite_v4_4.json). These figures are counted
+from it, and a test holds every document that gives one to what it says (V44-F80).
 
 ## 6. Speed and scale
 
@@ -145,10 +162,10 @@ It passed the same local gate, and its own hosted runs are on the pull request.
 | The suite, warnings as errors | 21,849 tests passed, every one collected |
 | Types, lint and format | Strict MyPy over 1,842 files and Ruff, clean |
 | Examples | All 107 run, and print what they printed before the last change to the library but for process numbers, paths, timings and names of the source |
-| Mutations | 2,674 faults put into the library one at a time, each against the tests that run its line. 2,673 are caught. The other changes nothing that can be seen, and is recorded as that |
+| Mutations | 2,674 faults put into the library one at a time, each against the tests that run its line. 2,673 are caught. The other changes nothing that can be seen, and is recorded as that. Twelve more, put since into the tool and the records of section 5, are caught too |
 | Stress | All 34 scenarios pass. Of 61,260 corrupted payloads none was taken for a good one |
 | Build | The same bytes when built twice; installed, tried and its publication rehearsed |
-| v4.3.0's own tests, on this library | 16,559 of 16,732 hold. The 173 others are named, each with its reason |
+| v4.3.0's own tests, on this library | 16,559 of 16,732 hold, and each of the other 173 is named with its reason (section 5) |
 | Hosted CI | Python 3.12, 3.13 and 3.14 on Linux, macOS and Windows: all nine cells, run [52082668890](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082668890) (macOS 3.14 on a second attempt, no runner having been assigned at the first) |
 | CodeQL and the optional distributions | Passed, XGBoost 3.5.0 included: runs [52082668865](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082668865) and [52082668905](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082668905) |
 | Hosted benchmarks | All six cells passed: run [52082674755](https://github.com/VarunSingh022/AlphaLab/actions/runs/52082674755) |
@@ -180,7 +197,7 @@ is [`PROGRAMME.md`](PROGRAMME.md). In one table:
 | W32 | LIM-004 | `1cf17b1` | VF956 to VF1018 |
 | W33 | HIS-012.47 to .53 | `d4bab21` | VF1019 to VF1084 |
 | W34 | the engine review | `2b20f47`, `78fbe8d`, `a0f996e`, `2699def`, `ef4c991`, `e0d3428`, `b4ae60e`, `a6d3d7e`, `c669e7e` | VF1085 to VF1533 |
-| W35 | the compatibility review | `e737b8a`, `b1aca8b`, `278424e` | VF1534 to VF1636 |
+| W35 | the compatibility review | `e737b8a`, `b1aca8b`, `278424e`, and the commit after this report's first | VF1534 to VF1636, VF1662 to VF1673 |
 | W36 | the final gates and these documents | `278424e`, `31a03b6`, and the commit of this report | VF1637 to VF1661, and the whole catalogue again (section 7) |
 
 ## 9. What waits for you

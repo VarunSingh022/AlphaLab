@@ -19,7 +19,7 @@ somebody chose. This review compared the releases themselves.
 | What may not break | What was compared | What was found |
 | --- | --- | --- |
 | Public calls | each of v4.3.0's 4,646 public functions and methods, called as it was | two snapshots took a new field before an old one |
-| What v4.3.0's tests hold | its own 16,732 unit, integration and regression tests, run on this release's library | 16,559 hold. Of the rest 151 state a version, a list or a file's text, 9 give a payload an older version's number, and 13 meet a correction or a capability recorded elsewhere |
+| What v4.3.0's tests hold | its own unit, integration and regression tests, run on this release's library | 16,559 of 16,732 hold; of the other 173, 142 state a version, a list or a manifest that has grown, 9 read AlphaLab's own source, 9 give a new payload an old version's number, and 13 meet a correction or a capability recorded elsewhere |
 | Protocols a user writes to | what each asks of an implementation | one asked for two members more |
 | Identities of runs, orders, trades, instruments and strategies | the frozen runs, from where v4.3.0 paused them and from their start, and every example's output | none from a pause; from its start one, for a correction already recorded (V44-F39) |
 | Provenance | what a default manifest leaves out | FUT-042, open since v4.3 |
@@ -198,6 +198,13 @@ keeps of its last link.
 promised better than a list of names does. `docs/audit/scripts/earlier_suite_v4_4.py` takes them
 from the tag, and each that does not hold must be one it names, for a reason it gives, in the
 number it gives. The runbook has it run before a release.
+
+It counts tests, each by its own outcome, and not the lines a run ends with. Every case that is
+collected holds, does not hold, or is the one left out, which asks what version is installed
+beside the tests. One that was skipped, did not end, is missing, or has two reasons or none is
+refused. `docs/audit/earlier_suite_v4_4.json` names each that does not hold and keeps no total of
+them, so that there is none to contradict: every document's figures are written from the names,
+and a test holds them to it (V44-F80).
 
 ## 10. What was put off to 5.0 stays as it is
 

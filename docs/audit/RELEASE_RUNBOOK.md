@@ -138,7 +138,9 @@ fixed on the branch and pushed; dispatch the preflight again, and read
 `CANDIDATE` again from step 1.
 
 And hold it, on the machine that has the tags, to what v4.3.0's own tests say. Each that
-does not hold must be one the script names, with its reason (ADR-0101; three minutes):
+does not hold must be one the script names, with its reason, and the whole must be what its
+record says, `docs/audit/earlier_suite_v4_4.json` (ADR-0101; three minutes). After a change to the
+library, `--write` makes the record again:
 
 ```bash
 python docs/audit/scripts/earlier_suite_v4_4.py

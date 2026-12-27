@@ -624,11 +624,12 @@
       "evidence": [
         "ADR-0101; ADR-0052 (The default); docs/api/history/calls/; docs/api/PUBLIC_API.md; tests/regression/test_a_released_call_is_still_accepted.py; tests/regression/test_what_a_run_saved_is_read_back.py; tests/regression/test_a_saved_run_goes_on_in_the_order_it_had.py; tests/regression/test_a_date_reads_alike_on_every_python.py; tests/regression/test_what_has_an_identity_is_one_thing_in_any_context.py; tests/integration/test_a_report_in_the_accounts_money.py; tests/integration/test_a_contracts_trades_are_reported.py; tests/fixtures/snapshots/v4.4.0; tests/regression/test_schema_upgrades_v4_4_0.py; docs/audit/scripts/generate_v4_4_0_snapshot_fixtures.py",
         "tests/regression/test_schema_upgrades_v4_4_0.py::test_another_hosts_maths_library_writes_the_same_set: the ninety-one files written alike with a maths library off in the last digit",
-        "docs/audit/scripts/earlier_suite_v4_4.py: v4.3.0's own 16,732 tests on this library, 16,559 holding and each of the 173 others named with its reason",
+        "docs/audit/scripts/earlier_suite_v4_4.py, v4.3.0's own tests on this library: 16,559 of 16,732 hold, and each of the other 173 is named with its reason",
         "Pushed as e737b8a and b1aca8b. The full local gate passed at b1aca8b: 21,798 tests, 2,645 mutations each applying once, 107 of 107 examples, the build, the installed distributions and the publication rehearsal",
         "Hosted: Continuous Integration 52062545860 on e737b8a, all nine cells at the first attempt",
         "Pushed as 278424e: the run-state store's file alike on every host (V44-F78)",
-        "Hosted: Continuous Integration 52067874683 on b1aca8b passed its six Linux and macOS cells and failed the three Windows ones on one file of the frozen set (V44-F78). 52082668890 on 31a03b6, with the fix, passed all nine (macOS 3.14 on a second attempt, no runner having been assigned at the first)"
+        "Hosted: Continuous Integration 52067874683 on b1aca8b passed its six Linux and macOS cells and failed the three Windows ones on one file of the frozen set (V44-F78). 52082668890 on 31a03b6, with the fix, passed all nine (macOS 3.14 on a second attempt, no runner having been assigned at the first)",
+        "docs/audit/earlier_suite_v4_4.json and tests/regression/test_the_earlier_suite_adds_up.py: each of v4.3.0's tests that does not hold named once with one reason, and every figure of them written from the names (V44-F80)"
       ]
     },
     {
@@ -642,7 +643,7 @@
         "docs/audit/scripts/mutation_covering.py over the whole catalogue: 2,649 at 278424e, and the 276 in files changed since, or added, again on 31a03b6's tree. Every one is caught but X17, which changes nothing that can be seen. Three had survived first: VF272 changed a sign nothing read, now removed, and the tests of SP115 and CR41 had stopped noticing and notice again. CR07 and CR08 leave a solver that never ends, and are caught by that",
         "tests/regression/test_a_run_is_asked_only_about_what_it_declares.py: the step's cost taken back (V44-F79)",
         "The full local gate passed at 31a03b6: 21,849 tests, 2,674 mutations each applying once, 107 of 107 examples, the build, the installed distributions and the publication rehearsal",
-        "docs/audit/scripts/earlier_suite_v4_4.py on 31a03b6: 16,559 of v4.3.0's own 16,732 tests hold, and each of the 173 others is named with its reason, as before",
+        "docs/audit/scripts/earlier_suite_v4_4.py on 31a03b6: 16,559 of 16,732 hold, and each of the other 173 is named with its reason, as before",
         "docs/audit/scripts/stress_v4_4.py on 31a03b6: 34 scenarios, each passing its checks, and 61,260 corrupted payloads of which none was taken for a good one",
         "The release commit made on a private copy of 31a03b6 and put through the whole local gate: everything passed but one mutation's aim, which named the release and is fixed, with a test (docs/work/v4.4.0/RELEASE_COMMIT.md section 4)",
         "Hosted on 31a03b6: Continuous Integration 52082668890, CodeQL 52082668865, Optional Distributions 52082668905, Benchmarks 52082674755, each passed",
@@ -1806,6 +1807,17 @@
       "fix": "Each is asked once, of what the run declares, before anything is called. No run computes anything otherwise, and every identity is the one it was. Paired with 5430b19 on the reference machine, the pipeline, backtest, replay and marks read 4.4, 4.6, 4.5 and 3.4% dearer at 278424e under 3.12.4 and 0.9, 1.1, 1.1 and -0.1% with this; under 3.14.10, 4.5, 4.9, 4.0 and 4.7%, and 0.9, 1.0, 1.1 and 1.8%. The rest is fields the new features carry.",
       "tests": "tests/regression/test_a_run_is_asked_only_about_what_it_declares.py: of the twelve functions that answer these questions a plain run enters none, and what is skipped would have changed nothing. VF1637 to VF1661.",
       "status": "Fixed"
+    },
+    {
+      "id": "V44-F80",
+      "date": "2026-12-27",
+      "workstream": "W35",
+      "kind": "defect (the programme's own tool and records, unreleased; found by the owner)",
+      "what": "The figures given of v4.3.0's own tests on this library did not agree. A progress message said 15,359 passed, where the six parts it added up come to 16,559. It said 174 did not, and every record says 173: the 174 took in the one test that asks which version is installed beside the tests, and the 173 left it out. A pattern of the reason for tests that state a version fitted that test too, so what the records gave as 151, 9 and 13 came to 152, 9 and 13 with it. And the report sorted the same 173 as 142, 9, 9 and 13.",
+      "cause": "The tool added up the lines pytest ends with, left one test out without saying so, gave a test the first reason that fitted, and never asked whether what it counted was all that was collected. The figures were then typed into each document.",
+      "fix": "ADR-0101 section 9. Each case is counted by its own outcome: of 16,733 collected 1 is left out, 16,559 hold and 173 do not, for 142, 9, 9 and 13. A case that was skipped, did not end or is missing, and one with two reasons or none, is refused. The record names each that does not hold and keeps no total, and every document's figures are written from the names. All 16,695 cases the tests make on v4.3.0's own library are among them; 38 more are of tests asked once of each class or kind.",
+      "tests": "tests/regression/test_the_earlier_suite_adds_up.py. Counted by the tool and again by a script apart from it, and the record is the same under Python 3.12, 3.13 and 3.14. VF1662 to VF1673.",
+      "status": "Fixed"
     }
   ],
   "compatibility": [
@@ -2398,7 +2410,7 @@
       "status": "Local validation passed"
     },
     {
-      "item": "v4.3.0's own tests, run on this library, hold but for those named with a reason (earlier_suite_v4_4.py)",
+      "item": "v4.3.0's own tests, run on this library, hold but for those named with a reason (earlier_suite_v4_4.py), and each figure given of them is the record's (docs/audit/earlier_suite_v4_4.json)",
       "status": "Local validation passed"
     },
     {
@@ -2406,7 +2418,7 @@
       "status": "Hosted CI passed"
     },
     {
-      "item": "Every mutation of the catalogue, 2,674, is run on the final library against the tests that run its line (mutation_covering.py), and each is caught but X17, which changes nothing",
+      "item": "Every mutation of the catalogue, 2,686, is run against the tests that run its line, 2,674 of them on the final library (mutation_covering.py) and the 12 added since on the tool and records they change; each is caught but X17, which changes nothing",
       "status": "Local validation passed"
     },
     {
@@ -3032,7 +3044,7 @@
     },
     {
       "date": "2026-12-27",
-      "entry": "W35: v4.3.0's own tests run on this library. 16,559 of 16,732 hold; 151 of the rest state a version, a list or a file's text, 9 give a payload an older version's number (V44-F75), and 13 meet a correction or a capability already recorded. Nothing new was found by it."
+      "entry": "W35: v4.3.0's own tests run on this library. 16,559 of 16,732 hold; of the other 173, 142 state a version, a list or a manifest that has grown, 9 read AlphaLab's own source, 9 give a new payload an old version's number, and 13 meet a correction or a capability recorded elsewhere. Nothing new was found by it."
     },
     {
       "date": "2026-12-27",
@@ -3045,6 +3057,10 @@
     {
       "date": "2026-12-27",
       "entry": "W36: the final measurements found that the mandate's work had made a step 3.4 to 4.9% dearer, and it was taken back to within 2% (V44-F79). The whole mutation catalogue run: three survivors besides the one that changes nothing, each dealt with. The release commit rehearsed on a private copy through the whole gate, which found one mutation aimed at a line that names the release. 31a03b6 passed every local and hosted gate; hosted Linux reads 1.807 to 2.114 times M11's start."
+    },
+    {
+      "date": "2026-12-27",
+      "entry": "The owner found that the figures given of v4.3.0's own tests did not agree. Every case was counted again, by its own outcome, and each that does not hold set against its reasons one by one. The records had the right totals under two groupings, and a progress message a wrong one. One record now holds them all, and a test every document to it (V44-F80)."
     }
   ]
 }

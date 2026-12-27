@@ -56,7 +56,7 @@ asks its date reads both forms (**W34**, **X08**, **XR07**, **XR25**, **CR36**, 
 since W34 (**SP141**), and a grid's next instant may be past what a calendar states
 (**T10**).
 
-v4.4's own series (``V44``, VF01-VF1661) holds one mutation per rule the
+v4.4's own series (``V44``, VF01-VF1673) holds one mutation per rule the
 programme added, each named for the defect it would be: the correctly
 rounded normal and host-independent squares (W02), the Johansen correction
 (W03), the multivariate HMM (W04), a captured pause (W05), a delisting
@@ -102,7 +102,8 @@ venue's fill may cost and what a strategy hears of its orders (W34, VF1085-VF138
 and orders of which one trades (W34, VF1384-VF1525); what a strategy
 reads of an order-by-order feed (W34, VF1526-VF1533); and what a release keeps for the
 one before (W35, VF1534-VF1636); and what a run is asked at each record (W36,
-VF1637-VF1661).
+VF1637-VF1661), and how the last
+release's own tests are counted (W35, VF1662-VF1673).
 Run them with ``--only VF01,...``.
 """
 
@@ -703,6 +704,10 @@ _QUEUE_BOOK = "alphalab/backtesting/queueing.py"
 _LEDGER = "alphalab/portfolio/ledger.py"
 _RUN_RETENTION = "alphalab/runtime/_pipeline/retention.py"
 _CONTEXT_VIEWS = "alphalab/runtime/context_views.py"
+_EARLIER_SUITE = "docs/audit/scripts/earlier_suite_v4_4.py"
+_FINAL_REPORT = "docs/work/v4.4.0/REPORT.md"
+_PROGRAMME = "docs/work/v4.4.0/programme.json"
+_EARLIER_RECORD = "docs/audit/earlier_suite_v4_4.json"
 _OMS_IDS_PY = "alphalab/oms/ids.py"
 _PERSISTENCE_RUN_STORE_PY = "alphalab/persistence/run_store.py"
 _MARKET_BAR_PY = "alphalab/market/bar.py"
@@ -13277,6 +13282,95 @@ V44: tuple[Any, ...] = (
         _OMS_IDS_PY,
         "        _set_text(self, None)\n",
         "",
+    ),
+    # --- ADR-0101 / V44-F80: what the last release's tests say is counted once -----
+    Mutation(
+        "VF1662",
+        "A case that never ended would be counted as one that holds.",
+        _EARLIER_SUITE,
+        '    return "never ended" if said == "passed" else said\n',
+        "    return said\n",
+    ),
+    Mutation(
+        "VF1663",
+        "A test two reasons fit would be filed under the first.",
+        _EARLIER_SUITE,
+        "        if len(why) == 1:\n",
+        "        if why:\n",
+    ),
+    Mutation(
+        "VF1664",
+        "A case v4.3.0 asked and nothing here does would go unseen.",
+        _EARLIER_SUITE,
+        '    amiss += [f"asked of {RELEASE}, and not here: {t}" for t in '
+        "sorted(asked.before - here)]\n",
+        "",
+    ),
+    Mutation(
+        "VF1665",
+        "A case that was skipped would be taken for one that does not hold.",
+        _EARLIER_SUITE,
+        '        if said != "failed":\n'
+        '            amiss.append(f"neither holds nor fails, but {said}: {test}")\n'
+        "            continue\n",
+        "",
+    ),
+    Mutation(
+        "VF1666",
+        "The one left out would be counted all the same.",
+        _EARLIER_SUITE,
+        "    for test in sorted(here - LEFT_OUT.keys()):\n",
+        "    for test in sorted(here):\n",
+    ),
+    Mutation(
+        "VF1667",
+        "Figures that do not add up would be kept.",
+        _EARLIER_SUITE,
+        "    if t.hold + t.rest != t.asked:\n",
+        "    if False:\n",
+    ),
+    Mutation(
+        "VF1668",
+        "A test named under two reasons would be counted twice.",
+        _EARLIER_SUITE,
+        '    amiss += [f"named twice: {test}" for test, n in named.items() if n > 1]\n',
+        "",
+    ),
+    Mutation(
+        "VF1669",
+        "A reason would fit the test that is left out, as it did.",
+        _EARLIER_SUITE,
+        "            "
+        '"*/test_package_metadata.py::test_the_declared_version_is_the_release_version",\n',
+        '            "*/test_package_metadata.py::*version*",\n',
+    ),
+    Mutation(
+        "VF1670",
+        "A record that contradicts itself would be kept.",
+        _EARLIER_SUITE,
+        "    if not amiss and given.write:\n",
+        "    if given.write:\n",
+    ),
+    Mutation(
+        "VF1671",
+        "The report would give a figure of its own.",
+        _FINAL_REPORT,
+        "| Hold | 16,559 |\n",
+        "| Hold | 15,359 |\n",
+    ),
+    Mutation(
+        "VF1672",
+        "The register would give a figure of its own.",
+        _PROGRAMME,
+        "earlier_suite_v4_4.py on 31a03b6: 16,559 of 16,732 hold,",
+        "earlier_suite_v4_4.py on 31a03b6: 15,359 of 16,732 hold,",
+    ),
+    Mutation(
+        "VF1673",
+        "The record would hold one test more than it does.",
+        _EARLIER_RECORD,
+        '  "hold": 16559,\n',
+        '  "hold": 16560,\n',
     ),
 )
 
