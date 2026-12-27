@@ -499,8 +499,9 @@ FUT-048 for 5.0. (v4.4.0 delivered them, but for FUT-054, which the owner retire
 
 ## v4.4.0
 
-The engine completed: what the earlier releases had left for later, built on the
-v4.3 contract, and the engine then searched for what it still lacked.
+The engine completed (published 2026-12-27): what the earlier releases had left for
+later, built on the v4.3 contract, and the engine then searched for what it still
+lacked.
 `CHANGELOG.md` is the record; `docs/work/v4.4.0/PROGRAMME.md` holds each
 workstream's evidence and hosted results.
 

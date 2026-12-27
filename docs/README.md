@@ -334,12 +334,22 @@ These principles are applied consistently across every module.
 # Version
 
 ```
-v4.3.0
+v4.4.0
 ```
 
 *(This block read `v2.5.0` from v2.5 through v2.16 -- twelve releases that shipped
 without updating it -- and the v2.17 audit corrected it. Since v3.13
 `tests/regression/test_version_markers_agree.py` holds it to the package.)*
+
+**v4.4.0 -- the engine completed, additive on the v4.3 contract** (published 2026-12-27).
+What every release since v2.0 had left for later is built or decided: contracts, forwards
+and rates by the conventions their documents state (`RATES.md`, `FX.md`); orders filled
+through the displayed book, placed among recorded ones, or alternatives of which one
+trades (`EXECUTION_REALISM.md`, `MICROSTRUCTURE.md`); an account on margin, capital moved
+during a run, and a strategy told what becomes of its orders, at a venue too
+(`LIVE_SESSIONS.md`, `COMPOSING_STRATEGIES.md`); instants counted in whole nanoseconds; and
+how a run's cost grows, measured (`SCALE.md`). New behaviour starts when a caller asks for
+it. The programme's report is `work/v4.4.0/REPORT.md`.
 
 **v4.3.0 -- the universal research engine's next stage, additive on the v4.2
 contract** (published 2026-12-19). A researcher's search counted trial by trial

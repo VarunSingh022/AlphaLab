@@ -1,6 +1,6 @@
 # AlphaLab — Now and Future
 
-**A long-term project reference, written at v3.0.0 and updated at v4.3.0.**
+**A long-term project reference, written at v3.0.0 and updated at v4.4.0.**
 
 This document exists so that a future engineer — including a future version of
 the person who wrote AlphaLab — can answer these questions without reconstructing
@@ -42,12 +42,12 @@ database, and why a security review of AlphaLab is a review of AlphaLab.
 
 | | |
 | --- | --- |
-| Version | **4.3.0** |
+| Version | **4.4.0** |
 | Python | 3.12+ |
 | License | MIT |
 | Author | Varun Kumar Singh |
 | Repository | https://github.com/VarunSingh022/AlphaLab |
-| Status | **v4.0.0 freezes the universal engine contract (ADR-0049): the architecture frozen at v3.0.0, v3.1.0 through v3.9.0 additive to it, v3.10.0 through v3.13.0 the four pre-v4 releases, and v4.0 the release that read the whole history, re-audited the canonical path and holds the public API stable until 5.0. v4.1.0, the first minor release on that contract, delivered the one item v4.0 accepted as future work -- a replay that pauses and resumes (FUT-001) -- and added CPython 3.13 and 3.14. v4.2.0, published 2026-11-01, delivered FUT-002 and the rest of its program (`CHANGELOG.md`), and v4.2.1 corrected its release documents and the checks that missed them. v4.3.0, published 2026-12-19, is the universal research engine's next stage on that contract -- a search counted trial by trial and judged by statistics that account for the selection, the models, markets and execution a researcher declares carried through the one canonical path -- and delivered FUT-044, FUT-045 and FUT-046. Ten items are accepted future work, each with its horizon: FUT-042, FUT-047 and FUT-048 for 5.0, and FUT-049 to FUT-055 for v4.4 (`ROADMAP.md`).** |
+| Status | **v4.0.0 freezes the universal engine contract (ADR-0049): the architecture frozen at v3.0.0, v3.1.0 through v3.9.0 additive to it, v3.10.0 through v3.13.0 the four pre-v4 releases, and v4.0 the release that read the whole history, re-audited the canonical path and holds the public API stable until 5.0. v4.1.0, the first minor release on that contract, delivered the one item v4.0 accepted as future work -- a replay that pauses and resumes (FUT-001) -- and added CPython 3.13 and 3.14. v4.2.0, published 2026-11-01, delivered FUT-002 and the rest of its program (`CHANGELOG.md`), and v4.2.1 corrected its release documents and the checks that missed them. v4.3.0, published 2026-12-19, is the universal research engine's next stage on that contract -- a search counted trial by trial and judged by statistics that account for the selection, the models, markets and execution a researcher declares carried through the one canonical path -- and delivered FUT-044, FUT-045 and FUT-046. Ten items were accepted as future work then, FUT-042 and FUT-047 to FUT-055 (`ROADMAP.md`). v4.4.0, published 2026-12-27, completes the engine on that contract (ADR-0079 to ADR-0101): it delivered nine of them, and the tenth, FUT-054, is retired by the owner's decision, not achieved. None is accepted for later now.** |
 
 ---
 
@@ -2033,6 +2033,7 @@ delivered by v3.13 or is kept, with its reason**; what is planned now is in
 | **v4.2.0** | **Information on every driver and several datasets in one run; contracts that expire, are exercised, assigned and delivered by their declared terms; execution algorithms on the historical drivers; a queue model for resting limit orders; financing, borrow and recalls; auctions, bands and halts; snapshots instrument 4, replay 3, live 3 (ADR-0051)** |
 | v4.2.1 | A documentation and release-integrity patch: the engine's behaviour, its public API, its persisted formats and every identity 4.2.0's |
 | **v4.3.0** | **The universal research engine's next stage: the trial ledger, validation designs and selection statistics over backtests; streaming capture; econometrics and certified numerics; a model protocol with optional ML and DL distributions; reinforcement-learning episodes and stress families as trials; next-open fills, latency, packages, per-venue execution, venue controls and L2/L3 depth; certified construction run as a strategy; FX, rates, volatility, forwards and funds by declared terms; `alphalab.lab`; Windows (ADR-0053 to ADR-0078)** |
+| **v4.4.0** | **The engine completed: what every release since v2.0 had left for later built or decided; credit default swaps and their index, resetting swaps, notes on several names and barriers watched at every price; FX forwards valued before they settle and dealt on margin; orders filled through the displayed book, placed among recorded ones, or alternatives of which one trades; an account on margin, capital moved between strategies during a run, and a strategy told what becomes of its orders, at a venue too; instants counted in whole nanoseconds; settings kept with their types; snapshots portfolio 6, pipeline 10, live 4, replay 4 (ADR-0079 to ADR-0101)** |
 
 Every architecture decision is an ADR in `docs/ADR/`, numbered in order. Every
 supersession is stated explicitly in the superseding ADR's Status block; read
@@ -2174,7 +2175,7 @@ benchmarks (LIM-006, `docs/SCALE.md`).
 
 ---
 
-*Written at v3.0.0 and updated at each release since, through v4.3.0. At
+*Written at v3.0.0 and updated at each release since, through v4.4.0. At
 v3.13.0 its identity table was found still reading 3.9.0 (DOC-008), and
 `tests/regression/test_version_markers_agree.py` now holds it to the code. If you
 are reading this long after, check the version in `alphalab/common/_version.py`

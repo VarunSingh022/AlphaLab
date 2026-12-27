@@ -14,17 +14,40 @@ changed. The current state of the project is in `README.md`, `ROADMAP.md` and
 
 ---
 
-# [4.4.0] - Unreleased
+# [4.4.0] - 2026-12-27
 
-**In development on `work/v4.4.0-development`; not released.** The v4.4.0
-programme completes the engine's inherited future work (FUT-042, FUT-047 to
-FUT-055), reconciles every obligation recorded from v2.0 to v4.3
-(`docs/work/v4.4.0/HISTORICAL_RECONCILIATION.md`) and hardens the engine. By the
-owner's mandate of 2026-12-23 (D-18) it also builds what had been planned for a
-later version or kept as research. Its register is
-`docs/work/v4.4.0/programme.json`. Additive on the v4.3 contract:
-work that would move an identity is offered behind an explicit choice, and every
-v4.3 identity is reproduced without it.
+**The engine completed. What every release since v2.0 had left for later is built or
+decided, the engine was searched for what it lacked over fifty-two families of strategy,
+and every change is held to v4.3.0's own calls, payloads, results and tests. Additive on
+the v4.3 contract: new behaviour starts when a caller asks for it.**
+
+- **Contracts and currencies.** Credit default swaps and an index of them, total return
+  swaps that reset, securities loans marked daily, structured notes on one name or
+  several, barriers watched at every price (FUT-055, LIM-014). FX forwards valued before
+  they settle and dealt on margin (LIM-017). A run's series in another currency (LIM-012).
+  The conventions of overnight and term rates, and a linker's deflation floor (LIM-015,
+  LIM-016).
+- **Execution.** Orders filled through the displayed book, a place kept among the orders a
+  feed records (LIM-018), and orders of which one trades (ADR-0099).
+- **Strategies.** Every driver tells a strategy what a backtest does; a strategy hears what
+  becomes of its orders, at a venue too; an account on margin; capital moved between
+  strategies during a run; each order of an order-by-order feed (ADR-0095 to ADR-0100).
+- **Time, settings and names.** Instants counted in whole nanoseconds (DAT-008), settings
+  kept with their types (LIM-004), and a branch for a run that cannot repeat (ADR-0094).
+- **Statistics and construction.** A normal distribution alike on every host (FUT-051), a
+  hidden Markov model over several series (FUT-052), Johansen's small-sample correction
+  (FUT-053), and portfolios within limits on turnover and volatility (LIM-002).
+- **Records.** A paused replay captured (FUT-049), a record that names its schedule
+  (FUT-047), and a manifest that leaves nothing out (FUT-042).
+- **Corrections.** Over fifty faults that earlier releases shipped, each listed under
+  *Fixed*. The figures of a run that met one are other than they were: performance reports
+  of futures, perpetuals and books in two currencies, limit orders already within the
+  market, brackets, margin calls, and live sessions among them.
+- **Speed.** Every run path read 1.807 to 2.114 times M11's start on hosted Linux
+  (benchmarks run 52082674755). The original objective, twice (FUT-054), was not achieved
+  and is retired by the owner's decision (D-17).
+
+The record: `docs/work/v4.4.0/REPORT.md`, `docs/work/v4.4.0/PROGRAMME.md` and this section.
 
 ## Added
 

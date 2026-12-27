@@ -4,7 +4,7 @@
 
 AlphaLab is a library for quantitative research and algorithmic trading, built around deterministic execution, immutable state, and event-driven architecture.
 
-Every subsystem follows the same engineering principles (immutable state, pure functional engines, deterministic execution). They are designed to compose through well-defined interfaces, but only `alphalab.runtime.ExecutionPipeline`, the `alphalab.runtime.run.RunEngine` that owns a run over it, and the drivers that feed it — `alphalab.runtime.session`, `alphalab.backtesting`, `alphalab.backtesting.replay` and `alphalab.runtime.live` — together with `alphalab.lifecycle`, which v2.16 joined to it, actually wire a group of them together. See the **Implementation Status (v4.3)** section below.
+Every subsystem follows the same engineering principles (immutable state, pure functional engines, deterministic execution). They are designed to compose through well-defined interfaces, but only `alphalab.runtime.ExecutionPipeline`, the `alphalab.runtime.run.RunEngine` that owns a run over it, and the drivers that feed it — `alphalab.runtime.session`, `alphalab.backtesting`, `alphalab.backtesting.replay` and `alphalab.runtime.live` — together with `alphalab.lifecycle`, which v2.16 joined to it, actually wire a group of them together. See the **Implementation Status (v4.4)** section below.
 
 > **How to read this document.** The **Implementation Status** section and
 > everything up to *Known boundaries* describe what is **built**. From
@@ -21,7 +21,7 @@ Every component—from market data ingestion to production deployment—is desig
 
 ---
 
-# Implementation Status (v4.3)
+# Implementation Status (v4.4)
 
 Most of this document describes the **target** architecture. This section states
 what is actually built so the two are not confused.
@@ -32,6 +32,19 @@ audit read the rest of this document and found the same defect class throughout
 its target-architecture half — see the v3.0.0 entry in `CHANGELOG.md` for the
 full list. The release checklist now has to touch `README.md`, this section and
 `docs/README.md` together.)*
+
+**v4.4** (v4.4.0) added no package and moved no ownership boundary:
+`ExecutionPipeline` is the one step and `RunEngine` the one owner of a run. Every driver
+takes what a run is told between its records from one schedule (ADR-0095). A run may
+declare fills through the displayed book, places among recorded orders and orders of
+which one trades (ADR-0086, ADR-0087, ADR-0099), and a strategy that divides its capital
+(ADR-0096); its account may state how forwards are valued, the margin its dealers call
+for, and holdings bought on margin (ADR-0084, ADR-0085, ADR-0097). A live session hands
+the run what its venue reports and the venue what its strategies ask of an order
+(ADR-0098). An instant may be a count of whole nanoseconds (ADR-0092). A saved format
+moves only where a run uses what is new -- pipeline 10, run 6, replay 4, live 4,
+portfolio 6, allocation 4, OMS 3, instrument 5, broker 3, lifecycle 3 -- and otherwise
+every payload is 4.3.0's (ADR-0101).
 
 **v4.3** (v4.3.0) moved no ownership boundary of the execution path:
 `ExecutionPipeline` is still the one step and `RunEngine` the one owner of a
@@ -5500,6 +5513,7 @@ These principles are considered architectural contracts rather than implementati
 | v4.2.0 | Information on every driver and several datasets in one run, contracts carried through their lifecycles, execution algorithms on the historical drivers, a queue model (ADR-0051) |
 | v4.2.1 | A documentation and release-integrity patch: the engine, its public API, its formats and every identity 4.2.0's |
 | **v4.3.0** | **The universal research engine's next stage: the trial ledger and validation over backtests, econometrics, models and learning through optional distributions, execution realism to L2/L3 depth, certified construction as a strategy, global markets by declared terms, `alphalab.lab` (ADR-0053 to ADR-0078)** |
+| **v4.4.0** | **The engine completed: what every release since v2.0 had left for later built or decided; credit default swaps and their index, resetting swaps, notes on several names and barriers watched at every price; FX forwards valued before they settle and dealt on margin; orders filled through the displayed book, placed among recorded ones, or alternatives of which one trades; an account on margin, capital moved between strategies during a run, and a strategy told what becomes of its orders, at a venue too; instants counted in whole nanoseconds; settings kept with their types (ADR-0079 to ADR-0101)** |
 
 ---
 
@@ -5519,8 +5533,8 @@ The architecture documented here serves as the reference implementation for all 
 
 ```
 Architecture Specification
-Version: v4.3.0
-Status: Implementation Status (v4.3) describes what is built and is authoritative.
+Version: v4.4.0
+Status: Implementation Status (v4.4) describes what is built and is authoritative.
         From "Design Goals" onward the document describes the architectural model
         and long-term target. Both halves name only packages that exist.
 ```

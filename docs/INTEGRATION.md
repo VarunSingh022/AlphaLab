@@ -1,7 +1,7 @@
-# Depending on AlphaLab 4.3 from an application
+# Depending on AlphaLab 4.4 from an application
 
 How a host application -- iluvtrade is the one this page was first prepared for --
-installs AlphaLab 4.3.0 and what it may rely on. Every statement here is held by
+installs AlphaLab 4.4.0 and what it may rely on. Every statement here is held by
 a test, a release gate or the certificate; where something is *not* established,
 this page says so. The checklist at the end is the order to wire it in.
 
@@ -11,7 +11,7 @@ this page says so. The checklist at the end is the order to wire it in.
 
 | | |
 | --- | --- |
-| Distribution | `alphalab` **4.3.0**: a wheel `alphalab-4.3.0-py3-none-any.whl` (pure Python) and an sdist `alphalab-4.3.0.tar.gz`, attached to the release with `SHA256SUMS-4.3.0` and `VERIFICATION-4.3.0.txt`. The optional distributions are built from the tag (below) |
+| Distribution | `alphalab` **4.4.0**: a wheel `alphalab-4.4.0-py3-none-any.whl` (pure Python) and an sdist `alphalab-4.4.0.tar.gz`, attached to the release with `SHA256SUMS-4.4.0` and `VERIFICATION-4.4.0.txt`. The optional distributions are built from the tag (below) |
 | Python | `Requires-Python: >=3.12`. **Tested on CPython 3.12, 3.13 and 3.14** -- every release gate on each, in CI and in every release's verification (ledger LIM-007). Other implementations are not tested |
 | Operating systems | **Linux, macOS and Windows**, each a required CI cell under all three interpreters (since v4.3, GAP-35; ledger BDY-027). Windows ships no IANA time-zone database: install `tzdata` there, as the Windows cells do -- the core declares no dependency, and a refused zone names the package. The benchmarks run on Linux and macOS |
 | Runtime dependencies | **None.** The standard library is the whole of it. The `dev` extra is the lint, type-check, test and build toolchain and is not needed to use the library |
@@ -22,28 +22,28 @@ this page says so. The checklist at the end is the order to wire it in.
 Preflight before publication and Release Validation after it -- run against each
 built distribution in a fresh environment, from outside any checkout: `pip
 check` finds nothing broken, no runtime requirement is declared, every module
-imports without a warning, the version is 4.3.0, `py.typed` is present, every
-public name is the one the manifest records, examples `11` and `70` to `93` run
+imports without a warning, the version is 4.4.0, `py.typed` is present, every
+public name is the one the manifest records, examples `11` and `70` to `107` run
 end to end with every socket operation refused, and `tests/consumer_contract.py` --
 the contract below, exercised through public names, a replay paused in one
 process and resumed in another included -- passes against the artifact.
 
 ## How to install it
 
-AlphaLab 4.3.0 is **not published on PyPI**, and no project of that name there
-belongs to it. Do not write a bare `alphalab==4.3.0` against a public index: if
+AlphaLab 4.4.0 is **not published on PyPI**, and no project of that name there
+belongs to it. Do not write a bare `alphalab==4.4.0` against a public index: if
 somebody registers the name, that requirement installs their package. Install
 the released artifact by a direct reference instead, and pin its hash.
 
-From the release's wheel (recommended). Download the `v4.3.0` release's
-`SHA256SUMS-4.3.0` from GitHub beside the wheel and write the pinned
+From the release's wheel (recommended). Download the `v4.4.0` release's
+`SHA256SUMS-4.4.0` from GitHub beside the wheel and write the pinned
 requirement from it -- no value is typed by hand:
 
 ```bash
-RELEASE="https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0"
-curl -fsSLO "${RELEASE}/SHA256SUMS-4.3.0"
-WHEEL_SHA256="$(grep ' alphalab-4.3.0-py3-none-any.whl$' SHA256SUMS-4.3.0 | cut -d ' ' -f 1)"
-printf 'alphalab @ %s/alphalab-4.3.0-py3-none-any.whl --hash=sha256:%s\n' "${RELEASE}" "${WHEEL_SHA256}" > requirements-alphalab.txt
+RELEASE="https://github.com/VarunSingh022/AlphaLab/releases/download/v4.4.0"
+curl -fsSLO "${RELEASE}/SHA256SUMS-4.4.0"
+WHEEL_SHA256="$(grep ' alphalab-4.4.0-py3-none-any.whl$' SHA256SUMS-4.4.0 | cut -d ' ' -f 1)"
+printf 'alphalab @ %s/alphalab-4.4.0-py3-none-any.whl --hash=sha256:%s\n' "${RELEASE}" "${WHEEL_SHA256}" > requirements-alphalab.txt
 python -m pip install --require-hashes -r requirements-alphalab.txt
 ```
 
@@ -51,7 +51,7 @@ From the tag, building the sdist locally (needs network access to fetch
 `hatchling` for the build):
 
 ```bash
-python -m pip install "alphalab @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0"
+python -m pip install "alphalab @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0"
 ```
 
 An editable install or a checkout on `sys.path` is for working on AlphaLab, not
@@ -67,7 +67,7 @@ python -m pip check
 python -c "import alphalab, alphalab.api; print(alphalab.__version__, alphalab.__file__)"
 ```
 
-The version must be `4.3.0` and the path must be inside the environment's
+The version must be `4.4.0` and the path must be inside the environment's
 `site-packages`.
 
 **The optional distributions** -- `alphalab-models` (scikit-learn, XGBoost,
@@ -79,7 +79,7 @@ above, so that its `alphalab>=4.3,<5` requirement is met by the release and
 never looked up on an index:
 
 ```bash
-python -m pip install "alphalab-models[sklearn] @ git+https://github.com/VarunSingh022/AlphaLab@v4.3.0#subdirectory=distributions/alphalab-models"
+python -m pip install "alphalab-models[sklearn] @ git+https://github.com/VarunSingh022/AlphaLab@v4.4.0#subdirectory=distributions/alphalab-models"
 ```
 
 The core never imports them (ADR-0057); each distribution's README lists its
@@ -94,15 +94,17 @@ schedule, an execution plan, a queue model, declared contract terms or a typed
 configuration needs 4.2, and one using what 4.3 added -- the trial ledger and
 validation over backtests, the model protocol, next-open fills, latency and
 per-venue execution, venue controls, depth, `alphalab.lab` and the rest of the
-CHANGELOG's 4.3.0 section --
-needs 4.3, so it can accept `>=4.3,<5`; pinning `4.3.0` exactly, with its hash,
+CHANGELOG's [4.3.0] entry -- needs 4.3. One using what 4.4 added -- timed inputs on
+every driver, an account on margin, order news at a venue, alternatives, whole
+nanoseconds, typed settings and the rest of the CHANGELOG's 4.4.0 section -- needs 4.4,
+so it can accept `>=4.4,<5`; pinning `4.4.0` exactly, with its hash,
 is what makes a deployment reproducible, and is what this release recommends.
 
 ## What the application may rely on
 
 **The public API.** Every name in `docs/api/public_api.json`: each package's
 `__all__`, and the `__all__` of `alphalab.api` and of each durable state's
-snapshot module -- 3,421 names. `tests/regression/test_public_api_manifest.py`
+snapshot module -- 3,572 names. `tests/regression/test_public_api_manifest.py`
 fails on any name added, removed or re-signed without the manifest changing,
 and each release's CHANGELOG names every removal or rebinding. Since v4.1 one
 signature reads the same on every supported interpreter (API-008). A name with a
@@ -183,17 +185,14 @@ compared by a stated tolerance.
 
 **Persistence.** A run stopped, serialized, read back and continued finishes
 byte-identical to one never stopped (certificate REP-2), and so does a paused
-replay (FUT-001). Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0 and
-v4.2.1 wrote and froze is read by 4.3.0, and so are 4.3.0's own (REP-3). Where a
-run uses nothing 4.3 added, 4.3.0 writes what 4.2.1 wrote, the run and pipeline
-schemas 4.0.0 wrote (5 and 8) among them, so it reads 4.0.0's payloads as 4.0.0
-does; a format steps only for what is new -- checkpoint 3 for a chain bound to
-its schedule, pipeline 9 for a run declaring next-open fills, a resting
-remainder, latency pricing, venues or a router. A later 4.x
-reading what 4.2 and 4.3 write is the stability policy's commitment (a persisted
-format moves only by a schema step that reads every older payload). 4.4 keeps the
-rule and reads all of these: what it writes is 4.3.0's but where a run uses what 4.4
-added, so a payload's `schema_version` is often below its format's newest. Let
+replay (FUT-001). Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0,
+v4.2.1 and v4.3.0 wrote and froze is read by 4.4.0, and so are 4.4.0's own (REP-3).
+Where a run uses nothing 4.3 or 4.4 added, 4.4.0 writes what 4.2.1 wrote, the run and
+pipeline schemas 4.0.0 wrote (5 and 8) among them; a format steps only for what is new.
+A later 4.x
+reading what 4.2 to 4.4 write is the stability policy's commitment (a persisted
+format moves only by a schema step that reads every older payload). A payload's
+`schema_version` is therefore often below its format's newest. Let
 `from_primitives` decide what is read, and compare it with no constant. A restore
 must be given the same sizing model, simulator and fill policy, configured the
 same way, as the run was captured with; it refuses anything else and names both
@@ -258,9 +257,9 @@ lists each boundary and limitation with its reason.
 
 In order; each step names what holds it.
 
-1. **Pin the artifact.** Depend on `alphalab-4.3.0-py3-none-any.whl` by direct
-   reference with its SHA-256 from `SHA256SUMS-4.3.0` (above), never a bare
-   `alphalab==4.3.0`. Use CPython 3.12, 3.13 or 3.14 on Linux, macOS or
+1. **Pin the artifact.** Depend on `alphalab-4.4.0-py3-none-any.whl` by direct
+   reference with its SHA-256 from `SHA256SUMS-4.4.0` (above), never a bare
+   `alphalab==4.4.0`. Use CPython 3.12, 3.13 or 3.14 on Linux, macOS or
    Windows, with `tzdata` installed on Windows.
 2. **Verify the install** in iluvtrade's own environment: `pip check`, then the
    version and import location (above). Then run the release's consumer
@@ -271,9 +270,9 @@ In order; each step names what holds it.
 
    ```bash
    SCRATCH="$(mktemp -d)"
-   curl -fsSL -o "${SCRATCH}/alphalab-4.3.0.tar.gz" "https://github.com/VarunSingh022/AlphaLab/releases/download/v4.3.0/alphalab-4.3.0.tar.gz"
-   tar -xzf "${SCRATCH}/alphalab-4.3.0.tar.gz" -C "${SCRATCH}"
-   (cd "${SCRATCH}" && python -W error "${SCRATCH}/alphalab-4.3.0/tests/consumer_contract.py" 4.3.0)
+   curl -fsSL -o "${SCRATCH}/alphalab-4.4.0.tar.gz" "https://github.com/VarunSingh022/AlphaLab/releases/download/v4.4.0/alphalab-4.4.0.tar.gz"
+   tar -xzf "${SCRATCH}/alphalab-4.4.0.tar.gz" -C "${SCRATCH}"
+   (cd "${SCRATCH}" && python -W error "${SCRATCH}/alphalab-4.4.0/tests/consumer_contract.py" 4.4.0)
    ```
 3. **Import public names only** -- those in `docs/api/public_api.json`.
    Anything else may change in a patch release.

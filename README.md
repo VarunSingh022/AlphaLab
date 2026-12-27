@@ -7,7 +7,7 @@
 **Deterministic • Immutable • Fully typed • Zero runtime dependencies**
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)]()
-[![Version](https://img.shields.io/badge/Version-4.3.0-blue)]()
+[![Version](https://img.shields.io/badge/Version-4.4.0-blue)]()
 [![License](https://img.shields.io/badge/License-MIT-green.svg)]()
 [![Typing](https://img.shields.io/badge/MyPy-Strict-blue)]()
 [![Style](https://img.shields.io/badge/Ruff-Clean-red)]()
@@ -45,16 +45,16 @@ It exists to answer the questions that decide whether a backtest means anything:
 
 # Release Status
 
-**Current Release:** **v4.3.0 — the universal research engine's next stage, published 2026-12-19: a researcher's search counted trial by trial and judged by statistics that account for the selection; validation designs, econometrics and certified numerics; models as their bytes, with scikit-learn, XGBoost, LightGBM and PyTorch in an optional distribution; reinforcement-learning episodes and stress families as trials; fills at the next open, latency, packages, an execution model per venue, venue controls during a run and L2/L3 depth with queue models; construction certified and run as a strategy; FX deals, swaps, FRAs, floaters, linkers, repos, forwards, funds and fitted volatility; `alphalab.lab` as the researcher's entry; Windows supported -- additive on the v4.2 contract**
+**Current Release:** **v4.4.0 — the engine completed: what every release since v2.0 had left for later built or decided; credit default swaps and their index, resetting swaps, notes on several names and barriers watched at every price; FX forwards valued before they settle and dealt on margin; orders filled through the displayed book, placed among recorded ones, or alternatives of which one trades; an account on margin, capital moved between strategies during a run, and a strategy told what becomes of its orders, at a venue too; instants counted in whole nanoseconds; settings kept with their types; published 2026-12-27 -- additive on the v4.3 contract**
 
 | Metric | Status |
 |---------|--------|
 | Python | CPython 3.12, 3.13, 3.14 (Linux, macOS, Windows) |
-| Version | 4.3.0 |
+| Version | 4.4.0 |
 | Runtime dependencies | **None** (standard library only; Windows lacks a time-zone database, so a caller there installs `tzdata`) |
-| Tests | **16,695 passing, 0 skipped, 0 warnings** on Linux and macOS under each of CPython 3.12, 3.13, 3.14; on Windows 16,694 passing and 1 skipped -- a forked child's identifiers, which cannot arise without `os.fork` |
+| Tests | **21,882 passing, 0 skipped, 0 warnings** on Linux and macOS under each of CPython 3.12, 3.13, 3.14; on Windows 21,881 passing and 1 skipped -- a forked child's identifiers, which cannot arise without `os.fork` |
 | Static typing | **Strict mypy**, repository-wide |
-| Examples | **94 / 94** |
+| Examples | **107 / 107** |
 | Release certificate | [11 / 11 checks](docs/audit/RELEASE_CERTIFICATION.md) |
 | License | MIT |
 
@@ -81,11 +81,11 @@ Every release is in [`CHANGELOG.md`](CHANGELOG.md); every decision in
 | Data | CSV and in-memory ingestion with schema detection, structured validation, cleaning under an explicit policy, market calendars, corporate actions, and a dataset version derived from the content; historical universes as they were known; reference-data packs; L2 and L3 depth; a columnar source in the optional `alphalab-columnar` |
 | Research | Features and factors with identity and lineage, signal diagnostics, walk-forward and purged cross-validation, overfitting and multiple-testing corrections, event studies, point-in-time fundamentals and alternative data; the trial ledger, which counts every trial a search runs; validation designs and selection statistics (PBO, Reality Check, SPA) over backtests; streaming capture; econometrics; stress families and evaluation by regime |
 | Strategies | A small strategy protocol, target-position and delta intents, subscriptions, slices, timers, durable strategy state, adaptive strategies that replay exactly; strategies composed from parts and built through `alphalab.lab`; trained models and reinforcement-learning policies traded as strategies |
-| Execution | Market, limit, stop and auction orders with time in force; simulated fills under a stated timing and cost model, the next open among them; latency, a working remainder and packages traded all or none; algorithms (TWAP, VWAP, participation, iceberg), routing, an execution model per venue and execution analytics; venue controls delivered during a run; queue models over replayed depth; a venue contract any broker adapter can implement |
-| Portfolio and risk | Exact multi-currency accounting, instrument economics (futures, options, perpetuals), corporate actions, lot relief by a stated method; pre-trade risk on the projected book; a risk model, constrained construction with a certified linear program and scenario risk, rebalancing run as a strategy across currencies, risk budgets, multi-strategy books and capital allocation |
+| Execution | Market, limit, stop and auction orders with time in force; simulated fills under a stated timing and cost model, the next open among them; latency, a working remainder and packages traded all or none; algorithms (TWAP, VWAP, participation, iceberg), routing, an execution model per venue and execution analytics; venue controls delivered during a run; queue models over replayed depth, an exact place among recorded orders included; orders walked through the displayed book, and orders of which one trades; a venue contract any broker adapter can implement |
+| Portfolio and risk | Exact multi-currency accounting, instrument economics (futures, options, perpetuals), corporate actions, lot relief by a stated method; pre-trade risk on the projected book; a risk model, constrained construction with a certified linear program and scenario risk, rebalancing run as a strategy across currencies, risk budgets, multi-strategy books, and capital allocated once or moved while a run goes on; accounts and FX forwards on margin |
 | Machine learning | A model protocol under which a trained model is its bytes; point-in-time labels and panels; searches with every configuration counted; incremental features; reinforcement-learning episodes; adapters for scikit-learn, XGBoost, LightGBM and PyTorch, and an array backend, in the optional `alphalab-models` and `alphalab-compute`, which the core never imports |
 | Reproducibility | Run snapshots and checkpoints with schema upgrades, a durable run store, a run's provenance and its schedule's binding, strategy fingerprints, reproducibility manifests, a rerun harness, each release's payloads frozen for every later build, and a release certificate |
-| Asset classes | Options (Black–Scholes–Merton, an American lattice, implied volatility, SVI and SABR fits, local volatility, Heston and a seeded Monte Carlo pricer), futures and continuous contracts, crypto perpetuals, FX deals, forwards and NDFs, bonds, swaps, FRAs, floaters, inflation-linked bonds and repos, non-FX forwards, funds and ETFs |
+| Asset classes | Options (Black–Scholes–Merton, an American lattice, implied volatility, SVI and SABR fits, local volatility, Heston and a seeded Monte Carlo pricer), futures and continuous contracts, crypto perpetuals, FX deals, forwards and NDFs, bonds, swaps, FRAs, floaters, inflation-linked bonds and repos, credit default swaps and their index, total return swaps, securities loans, structured notes, non-FX forwards, funds and ETFs |
 
 What it deliberately does **not** do -- vendor adapters, credentials, market or
 reference data, user accounts, a UI, a running process -- is listed with the
@@ -219,6 +219,7 @@ P&L, and reproducing the run. The other 106 examples cover one capability each
 | [`ROADMAP.md`](ROADMAP.md) | Boundaries, external dependencies, limitations and future work |
 | [`nowandfuture.md`](nowandfuture.md) | The long-form reference: ownership, invariants, what must not change casually |
 | [`docs/audit/`](docs/audit) | The pre-v4, v4.0 and v4.1 audits, the completion ledger, the historical inventory, the release certificate and the release runbook |
+| [`docs/work/v4.4.0/REPORT.md`](docs/work/v4.4.0/REPORT.md) | The v4.4.0 programme: what was asked and done, the faults found, compatibility, speed, and what was verified on which commit; its register is `docs/work/v4.4.0/PROGRAMME.md` |
 | [`docs/work/v4.3.0/PROGRESS.md`](docs/work/v4.3.0/PROGRESS.md) | The v4.3.0 programme's register: every milestone, workstream, gap and decision, with its evidence and hosted results |
 
 ---
@@ -254,12 +255,12 @@ python docs/audit/scripts/certify_release.py --check
   on the one environment fact the suite permits: Windows has no `os.fork`, so
   a forked child's identifiers cannot arise there.
 - Every example runs under `-W error`; the benchmarks run weekly.
-- A defect-injection harness runs each of its mutations against the whole
-  suite, and a stress program measures the canonical path at scale. For 4.3
-  they are `docs/audit/scripts/mutation_v4_3.py` -- one series per milestone,
-  each surviving mutation caught by a new test -- and
-  `docs/audit/scripts/stress_v4_3.py`, recorded in
-  [`docs/work/v4.3.0/PROGRESS.md`](docs/work/v4.3.0/PROGRESS.md); the earlier
+- A defect-injection harness makes each of its mutations in turn and runs the
+  tests that reach the line it changes, each survivor explained or caught by a
+  new test, and a stress program measures the canonical path at scale. For 4.4
+  they are `docs/audit/scripts/mutation_v4_4.py`, run by `mutation_covering.py`,
+  and `docs/audit/scripts/stress_v4_4.py`, recorded in
+  [`docs/work/v4.4.0/REPORT.md`](docs/work/v4.4.0/REPORT.md); the earlier
   releases' are in
   [`docs/audit/V4_1_RELEASE_AUDIT.md`](docs/audit/V4_1_RELEASE_AUDIT.md) and
   [`docs/audit/V4_RELEASE_AUDIT.md`](docs/audit/V4_RELEASE_AUDIT.md).
