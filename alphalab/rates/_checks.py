@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, datetime
+from itertools import pairwise
 
 from alphalab.conventions.daycount import DayCount, DayCountTerms, required_terms, year_fraction
 from alphalab.conventions.exceptions import ConventionInputError
@@ -73,14 +74,24 @@ def accrual(start: date, end: date, basis: DayCount, terms: DayCountTerms | None
 
 
 def period_fraction(
-    start: date, end: date, basis: DayCount, *, frequency: int | None, termination: date
+    start: date,
+    end: date,
+    basis: DayCount,
+    *,
+    frequency: int | None,
+    termination: date,
+    grid: tuple[date, ...] = (),
 ) -> float:
-    """A regular coupon period's year fraction, with the terms its basis needs from the leg.
+    """A coupon period's year fraction, with the terms its basis needs from the leg.
 
     ACT/ACT (ICMA) and ACT/365L read the period and its frequency, and 30E/360
     (ISDA) the schedule's termination date: each is the leg's own, stated by its
     schedule. BUS/252 needs a business calendar no leg here states, and is
     refused.
+
+    A broken period under ACT/ACT (ICMA) is the sum of its part in each regular
+    period it reaches into, each over its own period, as the rule has it:
+    ``grid`` is the regular dates those lie between (v4.5, ADR-0113).
     """
 
     needed = required_terms(basis)
@@ -93,6 +104,17 @@ def period_fraction(
             raise RatesInputError(
                 f"{basis.name} reads a coupon frequency, and a step that does not divide a year "
                 "into whole periods has none."
+            )
+        if grid and basis is DayCount.ACT_ACT_ICMA:
+            return math.fsum(
+                accrual(
+                    max(start, first),
+                    min(end, last),
+                    basis,
+                    DayCountTerms(period_start=first, period_end=last, frequency=frequency),
+                )
+                for first, last in pairwise(grid)
+                if max(start, first) < min(end, last)
             )
         return accrual(
             start,

@@ -9,8 +9,8 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Open | 7 |
-| Fixed | 39 |
+| Open | 4 |
+| Fixed | 42 |
 
 | Kind | How many |
 | --- | --- |
@@ -48,8 +48,8 @@ researcher, and what became of it.
 | V45-F16 The engine's own networks cannot be filed or traded | missing functionality | moderate | 1 | Open |
 | V45-F17 A short first coupon is paid in full and accrues from before the issue | bug | major | 1 | Fixed |
 | V45-F18 Ratio adjustment across a price at or below zero | bug | moderate | 1 | Fixed |
-| V45-F19 Swaps beyond fixed against floating in one currency | missing functionality | major | 1 | Open |
-| V45-F20 A schedule with an irregular first or last period is refused | missing functionality | moderate | 1 | Open |
+| V45-F19 Swaps beyond fixed against floating in one currency | missing functionality | major | 1 | Fixed |
+| V45-F20 A schedule with an irregular first or last period is refused | missing functionality | moderate | 1 | Fixed |
 | V45-F21 No option model for an underlying that may be negative, or quoted in normal volatility | missing functionality | major | 1 | Fixed |
 | V45-F22 Monte Carlo prices two payoffs and no other | architectural limitation | moderate | 1 | Fixed |
 | V45-F23 Quantities are cut at six decimals, and smaller orders vanish | bug | major | 1 | Fixed |
@@ -62,7 +62,7 @@ researcher, and what became of it.
 | V45-F30 The paper venue books a contract as a share | missing functionality | moderate | 1 | Fixed |
 | V45-F31 A contract's multiplier is annotated as a whole number | documentation issue | minor | 1 | Fixed |
 | V45-F32 A holder's right to convert a holding cannot be stated | missing functionality | major | 1 | Fixed |
-| V45-F33 Vanilla rate options have no terms and no value | missing functionality | moderate | 1 | Open |
+| V45-F33 Vanilla rate options have no terms and no value | missing functionality | moderate | 1 | Fixed |
 | V45-F34 A contract on realized variance has no value before it settles | missing functionality | minor | 1 | Open |
 | V45-F35 A book of futures reads their notional as its equity | bug | major | 1 | Fixed |
 | V45-F36 Two option strikes half a tick apart share one identifier | bug | major | 1 | Fixed |
@@ -363,7 +363,7 @@ researcher, and what became of it.
 
 ## V45-F19: Swaps beyond fixed against floating in one currency
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/rates/terms.py SwapTerms
 - **What it is for.** Book and value swaps by declared terms.
@@ -374,10 +374,12 @@ researcher, and what became of it.
 - **Who meets it.** Rates and cross-currency books everywhere
 - **Solution.** Terms of two legs, each with its currency, notionals and exchanges, booked and valued as the others are.
 - **What must hold.** Par by construction at the par spread, the exchanges by hand, and booked cash equal to the terms'.
+- **What was done.** TwoLegSwapTerms is a swap of any two legs, in one currency or two, with its principal exchanged and one notional set again; either leg may amortise (ADR-0113).
+- **Held by.** `tests/unit/rates/test_two_leg_swaps.py::test_three_months_against_six_is_worth_its_spread_and_nothing_else`, `tests/unit/rates/test_two_leg_swaps.py::test_a_fixed_leg_against_a_floating_one_is_the_swap_it_always_was`, `tests/unit/rates/test_two_leg_swaps.py::test_a_notional_that_falls_is_paid_on_as_it_falls_and_returned_where_it_is_lent`, `tests/unit/rates/test_two_leg_swaps.py::test_two_floating_loans_at_the_spot_rate_are_worth_nothing`, `tests/unit/rates/test_two_leg_swaps.py::test_each_side_is_discounted_in_its_own_currency_and_brought_across_at_spot`, `tests/unit/rates/test_two_leg_swaps.py::test_a_notional_set_again_each_period_is_what_the_other_side_is_worth_then`, `tests/unit/rates/test_two_leg_swaps.py::test_what_a_notional_will_be_set_to_is_the_forward_rate`, `tests/unit/rates/test_two_leg_swaps.py::test_what_is_no_swap_of_two_legs_is_refused`, `tests/unit/rates/test_two_leg_swaps.py::test_terms_are_written_whole_and_read_back`, `tests/integration/test_swaps_and_caps_in_a_run.py::test_a_cross_currency_swap_lends_each_currency_and_has_it_back`, `tests/integration/test_swaps_and_caps_in_a_run.py::test_what_the_other_side_of_it_holds_is_the_mirror`
 
 ## V45-F20: A schedule with an irregular first or last period is refused
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/rates/schedule.py regular_schedule
 - **What it is for.** Place a leg's dates.
@@ -388,6 +390,8 @@ researcher, and what became of it.
 - **Who meets it.** Rates everywhere
 - **Solution.** A leg states a short or long, first or last stub.
 - **What must hold.** Each of the four placements by hand; a schedule without one unchanged.
+- **What was done.** LegSchedule.stub places a broken period short or long, first or last, and a term leg says what it pays for it (ADR-0113).
+- **Held by.** `tests/unit/rates/test_broken_periods.py::test_two_months_too_many_go_where_the_leg_says`, `tests/unit/rates/test_broken_periods.py::test_a_swap_between_two_stated_dates_is_so_many_days_long`, `tests/unit/rates/test_broken_periods.py::test_dates_counted_back_from_a_months_end_stay_on_them`, `tests/unit/rates/test_broken_periods.py::test_a_leg_shorter_than_its_step_is_one_broken_period`, `tests/unit/rates/test_broken_periods.py::test_a_government_bond_basis_measures_it_by_the_regular_periods_it_lies_in`, `tests/unit/rates/test_broken_periods.py::test_what_a_broken_period_has_accrued_is_measured_the_same_way`, `tests/unit/rates/test_broken_periods.py::test_a_term_leg_reads_a_broken_period_between_two_indices`, `tests/unit/rates/test_broken_periods.py::test_a_swap_with_a_broken_period_is_worth_nothing_at_its_par_rate`, `tests/unit/rates/test_broken_periods.py::test_what_leaves_a_broken_period_unsaid_or_places_none_is_refused`, `tests/unit/rates/test_broken_periods.py::test_an_overnight_leg_reads_the_days_of_a_broken_period_as_any_others`, `tests/unit/rates/test_broken_periods.py::test_a_broken_period_is_written_where_it_is_stated`, `tests/integration/test_swaps_and_caps_in_a_run.py::test_a_broken_period_is_paid_at_what_it_reads`
 
 ## V45-F21: No option model for an underlying that may be negative, or quoted in normal volatility
 
@@ -581,7 +585,7 @@ researcher, and what became of it.
 
 ## V45-F33: Vanilla rate options have no terms and no value
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/rates
 - **What it is for.** Book and value rates instruments.
@@ -592,6 +596,8 @@ researcher, and what became of it.
 - **Who meets it.** Rates everywhere
 - **Solution.** Caps and floors by declared terms, booked from fixings; caps, floors and swaptions valued by Black's and the normal model off stated curves.
 - **What must hold.** Cap less floor is the swap; the published closed forms; booked payments by hand.
+- **What was done.** CapFloorTerms are held and pay by their fixings; caps, floors and swaptions are valued by a model the caller states; a swaption in a run is an option on the swap (ADR-0113).
+- **Held by.** `tests/unit/rates/test_rate_options.py::test_hulls_caplet`, `tests/unit/rates/test_rate_options.py::test_hulls_swaption`, `tests/unit/rates/test_rate_options.py::test_a_cap_less_a_floor_is_the_swap_that_pays_the_strike`, `tests/unit/rates/test_rate_options.py::test_a_payers_right_less_a_receivers_is_the_swap`, `tests/unit/rates/test_rate_options.py::test_a_rate_that_is_known_is_worth_what_it_pays`, `tests/unit/rates/test_rate_options.py::test_a_rate_learned_day_by_day_has_less_and_less_left_to_move`, `tests/unit/rates/test_rate_options.py::test_a_rate_below_nothing_takes_a_model_that_goes_there`, `tests/unit/rates/test_rate_options.py::test_a_model_of_the_callers_own_is_read_as_any_other`, `tests/unit/rates/test_rate_options.py::test_what_is_no_cap_or_swaption_is_refused`, `tests/integration/test_swaps_and_caps_in_a_run.py::test_a_cap_pays_what_each_fixing_is_above_it`, `tests/integration/test_swaps_and_caps_in_a_run.py::test_a_right_to_a_swap_is_an_option_struck_at_nothing`
 
 ## V45-F34: A contract on realized variance has no value before it settles
 

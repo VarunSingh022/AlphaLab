@@ -21,20 +21,28 @@ import pytest
 from alphalab.conventions import DayCount, Tenor
 from alphalab.rates import (
     RATES_TERMS_KINDS,
+    CapFloorTerms,
     CompoundedInArrears,
     FloaterTerms,
     NoteAutocall,
     NoteCoupon,
+    RateOption,
     RatesInputError,
     RepoTerms,
+    StubPlacement,
+    StubRate,
+    SwapSide,
+    SwapTerms,
     TotalReturnReset,
     rates_terms_from_primitives,
     rates_terms_to_primitives,
 )
 from alphalab.rates.terms import RatesTerms
 from tests.unit.instrument.test_rates_records import FRA
+from tests.unit.rates import test_broken_periods as broken
 from tests.unit.rates import test_index_swaps_resets_and_marked_loans as contracts
 from tests.unit.rates import test_note_baskets_and_barriers as notes
+from tests.unit.rates import test_two_leg_swaps as swaps
 from tests.unit.rates.test_deflation_floor import TREASURY, linker
 from tests.unit.rates.test_payment_and_index_dates import STATED, D, term_leg
 
@@ -64,7 +72,25 @@ WRITTEN: Final[dict[str, RatesTerms]] = {
         (NoteAutocall(date(2026, 7, 2), date(2026, 7, 6), D("1.1"), D("1.05")),),
     ),
     "structured note on one asset": notes._note(notes.LINEAR),
-}
+    "swap of two legs, one set again": swaps._swap(
+        swaps.IN_EUR, swaps.IN_USD, swaps.BOTH, reset=swaps.RESET
+    ),
+    "swap of notionals that fall": swaps._swap(
+        SwapSide("USD", replace(swaps._floats("USD-3M", "3M"), notionals=swaps.FALLING)),
+        SwapSide("USD", swaps._floats("USD-6M", "6M")),
+    ),
+    "cap": CapFloorTerms("USD", DAY, Tenor.parse("1Y"), term_leg(), D("0.04"), RateOption.CAP, 1),
+    "swap with broken periods": SwapTerms(
+        "USD", broken.START, broken.FOURTEEN, broken._fixed(StubPlacement.LONG_LAST),
+        broken._floating(
+            StubPlacement.SHORT_FIRST, StubRate(between=(broken.NEAR, broken.FAR))
+        ),
+    ),
+    "floater whose broken period's rate is stated": FloaterTerms(
+        "USD", broken.START, broken.FOURTEEN,
+        broken._floating(StubPlacement.SHORT_LAST, StubRate(rate=D("0.031"))), D("1"),
+    ),
+}  # fmt: skip
 DELETED: Final = object()
 DAMAGED: Final = (DELETED, None, "x", "", -1, math.inf, math.nan, True, [1], {"x": 1}, "NaN")
 

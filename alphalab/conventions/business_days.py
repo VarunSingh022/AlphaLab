@@ -238,6 +238,28 @@ def add_tenor(
     if tenor.unit is TenorUnit.WEEKS:
         return adjust(start + timedelta(weeks=tenor.count), convention, calendars)
     months = tenor.count * (12 if tenor.unit is TenorUnit.YEARS else 1)
+    return add_months(start, months, convention, calendars, end_of_month=end_of_month)
+
+
+def add_months(
+    start: date,
+    months: int,
+    convention: BusinessDayConvention,
+    calendars: Sequence[TradingDayCalendar],
+    *,
+    end_of_month: bool,
+) -> date:
+    """``start`` moved by whole ``months``, back where they are negative (v4.5, ADR-0113).
+
+    As :func:`add_tenor` moves it by a tenor in months: a schedule counted back from its end
+    steps by this.
+    """
+
+    if isinstance(months, bool) or not isinstance(months, int):
+        raise ConventionInputError(f"months is {months!r}; a whole number of them.")
+    if not isinstance(end_of_month, bool):
+        raise ConventionInputError(f"end_of_month must be True or False, got {end_of_month!r}.")
+    _require_calendars(calendars, "Adding months")
     target = _add_months(start, months)
     if end_of_month and start == _last_business_day(start.year, start.month, calendars):
         return _last_business_day(target.year, target.month, calendars)

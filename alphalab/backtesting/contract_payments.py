@@ -61,9 +61,9 @@ from alphalab.backtesting.rates_payments import (
     _fixing_index,
     _net,
     _overnight,
-    _published,
     _settlement_price,
     _tau,
+    term_rate,
 )
 from alphalab.backtesting.schedule import (
     ScheduledDistribution,
@@ -568,10 +568,7 @@ def total_return_payments(
             # (ADR-0080, ADR-0090), each day's rate as published by the payment.
             rate = _CTX.add(_overnight(funding, period, published, at, named), funding.spread)
         else:
-            assert period.fixing is not None
-            rate = _CTX.add(
-                _published(fixings, funding.index, period.fixing, at, named), funding.spread
-            )
+            rate = _CTX.add(term_rate(funding, period, fixings, at, named), funding.spread)
         cost = _CTX.multiply(_CTX.multiply(notional, rate), _tau(period))
         distributions.append(
             _distribution(

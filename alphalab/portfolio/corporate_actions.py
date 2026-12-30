@@ -55,6 +55,8 @@ class CashFlowKind(StrEnum):
     FEE = "fee"
     #: A perpetual swap's funding payment: paid or received each interval.
     FUNDING = "funding"
+    #: A notional a swap exchanges, or the part of one it returns (v4.5, ADR-0113).
+    PRINCIPAL = "principal"
 
 
 @dataclass(frozen=True, slots=True)

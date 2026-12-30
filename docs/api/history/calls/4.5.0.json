@@ -301,6 +301,10 @@
 "canonical",
 "put"
 ],
+"alphalab.rates.RateOptionModel": [
+"canonical",
+"option"
+],
 "alphalab.rebalancing.CapitalRule": [
 "amount",
 "rendering"
@@ -8335,11 +8339,14 @@
 "pillar": "property",
 "quoted": "property"
 },
+"alphalab.rates.CapFloorTerms": {
+"__init__": "method (self, currency, start, length, leg, strike, kind, first=...)"
+},
 "alphalab.rates.CompoundedInArrears": {
 "__init__": "method (self, lookback=..., observation_shift=..., lockout=..., calendars=..., rounding=..., daily_rounding=..., last_lockout=...)"
 },
 "alphalab.rates.CouponPeriod": {
-"__init__": "method (self, start, end, accrual, fixing, payment=..., overnight=..., deposit=...)",
+"__init__": "method (self, start, end, accrual, fixing, payment=..., overnight=..., deposit=..., notional=..., grid=..., reads=..., stated=...)",
 "pays": "property"
 },
 "alphalab.rates.CreditCurve": {
@@ -8373,13 +8380,13 @@
 "zero_rate": "method (self, day, compounding)"
 },
 "alphalab.rates.FixedLeg": {
-"__init__": "method (self, notional, rate, day_count, schedule)"
+"__init__": "method (self, notional, rate, day_count, schedule, notionals=...)"
 },
 "alphalab.rates.FloaterTerms": {
 "__init__": "method (self, currency, start, length, leg, redemption)"
 },
 "alphalab.rates.FloatingLeg": {
-"__init__": "method (self, notional, index, spread, day_count, schedule, reset_lag, fixing_source, compounding=..., index_conventions=...)"
+"__init__": "method (self, notional, index, spread, day_count, schedule, reset_lag, fixing_source, compounding=..., index_conventions=..., notionals=..., stub_rate=...)"
 },
 "alphalab.rates.FraQuote": {
 "__init__": "method (self, start, end, rate, day_count)",
@@ -8397,6 +8404,9 @@
 "pillar": "property",
 "quoted": "property"
 },
+"alphalab.rates.FxReset": {
+"__init__": "method (self, currency, index, lag, calendars, fixing_source)"
+},
 "alphalab.rates.IndexConstituent": {
 "__init__": "method (self, reference, weight)"
 },
@@ -8409,7 +8419,7 @@
 "put": "method (self, forward, strike, as_of)"
 },
 "alphalab.rates.LegSchedule": {
-"__init__": "method (self, step, convention, calendars, end_of_month, payment_lag=..., payment_calendars=..., payment_convention=..., last_payment_lag=...)",
+"__init__": "method (self, step, convention, calendars, end_of_month, payment_lag=..., payment_calendars=..., payment_convention=..., last_payment_lag=..., stub=...)",
 "states_payment": "property"
 },
 "alphalab.rates.LinkerTerms": {
@@ -8426,10 +8436,20 @@
 "canonical": "method (self)",
 "put": "method (self, forward, strike, as_of)"
 },
+"alphalab.rates.LognormalRate": {
+"__init__": "method (self, volatility, shift=...)",
+"canonical": "method (self)",
+"option": "method (self, forward, strike, years, *, call)"
+},
 "alphalab.rates.NormalIndexRatio": {
 "__init__": "method (self, volatility, expiry, day_count)",
 "canonical": "method (self)",
 "put": "method (self, forward, strike, as_of)"
+},
+"alphalab.rates.NormalRate": {
+"__init__": "method (self, volatility)",
+"canonical": "method (self)",
+"option": "method (self, forward, strike, years, *, call)"
 },
 "alphalab.rates.NoteAutocall": {
 "__init__": "method (self, observed, paid, level, redemption)"
@@ -8466,6 +8486,14 @@
 "alphalab.rates.Pillar": {
 "__init__": "method (self, day, discount)"
 },
+"alphalab.rates.PlacedSchedule": {
+"__init__": "method (self, dates, broken=..., grid=...)"
+},
+"alphalab.rates.RateOptionModel": {
+"__init__": "method (self, *args, **kwargs)",
+"canonical": "method (self)",
+"option": "method (self, forward, strike, years, *, call)"
+},
 "alphalab.rates.RepoTerms": {
 "__init__": "method (self, currency, collateral, rate, start, end, day_count, haircut)"
 },
@@ -8483,11 +8511,17 @@
 "performance": "method (self, performances)",
 "redemption": "method (self, performance, *, touched=...)"
 },
+"alphalab.rates.StubRate": {
+"__init__": "method (self, rate=..., between=...)"
+},
 "alphalab.rates.SwapQuote": {
 "__init__": "method (self, start, length, rate, fixed_step, fixed_day_count, float_step, convention, calendars, end_of_month)",
 "canonical": "method (self)",
 "pillar": "property",
 "quoted": "property"
+},
+"alphalab.rates.SwapSide": {
+"__init__": "method (self, currency, leg)"
 },
 "alphalab.rates.SwapTerms": {
 "__init__": "method (self, currency, start, length, fixed, floating)"
@@ -8495,6 +8529,9 @@
 "alphalab.rates.TotalReturnSwapTerms": {
 "__init__": "method (self, currency, start, length, reference, units, funding, reset=...)",
 "exposure": "method (self, opening, *, first)"
+},
+"alphalab.rates.TwoLegSwapTerms": {
+"__init__": "method (self, currency, start, length, receives, pays, exchange, reset=...)"
 },
 "alphalab.rates.UnderlyingModel": {
 "__init__": "method (self, asset_id, spot, volatility, dividend_yield, fixings)"
@@ -8549,6 +8586,12 @@
 "alphalab.rates.overnight_rate": {
 "()": "function (leg, days, rates)"
 },
+"alphalab.rates.period_notional": {
+"()": "function (leg, period)"
+},
+"alphalab.rates.placed_schedule": {
+"()": "function (start, length, step, convention, calendars, *, end_of_month, stub=...)"
+},
 "alphalab.rates.rates_terms_from_primitives": {
 "()": "function (value)"
 },
@@ -8559,10 +8602,13 @@
 "()": "function (terms, day, prints)"
 },
 "alphalab.rates.regular_schedule": {
-"()": "function (start, length, step, convention, calendars, *, end_of_month)"
+"()": "function (start, length, step, convention, calendars, *, end_of_month, stub=...)"
 },
 "alphalab.rates.repo_repayment": {
 "()": "function (terms)"
+},
+"alphalab.rates.reset_days": {
+"()": "function (terms, side, periods, calendars)"
 },
 "alphalab.rates.resolve_calendars": {
 "()": "function (ids, calendars, what)"
@@ -8587,6 +8633,9 @@
 },
 "alphalab.rates.total_return_swap_present_value": {
 "()": "function (terms, *, spot, period_start_price, dividends, dividend_yield, discount, projection, calendars, fixings)"
+},
+"alphalab.rates.value_cap_floor": {
+"()": "function (terms, *, discount, projection, model, calendars, fixings)"
 },
 "alphalab.rates.value_credit_default_swap": {
 "()": "function (terms, *, discount, credit, calendars)"
@@ -8618,8 +8667,14 @@
 "alphalab.rates.value_swap": {
 "()": "function (terms, *, discount, projection, calendars, fixings)"
 },
+"alphalab.rates.value_swaption": {
+"()": "function (terms, *, expiry, receives_fixed, discount, projection, model, calendars, fixings)"
+},
 "alphalab.rates.value_total_return_swap": {
 "()": "function (terms, *, as_of, reference_price, period_start_price, dividends, funding_rate, calendars)"
+},
+"alphalab.rates.value_two_leg_swap": {
+"()": "function (terms, *, discounts, projections, calendars, fixings, spot=...)"
 },
 "alphalab.rebalancing.AccountEquity": {
 "__init__": "method (self, currency)",

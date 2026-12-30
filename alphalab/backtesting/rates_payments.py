@@ -11,14 +11,17 @@ schedule's own entries, which the run books as it books any other:
     pay on one date, as a swap's payments are, so a receiver pays when the
     floating coupon is larger;
   - a floater's fixing plus its spread;
-  - a linker's real coupon scaled by its index ratio.
+  - a linker's real coupon scaled by its index ratio;
+  - a cap's or a floor's excess over its strike, where there is any (v4.5);
+  - each side of a swap of two legs in its own currency, netted where both
+    are of one, and the principal it exchanges beside it (v4.5, ADR-0113).
 * **The final payment** is a :class:`~alphalab.backtesting.schedule.ScheduledSettlement`
   closing every position at the price its terms state:
   - an FRA at its settlement, on its start;
   - a repo at its repayment, on its end;
   - a floater at its redemption and a linker at its indexed principal, at
     maturity;
-  - a swap at nothing, once its last coupon is paid.
+  - a swap, a cap or a floor at nothing, once its last coupon is paid.
 
   The price is per unit of the record's quoted price, so a stated amount per
   unit held is divided by the record's multiplier.
@@ -42,7 +45,7 @@ its settlement would close a position that could still be traded.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -62,20 +65,28 @@ from alphalab.instrument.economics import economics_for
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.portfolio.corporate_actions import CashFlowKind, ContractSettlement
 from alphalab.rates import (
+    CapFloorTerms,
     CouponPeriod,
+    CouponTerms,
+    FixedLeg,
     FloaterTerms,
     FloatingLeg,
     FraTerms,
     LinkerTerms,
+    PrincipalExchange,
+    RateOption,
     RatesError,
-    RepoTerms,
+    SwapSide,
     SwapTerms,
+    TwoLegSwapTerms,
     fra_settlement,
     index_ratio,
     leg_periods,
     linker_principal,
     overnight_rate,
+    period_notional,
     repo_repayment,
+    reset_days,
     resolve_calendars,
 )
 
@@ -85,6 +96,7 @@ __all__ = [
     "PublishedPrint",
     "RatesPayments",
     "rates_payments",
+    "term_rate",
 ]
 
 
@@ -163,6 +175,27 @@ class RatesPayments:
 
     distributions: tuple[ScheduledDistribution, ...]
     settlements: tuple[ScheduledSettlement, ...]
+
+
+def term_rate(
+    leg: FloatingLeg,
+    period: CouponPeriod,
+    fixings: Sequence[PublishedFixing],
+    instant: float,
+    named: str,
+) -> Decimal:
+    """A term period's rate as published by ``instant``: its index's, or what a broken one reads."""
+
+    if period.stated is not None:
+        return period.stated
+    assert period.fixing is not None
+    if not period.reads:
+        return _published(fixings, leg.index, period.fixing, instant, named)
+    ctx, rate = ACCOUNTING_CONTEXT, Decimal(0)
+    for index, weight in period.reads:
+        fixed = _published(fixings, index, period.fixing, instant, named)
+        rate = ctx.add(rate, ctx.multiply(weight, fixed))
+    return rate
 
 
 def _published(
@@ -289,10 +322,11 @@ def rates_payments(
         raise ScheduleValidationError(f"A window runs forward: {start!r} to {end!r} does not.")
     terms = record.terms
     named = f"{record.symbol} on {record.exchange}"
-    if not isinstance(terms, SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms):
+    if not isinstance(terms, CouponTerms):
         raise ScheduleValidationError(
             f"{named} declares no rates terms this books -- a swap's, an FRA's, a floater's, a "
-            "linker's or a repo's -- so nothing here states what it pays. A credit default "
+            "linker's, a repo's, a cap's or a floor's -- so nothing here states what it pays. A "
+            "credit default "
             "swap, a total return swap, a securities loan and a structured note are booked by "
             "backtesting.contract_payments (ADR-0079)."
         )
@@ -304,7 +338,7 @@ def rates_payments(
 
 def _payments(
     record: InstrumentRecord,
-    terms: SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms,
+    terms: CouponTerms,
     calendars: Mapping[str, TradingDayCalendar],
     paid: PaymentTime,
     start: float,
@@ -314,10 +348,14 @@ def _payments(
     named: str,
 ) -> RatesPayments:
     ctx = ACCOUNTING_CONTEXT
-    coupons: dict[date, list[tuple[str, Decimal]]] = {}
+    # By day, currency and what it is: a side of a swap of two currencies is paid in its own.
+    coupons: dict[tuple[date, str, CashFlowKind], list[tuple[str, Decimal]]] = {}
+
+    def owes(day: date, leg: str, amount: Decimal, currency: str, kind: CashFlowKind) -> None:
+        coupons.setdefault((day, currency, kind), []).append((leg, amount))
 
     def add(day: date, leg: str, amount: Decimal) -> None:
-        coupons.setdefault(day, []).append((leg, amount))
+        owes(day, leg, amount, record.currency, CashFlowKind.INTEREST)
 
     final: date
     final_price: Decimal
@@ -334,10 +372,10 @@ def _payments(
             if floating.compounding is not None:
                 rate = _overnight(floating, period, published, at, named)
             else:
-                assert period.fixing is not None
-                rate = _published(fixings, floating.index, period.fixing, at, named)
+                rate = term_rate(floating, period, fixings, at, named)
             amount = ctx.multiply(
-                ctx.multiply(floating.notional, ctx.add(rate, floating.spread)), _tau(period)
+                ctx.multiply(period_notional(floating, period), ctx.add(rate, floating.spread)),
+                _tau(period),
             )
             add(period.pays, "floating", -amount if isinstance(terms, SwapTerms) else amount)
         if isinstance(terms, SwapTerms):
@@ -349,7 +387,8 @@ def _payments(
                         period.pays,
                         "fixed",
                         ctx.multiply(
-                            ctx.multiply(terms.fixed.notional, terms.fixed.rate), _tau(period)
+                            ctx.multiply(period_notional(terms.fixed, period), terms.fixed.rate),
+                            _tau(period),
                         ),
                     )
             # Closed after both legs' last payments: legs whose conventions end
@@ -371,6 +410,29 @@ def _payments(
         final_price = linker_principal(
             terms, _prints(prints, terms.index, paid.instant(final)), calendars
         )
+    elif isinstance(terms, CapFloorTerms):
+        periods = leg_periods(terms.leg, terms.start, terms.length, calendars)
+        published = _fixing_index(fixings) if terms.leg.compounding is not None else {}
+        for period in periods[terms.first :]:
+            at = paid.instant(period.pays)
+            if not start <= at <= end:
+                continue
+            rate = (
+                term_rate(terms.leg, period, fixings, at, named)
+                if terms.leg.compounding is None
+                else _overnight(terms.leg, period, published, at, named)
+            )
+            past = ctx.subtract(ctx.add(rate, terms.leg.spread), terms.strike)
+            if terms.kind is RateOption.FLOOR:
+                past = -past
+            if past > 0:
+                notional = period_notional(terms.leg, period)
+                amount = ctx.multiply(ctx.multiply(notional, past), _tau(period))
+                add(period.pays, terms.kind.value, amount)
+        final, final_price = periods[-1].pays, Decimal(0)
+    elif isinstance(terms, TwoLegSwapTerms):
+        final = _two_legs(terms, calendars, paid, start, end, fixings, named, owes)
+        final_price = Decimal(0)
     elif isinstance(terms, FraTerms):
         final, final_price = terms.start, Decimal(0)
         at = paid.instant(final)
@@ -386,12 +448,12 @@ def _payments(
         ScheduledDistribution(
             record.asset_id,
             _net(legs),
-            record.currency,
+            currency,
             paid.instant(day),
-            CashFlowKind.INTEREST,
+            kind,
             f"{record.symbol}:{day.isoformat()}:{'+'.join(leg for leg, _ in legs)}",
         )
-        for day, legs in sorted(coupons.items())
+        for (day, currency, kind), legs in sorted(coupons.items(), key=lambda item: item[0])
     ]
     settlements = []
     closes = paid.instant(final)
@@ -414,3 +476,88 @@ def _payments(
             )
         )
     return RatesPayments(tuple(distributions), tuple(settlements))
+
+
+def _two_legs(
+    terms: TwoLegSwapTerms,
+    calendars: Mapping[str, TradingDayCalendar],
+    paid: PaymentTime,
+    start: float,
+    end: float,
+    fixings: Sequence[PublishedFixing],
+    named: str,
+    owes: Callable[[date, str, Decimal, str, CashFlowKind], None],
+) -> date:
+    """Each side's interest and principal, in its own currency; when the last of either is paid.
+
+    A side's notional is lent at the start, the other way from its interest, and returned at the
+    end; and what it falls by between two periods, or rises by, is paid on the day they meet.
+    """
+
+    ctx = ACCOUNTING_CONTEXT
+
+    def within(day: date) -> float | None:
+        at = paid.instant(day)
+        return at if start <= at <= end else None
+
+    last = terms.start
+    for name, side, sign in (("receives", terms.receives, 1), ("pays", terms.pays, -1)):
+        leg = side.leg
+        periods = leg_periods(leg, terms.start, terms.length, calendars)
+        last = max(last, periods[-1].pays, periods[-1].end)
+        published = (
+            _fixing_index(fixings)
+            if isinstance(leg, FloatingLeg) and leg.compounding is not None
+            else {}
+        )
+        days = reset_days(terms, side, periods, calendars)
+
+        def notional(
+            number: int,
+            at: float,
+            *,
+            days: Sequence[date | None] = days,
+            side: SwapSide = side,
+            periods: Sequence[CouponPeriod] = periods,
+        ) -> Decimal:
+            """A period's notional as ``at`` knows it: its own, or set by a published rate."""
+
+            day = days[number]
+            if day is None:
+                return period_notional(side.leg, periods[number])
+            assert terms.reset is not None
+            other = terms.pays if side is terms.receives else terms.receives
+            rate = _published(fixings, terms.reset.index, day, at, named)
+            return ctx.multiply(other.leg.notional, rate)
+
+        for number, period in enumerate(periods):
+            at = within(period.pays)
+            if at is None:
+                continue
+            if isinstance(leg, FixedLeg):
+                rate = leg.rate
+            elif leg.compounding is not None:
+                rate = ctx.add(_overnight(leg, period, published, at, named), leg.spread)
+            else:
+                rate = ctx.add(term_rate(leg, period, fixings, at, named), leg.spread)
+            interest = ctx.multiply(ctx.multiply(notional(number, at), rate), _tau(period))
+            owes(period.pays, name, sign * interest, side.currency, CashFlowKind.INTEREST)
+        if terms.exchange is PrincipalExchange.NONE:
+            continue
+        lent = terms.exchange is PrincipalExchange.INITIAL_AND_FINAL
+        # (the day, the period that ends then, the period that starts then)
+        meets: list[tuple[date, int | None, int | None]] = []
+        if lent:
+            meets.append((periods[0].start, None, 0))
+        for n, period in enumerate(periods):
+            meets.append((period.end, n, n + 1 if n + 1 < len(periods) else None))
+        for day, over, begins in meets:
+            at = within(day)
+            if at is None:
+                continue
+            returned = Decimal(0) if over is None else notional(over, at)
+            lends = Decimal(0) if begins is None else notional(begins, at)
+            moved = ctx.subtract(returned, lends)
+            if moved:
+                owes(day, name, sign * moved, side.currency, CashFlowKind.PRINCIPAL)
+    return last

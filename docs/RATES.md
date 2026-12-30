@@ -159,6 +159,8 @@ swap zero rate of 4.953% (`tests/unit/rates/test_bootstrap.py`).
 | Record type | Terms | One unit held |
 | --- | --- | --- |
 | `SWAP` | `SwapTerms` | receives the fixed leg, pays the floating; a negative quantity pays fixed |
+| `SWAP` | `TwoLegSwapTerms` | receives one leg and pays another, in one currency or two, principal exchanged or not (v4.5) |
+| `OPTION` | `CapFloorTerms` | each period's rate above a strike, or below it (v4.5) |
 | `FRA` | `FraTerms` | receives the fixing, pays the contract rate, settled at the start |
 | `BOND` | `FloaterTerms` | a floating leg's coupons and a redemption |
 | `BOND` | `LinkerTerms` | real coupons and principal scaled by an index ratio |
@@ -171,9 +173,10 @@ swap zero rate of 4.953% (`tests/unit/rates/test_bootstrap.py`).
 A bond declaring no terms is a fixed-rate bond, as it always was. Each leg is
 a `FixedLeg` or a `FloatingLeg` on a `LegSchedule`: a step, a convention,
 calendars by id, an end-of-month rule, and the day each period pays when that is
-not its end ([below](#the-day-a-coupon-pays-v44)). A schedule is regular. A length
-that is not a whole number of steps would need a stub, and where it goes is the
-instrument's choice, so it is refused.
+not its end ([below](#the-day-a-coupon-pays-v44)). A length that is not a whole
+number of steps leaves a broken period, and where it goes is the instrument's
+choice: `LegSchedule.stub` states it, and one nobody placed is refused
+([below](#a-broken-period-v45)).
 
 A swap's and an FRA's economics settle as `cash_equity` or
 `futures_variation`, and allow a negative price: a unit is worth its value per
@@ -240,7 +243,7 @@ own entries:
   your `PaymentTime`. A swap's legs are netted on a common date.
 - the final payment is a `ScheduledSettlement` closing every position at the
   price its terms state: an FRA's settlement, a repo's repayment, a floater's
-  redemption, a linker's indexed principal, a swap at nothing.
+  redemption, a linker's indexed principal, a swap, a cap or a floor at nothing.
 
 Fixings and prints arrive as `PublishedFixing` and `PublishedPrint`, each with
 the instant it was published. A payment reads only what was published by its
@@ -350,6 +353,105 @@ tenor. `FloatingLeg(..., index_conventions=IndexConventions(tenor, spot_lag,
 day_count, convention, calendars, end_of_month))` states it. The leg's reset lag is
 then counted in the index's calendars, and a rate not yet fixed is the curve's
 forward over the deposit's dates, paid over the period's.
+
+---
+
+### A broken period (v4.5)
+
+A swap from the day a loan is drawn to the day it matures seldom runs a whole number of its
+periods. `LegSchedule(..., stub=StubPlacement.SHORT_FIRST)` says where what is left goes
+([ADR-0113](ADR/0113-swaps-of-any-two-legs-and-options-on-rates.md)):
+
+| `StubPlacement` | Regular dates counted | The broken period is |
+| --- | --- | --- |
+| `SHORT_FIRST` | back from the end | what is left at the start |
+| `LONG_FIRST` | back from the end | that, and the regular period after it |
+| `SHORT_LAST` | forward from the start | what is left at the end |
+| `LONG_LAST` | forward from the start | that, and the regular period before it |
+
+- The length may then be in days: `Tenor((end - start).days, TenorUnit.DAYS)` runs from one date
+  to another.
+- ACT/ACT (ICMA) measures it by the regular periods it lies in, each part over its own.
+- A leg on a term index says what it pays then, by `stub_rate`: `StubRate(rate=...)` is a rate the
+  contract states, and `StubRate(between=(("EUR-1M", one), ("EUR-3M", three)))` reads between two
+  fixings by the days each index runs for. An overnight leg reads those days as any others.
+
+---
+
+## Swaps of any two legs, caps and swaptions (v4.5)
+
+`TwoLegSwapTerms` is what `SwapTerms` is not: two floating legs, two currencies, or both. Each side is
+a `SwapSide`, a currency and a leg, and either leg may have a notional of each period's own
+(`notionals`), as `SwapTerms`' may.
+
+- **`PrincipalExchange`** says what of the notionals changes hands: nothing, all of it at the end, or
+  at the start too. What a notional falls by between two periods is then paid the day they meet, and
+  booked as principal, apart from interest (`CashFlowKind.PRINCIPAL`).
+- **`FxReset`** sets one side's notional again at the start of each period, at a published exchange
+  rate, as dealers do with each other.
+- **`value_two_leg_swap`** takes a discount curve for each currency, a projection curve for each
+  index, and the spot rate where there are two currencies. The two discount curves state the forward
+  exchange rate between them, and so the market's basis is in one of them. `par_rate` is the rate or
+  spread the side received would need for the swap to be worth nothing.
+
+A run books each side in its own currency, which it must settle
+(`ExecutionPipelineConfig.also_settles`).
+
+**A cap or a floor** (`CapFloorTerms`) is bought for its premium and pays each period's rate past its
+strike. `value_cap_floor` and `value_swaption` take the model you state: `NormalRate(volatility)`, whose
+volatility is in points of rate, `LognormalRate(volatility, shift)`, or an object of your own with
+`option` and `canonical` (`RateOptionModel`):
+
+```python
+from datetime import date
+from decimal import Decimal
+
+from alphalab.conventions import BusinessDayConvention, DayCount, Tenor
+from alphalab.rates import (
+    CapFloorTerms,
+    DiscountCurve,
+    FloatingLeg,
+    Interpolation,
+    LegSchedule,
+    NormalRate,
+    Pillar,
+    RateOption,
+    value_cap_floor,
+)
+
+
+class EveryDay:
+    def is_trading_day(self, day: date) -> bool:
+        return True
+
+
+curve = DiscountCurve(
+    "USD", "USD", date(2026, 1, 15), DayCount.ACT_365_FIXED,
+    (Pillar(date(2028, 1, 15), 0.92),), Interpolation.LOG_LINEAR_DISCOUNT,
+)  # fmt: skip
+quarterly = LegSchedule(Tenor.parse("3M"), BusinessDayConvention.UNADJUSTED, ("ALL",), False)
+leg = FloatingLeg(Decimal(100), "USD-3M", Decimal(0), DayCount.ACT_360, quarterly, 0, "Doc")
+year = Tenor.parse("1Y")
+cap, floor = (
+    CapFloorTerms("USD", date(2026, 1, 15), year, leg, Decimal("0.0415"), kind)
+    for kind in RateOption
+)
+worth = [
+    value_cap_floor(
+        terms, discount=curve, projection=curve, model=NormalRate(0.0095),
+        calendars={"ALL": EveryDay()}, fixings={},
+    )
+    for terms in (cap, floor)
+]  # fmt: skip
+# A cap less a floor is a swap: what the leg is worth above its strike.
+swap = worth[0].annuity * (worth[0].par_rate - 0.0415)
+assert abs((worth[0].value - worth[1].value) - swap) < 1e-12
+```
+
+**A swaption** is the right to one unit of a `SwapTerms`: `value_swaption(terms, expiry=...,
+receives_fixed=...)`. In a run it is an option on the swap's own record, struck at a price of nothing
+(`OptionTerms(strike=Decimal(0), allows_negative_prices=True, ...)`): a call is exercised into the
+swap, and a put into its other side. Example 111 holds one.
 
 ---
 
@@ -516,14 +618,13 @@ the duration book's cash to the cent.
 
 ## Not here
 
-- Exotic rates options, CVA and XVA, and default simulation (BDY-014,
-  narrowed): a credit event enters a run as published, never drawn.
+- Rate options beyond caps, floors and European swaptions, CVA and XVA, and default
+  simulation (BDY-014, narrowed): a credit event enters a run as published, never drawn.
 - A structured note valued under a volatility smile (BDY-015): its cash reads
   published prices, and its value one stated volatility an underlying.
-- A stub in a schedule. Where one goes is the document's to say, so it is refused and never
-  placed (ADR-0065).
-- A cap or a floor on a floating rate, and a spread compounded with its rate
-  (ADR-0090).
+- A spread compounded with its rate (ADR-0090).
+- A bond that repays its principal as it goes, and a swaption settled in cash by its yield
+  (ADR-0113).
 - An inflation projection curve: a linker's forward index ratio is what the real
   and nominal curves you state imply (ADR-0091).
 - Non-local interpolations, such as splines, whose pillars would be solved

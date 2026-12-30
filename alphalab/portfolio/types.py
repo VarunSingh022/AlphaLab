@@ -26,6 +26,9 @@ class TransactionType(Enum):
     #: v4.4.0 (ADR-0085): cash posted as margin with an FX dealer, or returned
     #: when its quantity is negative. It moves no balance.
     COLLATERAL = auto()
+    #: v4.5.0 (ADR-0113): a notional a swap exchanged, or the part of one it
+    #: returned: a claim to have it back, or the end of one.
+    PRINCIPAL = auto()
 
 
 class PositionSide(Enum):

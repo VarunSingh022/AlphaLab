@@ -108,6 +108,16 @@ NAMED: dict[str, tuple[str, ...]] = {
     "alphalab.rates.terms.BasketPerformance": ("WORST_OF", "BEST_OF", "WEIGHTED"),
     "alphalab.rates.terms.BarrierDirection": ("DOWN", "UP"),
     "alphalab.rates.terms.BarrierObservation": ("CONTINUOUS", "DAILY_CLOSE"),
+    # v4.5.0 (ADR-0113): where a leg's broken period is, what of a swap's notionals changes
+    # hands, and which side of its strike a rate option pays.
+    "alphalab.rates.schedule.StubPlacement": (
+        "SHORT_FIRST",
+        "LONG_FIRST",
+        "SHORT_LAST",
+        "LONG_LAST",
+    ),
+    "alphalab.rates.terms.PrincipalExchange": ("NONE", "FINAL", "INITIAL_AND_FINAL"),
+    "alphalab.rates.terms.RateOption": ("CAP", "FLOOR"),
     "alphalab.conventions.business_days.BusinessDayConvention": (
         "FOLLOWING",
         "MODIFIED_FOLLOWING",
@@ -174,6 +184,8 @@ NAMED: dict[str, tuple[str, ...]] = {
         "FX_LEG",
         # v4.4 (ADR-0085): cash posted as margin with an FX dealer, or returned.
         "COLLATERAL",
+        # v4.5 (ADR-0113): a notional a swap exchanged, or the part of one it returned.
+        "PRINCIPAL",
     ),
     "alphalab.runtime.execution_pipeline.ExecutionRouting": (
         "SIMULATED",

@@ -123,6 +123,22 @@ unless an entry below says it was wrong.
   own with `pays(path)` and `canonical()`. European and barrier prices are what they were, to the bit.
 - **Interest that is simple, and interest compounded daily** (ADR-0112, V45-F28).
   `Compounding.SIMPLE` and `Compounding.DAILY`, for a zero rate and a discount factor.
+- **A swap of any two legs** (ADR-0113, V45-F19). `TwoLegSwapTerms` is two `SwapSide`s, each a
+  currency and a leg: a basis swap, or a cross-currency swap with its notionals exchanged
+  (`PrincipalExchange`) and one of them set again each period at the day's exchange rate
+  (`FxReset`). `value_two_leg_swap` values it and a run books each side in its own currency, its
+  principal as `CashFlowKind.PRINCIPAL` and `TransactionType.PRINCIPAL`.
+  - `FixedLeg` and `FloatingLeg` take `notionals`, a notional of each period's own, for a swap that
+    amortises. `CouponPeriod` says what each period is on, and `period_notional` reads it.
+- **A broken first or last period** (ADR-0113, V45-F20). `LegSchedule` takes `stub`, a
+  `StubPlacement`, and an instrument's length may then be in days. `FloatingLeg` takes `stub_rate`, a
+  `StubRate`: what a term index's leg pays for it, read between two fixings or stated. Fourteen
+  months of six-month periods was refused. `regular_schedule` takes `stub`, and `placed_schedule`
+  says which period is broken (`PlacedSchedule`).
+- **Caps, floors and swaptions** (ADR-0113, V45-F33). `CapFloorTerms` (`RateOption`) is held and pays by
+  each fixing. `value_cap_floor` and `value_swaption` take a `RateOptionModel`: `LognormalRate`,
+  `NormalRate`, or one of the caller's. A swaption in a run is an option on the swap's record struck at
+  nothing. `RatesTerms` and `CouponTerms` name the new terms.
 - **Bonds that begin or end in the middle** (V45-F17, V45-F38). `Bond` takes `first_coupon`, for
   a long first period, and `end_of_month`, for coupons on each month's last day.
 - **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked

@@ -101,11 +101,11 @@ from alphalab.rates.pricing import (
     Fixings,
     Valuation,
     _accrued_fraction,
-    _fixing,
     _floating_rate,
     _overnight_to,
     _placed,
     _require_curves,
+    _term_fixing,
     leg_periods,
 )
 from alphalab.rates.schedule import tenor_months
@@ -704,8 +704,7 @@ def _accrued_funding_rate(
     if funding.compounding is not None:
         rate = _overnight_to(funding, period, day, fixings, read)
     else:
-        assert period.fixing is not None
-        rate = _fixing(fixings, funding.index, period.fixing, read)
+        rate = _term_fixing(funding, period, fixings, read)
     return rate + float(funding.spread)
 
 

@@ -18,6 +18,13 @@ leg's day count was assumed would accrue a different coupon in every market.
   prints by a stated lag and :class:`Indexation`, floored at par or not.
 * :class:`RepoTerms`: a repurchase agreement -- cash lent or borrowed from a
   start to an end at a rate, against collateral less a haircut.
+* :class:`TwoLegSwapTerms` (v4.5, ADR-0113): a swap of any two legs -- floating
+  against floating, or of two currencies, its principal exchanged or not.
+* :class:`CapFloorTerms` (v4.5, ADR-0113): each period's excess of a floating
+  rate over a strike, or its shortfall.
+
+Any leg may have a broken first or last period (:attr:`LegSchedule.stub`), and
+a swap's legs a notional of each period's own (v4.5, ADR-0113).
 
 Calendars are named by ``calendar_id``. Terms ride on an instrument's record
 and are persisted with it, so a calendar is supplied where the terms are used
@@ -41,14 +48,14 @@ from types import MappingProxyType
 from typing import Any, Final
 
 from alphalab.common.arithmetic import in_accounting_context
-from alphalab.conventions.business_days import BusinessDayConvention, Tenor
+from alphalab.conventions.business_days import BusinessDayConvention, Tenor, TenorUnit
 from alphalab.conventions.daycount import DayCount
 from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.conventions.rounding import DecimalRounding, Ties
 from alphalab.conventions.settlement import TradingDayCalendar
 from alphalab.rates._checks import require_basis, require_currency, require_day, require_line
 from alphalab.rates.exceptions import RatesInputError
-from alphalab.rates.schedule import tenor_months
+from alphalab.rates.schedule import StubPlacement, tenor_months
 
 __all__ = [
     "OVERNIGHT_BASES",
@@ -58,6 +65,7 @@ __all__ = [
     "BarrierObservation",
     "BasketMember",
     "BasketPerformance",
+    "CapFloorTerms",
     "CompoundedInArrears",
     "CouponTerms",
     "CreditDefaultSwapTerms",
@@ -66,6 +74,7 @@ __all__ = [
     "FloaterTerms",
     "FloatingLeg",
     "FraTerms",
+    "FxReset",
     "IndexConstituent",
     "IndexConventions",
     "Indexation",
@@ -77,17 +86,23 @@ __all__ = [
     "NoteBasket",
     "NoteCoupon",
     "PayoffSegment",
+    "PrincipalExchange",
+    "RateOption",
     "RatesTerms",
     "RepoTerms",
     "SecuritiesLoanTerms",
     "StructuredNoteTerms",
+    "StubRate",
+    "SwapSide",
     "SwapTerms",
     "TotalReturnReset",
     "TotalReturnSwapTerms",
+    "TwoLegSwapTerms",
     "rates_terms_from_primitives",
     "rates_terms_to_primitives",
     "resolve_calendars",
     "states_v44_terms",
+    "states_v45_rates_terms",
 ]
 
 
@@ -170,6 +185,10 @@ class LegSchedule:
             the others' (v4.4, ADR-0090): zero for a note that pays each coupon
             two business days late and its last at maturity. ``None``, the
             default, pays it as the others.
+        stub: Where the broken period is, of an instrument that does not run a
+            whole number of steps (v4.5, ADR-0113). Its length may then be in
+            days, as one from a stated date to another is. ``None``, the
+            default, has none, and refuses a length that would leave one.
 
     Raises:
         RatesInputError: If a field is malformed, or one of the payment's
@@ -184,9 +203,12 @@ class LegSchedule:
     payment_calendars: tuple[str, ...] = ()
     payment_convention: BusinessDayConvention | None = None
     last_payment_lag: int | None = None
+    stub: StubPlacement | None = None
 
     def __post_init__(self) -> None:
         tenor_months(self.step)
+        if self.stub is not None and not isinstance(self.stub, StubPlacement):
+            raise RatesInputError(f"A leg's stub is a StubPlacement or None, got {self.stub!r}.")
         if not isinstance(self.convention, BusinessDayConvention):
             raise RatesInputError(
                 f"A leg's convention is a BusinessDayConvention, got {self.convention!r}."
@@ -424,6 +446,20 @@ class IndexConventions:
             raise RatesInputError(f"end_of_month is True or False, got {self.end_of_month!r}.")
 
 
+def _check_notionals(leg: FixedLeg | FloatingLeg) -> None:
+    stated = tuple(leg.notionals)
+    object.__setattr__(leg, "notionals", stated)
+    if not stated:
+        return
+    for notional in stated:
+        _decimal(notional, "A period's notional", positive=True)
+    if stated[0] != leg.notional or len(set(stated)) == 1:
+        raise RatesInputError(
+            f"A leg's notionals are each period's own, the first its notional of {leg.notional} "
+            f"and not all the same, got {', '.join(map(str, stated))}."
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class FixedLeg:
     """A leg paying a fixed rate on its notional, accrued under its basis.
@@ -434,12 +470,16 @@ class FixedLeg:
         day_count: How each period accrues. A basis that needs a coupon
             period's terms reads each period's own.
         schedule: Its dates.
+        notionals: Each period's own notional, first to last, where they are
+            not all :attr:`notional` (v4.5, ADR-0113): one that amortises, or
+            accretes, or follows a loan. The first is :attr:`notional`.
     """
 
     notional: Decimal
     rate: Decimal
     day_count: DayCount
     schedule: LegSchedule
+    notionals: tuple[Decimal, ...] = ()
 
     def __post_init__(self) -> None:
         _decimal(self.notional, "A fixed leg's notional", positive=True)
@@ -447,6 +487,50 @@ class FixedLeg:
         require_basis(self.day_count, "A fixed leg's day count", terms_free=False)
         if not isinstance(self.schedule, LegSchedule):
             raise RatesInputError(f"A leg's schedule is a LegSchedule, got {self.schedule!r}.")
+        _check_notionals(self)
+
+
+@dataclass(frozen=True, slots=True)
+class StubRate:
+    """What a term floating leg's broken period is paid at (v4.5, ADR-0113).
+
+    A leg on a six-month index has no six-month rate for a period of two. What it pays instead
+    is the contract's to say, and it says one of these.
+
+    Attributes:
+        rate: A rate the contract fixes, a fraction a year.
+        between: One index and its tenor, whose fixing the period pays; or two, the shorter
+            first, between whose fixings it pays by the days each runs for from the period's
+            start: the market's linear interpolation.
+
+    Raises:
+        RatesInputError: If neither is stated, or both, or an index is malformed or twice.
+    """
+
+    rate: Decimal | None = None
+    between: tuple[tuple[str, Tenor], ...] = ()
+
+    def __post_init__(self) -> None:
+        between = tuple(tuple(each) for each in self.between)
+        object.__setattr__(self, "between", between)
+        if (self.rate is None) is (not between):
+            raise RatesInputError(
+                "A broken period is paid at a rate the contract states or at one read off its "
+                "indices: one of the two."
+            )
+        if self.rate is not None:
+            _decimal(self.rate, "A broken period's rate")
+            return
+        if len(between) > 2 or any(len(each) != 2 for each in between):
+            raise RatesInputError(
+                f"A broken period reads one index or two, each with its tenor, got {between!r}."
+            )
+        for index, tenor in between:
+            require_line(index, "A broken period's index")
+            if not isinstance(tenor, Tenor):
+                raise RatesInputError(f"An index's tenor is a Tenor, got {tenor!r}.")
+        if len({index for index, _ in between}) != len(between):
+            raise RatesInputError("A broken period interpolates between two different indices.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -479,6 +563,11 @@ class FloatingLeg:
             quoted on (v4.4, ADR-0090), which its projected forwards are read
             over and its fixing dates counted in. ``None``, the default, reads
             each forward over its period, as every leg did before.
+        notionals: Each period's own notional, as :attr:`FixedLeg.notionals`.
+        stub_rate: What the broken period of a leg on a term index is paid at
+            (v4.5, ADR-0113): stated where :attr:`LegSchedule.stub` is. An
+            overnight leg reads that period's days as it reads any other's, and
+            states none.
     """
 
     notional: Decimal
@@ -490,9 +579,13 @@ class FloatingLeg:
     fixing_source: str
     compounding: CompoundedInArrears | AveragedInArrears | None = None
     index_conventions: IndexConventions | None = None
+    notionals: tuple[Decimal, ...] = ()
+    stub_rate: StubRate | None = None
 
     def __post_init__(self) -> None:
         _decimal(self.notional, "A floating leg's notional", positive=True)
+        _check_notionals(self)
+        self._check_stub()
         require_line(self.index, "A floating leg's index")
         _decimal(self.spread, "A floating leg's spread")
         require_basis(self.day_count, "A floating leg's day count", terms_free=False)
@@ -537,6 +630,24 @@ class FloatingLeg:
                 "index's own calendars, and it reads the last rate before."
             )
 
+    def _check_stub(self) -> None:
+        stated = self.stub_rate
+        if stated is not None and not isinstance(stated, StubRate):
+            raise RatesInputError(f"A leg's stub_rate is a StubRate or None, got {stated!r}.")
+        if not isinstance(self.schedule, LegSchedule):
+            return  # refused by name
+        broken = self.schedule.stub is not None
+        if self.compounding is None and broken and stated is None:
+            raise RatesInputError(
+                f"{self.index} is no rate for a broken period, and the leg does not say what it "
+                "pays then: state its stub_rate."
+            )
+        if stated is not None and (self.compounding is not None or not broken):
+            raise RatesInputError(
+                "A stub_rate is what a term index's leg pays for its broken period: this one "
+                + ("reads every day's rate." if self.compounding is not None else "has none.")
+            )
+
 
 @dataclass(frozen=True, slots=True)
 class SwapTerms:
@@ -559,11 +670,10 @@ class SwapTerms:
     def __post_init__(self) -> None:
         require_currency(self.currency, "A swap's currency")
         require_day(self.start, "A swap's start")
-        tenor_months(self.length)
         if not isinstance(self.fixed, FixedLeg) or not isinstance(self.floating, FloatingLeg):
             raise RatesInputError("A swap states a FixedLeg and a FloatingLeg.")
         for leg in (self.fixed, self.floating):
-            _whole(self.length, leg.schedule, "A swap")
+            _whole(self.length, leg.schedule, "A swap", notionals=leg.notionals)
 
 
 @dataclass(frozen=True, slots=True)
@@ -645,6 +755,7 @@ class FloaterTerms:
         if not isinstance(self.leg, FloatingLeg):
             raise RatesInputError(f"A floater's leg is a FloatingLeg, got {self.leg!r}.")
         _whole(self.length, self.leg.schedule, "A floater")
+        _one_notional(self.leg, "A floater")
         _decimal(self.redemption, "A floater's redemption", positive=True)
 
 
@@ -693,6 +804,7 @@ class LinkerTerms:
         if not isinstance(self.leg, FixedLeg):
             raise RatesInputError(f"A linker's leg is a FixedLeg, got {self.leg!r}.")
         _whole(self.length, self.leg.schedule, "A linker")
+        _one_notional(self.leg, "A linker")
         require_line(self.index, "A linker's index")
         if (
             isinstance(self.lag_months, bool)
@@ -755,13 +867,233 @@ class RepoTerms:
             )
 
 
-def _whole(length: Tenor, schedule: LegSchedule, what: str) -> None:
+def _whole(
+    length: Tenor, schedule: LegSchedule, what: str, *, notionals: Sequence[Decimal] = ()
+) -> None:
+    """Refuse a length that leaves a broken period its schedule does not place, or places none.
+
+    How many periods there are is known here where the length is in months, and so then is
+    whether ``notionals`` states one of each; of a length in days it is known once the
+    calendars are (:func:`~alphalab.rates.pricing.leg_periods`).
+    """
+
+    if schedule.stub is not None:
+        if not isinstance(length, Tenor):
+            raise RatesInputError(f"{length!r} is not a Tenor.")
+        if length.unit in (TenorUnit.DAYS, TenorUnit.WEEKS):
+            return
     months = tenor_months(length)  # refuses a length that is not a Tenor in months or years
-    if months % tenor_months(schedule.step):
+    periods, over = divmod(months, tenor_months(schedule.step))
+    if over and schedule.stub is None:
         raise RatesInputError(
             f"{what} of {length.label} is not a whole number of {schedule.step.label} periods; "
             "a stub is refused, not placed."
         )
+    if not over and schedule.stub is not None:
+        raise RatesInputError(
+            f"{what} of {length.label} is {periods} whole {schedule.step.label} periods: its stub "
+            "would place nothing, so leave it out."
+        )
+    if over and schedule.stub is not None and not schedule.stub.long:
+        periods += 1
+    if notionals and len(notionals) != periods:
+        raise RatesInputError(
+            f"{what}'s leg has {periods} periods and states {len(notionals)} notionals: each "
+            "period has its own."
+        )
+
+
+def _one_notional(leg: FixedLeg | FloatingLeg, what: str) -> None:
+    """Refuse a notional of each period's own where what is owed on it is one (ADR-0113)."""
+
+    if leg.notionals:
+        raise RatesInputError(
+            f"{what} is on one notional, repaid or settled whole: a notional of each period's own "
+            "is a swap's, a cap's or a floor's."
+        )
+
+
+# --------------------------------------------------------------------------- #
+# Swaps of any two legs, and caps and floors (v4.5, ADR-0113)
+# --------------------------------------------------------------------------- #
+
+
+class PrincipalExchange(Enum):
+    """What of a swap's notionals changes hands."""
+
+    #: Nothing: only interest is paid, as in a swap of one currency.
+    NONE = "none"
+    #: At the end, each side returns its notional, and earlier what a notional falls by.
+    FINAL = "final"
+    #: At the start too, the other way: a cross-currency swap's two loans.
+    INITIAL_AND_FINAL = "initial_and_final"
+
+
+@dataclass(frozen=True, slots=True)
+class SwapSide:
+    """One side of a swap: the currency it is paid in, and its leg."""
+
+    currency: str
+    leg: FixedLeg | FloatingLeg
+
+    def __post_init__(self) -> None:
+        require_currency(self.currency, "A swap side's currency")
+        if not isinstance(self.leg, FixedLeg | FloatingLeg):
+            raise RatesInputError(
+                f"A swap side's leg is a FixedLeg or a FloatingLeg, got {self.leg!r}."
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class FxReset:
+    """One side's notional set again each period to what the other's is worth (v4.5, ADR-0113).
+
+    What a cross-currency swap between dealers does: the notional of the dollar side is restated
+    at the start of each period at that day's exchange rate, and the difference is paid. So what
+    either owes the other never strays far from nothing.
+
+    Attributes:
+        currency: The side whose notional is set again. Its first period's is its leg's own.
+        index: The exchange rate's name, as the supplied fixings name it: units of
+            :attr:`currency` for one of the other's.
+        lag: Business days before a period's start that its rate is fixed.
+        calendars: The calendars those are counted in, by id.
+        fixing_source: Where it is published.
+
+    Raises:
+        RatesInputError: If a field is malformed.
+    """
+
+    currency: str
+    index: str
+    lag: int
+    calendars: tuple[str, ...]
+    fixing_source: str
+
+    def __post_init__(self) -> None:
+        require_currency(self.currency, "A reset's currency")
+        require_line(self.index, "A reset's exchange rate")
+        _lag(self.lag, "A reset's lag")
+        object.__setattr__(self, "calendars", _calendar_ids(self.calendars, "A reset"))
+        require_line(self.fixing_source, "A reset's fixing source")
+
+
+@dataclass(frozen=True, slots=True)
+class TwoLegSwapTerms:
+    """A swap of any two legs, in one currency or two (v4.5, ADR-0113).
+
+    One unit held receives ``receives`` and pays ``pays``: a basis swap is one floating leg against
+    another, and a cross-currency swap a leg of each currency with the notionals exchanged. A
+    negative quantity is the other side.
+
+    Attributes:
+        currency: What the swap is valued and quoted in: one of the two sides'.
+        start: Where both legs begin.
+        length: How long both run.
+        receives: What one unit held is paid.
+        pays: What it pays.
+        exchange: What of the notionals changes hands.
+        reset: The side whose notional follows the exchange rate, or ``None``.
+
+    Raises:
+        RatesInputError: If a field is malformed; the sides are of two currencies and nothing is
+            exchanged at the end, which would pay each in money the other never returns; a reset
+            names neither side's currency or both, comes with notionals that are stated, or
+            exchanges nothing.
+    """
+
+    currency: str
+    start: date
+    length: Tenor
+    receives: SwapSide
+    pays: SwapSide
+    exchange: PrincipalExchange
+    reset: FxReset | None = None
+
+    def __post_init__(self) -> None:
+        require_currency(self.currency, "A swap's currency")
+        require_day(self.start, "A swap's start")
+        if not isinstance(self.receives, SwapSide) or not isinstance(self.pays, SwapSide):
+            raise RatesInputError("A swap of two legs states a SwapSide received and one paid.")
+        if not isinstance(self.exchange, PrincipalExchange):
+            raise RatesInputError(f"exchange is a PrincipalExchange, got {self.exchange!r}.")
+        paid_in = {self.receives.currency, self.pays.currency}
+        if self.currency not in paid_in:
+            raise RatesInputError(
+                f"A swap of {' against '.join(sorted(paid_in))} is not valued in {self.currency}."
+            )
+        for side in (self.receives, self.pays):
+            _whole(self.length, side.leg.schedule, "A swap", notionals=side.leg.notionals)
+        reset = self.reset
+        if reset is None:
+            return
+        if not isinstance(reset, FxReset):
+            raise RatesInputError(f"reset is an FxReset or None, got {reset!r}.")
+        if len(paid_in) != 2 or reset.currency not in paid_in:
+            raise RatesInputError(
+                f"A reset restates the notional of one of two currencies, and {reset.currency} is "
+                f"not one of {', '.join(sorted(paid_in))}."
+            )
+        if self.exchange is not PrincipalExchange.INITIAL_AND_FINAL:
+            raise RatesInputError(
+                "A notional set again each period is lent again: its swap exchanges notionals at "
+                "the start and at the end."
+            )
+        if self.receives.leg.notionals or self.pays.leg.notionals:
+            raise RatesInputError(
+                "A notional is set again from the other side's, which is one: neither leg states a "
+                "notional of each period's own."
+            )
+
+
+class RateOption(Enum):
+    """Which side of its strike a rate option pays."""
+
+    CAP = "cap"
+    FLOOR = "floor"
+
+
+@dataclass(frozen=True, slots=True)
+class CapFloorTerms:
+    """A cap or a floor on a floating rate (v4.5, ADR-0113).
+
+    One unit held is paid, for each period of ``leg``, its notional times what the period's rate is
+    past ``strike`` -- above it for a cap, below it for a floor -- over the period, on the day the
+    leg pays. The rate is the leg's fixing and its spread, or what an overnight leg's days come to.
+    A cap less a floor at one strike is a swap that pays it.
+
+    Attributes:
+        currency: What it is paid and quoted in.
+        start: Where the first period begins.
+        length: How long it runs.
+        leg: The rate, its notional and its dates.
+        strike: The rate it is struck at, a fraction a year.
+        kind: A cap or a floor.
+        first: The first period it pays for, from zero. A cap bought spot pays from the second,
+            ``1``, as the first period's rate is already known.
+
+    Raises:
+        RatesInputError: If a field is malformed.
+    """
+
+    currency: str
+    start: date
+    length: Tenor
+    leg: FloatingLeg
+    strike: Decimal
+    kind: RateOption
+    first: int = 0
+
+    def __post_init__(self) -> None:
+        require_currency(self.currency, "A cap's or a floor's currency")
+        require_day(self.start, "A cap's or a floor's start")
+        if not isinstance(self.leg, FloatingLeg):
+            raise RatesInputError(f"A cap's or a floor's leg is a FloatingLeg, got {self.leg!r}.")
+        _whole(self.length, self.leg.schedule, "A cap or a floor", notionals=self.leg.notionals)
+        _decimal(self.strike, "A strike")
+        if not isinstance(self.kind, RateOption):
+            raise RatesInputError(f"kind is a RateOption, got {self.kind!r}.")
+        _lag(self.first, "The first period a cap or a floor pays for")
 
 
 # --------------------------------------------------------------------------- #
@@ -798,7 +1130,6 @@ class CreditDefaultSwapTerms:
     def __post_init__(self) -> None:
         require_currency(self.currency, "A credit default swap's currency")
         require_day(self.start, "A credit default swap's start")
-        tenor_months(self.length)
         require_line(self.reference, "A credit default swap's reference entity")
         if not isinstance(self.premium, FixedLeg):
             raise RatesInputError("A credit default swap states its premium as a FixedLeg.")
@@ -808,6 +1139,7 @@ class CreditDefaultSwapTerms:
                 "for, not paid to the buyer."
             )
         _whole(self.length, self.premium.schedule, "A credit default swap")
+        _one_notional(self.premium, "A credit default swap")
         _on_time(self.premium.schedule, "A credit default swap's premium")
 
 
@@ -855,7 +1187,6 @@ class CreditIndexTerms:
     def __post_init__(self) -> None:
         require_currency(self.currency, "A credit index swap's currency")
         require_day(self.start, "A credit index swap's start")
-        tenor_months(self.length)
         require_line(self.index, "A credit index swap's index")
         members = tuple(self.constituents)
         object.__setattr__(self, "constituents", members)
@@ -881,6 +1212,7 @@ class CreditIndexTerms:
                 "not paid to the buyer."
             )
         _whole(self.length, self.premium.schedule, "A credit index swap")
+        _one_notional(self.premium, "A credit index swap")
         _on_time(self.premium.schedule, "A credit index swap's premium")
 
 
@@ -930,7 +1262,6 @@ class TotalReturnSwapTerms:
     def __post_init__(self) -> None:
         require_currency(self.currency, "A total return swap's currency")
         require_day(self.start, "A total return swap's start")
-        tenor_months(self.length)
         require_line(self.reference, "A total return swap's reference")
         _decimal(self.units, "A total return swap's reference units", positive=True)
         if not isinstance(self.funding, FixedLeg | FloatingLeg):
@@ -938,6 +1269,7 @@ class TotalReturnSwapTerms:
                 "A total return swap states its funding as a FixedLeg or a FloatingLeg."
             )
         _whole(self.length, self.funding.schedule, "A total return swap")
+        _one_notional(self.funding, "A total return swap")
         _on_time(self.funding.schedule, "A total return swap's funding")
         if not isinstance(self.reset, TotalReturnReset):
             raise RatesInputError(
@@ -1478,10 +1810,15 @@ RatesTerms = (
     | TotalReturnSwapTerms
     | SecuritiesLoanTerms
     | StructuredNoteTerms
+    | TwoLegSwapTerms
+    | CapFloorTerms
 )
 
-#: The terms ADR-0065 books through ``backtesting.rates_payments``.
-CouponTerms = SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms
+#: The terms ``backtesting.rates_payments`` books: ADR-0065's, and since v4.5
+#: ADR-0113's.
+CouponTerms = (
+    SwapTerms | FraTerms | FloaterTerms | LinkerTerms | RepoTerms | TwoLegSwapTerms | CapFloorTerms
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -1506,11 +1843,13 @@ def _schedule_out(schedule: LegSchedule) -> dict[str, Any]:
         written["payment_convention"] = schedule.payment_convention.name
     if schedule.last_payment_lag is not None:
         written["last_payment_lag"] = schedule.last_payment_lag
+    if schedule.stub is not None:
+        written["stub"] = schedule.stub.name
     return written
 
 
 def _schedule_in(value: Mapping[str, Any]) -> LegSchedule:
-    moves = value.get("payment_convention")
+    moves, stub = value.get("payment_convention"), value.get("stub")
     return LegSchedule(
         Tenor.parse(str(value["step"])),
         BusinessDayConvention[value["convention"]],
@@ -1520,6 +1859,7 @@ def _schedule_in(value: Mapping[str, Any]) -> LegSchedule:
         tuple(str(i) for i in value.get("payment_calendars", ())),
         None if moves is None else BusinessDayConvention[moves],
         value.get("last_payment_lag"),
+        None if stub is None else StubPlacement[stub],
     )
 
 
@@ -1588,12 +1928,36 @@ def _index_in(value: Mapping[str, Any]) -> IndexConventions:
     )
 
 
+def _notionals_out(leg: FixedLeg | FloatingLeg) -> dict[str, Any]:
+    """A notional of each period's own, written only when stated (v4.5, ADR-0113)."""
+
+    return {"notionals": [str(each) for each in leg.notionals]} if leg.notionals else {}
+
+
+def _notionals_in(value: Mapping[str, Any]) -> tuple[Decimal, ...]:
+    return tuple(Decimal(each) for each in value.get("notionals", ()))
+
+
+def _stub_rate_out(stated: StubRate) -> dict[str, Any]:
+    if stated.rate is not None:
+        return {"rate": str(stated.rate)}
+    return {"between": [[index, tenor.label] for index, tenor in stated.between]}
+
+
+def _stub_rate_in(value: Mapping[str, Any]) -> StubRate:
+    return StubRate(
+        _optional_decimal(value.get("rate")),
+        tuple((str(index), Tenor.parse(str(tenor))) for index, tenor in value.get("between", ())),
+    )
+
+
 def _fixed_out(leg: FixedLeg) -> dict[str, Any]:
     return {
         "notional": str(leg.notional),
         "rate": str(leg.rate),
         "day_count": leg.day_count.name,
         "schedule": _schedule_out(leg.schedule),
+        **_notionals_out(leg),
     }
 
 
@@ -1603,6 +1967,7 @@ def _fixed_in(value: Mapping[str, Any]) -> FixedLeg:
         Decimal(value["rate"]),
         DayCount[value["day_count"]],
         _schedule_in(value["schedule"]),
+        _notionals_in(value),
     )
 
 
@@ -1625,7 +1990,9 @@ def _floating_out(leg: FloatingLeg) -> dict[str, Any]:
         written["compounding"] = _overnight_out(compounding)
     if leg.index_conventions is not None:
         written["index_conventions"] = _index_out(leg.index_conventions)
-    return written
+    if leg.stub_rate is not None:
+        written["stub_rate"] = _stub_rate_out(leg.stub_rate)
+    return {**written, **_notionals_out(leg)}
 
 
 def _floating_in(value: Mapping[str, Any]) -> FloatingLeg:
@@ -1640,7 +2007,7 @@ def _floating_in(value: Mapping[str, Any]) -> FloatingLeg:
                 "A compounded leg is written with no reset lag: this one states both."
             )
         compounding = _overnight_in(stated)
-    own = value.get("index_conventions")
+    own, broken = value.get("index_conventions"), value.get("stub_rate")
     return FloatingLeg(
         Decimal(value["notional"]),
         str(value["index"]),
@@ -1651,6 +2018,8 @@ def _floating_in(value: Mapping[str, Any]) -> FloatingLeg:
         str(value["fixing_source"]),
         compounding,
         None if own is None else _index_in(own),
+        _notionals_in(value),
+        None if broken is None else _stub_rate_in(broken),
     )
 
 
@@ -1666,6 +2035,35 @@ def _leg_in(value: Mapping[str, Any]) -> FixedLeg | FloatingLeg:
     if set(value) == {"floating"}:
         return _floating_in(value["floating"])
     raise RatesInputError(f"A leg is written as fixed or floating, got {sorted(value)}.")
+
+
+def _side_out(side: SwapSide) -> dict[str, Any]:
+    return {"currency": side.currency, **_leg_out(side.leg)}
+
+
+def _side_in(value: Mapping[str, Any]) -> SwapSide:
+    leg = {name: stated for name, stated in value.items() if name != "currency"}
+    return SwapSide(str(value["currency"]), _leg_in(leg))
+
+
+def _reset_out(reset: FxReset) -> dict[str, Any]:
+    return {
+        "currency": reset.currency,
+        "index": reset.index,
+        "lag": reset.lag,
+        "calendars": list(reset.calendars),
+        "fixing_source": reset.fixing_source,
+    }
+
+
+def _reset_in(value: Mapping[str, Any]) -> FxReset:
+    return FxReset(
+        str(value["currency"]),
+        str(value["index"]),
+        value["lag"],
+        tuple(str(i) for i in value["calendars"]),
+        str(value["fixing_source"]),
+    )
 
 
 def _optional_decimal(value: Any) -> Decimal | None:
@@ -1932,6 +2330,28 @@ def rates_terms_to_primitives(terms: RatesTerms) -> dict[str, Any]:
     contract = _contract_out(terms)
     if contract is not None:
         return contract
+    if isinstance(terms, TwoLegSwapTerms):
+        return {
+            "kind": "two_leg_swap",
+            "currency": terms.currency,
+            "start": terms.start.isoformat(),
+            "length": terms.length.label,
+            "receives": _side_out(terms.receives),
+            "pays": _side_out(terms.pays),
+            "exchange": terms.exchange.name,
+            **({} if terms.reset is None else {"reset": _reset_out(terms.reset)}),
+        }
+    if isinstance(terms, CapFloorTerms):
+        return {
+            "kind": "cap_floor",
+            "currency": terms.currency,
+            "start": terms.start.isoformat(),
+            "length": terms.length.label,
+            "leg": _floating_out(terms.leg),
+            "strike": str(terms.strike),
+            "option": terms.kind.name,
+            "first": terms.first,
+        }
     if isinstance(terms, SwapTerms):
         return {
             "kind": "swap",
@@ -1993,8 +2413,8 @@ def rates_terms_to_primitives(terms: RatesTerms) -> dict[str, Any]:
     }
 
 
-#: The kinds :func:`rates_terms_to_primitives` writes; the last five since v4.4
-#: (ADR-0079, ADR-0083).
+#: The kinds :func:`rates_terms_to_primitives` writes; five since v4.4
+#: (ADR-0079, ADR-0083), and the last two since v4.5 (ADR-0113).
 RATES_TERMS_KINDS: Final = (
     "swap",
     "fra",
@@ -2006,9 +2426,11 @@ RATES_TERMS_KINDS: Final = (
     "securities_loan",
     "structured_note",
     "credit_index_swap",
+    "two_leg_swap",
+    "cap_floor",
 )
 
-_CONTRACT_KINDS: Final = frozenset(RATES_TERMS_KINDS[5:])
+_CONTRACT_KINDS: Final = frozenset(RATES_TERMS_KINDS[5:10])
 
 
 def rates_terms_from_primitives(value: Mapping[str, Any]) -> RatesTerms:
@@ -2031,6 +2453,27 @@ def rates_terms_from_primitives(value: Mapping[str, Any]) -> RatesTerms:
                 length=Tenor.parse(str(value["length"])),
                 fixed=_fixed_in(value["fixed"]),
                 floating=_floating_in(value["floating"]),
+            )
+        if kind == "two_leg_swap":
+            reset = value.get("reset")
+            return TwoLegSwapTerms(
+                currency=str(value["currency"]),
+                start=date.fromisoformat(value["start"]),
+                length=Tenor.parse(str(value["length"])),
+                receives=_side_in(value["receives"]),
+                pays=_side_in(value["pays"]),
+                exchange=PrincipalExchange[value["exchange"]],
+                reset=None if reset is None else _reset_in(reset),
+            )
+        if kind == "cap_floor":
+            return CapFloorTerms(
+                currency=str(value["currency"]),
+                start=date.fromisoformat(value["start"]),
+                length=Tenor.parse(str(value["length"])),
+                leg=_floating_in(value["leg"]),
+                strike=Decimal(value["strike"]),
+                kind=RateOption[value["option"]],
+                first=value["first"],
             )
         if kind == "fra":
             return FraTerms(
@@ -2101,28 +2544,46 @@ def states_v44_terms(terms: object) -> bool:
     rounding nothing.
     """
 
-    legs: tuple[object, ...]
-    if isinstance(terms, SwapTerms):
-        legs = (terms.fixed, terms.floating)
-    elif isinstance(terms, LinkerTerms):
-        if terms.index_rounding is not None:
-            return True
-        legs = (terms.leg,)
-    elif isinstance(terms, FloaterTerms):
-        legs = (terms.leg,)
-    elif isinstance(terms, CreditDefaultSwapTerms | CreditIndexTerms):
-        legs = (terms.premium,)
-    elif isinstance(terms, TotalReturnSwapTerms):
-        legs = (terms.funding,)
-    elif isinstance(terms, SecuritiesLoanTerms):
+    if isinstance(terms, LinkerTerms) and terms.index_rounding is not None:
+        return True
+    if isinstance(terms, SecuritiesLoanTerms):
         return terms.billing is not None and terms.billing.states_payment
-    else:
-        return False
-    for leg in legs:
-        if isinstance(leg, FixedLeg | FloatingLeg) and leg.schedule.states_payment:
-            return True
-        if isinstance(leg, FloatingLeg) and (
-            leg.compounding is not None or leg.index_conventions is not None
-        ):
-            return True
-    return False
+    return any(
+        leg.schedule.states_payment
+        or (
+            isinstance(leg, FloatingLeg)
+            and (leg.compounding is not None or leg.index_conventions is not None)
+        )
+        for leg in _legs(terms)
+    )
+
+
+def _legs(terms: object) -> tuple[FixedLeg | FloatingLeg, ...]:
+    """Every leg of a rates instrument that pays by one."""
+
+    if isinstance(terms, SwapTerms):
+        return terms.fixed, terms.floating
+    if isinstance(terms, TwoLegSwapTerms):
+        return terms.receives.leg, terms.pays.leg
+    if isinstance(terms, LinkerTerms | FloaterTerms | CapFloorTerms):
+        return (terms.leg,)
+    if isinstance(terms, CreditDefaultSwapTerms | CreditIndexTerms):
+        return (terms.premium,)
+    if isinstance(terms, TotalReturnSwapTerms):
+        return (terms.funding,)
+    return ()
+
+
+def states_v45_rates_terms(terms: object) -> bool:
+    """Whether ``terms`` state something v4.5 added (ADR-0113).
+
+    A swap of any two legs, a cap or a floor; a broken period, or a notional of each period's
+    own. A reader that knows none of them would refuse the first two, and place no broken
+    period and one notional for the others.
+    """
+
+    if isinstance(terms, TwoLegSwapTerms | CapFloorTerms):
+        return True
+    if isinstance(terms, SecuritiesLoanTerms):
+        return terms.billing is not None and terms.billing.stub is not None
+    return any(leg.schedule.stub is not None or leg.notionals for leg in _legs(terms))

@@ -88,6 +88,7 @@ from alphalab.instrument.terms import (
     OptionTerms,
 )
 from alphalab.rates.terms import (
+    CapFloorTerms,
     CreditDefaultSwapTerms,
     CreditIndexTerms,
     FraTerms,
@@ -97,6 +98,7 @@ from alphalab.rates.terms import (
     StructuredNoteTerms,
     SwapTerms,
     TotalReturnSwapTerms,
+    TwoLegSwapTerms,
 )
 
 __all__ = ["DatedAlias", "InstrumentRecord", "normalize_key_field", "normalize_sector_label"]
@@ -457,10 +459,10 @@ class InstrumentRecord:
         if self.terms is not None:
             _require_consistent_terms(self)
         elif self.asset_type in _RATES_TERMS:
+            books_by = " or ".join(kind.__name__ for kind in _RATES_TERMS[self.asset_type])
             raise InstrumentInputError(
                 f"{self.symbol} on {self.exchange} is a {self.asset_type.value}, which books by "
-                f"its declared {_RATES_TERMS[self.asset_type].__name__} (ADR-0065 section 4), "
-                "and declares none."
+                f"its declared {books_by} (ADR-0065 section 4), and declares none."
             )
         elif self.asset_type is AssetType.FORWARD:
             raise InstrumentInputError(
@@ -592,11 +594,12 @@ def _require_consistent_fx_terms(record: InstrumentRecord, terms: FxTerms, named
         )
 
 
-#: v4.3.0 (ADR-0065): the rates types, each booked by the terms it must declare.
-_RATES_TERMS: Final[dict[AssetType, type[SwapTerms | FraTerms | RepoTerms]]] = {
-    AssetType.SWAP: SwapTerms,
-    AssetType.FRA: FraTerms,
-    AssetType.REPO: RepoTerms,
+#: v4.3.0 (ADR-0065): the rates types, each booked by the terms it must declare: a
+#: swap's one of two kinds since v4.5 (ADR-0113).
+_RATES_TERMS: Final[dict[AssetType, tuple[type, ...]]] = {
+    AssetType.SWAP: (SwapTerms, TwoLegSwapTerms),
+    AssetType.FRA: (FraTerms,),
+    AssetType.REPO: (RepoTerms,),
 }
 
 #: How each rates instrument's price may settle, and whether it must allow a
@@ -629,14 +632,18 @@ _RATES_ECONOMICS: Final[dict[AssetType, tuple[frozenset[SettlementModel], bool]]
     ),
     AssetType.SECURITIES_LOAN: (frozenset({SettlementModel.CASH_EQUITY}), True),
     AssetType.STRUCTURED_NOTE: (frozenset({SettlementModel.CASH_EQUITY}), False),
+    # v4.5 (ADR-0113): a cap or a floor is bought for its premium, as an option is.
+    AssetType.OPTION: (frozenset({SettlementModel.OPTION_PREMIUM}), False),
 }
 
 type _RatesTerms = RatesTerms
 
 
 def _rates_type(terms: _RatesTerms) -> AssetType:
-    if isinstance(terms, SwapTerms):
+    if isinstance(terms, SwapTerms | TwoLegSwapTerms):
         return AssetType.SWAP
+    if isinstance(terms, CapFloorTerms):
+        return AssetType.OPTION
     if isinstance(terms, FraTerms):
         return AssetType.FRA
     if isinstance(terms, RepoTerms):

@@ -540,6 +540,7 @@ _CASH_FLOWS: Final = frozenset(
         TransactionType.INTEREST,
         TransactionType.FEE,
         TransactionType.FUNDING,
+        TransactionType.PRINCIPAL,
     }
 )
 #: The ledger entries whose quantity is cash and which move no units.

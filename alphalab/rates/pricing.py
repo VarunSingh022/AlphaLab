@@ -64,7 +64,7 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Final, Protocol
 
-from alphalab.common.arithmetic import in_accounting_context
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
 from alphalab.conventions.business_days import (
     Tenor,
     add_business_days,
@@ -73,14 +73,14 @@ from alphalab.conventions.business_days import (
     is_business_day,
     subtract_business_days,
 )
-from alphalab.conventions.daycount import DayCountTerms, required_terms
+from alphalab.conventions.daycount import DayCount, DayCountTerms, required_terms
 from alphalab.conventions.exceptions import ConventionError
 from alphalab.conventions.settlement import TradingDayCalendar
 from alphalab.rates._checks import accrual, period_fraction
 from alphalab.rates.curve import DiscountCurve
 from alphalab.rates.exceptions import RatesInputError
 from alphalab.rates.overnight import OvernightDay, overnight_days, overnight_rate
-from alphalab.rates.schedule import regular_schedule, tenor_months
+from alphalab.rates.schedule import placed_schedule, tenor_months
 from alphalab.rates.terms import (
     OVERNIGHT_BASES,
     CompoundedInArrears,
@@ -101,6 +101,7 @@ __all__ = [
     "Valuation",
     "fra_settlement",
     "leg_periods",
+    "period_notional",
     "swap_accrued",
     "value_flows",
     "value_fra",
@@ -132,6 +133,12 @@ class CouponPeriod:
         deposit: The dates its index's own deposit runs between, where the leg
             states its index's conventions (v4.4, ADR-0090); ``None`` for any
             other, whose forward is read over the period.
+        notional: Its own notional, where its leg states one of each period's
+            (v4.5, ADR-0113); ``None`` where it is the leg's.
+        grid: For a broken period, the regular dates it lies between.
+        reads: For a broken period of a term leg, the indices its rate is read
+            off and the weight of each.
+        stated: For one whose rate the contract fixes, that rate.
     """
 
     start: date
@@ -141,6 +148,10 @@ class CouponPeriod:
     payment: date | None = None
     overnight: tuple[OvernightDay, ...] = ()
     deposit: tuple[date, date] | None = None
+    notional: Decimal | None = None
+    grid: tuple[date, ...] = ()
+    reads: tuple[tuple[str, Decimal], ...] = ()
+    stated: Decimal | None = None
 
     def __post_init__(self) -> None:
         if self.payment is None:
@@ -152,6 +163,12 @@ class CouponPeriod:
 
         assert self.payment is not None
         return self.payment
+
+
+def period_notional(leg: FixedLeg | FloatingLeg, period: CouponPeriod) -> Decimal:
+    """What a period accrues on: its own notional, or its leg's (v4.5, ADR-0113)."""
+
+    return leg.notional if period.notional is None else period.notional
 
 
 def leg_periods(
@@ -170,21 +187,31 @@ def leg_periods(
 
     schedule = leg.schedule
     found = resolve_calendars(schedule.calendars, calendars, "A leg")
-    dates = regular_schedule(
+    placed = placed_schedule(
         start,
         length,
         schedule.step,
         schedule.convention,
         found,
         end_of_month=schedule.end_of_month,
+        stub=schedule.stub,
     )
+    dates = placed.dates
+    if leg.notionals and len(leg.notionals) != len(dates) - 1:
+        raise RatesInputError(
+            f"A leg of {len(dates) - 1} periods states {len(leg.notionals)} notionals: each "
+            "period has its own."
+        )
     months = tenor_months(schedule.step)
     frequency = 12 // months if 12 % months == 0 else None
     periods = []
-    for first, last in pairwise(dates):
+    for number, (first, last) in enumerate(pairwise(dates)):
+        grid = placed.grid if number == placed.broken else ()
         tau = period_fraction(
-            first, last, leg.day_count, frequency=frequency, termination=dates[-1]
+            first, last, leg.day_count, frequency=frequency, termination=dates[-1], grid=grid
         )
+        reads: tuple[tuple[str, Decimal], ...] = ()
+        stated: Decimal | None = None
         fixing: date | None = None
         overnight: tuple[OvernightDay, ...] = ()
         deposit: tuple[date, date] | None = None
@@ -194,6 +221,11 @@ def leg_periods(
                 if leg.compounding is not None:
                     overnight = overnight_days(leg, first, last, calendars, last=final)
                     fixing = overnight[-1].rate_on
+                elif grid:
+                    assert leg.stub_rate is not None  # a term leg with a stub states it
+                    fixing = subtract_business_days(first, leg.reset_lag, found)
+                    stated = leg.stub_rate.rate
+                    reads = _interpolated(leg, first, last, found)
                 elif leg.index_conventions is not None:
                     fixing, deposit = _deposit(leg, first, calendars)
                 else:
@@ -201,8 +233,43 @@ def leg_periods(
             payment = _payment(schedule, last, final, calendars)
         except ConventionError as exc:
             raise RatesInputError(str(exc)) from exc
-        periods.append(CouponPeriod(first, last, tau, fixing, payment, overnight, deposit))
+        own = leg.notionals[number] if leg.notionals else None
+        periods.append(
+            CouponPeriod(
+                first, last, tau, fixing, payment, overnight, deposit, own, grid, reads, stated
+            )
+        )
     return tuple(periods)
+
+
+def _interpolated(
+    leg: FloatingLeg, first: date, last: date, calendars: Sequence[TradingDayCalendar]
+) -> tuple[tuple[str, Decimal], ...]:
+    """The indices a broken period reads, and each one's weight: linear in the days they run for."""
+
+    assert leg.stub_rate is not None
+    between = leg.stub_rate.between
+    if len(between) < 2:
+        return tuple((index, Decimal(1)) for index, _ in between)
+    schedule = leg.schedule
+    (near, shorter), (far, longer) = between
+    low, high = (
+        (
+            add_tenor(
+                first, tenor, schedule.convention, calendars, end_of_month=schedule.end_of_month
+            )
+            - first
+        ).days
+        for tenor in (shorter, longer)
+    )
+    days = (last - first).days
+    if not low <= days <= high or low == high:
+        raise RatesInputError(
+            f"A broken period of {days} days from {first} is not between {near}'s {low} and "
+            f"{far}'s {high}: its rate is read between two that are either side of it."
+        )
+    weight = ACCOUNTING_CONTEXT.divide(Decimal(days - low), Decimal(high - low))
+    return (near, ACCOUNTING_CONTEXT.subtract(Decimal(1), weight)), (far, weight)
 
 
 def _payment(
@@ -323,6 +390,25 @@ def _fixing(
     return float(value)
 
 
+def _term_fixing(
+    leg: FloatingLeg,
+    period: CouponPeriod,
+    fixings: Fixings,
+    read: dict[tuple[str, date], Decimal],
+) -> float:
+    """A term period's rate, once it is known: its index's fixing, or what a broken one reads."""
+
+    if period.stated is not None:
+        return float(period.stated)
+    assert period.fixing is not None
+    if period.reads:
+        return math.fsum(
+            float(weight) * _fixing(fixings, index, period.fixing, read)
+            for index, weight in period.reads
+        )
+    return _fixing(fixings, leg.index, period.fixing, read)
+
+
 class _Discounts(Protocol):
     """What a projection reads: a curve, or one being solved."""
 
@@ -358,11 +444,11 @@ def _rate_reader(
     if leg.compounding is not None:
         return _overnight_reader(leg, period, as_of, fixings, read)
     assert period.fixing is not None
-    if period.fixing < as_of:
-        known = _fixing(fixings, leg.index, period.fixing, read)
+    if period.fixing < as_of or period.stated is not None:
+        known = _term_fixing(leg, period, fixings, read)
         return lambda curve: known
     own = leg.index_conventions
-    if own is None:
+    if own is None or period.deposit is None:
         first, last, tau = period.start, period.end, period.accrual
     else:
         assert period.deposit is not None
@@ -454,6 +540,10 @@ def _placed(name: str, period: CouponPeriod) -> list[str]:
     if period.deposit is not None:
         first, last = period.deposit
         lines.append(f"deposit={name}{period.start.isoformat()}|{first}|{last}")
+    if period.grid:
+        between = "|".join(day.isoformat() for day in period.grid)
+        read = "|".join(f"{index}*{weight}" for index, weight in period.reads)
+        lines.append(f"broken={name}{period.start.isoformat()}|{between}|{read}")
     return lines
 
 
@@ -493,6 +583,15 @@ def _accrued_fraction(
         return accrual(period.start, day, leg.day_count)
     if needed == frozenset({"termination"}):
         return accrual(period.start, day, leg.day_count, DayCountTerms(termination=period.end))
+    if period.grid and leg.day_count is DayCount.ACT_ACT_ICMA:
+        return period_fraction(
+            period.start,
+            day,
+            leg.day_count,
+            frequency=frequency,
+            termination=period.end,
+            grid=period.grid,
+        )
     return accrual(
         period.start,
         day,
@@ -536,29 +635,38 @@ def _swap_accrued(
     fixings: Fixings,
 ) -> float:
     read: dict[tuple[str, date], Decimal] = {}
+    received = _leg_accrued(terms.fixed, fixed, day, fixings, read)
+    return received - _leg_accrued(terms.floating, floating, day, fixings, read)
+
+
+def _leg_accrued(
+    leg: FixedLeg | FloatingLeg,
+    periods: Sequence[CouponPeriod],
+    day: date,
+    fixings: Fixings,
+    read: dict[tuple[str, date], Decimal],
+    notional: Callable[[int], float] | None = None,
+) -> float:
+    """What a leg has accrued on ``day``, on each period's own notional or ``notional`` of it."""
+
     total = 0.0
-    legs: tuple[tuple[FixedLeg | FloatingLeg, Sequence[CouponPeriod], float], ...] = (
-        (terms.fixed, fixed, 1.0),
-        (terms.floating, floating, -1.0),
-    )
-    for leg, periods, sign in legs:
-        for period in periods:
-            # One whose convention pays it before its last day has paid what
-            # it accrues from then on (ADR-0090).
-            if not period.start < day < min(period.end, period.pays):
-                continue
-            fraction = _accrued_fraction(leg, period, day, tenor_months(leg.schedule.step))
-            if isinstance(leg, FloatingLeg) and leg.compounding is not None:
-                # The period compounded to ``day``: every rate it reads was
-                # published before it, so a curve is never read (ADR-0080).
-                rate = _overnight_to(leg, period, day, fixings, read)
-                rate += float(leg.spread)
-            elif isinstance(leg, FloatingLeg):
-                assert period.fixing is not None
-                rate = _fixing(fixings, leg.index, period.fixing, read) + float(leg.spread)
-            else:
-                rate = float(leg.rate)
-            total += sign * float(leg.notional) * rate * fraction
+    for number, period in enumerate(periods):
+        # One whose convention pays it before its last day has paid what
+        # it accrues from then on (ADR-0090).
+        if not period.start < day < min(period.end, period.pays):
+            continue
+        fraction = _accrued_fraction(leg, period, day, tenor_months(leg.schedule.step))
+        if isinstance(leg, FloatingLeg) and leg.compounding is not None:
+            # The period compounded to ``day``: every rate it reads was
+            # published before it, so a curve is never read (ADR-0080).
+            rate = _overnight_to(leg, period, day, fixings, read)
+            rate += float(leg.spread)
+        elif isinstance(leg, FloatingLeg):
+            rate = _term_fixing(leg, period, fixings, read) + float(leg.spread)
+        else:
+            rate = float(leg.rate)
+        held = float(period_notional(leg, period)) if notional is None else notional(number)
+        total += held * rate * fraction
     return total
 
 
@@ -636,7 +744,8 @@ def value_swap(
     for period in fixed_periods:
         if period.pays <= as_of:
             continue
-        weight = float(fixed.notional) * period.accrual * discount.discount(period.pays)
+        weight = float(period_notional(fixed, period)) * period.accrual
+        weight *= discount.discount(period.pays)
         annuity += weight
         fixed_terms.append(weight)
     fixed_value = float(fixed.rate) * math.fsum(fixed_terms)
@@ -647,7 +756,7 @@ def value_swap(
             continue
         rate = _floating_rate(floating, period, as_of, projection, fixings, read)
         pieces.append(
-            float(floating.notional)
+            float(period_notional(floating, period))
             * (rate + float(floating.spread))
             * period.accrual
             * discount.discount(period.pays)

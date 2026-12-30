@@ -351,6 +351,13 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     # ADR-0112, v4.5: an option on what may be worth less than nothing.
     ("0112", "An American option on a normal underlying is priced as a European one"): "NUM-006",
     ("0112", "A margin model that reprices options does so by the lognormal model"): "FUT-026",
+    # ADR-0113, v4.5: swaps of any two legs, broken periods, options on rates.
+    ("0113", "A swaption settled in cash by its yield is not valued"): "BDY-014",
+    (
+        "0113",
+        "A bond that repays its principal as it goes is not a floater with notionals",
+    ): "FUT-010",
+    ("0113", "A cap's volatility is one, unless the model says otherwise"): "BDY-015",
 }
 
 

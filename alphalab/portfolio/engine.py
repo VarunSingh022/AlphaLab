@@ -2042,6 +2042,7 @@ _CASH_FLOW_TRANSACTIONS: Mapping[CashFlowKind, TransactionType] = {
     CashFlowKind.INTEREST: TransactionType.INTEREST,
     CashFlowKind.FEE: TransactionType.FEE,
     CashFlowKind.FUNDING: TransactionType.FUNDING,
+    CashFlowKind.PRINCIPAL: TransactionType.PRINCIPAL,
 }
 
 

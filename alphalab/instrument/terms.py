@@ -94,6 +94,7 @@ from alphalab.options.expiration import SettlementStyle
 from alphalab.rates.exceptions import RatesInputError
 from alphalab.rates.terms import (
     RATES_TERMS_KINDS,
+    CapFloorTerms,
     CreditDefaultSwapTerms,
     CreditIndexTerms,
     FloaterTerms,
@@ -105,8 +106,10 @@ from alphalab.rates.terms import (
     StructuredNoteTerms,
     SwapTerms,
     TotalReturnSwapTerms,
+    TwoLegSwapTerms,
     rates_terms_from_primitives,
     rates_terms_to_primitives,
+    states_v45_rates_terms,
 )
 
 __all__ = [
@@ -968,6 +971,8 @@ type ContractTerms = (
     | TotalReturnSwapTerms
     | SecuritiesLoanTerms
     | StructuredNoteTerms
+    | TwoLegSwapTerms
+    | CapFloorTerms
 )
 
 
@@ -1151,7 +1156,9 @@ def _fx_terms_in(value: Mapping[str, Any]) -> FxTerms:
 def states_v45_terms(terms: object) -> bool:
     """Whether ``terms`` state something v4.5 added, which only version 6 carries."""
 
-    return isinstance(terms, OptionTerms) and terms.allows_negative_prices
+    if isinstance(terms, OptionTerms):
+        return terms.allows_negative_prices
+    return states_v45_rates_terms(terms)
 
 
 def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | None:

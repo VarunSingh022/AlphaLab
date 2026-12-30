@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-One hundred and ten runnable scripts, each demonstrating one part of AlphaLab against
+One hundred and eleven runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all one hundred and ten are
+paths far more thoroughly under `tests/` — but all one hundred and eleven are
 executed as a release gate, and a change that breaks one is a change that breaks
 a documented API.
 
@@ -128,6 +128,7 @@ a documented API.
 | 108 | `108_three_strategies_that_make_one_decision.py` | **Three strategies that make one decision** (v4.5, ADR-0109): one says whether the market is calm, one how many shares may be held and one buys them, each hearing the one before in the instant the price is known; and an order given ten minutes by a timer its strategy asks for, and withdraws when it is filled |
 | 109 | `109_close_an_arbitrage_by_converting.py` | **Close an arbitrage by converting** (v4.5, ADR-0111): a convertible bond bought, its shares sold short, and one turned into the other for the same gain wherever the shares have gone; a fund's units made of their basket to deliver against a short of them; and a request the terms do not allow, which moves nothing |
 | 110 | `110_an_option_when_oil_is_worth_less_than_nothing.py` | **An option when oil is worth less than nothing** (v4.5, ADR-0112): a lognormal model and a normal one that agree at the money and nowhere else, down to a strike of -10 only one of them can state; a put struck at 5 held through a backtest to its expiry at -37.63; and an average and a payoff written in the example, each priced by simulation |
+| 111 | `111_swap_one_currency_for_another.py` | **Swap one currency for another** (v4.5, ADR-0113): five years of euros against dollars, worth nothing at the spot rate and 15 on every 100 after the euro has moved, unless the dollar side is set again each quarter; six months of one held through a backtest, its principal and its interest booked in each currency; and a right to receive a fixed rate exercised into a swap whose first period is a short one |
 
 ## Reading order
 

@@ -1213,6 +1213,27 @@ def _entry(kind: ScheduleKind, at: float, identity: str, item: object) -> Schedu
     return ScheduleEntry(kept_instant(at), _PLACE[kind], kind, identity, item)
 
 
+def _distribution_names(
+    distributions: Iterable[ScheduledDistribution],
+) -> Callable[[ScheduledDistribution], str]:
+    """What each distribution is known by: its holding and its kind.
+
+    And its currency, where one holding is paid the same kind in two at one instant (v4.5,
+    ADR-0113), as each side of a cross-currency swap is.
+    """
+
+    paid_in: dict[tuple[str, str, float], set[str]] = {}
+    for d in distributions:
+        paid_in.setdefault((d.asset_id, d.kind.value, kept_instant(d.at)), set()).add(d.currency)
+
+    def named(d: ScheduledDistribution) -> str:
+        name = f"{d.asset_id}:{d.kind.value}"
+        alone = len(paid_in[d.asset_id, d.kind.value, kept_instant(d.at)]) == 1
+        return name if alone else f"{name}:{d.currency}"
+
+    return named
+
+
 def _daily_entries(
     interest: Iterable[ScheduledInterest | DailyInterest],
     borrow_fees: Iterable[ScheduledBorrowFee | DailyBorrowFee],
@@ -1320,6 +1341,8 @@ class RunSchedule:
 
         exchanges = tuple(exchanges)
         payments = tuple(payments)
+        distributions = tuple(distributions)
+        named = _distribution_names(distributions)
         _require_payments(payments, exchanges)
         entries = [
             *(_entry(ScheduleKind.OBSERVATION, d.known_at, d.delivery_id, d) for d in observations),
@@ -1338,10 +1361,7 @@ class RunSchedule:
                 )
                 for c in cash_flows
             ),
-            *(
-                _entry(ScheduleKind.DISTRIBUTION, d.at, f"{d.asset_id}:{d.kind.value}", d)
-                for d in distributions
-            ),
+            *(_entry(ScheduleKind.DISTRIBUTION, d.at, named(d), d) for d in distributions),
             *(_entry(ScheduleKind.FUNDING_RATE, f.at, f.asset_id, f) for f in funding_rates),
             *(_entry(ScheduleKind.SPLIT, s.at, s.split.asset_id, s) for s in splits),
             *(_entry(ScheduleKind.TIMER, t.timestamp, t.timer_id, t) for t in timers),

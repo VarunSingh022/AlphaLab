@@ -26,7 +26,7 @@ durability table.
 | [`generate_public_calls.py`](generate_public_calls.py) | Writes that record, from this source or another checkout's |
 | `tests/regression/test_a_released_call_is_still_accepted.py` | Fails on a call a recorded release accepted and this source does not, and on a protocol that asks for more |
 
-At v4.5.0 the manifest records 49 packages and 12 documented modules, 3,614 exports and 35 shared names
+At v4.5.0 the manifest records 49 packages and 12 documented modules, 3,632 exports and 35 shared names
 (`test_public_api_manifest.py` holds this sentence to the manifest).
 
 ## Stability from v4.0

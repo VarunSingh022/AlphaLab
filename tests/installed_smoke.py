@@ -82,6 +82,7 @@ EXAMPLES = (
     "108_three_strategies_that_make_one_decision.py",
     "109_close_an_arbitrage_by_converting.py",
     "110_an_option_when_oil_is_worth_less_than_nothing.py",
+    "111_swap_one_currency_for_another.py",
 )
 
 
