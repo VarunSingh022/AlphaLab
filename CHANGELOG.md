@@ -14,6 +14,18 @@ changed. The current state of the project is in `README.md`, `ROADMAP.md` and
 
 ---
 
+# [4.5.0] - Unreleased
+
+**In development on `work/v4.5.0-development`; not released.** The v4.5.0 programme
+examines the engine from its code rather than from its own inventory, asks what a
+researcher anywhere in the world would need of it, runs thirty-five strategy experiments
+through it over five iterations each, corrects what they find and holds every document
+to what the engine does. Its record is `docs/work/v4.5.0/`. Additive on the v4.4
+contract: every v4.2.1, v4.3.0 and v4.4.0 call, payload and identity stays as it was
+unless an entry below says it was wrong.
+
+---
+
 # [4.4.0] - 2026-12-27
 
 **The engine completed. What every release since v2.0 had left for later is built or
