@@ -4013,6 +4013,30 @@
 "alphalab.execution.CapacityResult": {
 "__init__": "method (self, capacity, constraint, binding_asset_id, per_asset, assumptions)"
 },
+"alphalab.execution.Charge": {
+"__init__": "method (self, name, basis, rates, sides, role=..., minimum=..., maximum=..., maximum_fraction=..., rounding=..., whole=..., of=..., assets=..., passive=...)",
+"bands_at": "method (self, at)",
+"counts_the_order": "property",
+"falls_on": "method (self, context)",
+"on_an_order": "method (self, units, value, measure, bands)"
+},
+"alphalab.execution.ChargeRate": {
+"__init__": "method (self, rate, effective_at=..., above=...)"
+},
+"alphalab.execution.ChargeRounding": {
+"__init__": "method (self, step, direction, ties=...)",
+"round": "method (self, amount)"
+},
+"alphalab.execution.ChargeSchedule": {
+"__init__": "method (self, charges)",
+"calculate": "method (self, fill_quantity, fill_price)",
+"commission": "method (self, context, cash_base)",
+"costs": "method (self, *, spread, slippage, impact)",
+"fee": "method (self, context, cash_base)",
+"itemize": "method (self, context, cash_base)",
+"require_every_role": "method (self, model)",
+"tax": "method (self, context, cash_base)"
+},
 "alphalab.execution.CheapestVenue": {
 "__init__": "method (self)",
 "choose": "method (self, venues, cost_at)"
@@ -4038,7 +4062,7 @@
 "commission": "method (self, context, cash_base)"
 },
 "alphalab.execution.CostContext": {
-"__init__": "method (self, asset_id, side, quantity, reference_price, currency, venue, timestamp, bid=..., ask=..., available_liquidity=..., minor_units=..., level_price=..., economics=..., order_filled=..., order_consideration=...)",
+"__init__": "method (self, asset_id, side, quantity, reference_price, currency, venue, timestamp, bid=..., ask=..., available_liquidity=..., minor_units=..., level_price=..., economics=..., order_filled=..., order_consideration=..., passive=...)",
 "money": "method (self, amount)",
 "participation": "property",
 "worth": "method (self, price)"
@@ -4059,6 +4083,7 @@
 },
 "alphalab.execution.ExecutionCostModel": {
 "__init__": "method (self, spread_model, slippage_model, impact_model, commission_model, fee_model, tax_model)",
+"charged": "method (self, context, fill_price)",
 "fill_price": "method (self, context, costs)",
 "fill_price_from": "static (context, concession)",
 "in_money": "method (self, context, costs)",
@@ -4106,7 +4131,7 @@
 "alphalab.execution.ExecutionSimulator": {
 "__init__": "method (self, commission_model=..., slippage_model=..., latency_model=..., cost_model=..., maker_commission_model=...)",
 "book_costs": "property",
-"context": "method (self, instruction, fill_quantity, market_price, timestamp, bid=..., ask=..., available_liquidity=..., level_price=...)",
+"context": "method (self, instruction, fill_quantity, market_price, timestamp, bid=..., ask=..., available_liquidity=..., level_price=..., *, passive=...)",
 "costs": "property",
 "is_frictionless": "property",
 "passive_costs": "property",
@@ -6954,6 +6979,7 @@
 "alphalab.oms.Order": {
 "__init__": "method (self, order_id, strategy_id, asset_id, side, order_type, status, quantity, filled_quantity, remaining_quantity, limit_price, stop_price, average_fill_price, created_at, updated_at, metadata=..., time_in_force=..., expire_at=..., triggered_at=...)",
 "accept": "method (self, timestamp)",
+"averaged": "static (filled, average, fill_qty, fill_price)",
 "cancel": "method (self, timestamp)",
 "expire": "method (self, timestamp)",
 "fill": "method (self, fill_qty, fill_price, timestamp)",
@@ -9744,6 +9770,10 @@
 "alphalab.runtime.ExecutionPipelineState": {
 "__init__": "method (self, config, market, strategy, allocation, risk, oms, execution, portfolio, analytics, market_prices=..., fills=..., trades=..., trade_records=..., portfolio_snapshots=..., unpriced_assets=..., id_position=...)"
 },
+"alphalab.runtime.FillCharges": {
+"__init__": "method (self, execution_id, order_id, asset_id, venue, timestamp, currency, commission, fees, tax, named)",
+"total": "property"
+},
 "alphalab.runtime.HeardEvent": {
 "__init__": "method (self, event, decision, settled=...)",
 "is_break": "property"
@@ -9904,6 +9934,9 @@
 },
 "alphalab.runtime.chain_schedule_verification": {
 "()": "function (payloads, schedule_binding)"
+},
+"alphalab.runtime.charges_paid": {
+"()": "function (state)"
 },
 "alphalab.runtime.checkpoint": {
 "()": "function (state, previous=..., *, schedule=...)"

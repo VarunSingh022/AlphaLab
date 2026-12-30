@@ -91,6 +91,11 @@ class ExecutionSimulator:
     cost_model: ExecutionCostModel | None = field(default=None)
     maker_commission_model: CommissionModel | None = None
 
+    def __post_init__(self) -> None:
+        if self.maker_commission_model is not None:
+            # Two answers to what a resting fill pays are refused here, and not at the first.
+            _ = self.passive_costs
+
     @property
     def is_frictionless(self) -> bool:
         """Whether every cost role charges nothing by construction.
@@ -194,6 +199,8 @@ class ExecutionSimulator:
         ask: Decimal | None = None,
         available_liquidity: Decimal | None = None,
         level_price: Decimal | None = None,
+        *,
+        passive: bool = False,
     ) -> CostContext:
         """Project one instruction and its decided quantity into a cost context.
 
@@ -218,6 +225,7 @@ class ExecutionSimulator:
             instruction.economics,
             instruction.filled,  # order_filled
             instruction.consideration,  # order_consideration
+            passive,
         )
 
     def simulate_costs(
@@ -256,6 +264,7 @@ class ExecutionSimulator:
                 ask,
                 available_liquidity,
                 level_price,
+                passive=passive,
             )
         )
 
@@ -310,6 +319,7 @@ class ExecutionSimulator:
             ask,
             available_liquidity,
             level_price,
+            passive=passive,
         )
         model = (
             self.costs

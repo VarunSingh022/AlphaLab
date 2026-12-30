@@ -37,6 +37,17 @@ unless an entry below says it was wrong.
   - A record or a book that states one is written at the instrument snapshot's version 6 and the
     portfolio's version 7; every other is written as v4.4 wrote it.
   - A `ContractValue` of a caller's own runs, and is refused where the run is saved.
+- **An order charged as its market and its broker state it** (ADR-0103, V45-F06, V45-F07). A
+  minimum of 100 on an order that filled three times was 300, since a model of a fill cannot know
+  the order. A `ChargeSchedule` states each `Charge` by name: a fraction of the value, an amount a
+  unit, an amount for the order, or a fraction of other charges. Its rates change on a date or with
+  size, it has a least and a most, and it is rounded as its market rounds it. A fill pays what it
+  adds to the order's charge, so whatever is taken once is taken once.
+  - `ChargeSchedule.costs(spread=, slippage=, impact=)` is the `ExecutionCostModel` that takes
+    them. One that would ask the schedule for some of its charges and not others is refused.
+  - `charges_paid(run.pipeline)` itemizes every fill of a run afterwards, by commission, fees and
+    tax and by each charge's name (`FillCharges`), and holds the sum to what the book was charged.
+  - AlphaLab still ships no rate of any market.
 - **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked
   `commission(context, cash_base)`; one written for v4.4 is asked what it was.
   `ExecutionCostModel.in_money` is what a whole fill costs, in one currency.

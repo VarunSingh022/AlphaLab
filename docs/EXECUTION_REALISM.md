@@ -203,6 +203,82 @@ expiry it reaches still expires it.
 
 ---
 
+## What an order is charged
+
+An `ExecutionCostModel` has six roles. Three move the fill's price, and three are cash:
+commission, fees and tax. The simple models charge a fraction, an amount a share or an amount a
+fill. Markets and brokers mostly charge the *order*, and a `ChargeSchedule` states that (v4.5,
+ADR-0103):
+
+```python
+from decimal import Decimal
+
+from alphalab.conventions import RoundingDirection, Ties
+from alphalab.core.enums import Side
+from alphalab.execution import (
+    BOTH_SIDES,
+    Charge,
+    ChargeBasis,
+    ChargeRate,
+    ChargeRole,
+    ChargeRounding,
+    ChargeSchedule,
+    NoImpact,
+    NoSlippage,
+    NoSpread,
+)
+
+schedule = ChargeSchedule(
+    (
+        Charge(
+            "brokerage",
+            ChargeBasis.VALUE,
+            (ChargeRate(Decimal("0.0008")),),
+            BOTH_SIDES,
+            role=ChargeRole.COMMISSION,
+            minimum=Decimal(100),  # an order's, and not a fill's
+        ),
+        Charge(
+            "stamp duty",
+            ChargeBasis.VALUE,
+            (ChargeRate(Decimal("0.001")),),
+            frozenset({Side.BUY}),
+            role=ChargeRole.TAX,
+            rounding=ChargeRounding(Decimal(1), RoundingDirection.UP),
+        ),
+        Charge(
+            "tax on brokerage",
+            ChargeBasis.CHARGES,
+            (ChargeRate(Decimal("0.10")),),
+            BOTH_SIDES,
+            role=ChargeRole.TAX,
+            of=("brokerage",),
+            rounding=ChargeRounding(Decimal("0.01"), RoundingDirection.NEAREST, Ties.UP),
+        ),
+    )
+)
+costs = schedule.costs(spread=NoSpread(), slippage=NoSlippage(), impact=NoImpact())
+```
+
+- **A fill pays what it adds to the order's charge.** So a minimum, a cap, a flat charge and a
+  rounding are each taken once, however many fills there are.
+- **A rate may change on a date.** Give a `ChargeRate` for each, with its `effective_at`. An
+  order still working then pays the new rate on what it fills from there.
+- **A rate may change with size**: `above` says from where, and `whole` whether the whole order
+  is then at that rate or only what lies beyond.
+- **The rates are yours.** AlphaLab ships none. `docs/work/v4.5.0/MARKET_CONVENTIONS.md` lists
+  the ones its own tests use, each with its publisher and the day it was read.
+- **A proportional charge is of what the fill is worth**, a contract's multiplier in it.
+
+`charges_paid(result.run.pipeline)` says afterwards what every fill paid, by role and by the
+name of each charge, worked out from the run's own record and held to what the book was charged.
+`tests/integration/test_what_an_order_is_charged.py` holds all of this through every driver.
+
+A rate that depends on the month's volume, or on what else an account traded that day, is not
+seen from one order. State the rate that applied.
+
+---
+
 ## Resting orders wait their turn
 
 Give `BacktestEngine.run` or `ReplayBacktest.run` a queue model --

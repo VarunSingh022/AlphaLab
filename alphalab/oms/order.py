@@ -189,16 +189,21 @@ class Order:
             raise InvalidTransitionError(
                 f"A fill of {fill_qty} is not a fill; a fill moves a positive quantity."
             )
+        return self.averaged(self.filled_quantity, self.average_fill_price, fill_qty, fill_price)
+
+    @staticmethod
+    def averaged(
+        filled: Decimal, average: Decimal, fill_qty: Decimal, fill_price: Decimal
+    ) -> tuple[Decimal, Decimal]:
+        """What ``filled`` units at ``average`` are with ``fill_qty`` more at ``fill_price``."""
+
         # In the pinned accounting context: a volume-weighted average must not
         # depend on the caller's decimal precision or rounding (ACC-004).
         ctx = ACCOUNTING_CONTEXT
-        new_filled = ctx.add(self.filled_quantity, fill_qty)
+        new_filled = ctx.add(filled, fill_qty)
         new_avg = plain(
             ctx.divide(
-                ctx.add(
-                    ctx.multiply(self.filled_quantity, self.average_fill_price),
-                    ctx.multiply(fill_qty, fill_price),
-                ),
+                ctx.add(ctx.multiply(filled, average), ctx.multiply(fill_qty, fill_price)),
                 new_filled,
             )
         )

@@ -9,8 +9,8 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Open | 28 |
-| Fixed | 9 |
+| Open | 26 |
+| Fixed | 11 |
 
 | Kind | How many |
 | --- | --- |
@@ -35,8 +35,8 @@ researcher, and what became of it.
 | V45-F03 What execution cost, measured without the multiplier | bug | major | 1 | Fixed |
 | V45-F04 An odd remainder of a holding can never be sold | missing functionality | major | 1 | Open |
 | V45-F05 Shares bought today can be sold today where the market forbids it | missing functionality | major | 1 | Open |
-| V45-F06 A commission per order, or its minimum, cannot be stated | missing functionality | major | 1 | Open |
-| V45-F07 A charge whose rate changed, or that is rounded its own way, cannot be stated | missing functionality | major | 1 | Open |
+| V45-F06 A commission per order, or its minimum, cannot be stated | missing functionality | major | 1 | Fixed |
+| V45-F07 A charge whose rate changed, or that is rounded its own way, cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F08 Reference terms that change cannot be stated within a run | architectural limitation | major | 1 | Open |
 | V45-F09 A dividend is paid on the day it is earned, and never taxed | missing functionality | major | 1 | Open |
 | V45-F10 A liquidity cap is taken once by every order | bug | major | 1 | Open |
@@ -146,7 +146,7 @@ researcher, and what became of it.
 
 ## V45-F06: A commission per order, or its minimum, cannot be stated
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/execution/commission.py; alphalab/execution/costs.py CostContext
 - **What it is for.** Say what a fill costs.
@@ -157,10 +157,12 @@ researcher, and what became of it.
 - **Who meets it.** Any agreement with a minimum ticket or a charge per order
 - **Solution.** Tell the cost model what the order has filled already, and offer charges stated per order with a minimum and a maximum.
 - **What must hold.** One, two and three fills of one order pay the same; a second order pays again.
+- **What was done.** ADR-0103. A Charge is worked out on what the order has come to and a fill pays what it adds, so a minimum, a cap and a flat charge are each taken once.
+- **Held by.** `tests/integration/test_what_an_order_is_charged.py::test_an_order_that_fills_in_parts_pays_its_minimum_once`, `tests/integration/test_what_an_order_is_charged.py::test_two_orders_in_one_asset_each_pay_their_own`, `tests/integration/test_what_an_order_is_charged.py::test_a_plans_children_are_one_order_to_the_broker`, `tests/unit/execution/test_charges.py::test_a_minimum_is_an_orders_and_not_a_fills`, `tests/unit/execution/test_charges.py::test_an_order_past_its_minimum_pays_what_is_beyond_it`, `tests/unit/execution/test_charges.py::test_an_order_in_any_parts_is_charged_what_it_is_whole`
 
 ## V45-F07: A charge whose rate changed, or that is rounded its own way, cannot be stated
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/execution/costs.py
 - **What it is for.** State fees and taxes.
@@ -171,6 +173,8 @@ researcher, and what became of it.
 - **Who meets it.** India, Hong Kong, Korea, the United Kingdom; any market over a rate change
 - **Solution.** Charges that state their dates, sides, rounding and scope, itemised by name.
 - **What must hold.** Each published example to the cent, on both sides of its date.
+- **What was done.** ADR-0103. A charge's rates take effect at instants, and each charge states its rounding, taken once on the order. charges_paid itemizes a run's charges by name.
+- **Held by.** `tests/integration/test_what_an_order_is_charged.py::test_a_tax_that_changes_during_the_run_has_the_rate_of_each_day`, `tests/integration/test_what_an_order_is_charged.py::test_a_hong_kong_trade_pays_each_of_its_charges_as_each_is_rounded`, `tests/integration/test_what_an_order_is_charged.py::test_an_order_in_parts_is_rounded_once`, `tests/integration/test_what_an_order_is_charged.py::test_every_released_workloads_charges_are_what_its_book_was_charged`, `tests/unit/execution/test_charges.py::test_a_tax_has_the_rate_of_its_day`, `tests/unit/execution/test_charges.py::test_stamp_duty_reserve_tax_to_the_nearest_penny_half_up`
 
 ## V45-F08: Reference terms that change cannot be stated within a run
 

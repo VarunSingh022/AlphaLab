@@ -227,6 +227,8 @@ class CostContext:
         order_consideration: What that came to, in ``currency``. With these a charge
             stated by the order -- a minimum commission, a flat fee an order -- is taken
             once, however many fills it takes (:mod:`alphalab.execution.charges`).
+        passive: Whether the fill rested and was taken, and did not take (v4.5): what a
+            venue that charges the two apart asks.
     """
 
     asset_id: str
@@ -244,6 +246,7 @@ class CostContext:
     economics: InstrumentEconomics | None = None
     order_filled: Decimal = _ZERO
     order_consideration: Decimal = _ZERO
+    passive: bool = False
 
     def worth(self, price: Decimal) -> Decimal:
         """What this fill is worth at ``price``, in ``currency``: a magnitude, exact."""
@@ -751,6 +754,12 @@ class ExecutionCostModel:
     fee_model: FeeModel
     tax_model: TaxModel
 
+    def __post_init__(self) -> None:
+        for role in (self.commission_model, self.fee_model, self.tax_model):
+            answers = getattr(role, "require_every_role", None)
+            if answers is not None:
+                answers(self)
+
     def quote(self, context: CostContext) -> ExecutionCosts:
         """Itemize what a fill described by ``context`` costs.
 
@@ -777,16 +786,7 @@ class ExecutionCostModel:
 
         ctx = ACCOUNTING_CONTEXT
         fill_price = self.fill_price_from(context, ctx.add(ctx.add(spread, slippage), impact))
-        cash_base = context.worth(fill_price)
-
-        model = self.commission_model
-        commission = context.money(
-            model.commission(context, cash_base)
-            if hasattr(model, "commission")
-            else model.calculate(context.quantity, fill_price)
-        )
-        fees = context.money(self.fee_model.fee(context, cash_base))
-        tax = context.money(self.tax_model.tax(context, cash_base))
+        commission, fees, tax = self.charged(context, fill_price)
 
         return ExecutionCosts(
             spread,
@@ -795,6 +795,28 @@ class ExecutionCostModel:
             commission,
             fees,
             tax,
+        )
+
+    def charged(
+        self, context: CostContext, fill_price: Decimal
+    ) -> tuple[Decimal, Decimal, Decimal]:
+        """The commission, the fees and the tax on a fill at ``fill_price``, each as money.
+
+        What :meth:`quote` charges, once the price is known (v4.5): what a recorded fill paid
+        is worked out again from its own price by it.
+        """
+
+        cash_base = context.worth(fill_price)
+        model = self.commission_model
+        commission = (
+            model.commission(context, cash_base)
+            if hasattr(model, "commission")
+            else model.calculate(context.quantity, fill_price)
+        )
+        return (
+            context.money(commission),
+            context.money(self.fee_model.fee(context, cash_base)),
+            context.money(self.tax_model.tax(context, cash_base)),
         )
 
     @staticmethod

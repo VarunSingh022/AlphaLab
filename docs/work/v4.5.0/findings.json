@@ -122,8 +122,16 @@
    "severity": "major",
    "solution": "Tell the cost model what the order has filled already, and offer charges stated per order with a minimum and a maximum.",
    "regression": "One, two and three fills of one order pay the same; a second order pays again.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_an_order_is_charged.py::test_an_order_that_fills_in_parts_pays_its_minimum_once",
+    "tests/integration/test_what_an_order_is_charged.py::test_two_orders_in_one_asset_each_pay_their_own",
+    "tests/integration/test_what_an_order_is_charged.py::test_a_plans_children_are_one_order_to_the_broker",
+    "tests/unit/execution/test_charges.py::test_a_minimum_is_an_orders_and_not_a_fills",
+    "tests/unit/execution/test_charges.py::test_an_order_past_its_minimum_pays_what_is_beyond_it",
+    "tests/unit/execution/test_charges.py::test_an_order_in_any_parts_is_charged_what_it_is_whole"
+   ],
+   "done": "ADR-0103. A Charge is worked out on what the order has come to and a fill pays what it adds, so a minimum, a cap and a flat charge are each taken once."
   },
   {
    "id": "V45-F07",
@@ -140,8 +148,16 @@
    "severity": "major",
    "solution": "Charges that state their dates, sides, rounding and scope, itemised by name.",
    "regression": "Each published example to the cent, on both sides of its date.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_an_order_is_charged.py::test_a_tax_that_changes_during_the_run_has_the_rate_of_each_day",
+    "tests/integration/test_what_an_order_is_charged.py::test_a_hong_kong_trade_pays_each_of_its_charges_as_each_is_rounded",
+    "tests/integration/test_what_an_order_is_charged.py::test_an_order_in_parts_is_rounded_once",
+    "tests/integration/test_what_an_order_is_charged.py::test_every_released_workloads_charges_are_what_its_book_was_charged",
+    "tests/unit/execution/test_charges.py::test_a_tax_has_the_rate_of_its_day",
+    "tests/unit/execution/test_charges.py::test_stamp_duty_reserve_tax_to_the_nearest_penny_half_up"
+   ],
+   "done": "ADR-0103. A charge's rates take effect at instants, and each charge states its rounding, taken once on the order. charges_paid itemizes a run's charges by name."
   },
   {
    "id": "V45-F08",
