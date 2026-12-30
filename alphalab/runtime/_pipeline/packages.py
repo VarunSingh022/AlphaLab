@@ -81,6 +81,7 @@ from alphalab.runtime._pipeline.reports import (
 from alphalab.runtime._pipeline.risk_checks import _evaluate_risk
 from alphalab.runtime._pipeline.routing import _allocate
 from alphalab.runtime._pipeline.settlement import _forward_refusal
+from alphalab.runtime._pipeline.shared import _taken_already
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.venues import (
     _await_latency,
@@ -779,7 +780,10 @@ def _package_turn(
         if current.execution.walked is not None:
             asked, book = _book_for(current, None, leg.asset_id, policy)
         if book is None or opened is not None:
-            decision = _decide_fill(asked, leg, leg_event, price, _whole_units(current))
+            taken_already = _taken_already(current, leg.asset_id, leg.side, leg_event)
+            decision = _decide_fill(
+                asked, leg, leg_event, price, _whole_units(current), taken=taken_already
+            )
         elif not book.stands:
             return current, _NO_ROUTING  # no displayed book to take from: the package waits
         else:

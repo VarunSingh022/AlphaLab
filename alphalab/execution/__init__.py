@@ -124,6 +124,7 @@ from alphalab.execution.policy import (
     LiquidityCappedFill,
     LiquidityContext,
     RestRemainder,
+    SharedLiquidityCap,
     StaticFill,
     StrictLiquidityCappedFill,
 )
@@ -341,6 +342,7 @@ __all__ = [
     "ScheduleBasis",
     "ScheduleCost",
     "ScheduledSlice",
+    "SharedLiquidityCap",
     "ShortfallAgainstModel",
     "Slicing",
     "SlippageMeasurement",

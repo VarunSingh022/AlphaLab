@@ -71,6 +71,16 @@ def _validate_segments(segments: tuple[RollSegment, ...], method: AdjustmentMeth
                 "final segment and must provide both outgoing_roll_price and "
                 "incoming_roll_price."
             )
+        if method is AdjustmentMethod.RATIO_ADJUSTED and not (
+            segment.outgoing_roll_price > 0 and segment.incoming_roll_price > 0
+        ):
+            raise FuturesInputError(
+                f"Segment {i} ('{segment.contract.underlying_asset_id}') rolls from "
+                f"{segment.outgoing_roll_price} to {segment.incoming_roll_price}: a ratio of "
+                "prices at or below zero turns every earlier price's sign or loses it. Adjust "
+                "such a series by the difference (BACK_ADJUSTED), or leave it as it is "
+                "(UNADJUSTED)."
+            )
 
 
 def _shift_bar(bar: Bar, adjustment: Decimal) -> Bar:
@@ -112,8 +122,9 @@ def build_continuous_series(
     caller (v4.4, V44-F69).
 
     Raises:
-        FuturesInputError: If segments is empty, or (for BACK_ADJUSTED/RATIO_ADJUSTED)
-            any non-final segment is missing roll prices.
+        FuturesInputError: If segments is empty, (for BACK_ADJUSTED/RATIO_ADJUSTED)
+            any non-final segment is missing roll prices, or (for RATIO_ADJUSTED) one of
+            them is not above zero.
     """
     _validate_segments(segments, method)
     with localcontext(STARTING_CONTEXT):
@@ -126,31 +137,29 @@ def _spliced(segments: tuple[RollSegment, ...], method: AdjustmentMethod) -> tup
 
     # First pass: walk newest -> oldest, computing each segment's cumulative
     # adjustment relative to the current (last) segment, which is always the anchor.
-    segment_adjustment = [Decimal("0")] * len(segments)
-    segment_ratio = [Decimal("1")] * len(segments)
-    cumulative_add = Decimal("0")
-    cumulative_ratio = Decimal("1")
+    # Only the method's own: a roll at a price of zero has a difference and no ratio.
+    additive = method is AdjustmentMethod.BACK_ADJUSTED
+    adjustments = [Decimal("0") if additive else Decimal("1")] * len(segments)
+    cumulative = adjustments[-1]
 
     for i in range(len(segments) - 1, -1, -1):
-        segment_adjustment[i] = cumulative_add
-        segment_ratio[i] = cumulative_ratio
+        adjustments[i] = cumulative
 
         if i > 0:
             prior = segments[i - 1]
             assert prior.outgoing_roll_price is not None
             assert prior.incoming_roll_price is not None
-            cumulative_add += prior.incoming_roll_price - prior.outgoing_roll_price
-            cumulative_ratio *= prior.incoming_roll_price / prior.outgoing_roll_price
+            if additive:
+                cumulative += prior.incoming_roll_price - prior.outgoing_roll_price
+            else:
+                cumulative *= prior.incoming_roll_price / prior.outgoing_roll_price
 
     # Second pass: walk oldest -> newest, applying each segment's adjustment. Both
     # segment order and each segment's internal bar order are already correct here,
     # so no reversal is needed.
-    result: list[Bar] = []
-    for i, segment in enumerate(segments):
-        for bar in segment.bars:
-            if method is AdjustmentMethod.BACK_ADJUSTED:
-                result.append(_shift_bar(bar, segment_adjustment[i]))
-            else:
-                result.append(_scale_bar(bar, segment_ratio[i]))
-
-    return tuple(result)
+    adjusted = _shift_bar if additive else _scale_bar
+    return tuple(
+        adjusted(bar, adjustment)
+        for segment, adjustment in zip(segments, adjustments, strict=True)
+        for bar in segment.bars
+    )

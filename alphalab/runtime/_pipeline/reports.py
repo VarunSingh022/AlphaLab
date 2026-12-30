@@ -50,6 +50,7 @@ from alphalab.runtime._pipeline.records import _own_market, _trade_record
 from alphalab.runtime._pipeline.risk_checks import _release_if_terminal, _released_allocation
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime._pipeline.settlement import _book_fx_deal
+from alphalab.runtime._pipeline.shared import _and_taken
 from alphalab.runtime._pipeline.values import (
     _available_quantity,
     _available_quote,
@@ -131,6 +132,7 @@ def _execute_order(
     instruction = _instruction(order, state)
     quantity = decision.quantity if decision.quantity is not None else order.remaining_quantity
     bid, ask = _available_quote(event) if event is not None else (None, None)
+    of_the_event = available is None and event is not None
     if available is None and event is not None:
         available = _available_quantity(event, order.side)
     execution = ExecutionEngine.simulate(
@@ -149,7 +151,10 @@ def _execute_order(
         available_liquidity=available,
         passive=passive,
     )
-    return evolve(state, execution=execution), execution.history[before:]
+    reports = execution.history[before:]
+    if of_the_event and execution.taken is not None:
+        execution = _and_taken(execution, order.asset_id, order.side, reports)
+    return evolve(state, execution=execution), reports
 
 
 def _apply_reports(

@@ -223,13 +223,14 @@ def test_the_schema_constant_is_ten() -> None:
     status enum's name (API-001), v4.0 for how the sizing model and the
     simulator were configured (PER-008), v4.3 for M8's execution options
     (ADR-0060) -- version 9 written only when a run declares one, so a run
-    declaring none still writes version 8 -- and v4.4 for how an account values
+    declaring none still writes version 8 -- v4.4 for how an account values
     its forwards before they settle (ADR-0084), version 10 written only when it
-    states it. Every earlier version is upgraded by ``PIPELINE_SCHEMA_HISTORY``
-    rather than refused.
+    states it, and v4.5 for what a run took of what an instrument last showed
+    (V45-F10), version 11 written only where its reports do not say. Every earlier
+    version is upgraded by ``PIPELINE_SCHEMA_HISTORY`` rather than refused.
     """
 
-    assert PIPELINE_SNAPSHOT_SCHEMA == 10
+    assert PIPELINE_SNAPSHOT_SCHEMA == 11
 
 
 def test_the_constant_is_not_an_alias_of_the_shared_default() -> None:
@@ -240,7 +241,7 @@ def test_the_constant_is_not_an_alias_of_the_shared_default() -> None:
     source = inspect.getsource(pipeline_snapshot)
 
     assert not hasattr(pipeline_snapshot, "DEFAULT_SCHEMA_VERSION")
-    assert "PIPELINE_SNAPSHOT_SCHEMA: Final = 10" in source
+    assert "PIPELINE_SNAPSHOT_SCHEMA: Final = 11" in source
     assert "= DEFAULT_SCHEMA_VERSION" not in source
 
 
@@ -249,11 +250,11 @@ def test_capture_declares_the_version_its_configuration_implies() -> None:
     version 10 only when its account states how its forwards are valued (ADR-0084)."""
 
     state, _, _ = _state()
-    assert capture(state).schema_version == 8 == PIPELINE_SNAPSHOT_SCHEMA - 2
+    assert capture(state).schema_version == 8 == PIPELINE_SNAPSHOT_SCHEMA - 3
     assert _payload(state)["schema_version"] == 8
 
     next_open = replace(state, config=replace(state.config, fill_timing=FillTiming.NEXT_OPEN))
-    assert capture(next_open).schema_version == 9 == PIPELINE_SNAPSHOT_SCHEMA - 1
+    assert capture(next_open).schema_version == 9 == PIPELINE_SNAPSHOT_SCHEMA - 2
     payload = _payload(next_open)
     assert payload["schema_version"] == 9
     assert payload["config"]["fill_timing"] == "next_open"
@@ -262,7 +263,7 @@ def test_capture_declares_the_version_its_configuration_implies() -> None:
     # The highest version its configuration implies, whichever setting implies it.
     for config in (state.config, next_open.config):
         valued = _valuing_its_forwards(replace(state, config=config))
-        assert capture(valued).schema_version == PIPELINE_SNAPSHOT_SCHEMA == 10
+        assert capture(valued).schema_version == 10 == PIPELINE_SNAPSHOT_SCHEMA - 1
         payload = _payload(valued)
         assert payload["schema_version"] == 10
         assert payload["config"]["account"]["forwards"] == {

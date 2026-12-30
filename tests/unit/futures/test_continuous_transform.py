@@ -42,6 +42,7 @@ from alphalab.futures import (
     continuous_series,
     futures_symbol,
 )
+from alphalab.futures.roll import RollSegment, build_continuous_series
 from alphalab.market.bar import Bar, TimeFrame
 from alphalab.persistence.serializer import serialize
 
@@ -207,3 +208,28 @@ def test_one_identity_is_one_series_whatever_its_callers_precision(
     if method is AdjustmentMethod.RATIO_ADJUSTED:
         # As it always was for a caller who changed nothing: twenty-eight digits.
         assert max(len(bar.close.as_tuple().digits) for bar in reference.bars) == 28
+
+
+@pytest.mark.parametrize(
+    ("outgoing", "incoming"), [("-37.63", "20.43"), ("0", "20.43"), ("18.27", "-1"), ("18.27", "0")]
+)
+def test_a_ratio_through_zero_is_refused_and_a_difference_is_not(
+    outgoing: str, incoming: str
+) -> None:
+    """May 2020 crude settled at -37.63 on 20 April, and June at 20.43 (V45-F18).
+
+    Their ratio turned an earlier 18.27 into -9.92 without a word.
+    """
+
+    earlier, later = (
+        bars(JUNE, date(2025, 6, 2), date(2025, 6, 3), "18"),
+        bars(SEPTEMBER, date(2025, 6, 4), date(2025, 6, 5), "20"),
+    )
+    segments = (
+        RollSegment(JUNE, tuple(earlier), Decimal(outgoing), Decimal(incoming)),
+        RollSegment(SEPTEMBER, tuple(later), None, None),
+    )
+    with pytest.raises(FuturesInputError, match=r"at or below zero.*BACK_ADJUSTED"):
+        build_continuous_series(segments, AdjustmentMethod.RATIO_ADJUSTED)
+    shifted = build_continuous_series(segments, AdjustmentMethod.BACK_ADJUSTED)
+    assert shifted[0].close - earlier[0].close == Decimal(incoming) - Decimal(outgoing)

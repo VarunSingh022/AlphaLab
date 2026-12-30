@@ -600,7 +600,8 @@
 },
 "alphalab.allocation.EqualWeightSizing": {
 "__init__": "method (self, num_assets)",
-"calculate": "method (self, intent, budget, price)"
+"calculate": "method (self, intent, budget, price)",
+"uncut": "method (self, intent, budget, price)"
 },
 "alphalab.allocation.EqualWeights": {
 "__init__": "method (self, fraction)",
@@ -611,13 +612,15 @@
 "rendering": "method (self)"
 },
 "alphalab.allocation.FixedDollarSizing": {
-"calculate": "method (self, intent, budget, price)"
+"calculate": "method (self, intent, budget, price)",
+"uncut": "method (self, intent, budget, price)"
 },
 "alphalab.allocation.FixedQuantitySizing": {
-"calculate": "method (self, intent, budget, price)"
+"calculate": "method (self, intent, budget, price)",
+"uncut": "method (self, intent, budget, price)"
 },
 "alphalab.allocation.IntentAllocator": {
-"size_intent": "static (intent, budget, market_prices, sizing_model)",
+"size_intent": "static (intent, budget, market_prices, sizing_model, lot=...)",
 "size_intents": "static (intents, budget, market_prices, sizing_model)"
 },
 "alphalab.allocation.LimitCheck": {
@@ -663,11 +666,13 @@
 "__init__": "method (self, strategy_id, quantity)"
 },
 "alphalab.allocation.TargetWeightSizing": {
-"calculate": "method (self, intent, budget, price)"
+"calculate": "method (self, intent, budget, price)",
+"uncut": "method (self, intent, budget, price)"
 },
 "alphalab.allocation.VolatilityTargetSizing": {
 "__init__": "method (self, target_vol, asset_vols)",
-"calculate": "method (self, intent, budget, price)"
+"calculate": "method (self, intent, budget, price)",
+"uncut": "method (self, intent, budget, price)"
 },
 "alphalab.allocation.allocate_capital": {
 "()": "function (plan, converter)"
@@ -1726,7 +1731,7 @@
 "decide": "method (self, context)"
 },
 "alphalab.backtesting.LiquidityContext": {
-"__init__": "method (self, asset_id, side, requested_quantity, price, available_quantity, timestamp)"
+"__init__": "method (self, asset_id, side, requested_quantity, price, available_quantity, timestamp, taken=...)"
 },
 "alphalab.backtesting.MarketDataset": {
 "__init__": "method (self, dataset_id, records)",
@@ -1922,6 +1927,10 @@
 "base": "property",
 "conversion_id": "property",
 "currency": "property"
+},
+"alphalab.backtesting.SharedLiquidityCap": {
+"__init__": "method (self, participation_rate, sizes_required)",
+"decide": "method (self, context)"
 },
 "alphalab.backtesting.StaticFill": {
 "__init__": "method (self, status=..., quantity=...)",
@@ -4139,7 +4148,7 @@
 "simulate_fill": "method (self, instruction, fill_quantity, market_price, timestamp, status, bid=..., ask=..., available_liquidity=..., *, passive=..., level_price=...)"
 },
 "alphalab.execution.ExecutionState": {
-"__init__": "method (self, reports=..., history=..., events=..., reopened=..., walked=..., untold=..., unsent=...)"
+"__init__": "method (self, reports=..., history=..., events=..., reopened=..., walked=..., untold=..., unsent=..., taken=...)"
 },
 "alphalab.execution.ExecutionSubmitted": {
 "__init__": "method (self, event_id, timestamp, order_id, asset_id, quantity, price)"
@@ -6254,7 +6263,7 @@
 "()": "function (specification)"
 },
 "alphalab.macro.Bond": {
-"__init__": "method (self, face, coupon_rate, frequency, issue_date, maturity, day_count, currency)",
+"__init__": "method (self, face, coupon_rate, frequency, issue_date, maturity, day_count, currency, first_coupon=..., end_of_month=...)",
 "coupon_amount": "property"
 },
 "alphalab.macro.CashFlow": {
@@ -9715,6 +9724,7 @@
 },
 "alphalab.runtime.ExecutionAssumptions": {
 "__init__": "method (self, routing, fill_timing, fill_policy, costs, latency, frictionless, unlimited_liquidity, queue_model=..., venue_conditions=...)",
+"liquidity_cap": "property",
 "optimistic": "property",
 "passive_fills": "property",
 "settings": "method (self)",
@@ -9948,7 +9958,7 @@
 "()": "function (parent, sequence)"
 },
 "alphalab.runtime.conservative_execution": {
-"()": "function (pipeline, *, costs, participation_rate, latency)"
+"()": "function (pipeline, *, costs, participation_rate, latency, shared=...)"
 },
 "alphalab.runtime.execution_assumptions": {
 "()": "function (pipeline, fill_policy, queue_model=...)"

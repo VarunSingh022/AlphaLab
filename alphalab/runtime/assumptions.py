@@ -29,6 +29,7 @@ from alphalab.execution.policy import (
     FillTiming,
     ImmediateFill,
     LatencyPricing,
+    SharedLiquidityCap,
     StrictLiquidityCappedFill,
 )
 from alphalab.execution.queue import QueueModel
@@ -197,6 +198,25 @@ class ExecutionAssumptions:
             f"of its price level: {self.queue_model}"
         )
 
+    @property
+    def liquidity_cap(self) -> str:
+        """Whose a cap on what an event showed is, in a sentence (v4.5, V45-F10).
+
+        Beside :attr:`optimistic`, as :attr:`passive_fills` is: it bears only on a run
+        that had more than one order in an instrument at one event.
+        """
+
+        if not self.simulated:
+            return "orders were filled by their venue, not simulated"
+        if self.unlimited_liquidity:
+            return "no cap: every order fills in full"
+        if self.fill_policy.startswith(("LiquidityCappedFill(", "StrictLiquidityCappedFill(")):
+            return (
+                "each order's: two that met one event each took the share of it, which is more "
+                "than one participant's (state a SharedLiquidityCap)"
+            )
+        return f"the fill policy's own: {self.fill_policy}"
+
     def settings(self) -> Mapping[str, str]:
         """The assumptions as research settings, keyed ``execution.*``.
 
@@ -292,6 +312,7 @@ def conservative_execution(
     costs: ExecutionCostModel,
     participation_rate: Decimal,
     latency: LatencyModel,
+    shared: bool = False,
 ) -> tuple[ExecutionPipelineConfig, FillPolicy]:
     """``pipeline`` with the conservative choice stated in every execution role (ADR-0060).
 
@@ -305,7 +326,11 @@ def conservative_execution(
     * a :class:`~alphalab.execution.policy.StrictLiquidityCappedFill` at
       ``participation_rate`` -- no fill larger than that share of what the
       event showed, and data that shows no size refused rather than filled in
-      full.
+      full. With ``shared`` (v4.5) it is a
+      :class:`~alphalab.execution.policy.SharedLiquidityCap`: that share is the
+      run's, and not each order's. State it for a run that has more than one
+      order at a time in an instrument; it is not the default because a run
+      saved under the other is restored only with it.
 
     ``costs`` and ``latency`` become the simulator's cost and latency models;
     everything else ``pipeline`` states is kept. The three are required, and a
@@ -330,7 +355,11 @@ def conservative_execution(
             "every role: give it the spread, slippage, impact, commission, fees and tax the "
             "venue charges."
         )
-    policy = StrictLiquidityCappedFill(participation_rate)
+    policy: FillPolicy = (
+        SharedLiquidityCap(participation_rate, sizes_required=True)
+        if shared
+        else StrictLiquidityCappedFill(participation_rate)
+    )
     configured = replace(
         pipeline,
         simulator=simulator,

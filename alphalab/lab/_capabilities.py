@@ -52,7 +52,8 @@ _PROTOCOLS: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
         "alphalab.execution.policy.FillPolicy",
         ("alphalab.execution.policy.ImmediateFill", "alphalab.execution.policy.StaticFill",
          "alphalab.execution.policy.LiquidityCappedFill",
-         "alphalab.execution.policy.StrictLiquidityCappedFill"),
+         "alphalab.execution.policy.StrictLiquidityCappedFill",
+         "alphalab.execution.policy.SharedLiquidityCap"),
         None,
     ),
 )  # fmt: skip

@@ -74,6 +74,7 @@ def _decide_fill(
     price: Decimal,
     whole_units: bool,
     available: Decimal | None = None,
+    taken: Decimal = Decimal("0"),
 ) -> FillDecision:
     """Ask the policy what the venue does with this order at this event.
 
@@ -87,7 +88,8 @@ def _decide_fill(
     remainder stays whole and works on as before.
 
     ``available`` is the liquidity the policy is given where it is not what the
-    event showed: what recorded orders met this one with (ADR-0087).
+    event showed: what recorded orders met this one with (ADR-0087). ``taken`` is what
+    the run has taken already of what the event showed (v4.5, V45-F10).
     """
 
     shown = _available_quantity(event, order.side) if available is None else available
@@ -99,6 +101,7 @@ def _decide_fill(
             price,
             shown,  # available_quantity
             event.timestamp,
+            taken,
         )
     )
     if not whole_units or decision.status is not FillStatus.PARTIAL_FILL:

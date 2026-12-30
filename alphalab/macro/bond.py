@@ -50,9 +50,11 @@ dimensions and are never added.
 
 from __future__ import annotations
 
+from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
+from itertools import pairwise
 from typing import Final
 
 from alphalab.conventions.daycount import DayCount, DayCountTerms, required_terms, year_fraction
@@ -137,19 +139,29 @@ class Bond:
             is refused -- no bond pays continuously. A zero-coupon bond is
             ``ANNUAL`` with a zero coupon rate, which prices correctly and still
             states its compounding.
-        issue_date: The date coupons are counted forward from. Coupon dates are
-            generated **backwards from maturity**, so this bounds the schedule
-            rather than anchoring it -- which is how a bond with a short or long
-            first coupon period actually works.
+        issue_date: The date interest accrues from: a Treasury's dated date. Coupon
+            dates are generated **backwards from maturity**, so this bounds the
+            schedule rather than anchoring it, and a first coupon that a whole
+            period does not lead up to is paid for the time that does (see
+            :func:`cash_flows`).
         maturity: When principal is repaid. The last coupon falls here.
         day_count: The basis accrued interest and the first stub period are
             measured under. Required.
         currency: What ``face`` is denominated in. Required and carried, so a
             price is never a number without a currency.
+        first_coupon: When the first coupon is paid, for a bond with a long first
+            period: one of the regular dates, and a later one than the first after
+            issue (v4.5). ``None`` for that first one.
+        end_of_month: Whether a bond that matures on its month's last day pays every
+            coupon on its month's last day, as United States Treasury securities do
+            (v4.5): one of 30 June then pays on 31 December, and not on the 30th.
+            Refused of a bond that matures on any other day.
 
     Raises:
         MacroInputError: If the face is not positive, the coupon is negative,
-            maturity does not follow issue, or the currency is unnamed.
+            maturity does not follow issue, the currency is unnamed, the first
+            coupon is not paid on one of the bond's regular dates, or
+            ``end_of_month`` is stated of one that does not mature on a month's end.
     """
 
     face: Decimal
@@ -159,6 +171,8 @@ class Bond:
     maturity: date
     day_count: DayCount
     currency: str
+    first_coupon: date | None = None
+    end_of_month: bool = False
 
     def __post_init__(self) -> None:
         if not self.frequency.is_periodic:
@@ -188,12 +202,36 @@ class Bond:
                 f"{self.day_count.name} counts business days, and a bond here carries no "
                 "business calendar to count them by."
             )
+        if self.end_of_month and self.maturity != _month_end(self.maturity):
+            raise MacroInputError(
+                f"A bond that matures on {self.maturity} does not mature on its month's last day, "
+                "so its coupons are not paid on theirs."
+            )
+        if self.first_coupon is not None and self.first_coupon not in _grid(self)[1:]:
+            raise MacroInputError(
+                f"The first coupon, on {self.first_coupon}, is on none of the bond's regular dates "
+                f"after its issue: they are counted back from {self.maturity} at "
+                f"{self.frequency.name.lower()} intervals."
+            )
 
     @property
     def coupon_amount(self) -> Decimal:
         """One periodic coupon payment, in the face's currency."""
 
         return self.face * Decimal(str(self.coupon_rate)) / Decimal(_periods(self))
+
+
+def _month_end(day: date) -> date:
+    """The last day of ``day``'s month."""
+
+    return day.replace(day=monthrange(day.year, day.month)[1])
+
+
+def _regular(bond: Bond, periods_back: int) -> date:
+    """The bond's regular date ``periods_back`` periods before its maturity."""
+
+    day = _months_back(bond.maturity, 12 // _periods(bond) * periods_back)
+    return _month_end(day) if bond.end_of_month else day
 
 
 def _months_back(anchor: date, months: int) -> date:
@@ -212,21 +250,56 @@ def _months_back(anchor: date, months: int) -> date:
     )
 
 
-def _schedule(bond: Bond) -> tuple[date, ...]:
-    """Coupon dates, generated backwards from maturity, ascending.
+def _grid(bond: Bond) -> tuple[date, ...]:
+    """The bond's regular dates, ascending: from the last at or before its issue to maturity.
 
-    Backwards because that is how a bond is actually structured: the redemption
-    date is fixed and the coupons count back from it, which is what produces the
-    short or long first period a forward generation would misplace.
+    Generated backwards from maturity because that is how a bond is actually
+    structured: the redemption date is fixed and the coupons count back from it,
+    which is what produces the short or long first period a forward generation
+    would misplace.
     """
 
-    step = 12 // _periods(bond)
-    dates: list[date] = []
-    cursor = bond.maturity
-    while cursor > bond.issue_date:
-        dates.append(cursor)
-        cursor = _months_back(bond.maturity, step * (len(dates)))
+    dates = [bond.maturity]
+    while dates[-1] > bond.issue_date:
+        dates.append(_regular(bond, len(dates)))
     return tuple(reversed(dates))
+
+
+def _schedule(bond: Bond) -> tuple[date, ...]:
+    """Coupon dates, ascending: the regular ones after issue, from the first coupon on."""
+
+    first = bond.first_coupon
+    return tuple(day for day in _grid(bond)[1:] if first is None or day >= first)
+
+
+def _periods_between(bond: Bond, start: date, end: date) -> float:
+    """How many of the bond's regular periods ``start`` to ``end`` is, by its day count.
+
+    Each regular period it reaches into counts for the part of it that it covers, so a
+    long first period of a whole one and a stub is one and that stub's fraction.
+    """
+
+    covered = 0.0
+    for opened, closed in pairwise(_grid(bond)):
+        since, until = max(start, opened), min(end, closed)
+        if since >= until:
+            continue
+        terms = _day_count_terms(bond, closed)
+        period = year_fraction(opened, closed, bond.day_count, terms=terms)
+        if period <= 0.0:  # pragma: no cover - the grid is strictly increasing
+            raise MacroComputationError(f"{opened} to {closed} spans no time.")
+        covered += year_fraction(since, until, bond.day_count, terms=terms) / period
+    return covered
+
+
+def _first_amount(bond: Bond) -> Decimal:
+    """The first coupon: the whole of one where a regular period leads up to it."""
+
+    grid, first = _grid(bond), _schedule(bond)[0]
+    if bond.issue_date == grid[0] and first == grid[1]:
+        return bond.coupon_amount
+    periods = Decimal(str(_periods_between(bond, bond.issue_date, first)))
+    return (bond.coupon_amount * periods).quantize(_MONEY, rounding=ROUND_HALF_EVEN)
 
 
 def cash_flows(bond: Bond) -> tuple[CashFlow, ...]:
@@ -235,18 +308,27 @@ def cash_flows(bond: Bond) -> tuple[CashFlow, ...]:
     The final flow carries the last coupon **and** the face, as one payment
     marked :attr:`CashFlow.is_principal` -- which is what the issuer actually
     pays on that day.
+
+    The first coupon is interest from the issue date. Where that is not a whole
+    period before it, it is a coupon times the regular periods between them: 35
+    days of 180 for a short one under 30/360, a period and a stub for a long one.
+    Until v4.5 it was a whole coupon whatever the issue date (V45-F17).
     """
 
     dates = _schedule(bond)
-    coupon = bond.coupon_amount
-    return tuple(
-        CashFlow(
-            payment_date=payment_date,
-            amount=coupon + bond.face if index == len(dates) - 1 else coupon,
-            is_principal=index == len(dates) - 1,
+    coupon, last = bond.coupon_amount, len(dates) - 1
+    flows = []
+    for index, payment_date in enumerate(dates):
+        amount = coupon if index else _first_amount(bond)
+        principal = index == last
+        flows.append(
+            CashFlow(
+                payment_date=payment_date,
+                amount=amount + bond.face if principal else amount,
+                is_principal=principal,
+            )
         )
-        for index, payment_date in enumerate(dates)
-    )
+    return tuple(flows)
 
 
 def _remaining(bond: Bond, settlement: date) -> tuple[CashFlow, ...]:
@@ -270,19 +352,18 @@ def _day_count_terms(bond: Bond, following: date) -> DayCountTerms | None:
         return None
     if needed == {"termination"}:
         return DayCountTerms(termination=bond.maturity)
-    step = 12 // _periods(bond)
     back = 0
-    while _months_back(bond.maturity, step * back) > following:
+    while _regular(bond, back) > following:
         back += 1
     return DayCountTerms(
-        period_start=_months_back(bond.maturity, step * (back + 1)),
+        period_start=_regular(bond, back + 1),
         period_end=following,
         frequency=_periods(bond),
     )
 
 
 def _coupon_period(bond: Bond, settlement: date) -> tuple[date, date]:
-    """The coupon period settlement falls in, as ``(previous, next)``."""
+    """The coupon period settlement falls in, as ``(previous, next)``; the first from issue."""
 
     dates = _schedule(bond)
     following = next((day for day in dates if day > settlement), None)
@@ -291,11 +372,7 @@ def _coupon_period(bond: Bond, settlement: date) -> tuple[date, date]:
             f"Settlement {settlement} is at or after the final coupon on {dates[-1]}; a "
             "matured bond has no accrual period and no price."
         )
-    preceding = max((day for day in dates if day <= settlement), default=None)
-    if preceding is None:
-        step = 12 // _periods(bond)
-        preceding = _months_back(following, step)
-    return preceding, following
+    return max((day for day in dates if day <= settlement), default=bond.issue_date), following
 
 
 def accrued_interest(bond: Bond, settlement: date) -> Decimal:
@@ -303,7 +380,8 @@ def accrued_interest(bond: Bond, settlement: date) -> Decimal:
 
     Measured under the bond's declared :attr:`Bond.day_count`, as the fraction
     of the current coupon period elapsed. Zero on a coupon date, which is
-    correct: the coupon was just paid.
+    correct: the coupon was just paid. In the first period it is counted from the
+    issue date, so nothing has accrued on it.
 
     Raises:
         MacroInputError: If settlement is at or after maturity, or before the
@@ -315,14 +393,9 @@ def accrued_interest(bond: Bond, settlement: date) -> Decimal:
             f"Settlement {settlement} precedes issue {bond.issue_date}; nothing has accrued "
             "on a bond that does not exist yet."
         )
-    previous, following = _coupon_period(bond, settlement)
-    terms = _day_count_terms(bond, following)
-    period = year_fraction(previous, following, bond.day_count, terms=terms)
-    if period <= 0.0:  # pragma: no cover - the schedule is strictly increasing
-        raise MacroComputationError(f"{previous} to {following} spans no time.")
-    elapsed = year_fraction(previous, settlement, bond.day_count, terms=terms)
-    fraction = Decimal(str(elapsed / period))
-    return (bond.coupon_amount * fraction).quantize(_MONEY, rounding=ROUND_HALF_EVEN)
+    previous, _ = _coupon_period(bond, settlement)
+    periods = Decimal(str(_periods_between(bond, previous, settlement)))
+    return (bond.coupon_amount * periods).quantize(_MONEY, rounding=ROUND_HALF_EVEN)
 
 
 def _discounted(bond: Bond, yield_rate: float, settlement: date) -> list[tuple[float, float]]:
@@ -335,10 +408,8 @@ def _discounted(bond: Bond, yield_rate: float, settlement: date) -> list[tuple[f
     """
 
     periods = _periods(bond)
-    previous, following = _coupon_period(bond, settlement)
-    terms = _day_count_terms(bond, following)
-    period_length = year_fraction(previous, following, bond.day_count, terms=terms)
-    to_next = year_fraction(settlement, following, bond.day_count, terms=terms) / period_length
+    _, following = _coupon_period(bond, settlement)
+    to_next = _periods_between(bond, settlement, following)
 
     factor = 1.0 + yield_rate / periods
     if factor <= 0.0:

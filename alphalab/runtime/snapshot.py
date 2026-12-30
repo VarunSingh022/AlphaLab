@@ -129,7 +129,7 @@ from alphalab.execution.feedback import OrderNews, VenueAsk
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import FillTiming, LatencyPricing, LevelFill, RestRemainder
 from alphalab.execution.report import ExecutionReport
-from alphalab.execution.state import ExecutionState, WalkedBook
+from alphalab.execution.state import ExecutionState, TakenOfEvent, WalkedBook
 from alphalab.execution.venue_models import VenueExecution
 from alphalab.instrument.controls import (
     DeliveredAuction,
@@ -255,6 +255,7 @@ from alphalab.runtime._pipeline.common import (
     INSTANT_ANNOTATIONS,
 )
 from alphalab.runtime._pipeline.fx_margin import _require_marginable
+from alphalab.runtime._pipeline.shared import _stated_taken
 from alphalab.runtime.assumptions import describe
 from alphalab.runtime.calendars import VenueCalendars, venue_calendars_from_primitives
 from alphalab.runtime.execution_pipeline import (
@@ -404,7 +405,16 @@ __all__ = [
 #: (``untold``), and what they asked of orders at a venue and is still to be sent
 #: (``unsent``), when there is any (ADR-0098). And it is what a run writes while an order
 #: works as an alternative to others, whose metadata names the set (ADR-0099).
-PIPELINE_SNAPSHOT_SCHEMA: Final = 10
+#:
+#: Version 11 (v4.5) says what the run has taken of what each instrument last showed, under a
+#: fill policy that caps the run's share of it (V45-F10), and is written only where the
+#: run's own reports would say otherwise: a fill stamped later than the event it met, or two
+#: events at one instant. A release that knows no version 11 would let the next order take the
+#: share again.
+PIPELINE_SNAPSHOT_SCHEMA: Final = 11
+
+#: The version of a run that needs something version 10 records and nothing version 11 does.
+_NEEDS_V44: Final = 10
 
 #: The version a run declaring one of M8's execution options writes that needs
 #: nothing version 10 records (ADR-0060).
@@ -897,6 +907,14 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             upgrade=lambda payload: payload,
             in_place=False,
         ),
+        SchemaStep(
+            10,
+            "version 11 says what a run under a shared liquidity cap took of what each instrument "
+            "last showed, written only where its reports would say otherwise; until v4.5 no run "
+            "kept it",
+            upgrade=lambda payload: payload,
+            in_place=False,
+        ),
     ),
 )
 
@@ -1352,6 +1370,9 @@ class ExecutionRecord:
     #: What the run knows of each displayed book beyond its feed, when its fill
     #: policy walks one (ADR-0086); ``None``, and not written, for any other run.
     walked: Mapping[str, WalkedBook] | None = None
+    #: What the run took of what each instrument last showed, under a policy that caps the
+    #: run's share of it (v4.5); ``None``, and not written, where the reports say it.
+    taken: Mapping[str, TakenOfEvent] | None = None
     #: What has become of orders and the strategies have still to be told, and what
     #: strategies have asked of orders at a venue and is still to be sent (ADR-0098);
     #: not written when there is none.
@@ -1367,6 +1388,7 @@ class ExecutionRecord:
             "events": self.events,
             **({"reopened": self.reopened} if self.reopened else {}),
             **({} if self.walked is None else {"walked": self.walked}),
+            **({} if self.taken is None else {"taken": self.taken}),
             **({"untold": self.untold} if self.untold else {}),
             **({"unsent": self.unsent} if self.unsent else {}),
         }
@@ -1670,7 +1692,8 @@ def _any_alternative_works(oms: OMSSnapshot) -> bool:
 def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     """The schema version ``snapshot`` is written at (ADR-0060).
 
-    :data:`PIPELINE_SNAPSHOT_SCHEMA` when its account states how its forwards are
+    :data:`PIPELINE_SNAPSHOT_SCHEMA` when it says what the run took of what an instrument
+    last showed (v4.5, V45-F10); version 10 when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
     strategy's settings are kept with their types (ADR-0093), its identifiers are
@@ -1685,6 +1708,8 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     declaring none of it as it was before any of it existed.
     """
 
+    if snapshot.execution.taken is not None:
+        return PIPELINE_SNAPSHOT_SCHEMA
     config = snapshot.config
     if (
         config.account.forwards is not None
@@ -1698,7 +1723,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or snapshot.execution.unsent
         or _any_alternative_works(snapshot.oms)
     ):
-        return PIPELINE_SNAPSHOT_SCHEMA
+        return _NEEDS_V44
     if (
         config.fill_timing is FillTiming.NEXT_OPEN
         or config.remainder is not None
@@ -1727,6 +1752,7 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
         events=_tagged(state.execution.events, ExecutionEventRecord),
         reopened=dict(state.execution.reopened),
         walked=None if walked is None else dict(walked),
+        taken=_stated_taken(state),
         untold=state.execution.untold,
         unsent=state.execution.unsent,
     )
@@ -2146,6 +2172,11 @@ def restore(
                 None
                 if snapshot.execution.walked is None
                 else PersistentMap(snapshot.execution.walked)
+            ),
+            taken=(
+                None
+                if snapshot.execution.taken is None
+                else PersistentMap(snapshot.execution.taken)
             ),
             untold=snapshot.execution.untold,
             unsent=snapshot.execution.unsent,
@@ -3397,6 +3428,11 @@ def _execution(value: Any) -> ExecutionRecord:
             if "walked" in payload
             else None
         ),
+        taken=(
+            _mapping_of(payload["taken"], f"{where}.taken", _taken_of_event)
+            if "taken" in payload
+            else None
+        ),
         untold=_some_of(payload, "untold", where, _order_news),
         unsent=_some_of(payload, "unsent", where, _venue_ask),
     )
@@ -3413,6 +3449,14 @@ def _some_of[T](
     if not items:
         raise StateDecodeError(f"{where}.{name} is written only when there is any, and is empty.")
     return items
+
+
+def _taken_of_event(value: Any, where: str) -> TakenOfEvent:
+    payload = as_mapping(value, where)
+    bought, sold = (as_decimal(require(payload, n), f"{where}.{n}") for n in ("bought", "sold"))
+    if bought < 0 or sold < 0:
+        raise StateDecodeError(f"{where} says less than nothing was taken: {bought}, {sold}.")
+    return TakenOfEvent(bought, sold)
 
 
 def _walked_book(value: Any, where: str) -> WalkedBook:
@@ -3602,7 +3646,8 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSna
     # account states how its forwards are valued or margined (ADR-0084, ADR-0085),
     # its fill policy walks the book (ADR-0086), an instant of its own is counted in
     # nanoseconds (ADR-0092), a strategy's settings keep their types (ADR-0093) or its
-    # identifiers are minted on a branch of their stream (ADR-0094).
+    # identifiers are minted on a branch of their stream (ADR-0094), and version 11 when
+    # its reports do not say what it took of what an instrument last showed (v4.5).
     require_written_version(
         _SUBSYSTEM,
         version,
@@ -3612,5 +3657,6 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSna
         counted=counted,
         subject="its configuration",
         merged=merged,
+        counts_from=_NEEDS_V44,
     )
     return replace(snapshot, schema_version=written)

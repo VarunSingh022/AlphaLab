@@ -46,10 +46,13 @@ def test_validation_rejects_nan() -> None:
         validate_intent(intent)
 
 
-def test_validation_rejects_negative_timestamp() -> None:
-    intent = Intent("S1", "AAPL", Decimal("100"), timestamp=-1.0)
-    with pytest.raises(InvalidIntentError):
-        validate_intent(intent)
+def test_validation_rejects_a_timestamp_that_is_no_instant() -> None:
+    """One below zero is an instant before 1970, which was refused until v4.5 (V45-F24)."""
+
+    validate_intent(Intent("S1", "AAPL", Decimal("100"), timestamp=-1.0))
+    for stamp in (float("nan"), float("inf"), True):
+        with pytest.raises(InvalidIntentError):
+            validate_intent(Intent("S1", "AAPL", Decimal("100"), timestamp=stamp))
 
 
 def test_sizing_fixed_quantity(default_budget: CapitalBudget) -> None:

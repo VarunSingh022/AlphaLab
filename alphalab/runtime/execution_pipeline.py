@@ -246,6 +246,12 @@ from alphalab.runtime._pipeline.risk_sync import _risk_exposure as _risk_exposur
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests, _step_result
 from alphalab.runtime._pipeline.routing import _instrument_grid as _instrument_grid
+from alphalab.runtime._pipeline.shared import (
+    _sharing,
+    _shown_anew,
+    _split_taken,
+    _taken_already,
+)
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
 from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
@@ -829,6 +835,8 @@ class ExecutionPipeline:
             # What the event says of its instrument's displayed book, before any
             # order meets it (ADR-0086).
             state = _book_met(state, event)
+        # Nothing has been taken of what the event shows (V45-F10).
+        state = _shown_anew(_sharing(state, policy), event)
         current = evolve(state, market_prices=market_prices, portfolio=portfolio, risk=risk)
         if state.config.latency_pricing is LatencyPricing.POST_LATENCY_EVENT:
             current = _on_their_way(current, event)
@@ -1218,8 +1226,9 @@ class ExecutionPipeline:
         FUT-009). The parent is the OMS order the algorithm works under
         :attr:`ExecutionRouting.ALGORITHMIC`; the child is not an order of its
         own. The **fill policy** decides what the child's ``working`` quantity
-        gets from the liquidity ``event`` showed -- so a liquidity cap applies to
-        each child -- and the **simulator** prices it by the run's cost model.
+        gets from the liquidity ``event`` showed -- a liquidity cap is the run's, and
+        its children share it (v4.5) -- and the **simulator** prices it by the run's
+        cost model.
         The fill is then applied to the parent by the path every simulated and
         venue fill takes: the OMS records a partial fill (or the fill that
         completes the parent), the portfolio books it, the allocation
@@ -1270,6 +1279,7 @@ class ExecutionPipeline:
                 f"Children are worked by the pipeline only under ALGORITHMIC routing; this run "
                 f"routes {state.config.routing.name}."
             )
+        state = _sharing(state, policy)
         met = None if queue_turn is None else queue_turn.reach
         # What recorded orders met it with, where the queue model says they did.
         available = None if queue_turn is None or met is None else queue_turn.eligible
@@ -1364,7 +1374,14 @@ class ExecutionPipeline:
         else:
             if book is not None and book.now and met is not QueueReach.TRADED:
                 policy, taken = _shown_to(state, view, event.timestamp, policy, book, price)
-            decision = _decide_fill(policy, view, event, price, _whole_units(state), available)
+            already = (
+                _taken_already(state, child.asset_id, view.side, event)
+                if available is None
+                else Decimal("0")
+            )
+            decision = _decide_fill(
+                policy, view, event, price, _whole_units(state), available, already
+            )
         if passive and queue_turn is not None and queue_turn.eligible is not None:
             decision = _within_queue(decision, view, queue_turn.eligible, _whole_units(state))
         if decision.status is FillStatus.REJECTED:
@@ -1737,7 +1754,7 @@ class ExecutionPipeline:
             policy: FillPolicy = ImmediateFill() if fill_policy is None else fill_policy
             contributions_before = current.allocation.contributions
             records_before = len(current.trade_records)
-            current, worked = _work_packages(current, at, assets, policy, rates)
+            current, worked = _work_packages(_sharing(current, policy), at, assets, policy, rates)
             current, intents, _, answered = _deliver_feedback(
                 current,
                 last,
@@ -2232,7 +2249,9 @@ class ExecutionPipeline:
             portfolio = PortfolioEngine.apply_split(portfolio, split, timestamp)
         price = current.market_prices.get(split.asset_id)
         current = evolve(
-            _split_books(current, split.asset_id, split.ratio),
+            _split_taken(
+                _split_books(current, split.asset_id, split.ratio), split.asset_id, split.ratio
+            ),
             allocation=AllocationEngine.apply_split(
                 current.allocation, split.asset_id, split.ratio
             ),

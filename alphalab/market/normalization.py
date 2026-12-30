@@ -22,8 +22,8 @@ The rules
 ---------
 
 ============== ==========================================================
-Timestamps     Unix seconds as ``float``, passed through unchanged. Must be
-               strictly positive (:func:`alphalab.market.timestamp.is_valid_timestamp`).
+Timestamps     Unix seconds as ``float``, passed through unchanged. Finite and not
+               zero (:func:`alphalab.market.timestamp.is_valid_timestamp`).
 Prices/sizes   ``Decimal`` via ``str``. Never quantized here -- the venue's
                own precision is preserved and rounding stays a downstream
                decision.
@@ -58,7 +58,7 @@ Missing, stale and invalid data
 
 Three different failures, three different answers:
 
-* **Invalid** -- a crossed quote, a negative size, a non-positive timestamp.
+* **Invalid** -- a crossed quote, a negative size, a timestamp of zero or of no number.
   Raises :class:`~alphalab.market.exceptions.MarketValidationError`. The record
   is not representable and no downstream default would be honest.
 * **Missing** -- a field the wire shape has no room for (venue, currency,

@@ -39,6 +39,7 @@ from alphalab.execution.latency import ConstantLatency
 from alphalab.execution.policy import (
     FillTiming,
     LatencyPricing,
+    SharedLiquidityCap,
     StrictLiquidityCappedFill,
 )
 from alphalab.market.bar import Bar, TimeFrame
@@ -69,6 +70,28 @@ def _conservative(rate: str = "0.5") -> Any:
     return conservative_execution(
         pipeline_config(STRATEGY_ID), costs=CENT_A_SHARE, participation_rate=D(rate), latency=SECOND
     )
+
+
+def test_the_share_is_the_runs_when_it_is_asked_to_be() -> None:
+    """V45-F10: a tenth for all the orders together, and not a tenth for each."""
+
+    config, policy = conservative_execution(
+        pipeline_config(STRATEGY_ID),
+        costs=CENT_A_SHARE,
+        participation_rate=D("0.1"),
+        latency=SECOND,
+        shared=True,
+    )
+    assert policy == SharedLiquidityCap(D("0.1"), sizes_required=True)
+    assert execution_assumptions(config, policy).optimistic == ()
+    with pytest.raises(ExecutionValidationError):
+        conservative_execution(
+            pipeline_config(STRATEGY_ID),
+            costs=CENT_A_SHARE,
+            participation_rate=D("0"),
+            latency=SECOND,
+            shared=True,
+        )
 
 
 def test_every_role_states_the_conservative_choice() -> None:

@@ -41,16 +41,18 @@ from alphalab.runtime import conservative_execution
 pipeline, fill_policy = conservative_execution(
     pipeline,  # your configuration; everything else kept
     costs=venue_costs,  # an ExecutionCostModel that charges something
-    participation_rate=Decimal("0.10"),  # no fill above a tenth of what an event shows
+    participation_rate=Decimal("0.10"),  # no more than a tenth of what an event shows
+    shared=True,  # for all your orders together, not a tenth for each (v4.5)
     latency=ConstantLatency(0.25),  # the latency you measured, not one invented
 )
 config = replace(config, pipeline=pipeline, fill_policy=fill_policy)
 ```
 
 It states the cautious choice in each role the sections below describe:
-`NEXT_OPEN` for when an order fills, a `StrictLiquidityCappedFill` for how much,
-and `POST_LATENCY_EVENT` for what latency costs, with your costs and latency as
-the simulator's. All three arguments are required, and a cost model that
+`NEXT_OPEN` for when an order fills, a `SharedLiquidityCap` for how much (a
+`StrictLiquidityCappedFill`, each order's, without `shared`), and
+`POST_LATENCY_EVENT` for what latency costs, with your costs and latency as
+the simulator's. The first three arguments are required, and a cost model that
 charges nothing is refused: a builder that invented costs would put a number
 nobody chose into a run. It changes no default, and `execution_assumptions`
 names no optimism for its output. A queue model, an execution plan, packages
@@ -142,9 +144,15 @@ V44-F24.)
 
 - `ImmediateFill` -- everything asked for;
 - `LiquidityCappedFill(participation_rate)` -- at most that share of the size
-  the event showed, the whole order when the event shows no size;
+  the event showed for each order, the whole order when the event shows no size;
 - `StrictLiquidityCappedFill(participation_rate)` -- the same cap, refusing an
   event that shows no size rather than filling in full;
+- `SharedLiquidityCap(participation_rate, sizes_required=True)` -- at most that
+  share for *all the run's orders together* (v4.5, V45-F10). Under a cap of a
+  tenth, a remainder still working and a new order that meet one bar take a fifth
+  of it by either policy above, and a tenth by this one. Use it whenever a run can
+  have two orders in an instrument at once: a resting remainder, a ladder of
+  limits, orders to two venues, two plans;
 - `BookWalkFill(participation_rate, otherwise=None)` -- what the book displays,
   one price after another, an execution at each (v4.4, ADR-0086). The section
   below says what it does.
@@ -154,7 +162,8 @@ What a partial fill leaves is cancelled in the step, as before, unless
 keeps a market remainder trying at its asset's next two events,
 `RestRemainder(seconds=300.0)` for five minutes. A turn that fills nothing counts
 against the rest, and an immediate-or-cancel or fill-or-kill order is withdrawn
-after its first turn whatever the policy. What a partly filled stop leaves is
+after its first turn whatever the policy. An order that finds a shared cap already
+used is all remainder, and rests too. What a partly filled stop leaves is
 worked wherever the price goes. (Before v4.4 it waited for the stop price to be
 reached again: V44-F29.)
 

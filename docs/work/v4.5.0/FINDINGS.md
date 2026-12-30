@@ -9,13 +9,13 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Open | 26 |
-| Fixed | 11 |
+| Open | 21 |
+| Fixed | 18 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 11 |
-| missing functionality | 22 |
+| bug | 12 |
+| missing functionality | 23 |
 | architectural limitation | 2 |
 | documentation issue | 2 |
 
@@ -23,8 +23,8 @@ researcher, and what became of it.
 | --- | --- |
 | critical | 1 |
 | major | 20 |
-| moderate | 12 |
-| minor | 4 |
+| moderate | 13 |
+| minor | 5 |
 
 ## All of them
 
@@ -39,21 +39,21 @@ researcher, and what became of it.
 | V45-F07 A charge whose rate changed, or that is rounded its own way, cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F08 Reference terms that change cannot be stated within a run | architectural limitation | major | 1 | Open |
 | V45-F09 A dividend is paid on the day it is earned, and never taxed | missing functionality | major | 1 | Open |
-| V45-F10 A liquidity cap is taken once by every order | bug | major | 1 | Open |
+| V45-F10 A liquidity cap is taken once by every order | bug | major | 1 | Fixed |
 | V45-F11 A buyer is filled at a locked limit-up price | missing functionality | major | 1 | Open |
 | V45-F12 A contract worth more than a multiple of its price cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F13 One strategy cannot tell another anything | missing functionality | major | 1 | Open |
 | V45-F14 A strategy cannot ask to be woken | missing functionality | moderate | 1 | Open |
 | V45-F15 Extension points and exceptions that nothing uses | documentation issue | minor | 1 | Open |
 | V45-F16 The engine's own networks cannot be filed or traded | missing functionality | moderate | 1 | Open |
-| V45-F17 A short first coupon is paid in full and accrues from before the issue | bug | major | 1 | Open |
-| V45-F18 Ratio adjustment across a price at or below zero | bug | moderate | 1 | Open |
+| V45-F17 A short first coupon is paid in full and accrues from before the issue | bug | major | 1 | Fixed |
+| V45-F18 Ratio adjustment across a price at or below zero | bug | moderate | 1 | Fixed |
 | V45-F19 Swaps beyond fixed against floating in one currency | missing functionality | major | 1 | Open |
 | V45-F20 A schedule with an irregular first or last period is refused | missing functionality | moderate | 1 | Open |
 | V45-F21 No option model for an underlying that may be negative, or quoted in normal volatility | missing functionality | major | 1 | Open |
 | V45-F22 Monte Carlo prices two payoffs and no other | architectural limitation | moderate | 1 | Open |
-| V45-F23 Quantities are cut at six decimals, and smaller orders vanish | bug | major | 1 | Open |
-| V45-F24 History before 1970 is refused | bug | moderate | 1 | Open |
+| V45-F23 Quantities are cut at six decimals, and smaller orders vanish | bug | major | 1 | Fixed |
+| V45-F24 History before 1970 is refused | bug | moderate | 1 | Fixed |
 | V45-F25 A package cannot state the price it will pay | missing functionality | moderate | 1 | Open |
 | V45-F26 A short sale's price test cannot be stated | missing functionality | moderate | 1 | Open |
 | V45-F27 One limit on position and order size for every instrument | missing functionality | moderate | 1 | Open |
@@ -67,6 +67,8 @@ researcher, and what became of it.
 | V45-F35 A book of futures reads their notional as its equity | bug | major | 1 | Fixed |
 | V45-F36 Two option strikes half a tick apart share one identifier | bug | major | 1 | Fixed |
 | V45-F37 A chain takes two contracts of one month under one symbol | bug | major | 1 | Fixed |
+| V45-F38 A bond that matures on a month's last day pays its other coupons early | missing functionality | moderate | 1 | Fixed |
+| V45-F39 A roll at a price of zero stops an additive adjustment | bug | minor | 1 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -206,7 +208,7 @@ researcher, and what became of it.
 
 ## V45-F10: A liquidity cap is taken once by every order
 
-*bug, major; phase 1; **Open***
+*bug, major; phase 1; **Fixed***
 
 - **Where.** alphalab/execution/policy.py LiquidityCappedFill, StrictLiquidityCappedFill
 - **What it is for.** Fill no more than a share of what an event showed.
@@ -217,6 +219,8 @@ researcher, and what became of it.
 - **Who meets it.** Every capped backtest with more than one order in an asset
 - **Solution.** Tell the policy what the run has already taken of the event.
 - **What must hold.** The sum of an event's fills on a side never passes the cap, whatever the number of orders.
+- **What was done.** ADR-0104. SharedLiquidityCap is the run's. The two released policies are each order's, as three frozen workloads and every run saved under them rest on, and their documentation says so.
+- **Held by.** `tests/integration/test_a_liquidity_cap_is_the_runs.py::test_a_remainder_and_a_new_order_share_a_bars_tenth`, `tests/integration/test_a_liquidity_cap_is_the_runs.py::test_resting_orders_reached_by_one_bar_share_it`, `tests/integration/test_a_liquidity_cap_is_the_runs.py::test_purchases_and_sales_share_a_bars_volume_and_have_a_quotes_two_sides`, `tests/integration/test_a_liquidity_cap_is_the_runs.py::test_two_venues_are_shown_one_size`, `tests/integration/test_a_liquidity_cap_is_the_runs.py::test_two_plans_children_share_a_bar`, `tests/integration/test_a_liquidity_cap_is_the_runs.py::test_a_run_saved_between_the_two_takes_what_was_left`, `tests/integration/test_a_liquidity_cap_is_the_runs.py::test_what_reports_would_misstate_is_stated_at_a_version_of_its_own`, `tests/integration/test_a_liquidity_cap_is_the_runs.py::test_the_released_caps_are_each_orders_as_they_were`
 
 ## V45-F11: A buyer is filled at a locked limit-up price
 
@@ -306,7 +310,7 @@ researcher, and what became of it.
 
 ## V45-F17: A short first coupon is paid in full and accrues from before the issue
 
-*bug, major; phase 1; **Open***
+*bug, major; phase 1; **Fixed***
 
 - **Where.** alphalab/macro/bond.py cash_flows, accrued_interest
 - **What it is for.** Price a fixed-rate bond.
@@ -317,10 +321,12 @@ researcher, and what became of it.
 - **Who meets it.** Corporate and government bonds in their first period
 - **Solution.** Pay and accrue the first period from the issue date, and let a bond state its first coupon date.
 - **What must hold.** Short and long first periods against hand arithmetic; a regular bond to the byte.
+- **What was done.** The first coupon is a coupon times the regular periods from issue to it, and accrues from issue; a bond may state a later first coupon.
+- **Held by.** `tests/unit/macro/test_a_bonds_first_period.py::test_a_short_first_payment_is_the_treasurys`, `tests/unit/macro/test_a_bonds_first_period.py::test_a_long_first_payment_is_the_treasurys`, `tests/unit/macro/test_a_bonds_first_period.py::test_a_price_at_issue_is_the_treasurys`, `tests/unit/macro/test_a_bonds_first_period.py::test_interest_accrues_from_nothing_at_issue_to_the_first_coupon`, `tests/unit/macro/test_a_bonds_first_period.py::test_a_short_first_period_under_30_360_by_hand`
 
 ## V45-F18: Ratio adjustment across a price at or below zero
 
-*bug, moderate; phase 1; **Open***
+*bug, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/futures/roll.py
 - **What it is for.** Splice contracts into one series.
@@ -331,6 +337,8 @@ researcher, and what became of it.
 - **Who meets it.** Energy and spread futures
 - **Solution.** Refuse, naming the roll and the methods that can.
 - **What must hold.** Refused at a non-positive roll price; the additive method unchanged.
+- **What was done.** Refused, naming the roll and the methods that can.
+- **Held by.** `tests/unit/futures/test_continuous_transform.py::test_a_ratio_through_zero_is_refused_and_a_difference_is_not`
 
 ## V45-F19: Swaps beyond fixed against floating in one currency
 
@@ -390,7 +398,7 @@ researcher, and what became of it.
 
 ## V45-F23: Quantities are cut at six decimals, and smaller orders vanish
 
-*bug, major; phase 1; **Open***
+*bug, major; phase 1; **Fixed***
 
 - **Where.** alphalab/allocation/sizing.py QUANTITY_QUANTUM
 - **What it is for.** Size orders.
@@ -401,10 +409,12 @@ researcher, and what became of it.
 - **Who meets it.** Crypto venues that trade to eight decimals
 - **Solution.** Size to the finer of a millionth and the declared lot.
 - **What must hold.** Both orders whole; an instrument with no finer lot unchanged.
+- **What was done.** A quantity is cut as finely as the lot is written where that is finer than a millionth, whatever sizes it.
+- **Held by.** `tests/integration/test_quantities_as_fine_as_the_lot.py::test_an_order_for_so_much_of_a_coin_is_for_that`, `tests/integration/test_quantities_as_fine_as_the_lot.py::test_a_weight_is_reached_as_finely_as_the_lot_allows`, `tests/integration/test_quantities_as_fine_as_the_lot.py::test_an_instrument_with_no_finer_lot_is_sized_as_it_was`, `tests/integration/test_quantities_as_fine_as_the_lot.py::test_every_model_says_what_it_sizes_before_it_is_cut`
 
 ## V45-F24: History before 1970 is refused
 
-*bug, moderate; phase 1; **Open***
+*bug, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/market/validation.py
 - **What it is for.** Refuse malformed records.
@@ -415,6 +425,8 @@ researcher, and what became of it.
 - **Who meets it.** Long-horizon and macroeconomic research
 - **Solution.** Accept any finite instant.
 - **What must hold.** A run across the epoch, on every driver, with its calendar.
+- **What was done.** Any finite instant but zero, on data, intents, executions, timers and replays.
+- **Held by.** `tests/integration/test_history_before_1970.py::test_october_1929_trades_as_any_month_does`, `tests/integration/test_history_before_1970.py::test_a_run_across_the_epoch_settles_by_its_venues_calendar`, `tests/integration/test_history_before_1970.py::test_an_instant_is_any_finite_one_but_the_one_nobody_set`
 
 ## V45-F25: A package cannot state the price it will pay
 
@@ -607,3 +619,35 @@ researcher, and what became of it.
 - **What must hold.** Refused unnamed, accepted named, a month's only contract named as before.
 - **What was done.** FutureContract.series tells them apart, and a chain refuses two of one symbol.
 - **Held by.** `tests/unit/test_a_contracts_own_terms.py::test_two_contracts_of_one_month_are_named_apart_or_refused`, `tests/unit/test_a_contracts_own_terms.py::test_a_months_only_contract_is_named_as_it_was`
+
+## V45-F38: A bond that matures on a month's last day pays its other coupons early
+
+*missing functionality, moderate; phase 1; **Fixed***
+
+- **Where.** alphalab/macro/bond.py _schedule
+- **What it is for.** A bond's coupon dates, counted back from its maturity.
+- **Expected.** A Treasury note of 30 June pays on 31 December (31 CFR 356, Appendix B, I.A.3).
+- **Observed.** On 30 December: the day of the month is kept, and a longer month's end cannot be stated.
+- **To see it.** cash_flows of a semi-annual bond maturing on 30 June 1992.
+- **What it costs.** A payment, its accrual and every price between are a day out, half the year, for each bond that ends a 30-day month.
+- **Who meets it.** United States Treasuries, and any bond with month-end coupons
+- **Solution.** Let a bond that matures on a month's end state that its coupons do too.
+- **What must hold.** The Treasury's dates and amounts; a February maturity; a bond that does not state it unchanged.
+- **What was done.** Bond.end_of_month.
+- **Held by.** `tests/unit/macro/test_a_bonds_first_period.py::test_a_month_end_bond_pays_on_month_ends`, `tests/unit/macro/test_a_bonds_first_period.py::test_a_short_first_payment_is_the_treasurys`, `tests/unit/macro/test_a_bonds_first_period.py::test_what_does_not_fit_the_bond_is_refused`
+
+## V45-F39: A roll at a price of zero stops an additive adjustment
+
+*bug, minor; phase 1; **Fixed***
+
+- **Where.** alphalab/futures/roll.py _spliced
+- **What it is for.** Shift each earlier segment by the difference of its roll prices.
+- **Expected.** A roll from 0 to 20.43 shifts the earlier bars by 20.43.
+- **Observed.** DivisionByZero: the ratio, which this method does not use, is worked out as well.
+- **To see it.** BACK_ADJUSTED over two segments whose outgoing roll price is 0.
+- **What it costs.** A continuous series through a zero price cannot be built by the one method that has a meaning there.
+- **Who meets it.** Energy and spread futures
+- **Solution.** Work out only the adjustment the method uses.
+- **What must hold.** The additive series at a roll price of zero.
+- **What was done.** Each method works out its own.
+- **Held by.** `tests/unit/futures/test_continuous_transform.py::test_a_ratio_through_zero_is_refused_and_a_difference_is_not`

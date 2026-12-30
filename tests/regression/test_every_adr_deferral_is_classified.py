@@ -324,6 +324,8 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     # ADR-0103, v4.5: what an order is charged.
     ("0103", "What an account does outside the order is not seen"): "EXE-002",
     ("0103", "A charge does not know what a fill closes"): "EXE-002",
+    # ADR-0104, v4.5: whose a liquidity cap is.
+    ("0104", "What another run took is not seen"): "EXE-002",
 }
 
 

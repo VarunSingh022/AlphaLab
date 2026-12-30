@@ -253,6 +253,12 @@ def _per_instant(snapshots: Sequence[PortfolioSnapshot]) -> tuple[PortfolioSnaps
             raise AnalyticsValidationError(
                 f"The equity curve goes back in time: {snapshot.timestamp} follows "
                 f"{points[-1].timestamp}."
+                + (
+                    " The first is the instant the run starts at: state one no later than its "
+                    "first record (RunConfig.start_timestamp)."
+                    if len(points) == 1
+                    else ""
+                )
             )
         if points and snapshot.timestamp == points[-1].timestamp:
             points[-1] = snapshot

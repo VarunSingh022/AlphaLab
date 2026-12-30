@@ -236,13 +236,13 @@ def test_a_report_is_taken_in_every_currency_settled_and_refused_in_any_other() 
 
 
 @pytest.mark.parametrize(
-    "instant", [True, False, float("nan"), float("inf"), -1.0, "1", None, Decimal("1"), 1j]
+    "instant", [True, False, float("nan"), float("inf"), "1", None, Decimal("1"), 1j]
 )
 def test_an_instant_that_is_not_one_is_refused(instant: Any) -> None:
-    with pytest.raises(InvalidIntentError, match="finite, non-negative instant"):
+    with pytest.raises(InvalidIntentError, match="must be a finite instant"):
         validate_intent(Intent(STRATEGY, ASSET, Decimal("1"), timestamp=instant))
 
 
-@pytest.mark.parametrize("instant", [0, 0.0, 1, 1.5, 10**12])
+@pytest.mark.parametrize("instant", [0, 0.0, 1, 1.5, 10**12, -1.0, -1_268_193_600.0])
 def test_a_whole_or_a_fractional_instant_is_taken(instant: float) -> None:
     validate_intent(Intent(STRATEGY, ASSET, Decimal("1"), timestamp=instant))

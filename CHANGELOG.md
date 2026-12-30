@@ -48,6 +48,16 @@ unless an entry below says it was wrong.
   - `charges_paid(run.pipeline)` itemizes every fill of a run afterwards, by commission, fees and
     tax and by each charge's name (`FillCharges`), and holds the sum to what the book was charged.
   - AlphaLab still ships no rate of any market.
+- **A liquidity cap for the whole run** (ADR-0104, V45-F10). `LiquidityCappedFill` said it capped
+  the participant, and gave each order the whole share: a remainder and a new order took a fifth
+  of a bar under a cap of a tenth. `SharedLiquidityCap` is the participant's, however many
+  orders, plans or venues it has, across a pause and a restore. `conservative_execution` takes
+  `shared`, and `ExecutionAssumptions.liquidity_cap` says whose a run's cap was. The two released
+  policies are each order's, as they were, so a saved run goes on as it began, and their words
+  now say so. `LiquidityContext` takes `taken`, for a policy of a caller's own that says it
+  shares, and `ExecutionState` keeps it.
+- **Bonds that begin or end in the middle** (V45-F17, V45-F38). `Bond` takes `first_coupon`, for
+  a long first period, and `end_of_month`, for coupons on each month's last day.
 - **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked
   `commission(context, cash_base)`; one written for v4.4 is asked what it was.
   `ExecutionCostModel.in_money` is what a whole fill costs, in one currency.
@@ -66,6 +76,13 @@ unless an entry below says it was wrong.
   `from_positions`. `itemized` takes a multiplier. Without them each reads a share, as it did.
 - `CostContext` and `OrderInstruction` say what a unit is worth, and what the order had filled
   before the fill and what that came to.
+- **History before 1970** (V45-F24). Any finite instant is one a market can have shown something
+  at, a strategy can trade at and a replay can start from, but for zero, which is what a stamp
+  nobody set reads as. `is_valid_timestamp` says so.
+- **Orders as fine as the instrument's lot** (V45-F23). A quantity is cut to a millionth or, where
+  the lot is finer, as finely as the lot is written: 0.00012345 of a bitcoin is no longer
+  0.000123. A sizing model of a caller's own that defines `uncut` is asked it
+  (`alphalab.allocation.sizing.UncutSizingModel`).
 - A class that writes itself and reads itself back may be a strategy's setting whatever its
   fields hold, when it gives back what it was given (`alphalab.strategy.configuration`).
 
@@ -82,6 +99,14 @@ unless an entry below says it was wrong.
   fell short by 102.50, not 4.50. `CheapestVenue` compares money.
 - **A book of futures counted their notional as its equity** (V45-F35). A strategy sized by
   `AccountEquity` rebalanced on several times what the account held.
+- **A bond's first coupon was a whole one whatever its issue date** (V45-F17), and had accrued
+  since before the bond existed: 2.01 on the day of issue of one that pays 0.49 a month later.
+  It is interest from the issue date, by the bond's day count, to the figures the United States
+  Treasury publishes. A bond issued on one of its regular dates is what it was.
+- **A series adjusted by ratio through a price at or below zero was accepted** (V45-F18): crude's
+  roll from -37.63 to 20.43 turned an earlier 18.27 into -9.92. It is refused. One adjusted by
+  difference stopped with a division by zero at a roll price of exactly zero, for a ratio it does
+  not use (V45-F39).
 - **A provider's multiplier was cut to a whole number** (V45-F31): 0.1 was refused as nothing and
   1.5 was taken for 1, by `future_contract_from_spec` and `option_contract_from_spec`.
 - **Two strikes half a tick apart had one symbol** (V45-F36). `occ_symbol` rounded a strike to a

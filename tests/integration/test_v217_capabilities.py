@@ -511,7 +511,7 @@ def test_no_capability_moved_another_ones_boundary() -> None:
     # described live objects, v4.3 to 9, for M8's execution options, and v4.4 to
     # 10, for an account's valuation of its forwards, both written only when
     # declared).
-    assert PIPELINE_SNAPSHOT_SCHEMA == 10
+    assert PIPELINE_SNAPSHOT_SCHEMA == 11
     from alphalab.common.constants import DEFAULT_SCHEMA_VERSION
     from alphalab.oms.snapshot import OMS_SNAPSHOT_SCHEMA
     from alphalab.runtime.run_snapshot import RUN_SNAPSHOT_SCHEMA

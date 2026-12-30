@@ -28,7 +28,7 @@ from alphalab.allocation.exceptions import (
     UnknownReservationError,
 )
 from alphalab.allocation.netting import _netted
-from alphalab.allocation.sizing import QUANTITY_QUANTUM, SizingModel
+from alphalab.allocation.sizing import SizingModel, quantity_quantum
 from alphalab.allocation.state import AllocationState
 from alphalab.allocation.validation import validate_long_only, validate_net_quantity
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
@@ -248,7 +248,11 @@ class AllocationEngine:
             try:
                 if intent.kind is IntentKind.DELTA:
                     quantity = IntentAllocator.size_intent(
-                        intent, state.budget, unit_prices, sizing_model
+                        intent,
+                        state.budget,
+                        unit_prices,
+                        sizing_model,
+                        lots.get(intent.instrument),
                     )
                 else:
                     quantity = _target_delta(
@@ -1124,7 +1128,7 @@ def _target_delta(
     committed = ctx.add(held, share)
     # Toward zero: a target is approached, never overshot by rounding.
     delta = ctx.subtract(target, committed).quantize(
-        QUANTITY_QUANTUM, rounding=ROUND_DOWN, context=ctx
+        quantity_quantum(lot), rounding=ROUND_DOWN, context=ctx
     )
     if whole_units:
         delta = delta.to_integral_value(rounding=ROUND_DOWN, context=ctx)

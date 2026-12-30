@@ -1,6 +1,7 @@
 """Global immutable state container for the Execution Engine."""
 
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import clonable, slot_init
@@ -38,6 +39,20 @@ class WalkedBook:
     stands: bool = True
 
 
+@slot_init
+@dataclass(frozen=True, slots=True)
+class TakenOfEvent:
+    """What a run's orders took of what one instrument last showed (v4.5, V45-F10).
+
+    Attributes:
+        bought: Units its purchases took of it.
+        sold: Units its sales took of it.
+    """
+
+    bought: Decimal
+    sold: Decimal
+
+
 @clonable
 @dataclass(frozen=True)
 class ExecutionState:
@@ -66,3 +81,7 @@ class ExecutionState:
     #: What strategies have asked of orders their venue holds, and no session has sent
     #: yet: one to an order, the latest (v4.4, ADR-0098).
     unsent: tuple[VenueAsk, ...] = ()
+    #: What the run's orders have taken of the last quote, print or bar of each
+    #: instrument, by ``asset_id``, when its fill policy caps the run's share of one and
+    #: not each order's (v4.5); ``None`` for a run whose policy does not.
+    taken: PersistentMap[str, TakenOfEvent] | None = None

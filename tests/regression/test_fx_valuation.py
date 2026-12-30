@@ -501,7 +501,7 @@ def test_the_pipeline_config_carries_no_rate_table() -> None:
     # name; v4.0 the described live objects (PER-008); v4.3 M8's execution options,
     # written only when declared (ADR-0060); v4.4 how an account values its forwards,
     # written only when stated (ADR-0084): the policy, and still no rate
-    assert PIPELINE_SNAPSHOT_SCHEMA == 10
+    assert PIPELINE_SNAPSHOT_SCHEMA == 11
 
 
 # --------------------------------------------------------------------------- #

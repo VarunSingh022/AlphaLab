@@ -245,7 +245,7 @@ def test_the_pipeline_inside_a_run_declares_its_own() -> None:
     pipeline = importlib.import_module("alphalab.runtime.snapshot")
     assert counted["schema_version"] == 10
     for declared in (8, 9):
-        with pytest.raises(StateDecodeError, match="which only version 10 states"):
+        with pytest.raises(StateDecodeError, match="which only versions from 10 state"):
             pipeline.from_primitives(counted | {"schema_version": declared})
     with pytest.raises(StateDecodeError, match="is written at version 8"):
         pipeline.from_primitives(payload["pipeline"] | {"schema_version": 10})

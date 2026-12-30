@@ -41,7 +41,7 @@ def validate_intent(intent: Intent) -> None:
             ``kind`` is not an :class:`~alphalab.strategy.events.IntentKind`,
             its ``target`` is not a finite :class:`~decimal.Decimal`, its
             ``strength`` is not a finite number in ``[0, 1]``, its timestamp is
-            not a finite, non-negative instant, or its ``terms`` are not
+            not a finite instant, or its ``terms`` are not
             :class:`~alphalab.common.order_terms.OrderTerms`.
     """
 
@@ -59,10 +59,9 @@ def validate_intent(intent: Intent) -> None:
     if isinstance(intent.timestamp, bool) or not (
         isinstance(intent.timestamp, (int, float))  # a tuple: a union is built on every call
         and math.isfinite(intent.timestamp)
-        and intent.timestamp >= 0
     ):
         raise InvalidIntentError(
-            f"Intent timestamp must be a finite, non-negative instant, got {intent.timestamp!r}."
+            f"Intent timestamp must be a finite instant, got {intent.timestamp!r}."
         )
     if not isinstance(intent.terms, OrderTerms):
         raise InvalidIntentError(

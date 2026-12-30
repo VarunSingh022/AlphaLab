@@ -1,5 +1,7 @@
 """Validation rules ensuring structural and chronological data integrity."""
 
+import math
+
 from alphalab.replay.exceptions import ReplayValidationError
 from alphalab.replay.loader import HistoricalEventProtocol
 from alphalab.replay.session import ReplaySession
@@ -21,7 +23,7 @@ def validate_events(events: tuple[HistoricalEventProtocol, ...]) -> None:
         raise ReplayValidationError("Empty datasets are not allowed for replay.")
 
     seen_ids = set()
-    prev_ts = -1.0
+    prev_ts = -math.inf  # a history of 1929 has its events at instants below zero
 
     for e in events:
         if e.timestamp < prev_ts:

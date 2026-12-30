@@ -23,8 +23,10 @@ def validate_timer(timer: Timer, current_time: float) -> None:
     if not timer.timer_id:
         raise SchedulerValidationError("Timer must have a valid timer_id.")
 
-    if timer.target_timestamp < 0.0:
-        raise SchedulerValidationError("Timer target timestamp cannot be negative.")
+    if not math.isfinite(timer.target_timestamp):
+        raise SchedulerValidationError(
+            f"A timer fires at a finite instant, got {timer.target_timestamp!r}."
+        )
 
     if timer.target_timestamp < current_time:
         raise SchedulerValidationError("Cannot schedule a timer in the past.")

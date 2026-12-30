@@ -84,11 +84,12 @@ def test_the_pipeline_schema_does_not_move() -> None:
     # DAT-005), v3.12 to 6 (venue calendars, EXE-010), v3.13 to 7 (the strategy
     # status enum's name, API-001), v4.0 to 8 (how the sizing model and the
     # simulator were configured, PER-008), v4.3 to 9 (M8's execution options,
-    # written only when a run declares one, ADR-0060) and v4.4 to 10 (how an
-    # account values its forwards, written only when it states it, ADR-0084),
+    # written only when a run declares one, ADR-0060), v4.4 to 10 (how an
+    # account values its forwards, written only when it states it, ADR-0084) and
+    # v4.5 to 11 (what a run took of what an instrument last showed, V45-F10),
     # each reading every earlier version.
-    assert PIPELINE_SNAPSHOT_SCHEMA == 10
-    assert READABLE_PIPELINE_SCHEMAS == (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+    assert PIPELINE_SNAPSHOT_SCHEMA == 11
+    assert READABLE_PIPELINE_SCHEMAS == (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 
 
 @pytest.mark.parametrize(

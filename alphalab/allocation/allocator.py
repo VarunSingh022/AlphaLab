@@ -4,7 +4,8 @@ from collections.abc import Mapping
 from decimal import Decimal
 
 from alphalab.allocation.budget import CapitalBudget
-from alphalab.allocation.sizing import SizingModel
+from alphalab.allocation.sizing import SizingModel, sized
+from alphalab.conventions.lot import LotSpecification
 from alphalab.strategy.events import Intent
 
 #: The price a sizing model is given for an instrument the run holds no price
@@ -21,15 +22,19 @@ class IntentAllocator:
         budget: CapitalBudget,
         market_prices: Mapping[str, Decimal],
         sizing_model: SizingModel,
+        lot: LotSpecification | None = None,
     ) -> Decimal:
         """The signed delta ``sizing_model`` sizes for one intent.
+
+        ``lot`` is the instrument's, where it declares one: a quantity is cut as finely as it
+        is written (v4.5, :func:`~alphalab.allocation.sizing.sized`), and not yet rounded to it.
 
         Raises:
             SizingRefusedError: If the model cannot size it -- the instrument has
                 no positive price and the model needs one, say.
         """
         price = market_prices.get(intent.instrument, UNPRICED)
-        return sizing_model.calculate(intent, budget, price)
+        return sized(sizing_model, intent, budget, price, lot)
 
     @staticmethod
     def size_intents(

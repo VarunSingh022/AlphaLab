@@ -48,6 +48,7 @@ from alphalab.runtime._pipeline.reports import (
     _withdraw_partial_remainder,
 )
 from alphalab.runtime._pipeline.risk_checks import _release_if_terminal
+from alphalab.runtime._pipeline.shared import _taken_already
 from alphalab.runtime._pipeline.values import (
     _available_quantity,
     _available_quote,
@@ -95,7 +96,8 @@ def _simulate_fill(
     if _venue_blocks(state, order.asset_id, event.timestamp, base):
         # A stop reached at a price beyond the band trades nothing there (FUT-020).
         return state, (), (), ()
-    decision = _decide_fill(policy, order, event, base, _whole_units(state))
+    taken = _taken_already(state, order.asset_id, order.side, event)
+    decision = _decide_fill(policy, order, event, base, _whole_units(state), taken=taken)
     if _kills(order, decision):
         return _end_unfilled(state, order, event.timestamp), (), (), ()
     current, reports = _execute_order(
@@ -111,6 +113,15 @@ def _simulate_fill(
             # A resting remainder's turn that filled nothing: it counts against
             # the rest, and the remainder works on until its rest ends (ADR-0060).
             return _spend_turn(current, order, event.timestamp), (), (), ()
+        if (
+            decision.status is FillStatus.NO_FILL
+            and taken > 0
+            and state.config.remainder is not None
+            and order.time_in_force not in _IMMEDIATE
+        ):
+            # There was something, and the run's other orders had it: all of this one is
+            # left, and works on as what a partial fill leaves does (V45-F10).
+            return _begin_rest(current, order, event.timestamp), (), (), ()
         current = evolve(
             current,
             oms=_close_unfilled_order(current.oms, order, decision.status, event.timestamp),
@@ -142,6 +153,16 @@ def _after_turn(
         return state
     if _resting(current):
         return _spend_turn(state, current, timestamp)
+    return _begin_rest(state, order, timestamp)
+
+
+def _begin_rest(
+    state: ExecutionPipelineState, order: OMSOrder, timestamp: float
+) -> ExecutionPipelineState:
+    """``order`` working on from here, for as long as the run rests a remainder (ADR-0060)."""
+
+    rest = state.config.remainder
+    assert rest is not None  # the caller asked
     if rest.events is not None:
         entry = {_REST_TURNS: str(rest.events)}
     else:
@@ -163,11 +184,21 @@ def _spend_turn(
     if turns is not None:
         left = int(turns) - 1
         if left <= 0:
-            return _withdraw_partial_remainder(state, current, timestamp)
+            return _rest_ended(state, current, timestamp)
         return evolve(
             state, oms=OMSEngine.annotate(state.oms, current.order_id, {_REST_TURNS: str(left)})
         )
     return state
+
+
+def _rest_ended(
+    state: ExecutionPipelineState, order: OMSOrder, timestamp: float
+) -> ExecutionPipelineState:
+    """A remainder withdrawn, its rest over: what a partial fill left, or all of an order."""
+
+    if state.oms.orders.find(order.order_id).filled_quantity == 0:
+        return _end_unfilled(state, order, timestamp)
+    return _withdraw_partial_remainder(state, order, timestamp)
 
 
 def _end_unfilled(
@@ -239,7 +270,13 @@ def _work_resting(
         # The price it would fill at is outside the band in force (FUT-020).
         current = _end_unfilled(state, order, event.timestamp) if one_shot else state
         return current, (), (), ()
-    decision = _decide_fill(policy, order, event, price, _whole_units(state), available)
+    # What recorded orders met this one with is its own, and shared with no other.
+    taken = (
+        _taken_already(state, order.asset_id, order.side, event)
+        if available is None
+        else Decimal("0")
+    )
+    decision = _decide_fill(policy, order, event, price, _whole_units(state), available, taken)
     if cap is not None:
         decision = _within_queue(decision, order, cap, _whole_units(state))
     if _kills(order, decision):
@@ -517,7 +554,7 @@ def _work_order(
     if state.config.remainder is not None and _rest_over(order, timestamp):
         # A remainder resting by seconds whose rest ended before this event:
         # withdrawn without a turn (ADR-0060).
-        return _withdraw_partial_remainder(state, order, timestamp), (), (), ()
+        return _rest_ended(state, order, timestamp), (), (), ()
     market_price = state.market_prices[order.asset_id]
     one_shot = terms.is_immediate
     if _venue_blocks(state, order.asset_id, timestamp, market_price):

@@ -31,7 +31,7 @@ from typing import Final, NamedTuple
 from uuid import UUID
 
 from alphalab.allocation.engine import AllocationEngine
-from alphalab.allocation.sizing import QUANTITY_QUANTUM
+from alphalab.allocation.sizing import QUANTITY_QUANTUM, quantity_quantum
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.instant import read_instant
@@ -164,8 +164,10 @@ def _forced_parts(
         return parts
     *others, last = [sid for sid, part in parts.items() if part]
     left = closing
+    economics = _economics_of(state, asset_id)
+    quantum = quantity_quantum(None if economics is None else economics.lot)
     for sid in others:
-        parts[sid] = parts[sid].quantize(QUANTITY_QUANTUM, decimal.ROUND_DOWN, ACCOUNTING_CONTEXT)
+        parts[sid] = parts[sid].quantize(quantum, decimal.ROUND_DOWN, ACCOUNTING_CONTEXT)
         left = ACCOUNTING_CONTEXT.subtract(left, parts[sid])
     parts[last] = left
     return parts

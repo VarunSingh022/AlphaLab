@@ -30,7 +30,7 @@ import math
 from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import slot_init
@@ -177,6 +177,9 @@ class LiquidityContext:
         available_quantity: Quantity the venue is showing, or ``None`` when the
             event carries no size information (a quote with no size, say).
         timestamp: Event timestamp.
+        taken: What of ``available_quantity`` this run's other orders have taken
+            already, for a policy that caps the run (v4.5; see :class:`FillPolicy`).
+            Zero for any other.
     """
 
     asset_id: str
@@ -185,6 +188,7 @@ class LiquidityContext:
     price: Decimal
     available_quantity: Decimal | None
     timestamp: float
+    taken: Decimal = Decimal("0")
 
 
 @slot_init
@@ -238,7 +242,12 @@ class FillDecision:
 
 
 class FillPolicy(Protocol):
-    """Decides the execution outcome for one order at one market event."""
+    """Decides the execution outcome for one order at one market event.
+
+    A policy that caps the participant, and not each of its orders, sets
+    ``shares_an_event = True`` on its class. Its run then keeps what the orders took of
+    what each instrument last showed, and :attr:`LiquidityContext.taken` says it (v4.5).
+    """
 
     def decide(self, context: LiquidityContext) -> FillDecision: ...
 
@@ -315,10 +324,12 @@ class StaticFill:
 
 @dataclass(frozen=True, slots=True)
 class LiquidityCappedFill:
-    """Fill only up to a share of the liquidity the event showed.
+    """Fill an order only up to a share of the liquidity the event showed.
 
-    ``participation_rate`` is the fraction of ``available_quantity`` this
-    participant may take. An order larger than that share fills partially; an
+    ``participation_rate`` is the fraction of ``available_quantity`` one *order*
+    may take: two that meet one event each take it. (Until v4.5 this said that the
+    participant might, which it never held to: V45-F10. :class:`SharedLiquidityCap`
+    does.) An order larger than that share fills partially; an
     event showing no liquidity produces no fill at all. When the event carries
     no size information the policy has nothing to cap against and fills in
     full, which keeps it usable on quote feeds without sizes.
@@ -331,12 +342,17 @@ class LiquidityCappedFill:
         if available is None:
             return FillDecision(FillStatus.FULL_FILL, context.requested_quantity)
 
-        cap = available * self.participation_rate
-        if cap <= Decimal("0"):
-            return FillDecision(FillStatus.NO_FILL, None)
-        if cap >= context.requested_quantity:
-            return FillDecision(FillStatus.FULL_FILL, context.requested_quantity)
-        return FillDecision(FillStatus.PARTIAL_FILL, cap)
+        return _within(available * self.participation_rate, context)
+
+
+def _within(cap: Decimal, context: LiquidityContext) -> FillDecision:
+    """What an order gets where at most ``cap`` is left for it."""
+
+    if cap <= Decimal("0"):
+        return FillDecision(FillStatus.NO_FILL, None)
+    if cap >= context.requested_quantity:
+        return FillDecision(FillStatus.FULL_FILL, context.requested_quantity)
+    return FillDecision(FillStatus.PARTIAL_FILL, cap)
 
 
 @dataclass(frozen=True, slots=True)
@@ -348,11 +364,11 @@ class StrictLiquidityCappedFill:
     refuses rather than fill in full -- a run that declared a cap is told its
     data cannot apply one. A new class rather than a field on
     :class:`LiquidityCappedFill`, whose description, and so every capped run's
-    identity, a new field would move.
+    identity, a new field would move. It is each order's cap, as there.
 
     Attributes:
-        participation_rate: The share of ``available_quantity`` this
-            participant may take, a ``Decimal`` in ``(0, 1]``.
+        participation_rate: The share of ``available_quantity`` one order may
+            take, a ``Decimal`` in ``(0, 1]``.
 
     Raises:
         ExecutionValidationError: When made with another rate; and from
@@ -371,12 +387,61 @@ class StrictLiquidityCappedFill:
                 f"The event for {context.asset_id} at {context.timestamp!r} shows no size, and the "
                 "run declared a strict liquidity cap: it cannot be applied to data without sizes."
             )
-        cap = available * self.participation_rate
-        if cap <= Decimal("0"):
-            return FillDecision(FillStatus.NO_FILL, None)
-        if cap >= context.requested_quantity:
+        return _within(available * self.participation_rate, context)
+
+
+@dataclass(frozen=True, slots=True)
+class SharedLiquidityCap:
+    """Fill only up to a share of what an event showed, for all the run's orders together (v4.5).
+
+    What a participant that takes a tenth of the volume does, however many orders it has: a
+    remainder still working and the next day's order have one tenth of the bar between them,
+    first come first served, and so do orders routed to two venues, since the event shows one
+    size. The share is of what the event showed on the side an order takes: a quote shows two,
+    and a bar's volume or a print's size is one for purchases and sales alike.
+
+    An order that finds the share used is unfilled, as at an event that shows nothing; but
+    where the run rests a remainder
+    (:class:`RestRemainder`) all of it is one, and works on.
+
+    It is a policy of its own, and :class:`LiquidityCappedFill` stays each order's cap, so that a
+    run recorded or saved under that one goes on as it began (V45-F10).
+
+    Attributes:
+        participation_rate: The share of ``available_quantity`` the run may
+            take, a ``Decimal`` in ``(0, 1]``.
+        sizes_required: Whether an event that shows no size is refused. ``False`` fills an
+            order in full at one: there is nothing to cap against.
+
+    Raises:
+        ExecutionValidationError: When made with another rate, or without saying what an
+            event with no size does; and from :meth:`decide`, given one that is refused.
+    """
+
+    shares_an_event: ClassVar[bool] = True
+
+    participation_rate: Decimal
+    sizes_required: bool
+
+    def __post_init__(self) -> None:
+        _require_rate(self.participation_rate)
+        if not isinstance(self.sizes_required, bool):
+            raise ExecutionValidationError(
+                f"sizes_required is True or False, got {self.sizes_required!r}: a cap says what "
+                "an event with no size to cap against does."
+            )
+
+    def decide(self, context: LiquidityContext) -> FillDecision:
+        available = context.available_quantity
+        if available is None:
+            if self.sizes_required:
+                raise ExecutionValidationError(
+                    f"The event for {context.asset_id} at {context.timestamp!r} shows no size, and "
+                    "the run's liquidity cap requires one: it cannot be applied to data without."
+                )
             return FillDecision(FillStatus.FULL_FILL, context.requested_quantity)
-        return FillDecision(FillStatus.PARTIAL_FILL, cap)
+        cap = ACCOUNTING_CONTEXT.multiply(available, self.participation_rate)
+        return _within(ACCOUNTING_CONTEXT.subtract(cap, context.taken), context)
 
 
 @dataclass(frozen=True, slots=True)

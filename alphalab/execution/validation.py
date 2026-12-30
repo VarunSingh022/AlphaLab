@@ -1,5 +1,6 @@
 """Execution validation rules."""
 
+import math
 from decimal import Decimal
 from typing import Final
 
@@ -23,5 +24,5 @@ def validate_execution_parameters(
         raise ExecutionValidationError("Execution price must be a finite number.")
     if not commission.is_finite():
         raise ExecutionValidationError("Commission must be a finite number.")
-    if timestamp < 0:
-        raise ExecutionValidationError("Invalid timestamp.")
+    if not math.isfinite(timestamp):  # any instant: one before 1970 is below zero (v4.5)
+        raise ExecutionValidationError(f"An execution has a finite instant, got {timestamp!r}.")

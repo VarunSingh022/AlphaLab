@@ -17,14 +17,29 @@ assumed volatility of 1% (ledger ALC-003).
 from collections.abc import Mapping
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.exceptions import AllocationValidationError, SizingRefusedError
+from alphalab.conventions.lot import LotSpecification
 from alphalab.strategy.events import Intent
 
-#: The quantum every model sizes to.
+#: The quantum every model sizes to, for an instrument with no finer lot.
 QUANTITY_QUANTUM = Decimal("0.000001")
+
+
+def quantity_quantum(lot: LotSpecification | None) -> Decimal:
+    """What a quantity is cut to: a millionth, or as finely as ``lot`` is written (v4.5).
+
+    A venue that trades a hundred-millionth of a coin says so in its lot. Until v4.5 an
+    order for 0.00012345 was for 0.000123, and one for 0.0000005 was for nothing (V45-F23).
+    """
+
+    if lot is None or lot.lot_size >= QUANTITY_QUANTUM:
+        return QUANTITY_QUANTUM
+    exponent = lot.lot_size.normalize().as_tuple().exponent
+    assert isinstance(exponent, int)  # a lot is finite
+    return Decimal(1).scaleb(exponent)
 
 
 class SizingModel(Protocol):
@@ -37,6 +52,34 @@ class SizingModel(Protocol):
     """
 
     def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal: ...
+
+
+@runtime_checkable
+class UncutSizingModel(SizingModel, Protocol):
+    """A sizing model that also says what it sizes before it is cut to a quantum (v4.5).
+
+    Asked where the instrument's lot is finer than a millionth, and every model here is one.
+    A model that defines only ``calculate`` sizes to what it always did.
+    """
+
+    def uncut(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
+        """The signed delta, exact as the arithmetic gives it."""
+        ...
+
+
+def sized(
+    model: SizingModel,
+    intent: Intent,
+    budget: CapitalBudget,
+    price: Decimal,
+    lot: LotSpecification | None,
+) -> Decimal:
+    """What ``model`` sizes ``intent`` at, cut to what an instrument of ``lot`` trades in."""
+
+    quantum = quantity_quantum(lot)
+    if quantum == QUANTITY_QUANTUM or not isinstance(model, UncutSizingModel):
+        return model.calculate(intent, budget, price)
+    return model.uncut(intent, budget, price).quantize(quantum)
 
 
 def _require_price(intent: Intent, price: Decimal) -> Decimal:
@@ -55,16 +98,21 @@ def _sign(intent: Intent) -> Decimal:
 class FixedQuantitySizing:
     """Sizes the delta as the quantity the intent states, scaled by its strength."""
 
+    def uncut(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
+        return intent.target * intent.strength
+
     def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
-        return (intent.target * intent.strength).quantize(QUANTITY_QUANTUM)
+        return self.uncut(intent, budget, price).quantize(QUANTITY_QUANTUM)
 
 
 class FixedDollarSizing:
     """Sizes the delta as the notional the intent states, in the instrument's currency."""
 
+    def uncut(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
+        return (intent.target * intent.strength) / _require_price(intent, price)
+
     def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
-        raw_qty = (intent.target * intent.strength) / _require_price(intent, price)
-        return raw_qty.quantize(QUANTITY_QUANTUM)
+        return self.uncut(intent, budget, price).quantize(QUANTITY_QUANTUM)
 
 
 class TargetWeightSizing:
@@ -76,11 +124,14 @@ class TargetWeightSizing:
     ledger ALC-002).
     """
 
-    def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
+    def uncut(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
         price = _require_price(intent, price)
         capital = budget.available_strategy_capital(intent.strategy_id)
         target_dollar = capital * intent.target * intent.strength
-        return (target_dollar / price).quantize(QUANTITY_QUANTUM)
+        return target_dollar / price
+
+    def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
+        return self.uncut(intent, budget, price).quantize(QUANTITY_QUANTUM)
 
 
 class EqualWeightSizing:
@@ -102,11 +153,14 @@ class EqualWeightSizing:
             )
         self._num_assets = num_assets
 
-    def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
+    def uncut(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
         price = _require_price(intent, price)
         capital = budget.available_strategy_capital(intent.strategy_id)
         target_dollar = (capital / Decimal(self._num_assets)) * intent.strength
-        return (_sign(intent) * target_dollar / price).quantize(QUANTITY_QUANTUM)
+        return _sign(intent) * target_dollar / price
+
+    def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
+        return self.uncut(intent, budget, price).quantize(QUANTITY_QUANTUM)
 
 
 class VolatilityTargetSizing:
@@ -131,6 +185,9 @@ class VolatilityTargetSizing:
         self._asset_vols: Mapping[str, Decimal] = MappingProxyType(dict(asset_vols))
 
     def calculate(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
+        return self.uncut(intent, budget, price).quantize(QUANTITY_QUANTUM)
+
+    def uncut(self, intent: Intent, budget: CapitalBudget, price: Decimal) -> Decimal:
         price = _require_price(intent, price)
         vol = self._asset_vols.get(intent.instrument)
         if vol is None or not vol.is_finite() or vol <= 0:
@@ -145,4 +202,4 @@ class VolatilityTargetSizing:
 
         # Volatility scaling: (Target Vol / Asset Vol) * Capital
         exposure = (self._target_vol / vol) * capital * intent.strength
-        return (_sign(intent) * exposure / price).quantize(QUANTITY_QUANTUM)
+        return _sign(intent) * exposure / price

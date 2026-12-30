@@ -191,7 +191,7 @@ and a typed decoder that refuses what it does not understand. Eleven do (v4.1):
 | `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 7 |
 | `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 3 |
 | `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 4 |
-| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 10 |
+| `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 11 |
 | `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 6 |
 | `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 6 |
 | `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 3 |
@@ -255,7 +255,12 @@ stop working beside the target that filled, so it is not given one to read. Once
 them works the run is written at version 8 or 9, as it was. A broker mirror that holds one
 is written at version 3 of its own.
 
-And it is what a run writes that was taken up on a branch of its identifier stream
+The pipeline's version 11 (v4.5, ADR-0104) says what a run under a `SharedLiquidityCap` has
+taken of what each instrument last showed, `execution.taken`. It is written only where the
+run's own reports would say otherwise: a fill stamped later than the event it met, or two
+events at one instant. Any other capped run is written at version 8, 9 or 10, as it was.
+
+And version 10 is what a run writes that was taken up on a branch of its identifier stream
 (v4.4, ADR-0094). `id_position` then holds `branches`: for each, how many identifiers
 the run had drawn from the stream it left, and the name it was taken up under;
 `draws` counts from the last. A run that never took one writes `seed` and `draws`

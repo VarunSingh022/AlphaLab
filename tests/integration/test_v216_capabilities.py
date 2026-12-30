@@ -281,7 +281,7 @@ def test_no_capability_moved_another_ones_boundary() -> None:
     # v4.3 to 9, for M8's execution options, and v4.4 to 10, for an account's
     # valuation of its forwards, both written only when declared).
     assert "fx_rates" not in {f.name for f in fields(ExecutionPipelineConfig)}
-    assert PIPELINE_SNAPSHOT_SCHEMA == 10
+    assert PIPELINE_SNAPSHOT_SCHEMA == 11
 
     # Governance moved exactly one schema, and only its own (to 2; v4.4 moved it
     # to 3, for an instant counted in nanoseconds, ADR-0092).
