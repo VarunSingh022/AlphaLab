@@ -1,0 +1,541 @@
+# What v4.5.0 found
+
+Rendered by `docs/audit/scripts/programme_v45.py` from `findings.json` beside it; never
+edited by hand.
+
+What the archaeology (phase 1), the strategy experiments (phase 2) and the hardening
+(phase 3) found: what was expected, what happened, how to see it, what it costs a
+researcher, and what became of it.
+
+| Status | How many |
+| --- | --- |
+| Open | 34 |
+
+| Kind | How many |
+| --- | --- |
+| bug | 8 |
+| missing functionality | 22 |
+| architectural limitation | 2 |
+| documentation issue | 2 |
+
+| Severity | How many |
+| --- | --- |
+| critical | 1 |
+| major | 17 |
+| moderate | 12 |
+| minor | 4 |
+
+## All of them
+
+| Finding | Kind | Severity | Phase | Status |
+| --- | --- | --- | --- | --- |
+| V45-F01 Proportional commissions, fees and taxes ignore the contract multiplier | bug | critical | 1 | Open |
+| V45-F02 A proportional fee stops the run when the price is negative | bug | major | 1 | Open |
+| V45-F03 What execution cost, measured without the multiplier | bug | major | 1 | Open |
+| V45-F04 An odd remainder of a holding can never be sold | missing functionality | major | 1 | Open |
+| V45-F05 Shares bought today can be sold today where the market forbids it | missing functionality | major | 1 | Open |
+| V45-F06 A commission per order, or its minimum, cannot be stated | missing functionality | major | 1 | Open |
+| V45-F07 A charge whose rate changed, or that is rounded its own way, cannot be stated | missing functionality | major | 1 | Open |
+| V45-F08 Reference terms that change cannot be stated within a run | architectural limitation | major | 1 | Open |
+| V45-F09 A dividend is paid on the day it is earned, and never taxed | missing functionality | major | 1 | Open |
+| V45-F10 A liquidity cap is taken once by every order | bug | major | 1 | Open |
+| V45-F11 A buyer is filled at a locked limit-up price | missing functionality | major | 1 | Open |
+| V45-F12 A contract worth more than a multiple of its price cannot be stated | missing functionality | major | 1 | Open |
+| V45-F13 One strategy cannot tell another anything | missing functionality | major | 1 | Open |
+| V45-F14 A strategy cannot ask to be woken | missing functionality | moderate | 1 | Open |
+| V45-F15 Extension points and exceptions that nothing uses | documentation issue | minor | 1 | Open |
+| V45-F16 The engine's own networks cannot be filed or traded | missing functionality | moderate | 1 | Open |
+| V45-F17 A short first coupon is paid in full and accrues from before the issue | bug | major | 1 | Open |
+| V45-F18 Ratio adjustment across a price at or below zero | bug | moderate | 1 | Open |
+| V45-F19 Swaps beyond fixed against floating in one currency | missing functionality | major | 1 | Open |
+| V45-F20 A schedule with an irregular first or last period is refused | missing functionality | moderate | 1 | Open |
+| V45-F21 No option model for an underlying that may be negative, or quoted in normal volatility | missing functionality | major | 1 | Open |
+| V45-F22 Monte Carlo prices two payoffs and no other | architectural limitation | moderate | 1 | Open |
+| V45-F23 Quantities are cut at six decimals, and smaller orders vanish | bug | major | 1 | Open |
+| V45-F24 History before 1970 is refused | bug | moderate | 1 | Open |
+| V45-F25 A package cannot state the price it will pay | missing functionality | moderate | 1 | Open |
+| V45-F26 A short sale's price test cannot be stated | missing functionality | moderate | 1 | Open |
+| V45-F27 One limit on position and order size for every instrument | missing functionality | moderate | 1 | Open |
+| V45-F28 Rates compounded simply or by the business day cannot be stated | missing functionality | minor | 1 | Open |
+| V45-F29 Only prices are ingested from a table | missing functionality | moderate | 1 | Open |
+| V45-F30 The paper venue books a contract as a share | missing functionality | moderate | 1 | Open |
+| V45-F31 A contract's multiplier is annotated as a whole number | documentation issue | minor | 1 | Open |
+| V45-F32 A holder's right to convert a holding cannot be stated | missing functionality | major | 1 | Open |
+| V45-F33 Vanilla rate options have no terms and no value | missing functionality | moderate | 1 | Open |
+| V45-F34 A contract on realized variance has no value before it settles | missing functionality | minor | 1 | Open |
+
+## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
+
+*bug, critical; phase 1; **Open***
+
+- **Where.** alphalab/execution/costs.py ExecutionCostModel.quote; alphalab/execution/commission.py PercentageCommission
+- **What it is for.** Itemise what a fill costs; a proportional charge is documented as a fraction of consideration.
+- **Expected.** 0.02% of one ES-sized future at 5,000 with a multiplier of 50 is 50.00; 0.5% stamp duty on 100 shares quoted at 250 pence is 1.25.
+- **Observed.** 1.00 and 125.00. The consideration is computed as price x quantity, and no module of alphalab/execution names a multiplier.
+- **To see it.** A futures record with InstrumentEconomics(50, FUTURES_VARIATION) and ProportionalFee(0.0002); a cash record with a multiplier of 0.01 and ProportionalTax(0.005).
+- **What it costs.** Costs of every future, option, perpetual and minor-unit quotation are wrong by the multiplier: 50 times too small for an index future, 100 times too large for a London share.
+- **Who meets it.** Futures and options everywhere; shares quoted in pence, cents or agorot (London, Johannesburg, Tel Aviv)
+- **Solution.** Give the cost context what one unit is worth, from the instrument's economics, and take every proportional charge on that.
+- **What must hold.** The two cases above, both signs of side, through every driver; a multiplier of one unchanged to the byte.
+
+## V45-F02: A proportional fee stops the run when the price is negative
+
+*bug, major; phase 1; **Open***
+
+- **Where.** alphalab/execution/costs.py ExecutionCosts
+- **What it is for.** Refuse a cost that is negative.
+- **Expected.** A fee on a contract traded at -37.63 is a fraction of the magnitude traded.
+- **Observed.** The fee is computed negative and ExecutionValidationError ends the whole run.
+- **To see it.** A future whose economics allow negative prices, a ProportionalFee, a fill at -30.
+- **What it costs.** Any study through 20 April 2020 in crude oil, or of power and gas, that charges a proportional cost cannot run.
+- **Who meets it.** Energy and power futures, calendar spreads
+- **Solution.** Take proportional charges on the magnitude of the consideration.
+- **What must hold.** A fill at a negative price pays the same fee as one at the same distance above zero.
+
+## V45-F03: What execution cost, measured without the multiplier
+
+*bug, major; phase 1; **Open***
+
+- **Where.** alphalab/runtime/_pipeline/reports.py _venue_for; alphalab/execution/{costs,routing,quality,capacity}.py; alphalab/scenario/exposure.py
+- **What it is for.** Choose the cheapest venue; measure shortfall, capacity and stress in money.
+- **Expected.** An option of 100 with a 0.01 spread and 0.10 commission costs 1.10 and beats 0.02 and 0.05, which cost 2.05. One ES bought two points above its decision with a 2.50 fee fell short by 102.50. 1% of a million ES contracts at 5,000 is 2.5 billion of capacity.
+- **Observed.** The router chose the venue that costs 2.05; the shortfall reads 4.50; the capacity 50 million; a stress has no field for a multiplier.
+- **To see it.** CheapestVenue over two VenueExecutions on an option record; implementation_shortfall; CapacityModel.capacity.
+- **What it costs.** A per-unit concession is added to a whole contract's commission, so every comparison of the two is of different things.
+- **Who meets it.** Futures and options research: routing, transaction-cost analysis, capacity, stress
+- **Solution.** One statement of what a unit is worth, read by each of them, one where none is given.
+- **What must hold.** The three figures above; a multiplier of one unchanged.
+
+## V45-F04: An odd remainder of a holding can never be sold
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/allocation/engine.py; alphalab/conventions/lot.py
+- **What it is for.** Hold orders to a venue's lots.
+- **Expected.** Shanghai sells a remainder under a lot in one order (Trading Rules, 3.3.8): 130 shares left by a 10-for-3 bonus can be sold as 130, or as 100 and 30.
+- **Observed.** An order for 130 is refused, and a target of zero sells 100 and leaves 30 for ever.
+- **To see it.** A lot of 100, a split of 1.3 on 100 shares, then a sale.
+- **What it costs.** Every bonus issue or split on a lot-traded market leaves a residue that no strategy can close.
+- **Who meets it.** Mainland China, and any lot-traded market that takes a remainder whole
+- **Solution.** Let a lot state that a closing remainder is sold whole, in one order.
+- **What must hold.** The case above by order and by target; a lot that does not say so refuses as before.
+
+## V45-F05: Shares bought today can be sold today where the market forbids it
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/runtime/_pipeline (order gate); alphalab/instrument/record.py
+- **What it is for.** Hold an order to its venue's rules before it is placed.
+- **Expected.** Securities bought may not be sold before settlement unless turn-around trading is implemented (Shanghai Trading Rules, 3.1.4 and 3.1.5).
+- **Observed.** A purchase and its sale fill an hour apart, whatever settlement the record states.
+- **To see it.** An intraday run buying at one bar and selling two bars later, the record declaring T+1.
+- **What it costs.** Every intraday strategy on A-shares trades round trips that cannot be made; the bias is always in its favour.
+- **Who meets it.** Mainland China A-shares; any market without day trading
+- **Solution.** A record states when what it bought may be sold, by its trading days, and an order for more than may be sold is refused.
+- **What must hold.** Refused the same day, admitted the next trading day, holidays counted; what was held before stays saleable.
+
+## V45-F06: A commission per order, or its minimum, cannot be stated
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/execution/commission.py; alphalab/execution/costs.py CostContext
+- **What it is for.** Say what a fill costs.
+- **Expected.** An order with a minimum commission of 100 pays 100 whether it fills once or three times.
+- **Observed.** 300: the charge is made on each fill, and neither protocol is told which order the fill is of or what it has paid.
+- **To see it.** FixedCommission(100), a 3,000-share order filled 1,000 at a time.
+- **What it costs.** Costs in every market with a minimum ticket are overstated by partial fills, or left out.
+- **Who meets it.** Any agreement with a minimum ticket or a charge per order
+- **Solution.** Tell the cost model what the order has filled already, and offer charges stated per order with a minimum and a maximum.
+- **What must hold.** One, two and three fills of one order pay the same; a second order pays again.
+
+## V45-F07: A charge whose rate changed, or that is rounded its own way, cannot be stated
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/execution/costs.py
+- **What it is for.** State fees and taxes.
+- **Expected.** India's tax on futures sales was 0.0125% to 30 September 2024, 0.02% to 31 March 2026 and 0.05% after, to the nearest rupee; Hong Kong's stamp duty is rounded up to the dollar.
+- **Observed.** One fraction for the whole run, rounded half to even to the currency's minor unit.
+- **To see it.** ProportionalTax takes a fraction and its sides, and nothing else.
+- **What it costs.** A backtest over a rate change charges one side of it wrongly; amounts differ from a contract note's.
+- **Who meets it.** India, Hong Kong, Korea, the United Kingdom; any market over a rate change
+- **Solution.** Charges that state their dates, sides, rounding and scope, itemised by name.
+- **What must hold.** Each published example to the cent, on both sides of its date.
+
+## V45-F08: Reference terms that change cannot be stated within a run
+
+*architectural limitation, major; phase 1; **Open***
+
+- **Where.** alphalab/instrument/record.py; alphalab/data/calendar.py; alphalab/data/packs.py; alphalab/instrument/reference.py
+- **What it is for.** Declare an instrument's tick, lot, settlement and margin, and a venue's sessions.
+- **Expected.** United States trades settled two days after the trade to 27 May 2024 and one day after from the 28th; Tel Aviv traded Sunday to Thursday until 4 January 2026 and Monday to Friday after.
+- **Observed.** One value for the run: the trade of 29 May settles a day late, Friday 9 January is no session and Sunday the 11th is one. A pack that states the change is refused: 'a record declares one rule'.
+- **To see it.** Two fills either side of 28 May 2024 under a two-day rule; a calendar asked about the two days.
+- **What it costs.** Any history long enough to matter crosses one of these: a tick reform, a lot change, a settlement change, an exchange raising margin.
+- **Who meets it.** Every market, over years
+- **Solution.** Dated revisions of a record's terms, and dated weekly sessions on a calendar, both readable from a pack.
+- **What must hold.** Each side of each date; a record that states no change is read as it was.
+
+## V45-F09: A dividend is paid on the day it is earned, and never taxed
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/backtesting/schedule.py ScheduledDistribution
+- **What it is for.** Pay a declared distribution to whoever holds.
+- **Expected.** The holder on the ex-date is paid weeks later; a foreign holder receives it less tax withheld, and a borrower owes it whole.
+- **Observed.** The cash arrives at the ex-date's open, which the module's own header contradicts ('booked when it is paid'); nothing states a withholding, and one figure serves long and short.
+- **To see it.** A ScheduledDistribution, and the date of its ledger entry.
+- **What it costs.** Cash is spent before it exists and earns interest it did not; total return is overstated for anyone who pays tax at source.
+- **Who meets it.** Every dividend-paying market; in Japan a year-end dividend recorded on 31 March is paid in late June
+- **Solution.** A payment instant after the entitlement, the cash pending until it, and a withholding a long bears and a short does not.
+- **What must hold.** Entitlement before a sale, cash after; long net, short gross; neither stated, unchanged.
+
+## V45-F10: A liquidity cap is taken once by every order
+
+*bug, major; phase 1; **Open***
+
+- **Where.** alphalab/execution/policy.py LiquidityCappedFill, StrictLiquidityCappedFill
+- **What it is for.** Fill no more than a share of what an event showed.
+- **Expected.** The documented share is what 'this participant' may take.
+- **Observed.** Two orders under a 10% cap take 20% of a bar, and at a cap of one two orders take twice what traded.
+- **To see it.** A market and a limit order in one asset over a bar of 1,000 at 10%.
+- **What it costs.** Splitting an order defeats the cap, so capacity is overstated by exactly the strategies the cap exists for.
+- **Who meets it.** Every capped backtest with more than one order in an asset
+- **Solution.** Tell the policy what the run has already taken of the event.
+- **What must hold.** The sum of an event's fills on a side never passes the cap, whatever the number of orders.
+
+## V45-F11: A buyer is filled at a locked limit-up price
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/instrument/controls.py; alphalab/runtime/_pipeline
+- **What it is for.** Hold fills to a venue's price bands.
+- **Expected.** At a locked limit only the other side trades: with no sellers below it, a buy waits.
+- **Observed.** A bar whose open, high, low and close are all the upper limit fills a market buy in full.
+- **To see it.** A PriceBand of 9 to 11 and a bar at 11 throughout.
+- **What it costs.** Momentum on limit-bound markets buys what nobody could buy, on exactly its best days.
+- **Who meets it.** Markets with daily limits: mainland China, Taiwan, Japan, Saudi Arabia and others
+- **Solution.** A band states that at its limit the crowded side does not trade.
+- **What must hold.** A buy at a locked upper limit and a sale at a locked lower one do not fill; the other side does; a day that traded through fills.
+
+## V45-F12: A contract worth more than a multiple of its price cannot be stated
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/conventions/economics.py InstrumentEconomics
+- **What it is for.** Say what one unit is worth.
+- **Expected.** Ten Australian ten-year bond futures bought at 95.500 and settled at 95.350 lose 12,740.40 (ASX's worked example); a coin-margined contract gains the difference of two reciprocals.
+- **Observed.** Only value = price x multiplier. One multiplier is right at one yield: a tick is worth 98.49 at 97.00 and 61.91 at 92.00.
+- **To see it.** InstrumentEconomics has a multiplier and no other statement of value.
+- **What it costs.** Rate futures of Australia and New Zealand, and inverse futures and perpetuals, are booked at the wrong profit.
+- **Who meets it.** Australia, New Zealand, coin-margined crypto venues
+- **Solution.** Economics may state how a price becomes a value; variation, exposure and costs read it.
+- **What must hold.** ASX Clear's published values, margins and rounding for bills and 3, 5, 10 and 20-year bonds; the reciprocal contract by hand.
+
+## V45-F13: One strategy cannot tell another anything
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/strategy/events.py IntentKind; alphalab/strategy/context.py
+- **What it is for.** Carry what strategies ask for.
+- **Expected.** A regime, a forecast or a risk budget one strategy computes can be read by the others, in order, and survives a checkpoint.
+- **Observed.** The nine intent kinds are orders and instructions; only capital passes between strategies. A shared Python object works until the run is saved.
+- **To see it.** The list of IntentKind, and the fields of StrategyContext.
+- **What it costs.** Strategies combining research, allocation and risk are written as one object or lose replay and restart.
+- **Who meets it.** Multi-strategy and staged decision systems
+- **Solution.** An instruction that publishes a value, delivered to subscribers as an observation, on every driver.
+- **What must hold.** Received in the same slice in a stated order; the same after a pause; never by a strategy that did not subscribe.
+
+## V45-F14: A strategy cannot ask to be woken
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/strategy/events.py; alphalab/backtesting/schedule.py
+- **What it is for.** Fire timers.
+- **Expected.** A strategy that acts five minutes after an event asks for it when the event happens.
+- **Observed.** Every timer is stated before the run; a strategy reacts only when a record it subscribes to arrives.
+- **To see it.** RunSchedule.of(timers=...), and no intent for one.
+- **What it costs.** Decisions timed by what happened in the run are made late or not at all in quiet instruments.
+- **Who meets it.** Event-driven and intraday strategies
+- **Solution.** An instruction for a timer, kept in the run's state and fired by every driver.
+- **What must hold.** Fires at its instant with no record of the asset; once; after a restart; never in the past.
+
+## V45-F15: Extension points and exceptions that nothing uses
+
+*documentation issue, minor; phase 1; **Open***
+
+- **Where.** allocation.AllocationOptimizer, data.DataExtractorProtocol, distributed.JobRunnerProtocol, portfolio_optimizer.AlphaSignalProtocol, replay.DataLoaderProtocol, reporting.ExportProtocol, research.ResearchProtocol; ten exceptions documented 'Raised when'; feature_store's cache events
+- **What it is for.** Say where a researcher's own code goes.
+- **Expected.** A protocol the package exports is called by something; an exception documented as raised is raised.
+- **Observed.** Seven protocols are named by no code but their own definition, nine exceptions are never raised and do not say so, and three cache events are never emitted.
+- **To see it.** A census of every public name against the engine, its tests and its examples.
+- **What it costs.** Work spent implementing an interface nothing calls; an except clause that never runs.
+- **Who meets it.** Anyone extending the engine
+- **Solution.** The 4.x contract keeps the names: each says that nothing uses it and names what to use instead, and a test holds the list.
+- **What must hold.** Every exported protocol is consumed or says it is not; every exception is raised or says it is not.
+
+## V45-F16: The engine's own networks cannot be filed or traded
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/deep_learning
+- **What it is for.** Train networks in pure Python.
+- **Expected.** What the core trains can be captured as bytes, filed, and traded through ModelSignal, as the ridge, the logistic and the trees can.
+- **Observed.** No class of deep_learning satisfies ml.Model; the dense, recurrent and attention networks are functions a researcher must wrap.
+- **To see it.** The classes of deep_learning against the six members of ml.Model.
+- **What it costs.** Without a framework installed, training ends where trading would begin.
+- **Who meets it.** Machine-learning research on a bare install
+- **Solution.** A dense and a recurrent model that satisfy the protocol, their captures canonical.
+- **What must hold.** Fitted, filed, restored to the same bytes and traded through a run; the same predictions after.
+
+## V45-F17: A short first coupon is paid in full and accrues from before the issue
+
+*bug, major; phase 1; **Open***
+
+- **Where.** alphalab/macro/bond.py cash_flows, accrued_interest
+- **What it is for.** Price a fixed-rate bond.
+- **Expected.** A 5% semi-annual bond issued 10 February with a coupon on 15 March pays 35/180 of 2.50, 0.4861, and has accrued nothing on its issue date.
+- **Observed.** It pays 2.50 and has accrued 2.0139 on the day it is issued, though the class says it handles 'a short or long first coupon period'; a long one cannot be stated.
+- **To see it.** cash_flows and accrued_interest of that bond.
+- **What it costs.** New issues are priced, and their accrued interest charged, from interest nobody earned.
+- **Who meets it.** Corporate and government bonds in their first period
+- **Solution.** Pay and accrue the first period from the issue date, and let a bond state its first coupon date.
+- **What must hold.** Short and long first periods against hand arithmetic; a regular bond to the byte.
+
+## V45-F18: Ratio adjustment across a price at or below zero
+
+*bug, moderate; phase 1; **Open***
+
+- **Where.** alphalab/futures/roll.py
+- **What it is for.** Splice contracts into one series.
+- **Expected.** Refused: a ratio through zero has no meaning.
+- **Observed.** A roll from -37.63 to 20.43 turns the earlier 18.27 into -9.92 and says nothing.
+- **To see it.** RATIO_ADJUSTED over two segments with those roll prices.
+- **What it costs.** A history with its sign reversed enters research looking like data.
+- **Who meets it.** Energy and spread futures
+- **Solution.** Refuse, naming the roll and the methods that can.
+- **What must hold.** Refused at a non-positive roll price; the additive method unchanged.
+
+## V45-F19: Swaps beyond fixed against floating in one currency
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/rates/terms.py SwapTerms
+- **What it is for.** Book and value swaps by declared terms.
+- **Expected.** A basis swap, a cross-currency swap with its notionals exchanged, and a swap whose notional amortises are each a declaration.
+- **Observed.** A swap is one fixed and one floating leg of constant notional in one currency.
+- **To see it.** The fields of SwapTerms.
+- **What it costs.** Basis, cross-currency and amortising positions cannot be held.
+- **Who meets it.** Rates and cross-currency books everywhere
+- **Solution.** Terms of two legs, each with its currency, notionals and exchanges, booked and valued as the others are.
+- **What must hold.** Par by construction at the par spread, the exchanges by hand, and booked cash equal to the terms'.
+
+## V45-F20: A schedule with an irregular first or last period is refused
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/rates/schedule.py regular_schedule
+- **What it is for.** Place a leg's dates.
+- **Expected.** The terms say where the stub goes and the schedule places it.
+- **Observed.** RatesInputError: 'a stub would have to be placed, and where is the instrument's choice, so it is refused' -- and the instrument has no field to say it in.
+- **To see it.** Fourteen months of six-month periods.
+- **What it costs.** Most traded swaps and new bonds have a broken period.
+- **Who meets it.** Rates everywhere
+- **Solution.** A leg states a short or long, first or last stub.
+- **What must hold.** Each of the four placements by hand; a schedule without one unchanged.
+
+## V45-F21: No option model for an underlying that may be negative, or quoted in normal volatility
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/options/pricing.py, model.py
+- **What it is for.** Price options.
+- **Expected.** CME Clearing moved crude oil options to Bachelier's normal model from the margin cycle of 22 April 2020 (advisory 20-171), so that prices and strikes could be negative.
+- **Observed.** Black-Scholes and the lattice only, and a contract must have a positive strike.
+- **To see it.** The two members of PricingModel.
+- **What it costs.** Options on spreads, energy and rates cannot be priced, implied or hedged.
+- **Who meets it.** Energy, spread and interest-rate options
+- **Solution.** The normal model: price, greeks and implied volatility, at any strike.
+- **What must hold.** Its closed form, parity, finite differences, and an inversion round trip through zero.
+
+## V45-F22: Monte Carlo prices two payoffs and no other
+
+*architectural limitation, moderate; phase 1; **Open***
+
+- **Where.** alphalab/options/models/monte_carlo.py
+- **What it is for.** Price by simulation.
+- **Expected.** A payoff is a function of a path; an average, a digital or a lookback is a researcher's to write.
+- **Observed.** 'payoff is a EuropeanPayoff or a BarrierPayoff': the set is closed.
+- **To see it.** Any other class passed as the payoff.
+- **What it costs.** Path-dependent ideas need a change to the engine.
+- **Who meets it.** Derivatives research
+- **Solution.** A payoff protocol over the path, with the shipped two as they are and an average, a digital and a lookback beside them.
+- **What must hold.** The arithmetic average against its control, a digital against its closed form, the shipped two to the byte, and a payoff of the caller's own.
+
+## V45-F23: Quantities are cut at six decimals, and smaller orders vanish
+
+*bug, major; phase 1; **Open***
+
+- **Where.** alphalab/allocation/sizing.py QUANTITY_QUANTUM
+- **What it is for.** Size orders.
+- **Expected.** An order for 0.00012345 bitcoin on a venue whose lot is 0.00000001 is for that.
+- **Observed.** 0.000123 is bought; 0.0000005 buys nothing and nobody is told.
+- **To see it.** A LotSpecification of 0.00000001 and either order.
+- **What it costs.** Positions differ from what was decided, and the smallest are never made, silently.
+- **Who meets it.** Crypto venues that trade to eight decimals
+- **Solution.** Size to the finer of a millionth and the declared lot.
+- **What must hold.** Both orders whole; an instrument with no finer lot unchanged.
+
+## V45-F24: History before 1970 is refused
+
+*bug, moderate; phase 1; **Open***
+
+- **Where.** alphalab/market/validation.py
+- **What it is for.** Refuse malformed records.
+- **Expected.** A daily bar of 1929 is a bar.
+- **Observed.** MarketValidationError: 'Invalid timestamp for bar' for any instant at or before the epoch.
+- **To see it.** Four daily bars from October 1929.
+- **What it costs.** No study can include the interwar years, Bretton Woods or the 1960s.
+- **Who meets it.** Long-horizon and macroeconomic research
+- **Solution.** Accept any finite instant.
+- **What must hold.** A run across the epoch, on every driver, with its calendar.
+
+## V45-F25: A package cannot state the price it will pay
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/runtime/_pipeline/packages.py
+- **What it is for.** Trade legs together or not at all.
+- **Expected.** A spread is bought at 2.00 or better.
+- **Observed.** 'A package is a market order': a limit is refused.
+- **To see it.** A PACKAGE intent with OrderTerms.limit.
+- **What it costs.** Spreads and combinations fill at whatever the next instant shows.
+- **Who meets it.** Futures spreads, option combinations, pairs
+- **Solution.** A limit on the package's net price, tested with every leg at its turn.
+- **What must hold.** Fills at or better than the limit and not above it, long and short, and rests under a declared remainder.
+
+## V45-F26: A short sale's price test cannot be stated
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/instrument/controls.py; alphalab/runtime/_pipeline
+- **What it is for.** Hold orders to a venue's rules.
+- **Expected.** After a fall of 10% a short sale in the United States must be priced above the national best bid that day and the next (Regulation SHO, rule 201).
+- **Observed.** A ban can be stated, by borrow of nothing from a date; a price test cannot.
+- **To see it.** BorrowTerms, and TradingControls' fields.
+- **What it costs.** Shorts into a falling market fill where the rule would have held them back.
+- **Who meets it.** United States; markets with a tick rule
+- **Solution.** A dated control: short sales only above the best bid.
+- **What must hold.** At and above the bid, during and after its interval; a sale of what is held is not a short sale.
+
+## V45-F27: One limit on position and order size for every instrument
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/risk/limits.py
+- **What it is for.** Limit orders and positions.
+- **Expected.** An exchange's position limit is per contract.
+- **Observed.** PositionLimit and OrderSizeLimit are one pair of figures for the whole account.
+- **To see it.** The fields of RiskLimits.
+- **What it costs.** A book of bitcoin and shares needs one figure loose enough for both, which limits neither.
+- **Who meets it.** Multi-asset accounts; futures under exchange limits
+- **Solution.** Limits by instrument beside the account's.
+- **What must hold.** The tighter of the two binds, by instrument; none stated, unchanged.
+
+## V45-F28: Rates compounded simply or by the business day cannot be stated
+
+*missing functionality, minor; phase 1; **Open***
+
+- **Where.** alphalab/conventions/rates.py Compounding
+- **What it is for.** Say how a rate compounds.
+- **Expected.** Deposits and bills accrue simply; Brazil's rates compound daily over 252 business days.
+- **Observed.** Annual, semi-annual, quarterly, monthly and continuous.
+- **To see it.** The members of Compounding.
+- **What it costs.** A zero rate read off a curve cannot be stated as its market quotes it.
+- **Who meets it.** Money markets; Brazil
+- **Solution.** Two members, appended.
+- **What must hold.** Growth and discount against hand arithmetic, each inverse of the other.
+
+## V45-F29: Only prices are ingested from a table
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/data/ingestion.py
+- **What it is for.** Turn a file into a dataset with provenance.
+- **Expected.** Dividends, splits, borrow, rates and fundamentals arrive in files too, and need the same evidence.
+- **Observed.** Bars, quotes and trades. The rest is built by hand, and its source is recorded nowhere.
+- **To see it.** The members of RecordType.
+- **What it costs.** The inputs that decide a backtest's cash are the ones without provenance.
+- **Who meets it.** Everyone
+- **Solution.** Declared columns for a table of dated events, read into the schedule's own types with the digest of the file.
+- **What must hold.** A table read twice is one identity; a malformed row is refused by line; a run built from it cites it.
+
+## V45-F30: The paper venue books a contract as a share
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/broker/paper.py
+- **What it is for.** Stand in for a venue.
+- **Expected.** A future moves no notional and a unit is worth its multiple.
+- **Observed.** The mirror pays price x quantity in cash for every instrument.
+- **To see it.** A paper fill of a future, and the mirror's cash.
+- **What it costs.** The mirror's cash cannot be compared with the book's for anything but shares.
+- **Who meets it.** Paper and live rehearsal of futures and options
+- **Solution.** The venue reads the instrument's economics when it is given a registry.
+- **What must hold.** A future, an option and a share at the venue, cash and position equal to the portfolio's.
+
+## V45-F31: A contract's multiplier is annotated as a whole number
+
+*documentation issue, minor; phase 1; **Open***
+
+- **Where.** alphalab/futures/contract.py; alphalab/options/contract.py
+- **What it is for.** Describe a contract.
+- **Expected.** CME's micro bitcoin future is a tenth of a bitcoin.
+- **Observed.** multiplier: int. A Decimal works, and a type checker refuses it.
+- **To see it.** FutureContract(..., multiplier=Decimal('0.1')) under mypy.
+- **What it costs.** Small contracts are written against the types.
+- **Who meets it.** Micro contracts
+- **Solution.** int \| Decimal.
+- **What must hold.** A tenth through a chain, a roll and a price.
+
+## V45-F32: A holder's right to convert a holding cannot be stated
+
+*missing functionality, major; phase 1; **Open***
+
+- **Where.** alphalab/instrument/terms.py; alphalab/strategy/events.py IntentKind.EXERCISE
+- **What it is for.** Carry out what a holder may do.
+- **Expected.** A convertible bond is exchanged for its shares, a depositary receipt for the share it stands for, and an ETF's unit for its basket, when the holder says so.
+- **Observed.** An issuer's exchange can be scheduled before the run; the holder's own, at an instant it chooses, exists only for an option.
+- **To see it.** EXERCISE on a bond: 'declares no OptionTerms'.
+- **What it costs.** Convertible arbitrage, receipt arbitrage and creation-redemption arbitrage cannot close the way they are meant to.
+- **Who meets it.** Convertible bonds; ADRs and GDRs; ETFs
+- **Solution.** Conversion terms on any record: what a unit becomes, the cash with it, and when.
+- **What must hold.** Each of the three, long only, inside and outside its window, basis carried and cash by hand.
+
+## V45-F33: Vanilla rate options have no terms and no value
+
+*missing functionality, moderate; phase 1; **Open***
+
+- **Where.** alphalab/rates
+- **What it is for.** Book and value rates instruments.
+- **Expected.** A cap pays each fixing's excess over its strike; a swaption is worth its annuity times an option on the forward swap rate.
+- **Observed.** 'A cap or a floor on a floating rate' is listed as not here, and nothing names a swaption.
+- **To see it.** docs/RATES.md, Not here.
+- **What it costs.** Hedges of floating debt and rate-volatility views cannot be held.
+- **Who meets it.** Rates everywhere
+- **Solution.** Caps and floors by declared terms, booked from fixings; caps, floors and swaptions valued by Black's and the normal model off stated curves.
+- **What must hold.** Cap less floor is the swap; the published closed forms; booked payments by hand.
+
+## V45-F34: A contract on realized variance has no value before it settles
+
+*missing functionality, minor; phase 1; **Open***
+
+- **Where.** alphalab/options
+- **What it is for.** Value volatility products.
+- **Expected.** A variance swap is worth what has been realized and what the smile implies of the rest.
+- **Observed.** Nothing computes either; the contract can be held only at a price supplied from outside.
+- **To see it.** A search of the package for 'variance swap'.
+- **What it costs.** Dispersion and volatility-premium research prices its main instrument elsewhere.
+- **Who meets it.** Equity and index volatility
+- **Solution.** Realized variance under a stated convention, the fair strike replicated from a smile, and the value between.
+- **What must hold.** A flat smile's fair strike is its variance; accrual by hand.

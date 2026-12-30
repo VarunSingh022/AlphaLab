@@ -1,0 +1,1508 @@
+{
+ "introduction": "What a researcher anywhere may need of the engine, how it stood when phase 1 ended, and how\nit stands now. *Verified* means a test named here holds it. A capability of the engine is not\na claim about a market: the calendar, the rates, the fees and the prices are supplied, and\neach region is only as supported as the rows it needs.",
+ "capabilities": [
+  {
+   "id": "C001",
+   "area": "Market structure",
+   "capability": "Venue sessions with breaks, half days, overnight sessions and holidays, in the venue's own zone",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_day_order_sessions.py",
+    "tests/integration/test_venues_from_packs.py"
+   ],
+   "notes": "The calendar itself is the researcher's to supply",
+   "findings": []
+  },
+  {
+   "id": "C002",
+   "area": "Market structure",
+   "capability": "A trading week or session hours that change during a run",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "One weekly pattern a calendar; each changed date could be listed by hand",
+   "findings": [
+    "V45-F08"
+   ]
+  },
+  {
+   "id": "C003",
+   "area": "Market structure",
+   "capability": "Opening and closing auctions",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_order_terms.py"
+   ],
+   "notes": "OPG and CLS orders at the session's own prices",
+   "findings": []
+  },
+  {
+   "id": "C004",
+   "area": "Market structure",
+   "capability": "Volatility and reopening auctions, computed from a published book",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_computed_auctions.py",
+    "tests/integration/test_reopening_auctions.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C005",
+   "area": "Market structure",
+   "capability": "Trading halts, by instrument or venue, declared or announced during a run",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_trading_controls.py",
+    "tests/integration/test_live_controls.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C006",
+   "area": "Market structure",
+   "capability": "Daily price limits and collars, as prices, percentages or amounts around a reference",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_reference_bands.py",
+    "tests/integration/test_trading_controls.py"
+   ],
+   "notes": "Japan's yen amounts are stated band by band",
+   "findings": []
+  },
+  {
+   "id": "C007",
+   "area": "Market structure",
+   "capability": "A market locked at its limit, where one side cannot trade",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "A buy fills at a locked upper limit",
+   "findings": [
+    "V45-F11"
+   ]
+  },
+  {
+   "id": "C008",
+   "area": "Market structure",
+   "capability": "Tick grids by price band",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_tick_grid.py"
+   ],
+   "notes": "RTS 11's liquidity band is the researcher's to look up",
+   "findings": []
+  },
+  {
+   "id": "C009",
+   "area": "Market structure",
+   "capability": "Tick, lot, settlement and margin that change during a run",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F08"
+   ]
+  },
+  {
+   "id": "C010",
+   "area": "Market structure",
+   "capability": "Lots and minimum quantities",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_instrument_economics.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C011",
+   "area": "Market structure",
+   "capability": "Selling an odd remainder where the venue takes it whole",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F04"
+   ]
+  },
+  {
+   "id": "C012",
+   "area": "Market structure",
+   "capability": "A ban on selling what was bought the same day",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F05"
+   ]
+  },
+  {
+   "id": "C013",
+   "area": "Market structure",
+   "capability": "A ban on short selling, from a date",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_borrow_recall.py"
+   ],
+   "notes": "Borrow of nothing from the date: a short held stays, a new one is refused",
+   "findings": []
+  },
+  {
+   "id": "C014",
+   "area": "Market structure",
+   "capability": "A short sale's price test",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F26"
+   ]
+  },
+  {
+   "id": "C015",
+   "area": "Market structure",
+   "capability": "Market, limit, stop and stop-limit orders for the day, until cancelled, until a date, immediate or whole",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_order_terms.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C016",
+   "area": "Market structure",
+   "capability": "Orders that are alternatives, brackets, amendments and cancels",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_orders_that_are_alternatives.py",
+    "tests/integration/test_strategy_amends.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C017",
+   "area": "Market structure",
+   "capability": "Pegged, trailing and iceberg orders",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_algorithms_on_the_historical_path.py"
+   ],
+   "notes": "Icebergs as an algorithm; pegged and trailing as strategy logic (docs/MICROSTRUCTURE.md)",
+   "findings": []
+  },
+  {
+   "id": "C018",
+   "area": "Market structure",
+   "capability": "Several venues for one run, each with its costs, and routing between them",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/integration/test_execution_research_end_to_end.py"
+   ],
+   "notes": "The router compares a unit's concession with a contract's commission",
+   "findings": [
+    "V45-F03"
+   ]
+  },
+  {
+   "id": "C019",
+   "area": "Market structure",
+   "capability": "Order books, level by level and order by order, and a place in the queue",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_depth_backtest.py",
+    "tests/integration/test_orders_queue_among_recorded_ones.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C020",
+   "area": "Market structure",
+   "capability": "Quotation in a hundredth of the currency",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/integration/test_instrument_economics.py"
+   ],
+   "notes": "Cash and value are right with a multiplier of 0.01; proportional costs are not",
+   "findings": [
+    "V45-F01"
+   ]
+  },
+  {
+   "id": "C021",
+   "area": "Market structure",
+   "capability": "Prices at or below zero",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/integration/test_instrument_economics.py"
+   ],
+   "notes": "Booked exactly; a proportional fee stops the run",
+   "findings": [
+    "V45-F02"
+   ]
+  },
+  {
+   "id": "C022",
+   "area": "Settlement and accounting",
+   "capability": "Settlement in trading or calendar days, by the venue's calendar, unsettled proceeds kept out of buying power",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_settlement_date_accounting.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C023",
+   "area": "Settlement and accounting",
+   "capability": "Several settlement currencies, each to its own minor unit, converted at supplied and dated rates",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_accounting_matches_an_independent_ledger.py",
+    "tests/integration/test_live_currencies.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C024",
+   "area": "Settlement and accounting",
+   "capability": "Splits and stock dividends, resting orders withdrawn",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_scheduled_inputs.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C025",
+   "area": "Settlement and accounting",
+   "capability": "Cash dividends to whoever holds on the ex-date",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_scheduled_inputs.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C026",
+   "area": "Settlement and accounting",
+   "capability": "A dividend paid after its ex-date, and tax withheld from it",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F09"
+   ]
+  },
+  {
+   "id": "C027",
+   "area": "Settlement and accounting",
+   "capability": "Rights, spin-offs, mergers, tenders and elections, with prorating, late payment and correction",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_holding_exchanges.py",
+    "tests/integration/test_elective_exchanges.py",
+    "tests/integration/test_payment_amendments.py"
+   ],
+   "notes": "A rights issue composes from a spin-off of an option and its exercise",
+   "findings": []
+  },
+  {
+   "id": "C028",
+   "area": "Settlement and accounting",
+   "capability": "Contract expiry, cash and physical delivery",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_contract_expiry.py",
+    "tests/integration/test_option_lifecycle.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C029",
+   "area": "Settlement and accounting",
+   "capability": "Exercise and assignment, early, at expiry and by a strategy",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_strategy_directed_exercise.py",
+    "tests/integration/test_option_lifecycle.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C030",
+   "area": "Settlement and accounting",
+   "capability": "Variation margin in cash at each mark",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_contracts_booking.py"
+   ],
+   "notes": "For contracts worth a multiple of their price",
+   "findings": []
+  },
+  {
+   "id": "C031",
+   "area": "Settlement and accounting",
+   "capability": "Contracts whose value is not a multiple of their price",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F12"
+   ]
+  },
+  {
+   "id": "C032",
+   "area": "Settlement and accounting",
+   "capability": "Initial and maintenance margin, scenario margin with offsets, calls and forced sales",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_margin_and_liquidation.py",
+    "tests/integration/test_portfolio_margin.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C033",
+   "area": "Settlement and accounting",
+   "capability": "Collateral haircuts; interest on cash by tiers and day count, daily or by period",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_financing_and_borrow.py",
+    "tests/integration/test_daily_accrual.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C034",
+   "area": "Settlement and accounting",
+   "capability": "Borrow by date, its fee, recall, buy-in and allocation between strategies",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_borrow_recall.py",
+    "tests/integration/test_buy_in_premiums_and_located_borrow.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C035",
+   "area": "Settlement and accounting",
+   "capability": "Transaction taxes by side",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/unit/execution/test_costs.py"
+   ],
+   "notes": "One rate for the run, on price times quantity",
+   "findings": [
+    "V45-F01",
+    "V45-F07"
+   ]
+  },
+  {
+   "id": "C036",
+   "area": "Settlement and accounting",
+   "capability": "Commissions per share, by value and per order, with minimum and maximum",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/unit/execution/test_costs.py"
+   ],
+   "notes": "By fill, never by order",
+   "findings": [
+    "V45-F06"
+   ]
+  },
+  {
+   "id": "C037",
+   "area": "Settlement and accounting",
+   "capability": "Fees that change by date, round their own way, or are charged on other fees",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F07"
+   ]
+  },
+  {
+   "id": "C038",
+   "area": "Settlement and accounting",
+   "capability": "Lots relieved by average cost, FIFO, LIFO, highest, lowest and Section 104",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/unit/portfolio/test_lot_relief.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C039",
+   "area": "Settlement and accounting",
+   "capability": "Tax due on gains",
+   "was": "Future architecture",
+   "status": "Future architecture",
+   "evidence": [],
+   "notes": "FC-07",
+   "findings": []
+  },
+  {
+   "id": "C040",
+   "area": "Instruments",
+   "capability": "Equities, ETFs and funds dealt at net asset value",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_funds_and_etfs.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C041",
+   "area": "Instruments",
+   "capability": "Depositary receipts, exchanged for the shares they stand for",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Held and traded as shares; the exchange can be scheduled and not chosen",
+   "findings": [
+    "V45-F32"
+   ]
+  },
+  {
+   "id": "C042",
+   "area": "Instruments",
+   "capability": "ETF creation and redemption",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "The basket exists as an exchange; the right to make it does not",
+   "findings": [
+    "V45-F32"
+   ]
+  },
+  {
+   "id": "C043",
+   "area": "Instruments",
+   "capability": "Listed futures and their rolls, continuous series with an identity",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_futures_trend_end_to_end.py",
+    "tests/integration/test_futures_trend_end_to_end.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C044",
+   "area": "Instruments",
+   "capability": "A continuous series through a negative price",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Additive adjustment is right; ratio adjustment returns nonsense",
+   "findings": [
+    "V45-F18"
+   ]
+  },
+  {
+   "id": "C045",
+   "area": "Instruments",
+   "capability": "Options on shares, indices and futures: American, European and Bermudan, physical and cash",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_options_book_end_to_end.py",
+    "tests/integration/test_advanced_contract_terms.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C046",
+   "area": "Instruments",
+   "capability": "Implied volatility, surfaces, SVI, SABR, local volatility and Heston",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_volatility_surfaces.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C047",
+   "area": "Instruments",
+   "capability": "Options where the underlying may be negative; normal volatility",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F21"
+   ]
+  },
+  {
+   "id": "C048",
+   "area": "Instruments",
+   "capability": "Barrier options by simulation; other path-dependent payoffs",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Barriers only; a payoff of the researcher's is refused",
+   "findings": [
+    "V45-F22"
+   ]
+  },
+  {
+   "id": "C049",
+   "area": "Instruments",
+   "capability": "Variance contracts",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "Held at a supplied price",
+   "findings": [
+    "V45-F34"
+   ]
+  },
+  {
+   "id": "C050",
+   "area": "Instruments",
+   "capability": "Government and corporate bonds, floaters and linkers",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/integration/test_bonds_on_the_path.py",
+    "tests/integration/test_rates_booking.py"
+   ],
+   "notes": "A short first coupon is wrong",
+   "findings": [
+    "V45-F17"
+   ]
+  },
+  {
+   "id": "C051",
+   "area": "Instruments",
+   "capability": "Bills, deposits and repos",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_rates_booking.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C052",
+   "area": "Instruments",
+   "capability": "Fixed-floating swaps, FRAs and overnight swaps, with payment lags and conventions",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_rates_end_to_end.py",
+    "tests/integration/test_overnight_booking.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C053",
+   "area": "Instruments",
+   "capability": "Basis, cross-currency and amortising swaps",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F19"
+   ]
+  },
+  {
+   "id": "C054",
+   "area": "Instruments",
+   "capability": "Broken first and last periods",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F20"
+   ]
+  },
+  {
+   "id": "C055",
+   "area": "Instruments",
+   "capability": "Caps, floors and swaptions",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F33"
+   ]
+  },
+  {
+   "id": "C056",
+   "area": "Instruments",
+   "capability": "Credit default swaps, single name and index, and total return swaps",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_index_reset_and_barrier_booking.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C057",
+   "area": "Instruments",
+   "capability": "Convertible bonds",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Bond and exchange exist; the holder's choice does not",
+   "findings": [
+    "V45-F32"
+   ]
+  },
+  {
+   "id": "C058",
+   "area": "Instruments",
+   "capability": "Structured notes on one name or a basket, with coupons, calls and barriers",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_index_and_barrier_note_end_to_end.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C059",
+   "area": "Instruments",
+   "capability": "Securities loans marked daily",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_index_reset_and_barrier_booking.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C060",
+   "area": "Instruments",
+   "capability": "Spot currency, forwards, swaps and non-deliverable forwards, on a line or on margin",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_fx_carry_end_to_end.py",
+    "tests/integration/test_ndf_settlement.py",
+    "tests/integration/test_fx_margin_in_a_run.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C061",
+   "area": "Instruments",
+   "capability": "Commodity and other forwards by declared terms",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_forward_delivery.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C062",
+   "area": "Instruments",
+   "capability": "Spreads traded as one order",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/integration/test_package_intents.py"
+   ],
+   "notes": "At the market only",
+   "findings": [
+    "V45-F25"
+   ]
+  },
+  {
+   "id": "C063",
+   "area": "Instruments",
+   "capability": "Spot crypto and linear perpetuals with funding",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/integration/test_strategy_families_in_markets.py"
+   ],
+   "notes": "Eight-decimal quantities are cut at six",
+   "findings": [
+    "V45-F23"
+   ]
+  },
+  {
+   "id": "C064",
+   "area": "Instruments",
+   "capability": "Coin-margined futures and perpetuals",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F12"
+   ]
+  },
+  {
+   "id": "C065",
+   "area": "Instruments",
+   "capability": "Pools and automated market makers",
+   "was": "Intentionally excluded",
+   "status": "Intentionally excluded",
+   "evidence": [],
+   "notes": "FC-01",
+   "findings": []
+  },
+  {
+   "id": "C066",
+   "area": "Research and reference data",
+   "capability": "Bars, quotes and trades from files, with an identity, quality and lineage",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_dataset_provenance_and_immutability.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C067",
+   "area": "Research and reference data",
+   "capability": "Dividends, splits, borrow, rates and other dated events from files, with the same evidence",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F29"
+   ]
+  },
+  {
+   "id": "C068",
+   "area": "Research and reference data",
+   "capability": "Fundamentals, filings and alternative data as known at each instant, with restatements",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_event_driven_alt_data.py",
+    "tests/integration/test_external_information.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C069",
+   "area": "Research and reference data",
+   "capability": "Macroeconomic releases with revisions and surprises",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/unit/test_api_macro_lift.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C070",
+   "area": "Research and reference data",
+   "capability": "Index and universe membership as it was known, and a review of a run for survivorship",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_survivorship_is_caught.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C071",
+   "area": "Research and reference data",
+   "capability": "Delistings, with what the holder received",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_delisting_settles_held_positions.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C072",
+   "area": "Research and reference data",
+   "capability": "Renamed and reused symbols",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_dated_aliases.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C073",
+   "area": "Research and reference data",
+   "capability": "Curves bootstrapped from quotes; discount and projection curves",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/unit/rates/test_bootstrap.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C074",
+   "area": "Research and reference data",
+   "capability": "History before 1970",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F24"
+   ]
+  },
+  {
+   "id": "C075",
+   "area": "Research and reference data",
+   "capability": "Prices, holidays, rates, taxes and fees themselves",
+   "was": "External data or configuration",
+   "status": "External data or configuration",
+   "evidence": [],
+   "notes": "None is shipped (BDY-013); each is supplied with its source",
+   "findings": []
+  },
+  {
+   "id": "C076",
+   "area": "Research and reference data",
+   "capability": "A vendor's or an exchange's feed",
+   "was": "External provider or venue",
+   "status": "External provider or venue",
+   "evidence": [],
+   "notes": "A host implements MarketDataProvider or StreamingSource's connection (ADR-0046)",
+   "findings": []
+  },
+  {
+   "id": "C077",
+   "area": "Strategies",
+   "capability": "A strategy of any kind, with no list of kinds",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_multi_asset_composition.py",
+    "tests/integration/test_strategy_building_end_to_end.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C078",
+   "area": "Strategies",
+   "capability": "Decisions on each record, each complete instant, each observation and each timer",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_slices.py",
+    "tests/integration/test_scheduled_inputs.py",
+    "tests/integration/test_external_information.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C079",
+   "area": "Strategies",
+   "capability": "Typed settings that survive a restart",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_durable_run_continuation.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C080",
+   "area": "Strategies",
+   "capability": "State that survives a checkpoint, declared by the strategy",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_durable_run_state_cross_process.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C081",
+   "area": "Strategies",
+   "capability": "Several strategies in one account, netted and attributed",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_strategy_ensembles.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C082",
+   "area": "Strategies",
+   "capability": "Capital divided between strategies during a run",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_capital_divided_during_a_run.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C083",
+   "area": "Strategies",
+   "capability": "One strategy's output read by another",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F13"
+   ]
+  },
+  {
+   "id": "C084",
+   "area": "Strategies",
+   "capability": "A timer a strategy asks for during the run",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F14"
+   ]
+  },
+  {
+   "id": "C085",
+   "area": "Strategies",
+   "capability": "Learning during a run, replayed exactly",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/unit/strategy/test_adaptive.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C086",
+   "area": "Strategies",
+   "capability": "Strategy-directed exercise, election, amendment and cancel",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_strategy_directed_exercise.py",
+    "tests/integration/test_strategy_amends.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C087",
+   "area": "Strategies",
+   "capability": "Limits stated for one instrument",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "A classification limit can hold one label's gross",
+   "findings": [
+    "V45-F27"
+   ]
+  },
+  {
+   "id": "C088",
+   "area": "Models, search and evidence",
+   "capability": "Factors, panels, neutralisation, information coefficients, Fama-MacBeth",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_factor_research_feeds_the_rebalancer.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C089",
+   "area": "Models, search and evidence",
+   "capability": "Unit roots, cointegration, ARMA, GARCH, state space, regimes",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_econometrics_values_are_pinned.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C090",
+   "area": "Models, search and evidence",
+   "capability": "Machine learning from point-in-time panels to a traded model",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_supervised_research_end_to_end.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C091",
+   "area": "Models, search and evidence",
+   "capability": "The core's networks, trained, filed and traded",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "PyTorch through an optional distribution does all three",
+   "findings": [
+    "V45-F16"
+   ]
+  },
+  {
+   "id": "C092",
+   "area": "Models, search and evidence",
+   "capability": "Reinforcement learning over episodes of a dataset",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_reinforcement_research_end_to_end.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C093",
+   "area": "Models, search and evidence",
+   "capability": "Construction with risk, factor, turnover, group and scenario limits, certified",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_rebalancing_end_to_end.py"
+   ],
+   "notes": "Exact cardinality: FC-03",
+   "findings": []
+  },
+  {
+   "id": "C094",
+   "area": "Models, search and evidence",
+   "capability": "Every trial counted; selection judged against the whole search; a lockbox read once",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_trial_ledger.py",
+    "tests/integration/test_selection_aware_promotion.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C095",
+   "area": "Models, search and evidence",
+   "capability": "Walk-forward, purged and combinatorial validation over backtests",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_cv_and_cpcv_over_backtests.py",
+    "tests/integration/test_walk_forward_over_backtests.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C096",
+   "area": "Models, search and evidence",
+   "capability": "Stress of a backtest's inputs, and its returns read by regime",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_stress_families_end_to_end.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C097",
+   "area": "Models, search and evidence",
+   "capability": "Simulation of a payoff of the researcher's own",
+   "was": "Missing",
+   "status": "Missing",
+   "evidence": [],
+   "notes": "--",
+   "findings": [
+    "V45-F22"
+   ]
+  },
+  {
+   "id": "C098",
+   "area": "Execution research",
+   "capability": "Fills capped by what an event showed",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/unit/execution/test_fill_policy.py"
+   ],
+   "notes": "Each order takes the cap again",
+   "findings": [
+    "V45-F10"
+   ]
+  },
+  {
+   "id": "C099",
+   "area": "Execution research",
+   "capability": "Spread, slippage, linear and square-root impact",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/unit/execution/test_costs.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C100",
+   "area": "Execution research",
+   "capability": "TWAP, VWAP, participation, slices and icebergs, on history",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_algorithms_on_the_historical_path.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C101",
+   "area": "Execution research",
+   "capability": "Shortfall, slippage, venue quality and capacity",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/unit/execution/test_execution_quality.py",
+    "tests/unit/execution/test_capacity.py"
+   ],
+   "notes": "Right for shares; wrong by the multiplier for contracts",
+   "findings": [
+    "V45-F03"
+   ]
+  },
+  {
+   "id": "C102",
+   "area": "Execution research",
+   "capability": "A market that reacts to the run",
+   "was": "Future architecture",
+   "status": "Future architecture",
+   "evidence": [],
+   "notes": "FC-04",
+   "findings": []
+  },
+  {
+   "id": "C103",
+   "area": "Running, saving and going live",
+   "capability": "One strategy through backtest, replay, paper and live, deciding alike",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_environment_parity.py",
+    "tests/integration/test_timed_inputs_on_every_driver.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C104",
+   "area": "Running, saving and going live",
+   "capability": "A run stopped, saved, restored and finished to the same bytes",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_durable_run_continuation.py",
+    "tests/regression/test_checkpoints.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C105",
+   "area": "Running, saving and going live",
+   "capability": "Payloads of earlier releases read, or refused with the reason",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_checkpoints.py"
+   ],
+   "notes": "The release certificate's REP-3",
+   "findings": []
+  },
+  {
+   "id": "C106",
+   "area": "Running, saving and going live",
+   "capability": "Reconciliation of orders, fills and positions with a venue",
+   "was": "Implemented and verified",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/regression/test_broker_reconciliation.py"
+   ],
+   "notes": "--",
+   "findings": []
+  },
+  {
+   "id": "C107",
+   "area": "Running, saving and going live",
+   "capability": "A paper venue whose own books agree with the portfolio's",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [
+    "tests/integration/test_paper_and_live_sessions.py"
+   ],
+   "notes": "For shares",
+   "findings": [
+    "V45-F30"
+   ]
+  },
+  {
+   "id": "C108",
+   "area": "Running, saving and going live",
+   "capability": "A broker's connection and credentials",
+   "was": "External provider or venue",
+   "status": "External provider or venue",
+   "evidence": [],
+   "notes": "The host's adapter implements BrokerProtocol (ADR-0046)",
+   "findings": []
+  },
+  {
+   "id": "C109",
+   "area": "Running, saving and going live",
+   "capability": "Several accounts in one run",
+   "was": "Future architecture",
+   "status": "Future architecture",
+   "evidence": [],
+   "notes": "FC-02",
+   "findings": []
+  },
+  {
+   "id": "C110",
+   "area": "Regions",
+   "capability": "United States and Canada",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Equities, options, futures, bonds and swaps are expressible with their conventions supplied. The move to one-day settlement, rule 201 and negative oil are not",
+   "findings": [
+    "V45-F02",
+    "V45-F08",
+    "V45-F21",
+    "V45-F26"
+   ]
+  },
+  {
+   "id": "C111",
+   "area": "Regions",
+   "capability": "United Kingdom and continental Europe",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Tick tables, auctions, stamp duty by side and Section 104 are. Stamp duty on a pence quotation and a yearly tick table are not",
+   "findings": [
+    "V45-F01",
+    "V45-F07",
+    "V45-F08"
+   ]
+  },
+  {
+   "id": "C112",
+   "area": "Regions",
+   "capability": "Mainland China",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Sessions, limits, lots and auctions are. The ban on same-day sales, odd remainders and locked limits are not",
+   "findings": [
+    "V45-F04",
+    "V45-F05",
+    "V45-F11"
+   ]
+  },
+  {
+   "id": "C113",
+   "area": "Regions",
+   "capability": "Hong Kong",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Lots, breaks and currencies are. Stamp duty rounded up to the dollar and a minimum charge are not",
+   "findings": [
+    "V45-F06",
+    "V45-F07"
+   ]
+  },
+  {
+   "id": "C114",
+   "area": "Regions",
+   "capability": "Japan",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Units, breaks, yen bands and T+2 are. Payment months after the ex-date is not",
+   "findings": [
+    "V45-F09"
+   ]
+  },
+  {
+   "id": "C115",
+   "area": "Regions",
+   "capability": "Korea",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Bands and taxes by side are. A tax rate that changed on 1 January 2026 is not",
+   "findings": [
+    "V45-F07"
+   ]
+  },
+  {
+   "id": "C116",
+   "area": "Regions",
+   "capability": "India",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Lots, bands and T+1 are. Taxes that changed twice, on contract value and to the rupee, are not",
+   "findings": [
+    "V45-F01",
+    "V45-F07"
+   ]
+  },
+  {
+   "id": "C117",
+   "area": "Regions",
+   "capability": "Israel, Saudi Arabia and the Gulf",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Sunday sessions and limits are. A week that moved, and agorot with proportional costs, are not",
+   "findings": [
+    "V45-F01",
+    "V45-F08"
+   ]
+  },
+  {
+   "id": "C118",
+   "area": "Regions",
+   "capability": "Australia and New Zealand",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Shares are. Bond and bill futures, whose value is not a multiple of their price, are not",
+   "findings": [
+    "V45-F12"
+   ]
+  },
+  {
+   "id": "C119",
+   "area": "Regions",
+   "capability": "South Africa and Nigeria",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Settlement and transfer tax by side are. Cents with a proportional tax, and Nigeria's two settlement changes, are not",
+   "findings": [
+    "V45-F01",
+    "V45-F08"
+   ]
+  },
+  {
+   "id": "C120",
+   "area": "Regions",
+   "capability": "Brazil and Latin America",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Shares, currencies and 252-day counting are. The interbank deposit future needs its daily correction booked by hand",
+   "findings": [
+    "V45-F28"
+   ]
+  },
+  {
+   "id": "C121",
+   "area": "Regions",
+   "capability": "Centralised crypto venues",
+   "was": "Partially implemented",
+   "status": "Partially implemented",
+   "evidence": [],
+   "notes": "Spot and linear perpetuals are. Coin-margined contracts and eight-decimal sizes are not",
+   "findings": [
+    "V45-F12",
+    "V45-F23"
+   ]
+  }
+ ]
+}

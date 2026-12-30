@@ -1,0 +1,115 @@
+{
+ "introduction": "Capabilities that need an architecture v4.5 does not have, each with why. A defect, or a\nmissing function the present design can hold, is not listed here: it is in `FINDINGS.md`, to\nbe done in v4.5.",
+ "capabilities": [
+  {
+   "id": "FC-01",
+   "title": "Decentralised exchange and automated market makers",
+   "what": "Trading against a pool whose price is a function of its reserves, on a chain with blocks, gas and reordering.",
+   "why_a_researcher_needs_it": "Liquidity provision, arbitrage between pools and exchanges, and lending protocols are now studied beside centralised venues.",
+   "why_the_engine_cannot": "An order here meets a price or a book shown by a venue. A pool has neither: a trade moves the price it is made at, a position is a share of reserves that changes without a trade, and settlement is a block that may be reordered.",
+   "what_it_would_take": "A venue model whose state is a pool's reserves and which answers a trade with a new state; positions that are claims on a pool; a clock of blocks beside instants; gas as a cost that depends on congestion; and chain data with its own provenance.",
+   "core_or_external": "A core engine extension for the venue and position models; the chain's data and connectivity are external.",
+   "risks": "Protocol-specific formulas that change by governance; contract risk that is not market risk; a fork of the accounting identity if a pool share is booked as a security.",
+   "why_not_now": "Excluded from v4.5.0 by the owner's brief. It is a new market structure, not a defect of the conventional one."
+  },
+  {
+   "id": "FC-02",
+   "title": "Several accounts and brokers in one run",
+   "what": "One run whose orders, cash, margin and positions belong to more than one legal account, netted where an agreement says so.",
+   "why_a_researcher_needs_it": "A fund trades through several prime brokers and entities; collateral at one does not support a position at another.",
+   "why_the_engine_cannot": "A run has one Account, and portfolio, risk, reservations, snapshots and digests are each of that one. A MultiStrategyBook adds finished accounts together after the fact; it does not route between them while they trade.",
+   "what_it_would_take": "PortfolioState keyed by account; risk and buying power by account and over all; allocation that chooses an account; transfers; a snapshot format of accounts; and a digest that says which.",
+   "core_or_external": "Core.",
+   "risks": "It touches every persisted format and every identity; a silent default account would misstate margin.",
+   "why_not_now": "Every published payload is of one account, and a change to what a run's record is belongs to a version that can step every format at once."
+  },
+  {
+   "id": "FC-03",
+   "title": "Exact integer construction",
+   "what": "Portfolios with exact cardinality, minimum positions and round lots solved together.",
+   "why_a_researcher_needs_it": "Concentrated and lot-constrained books are integer programs; the relaxation here can end unresolved.",
+   "why_the_engine_cannot": "The certified solvers are convex. Exactness needs branch and bound, whose certificate and running time are of another kind.",
+   "what_it_would_take": "A mixed-integer solver behind the array-backend protocol, a certificate for its bound, and a construction result that states a gap.",
+   "core_or_external": "An optional distribution, called through a core protocol.",
+   "risks": "A native solver's licence and platforms; answers that depend on a time limit are not reproducible unless the limit is counted in nodes.",
+   "why_not_now": "The core has no dependency and no native code by decision; what is offered now states its relaxation and its gap."
+  },
+  {
+   "id": "FC-04",
+   "title": "A market that answers the run",
+   "what": "Prices and books that move because of the run's own orders, and other agents that respond to them.",
+   "why_a_researcher_needs_it": "Impact, crowding, optimal execution and reinforcement learning are studied in markets that react.",
+   "why_the_engine_cannot": "The records of a run are given before it. A fill can be priced as if it moved the market, but the next record is the one that was recorded.",
+   "what_it_would_take": "A source of records that reads the run's orders: a simulator behind the market-data protocol with state, seeds and its own snapshot; and a statement in every result that its market was simulated.",
+   "core_or_external": "A core protocol; the simulators themselves are models a researcher states.",
+   "risks": "Results that look like history and are not; a feedback loop that must replay to the bit.",
+   "why_not_now": "It makes market data an output of a run, where every identity now treats it as an input."
+  },
+  {
+   "id": "FC-05",
+   "title": "Contracts whose value depends on the day as well as the price",
+   "what": "A daily correction of an open position by a published rate, as Brazil's interbank deposit future has, and other values that are a function of time to expiry.",
+   "why_a_researcher_needs_it": "Brazilian rates trade almost entirely in that contract.",
+   "why_the_engine_cannot": "Variation is the difference of two values of a price. This contract's yesterday value is first carried forward by the day's rate, so the same two prices settle to different cash on different days.",
+   "what_it_would_take": "A settlement that reads a dated series beside the price, business days to expiry from a calendar, and a run schedule that carries the series.",
+   "core_or_external": "Core.",
+   "risks": "An omitted day's rate would misstate every later one, so its absence must be refused.",
+   "why_not_now": "It can be held now in unit-price terms with the correction booked as a declared cash flow; doing it whole needs the settlement step to read the schedule, which no other contract does."
+  },
+  {
+   "id": "FC-06",
+   "title": "Counterparty exposure and valuation adjustments",
+   "what": "Expected exposure of a netting set over its life, and the credit, funding and margin adjustments on it.",
+   "why_a_researcher_needs_it": "Uncleared books are quoted and hedged with them.",
+   "why_the_engine_cannot": "Each instrument is valued today off stated curves. An adjustment needs every instrument revalued along joint paths of all their risk factors.",
+   "what_it_would_take": "A joint simulation of curves, rates and credit with stated dynamics, netting sets and collateral terms, and nested valuation at useful speed.",
+   "core_or_external": "Core protocols, with an optional numerical distribution to be practical.",
+   "risks": "Model risk far larger than that of the instruments; pure Python would take hours for a small set.",
+   "why_not_now": "The dynamics it rests on are a research programme of their own, and an approximation would be read as a price."
+  },
+  {
+   "id": "FC-07",
+   "title": "Tax on gains, by jurisdiction",
+   "what": "Tax due on realized gains under a country's rules for holding periods, wash sales, pooling and elections.",
+   "why_a_researcher_needs_it": "After-tax return is the return for a taxable investor.",
+   "why_the_engine_cannot": "Lot relief says which acquisitions a sale relieves. What is then due depends on a person's residence, status and other income.",
+   "what_it_would_take": "Rules as dated declarations with their statute cited, a tax year's state carried across runs, and elections as inputs.",
+   "core_or_external": "Core for the mechanism; the rules are data.",
+   "risks": "Rules change yearly, and a wrong one is advice.",
+   "why_not_now": "No rule may be invented, and a library of them is a legal publication, not an engine."
+  },
+  {
+   "id": "FC-08",
+   "title": "Physical commodity logistics",
+   "what": "Storage, transport, and power or gas delivered by the hour, valued as the options they are.",
+   "why_a_researcher_needs_it": "Much of commodity value is in where and when a thing can be delivered.",
+   "why_the_engine_cannot": "An instrument is delivered at an instant and held as a quantity. A store has injection limits, a pipeline a capacity, and an hourly shape is many deliveries under one contract.",
+   "what_it_would_take": "Assets with state and constraints beside positions, delivery profiles, and dynamic programming over them.",
+   "core_or_external": "Core for profiles; the assets are models.",
+   "risks": "Contract terms are bilateral and rarely published.",
+   "why_not_now": "It is a second kind of holding, and the financial contracts on the same commodities do not need it."
+  },
+  {
+   "id": "FC-09",
+   "title": "Running strategies nobody has reviewed",
+   "what": "Executing a stranger's strategy safely.",
+   "why_a_researcher_needs_it": "A hosted service wants to.",
+   "why_the_engine_cannot": "Strategy code runs in the caller's process with the caller's privileges, by design, and Python offers no boundary inside one.",
+   "what_it_would_take": "An isolation boundary outside Python -- a container or a virtual machine with no network -- and a protocol between it and the run.",
+   "core_or_external": "External: the host application's.",
+   "risks": "A partial boundary would be trusted as a whole one.",
+   "why_not_now": "The engine states its trust boundary (SECURITY.md) and must not weaken it by appearing to offer another."
+  },
+  {
+   "id": "FC-10",
+   "title": "One run spread over several machines",
+   "what": "A single run's records processed in parallel.",
+   "why_a_researcher_needs_it": "Market-wide order-level data is larger than one process can replay in a night.",
+   "why_the_engine_cannot": "A run is a sequence: each record's effect depends on every one before it through cash, risk and identifiers.",
+   "what_it_would_take": "A partition proven not to change any result, such as by instrument for strategies that share nothing, with one merged record.",
+   "core_or_external": "Core.",
+   "risks": "An unsound partition changes results without failing.",
+   "why_not_now": "Searches already run in parallel by trial (docs/DISTRIBUTED.md); a single run is measured in docs/SCALE.md, and no sound partition exists for strategies that share an account."
+  }
+ ]
+}
