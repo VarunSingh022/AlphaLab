@@ -82,6 +82,12 @@ def _exchange_plan(
                 "worth no multiple of its price: what it is carried at is what it was worth when "
                 "it was last settled, and no part of another holding's cost."
             )
+        if economics is not None and not economics.settlement.pays_notional:
+            raise RuntimeValidationError(
+                f"The exchange of {exchange.asset_id} moves the basis of {named}, whose gains are "
+                "paid as they are made: it has no cost to give another holding or to take from "
+                "one. Settle it at its last price (ContractSettlement), and trade the other."
+            )
 
     carries_a_basis(exchange.asset_id, held.economics)
     legs: list[tuple[ExchangeLeg, ExchangedHolding]] = []
@@ -181,6 +187,8 @@ def _require_exchange_adjusted(
     refused: futures' terms are not adjusted (FUT-021).
     """
 
+    _require_conversions_restated(state, exchange.asset_id, None, timestamp)
+
     assets = dict.fromkeys(
         (
             *state.portfolio.positions,
@@ -218,6 +226,65 @@ def _require_exchange_adjusted(
             )
 
 
+def _require_conversions_restated(
+    state: ExecutionPipelineState, moved: str, ratio: Decimal | None, timestamp: float
+) -> None:
+    """Refuse a split or an exchange that leaves a held instrument converting on stale terms.
+
+    A convertible bond of 25 shares is one of 50 after a two-for-one split of the share, and a
+    receipt that itself splits two for one stands for half as much. The record says so by a
+    revision effective at the instant (ADR-0107): the terms before, restated by ``ratio``. An
+    exchange, whose ``ratio`` is ``None``, is restated as its issuer says, and only that it is
+    can be asked (ADR-0111).
+    """
+
+    registry = state.config.instruments
+    if registry is None:
+        return
+    ctx = ACCOUNTING_CONTEXT
+    for asset_id in dict.fromkeys(
+        (
+            *state.portfolio.positions,
+            *(o for o in state.oms.working_by_asset if state.oms.working_orders_for(o)),
+        )
+    ):
+        whole = registry.declared.record_for(asset_id)
+        if whole is None or whole.conversion is None:
+            continue
+        earlier = tuple(each for each in whole.revisions if each.effective_at < timestamp)
+        before = replace(whole, revisions=earlier).as_of(timestamp).conversion
+        after = whole.as_of(timestamp).conversion
+        assert before is not None and after is not None
+        was = {each.asset_id: each.units for each in before.components}
+        if asset_id != moved and moved not in was:
+            continue
+        named = f"{whole.symbol} on {whole.exchange}"
+        restated = any(
+            each.effective_at == timestamp and each.conversion is not None
+            for each in whole.revisions
+        )
+        if ratio is None:
+            if restated:
+                continue
+            raise RuntimeValidationError(
+                f"{named} is converted into {moved}, which is exchanged at {timestamp!r}, and "
+                "states no terms from then: say what it is converted into "
+                "(TermsRevision.conversion)."
+            )
+        expected = {
+            each: ctx.divide(units, ratio)
+            if asset_id == moved
+            else (ctx.multiply(units, ratio) if each == moved else units)
+            for each, units in was.items()
+        }
+        if not restated or {each.asset_id: each.units for each in after.components} != expected:
+            raise RuntimeValidationError(
+                f"{named} is converted by the units of before {moved} splits {ratio} for one at "
+                f"{timestamp!r}: state its terms from then (TermsRevision.conversion), into "
+                f"{', '.join(f'{units} {each}' for each, units in expected.items())}."
+            )
+
+
 def _require_adjusted_for(state: ExecutionPipelineState, split: Split, timestamp: float) -> None:
     """Refuse a split of an instrument a held or working contract delivers, unless it is adjusted.
 
@@ -230,6 +297,8 @@ def _require_adjusted_for(state: ExecutionPipelineState, split: Split, timestamp
     contract (FUT-016). Contracts are read by the keyed lookup alone, for the
     assets the book holds or works.
     """
+
+    _require_conversions_restated(state, split.asset_id, split.ratio, timestamp)
 
     assets = dict.fromkeys(
         (
@@ -323,9 +392,15 @@ def _package_values(
 def _whole_part(
     state: ExecutionPipelineState, economics: InstrumentEconomics, units: Decimal
 ) -> Decimal:
-    """The part of ``units`` a book can hold: whole lots, or whole units if the run trades them."""
+    """The part of ``units`` a book can hold: whole lots, or whole units if the run trades them.
+
+    Whole units too of an instrument whose venue takes the odd part of a holding (V45-F04):
+    what an issuer gives is held, and sold, by the share.
+    """
 
     lot = economics.lot
+    if lot is not None and lot.closes_remainder:
+        return units.to_integral_value(rounding=decimal.ROUND_DOWN)
     if lot is not None:
         steps = ACCOUNTING_CONTEXT.divide(units, lot.lot_size).to_integral_value(
             rounding=decimal.ROUND_DOWN

@@ -94,6 +94,25 @@ unless an entry below says it was wrong.
   takes `paid_at`, until when it is part of what the account is worth and can buy nothing, and
   `withholding`, the tax a long is not paid and a short's lender is still owed. `apply_cash_flow`
   takes `pays_at` and `withheld`, on `RunEngine`, `ExecutionPipeline` and `PortfolioEngine`.
+- **Strategies that tell each other things** (ADR-0109, V45-F13). An intent of
+  `IntentKind.PUBLISH` is heard by every other strategy of the run subscribed to
+  `observations:<topic>`, in the same instant, as a `Publication`. A regime, a forecast and the
+  budget made of them can be three strategies, and a run saved between goes on as it would have.
+  `PublishRefused` records two that would only ever answer each other.
+- **A timer of a strategy's own** (ADR-0109, V45-F14). An intent of `IntentKind.WAKE` fires
+  `on_timer` that many seconds later, whether or not the market shows anything then, on every
+  driver and after a restore. `ExecutionState` keeps each `Wake` that waits. `RunEngine.wake_due`
+  and `LiveSession.wake_due` fire what is due for a host whose market is quiet.
+- **A package at a net price** (ADR-0110, V45-F25). A package intent may be a limit order: filled
+  whole when it comes to its limit or better, spread, slippage and impact in the price and
+  multipliers counted, and resting until then. It could only be a market order.
+- **A holder converts what it holds** (ADR-0111, V45-F32). `InstrumentRecord` and `TermsRevision`
+  take `conversion`, a `ConversionTerms` of `ConversionComponent`s: a convertible bond's shares, a
+  receipt's share, a fund's basket and cash, with fees, a window, a least number and a day the
+  proceeds arrive. An intent of `IntentKind.CONVERT` turns a strategy's own units into them at what
+  they cost, covering a short of them, or makes units where the terms go both ways.
+  `ConversionRefused` records one that cannot be done, and nothing moves. A split of what an
+  instrument is converted into is refused until its terms say what it is converted into after.
 - **Bonds that begin or end in the middle** (V45-F17, V45-F38). `Bond` takes `first_coupon`, for
   a long first period, and `end_of_month`, for coupons on each month's last day.
 - **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked
@@ -126,6 +145,9 @@ unless an entry below says it was wrong.
 
 ## Fixed
 
+- **A holding exchanged for a contract lost what it had cost** (ADR-0111, V45-F45). Shares that cost
+  1,000 and were exchanged for a perpetual left the account 1,000 poorer: a contract whose gains
+  are paid as they are made has no cost to carry. `apply_exchange` refuses it, either way.
 - **A package was not asked what its orders are** (ADR-0106, V45-F40). A leg sold short shares that
   nobody had to lend, opened a position while the account was being called for margin, or sold units
   an exchange still owed. Each was refused as an order, and filled in a package.

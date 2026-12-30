@@ -79,6 +79,8 @@ EXAMPLES = (
     "105_keep_a_leveraged_book_from_a_margin_call.py",
     "106_a_bracket_at_a_venue.py",
     "107_a_target_and_a_stop_that_are_one_order.py",
+    "108_three_strategies_that_make_one_decision.py",
+    "109_close_an_arbitrage_by_converting.py",
 )
 
 

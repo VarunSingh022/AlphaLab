@@ -479,6 +479,8 @@ def _nothing_to_close(state: RunState, before: float | None = None) -> bool:
     """
 
     pipeline = state.pipeline
+    if pipeline.execution.wakes:
+        return False
     events = pipeline.market.events
     if not len(events):
         return True
@@ -595,6 +597,11 @@ class RunEngine:
             raise RuntimeValidationError(
                 f"A queue model governs simulated resting orders; this run routes "
                 f"{state.config.pipeline.routing.name}, so none would be governed by it."
+            )
+        if state.pipeline.execution.wakes:
+            # For a driver that closes no slices: nothing is left to fire for one that does.
+            state = RunEngine.wake_due(
+                state, context_factory, record.timestamp, rates, including=False
             )
         clock = record.timestamp if now is None else now
         limit = state.config.max_market_data_age_seconds
@@ -857,7 +864,67 @@ class RunEngine:
         instant is closed as it stands, which is right at the end of the data
         and is the caller's judgement anywhere else. A slice is closed once;
         asking again for the same instant does nothing.
+
+        Then every timer a strategy asked for that is due before ``before``, or by the
+        last instant when it is not given, is fired (:meth:`wake_due`).
         """
+
+        closed = RunEngine._close_instant(state, context_factory, rates, before=before)
+        if not closed.pipeline.execution.wakes:
+            return closed
+        events = closed.pipeline.market.events
+        if before is not None:
+            return RunEngine.wake_due(closed, context_factory, before, rates, including=False)
+        if not len(events):
+            return closed
+        return RunEngine.wake_due(closed, context_factory, events[-1].timestamp, rates)
+
+    @staticmethod
+    @in_accounting_context
+    def wake_due(
+        state: RunState,
+        context_factory: ContextFactory,
+        now: float,
+        rates: FxRates = NO_RATES,
+        *,
+        including: bool = True,
+    ) -> RunState:
+        """Fire, in order, every timer a strategy asked for that is due by ``now`` (v4.5, ADR-0109).
+
+        Each at its own instant, after the slice of any instant before it is closed; one its
+        strategy asks for as it wakes is fired too, when it is due as well. ``including``
+        says whether one due at ``now`` itself is. A driver need not ask: closing a slice and
+        advancing a record do, with the instant of what comes next. This is for a host whose
+        market is quiet (:meth:`~alphalab.runtime.live.LiveSession.wake_due`).
+
+        The run's clock moves to each timer's instant when that is later.
+        """
+
+        current = state
+        while waiting := current.pipeline.execution.wakes:
+            at = waiting[0].at
+            if at > now or (at == now and not including):
+                break
+            current = RunEngine._close_instant(current, context_factory, rates, before=at)
+            pipeline, _, _ = ExecutionPipeline.process_wake(
+                current.pipeline, context_factory, rates
+            )
+            current = evolve(
+                current,
+                pipeline=pipeline,
+                current_timestamp=max(current.current_timestamp, at),
+            )
+        return current
+
+    @staticmethod
+    def _close_instant(
+        state: RunState,
+        context_factory: ContextFactory,
+        rates: FxRates,
+        *,
+        before: float | None,
+    ) -> RunState:
+        """The slice of :meth:`close_slice`, and nothing that is due after it."""
 
         pipeline = state.pipeline
         events = pipeline.market.events

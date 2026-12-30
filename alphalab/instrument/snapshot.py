@@ -88,6 +88,11 @@ from alphalab.instrument.controls import (
     controls_to_primitives,
     states_v45_controls,
 )
+from alphalab.instrument.conversion import (
+    ConversionTerms,
+    conversion_from_primitives,
+    conversion_to_primitives,
+)
 from alphalab.instrument.economics import InstrumentEconomics
 from alphalab.instrument.exceptions import InstrumentInputError, InstrumentRegistrationError
 from alphalab.instrument.margin import (
@@ -270,6 +275,10 @@ class InstrumentRegistryRecord:
     #: :func:`~alphalab.instrument.revision.revisions_to_primitives` writes them (v4.5,
     #: ADR-0107). Written only when there are any.
     revisions: tuple[Mapping[str, Any], ...] = ()
+    #: What a holder may convert it into, as
+    #: :func:`~alphalab.instrument.conversion.conversion_to_primitives` writes it (v4.5,
+    #: ADR-0111). Written only when stated.
+    conversion: Mapping[str, Any] | None = None
 
     def __serializable__(self) -> dict[str, Any]:
         """Every field, and what v4.5 added only where it is stated."""
@@ -279,6 +288,8 @@ class InstrumentRegistryRecord:
             del stored["resale"]
         if not self.revisions:
             del stored["revisions"]
+        if self.conversion is None:
+            del stored["conversion"]
         return stored
 
 
@@ -343,6 +354,7 @@ def _states_v45(record: InstrumentRecord | InstrumentRegistryRecord) -> bool:
         states_v45_economics(record.economics)
         or record.resale is not None
         or bool(record.revisions)
+        or record.conversion is not None
     )
 
 
@@ -421,6 +433,7 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
                 settlement=_rule_written(record.settlement),
                 resale=_rule_written(record.resale),
                 revisions=tuple(revisions_to_primitives(record.revisions)),
+                conversion=conversion_to_primitives(record.conversion),
             )
         )
     late = any(states_v44_terms(record.terms) for record in registry.instruments.values())
@@ -520,6 +533,7 @@ def restore(snapshot: InstrumentRegistrySnapshot) -> InstrumentRegistry:
                 tick=_tick(entry.tick, f"{entry.symbol}.tick"),
                 resale=_settlement(entry.resale, f"{entry.symbol}.resale"),
                 revisions=_revisions(entry.revisions, f"{entry.symbol}.revisions"),
+                conversion=_conversion(entry.conversion, f"{entry.symbol}.conversion"),
             )
             if record.asset_id in registry.instruments:
                 raise StateDecodeError(
@@ -714,6 +728,7 @@ def _record(value: Any, index: int) -> InstrumentRegistryRecord:
                 as_sequence(payload.get("revisions", ()), f"{where}.revisions")
             )
         ),
+        conversion=_optional_mapping(payload.get("conversion"), f"{where}.conversion"),
     )
 
 
@@ -724,6 +739,13 @@ def _optional_mapping(value: Any, where: str) -> Mapping[str, Any] | None:
 def _revisions(value: Sequence[Mapping[str, Any]], where: str) -> tuple[TermsRevision, ...]:
     try:
         return revisions_from_primitives(value, where)
+    except InstrumentInputError as exc:
+        raise StateDecodeError(str(exc)) from exc
+
+
+def _conversion(value: Mapping[str, Any] | None, where: str) -> ConversionTerms | None:
+    try:
+        return conversion_from_primitives(value, where)
     except InstrumentInputError as exc:
         raise StateDecodeError(str(exc)) from exc
 
@@ -996,6 +1018,10 @@ def _instants_of(snapshot: InstrumentRegistrySnapshot) -> list[object]:
         ),
         *(
             _revisions(record.revisions, f"instruments[{index}].revisions")
+            for index, record in enumerate(snapshot.instruments)
+        ),
+        *(
+            _conversion(record.conversion, f"instruments[{index}].conversion")
             for index, record in enumerate(snapshot.instruments)
         ),
         _margin_model(snapshot.margin_model),

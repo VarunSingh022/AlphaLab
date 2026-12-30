@@ -92,6 +92,7 @@ from alphalab.instrument.controls import (
     TradingControls,
     TradingHalt,
 )
+from alphalab.instrument.conversion import ConversionComponent, ConversionTerms
 from alphalab.instrument.economics import (
     CASH_EQUITY,
     InstrumentEconomics,
@@ -192,6 +193,8 @@ __all__ = [
     "CashInLieu",
     "ClassificationHistory",
     "ContractTerms",
+    "ConversionComponent",
+    "ConversionTerms",
     "DatedAlias",
     "Deliverable",
     "DeliveredAuction",

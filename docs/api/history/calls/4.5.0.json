@@ -4159,7 +4159,7 @@
 "simulate_fill": "method (self, instruction, fill_quantity, market_price, timestamp, status, bid=..., ask=..., available_liquidity=..., *, passive=..., level_price=...)"
 },
 "alphalab.execution.ExecutionState": {
-"__init__": "method (self, reports=..., history=..., events=..., reopened=..., walked=..., untold=..., unsent=..., taken=...)"
+"__init__": "method (self, reports=..., history=..., events=..., reopened=..., walked=..., untold=..., unsent=..., taken=..., wakes=...)"
 },
 "alphalab.execution.ExecutionSubmitted": {
 "__init__": "method (self, event_id, timestamp, order_id, asset_id, quantity, price)"
@@ -4456,6 +4456,9 @@
 },
 "alphalab.execution.VolumeProfile": {
 "__init__": "method (self, intervals, source)"
+},
+"alphalab.execution.Wake": {
+"__init__": "method (self, strategy_id, name, at)"
 },
 "alphalab.execution.WalkedBook": {
 "__init__": "method (self, bids=..., asks=..., stands=...)"
@@ -5121,6 +5124,13 @@
 "sector_at": "method (self, timestamp)",
 "sources": "property"
 },
+"alphalab.instrument.ConversionComponent": {
+"__init__": "method (self, asset_id, units)"
+},
+"alphalab.instrument.ConversionTerms": {
+"__init__": "method (self, components, cash_per_unit=..., cash_currency=..., fee_per_unit=..., fee=..., multiple=..., opens=..., closes=..., settles=..., both_ways=...)",
+"open_at": "method (self, at)"
+},
 "alphalab.instrument.DatedAlias": {
 "__init__": "method (self, provider, symbol, valid_from, valid_to)",
 "covers": "method (self, timestamp)",
@@ -5175,7 +5185,7 @@
 "members": "method (self, at, *, as_of)"
 },
 "alphalab.instrument.InstrumentRecord": {
-"__init__": "method (self, symbol, asset_type, exchange, currency, sector=..., aliases=..., dated_aliases=..., economics=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=..., revisions=...)",
+"__init__": "method (self, symbol, asset_type, exchange, currency, sector=..., aliases=..., dated_aliases=..., economics=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=..., revisions=..., conversion=...)",
 "as_of": "method (self, at)",
 "canonical_key": "property"
 },
@@ -5280,7 +5290,7 @@
 "__init__": "method (self, effective_at, strike, deliverable, basket=..., cash_per_contract=..., reason=..., announced_at=...)"
 },
 "alphalab.instrument.TermsRevision": {
-"__init__": "method (self, effective_at, tick=..., lot=..., minimum_notional=..., settlement=..., margin=..., resale=...)",
+"__init__": "method (self, effective_at, tick=..., lot=..., minimum_notional=..., settlement=..., margin=..., resale=..., conversion=...)",
 "economics": "method (self, before)",
 "of_economics": "property"
 },
@@ -5384,7 +5394,7 @@
 "__init__": "method (self, provider, symbol, valid_from, valid_to)"
 },
 "alphalab.instrument.snapshot.InstrumentRegistryRecord": {
-"__init__": "method (self, symbol, asset_type, exchange, currency, sector, aliases, classifications, dated_aliases=..., later_aliases=..., later_dated_aliases=..., economics=..., dimensions=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=..., revisions=...)"
+"__init__": "method (self, symbol, asset_type, exchange, currency, sector, aliases, classifications, dated_aliases=..., later_aliases=..., later_dated_aliases=..., economics=..., dimensions=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=..., revisions=..., conversion=...)"
 },
 "alphalab.instrument.snapshot.InstrumentRegistrySnapshot": {
 "__init__": "method (self, instruments, schema_version=..., margin_model=..., controls=..., universes=...)"
@@ -7682,7 +7692,7 @@
 "amend_payment": "static (state, holding, effective_at, currency, change, timestamp, *, units=..., per_unit=..., replacement_currency=..., pays_at=..., reference=...)",
 "apply_cash_flow": "static (state, flow, timestamp, *, pays_at=..., withheld=...)",
 "apply_deposit": "static (state, amount, currency, timestamp)",
-"apply_exchange": "static (state, asset_id, received, retained_basis, consideration, realized, timestamp, reference=..., *, pays_at=..., kept=..., delivers=..., convention=..., effective_at=...)",
+"apply_exchange": "static (state, asset_id, received, retained_basis, consideration, realized, timestamp, reference=..., *, pays_at=..., kept=..., delivers=..., convention=..., effective_at=..., covers=...)",
 "apply_fill": "static (state, asset_id, quantity, price, commission, timestamp, currency, *, economics=..., final_settlement=..., settles_at=..., financed=...)",
 "apply_fx_deal": "static (state, asset_id, quantity, price, commission, timestamp, base, quote, *, value_date, settles_at, financed=..., forward=..., agreement=..., parts=...)",
 "apply_ndf_deal": "static (state, asset_id, quantity, price, commission, timestamp, base, quote, settlement_currency, *, value_date, settles_at, fixes_on, agreement=..., parts=...)",
@@ -7723,6 +7733,7 @@
 "apply_fill": "method (self, quantity, price, timestamp)",
 "basis": "property",
 "carrying_value": "property",
+"covered_by": "method (self, quantity, cost, timestamp)",
 "market_value": "property",
 "multiplier": "property",
 "pays_notional": "property",
@@ -9794,6 +9805,7 @@
 "process_quote": "static (state, quote, context_factory, fill_status=..., fill_quantity=..., fill_policy=..., rates=...)",
 "process_record": "static (state, record, context_factory, fill_policy=..., rates=..., *, queue=...)",
 "process_timer": "static (state, timer, context_factory, rates=...)",
+"process_wake": "static (state, context_factory, rates=...)",
 "publish_record": "static (market, record)",
 "record_accrual": "static (state, key, amount, currency, timestamp)",
 "record_holders": "static (state, asset_id, action, timestamp)",
@@ -9865,7 +9877,8 @@
 "route_child": "static (state, broker, parent, child, timestamp, *, capability)",
 "route_working_orders": "static (state, broker, timestamp, *, rates=...)",
 "settle": "static (state, executions, rates=...)",
-"stop": "static (state, broker, context_factory, now, rates=..., strategy_ids=..., *, route=...)"
+"stop": "static (state, broker, context_factory, now, rates=..., strategy_ids=..., *, route=...)",
+"wake_due": "static (state, broker, context_factory, now, rates=..., *, route=...)"
 },
 "alphalab.runtime.LiveStep": {
 "__init__": "method (self, settled=..., routed=..., result=..., events=..., inputs=..., heard=...)",
@@ -9932,7 +9945,8 @@
 "report": "static (state, rates=...)",
 "resume": "static (state, *, branch=...)",
 "settle_contract": "static (state, settlement, timestamp=..., rates=...)",
-"stop": "static (state, context_factory, now=..., rates=..., strategy_ids=...)"
+"stop": "static (state, context_factory, now=..., rates=..., strategy_ids=...)",
+"wake_due": "static (state, context_factory, now, rates=..., *, including=...)"
 },
 "alphalab.runtime.ScheduleBinding": {
 "__init__": "method (self, scheme, digest)"
@@ -10406,6 +10420,9 @@
 "__init__": "method (self, *args, **kwargs)",
 "weights": "method (self, scores)"
 },
+"alphalab.strategy.ConversionRefused": {
+"__init__": "method (self, event_id, timestamp, strategy_id, asset_id, units, reason)"
+},
 "alphalab.strategy.DepthStrategyProtocol": {
 "__init__": "method (self, *args, **kwargs)",
 "on_depth": "method (self, context, event)"
@@ -10621,6 +10638,14 @@
 "realized_pnl_in": "method (self, currency)",
 "reserved": "property"
 },
+"alphalab.strategy.Publication": {
+"__init__": "method (self, strategy_id, topic, value, details, published_at)",
+"record_id": "property",
+"stamp": "property"
+},
+"alphalab.strategy.PublishRefused": {
+"__init__": "method (self, event_id, timestamp, strategy_id, topic, reason)"
+},
 "alphalab.strategy.RecursiveLeastSquaresRule": {
 "__init__": "method (self)",
 "adapt": "method (self, payload, configuration)",
@@ -10729,7 +10754,7 @@
 "numbers": "method (self)"
 },
 "alphalab.strategy.StrategyEngine": {
-"deliver": "static (state, deliveries, context_factory, timestamp)",
+"deliver": "static (state, deliveries, context_factory, timestamp, *, asked=...)",
 "process_event": "static (state, event, context_factory, timestamp, *, only=..., skip=...)",
 "stop": "static (state, context_factory, timestamp, strategy_ids=...)"
 },

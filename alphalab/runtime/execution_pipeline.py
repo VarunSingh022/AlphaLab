@@ -253,6 +253,7 @@ from alphalab.runtime._pipeline.shared import (
     _split_taken,
     _taken_already,
 )
+from alphalab.runtime._pipeline.signals import _published, _with_what_is_published, _woken
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
 from alphalab.runtime._pipeline.venue_rules import _locked, _short_waits
@@ -1027,6 +1028,13 @@ class ExecutionPipeline:
             asked = (*asked, *answered)
             feedback_requests = (*feedback_requests, *more_requests)
             feedback = feedback.then(told)
+        if asked and _instructs(asked):
+            # What the strategies published is told once everything else is done (ADR-0109).
+            current, told_of, rested = _published(
+                current, asked, event, context_factory, rates, event.timestamp
+            )
+            asked = (*asked, *told_of)
+            feedback = feedback.then(_Routed(orders=rested))
         if queue is not None:
             queue = _queue_after_step(queue, current, event, update, resting, placed)
         return _step_result(
@@ -1548,7 +1556,11 @@ class ExecutionPipeline:
         else:
             current = _answers_heard(current, amended, ())
         current = _instructed_at_the_end(current, intents, instant, rates)
-        return evolve(current, id_position=id_position_after(current.id_position)), intents
+        current, answers, _ = _published(current, intents, event, context_factory, rates, instant)
+        return (
+            evolve(current, id_position=id_position_after(current.id_position)),
+            (*intents, *answers),
+        )
 
     @staticmethod
     @in_accounting_context
@@ -1580,7 +1592,8 @@ class ExecutionPipeline:
         if not state.execution.untold or last is None:
             return state, (), ()
         _require_not_before_last_event(state, timestamp, "News of an order")
-        return _told(state, last, context_factory, rates, timestamp)
+        answered = _told(state, last, context_factory, rates, timestamp)
+        return _with_what_is_published(answered, last, context_factory, rates, timestamp)
 
     @staticmethod
     @in_accounting_context
@@ -1702,7 +1715,36 @@ class ExecutionPipeline:
                 f"A timer at {timer.timestamp!r} fires before the last event this pipeline "
                 f"processed, at {last.timestamp!r}."
             )
-        return _deliver_instant(state, timer, last, context_factory, rates)
+        answered = _deliver_instant(state, timer, last, context_factory, rates)
+        return _with_what_is_published(answered, last, context_factory, rates, timer.timestamp)
+
+    @staticmethod
+    @in_accounting_context
+    def process_wake(
+        state: ExecutionPipelineState, context_factory: ContextFactory, rates: FxRates = NO_RATES
+    ) -> tuple[ExecutionPipelineState, tuple[Intent, ...], tuple[OMSOrder, ...]]:
+        """Give the first timer a strategy asked for to it, and place what it asks (v4.5, ADR-0109).
+
+        What :attr:`~alphalab.execution.state.ExecutionState.wakes` holds first, at the instant
+        it was asked for: ``on_timer`` of the strategy that asked, and of no other, whatever it
+        subscribes to. Its orders rest until each asset's next event, as a timer's do. When it
+        is due is the driver's to say (:meth:`~alphalab.runtime.run.RunEngine.wake_due`). A
+        strategy that has stopped since is not woken, and the timer is gone.
+
+        Raises:
+            RuntimeValidationError: If no timer is waiting, or the first is before the last
+                event the pipeline processed.
+        """
+
+        if not state.execution.wakes:
+            raise RuntimeValidationError("No strategy of this run waits to be woken.")
+        due = state.execution.wakes[0]
+        if state.config.instruments is not None:
+            state = _in_effect(state, due.at)
+        last = state.market.events[-1] if len(state.market.events) else None
+        _require_not_before_last_event(state, due.at, f"{due.strategy_id}'s timer {due.name!r}")
+        answered = _woken(state, context_factory, rates)
+        return _with_what_is_published(answered, last, context_factory, rates, due.at)
 
     @staticmethod
     @in_accounting_context
@@ -1746,7 +1788,8 @@ class ExecutionPipeline:
             )
         if not wants_observation(state.strategy, event.subject):
             return state, (), ()
-        return _deliver_instant(state, event, last, context_factory, rates)
+        answered = _deliver_instant(state, event, last, context_factory, rates)
+        return _with_what_is_published(answered, last, context_factory, rates, event.timestamp)
 
     @staticmethod
     @in_accounting_context
@@ -1824,12 +1867,14 @@ class ExecutionPipeline:
             current = _instructed_at_the_end(current, intents, at, rates)
             orders = (*worked.orders, *answered.orders)
         if not wants_slices(current.strategy):
-            return current, intents, orders
+            answered_all = (current, intents, orders)
+            return _with_what_is_published(answered_all, last, context_factory, rates, at)
         # Derived, not drawn from the run's identifier stream: closing a slice
         # must not move every identifier minted after it.
         event = SliceClosed(f"SLICE-{instant_key(at)}", at, assets)
         current, sliced, placed = _deliver_instant(current, event, last, context_factory, rates)
-        return current, (*intents, *sliced), (*orders, *placed)
+        answered_all = (current, (*intents, *sliced), (*orders, *placed))
+        return _with_what_is_published(answered_all, last, context_factory, rates, at)
 
     @staticmethod
     @in_accounting_context
@@ -1887,10 +1932,16 @@ class ExecutionPipeline:
         if not ordered or last is None:
             # With no event processed there is no price to size or judge an
             # order by; the intents are reported and nothing is placed.
-            return (
-                evolve(current, id_position=id_position_after(current.id_position)),
-                intents,
-                amended.orders,
+            return _with_what_is_published(
+                (
+                    evolve(current, id_position=id_position_after(current.id_position)),
+                    intents,
+                    amended.orders,
+                ),
+                last,
+                context_factory,
+                rates,
+                timestamp,
             )
 
         allocation, requests, _ = _allocate(
@@ -1907,10 +1958,16 @@ class ExecutionPipeline:
             rest=True,
             at=timestamp,
         )
-        return (
-            evolve(current, id_position=id_position_after(current.id_position)),
-            intents,
-            (*amended.orders, *routed.orders),
+        return _with_what_is_published(
+            (
+                evolve(current, id_position=id_position_after(current.id_position)),
+                intents,
+                (*amended.orders, *routed.orders),
+            ),
+            last,
+            context_factory,
+            rates,
+            timestamp,
         )
 
     @staticmethod

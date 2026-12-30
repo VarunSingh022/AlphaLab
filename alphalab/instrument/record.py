@@ -74,6 +74,7 @@ from alphalab.conventions.settlement import SettlementRule
 from alphalab.conventions.tick import TickSchedule
 from alphalab.core.enums import AssetType
 from alphalab.instrument.borrow import BorrowTerms
+from alphalab.instrument.conversion import ConversionTerms
 from alphalab.instrument.economics import InstrumentEconomics
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.identity import canonical_instrument_key, derive_asset_id
@@ -394,6 +395,10 @@ class InstrumentRecord:
             (v4.5, ADR-0107; see :mod:`alphalab.instrument.revision`). In the order they take
             effect, one to an instant. The fields above say what it was before the first.
             Not part of the identity key.
+        conversion: What a holder may turn a unit of it into when it chooses -- a convertible
+            bond's shares, a receipt's share, a fund unit's basket -- and whether back (v4.5,
+            ADR-0111; see :mod:`alphalab.instrument.conversion`), or ``None``: nothing. Not
+            part of the identity key.
         asset_id: The derived canonical identifier. UUIDv5, and therefore
             accepted by :func:`~alphalab.core.ids.validate_uuid_id`.
     """
@@ -414,6 +419,7 @@ class InstrumentRecord:
     tick: TickSchedule | None = None
     resale: SettlementRule | None = None
     revisions: tuple[TermsRevision, ...] = ()
+    conversion: ConversionTerms | None = None
     asset_id: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -473,6 +479,14 @@ class InstrumentRecord:
             )
         if self.resale is not None and not isinstance(self.resale, SettlementRule):
             raise InstrumentInputError(f"resale is a SettlementRule or None, got {self.resale!r}.")
+        if self.conversion is not None and (
+            not isinstance(self.conversion, ConversionTerms)
+            or self.asset_id in {each.asset_id for each in self.conversion.components}
+        ):
+            raise InstrumentInputError(
+                f"conversion is ConversionTerms into other instruments, or None, got "
+                f"{self.conversion!r}."
+            )
         if self.revisions or not isinstance(self.revisions, tuple):
             _require_revisions(self)
 
@@ -491,7 +505,7 @@ class InstrumentRecord:
                 break
             changed.update(
                 (name, value)
-                for name in ("tick", "settlement", "margin", "resale")
+                for name in ("tick", "settlement", "margin", "resale", "conversion")
                 if (value := getattr(revision, name)) is not None
             )
             if revision.of_economics:

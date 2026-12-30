@@ -338,6 +338,8 @@ EVENT_TAGS: dict[str, tuple[str, ...]] = {
         "CancelRefused",
         # v4.4 (ADR-0096): written only when a strategy asks to move capital it may not.
         "CapitalRefused",
+        # v4.5 (ADR-0111): written only when a strategy's conversion is refused.
+        "ConversionRefused",
         # Phase 3 (FUT-024): written only when a strategy elects in an action.
         "ElectionMade",
         # v4.2.0 (FUT-014): written only when a strategy's exercise is refused.
@@ -349,6 +351,8 @@ EVENT_TAGS: dict[str, tuple[str, ...]] = {
         "OrderEvent",
         # v4.3 (ADR-0062): written only when a strategy's package is refused.
         "PackageRefused",
+        # v4.5 (ADR-0109): written only when strategies answer each other without end.
+        "PublishRefused",
         "SliceClosed",
         # Phase 5 (FUT-038): written only when an action's terms are corrected.
         "TermsAnnounced",

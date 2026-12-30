@@ -311,10 +311,11 @@ def test_a_cancel_naming_a_leg_is_refused_and_the_package_trades() -> None:
         (Pair(legs=(Leg(A, D("1")), Leg(A, D("2")))), {}, "appears twice"),
         (Pair(legs=(Leg(A, D("1")), Leg(B, D("0")))), {}, "is not zero"),
         (Pair(legs=(Leg(A, D("1")), Leg(str(UUID(int=0x2FF, version=4)), D("1")))), {}, "no price"),
-        (Pair(terms=OrderTerms.limit(D("99"))), {}, "a market order"),
+        # One with a limit trades at it or better (v4.5, ADR-0110); a stop has no net price.
+        (Pair(terms=OrderTerms.stop(D("99"))), {}, "a market or a limit order"),
         (Pair(target="3", legs=(Leg(A, D("1")), Leg(B, D("0.5")))), {"whole": True}, "whole units"),
     ],
-    ids=["one-leg", "twice", "zero-ratio", "unpriced", "limit", "off-units"],
+    ids=["one-leg", "twice", "zero-ratio", "unpriced", "stop", "off-units"],
 )
 def test_a_package_that_cannot_be_traded_is_refused_whole(
     strategy: Pair, kw: dict[str, bool], reason: str

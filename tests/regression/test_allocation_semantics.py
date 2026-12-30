@@ -280,6 +280,12 @@ def test_an_intent_is_a_delta_by_construction() -> None:
         # v4.4 (ADR-0096): what a member of the run has as its capital; the pipeline sets
         # it before it sizes anything.
         "capital",
+        # v4.5 (ADR-0111): a holding turned into what it is a claim on.
+        "convert",
+        # v4.5 (ADR-0109): something told to the run's other strategies, and a timer of the
+        # strategy's own.
+        "publish",
+        "wake",
     ]
 
 

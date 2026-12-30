@@ -436,6 +436,27 @@ class Position:
 
         return self._apply_short(quantity, price, total, timestamp)
 
+    @in_accounting_context
+    def covered_by(
+        self, quantity: Decimal, cost: Decimal, timestamp: float
+    ) -> tuple[Position, Decimal]:
+        """Meet this position with ``quantity`` of its other side, received at ``cost`` (v4.5).
+
+        What a holder converts can be what it is short of (ADR-0111): the units come in at what
+        was given up for them, exactly as if they had been bought at it, and the position stays
+        marked where it was. Returns it as it is after, and what covering it realized.
+        """
+
+        price = ACCOUNTING_CONTEXT.divide(cost, self._scaled(abs(quantity)))
+        side = self._apply_short if self.quantity < 0 else self._apply_long
+        after, realized = side(quantity, price, cost, timestamp)
+        return (
+            after._rebased(
+                after.quantity, after.basis, after.realized_pnl, self.market_price, timestamp
+            ),
+            realized,
+        )
+
     # ---------------------------------------------------------------------
     # Positions whose gains settle as cash (futures, perpetuals)
     # ---------------------------------------------------------------------

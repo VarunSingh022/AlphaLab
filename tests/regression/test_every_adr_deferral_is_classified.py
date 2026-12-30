@@ -339,6 +339,15 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     # ADR-0108, v4.5: a distribution earned on one day and paid on another.
     ("0108", "The withholding is one rate"): "ACC-006",
     ("0108", "A dividend cancelled between the two days is not taken back"): "FUT-034",
+    # ADR-0109, v4.5: what strategies tell each other, and their own timers.
+    ("0109", "What was published is not in the record"): "OFE-001",
+    ("0109", "A publication is a number and text"): "OFE-001",
+    # ADR-0110, v4.5: a package at a net price.
+    ("0110", "A venue's own book for a strategy is not modelled"): "EXE-002",
+    # ADR-0111, v4.5: a holder's own conversion.
+    ("0111", "A conversion is carried out by the run or not at all"): "FUT-021",
+    ("0111", "Units made for cash in another currency are not"): "FUT-021",
+    ("0111", "An issuer's own choice is the schedule's"): "FUT-021",
 }
 
 

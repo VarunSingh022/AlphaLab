@@ -37,12 +37,13 @@ from enum import StrEnum
 from alphalab.common.events import BaseEvent
 from alphalab.common.evolve import slot_init
 from alphalab.common.order_terms import MARKET, OrderTerms
-from alphalab.common.point_in_time import StampedRecord
+from alphalab.common.point_in_time import AvailabilityBasis, PointInTimeStamp, StampedRecord
 
 __all__ = [
     "CancelRefused",
     "CapitalRefused",
     "ChildFillReceived",
+    "ConversionRefused",
     "ExerciseRefused",
     "FillEvent",
     "Intent",
@@ -52,6 +53,8 @@ __all__ = [
     "ObservationReceived",
     "OrderEvent",
     "PackageRefused",
+    "Publication",
+    "PublishRefused",
     "SliceClosed",
     "StrategyInboundEvent",
     "StrategyRuntimeEvent",
@@ -163,6 +166,29 @@ class IntentKind(StrEnum):
     #: :class:`CapitalRefused`. ``target`` is not negative, ``strength`` one and
     #: ``terms`` the default.
     CAPITAL = "capital"
+    #: The holder's own right to turn a holding into what it stands for (v4.5, ADR-0111): a
+    #: convertible bond into its shares, a receipt into the share, a fund's units into their
+    #: basket, by the terms the record states (``InstrumentRecord.conversion``).
+    #: ``instrument`` is what is converted and ``target`` how many of the strategy's own units;
+    #: below zero, how many are to be made of its components, where the terms go both ways. Not
+    #: an order: carried out as :attr:`EXERCISE` is, at the end of the step that asked for it,
+    #: at once and whole, or refused and recorded as a :class:`ConversionRefused`.
+    #: ``strength`` is one and ``terms`` the default.
+    CONVERT = "convert"
+    #: Something for the other strategies of the run to know (v4.5, ADR-0109): a regime, a
+    #: forecast, a budget. ``instrument`` is the topic, ``target`` a number and ``metadata``
+    #: whatever else, as text. Not an order: once the step that made it is done, each other
+    #: strategy subscribed to ``observations`` of the topic receives it in ``on_observation``,
+    #: as an :class:`ObservationReceived` whose record is a :class:`Publication`, in the order
+    #: it was published and at the same instant. ``strength`` is one and ``terms`` the default.
+    PUBLISH = "publish"
+    #: A timer of the strategy's own (v4.5, ADR-0109): ``instrument`` is its name and
+    #: ``target`` the seconds from now, which may be a fraction. At that instant ``on_timer``
+    #: receives a :class:`TimerEvent` of the name, whatever the strategy subscribes to, once,
+    #: after everything else of the instant. Another of the same name replaces it, and one of
+    #: zero seconds withdraws it. It is kept with the run and fires after a restart. Not an
+    #: order: ``strength`` is one and ``terms`` the default.
+    WAKE = "wake"
 
 
 @dataclass(frozen=True, slots=True)
@@ -403,6 +429,76 @@ class PackageRefused(StrategyRuntimeEvent):
     strategy_id: str
     label: str
     reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class ConversionRefused(StrategyRuntimeEvent):
+    """A holder's conversion the run could not carry out (v4.5, ADR-0111).
+
+    Recorded in the strategy runtime's event log; nothing moved, and the strategy keeps running.
+
+    Attributes:
+        strategy_id: The strategy that asked.
+        asset_id: What it asked to convert.
+        units: How many units; below zero, how many it asked to have made.
+        reason: Why not, in a sentence.
+    """
+
+    strategy_id: str
+    asset_id: str
+    units: Decimal
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class PublishRefused(StrategyRuntimeEvent):
+    """A publication the run told nobody (v4.5, ADR-0109).
+
+    Recorded in the strategy runtime's event log: strategies that answer each other's
+    publications with more of their own would never let a step end.
+
+    Attributes:
+        strategy_id: The strategy that published it.
+        topic: What it was about.
+        reason: Why it was not told, in a sentence.
+    """
+
+    strategy_id: str
+    topic: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class Publication:
+    """What one strategy of a run told the others (v4.5, ADR-0109).
+
+    The record of the :class:`ObservationReceived` a subscribed strategy hears it by.
+
+    Attributes:
+        strategy_id: Who said it.
+        topic: What it is about, by whatever name the strategies share.
+        value: The number it states.
+        details: Whatever else it states, as text.
+        published_at: When it was said, and known.
+    """
+
+    strategy_id: str
+    topic: str
+    value: Decimal
+    details: Mapping[str, str]
+    published_at: float
+
+    @property
+    def stamp(self) -> PointInTimeStamp:
+        """Known from the instant it was said."""
+
+        return PointInTimeStamp(self.published_at, self.published_at, AvailabilityBasis.DECLARED)
+
+    @property
+    def record_id(self) -> str:
+        """Who said it, of what and when."""
+
+        return f"{self.strategy_id}:{self.topic}:{self.published_at!r}"
 
 
 @dataclass(frozen=True, slots=True)

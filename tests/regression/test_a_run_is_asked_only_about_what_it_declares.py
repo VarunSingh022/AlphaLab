@@ -185,6 +185,12 @@ WORDS = {
     "execution pipeline allocates its legs.",
     IntentKind.CAPITAL: "S's capital for ABC is not an order and is not allocated: the "
     "execution pipeline sets it.",
+    IntentKind.PUBLISH: "S's publication on ABC is not an order and is not allocated: the "
+    "execution pipeline carries it out.",
+    IntentKind.WAKE: "S's wake ABC is not an order and is not allocated: the execution pipeline "
+    "carries it out.",
+    IntentKind.CONVERT: "S's conversion of 2 ABC is not an order and is not allocated: the "
+    "execution pipeline carries it out.",
 }
 
 

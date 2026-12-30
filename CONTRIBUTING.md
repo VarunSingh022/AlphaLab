@@ -106,9 +106,9 @@ alphalab/      Framework source code — 47 packages
 
 tests/         Unit, integration and regression tests
 
-examples/      107 runnable examples
+examples/      109 runnable examples
 
-docs/          Project documentation and 108 ADRs
+docs/          Project documentation and 111 ADRs
 
 benchmarks/    70 performance benchmarks
 

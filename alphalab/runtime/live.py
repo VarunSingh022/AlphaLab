@@ -1241,6 +1241,31 @@ class LiveSession:
 
     @staticmethod
     @in_accounting_context
+    def wake_due(
+        state: LiveRunState,
+        broker: BrokerProtocol,
+        context_factory: ContextFactory,
+        now: float,
+        rates: FxRates = NO_RATES,
+        *,
+        route: bool = True,
+    ) -> tuple[LiveRunState, tuple[RoutedOrder, ...], tuple[BrokerEvent, ...]]:
+        """Fire the timers strategies asked for that are due by ``now``, and send what they ask.
+
+        :meth:`~alphalab.runtime.run.RunEngine.wake_due`, then :meth:`route_working_orders`
+        at ``now`` (v4.5, ADR-0109). For a market that is quiet: a record's step fires what
+        fell due before it, and :meth:`deliver_due` does with the session's timed inputs.
+        When the first is due is ``state.run.pipeline.execution.wakes[0].at``.
+        ``route=False`` leaves the routing to the caller.
+        """
+
+        current = evolve(state, run=RunEngine.wake_due(state.run, context_factory, now, rates))
+        if not route:
+            return current, (), ()
+        return LiveSession.route_working_orders(current, broker, now, rates=rates)
+
+    @staticmethod
+    @in_accounting_context
     def stop(
         state: LiveRunState,
         broker: BrokerProtocol,

@@ -28,6 +28,11 @@ from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.conventions.lot import LotSpecification, lot_from_primitives
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
 from alphalab.conventions.tick import TickSchedule, tick_from_primitives, tick_to_primitives
+from alphalab.instrument.conversion import (
+    ConversionTerms,
+    conversion_from_primitives,
+    conversion_to_primitives,
+)
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.margin import MarginTerms, margin_from_primitives, margin_to_primitives
 
@@ -47,6 +52,7 @@ class TermsRevision:
         settlement: How a trade settles. A trade keeps the rule of the day it was made.
         margin: What holding it requires, of every position from then on.
         resale: When what was bought may be sold.
+        conversion: What it may be converted into: a ratio a split of the share restates.
 
     Raises:
         InstrumentInputError: If ``effective_at`` is no instant, nothing is stated, or something
@@ -60,6 +66,7 @@ class TermsRevision:
     settlement: SettlementRule | None = None
     margin: MarginTerms | None = None
     resale: SettlementRule | None = None
+    conversion: ConversionTerms | None = None
 
     def __post_init__(self) -> None:
         at = self.effective_at
@@ -75,6 +82,7 @@ class TermsRevision:
             "settlement": SettlementRule,
             "margin": MarginTerms,
             "resale": SettlementRule,
+            "conversion": ConversionTerms,
         }
         stated = 0
         for name, kind in kinds.items():
@@ -135,6 +143,8 @@ def revisions_to_primitives(revisions: tuple[TermsRevision, ...]) -> list[dict[s
             entry["margin"] = margin_to_primitives(revision.margin)
         if revision.resale is not None:
             entry["resale"] = _rule_to_primitives(revision.resale)
+        if revision.conversion is not None:
+            entry["conversion"] = conversion_to_primitives(revision.conversion)
         written.append(entry)
     return written
 
@@ -155,6 +165,7 @@ def revisions_from_primitives(value: Any, where: str = "revisions") -> tuple[Ter
 def _revision(entry: Mapping[str, Any]) -> TermsRevision:
     held = set(entry) - {
         "effective_at", "tick", "lot", "minimum_notional", "settlement", "margin", "resale",
+        "conversion",
     }  # fmt: skip
     if held:
         raise ValueError(f"a revision states no {', '.join(sorted(held))}")
@@ -169,4 +180,5 @@ def _revision(entry: Mapping[str, Any]) -> TermsRevision:
         None if settlement is None else _rule_from_primitives(settlement),
         margin_from_primitives(entry.get("margin")),
         None if resale is None else _rule_from_primitives(resale),
+        conversion_from_primitives(entry.get("conversion")),
     )

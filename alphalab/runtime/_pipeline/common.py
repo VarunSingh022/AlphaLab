@@ -92,6 +92,11 @@ _NOT_ORDERS: Final = (
     IntentKind.PACKAGE,
     # Set by _capital_requested (ADR-0096).
     IntentKind.CAPITAL,
+    # Told by _published, and kept by _wakes_asked (ADR-0109).
+    IntentKind.PUBLISH,
+    IntentKind.WAKE,
+    # Carried out by _conversions_requested (ADR-0111).
+    IntentKind.CONVERT,
 )
 
 #: Where a leg records its package's identity -- the first leg's order id --

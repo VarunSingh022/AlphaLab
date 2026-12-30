@@ -24,7 +24,7 @@ families, and a new idea needs no change to the engine.
 | `on_bar`, `on_quote`, `on_trade`, `on_tick` | one market record | each subscribed record, as it is published |
 | `on_slice` | `SliceClosed(timestamp, assets)` | once every record of an instant is in -- the one moment a cross-sectional decision sees every price of that instant |
 | `on_observation` | `ObservationReceived(record, delivery_id, subject)` | when a point-in-time record becomes knowable |
-| `on_timer` | `TimerEvent` | when the driver fires a timer |
+| `on_timer` | `TimerEvent` | when the driver fires a timer of the schedule's, or one the strategy asked for (`WAKE`, below) |
 | `on_fill`, `on_order` | the strategy's own fills and order changes, wherever they came about: a model's fill, a venue's, a plan's end, a split | at the end of the step that produced them, or of the next one for what came between two (ADR-0098) |
 | `on_child_fill` | `ChildFillReceived(child_id, parent_order_id, attributed_quantity, ...)` | each fill of a child an execution plan works the strategy's order in, at the event it filled (v4.3) |
 | `on_start`, `on_shutdown`, `on_stop` | -- | lifecycle |
@@ -52,7 +52,7 @@ targets at every slice does this by itself; `RebalancingStrategy` holds its purc
 until its sales fill (`RebalanceExecution.SELLS_FIRST`); a book that leaves a turn's
 worth in cash never meets it.
 
-Six kinds are instructions, not orders. Each is carried out whichever hook returns it,
+Nine kinds are instructions, not orders. Each is carried out whichever hook returns it,
 and one the run cannot carry out is recorded in its strategies' events with the reason. A
 cancel, an amendment or a package so refused is told to its strategy too, in `on_order`:
 
@@ -64,6 +64,9 @@ cancel, an amendment or a package so refused is told to its strategy too, in `on
 | `PACKAGE` | several instruments traded together, all or none (ADR-0062) | `PackageRefused` |
 | `ELECT` | an alternative a corporate action offers (FUT-024) | the action counts it or does not |
 | `CAPITAL` | what one strategy of the run has as its capital, below | `CapitalRefused` |
+| `CONVERT` | a holding turned into what it stands for, or made of it (ADR-0111) | `ConversionRefused` |
+| `PUBLISH` | the other strategies told something (ADR-0109) | `PublishRefused` |
+| `WAKE` | a timer of the strategy's own (ADR-0109) | never: one it cannot mean is a malformed intent |
 
 `CANCEL` (target 0) takes effect at once,
 after the event's fills and before the batch's orders are placed -- so a cancel
@@ -108,6 +111,27 @@ that reaches both prices both fill, and a long-only book takes the first and dec
 second, and says so. An `AMEND` that names no order is of the only one a strategy has working
 in an instrument or, of several, of the one of its type and time in force, so a stop is raised
 while its target stands. Example 107.
+
+**A holding becomes what it is a claim on** (v4.5, ADR-0111). A record that states
+`conversion=ConversionTerms(...)` may be converted by whoever holds it:
+`Intent(me, bond, Decimal(10), kind=IntentKind.CONVERT)` turns ten of the strategy's own
+bonds into their shares, and a target below zero makes units of their basket, where the terms go
+both ways. What is received carries the cost of what was given up, and covers a short of it. A
+convertible, a depositary receipt and a fund's units are the three this is most often for.
+
+**One strategy tells the others** (v4.5, ADR-0109). `Intent(me, "regime", Decimal(1),
+kind=IntentKind.PUBLISH)` reaches every other strategy subscribed to `observations:regime`, in
+`on_observation`, as soon as the step that said it is done and at the same instant.
+`event.record` is a `Publication`: `strategy_id`, `topic`, `value`, `details` (the intent's
+metadata) and `published_at`. So a regime, a forecast and a budget can be three strategies in one
+run, and a paused one goes on as it would have. What is answered rests until each asset's next
+event. Two that only ever answer each other are stopped, and it is recorded.
+
+**A strategy asks to be woken** (v4.5, ADR-0109). `Intent(me, "give up", Decimal("600"),
+kind=IntentKind.WAKE)` is a timer ten minutes from now: `on_timer` receives it whether or not a
+record comes, and nobody else does. The same name again moves it, and zero seconds withdraws it. A
+live session's host fires what is due in a quiet market (`LiveSession.wake_due`). Example 108 waits
+on its own order by one.
 
 **Capital that moves during a run** (v4.4, ADR-0096). A run's budget states each
 strategy's amount, which its target weights are fractions of and, where the budget

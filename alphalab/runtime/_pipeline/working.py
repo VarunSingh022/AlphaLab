@@ -358,6 +358,16 @@ def _fill_taken(
 ]:
     """``order`` executed at each price it takes of ``book``, and what it took kept (ADR-0086)."""
 
+    current, reports = _levels_executed(state, order, at, book, taken)
+    current, fills, trades = _apply_reports(current, order, reports, rates)
+    return current, reports, fills, trades
+
+
+def _levels_executed(
+    state: ExecutionPipelineState, order: OMSOrder, at: float, book: _Book, taken: _Taken
+) -> tuple[ExecutionPipelineState, tuple[ExecutionReport, ...]]:
+    """An execution at each price ``order`` takes of ``book``, not yet booked."""
+
     simulator = _simulator_for(state, order)
     if _latency_spent(state):
         simulator = replace(simulator, latency_model=_NO_LATENCY)
@@ -368,10 +378,8 @@ def _fill_taken(
     execution = ExecutionEngine.simulate_levels(
         state.execution, simulator, _instruction(order, state), taken, reference, at, bid, ask
     )
-    reports = execution.history[before:]
     current = _taken_off(evolve(state, execution=execution), order.asset_id, order.side, taken)
-    current, fills, trades = _apply_reports(current, order, reports, rates)
-    return current, reports, fills, trades
+    return current, execution.history[before:]
 
 
 def _offered(

@@ -21,6 +21,7 @@ from alphalab.instrument.terms import OptionTerms
 from alphalab.options.enums import OptionType
 from alphalab.options.expiration import SettlementStyle
 from alphalab.portfolio.fx import FxRates
+from alphalab.runtime._pipeline.conversions import _conversions_requested
 from alphalab.runtime._pipeline.exchange import _package_values
 from alphalab.runtime._pipeline.instruments import (
     _declared_option,
@@ -34,6 +35,7 @@ from alphalab.runtime._pipeline.margin import margin_position
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.packages import _book_package, _package_plan
 from alphalab.runtime._pipeline.records import _after_book_change
+from alphalab.runtime._pipeline.wakes import _wakes_asked
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.events import ElectionMade, ExerciseRefused, Intent, IntentKind, UnitsElected
 
@@ -44,7 +46,7 @@ def _instructed_at_the_end(
     timestamp: float,
     rates: FxRates,
 ) -> ExecutionPipelineState:
-    """Carry out what a step's strategies instruct for its end: exercises, then elections.
+    """Carry out what a step's strategies instruct for its end: exercises, conversions, the rest.
 
     One function for every step a strategy answers in -- a market event, a
     slice, a timer, an observation, a child's fill, its own shutdown -- so none
@@ -54,7 +56,8 @@ def _instructed_at_the_end(
     """
 
     current = _exercises_requested(state, intents, timestamp, rates)
-    return _elections_requested(current, intents, timestamp)
+    current = _conversions_requested(current, intents, timestamp, rates)
+    return _wakes_asked(_elections_requested(current, intents, timestamp), intents, timestamp)
 
 
 def _exercises_requested(

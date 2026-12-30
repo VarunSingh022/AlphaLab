@@ -339,8 +339,14 @@ Intent(
 strategies, never with an order for one leg; risk approves the package whole;
 its legs are linked orders, worked only together, at the close of an instant
 that priced every leg, every leg filled in full or none. A package that cannot
-be traded -- one leg, a leg twice, a zero ratio, an unpriced leg, terms other
-than a market order's -- is refused whole and recorded as a `PackageRefused`.
+be traded -- one leg, a leg twice, a zero ratio, an unpriced leg, a stop -- is
+refused whole and recorded as a `PackageRefused`.
+
+**It may have a price** (v4.5, [ADR-0110](ADR/0110-a-package-may-have-a-price.md)). With
+`terms=OrderTerms.limit(price)` it is filled when one package, what is paid less what is
+received, comes to the limit or better, and rests until then: 0.03 for a butterfly, or -0.40
+for one that is paid to be taken. What it comes to is what its legs would really fill at, spread,
+slippage and impact included, and its commission not. Its legs are priced in one currency.
 
 So is one with a leg that would be refused as an order of its own: a short with
 nothing to borrow for it, or units bought too recently to be sold. Each leg is

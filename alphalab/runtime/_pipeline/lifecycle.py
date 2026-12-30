@@ -28,7 +28,7 @@ from alphalab.oms.engine import OMSEngine
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
-from alphalab.portfolio.engine import PortfolioEngine
+from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.events import PositionClosed, PositionReduced
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.alternatives import _aside, _counting
@@ -152,11 +152,8 @@ def _lifecycle_fill(
     and its identifier is derived, never drawn from the run's stream.
     """
 
-    portfolio = state.portfolio
-    before = len(portfolio.events)
-    opened_at = _opened_at(portfolio, asset_id)
     portfolio = PortfolioEngine.apply_fill(
-        portfolio,
+        state.portfolio,
         asset_id,
         quantity,
         price,
@@ -168,9 +165,28 @@ def _lifecycle_fill(
         settles_at=_settles_at(state, asset_id, timestamp),
         financed=financed,
     )
+    return _recorded(
+        state, portfolio, asset_id, quantity, price, timestamp, economics, parts, trade_id
+    )
+
+
+def _recorded(
+    state: ExecutionPipelineState,
+    portfolio: PortfolioState,
+    asset_id: str,
+    quantity: Decimal,
+    price: Decimal,
+    timestamp: float,
+    economics: InstrumentEconomics,
+    parts: Mapping[str, Decimal],
+    trade_id: str,
+) -> ExecutionPipelineState:
+    """``state`` with ``portfolio`` booked, and the trade record of what moved it."""
+
+    opened_at = _opened_at(state.portfolio, asset_id)
     realized = Decimal("0.00")
-    for event in portfolio.events[before:]:
-        if isinstance(event, PositionReduced | PositionClosed):
+    for event in portfolio.events[len(state.portfolio.events) :]:
+        if isinstance(event, PositionReduced | PositionClosed) and event.asset_id == asset_id:
             realized = event.realized_pnl
             break
     record = TradeRecord(

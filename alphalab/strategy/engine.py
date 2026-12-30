@@ -103,6 +103,8 @@ class StrategyEngine:
         deliveries: Iterable[tuple[str, StrategyInboundEvent]],
         context_factory: Callable[[str], StrategyContext],
         timestamp: float,
+        *,
+        asked: bool = False,
     ) -> tuple[RuntimeState, tuple[Intent, ...]]:
         """Dispatch events addressed to one strategy each, in the order given.
 
@@ -112,6 +114,9 @@ class StrategyEngine:
         running and subscribed to the event's topic; one it did not subscribe to,
         or a strategy the runtime does not hold, is skipped. Returns the updated
         state and every intent the hooks returned, in delivery order.
+
+        ``asked`` says the strategy asked for the event itself, and receives it whatever it
+        subscribed to: a timer of its own (v4.5, ADR-0109).
         """
 
         strategies: dict[str, StrategyState] | None = None
@@ -125,7 +130,7 @@ class StrategyEngine:
             if strategy_state is None or strategy_state.status is not StrategyStatus.RUNNING:
                 continue
             topic = topic_of(event)
-            if topic is None or not strategy_state.routing.accepts(*topic):
+            if topic is None or not (asked or strategy_state.routing.accepts(*topic)):
                 continue
             context = context_factory(strategy_id)
             current, started_events = Dispatcher.start(strategy_state, context, timestamp)

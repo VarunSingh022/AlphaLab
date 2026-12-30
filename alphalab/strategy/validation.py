@@ -28,6 +28,13 @@ _ONE = Decimal("1")
 #: The kinds that are orders. The others are instructions, each with rules of its own.
 _ORDERS: Final = (IntentKind.DELTA, IntentKind.TARGET_QUANTITY, IntentKind.TARGET_WEIGHT)
 
+#: What v4.5 lets a strategy ask that is no order, and what each is called in a refusal.
+_ASIDES: Final = {
+    IntentKind.PUBLISH: "publication",
+    IntentKind.WAKE: "wake",
+    IntentKind.CONVERT: "conversion",
+}
+
 
 def validate_intent(intent: Intent) -> None:
     """Refuse an intent that is not structurally one, naming the first rule it breaks.
@@ -82,6 +89,8 @@ def validate_intent(intent: Intent) -> None:
         _require_amend(intent)
     if intent.kind is IntentKind.CAPITAL:
         _require_capital(intent)
+    if intent.kind in _ASIDES:
+        _require_aside(intent)
     if intent.legs or intent.kind is IntentKind.PACKAGE:
         _require_legs(intent)
 
@@ -130,6 +139,31 @@ def _require_capital(intent: Intent) -> None:
         raise InvalidIntentError(
             "A capital instruction is not an order and states no order terms; leave terms at the "
             "default."
+        )
+
+
+def _require_aside(intent: Intent) -> None:
+    """A publication, a wake and a conversion state nothing an order would (ADR-0109)."""
+
+    named = _ASIDES[intent.kind]
+    if intent.kind is IntentKind.CONVERT and intent.target == _ZERO:
+        raise InvalidIntentError("A conversion's target is how many units, and not zero.")
+    if intent.kind is IntentKind.WAKE and intent.target < _ZERO:
+        raise InvalidIntentError(
+            f"A wake's target is the seconds from now, zero at least, got {intent.target}: a "
+            "strategy cannot be woken in the past."
+        )
+    if intent.strength != _ONE:
+        raise InvalidIntentError(f"A {named}'s strength must be 1, got {intent.strength}.")
+    if intent.terms != OrderTerms():
+        raise InvalidIntentError(
+            f"A {named} is not an order and states no order terms; leave terms at the default."
+        )
+    if not all(
+        isinstance(name, str) and isinstance(said, str) for name, said in intent.metadata.items()
+    ):
+        raise InvalidIntentError(
+            f"A {named}'s metadata is text by name, got {dict(intent.metadata)!r}."
         )
 
 

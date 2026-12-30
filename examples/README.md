@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-One hundred and seven runnable scripts, each demonstrating one part of AlphaLab against
+One hundred and nine runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all one hundred and seven are
+paths far more thoroughly under `tests/` — but all one hundred and nine are
 executed as a release gate, and a change that breaks one is a change that breaks
 a documented API.
 
@@ -125,6 +125,8 @@ a documented API.
 | 105 | `105_keep_a_leveraged_book_from_a_margin_call.py` | **Keep a leveraged book from a margin call** (v4.4, ADR-0097): the same 180 shares bought on half their value in four steps, each on what the last lends, by two strategies that differ only in whether they read `context.risk_view.account_margin`; one is called as the share falls by half, the order that was to take its profit withdrawn and 87 sold for it, and the other sells sooner by the same arithmetic and never is |
 | 106 | `106_a_bracket_at_a_venue.py` | **A bracket at a venue** (v4.4, ADR-0098): one strategy, an entry with a target and a stop behind it, traded in a backtest and then in a live session at a stand-in venue, and told the same in both; its cancels sent there and confirmed; the session saved between a fill and its telling, and told of it once; and a stop the venue refuses, on which the strategy closes what it could not protect |
 | 107 | `107_a_target_and_a_stop_that_are_one_order.py` | **A target and a stop that are one decision** (v4.4, ADR-0099): the same bracket over a day that reaches both prices, as two orders and as `one_of` the same thing; which of them trades when the day opens beyond one; the same in a long-only account; and half at a time, the stop raised once the first target has traded |
+| 108 | `108_three_strategies_that_make_one_decision.py` | **Three strategies that make one decision** (v4.5, ADR-0109): one says whether the market is calm, one how many shares may be held and one buys them, each hearing the one before in the instant the price is known; and an order given ten minutes by a timer its strategy asks for, and withdraws when it is filled |
+| 109 | `109_close_an_arbitrage_by_converting.py` | **Close an arbitrage by converting** (v4.5, ADR-0111): a convertible bond bought, its shares sold short, and one turned into the other for the same gain wherever the shares have gone; a fund's units made of their basket to deliver against a short of them; and a request the terms do not allow, which moves nothing |
 
 ## Reading order
 

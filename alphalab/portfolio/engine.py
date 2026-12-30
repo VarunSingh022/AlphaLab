@@ -53,6 +53,7 @@ from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import (
+    ACCOUNTING_CONTEXT,
     in_accounting_context,
     require_finite,
     unpinned,
@@ -1422,6 +1423,7 @@ class PortfolioEngine:
         delivers: Mapping[str, tuple[float, Mapping[str, Decimal]]] | None = None,
         convention: DeliveryConvention | None = None,
         effective_at: float | None = None,
+        covers: bool = False,
     ) -> PortfolioState:
         """Book a holding exchanged for others and cash, exactly as computed (ledger FUT-021).
 
@@ -1453,11 +1455,16 @@ class PortfolioEngine:
         counted as collateral until delivered. ``effective_at`` is the action's
         effective instant the deliveries are keyed by, ``timestamp`` unless given.
 
+        ``covers`` is a holder's own conversion (v4.5, ADR-0111), which may deliver what the
+        account is short of: a received leg then closes that short at the basis it carries,
+        its gain realized in its own currency and recorded as a fill's is. Of a leg delivered
+        later, only what is left after that is owed. An issuer's exchange covers nothing.
+
         Raises:
             InvalidTransactionError: If the account holds no position in
                 ``asset_id``, or holds the opposite side of an instrument it
                 would receive -- booking it would net two holdings at a basis
-                no fill set.
+                no fill set -- unless it ``covers``.
         """
 
         held = state.book.get(asset_id)
@@ -1467,10 +1474,32 @@ class PortfolioEngine:
             )
         units = state.account.currency_units
         positions = state.book
+        met: list[PortfolioEvent] = []
+        gained = state.realized_pnl
+        left = {leg.asset_id: leg.quantity for leg in received}
         for leg in received:
             existing = positions.get(leg.asset_id)
             basis = to_money(leg.basis, leg.currency, units)
             if existing is not None and existing.quantity != 0:
+                if covers and (existing.quantity > 0) != (leg.quantity > 0):
+                    after, gain = existing.covered_by(leg.quantity, basis, timestamp)
+                    at = ACCOUNTING_CONTEXT.divide(basis, abs(leg.quantity) * existing.multiplier)
+                    account = state.account.account_id
+                    if after.quantity == 0:
+                        positions = positions.delete(leg.asset_id)
+                        met.append(PositionClosed(timestamp, account, leg.asset_id, at, gain))
+                    else:
+                        positions = positions.set(leg.asset_id, after)
+                        met.append(
+                            PositionReduced(
+                                timestamp, account, leg.asset_id, leg.quantity, at, gain
+                            )
+                        )
+                    if gain != 0:
+                        gained = gained.add(gain, leg.currency)
+                    same_side = (after.quantity > 0) == (leg.quantity > 0)
+                    left[leg.asset_id] = after.quantity if same_side else _ZERO
+                    continue
                 if (existing.quantity > 0) != (leg.quantity > 0):
                     raise InvalidTransactionError(
                         f"The exchange delivers {leg.quantity} {leg.asset_id}, and the account "
@@ -1556,13 +1585,19 @@ class PortfolioEngine:
             if planned is None or planned[0] <= timestamp:
                 continue
             when, parts = planned
+            owed, carried = left[leg.asset_id], to_money(leg.basis, leg.currency, units)
+            if owed != leg.quantity:
+                if owed == 0:
+                    continue  # all of it covered what the account was short of
+                parts = {sid: part * owed / leg.quantity for sid, part in parts.items()}
+                carried = positions[leg.asset_id].basis
             metadata = {
                 SETTLES_AT: when,
                 SETTLEMENT_CASH: "0",
-                DELIVERS: str(leg.quantity),
+                DELIVERS: str(owed),
                 DELIVERY_OF: key,
                 DELIVERY_PARTS: ";".join(f"{sid}={units}" for sid, units in sorted(parts.items())),
-                DELIVERY_BASIS: str(to_money(leg.basis, leg.currency, units)),
+                DELIVERY_BASIS: str(carried),
                 DELIVERY_TERMS: (convention or DeliveryConvention()).terms,
                 **({"exchange": reference} if reference else {}),
             }
@@ -1590,10 +1625,8 @@ class PortfolioEngine:
             cash=cash,
             ledger=ledger,
             unsettled=unsettled,
-            events=state.events.append(evt),
-            realized_pnl=state.realized_pnl
-            if gain == 0
-            else state.realized_pnl.add(gain, held.currency),
+            events=state.events.extend((evt, *met)),
+            realized_pnl=gained if gain == 0 else gained.add(gain, held.currency),
         )
 
     @staticmethod

@@ -75,3 +75,18 @@ class VenueAsk:
         """Whether it asks for the order to be withdrawn."""
 
         return self.quantity is None
+
+
+@dataclass(frozen=True, slots=True)
+class Wake:
+    """A timer a strategy asked for, and has not been given yet (v4.5, ADR-0109).
+
+    Attributes:
+        strategy_id: Whom it wakes.
+        name: What the strategy named it: the ``timer_id`` it is given.
+        at: When.
+    """
+
+    strategy_id: str
+    name: str
+    at: float

@@ -125,7 +125,7 @@ from alphalab.execution.events import (
     ExecutionSubmitted,
 )
 from alphalab.execution.exceptions import ExecutionValidationError
-from alphalab.execution.feedback import OrderNews, VenueAsk
+from alphalab.execution.feedback import OrderNews, VenueAsk, Wake
 from alphalab.execution.fill import FillStatus
 from alphalab.execution.policy import FillTiming, LatencyPricing, LevelFill, RestRemainder
 from alphalab.execution.report import ExecutionReport
@@ -285,6 +285,7 @@ from alphalab.strategy.events import (
     AmendRefused,
     CancelRefused,
     CapitalRefused,
+    ConversionRefused,
     ElectionMade,
     ExerciseRefused,
     FillEvent,
@@ -292,6 +293,7 @@ from alphalab.strategy.events import (
     LifecycleTransitioned,
     OrderEvent,
     PackageRefused,
+    PublishRefused,
     SliceClosed,
     StrategyRuntimeEvent,
     TermsAnnounced,
@@ -415,7 +417,8 @@ __all__ = [
 #: events at one instant. A release that knows no version 11 would let the next order take the
 #: share again. And it is what a run writes whose risk limits bound an instrument on its own, or
 #: that was told during it of a band that locks or of a short sale's price test (ADR-0105), or
-#: whose venue's week changes (ADR-0107).
+#: whose venue's week changes (ADR-0107), or while a timer a strategy asked for is still to come
+#: (ADR-0109).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 11
 
 #: The version of a run that needs something version 10 records and nothing version 11 does.
@@ -917,7 +920,8 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             "version 11 says what a run under a shared liquidity cap took of what each instrument "
             "last showed, written only where its reports would say otherwise, an instrument's own "
             "risk limits, the locking bands and short-sale tests a run was told of, and a venue's "
-            "week that changes; until v4.5 no run had any of it",
+            "week that changes, and the timers its strategies asked for and have not been given; "
+            "until v4.5 no run had any of it",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -1011,6 +1015,12 @@ _STRATEGY_EVENTS: Mapping[str, type[StrategyRuntimeEvent]] = _types(
     # v4.4 (ADR-0096): written only by a run whose strategy asked to set capital it
     # may not.
     CapitalRefused,
+    # v4.5 (ADR-0111): written only by a run whose strategy asked for a conversion the run
+    # refused.
+    ConversionRefused,
+    # v4.5 (ADR-0109): written only by a run whose strategies answered each other's
+    # publications without end.
+    PublishRefused,
 )
 _RISK_EVENTS: Mapping[str, type[RiskEvent]] = _types(
     RiskCheckStarted,
@@ -1384,6 +1394,9 @@ class ExecutionRecord:
     #: not written when there is none.
     untold: tuple[OrderNews, ...] = ()
     unsent: tuple[VenueAsk, ...] = ()
+    #: The timers strategies have asked for and not been given (v4.5, ADR-0109); not written
+    #: when there are none.
+    wakes: tuple[Wake, ...] = ()
 
     def __serializable__(self) -> dict[str, Any]:
         """The record's fields, those after ``events`` only when the run has them."""
@@ -1397,6 +1410,7 @@ class ExecutionRecord:
             **({} if self.taken is None else {"taken": self.taken}),
             **({"untold": self.untold} if self.untold else {}),
             **({"unsent": self.unsent} if self.unsent else {}),
+            **({"wakes": self.wakes} if self.wakes else {}),
         }
 
 
@@ -1700,8 +1714,9 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when it says what the run took of what an instrument
     last showed (v4.5, V45-F10), bounds one instrument on its own, was delivered a control
-    v4.5 added (ADR-0105), or states a venue's week that changes (ADR-0107); version 10 when
-    its account states how its forwards are
+    v4.5 added (ADR-0105), states a venue's week that changes (ADR-0107), or has a timer to
+    give a strategy that asked for it (ADR-0109); version 10 when its account states how its
+    forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
     strategy's settings are kept with their types (ADR-0093), its identifiers are
@@ -1722,6 +1737,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or snapshot.risk.active_limits.instruments
         or any(map(states_v45_delivery, snapshot.market.controls))
         or snapshot.config.calendars.changes
+        or snapshot.execution.wakes
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     config = snapshot.config
@@ -1769,6 +1785,7 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
         taken=_stated_taken(state),
         untold=state.execution.untold,
         unsent=state.execution.unsent,
+        wakes=state.execution.wakes,
     )
     snapshot = PipelineSnapshot(
         config=config,
@@ -2195,6 +2212,7 @@ def restore(
             ),
             untold=snapshot.execution.untold,
             unsent=snapshot.execution.unsent,
+            wakes=snapshot.execution.wakes,
         ),
         portfolio=_grouped_book(restore_portfolio(snapshot.portfolio), config),
         analytics=AnalyticsState(
@@ -3472,6 +3490,7 @@ def _execution(value: Any) -> ExecutionRecord:
         ),
         untold=_some_of(payload, "untold", where, _order_news),
         unsent=_some_of(payload, "unsent", where, _venue_ask),
+        wakes=_some_of(payload, "wakes", where, _wake),
     )
 
 
@@ -3565,6 +3584,15 @@ def _order_news(value: Any, where: str) -> OrderNews:
     )
 
 
+def _wake(value: Any, where: str) -> Wake:
+    payload = as_mapping(value, where)
+    return Wake(
+        strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
+        name=as_str(require(payload, "name"), f"{where}.name"),
+        at=as_instant(require(payload, "at"), f"{where}.at"),
+    )
+
+
 def _venue_ask(value: Any, where: str) -> VenueAsk:
     payload = as_mapping(value, where)
     quantity = as_optional_decimal(require(payload, "quantity"), f"{where}.quantity")
@@ -3583,9 +3611,18 @@ def _venue_ask(value: Any, where: str) -> VenueAsk:
 
 
 def _require_known_news(snapshot: PipelineSnapshot) -> None:
-    """Hold what is still to be told and sent to being about orders and fills the run holds."""
+    """Hold what is still to be told, sent and given to what the run holds and the order due."""
 
     execution = snapshot.execution
+    strategies = {record.strategy_id for record in snapshot.strategy} if execution.wakes else set()
+    for index, wake in enumerate(execution.wakes):
+        if wake.strategy_id not in strategies:
+            raise StateDecodeError(
+                f"execution.wakes[{index}] is for {wake.strategy_id}, a strategy the run does not "
+                "hold."
+            )
+        if index and wake.at < execution.wakes[index - 1].at:
+            raise StateDecodeError(f"execution.wakes[{index}] is due before the one ahead of it.")
     if not (execution.untold or execution.unsent):
         return
     orders = {str(order.order_id.value) for order in snapshot.oms.orders}
@@ -3685,8 +3722,8 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSna
     # nanoseconds (ADR-0092), a strategy's settings keep their types (ADR-0093) or its
     # identifiers are minted on a branch of their stream (ADR-0094), and version 11 when
     # its reports do not say what it took of what an instrument last showed (v4.5), or it
-    # holds an instrument's own limit, a delivered control v4.5 added (ADR-0105) or a venue's
-    # week that changes (ADR-0107).
+    # holds an instrument's own limit, a delivered control v4.5 added (ADR-0105), a venue's
+    # week that changes (ADR-0107) or a timer still to be given (ADR-0109).
     require_written_version(
         _SUBSYSTEM,
         version,

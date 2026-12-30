@@ -736,7 +736,9 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     # bounded ledger ask, a membership test, and the ledger's walk of those instruments alone.
     # And (ADR-0106) three of `margined` for a package: that there are any, whether a leg is in
     # one, and what the book requires with it filled.
-    assert source.count("record_for(") == 11
+    # And (ADR-0111) one `record_for` of what a held instrument is converted into, at a split or
+    # an exchange of what it is converted into.
+    assert source.count("record_for(") == 12
     assert source.count(".fx_pairs") == 5
     assert source.count(".funds") == 1
     assert source.count(".expiring") == 2

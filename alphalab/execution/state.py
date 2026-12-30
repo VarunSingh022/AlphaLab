@@ -8,7 +8,7 @@ from alphalab.common.evolve import clonable, slot_init
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.execution.auction import AuctionReopening
 from alphalab.execution.events import ExecutionEvent
-from alphalab.execution.feedback import OrderNews, VenueAsk
+from alphalab.execution.feedback import OrderNews, VenueAsk, Wake
 from alphalab.execution.policy import LevelFill
 from alphalab.execution.report import ExecutionReport
 
@@ -85,3 +85,5 @@ class ExecutionState:
     #: instrument, by ``asset_id``, when its fill policy caps the run's share of one and
     #: not each order's (v4.5); ``None`` for a run whose policy does not.
     taken: PersistentMap[str, TakenOfEvent] | None = None
+    #: The timers strategies have asked for, in the order they are due (v4.5, ADR-0109).
+    wakes: tuple[Wake, ...] = ()

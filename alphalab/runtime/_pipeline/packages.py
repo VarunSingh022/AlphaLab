@@ -61,6 +61,7 @@ from alphalab.runtime._pipeline.common import (
     _Routed,
 )
 from alphalab.runtime._pipeline.displayed import _Book, _book_for, _Taken
+from alphalab.runtime._pipeline.economics import _economics_of
 from alphalab.runtime._pipeline.exchange import _observed, _whole_part
 from alphalab.runtime._pipeline.instruments import (
     _declared,
@@ -106,13 +107,20 @@ from alphalab.runtime._pipeline.venue_rules import _locked, _short_sale_refusal,
 from alphalab.runtime._pipeline.venues import (
     _arrived_at,
     _await_latency,
+    _day_order_close,
     _latency_spent,
     _opening,
     _outside_session,
     _ready,
     _rest_over,
 )
-from alphalab.runtime._pipeline.working import _end_unfilled, _expire, _fill_taken, _offered
+from alphalab.runtime._pipeline.working import (
+    _end_unfilled,
+    _expire,
+    _fill_taken,
+    _levels_executed,
+    _offered,
+)
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.events import Intent, IntentKind, PackageRefused
 
@@ -442,6 +450,12 @@ _PACKAGE_LABEL: Final = "package_label"
 #: its day ends.
 _PACKAGE_TIMES: Final = frozenset({TimeInForce.DAY, TimeInForce.GTC})
 
+#: What a package may be: taken as the market is, or at a net price or better (ADR-0110).
+_PACKAGE_TYPES: Final = frozenset({OrderType.MARKET, OrderType.LIMIT})
+
+#: The metadata key of the most a package with a limit may come to, signed: what is paid.
+_PACKAGE_MOST: Final = "package_most"
+
 
 def _packages_requested(
     state: ExecutionPipelineState,
@@ -509,10 +523,10 @@ def _package_refusal(state: ExecutionPipelineState, intent: Intent) -> str | Non
         if leg.instrument not in state.market_prices:
             return f"Leg {leg.instrument} has no price the run has observed."
     terms = intent.terms
-    if terms.order_type is not OrderType.MARKET or terms.time_in_force not in _PACKAGE_TIMES:
+    if terms.order_type not in _PACKAGE_TYPES or terms.time_in_force not in _PACKAGE_TIMES:
         return (
-            f"A package is a market order, good for the day or until cancelled; this one is "
-            f"{terms.order_type.name}, {terms.time_in_force.name}."
+            f"A package is a market or a limit order, good for the day or until cancelled; this "
+            f"one is {terms.order_type.name}, {terms.time_in_force.name}."
         )
     if terms.one_of is not None:
         return (
@@ -577,6 +591,13 @@ def _place_package(
                 return refuse(
                     f"Leg {leg.instrument} would trade {quantity}, and the run trades whole units."
                 )
+    terms = group[0].terms
+    limit = terms.limit_price
+    if limit is not None:
+        priced = _priced_legs(state, group[0], timestamp)
+        if isinstance(priced, str):
+            return refuse(priced)
+        terms = priced
     leg_intents = tuple(
         Intent(
             intent.strategy_id,
@@ -584,7 +605,7 @@ def _place_package(
             intent.target * leg.ratio,
             strength=intent.strength,
             horizon=intent.horizon,
-            terms=intent.terms,
+            terms=terms,
             correlation_id=intent.correlation_id,
             timestamp=intent.timestamp,
             metadata=intent.metadata,
@@ -681,6 +702,7 @@ def _place_package(
             if current.config.fill_timing is FillTiming.SAME_EVENT and not rest
             else _PACKAGE_AFTER
         ): repr(timestamp),
+        **({} if limit is None else {_PACKAGE_MOST: str(ACCOUNTING_CONTEXT.multiply(net, limit))}),
     }
     for order, venue in zip(orders, routes, strict=True):
         current = evolve(current, oms=OMSEngine.annotate(current.oms, order.order_id, entries))
@@ -693,6 +715,32 @@ def _place_package(
     return evolve(current, id_position=id_position_after(current.id_position)), _Routed(
         decisions=tuple(decisions), orders=held
     )
+
+
+def _priced_legs(state: ExecutionPipelineState, intent: Intent, at: float) -> OrderTerms | str:
+    """The terms the legs of a package with a limit are placed on, or why it can have none.
+
+    Market orders: the limit is the package's, and its legs trade together within it or not at
+    all. One good for the day ends with the first of its legs' days, by their venues'
+    calendars, where it does not say when.
+    """
+
+    currencies = sorted({_settlement_currency_for(state, leg.instrument) for leg in intent.legs})
+    if len(currencies) > 1:
+        return (
+            f"Its legs are priced in {', '.join(currencies)}, and a limit is one price: what a "
+            "package comes to is not converted to hold it to one."
+        )
+    terms = replace(intent.terms, order_type=OrderType.MARKET, limit_price=None)
+    if terms.time_in_force is not TimeInForce.DAY or terms.expire_at is not None:
+        return terms
+    closes: list[float] = []
+    for leg in intent.legs:
+        close, unknown = _day_order_close(state, leg.instrument, at)
+        if close is None:
+            return f"Leg {leg.instrument}: {unknown}"
+        closes.append(close)
+    return replace(terms, expire_at=min(closes))
 
 
 def _leg_refusal(
@@ -906,12 +954,19 @@ def _package_turn(
             decision, taken = _offered(current, leg, at, asked, book)
             books[leg.asset_id] = book, taken
         decided.append((leg, leg_event, price, decision))
+    most = first.metadata.get(_PACKAGE_MOST)
     if not all(
         decision.status is FillStatus.FULL_FILL
         and (decision.quantity is None or decision.quantity >= leg.remaining_quantity)
         for leg, _, _, decision in decided
     ):
+        if most is not None:
+            return current, _NO_ROUTING  # one with a limit rests, as an order with one does
         return _package_unfilled(current, legs, at)
+    if most is not None and _comes_to(current, [each[:3] for each in decided], books, at) > Decimal(
+        most
+    ):
+        return current, _NO_ROUTING  # past its limit: it rests
     reports: list[ExecutionReport] = []
     fills: list[CoreFill] = []
     trades: list[CoreTrade] = []
@@ -937,6 +992,39 @@ def _package_turn(
         fills=tuple(fills),
         trades=tuple(trades),
     )
+
+
+def _comes_to(
+    state: ExecutionPipelineState,
+    legs: Sequence[tuple[OMSOrder, MarketEvent, Decimal]],
+    books: Mapping[str, tuple[_Book, _Taken]],
+    at: float,
+) -> Decimal:
+    """What the package's legs would cost in all, filled now: what is paid less what is received.
+
+    At the prices they would fill at, the run's spread, slippage and impact in them as in any
+    order's held to its limit, and its commission not. Each unit is worth what its economics
+    say, multiplier included. Nothing is booked, and no identifier of the run's is drawn.
+    """
+
+    ctx = ACCOUNTING_CONTEXT
+    total = _ZERO
+    with use_id_source(None):
+        for leg, event, price in legs:
+            walked = books.get(leg.asset_id)
+            if walked is None:
+                whole = FillDecision(FillStatus.FULL_FILL, leg.remaining_quantity)
+                _, reports = _execute_order(state, leg, whole, event, price=price)
+            else:
+                _, reports = _levels_executed(state, leg, at, *walked)
+            economics = _economics_of(state, leg.asset_id)
+            for report in reports:
+                unit = report.fill_price
+                if economics is not None:
+                    unit = economics.worth(unit)
+                paid = ctx.multiply(report.fill_quantity, unit)
+                total = ctx.add(total, paid if leg.side is OMSSide.BUY else ctx.minus(paid))
+    return total
 
 
 def _package_unfilled(

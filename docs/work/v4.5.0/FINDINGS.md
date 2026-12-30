@@ -9,12 +9,12 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Open | 14 |
-| Fixed | 30 |
+| Open | 10 |
+| Fixed | 35 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 17 |
+| bug | 18 |
 | missing functionality | 23 |
 | architectural limitation | 2 |
 | documentation issue | 2 |
@@ -23,7 +23,7 @@ researcher, and what became of it.
 | --- | --- |
 | critical | 2 |
 | major | 23 |
-| moderate | 14 |
+| moderate | 15 |
 | minor | 5 |
 
 ## All of them
@@ -42,8 +42,8 @@ researcher, and what became of it.
 | V45-F10 A liquidity cap is taken once by every order | bug | major | 1 | Fixed |
 | V45-F11 A buyer is filled at a locked limit-up price | missing functionality | major | 1 | Fixed |
 | V45-F12 A contract worth more than a multiple of its price cannot be stated | missing functionality | major | 1 | Fixed |
-| V45-F13 One strategy cannot tell another anything | missing functionality | major | 1 | Open |
-| V45-F14 A strategy cannot ask to be woken | missing functionality | moderate | 1 | Open |
+| V45-F13 One strategy cannot tell another anything | missing functionality | major | 1 | Fixed |
+| V45-F14 A strategy cannot ask to be woken | missing functionality | moderate | 1 | Fixed |
 | V45-F15 Extension points and exceptions that nothing uses | documentation issue | minor | 1 | Open |
 | V45-F16 The engine's own networks cannot be filed or traded | missing functionality | moderate | 1 | Open |
 | V45-F17 A short first coupon is paid in full and accrues from before the issue | bug | major | 1 | Fixed |
@@ -54,14 +54,14 @@ researcher, and what became of it.
 | V45-F22 Monte Carlo prices two payoffs and no other | architectural limitation | moderate | 1 | Open |
 | V45-F23 Quantities are cut at six decimals, and smaller orders vanish | bug | major | 1 | Fixed |
 | V45-F24 History before 1970 is refused | bug | moderate | 1 | Fixed |
-| V45-F25 A package cannot state the price it will pay | missing functionality | moderate | 1 | Open |
+| V45-F25 A package cannot state the price it will pay | missing functionality | moderate | 1 | Fixed |
 | V45-F26 A short sale's price test cannot be stated | missing functionality | moderate | 1 | Fixed |
 | V45-F27 One limit on position and order size for every instrument | missing functionality | moderate | 1 | Fixed |
 | V45-F28 Rates compounded simply or by the business day cannot be stated | missing functionality | minor | 1 | Open |
 | V45-F29 Only prices are ingested from a table | missing functionality | moderate | 1 | Open |
 | V45-F30 The paper venue books a contract as a share | missing functionality | moderate | 1 | Fixed |
 | V45-F31 A contract's multiplier is annotated as a whole number | documentation issue | minor | 1 | Fixed |
-| V45-F32 A holder's right to convert a holding cannot be stated | missing functionality | major | 1 | Open |
+| V45-F32 A holder's right to convert a holding cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F33 Vanilla rate options have no terms and no value | missing functionality | moderate | 1 | Open |
 | V45-F34 A contract on realized variance has no value before it settles | missing functionality | minor | 1 | Open |
 | V45-F35 A book of futures reads their notional as its equity | bug | major | 1 | Fixed |
@@ -74,6 +74,7 @@ researcher, and what became of it.
 | V45-F42 A deployment specification's identity leaves out its sector, issuer and country limits | bug | major | 1 | Fixed |
 | V45-F43 An order below its venue's least value is placed when it is asked for as a quantity | bug | moderate | 1 | Fixed |
 | V45-F44 A payment smaller than a cent stops the run | bug | major | 1 | Fixed |
+| V45-F45 A holding exchanged for a contract that pays its gains as they are made loses its cost | bug | moderate | 1 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -269,7 +270,7 @@ researcher, and what became of it.
 
 ## V45-F13: One strategy cannot tell another anything
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/strategy/events.py IntentKind; alphalab/strategy/context.py
 - **What it is for.** Carry what strategies ask for.
@@ -280,10 +281,12 @@ researcher, and what became of it.
 - **Who meets it.** Multi-strategy and staged decision systems
 - **Solution.** An instruction that publishes a value, delivered to subscribers as an observation, on every driver.
 - **What must hold.** Received in the same slice in a stated order; the same after a pause; never by a strategy that did not subscribe.
+- **What was done.** IntentKind.PUBLISH is heard by the run's other strategies in on_observation, in order and at the same instant (ADR-0109).
+- **Held by.** `tests/integration/test_what_strategies_tell_each_other.py::test_a_regime_one_works_out_is_what_another_trades_by`, `tests/integration/test_what_strategies_tell_each_other.py::test_a_forecast_becomes_a_budget_and_the_budget_an_order_in_one_instant`, `tests/integration/test_what_strategies_tell_each_other.py::test_what_is_said_is_heard_in_the_order_it_was_said_and_answers_after_it`, `tests/integration/test_what_strategies_tell_each_other.py::test_nobody_hears_itself_or_what_it_did_not_ask_for`, `tests/integration/test_what_strategies_tell_each_other.py::test_two_that_answer_each_other_come_to_an_end_and_the_run_goes_on`, `tests/integration/test_what_strategies_tell_each_other.py::test_it_is_told_from_whatever_hook_said_it`, `tests/integration/test_what_strategies_tell_each_other.py::test_a_strategy_says_its_last_word_as_it_stops`, `tests/integration/test_what_strategies_tell_each_other.py::test_a_run_saved_between_goes_on_as_it_would_have`, `tests/integration/test_what_strategies_tell_each_other.py::test_what_is_no_publication_fails_the_strategy_that_said_it`
 
 ## V45-F14: A strategy cannot ask to be woken
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/strategy/events.py; alphalab/backtesting/schedule.py
 - **What it is for.** Fire timers.
@@ -294,6 +297,8 @@ researcher, and what became of it.
 - **Who meets it.** Event-driven and intraday strategies
 - **Solution.** An instruction for a timer, kept in the run's state and fired by every driver.
 - **What must hold.** Fires at its instant with no record of the asset; once; after a restart; never in the past.
+- **What was done.** IntentKind.WAKE keeps a timer of the strategy's own in the run's state, fired by every driver and by a live session's host (ADR-0109).
+- **Held by.** `tests/integration/test_a_strategy_asks_to_be_woken.py::test_it_wakes_at_its_instant_with_no_record_there_and_trades_at_the_next_price`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_it_need_not_subscribe_to_timers_and_hears_no_other_strategys`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_one_of_a_name_replaces_another_and_none_withdraws_it`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_it_may_ask_again_as_it_wakes`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_what_is_due_with_a_record_comes_after_it_and_after_a_timer_of_the_schedule`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_it_sees_what_the_schedule_did_before_it_and_not_after`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_what_is_due_after_the_data_is_never_given`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_a_run_saved_while_one_waits_gives_it_after_it_is_restored`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_one_waiting_is_written_and_what_no_run_could_hold_is_refused`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_a_run_that_counts_nanoseconds_is_woken_to_one`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_a_quiet_market_is_woken_by_its_host`, `tests/integration/test_a_strategy_asks_to_be_woken.py::test_what_is_no_wake_fails_the_strategy_that_asked`
 
 ## V45-F15: Extension points and exceptions that nothing uses
 
@@ -445,7 +450,7 @@ researcher, and what became of it.
 
 ## V45-F25: A package cannot state the price it will pay
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/runtime/_pipeline/packages.py
 - **What it is for.** Trade legs together or not at all.
@@ -456,6 +461,8 @@ researcher, and what became of it.
 - **Who meets it.** Futures spreads, option combinations, pairs
 - **Solution.** A limit on the package's net price, tested with every leg at its turn.
 - **What must hold.** Fills at or better than the limit and not above it, long and short, and rests under a declared remainder.
+- **What was done.** A package may be a limit order at a net price, filled whole at it or better and resting until then (ADR-0110).
+- **Held by.** `tests/integration/test_a_package_has_a_price.py::test_it_is_bought_at_its_limit_or_better_and_rests_until_then`, `tests/integration/test_a_package_has_a_price.py::test_it_is_sold_for_its_limit_or_more`, `tests/integration/test_a_package_has_a_price.py::test_one_that_is_paid_to_take_has_a_price_below_nothing`, `tests/integration/test_a_package_has_a_price.py::test_what_a_unit_is_worth_is_in_the_price`, `tests/integration/test_a_package_has_a_price.py::test_what_trading_costs_is_held_to_the_limit_as_any_orders_is`, `tests/integration/test_a_package_has_a_price.py::test_one_good_for_the_day_ends_with_it`, `tests/integration/test_a_package_has_a_price.py::test_one_the_market_shows_too_little_for_rests_and_is_not_withdrawn`, `tests/integration/test_a_package_has_a_price.py::test_only_packages_at_one_price_net`, `tests/integration/test_a_package_has_a_price.py::test_a_run_saved_while_one_rests_fills_it_as_it_would_have`, `tests/integration/test_a_package_has_a_price.py::test_what_cannot_be_held_to_one_price_is_refused`
 
 ## V45-F26: A short sale's price test cannot be stated
 
@@ -551,7 +558,7 @@ researcher, and what became of it.
 
 ## V45-F32: A holder's right to convert a holding cannot be stated
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/instrument/terms.py; alphalab/strategy/events.py IntentKind.EXERCISE
 - **What it is for.** Carry out what a holder may do.
@@ -562,6 +569,8 @@ researcher, and what became of it.
 - **Who meets it.** Convertible bonds; ADRs and GDRs; ETFs
 - **Solution.** Conversion terms on any record: what a unit becomes, the cash with it, and when.
 - **What must hold.** Each of the three, long only, inside and outside its window, basis carried and cash by hand.
+- **What was done.** InstrumentRecord.conversion states what a unit becomes, and IntentKind.CONVERT does it at the holder's instant, both ways, covering a short (ADR-0111).
+- **Held by.** `tests/integration/test_a_holder_converts_what_it_holds.py::test_a_convertible_bond_becomes_its_shares_at_what_it_cost`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_shares_sold_short_against_a_bond_are_covered_by_converting_it`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_the_short_is_covered_as_far_as_the_shares_go`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_one_strategys_shares_meet_anothers_short_in_the_account_and_not_in_their_own`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_part_of_a_share_is_paid_for_and_the_window_is_kept`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_a_receipt_is_cancelled_for_its_shares_in_their_own_currency`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_shares_are_deposited_for_receipts_that_are_dearer`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_units_are_redeemed_for_their_basket_and_its_cash`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_units_are_made_of_the_basket_and_sold_where_they_are_dearer`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_units_are_made_to_deliver_against_a_short_of_them`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_a_run_saved_between_goes_on_to_the_same_result`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_what_is_received_later_is_not_sold_before_it_arrives`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_a_split_restates_the_terms_or_stops_the_run`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_what_the_terms_or_the_holding_do_not_allow_moves_nothing`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_a_strategy_converts_its_own_and_not_anothers`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_the_terms_are_written_only_where_they_are_stated`
 
 ## V45-F33: Vanilla rate options have no terms and no value
 
@@ -750,3 +759,19 @@ researcher, and what became of it.
 - **What must hold.** Funding, a dividend, interest, a borrow fee and a withholding of less than a cent; a cent of funding is still booked.
 - **What was done.** What a run works out for a holding is booked when it is something once rounded (ADR-0108).
 - **Held by.** `tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_an_hours_funding_on_twenty_dollars_does_not_stop_the_run`, `tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_a_dividend_an_interest_or_a_fee_of_less_than_a_cent_is_none`, `tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_tax_of_less_than_a_cent_is_not_kept`
+
+## V45-F45: A holding exchanged for a contract that pays its gains as they are made loses its cost
+
+*bug, moderate; phase 1; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/exchange.py _exchange_plan
+- **What it is for.** Carry a holding's cost to what it is exchanged for (FUT-021).
+- **Expected.** The account is worth the same the moment after an exchange as the moment before.
+- **Observed.** Ten shares that cost 1,000 become ten of a perpetual, which is held at no cost: the account is 1,000 poorer, and reports a gain of 200 from the next price.
+- **To see it.** ScheduledExchange of a share for an instrument whose settlement is PERPETUAL or FUTURES_VARIATION.
+- **What it costs.** A wrong balance and a wrong gain, with nothing said.
+- **Who meets it.** Corporate actions and conversions into listed derivatives
+- **Solution.** Refuse it, and say to settle one at its last price and trade the other.
+- **What must hold.** An exchange for a perpetual and for a future, each refused with nothing moved.
+- **What was done.** An exchange that would carry a cost into, or out of, a contract that has none is refused (ADR-0111).
+- **Held by.** `tests/integration/test_a_holder_converts_what_it_holds.py::test_no_cost_is_carried_into_a_contract_that_has_none`

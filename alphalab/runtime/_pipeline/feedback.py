@@ -70,10 +70,11 @@ def _deliver_instant(
     last: MarketEvent | None,
     context_factory: ContextFactory,
     rates: FxRates,
+    to: tuple[str, ...] | None = None,
 ) -> tuple[ExecutionPipelineState, tuple[Intent, ...], tuple[OMSOrder, ...]]:
     """:func:`_dispatch_instant`, and what became of orders since the last step told after it."""
 
-    current, intents, orders = _dispatch_instant(state, event, last, context_factory, rates)
+    current, intents, orders = _dispatch_instant(state, event, last, context_factory, rates, to)
     if not current.execution.untold or last is None:
         return current, intents, orders
     current, answers, placed = _told(current, last, context_factory, rates, event.timestamp)
@@ -86,6 +87,7 @@ def _dispatch_instant(
     last: MarketEvent | None,
     context_factory: ContextFactory,
     rates: FxRates,
+    to: tuple[str, ...] | None = None,
 ) -> tuple[ExecutionPipelineState, tuple[Intent, ...], tuple[OMSOrder, ...]]:
     """Dispatch an instant that is not a market observation, and place what it asks for.
 
@@ -94,11 +96,20 @@ def _dispatch_instant(
     what becomes of the orders is fed back as for any step. With no event
     published there is no price to size or judge an order by; the intents are
     reported and nothing is placed.
+
+    ``to`` names the strategies it is for, and they alone receive it: the timer one asked
+    for, a publication's subscribers (v4.5, ADR-0109). ``None`` is whoever subscribes.
     """
 
     at = event.timestamp
     populated = _populate_context(context_factory, state, rates, at)
-    if state.allocation.budget.allocator:
+    if to is not None:
+        addressed = [(strategy_id, event) for strategy_id in to]
+        strategy, intents = StrategyEngine.deliver(
+            state.strategy, addressed, populated, at, asked=True
+        )
+        current, pending = evolve(state, strategy=strategy), intents
+    elif state.allocation.budget.allocator:
         current, intents, pending = _asked_in_turn(state, event, populated, at)
     else:
         strategy, intents = StrategyEngine.process_event(state.strategy, event, populated, at)

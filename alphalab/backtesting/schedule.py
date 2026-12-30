@@ -1879,7 +1879,9 @@ def _finish(
     end = state.last_record_timestamp if last is None else last
     if end is None:
         return cursor, state
-    return _apply_while(cursor, state, context_factory, lambda entry: entry.at <= end, observe)
+    return _apply_while(
+        cursor, state, context_factory, lambda entry: entry.at <= end, observe, until=end
+    )
 
 
 def _apply_while(
@@ -1888,6 +1890,7 @@ def _apply_while(
     context_factory: ContextFactory,
     due: Callable[[ScheduleEntry], bool],
     observe: _StepObserver | None,
+    until: float | None = None,
 ) -> tuple[ScheduleCursor, RunState]:
     """Apply each due entry in order: the one loop every cursor call runs.
 
@@ -1895,6 +1898,9 @@ def _apply_while(
     after each entry applied -- each with the rate table that operation valued
     the book at -- so that what one operation booked is never mistaken for
     another's (ADR-0055). Without it, the loop is the one it always was.
+
+    A timer a strategy asked for is fired between entries, as the slice before each is
+    closed; ``until`` is when time has come to, for those due after the last.
     """
 
     entries = cursor.schedule.entries
@@ -1910,6 +1916,11 @@ def _apply_while(
         if observe is not None:
             observe(state, valued_at)
         position += 1
+    if until is not None and state.pipeline.execution.wakes:
+        # What a strategy asked to be woken for since the last entry (v4.5, ADR-0109).
+        state = RunEngine.wake_due(state, context_factory, until, rates)
+        if observe is not None:
+            observe(state, rates)
     if position == cursor.position:
         return cursor, state
     return ScheduleCursor(cursor.schedule, position, rates), state

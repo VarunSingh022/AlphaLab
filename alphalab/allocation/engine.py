@@ -933,6 +933,19 @@ def _not_an_order(intent: Intent) -> str:
             f"{asked} capital for {intent.instrument} is not an order "
             "and is not allocated: the execution pipeline sets it."
         )
+    if intent.kind is IntentKind.PUBLISH or intent.kind is IntentKind.WAKE:
+        # The pipeline tells the others, and keeps the timer (ADR-0109).
+        aside = "publication on" if intent.kind is IntentKind.PUBLISH else "wake"
+        return (
+            f"{asked} {aside} {intent.instrument} is not an order "
+            "and is not allocated: the execution pipeline carries it out."
+        )
+    if intent.kind is IntentKind.CONVERT:
+        # The pipeline turns the holding into what it stands for (ADR-0111).
+        return (
+            f"{asked} conversion of {intent.target} {intent.instrument} is not an order "
+            "and is not allocated: the execution pipeline carries it out."
+        )
     # A package is not one order but several, which the pipeline allocates as its
     # legs, each package in a batch of its own (ADR-0062): sized here it would read
     # as a delta of its label.
