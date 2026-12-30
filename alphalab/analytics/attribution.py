@@ -47,7 +47,8 @@ class TradeRecord:
         realized_pnl: P&L this fill crystallised, in the currency the asset settles in.
             Zero for an opening fill.
         notional_value: ``fill_quantity * fill_price``, in that currency. A contract's
-            multiplier is not in it.
+            multiplier is not in it. Of a contract worth no multiple of its price, whose
+            economics state what it is worth, how large the fill was instead (v4.5).
         holding_period_seconds: How long the reduced or closed position had been
             held, or ``None`` for a fill that opened or increased one -- such a
             fill has held nothing, and ``0.0`` would be a measurement it never

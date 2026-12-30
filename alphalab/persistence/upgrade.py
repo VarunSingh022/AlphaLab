@@ -299,6 +299,7 @@ def require_written_version(
     counted: bool,
     subject: str = "what it holds",
     merged: bool = False,
+    counts_from: int | None = None,
 ) -> None:
     """Refuse a payload that declares a version other than the one it is written at.
 
@@ -312,7 +313,8 @@ def require_written_version(
         declared: The version the payload declared; ``None`` if it declared none.
         written: The version a capture of what was decoded is written at.
         current: The subsystem's newest version, and the only one that states an
-            instant as a count of whole nanoseconds (v4.4, ADR-0092).
+            instant as a count of whole nanoseconds (v4.4, ADR-0092), unless
+            ``counts_from`` says an earlier one does.
         earliest: The oldest version a capture still writes. A payload older than
             that was upgraded on its way here, and is held to the count rule alone.
         counted: Whether an instant that was decoded counts nanoseconds.
@@ -321,6 +323,8 @@ def require_written_version(
             It declares the highest version any of them did, and the entry that
             needed it may since have been dropped: declaring more than the rest
             needs is then no alteration.
+        counts_from: The first version that states an instant as a count, where the
+            subsystem has moved again since (v4.5); ``current`` when it has not.
 
     Raises:
         StateDecodeError: If the payload declares another version. A payload being
@@ -329,11 +333,13 @@ def require_written_version(
 
     if restated():
         return
-    if counted and (declared is None or declared < current):
+    first = current if counts_from is None else counts_from
+    if counted and (declared is None or declared < first):
         said = "no schema version" if declared is None else f"schema version {declared}"
+        states = f"version {first} states" if first == current else f"versions from {first} state"
         raise StateDecodeError(
             f"{subsystem} snapshot declares {said} and holds an instant counted in whole "
-            f"nanoseconds, which only version {current} states."
+            f"nanoseconds, which only {states}."
         )
     if declared is None or declared < earliest or declared == written:
         return

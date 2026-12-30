@@ -25,7 +25,12 @@ from alphalab.scenario.exceptions import (
     ScenarioValidationError,
     UnsupportedShockError,
 )
-from alphalab.scenario.exposure import ScenarioExposure, ScenarioState, from_positions
+from alphalab.scenario.exposure import (
+    ScenarioExposure,
+    ScenarioState,
+    UnitWorth,
+    from_positions,
+)
 from alphalab.scenario.library import (
     COMMODITY_SHOCK_2022,
     COVID_CRASH_2020,
@@ -92,6 +97,7 @@ __all__ = [
     "ShockKind",
     "ShockScope",
     "StressScenario",
+    "UnitWorth",
     "UnsupportedShockError",
     "apply_all",
     "commodity_shock",

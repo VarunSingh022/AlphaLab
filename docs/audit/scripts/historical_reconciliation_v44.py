@@ -16,7 +16,7 @@ rather than copying them, so the register cannot drift from its sources:
   every non-goal, deferral and open question the v2.0 to v3.13 ADRs and
   CHANGELOG stated, 257 items in 39 sections;
 * v4.3.0's gap register (``docs/work/v4.3.0/progress.json``): GAP-01 to GAP-53;
-* every ADR's status (``docs/ADR``);
+* every ADR's status (``docs/ADR``), to the last v4.4.0 accepted, ADR-0101;
 * the limitations the v4.3 ADRs record as settled at implementation, which no
   ledger entry classified (found by this audit: :data:`SETTLED_LIMITATIONS`);
 * what v4.4 itself found (:data:`V44_FINDINGS`).
@@ -54,6 +54,8 @@ INVENTORY: Final = ROOT / "docs" / "audit" / "V4_HISTORICAL_INVENTORY.md"
 PROGRESS_V43: Final = ROOT / "docs" / "work" / "v4.3.0" / "progress.json"
 PROGRAMME: Final = ROOT / "docs" / "work" / "v4.4.0" / "programme.json"
 ADR_DIR: Final = ROOT / "docs" / "ADR"
+#: This register is v4.4.0's: what a later release decided is in its own records.
+LAST_ADR: Final = "0101"
 OUTPUT: Final = ROOT / "docs" / "work" / "v4.4.0" / "HISTORICAL_RECONCILIATION.md"
 
 #: The brief's six dispositions, in its order, then the one for an obligation the
@@ -582,6 +584,8 @@ def _adr_rows(programme: Mapping[str, Any]) -> tuple[list[Row], list[str]]:
         for obligation in stream["obligations"]
     }
     for path in sorted(ADR_DIR.glob("[0-9][0-9][0-9][0-9]-*.md")):
+        if path.name[:4] > LAST_ADR:
+            break
         status = _adr_status(path)
         number = path.name[:4]
         if not status:

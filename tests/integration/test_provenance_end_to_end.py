@@ -55,8 +55,12 @@ EXAMPLE = ROOT / "examples" / "72_compose_a_multi_asset_strategy.py"
 #: are host-independent (REP-005), and provenance digests only what the run recorded,
 #: the schedule it was given and the registry it held. A host that computes another
 #: value here has another engine, not another platform.
-PINNED_RESULT_ID = "0e3be7cbe98f44575defe7ea3bde2bdc42dbc50c9a684a73ee9f11e8269a4881"
-PINNED_PROVENANCE_ID = "218292b0ef6c62779f883efbf44b5110a161611b5fcb79badb0bf3c0ad65d8d1"
+#:
+#: v4.5 is one (V45-F01): the run's index future is charged its commission on all fifty of
+#: the units it is, 3.52 where one contract at 504.45 had paid 1.05. No price, quantity or
+#: other instrument's cost moved. Before: 0e3be7cb... and 218292b0....
+PINNED_RESULT_ID = "0005d8cefcae0475285e1e20d6adb5e9d328d8d0d9d43796fe03d85278a6a5dc"
+PINNED_PROVENANCE_ID = "389a70dc7171e92f18b5d813f21b5fdedfcf4d73b06690af67636ed50897bc77"
 
 #: The whole flow, run in a fresh interpreter: it is given the repository and nothing else.
 #: Both processes load the example under one module name: a strategy's fingerprint names

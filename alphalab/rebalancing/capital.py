@@ -89,6 +89,11 @@ class AccountEquity:
     researcher states. Positions in other assets are not counted, and nothing
     is converted: a book in two currencies needs a rule of its own.
 
+    A position whose gains settle as cash -- a future, a perpetual -- adds nothing
+    beyond them, and its cash holds them already: every mark has paid it. Until v4.5
+    its notional was counted, so a book of futures read itself as worth several times
+    the account and sized each rebalance on that (V45-F35).
+
     Attributes:
         currency: The currency the cash is read in and the assets are priced in.
     """
@@ -111,9 +116,17 @@ class AccountEquity:
         total = context.portfolio.cash(self.currency)
         for asset in sorted(prices):
             quantity = context.portfolio.quantity(asset)
-            if quantity:
+            if quantity and not _settles_as_cash(context, asset):
                 total += quantity * prices[asset] * multipliers[asset]
         return total if total > 0 else None
+
+
+def _settles_as_cash(context: StrategyContext, asset: str) -> bool:
+    """Whether what ``asset`` gains is paid in cash at every mark, as its record says."""
+
+    record = context.universe.instrument(asset)
+    economics = getattr(record, "economics", None)
+    return economics is not None and not economics.settlement.pays_notional
 
 
 @dataclass(frozen=True, slots=True)

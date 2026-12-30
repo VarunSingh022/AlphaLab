@@ -38,7 +38,7 @@ model, expected returns and scenarios (ADR-0063 section 6).
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import Enum
 from types import MappingProxyType
@@ -437,6 +437,11 @@ class RebalancingStrategy(BaseStrategy):
             if price is None or not price.is_finite() or price <= 0:
                 continue
             record = _record(context, asset)
+            terms = _economics_of(record)
+            if terms.value is not None:
+                # A contract whose value is no multiple of its price is sized as the
+                # multiple it is at this price, read before the price is converted (v4.5).
+                terms = replace(terms, multiplier=terms.multiple_at(price), value=None)
             currency = record.currency
             if self._conversion is not None and currency != self._conversion.currency:
                 # In the strategy's currency, at the slice's rate (ADR-0077).
@@ -447,7 +452,7 @@ class RebalancingStrategy(BaseStrategy):
                     rates[currency] = rate
                 price = ACCOUNTING_CONTEXT.multiply(price, rates[currency])
             prices[asset] = price
-            economics[asset] = _economics_of(record)
+            economics[asset] = terms
         # Its position, as allocation measures its targets: its share of every fill
         # and of every order still working.
         position: dict[str, Decimal] = {}

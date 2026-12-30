@@ -58,7 +58,12 @@ from alphalab.runtime._pipeline.alternatives import (
     _counting,
 )
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM, BUY_IN
-from alphalab.runtime._pipeline.economics import _economics_of, _unit_value, _working_shares
+from alphalab.runtime._pipeline.economics import (
+    _economics_of,
+    _sized,
+    _unit_in_base,
+    _working_shares,
+)
 from alphalab.runtime._pipeline.fx_margin import _margined_forward, _raises_exposure
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record
 from alphalab.runtime._pipeline.kept import (
@@ -74,7 +79,6 @@ from alphalab.runtime._pipeline.kept import (
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, MarginHolding, MarginPosition
 from alphalab.runtime._pipeline.risk_sync import _cash_to_spend
 from alphalab.runtime._pipeline.values import (
-    _price_in_base,
     _settlement_currency_for,
     _whole_units,
 )
@@ -172,9 +176,7 @@ def _margin_holding(
     ctx = ACCOUNTING_CONTEXT
     in_base = partial(_in_base, state, rates=rates, as_of=as_of)
     units, currency = position.quantity.copy_abs(), position.currency
-    value = in_base(
-        ctx.multiply(ctx.multiply(units, position.market_price), position.multiplier), currency
-    )
+    value = in_base(position.sized(units), currency)
     unit_value = ctx.divide(value, units)
     if terms.basis is MarginBasis.VALUE_RATE:
         initial = terms.requirement(position.quantity, value, initial=True)
@@ -230,7 +232,6 @@ def _undelivered_value(
     portfolio = state.portfolio
     if not portfolio.unsettled or not _indexed(portfolio.unsettled).delivers:
         return
-    ctx = ACCOUNTING_CONTEXT
     for entry in portfolio.unsettled:
         if (
             entry.delivery is None
@@ -241,7 +242,7 @@ def _undelivered_value(
         owed = portfolio.positions.get(entry.asset_id)
         if owed is None or entry.quantity <= 0:
             continue
-        value = ctx.multiply(ctx.multiply(entry.quantity, owed.market_price), owed.multiplier)
+        value = owed.sized(entry.quantity)
         yield _in_base(state, value, owed.currency, rates, as_of)
 
 
@@ -768,9 +769,7 @@ def _value_of_one(
     price = state.market_prices.get(asset_id)
     if price is None:
         return None
-    return _unit_value(
-        state, asset_id, _price_in_base(state, asset_id, price, rates, at)
-    ).copy_abs()
+    return _unit_in_base(state, asset_id, price, rates, at)
 
 
 def _growth_required(
@@ -899,9 +898,7 @@ def _buy_in_charges(
     if entry is None:
         return state
     ctx = ACCOUNTING_CONTEXT
-    value = _unit_value(
-        state, order.asset_id, ctx.multiply(report.fill_quantity, report.fill_price)
-    ).copy_abs()
+    value = _sized(record.economics, report.fill_quantity, report.fill_price).copy_abs()
     charge = Decimal("0")
     if entry.buy_in_premium is not None:
         charge = ctx.add(charge, ctx.multiply(value, entry.buy_in_premium))
@@ -1052,9 +1049,7 @@ def _margin_unit(
     price = state.market_prices.get(asset_id)
     if price is None:
         return None
-    unit_value = _unit_value(
-        state, asset_id, _price_in_base(state, asset_id, price, rates, at)
-    ).copy_abs()
+    unit_value = _unit_in_base(state, asset_id, price, rates, at)
     unit_initial = _unit_margin(state, asset_id, terms, unit_value, rates, at)
     if terms.basis is MarginBasis.VALUE_RATE:
         unit_maintenance = ACCOUNTING_CONTEXT.multiply(unit_value, terms.maintenance)

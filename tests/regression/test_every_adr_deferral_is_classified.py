@@ -319,6 +319,8 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     # ADR-0101, v4.4 (W35): what a release keeps for the one before.
     ("0101", "The report inside a run's record adds currencies as they stand"): "ANA-003",
     ("0101", "A run that keeps a bounded history may not hold a contract's fills"): "ANA-003",
+    # ADR-0102, v4.5: what a contract is worth.
+    ("0102", "What an order has come to is read from its average price"): "ACC-005",
 }
 
 

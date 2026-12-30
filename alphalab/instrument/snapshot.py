@@ -68,7 +68,7 @@ from typing import Any, Final
 
 from alphalab.common.instant import holds_whole_nanoseconds, restated
 from alphalab.common.persistent_map import PersistentMap
-from alphalab.conventions.economics import economics_from_primitives
+from alphalab.conventions.economics import economics_from_primitives, states_v45_economics
 from alphalab.conventions.exceptions import ConventionError, ConventionInputError
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
 from alphalab.conventions.tick import TickSchedule, tick_from_primitives, tick_to_primitives
@@ -161,8 +161,15 @@ __all__ = [
 #: (:data:`_BEFORE_OVERNIGHT`), so a reader that knows none of these
 #: conventions refuses the terms it would misread. Version 5 may also state an
 #: instant as a count of whole nanoseconds (ADR-0092), and is written for a
-#: registry that holds one.
-INSTRUMENT_SNAPSHOT_SCHEMA: Final = 5
+#: registry that holds one. Version 6 (v4.5) carries what v4.5 lets a record or
+#: its venue's controls state -- a contract's value that is no multiple of its
+#: price, and what :func:`_states_v45` lists -- and is written only for a registry
+#: that states some of it: an earlier build would read the rest and trade by it.
+INSTRUMENT_SNAPSHOT_SCHEMA: Final = 6
+
+#: The version a registry is written at that needs nothing version 6 carries and
+#: something version 5 does.
+_OVERNIGHT: Final = 5
 
 #: The version a registry is written at that needs nothing version 5 carries:
 #: one state, one payload.
@@ -300,6 +307,20 @@ def _dated_record(alias: DatedAlias) -> DatedAliasRecord:
     return DatedAliasRecord(alias.provider, alias.symbol, alias.valid_from, alias.valid_to)
 
 
+def _states_v45(record: InstrumentRecord | InstrumentRegistryRecord) -> bool:
+    """Whether ``record`` states something v4.5 added, which only version 6 carries."""
+
+    return states_v45_economics(record.economics)
+
+
+def _written_at(*, extended: bool, late: bool, counted: bool) -> int:
+    """The version a registry is written at: the oldest that carries all it states."""
+
+    if extended:
+        return INSTRUMENT_SNAPSHOT_SCHEMA
+    return _OVERNIGHT if late or counted else _BEFORE_OVERNIGHT
+
+
 def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
     """Project ``registry`` onto a snapshot that serializes deterministically.
 
@@ -387,7 +408,11 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
     )
     return InstrumentRegistrySnapshot(
         instruments=tuple(entries),
-        schema_version=INSTRUMENT_SNAPSHOT_SCHEMA if late or counted else _BEFORE_OVERNIGHT,
+        schema_version=_written_at(
+            extended=any(map(_states_v45, registry.instruments.values())),
+            late=late,
+            counted=counted,
+        ),
         margin_model=margin_model_to_primitives(registry.margin_model),
         controls=controls_to_primitives(registry.controls),
         universes={
@@ -790,7 +815,7 @@ def _v3_to_v4(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _v4_to_v5(payload: dict[str, Any]) -> dict[str, Any]:
-    """A version-4 registry's terms neither pay late nor compound: neither existed before v4.4."""
+    """A registry of version 4 or 5 states nothing a later one added: none of it existed."""
 
     return dict(payload)
 
@@ -841,6 +866,14 @@ INSTRUMENT_SCHEMA_HISTORY = SchemaHistory(
             upgrade=_v4_to_v5,
             in_place=False,
         ),
+        SchemaStep(
+            5,
+            "version 6 carries what v4.5 lets an instrument and its venue state, such as a "
+            "contract's value that is no multiple of its price; no earlier registry stated any, "
+            "and an earlier version is still written for one that states none",
+            upgrade=_v4_to_v5,
+            in_place=False,
+        ),
     ),
 )
 
@@ -873,10 +906,12 @@ def from_primitives(payload: Mapping[str, Any]) -> InstrumentRegistrySnapshot:
     ]
     late = any(map(states_v44_terms, terms))
     counted = holds_whole_nanoseconds((snapshot.instruments, terms, _instants_of(snapshot)))
-    written = INSTRUMENT_SNAPSHOT_SCHEMA if late or counted else _BEFORE_OVERNIGHT
+    extended = any(map(_states_v45, snapshot.instruments))
+    written = _written_at(extended=extended, late=late, counted=counted)
     # One state has one payload: version 5 is written when, and only when, a
     # record's terms state a convention it carries (v4.4, ADR-0080) or an instant
-    # the registry holds counts nanoseconds (ADR-0092).
+    # the registry holds counts nanoseconds (ADR-0092), and version 6 when, and
+    # only when, something v4.5 added is stated.
     require_written_version(
         "instrument registry",
         version,
@@ -885,8 +920,11 @@ def from_primitives(payload: Mapping[str, Any]) -> InstrumentRegistrySnapshot:
         earliest=_BEFORE_OVERNIGHT,
         counted=counted,
         subject=(
-            f"a registry {'with' if late else 'without'} terms stating a convention v4.4 added"
+            "a registry stating something v4.5 added"
+            if extended
+            else f"a registry {'with' if late else 'without'} terms stating a convention v4.4 added"
         ),
+        counts_from=_OVERNIGHT,
     )
     if restated():
         # Terms, controls and universes are held here as they were written, and

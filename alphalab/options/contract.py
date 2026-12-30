@@ -38,7 +38,7 @@ class OptionContract:
             shares, a Nifty option 50 units of the index and a Eurostoxx option
             10 -- and the multiplier scales every payoff, premium and Greek this
             package computes, so a wrong one is wrong by that factor with
-            nothing refusing it.
+            nothing refusing it. A tenth of a coin is ``Decimal("0.1")``.
     """
 
     underlying_asset_id: str
@@ -46,7 +46,7 @@ class OptionContract:
     expiry: float
     option_type: OptionType
     style: ExerciseStyle
-    multiplier: int
+    multiplier: int | Decimal
 
     def __post_init__(self) -> None:
         if self.style is ExerciseStyle.BERMUDAN:
@@ -67,12 +67,17 @@ def occ_symbol(contract: OptionContract) -> str:
     Format: "{underlying}_{expiry:%Y%m%d}_{C|P}_{strike*1000:08d}", e.g.
     "AAPL_20261218_C_00150000" for a $150 strike call expiring 2026-12-18. This value
     is used directly as `Position.asset_id` -- it is not a real OCC symbol, but it is
-    unique per (underlying, expiry, type, strike) and stable across calls.
+    unique per (underlying, expiry, type, strike) and stable across calls. A strike
+    finer than a thousandth keeps the rest of its digits after a point: 1.0805 is
+    "00001080.5", which until v4.5 was 1.0800's symbol too (V45-F36).
     """
     expiry_date = datetime_at(contract.expiry, UTC).strftime("%Y%m%d")
     type_code = "C" if contract.option_type is OptionType.CALL else "P"
-    strike_code = int((contract.strike * 1000).to_integral_value())
-    return f"{contract.underlying_asset_id}_{expiry_date}_{type_code}_{strike_code:08d}"
+    thousandths = contract.strike * 1000
+    whole = int(thousandths)
+    finer = thousandths - whole
+    rest = f".{format(finer, 'f')[2:].rstrip('0')}" if finer else ""
+    return f"{contract.underlying_asset_id}_{expiry_date}_{type_code}_{whole:08d}{rest}"
 
 
 def open_option_position(

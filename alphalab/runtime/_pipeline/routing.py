@@ -619,6 +619,12 @@ def _instrument_grid(
             lots[asset_id] = economics.lot
         if economics.minimum_notional is not None:
             minimums[asset_id] = economics.minimum_notional
-        if economics.multiplier != 1:
+        if economics.value is not None:
+            # A contract whose value is no multiple of its price: what the price is
+            # multiplied by here to give its size (v4.5).
+            price = state.market_prices.get(asset_id)
+            if price:
+                multipliers[asset_id] = economics.multiple_at(price)
+        elif economics.multiplier != 1:
             multipliers[asset_id] = economics.multiplier
     return lots, minimums, multipliers

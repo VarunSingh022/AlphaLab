@@ -37,7 +37,7 @@ from alphalab.risk.projection import (
     committed_by,
 )
 from alphalab.runtime._pipeline.alternatives import _ALL, _counted, _most_of_each, _working_in
-from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
+from alphalab.runtime._pipeline.economics import _economics_of, _unit_in_base
 from alphalab.runtime._pipeline.instruments import _declared, _fx_record
 from alphalab.runtime._pipeline.kept import (
     _KEPT_FROM,
@@ -53,7 +53,7 @@ from alphalab.runtime._pipeline.margin import _buying_power_charge, _kept_back
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.payments import _purchased_on_margin
 from alphalab.runtime._pipeline.risk_sync import _ValuesInBase
-from alphalab.runtime._pipeline.values import _price_in_base, _settlement_currency_for
+from alphalab.runtime._pipeline.values import _settlement_currency_for
 
 _ZERO: Final = Decimal("0")
 
@@ -94,9 +94,7 @@ def _exposure_in(
     if mark is None:
         return None
     held = state.portfolio.positions.get(asset_id)
-    unit = _unit_value(
-        state, asset_id, _price_in_base(state, asset_id, mark, rates, as_of)
-    ).copy_abs()
+    unit = _unit_in_base(state, asset_id, mark, rates, as_of)
     return WorkingExposure(
         quantity=quantity,
         price=unit,
@@ -182,8 +180,7 @@ def _paid_at(
 
     if limit_price is None:
         return unit
-    limit = _price_in_base(state, asset_id, limit_price, rates, at)
-    return min(unit, _unit_value(state, asset_id, limit).copy_abs())
+    return min(unit, _unit_in_base(state, asset_id, limit_price, rates, at))
 
 
 def _paid_by(

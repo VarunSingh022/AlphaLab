@@ -35,10 +35,12 @@ from alphalab.runtime._pipeline.alternatives import _aside, _counting
 from alphalab.runtime._pipeline.calendars import _settles_at
 from alphalab.runtime._pipeline.cash import _spendable
 from alphalab.runtime._pipeline.common import _READY_AT
+from alphalab.runtime._pipeline.economics import _recorded_notional
 from alphalab.runtime._pipeline.exchange import _whole_part
 from alphalab.runtime._pipeline.instruments import (
     _contributions,
     _declared,
+    _deliverable_multiplier,
     _fund_record,
     _held,
     _opened_at,
@@ -176,7 +178,7 @@ def _lifecycle_fill(
         asset_id=asset_id,
         sector_id=_sector_for(state, asset_id),
         realized_pnl=realized,
-        notional_value=ACCOUNTING_CONTEXT.multiply(quantity.copy_abs(), price),
+        notional_value=_recorded_notional(economics, quantity.copy_abs(), price),
         holding_period_seconds=(
             None if opened_at is None else seconds_between(opened_at, timestamp)
         ),
@@ -239,7 +241,8 @@ def _require_deliverable(
         )
     per_contract_units = deliverable.units
     unit_price = ctx.divide(
-        ctx.multiply(price, multiplier), ctx.multiply(per_contract_units, economics.multiplier)
+        ctx.multiply(price, multiplier),
+        ctx.multiply(per_contract_units, _deliverable_multiplier(state, contract, deliverable)),
     )
     if not economics.admits_price(unit_price):
         raise RuntimeValidationError(
@@ -303,7 +306,7 @@ def _deliver(
     )
     budget_value = _in_budget_currency(
         current,
-        ACCOUNTING_CONTEXT.multiply(unit_price, economics.multiplier),
+        economics.size(unit_price),
         underlying.currency,
         rates,
         timestamp,

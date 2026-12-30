@@ -124,7 +124,10 @@ print(valued.value)  # 0.98 x (2050.40 - 2000), exact, to the long
 
 A `FutureContract` is one listed month: its root, its contract month, its expiry
 instant, its multiplier, its tick and its currency, which is named, never
-assumed. A `ContractChain` is the listed months in order. A `RollPolicy` says
+assumed. The multiplier need not be whole: a micro bitcoin future is
+`Decimal("0.1")` of a coin. A `ContractChain` is the listed months in order, and
+refuses two contracts under one symbol: a weekly that shares its month with
+another contract says which it is, as `series` (v4.5). A `RollPolicy` says
 when the front contract changes, by a `RollTrigger`:
 
 - a stated number of calendar days before expiry, which reads no calendar;
@@ -187,6 +190,60 @@ losses settle in cash at every mark, in its own currency, and a margin
 requirement per contract is declared with `MarginTerms`. At expiry a
 `ContractSettlement` closes every position at the published final price. A
 physically settled future then moves its deliverable against that price.
+
+## What a contract is worth
+
+`InstrumentEconomics` states what one unit is worth: `price x multiplier`, for
+most. What a fill costs, what a position gains, its margin, its funding, its
+exposure and what it takes of a budget are all read from it, and until v4.5 the
+costs were not (ADR-0102).
+
+Some listed contracts are worth no multiple of their price. Their economics
+state a `ContractValue` as `value`:
+
+| `ContractValue` | Is | For example |
+| --- | --- | --- |
+| `YieldQuotedBond` | A bond of a stated face, coupon and term, quoted as 100 less its yield | ASX's 3, 5, 10 and 20-year Treasury bond futures |
+| `YieldQuotedBill` | A bill of a stated face and term, quoted the same way | ASX's 90-day bank bill futures |
+| `InverseValue` | A sum of money settled in the coin it prices | An inverse perpetual or future on bitcoin |
+
+```python
+from decimal import Decimal
+
+from alphalab.conventions import DecimalRounding, Ties, YieldQuotedBond
+from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
+
+ten_year = YieldQuotedBond(
+    face=Decimal(100_000),
+    coupon=Decimal(6),
+    half_years=20,
+    step=DecimalRounding(8, Ties.UP),
+    result=DecimalRounding(2, Ties.UP),
+)
+economics = InstrumentEconomics(Decimal(1), SettlementModel.FUTURES_VARIATION, value=ten_year)
+print(economics.worth(Decimal("95.500")))  # 111972.78
+print(economics.worth(Decimal("95.350")))  # 110698.74
+```
+
+The exchange publishes the formula, the rounding of each step and tables to check
+them against; `tests/unit/conventions/test_contract_value.py` does. Nothing here has
+a default, since a term left out would be a market's convention nobody stated.
+
+- **`worth(price)`** is what one unit is worth, and a holder gains its change.
+  **`size(price)`** is how large it is, and margin, costs and limits are fractions
+  of that. For an inverse contract they differ: it is worth `-sum / price` coins,
+  which rises with the price, and its size is `sum / price`.
+- **Only a contract whose gains settle as cash** states one: a future or a
+  perpetual. What is paid for at the trade is worth what was paid.
+- **Its position has no average price.** It is settled at every mark and every
+  fill, and `average_cost` is the price it was last settled at.
+- **An option on one** is struck and exercised in its price.
+- **A class of your own** with `worth` and `size` trades through every driver. A
+  run that holds it is refused when it is saved, since nothing could read it back.
+
+`tests/integration/test_what_a_contract_is_worth.py` holds ten ten-year contracts from
+95.500 to 95.350 to the variation margin ASX publishes, 12,740.40, through every
+driver, and an inverse perpetual to arithmetic in its coin.
 
 ## Non-FX forwards
 

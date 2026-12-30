@@ -79,7 +79,11 @@ from alphalab.common.instant import (
     restated,
     stated_instant,
 )
-from alphalab.conventions.economics import InstrumentEconomics, economics_from_primitives
+from alphalab.conventions.economics import (
+    InstrumentEconomics,
+    economics_from_primitives,
+    states_v45_economics,
+)
 from alphalab.conventions.exceptions import ConventionError
 from alphalab.persistence.decode import (
     as_bool,
@@ -220,7 +224,14 @@ __all__ = [
 #: byte for byte. A release that knows no version 6 refuses one, rather than
 #: reading the account and valuing its forwards at nothing, or spending what it
 #: has posted.
-PORTFOLIO_SNAPSHOT_SCHEMA = 6
+#:
+#: Version 7 (v4.5) records a position in a contract whose value is no multiple of
+#: its price, and is written only by a book that holds one: an earlier release would
+#: settle it by the multiplier it does read.
+PORTFOLIO_SNAPSHOT_SCHEMA = 7
+
+#: The version of a book that needs nothing version 7 records and something version 6 does.
+_FORWARDS: Final = 6
 
 #: The version of a book that needs nothing version 6 records.
 _WITHOUT_FORWARDS: Final = 5
@@ -368,12 +379,14 @@ def _counted(snapshot: PortfolioSnapshot) -> bool:
     )
 
 
-def _written_version(account: Account, counted: bool) -> int:
+def _written_version(account: Account, positions: Sequence[Position], counted: bool) -> int:
     """The version a book of ``account`` is written at: one state, one payload (ADR-0084)."""
 
+    if any(states_v45_economics(position.economics) for position in positions):
+        return PORTFOLIO_SNAPSHOT_SCHEMA
     if account.forwards is None and not account.agreements and not counted:
         return _WITHOUT_FORWARDS
-    return PORTFOLIO_SNAPSHOT_SCHEMA
+    return _FORWARDS
 
 
 def capture(state: PortfolioState) -> PortfolioSnapshot:
@@ -396,7 +409,8 @@ def capture(state: PortfolioState) -> PortfolioSnapshot:
         pending_marks=state.pending_marks,
         posted=dict(state.cash.posted),
     )
-    return replace(snapshot, schema_version=_written_version(state.account, _counted(snapshot)))
+    written = _written_version(state.account, snapshot.positions, _counted(snapshot))
+    return replace(snapshot, schema_version=written)
 
 
 # ---------------------------------------------------------------------------
@@ -866,6 +880,13 @@ PORTFOLIO_SCHEMA_HISTORY = SchemaHistory(
             upgrade=lambda payload: payload,
             in_place=False,
         ),
+        SchemaStep(
+            6,
+            "version 7 records positions in contracts whose value is no multiple of their price, "
+            "written only when it holds one; no earlier book held any",
+            upgrade=lambda payload: payload,
+            in_place=False,
+        ),
     ),
 )
 
@@ -926,7 +947,7 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PortfolioSn
         posted=_posted(payload, account),
     )
     counted = _counted(snapshot)
-    written = _written_version(account, counted)
+    written = _written_version(account, positions, counted)
     require_written_version(
         _SUBSYSTEM,
         version,
@@ -936,6 +957,7 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PortfolioSn
         counted=counted,
         subject="its account",
         merged=merged,
+        counts_from=_FORWARDS,
     )
     return replace(snapshot, schema_version=written)
 

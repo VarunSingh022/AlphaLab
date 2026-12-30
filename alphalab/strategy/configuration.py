@@ -50,7 +50,10 @@ A dataclass that writes itself in a form of its own (``__serializable__``), as a
 ``TimeFrame`` is written ``"1h"``, is read by the inverse it declares,
 ``__from_serializable__``. Until v4.4 a run with such a setting could be saved and not
 restored (V44-F76). One that declares no inverse is admitted, as it always was, and is
-refused on restore unless it wrote its own fields.
+refused on restore unless it wrote its own fields. One that declares both answers for a
+field no declaration above covers -- an instrument's economics hold any class that says
+what a contract is worth -- and a value of it is admitted when the class reads back what
+it writes (v4.5).
 
 Checks are strict: an ``int`` is not a ``float``, a ``bool`` not an ``int``, a
 ``str`` subclass not a ``str``, because each would read back as the other type.
@@ -450,6 +453,11 @@ def _require_declarable(declared: Any, where: str, seen: set[int]) -> None:
                         f"{declared.__name__}.{item.name} is not an __init__ field, so the "
                         "dataclass cannot be rebuilt from its recorded fields.",
                     )
+                if _reads_itself(declared):
+                    # A copy: a type refused here is refused again wherever else it is.
+                    if _is_declarable(hints[item.name], set(seen)):
+                        _require_declarable(hints[item.name], f"{where}.{item.name}", seen)
+                    continue
                 _require_declarable(hints[item.name], f"{where}.{item.name}", seen)
             return
     raise _refuse(
@@ -457,6 +465,20 @@ def _require_declarable(declared: Any, where: str, seen: set[int]) -> None:
         f"{declared!r} cannot be declared: the recorded form of its values cannot be read "
         "back as them. See alphalab.strategy.configuration for what can.",
     )
+
+
+def _reads_itself(declared: type) -> bool:
+    """Whether a class writes a form of its own and declares its inverse."""
+
+    return hasattr(declared, "__serializable__") and hasattr(declared, "__from_serializable__")
+
+
+def _is_declarable(declared: Any, seen: set[int]) -> bool:
+    try:
+        _require_declarable(declared, "", seen)
+    except StrategyConfigurationError:
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------- #
@@ -522,7 +544,12 @@ def _require(value: Any, declared: Any, where: str) -> None:
         if type(value) is not declared:
             raise _refuse(where, f"expected a {declared.__name__}, found {_found(value)}")
         hints = typing.get_type_hints(declared, include_extras=True)
+        answers = _reads_itself(declared)
         for item in fields(declared):
+            if answers and not _is_declarable(hints[item.name], {id(declared)}):
+                if getattr(value, item.name) is not None:
+                    _require_read_back(value, declared, f"{where}.{item.name}")
+                continue
             _require(getattr(value, item.name), hints[item.name], f"{where}.{item.name}")
         return
     if isinstance(declared, type) and issubclass(declared, Enum):
@@ -537,6 +564,20 @@ def _require(value: Any, declared: Any, where: str) -> None:
         raise _refuse(where, f"{value!r} is not finite, and has no recorded form")
     if declared is time and (value.tzinfo is not None or value.fold):
         raise _refuse(where, f"{value!r} has a zone or a fold, which its recorded text would drop")
+
+
+def _require_read_back(value: Any, declared: type, where: str) -> None:
+    """``value`` is one its class gives back from what it writes (v4.5)."""
+
+    read: Callable[[Any], Any] = declared.__from_serializable__  # type: ignore[attr-defined]
+    try:
+        made = read(json.loads(_recorded_text(value)))
+    except Exception as refused:
+        raise _refuse(
+            where, f"{declared.__name__} cannot give back what it holds here: {refused}"
+        ) from refused
+    if made != value:
+        raise _refuse(where, f"{declared.__name__} gives back {made!r}, and holds {value!r}")
 
 
 def _require_native(value: Any, where: str) -> None:

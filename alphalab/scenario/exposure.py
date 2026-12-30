@@ -22,14 +22,29 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from typing import Protocol
 
 from alphalab.scenario.exceptions import ScenarioValidationError
 
 __all__ = [
     "ScenarioExposure",
     "ScenarioState",
+    "UnitWorth",
     "from_positions",
 ]
+
+
+class UnitWorth(Protocol):
+    """What says what one unit held is worth at a price (v4.5).
+
+    An instrument's :class:`~alphalab.conventions.economics.InstrumentEconomics` is one. It is
+    asked for by what it does, so that this package goes on importing nothing that names a
+    portfolio or an instrument.
+    """
+
+    def worth(self, price: Decimal) -> Decimal:
+        """What one unit is worth at ``price``."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +63,10 @@ class ScenarioExposure:
             shock behaves the same way.
         sector: Classification, or ``None``. Only used to resolve a sector
             scope.
+        economics: What one unit held is worth at a price: a contract's
+            :class:`~alphalab.conventions.economics.InstrumentEconomics` (v4.5). ``None`` for
+            one worth its price, as a share is; a contract projected so is stressed for a
+            fraction of what it is.
     """
 
     asset_id: str
@@ -57,6 +76,7 @@ class ScenarioExposure:
     volatility: float | None = None
     available_liquidity: Decimal | None = None
     sector: str | None = None
+    economics: UnitWorth | None = None
 
     def __post_init__(self) -> None:
         if self.price < Decimal("0"):
@@ -73,9 +93,10 @@ class ScenarioExposure:
 
     @property
     def market_value(self) -> Decimal:
-        """``quantity * price``, in this exposure's own currency."""
+        """``quantity`` units at what one is worth, in this exposure's own currency."""
 
-        return self.quantity * self.price
+        unit = self.price if self.economics is None else self.economics.worth(self.price)
+        return self.quantity * unit
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +188,7 @@ def from_positions(
     positions: Sequence[tuple[str, Decimal, Decimal, str]],
     base_currency: str,
     rates: Mapping[str, Decimal] | None = None,
+    economics: Mapping[str, UnitWorth] | None = None,
 ) -> ScenarioState:
     """Build a state from ``(asset_id, quantity, price, currency)`` rows.
 
@@ -176,12 +198,14 @@ def from_positions(
     outcome, rather than silently ignoring one.
 
     ``rates`` is ``None`` for a single-currency book, which is the common case
-    and the only one that needs no rates at all.
+    and the only one that needs no rates at all. ``economics`` states each contract's,
+    by asset (v4.5); a unit of an asset it leaves out is worth its price.
     """
 
+    stated = economics or {}
     return ScenarioState(
         exposures=tuple(
-            ScenarioExposure(asset_id, quantity, price, currency)
+            ScenarioExposure(asset_id, quantity, price, currency, economics=stated.get(asset_id))
             for asset_id, quantity, price, currency in positions
         ),
         base_currency=base_currency,

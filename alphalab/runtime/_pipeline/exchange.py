@@ -75,6 +75,15 @@ def _exchange_plan(
                 f"{at!r}, and needs a rate the run holds then: {error}"
             ) from None
 
+    def carries_a_basis(named: str, economics: InstrumentEconomics | None) -> None:
+        if economics is not None and economics.value is not None:
+            raise RuntimeValidationError(
+                f"The exchange of {exchange.asset_id} moves the basis of {named}, a contract "
+                "worth no multiple of its price: what it is carried at is what it was worth when "
+                "it was last settled, and no part of another holding's cost."
+            )
+
+    carries_a_basis(exchange.asset_id, held.economics)
     legs: list[tuple[ExchangeLeg, ExchangedHolding]] = []
     consideration: dict[str, Decimal] = {}
     realized = Decimal("0")
@@ -87,6 +96,7 @@ def _exchange_plan(
             )
         currency = source if record is None else record.currency
         economics = None if record is None else record.economics
+        carries_a_basis(leg.asset_id, economics)
         booked = (
             economics_for(record.asset_type, economics, record.symbol)
             if record is not None

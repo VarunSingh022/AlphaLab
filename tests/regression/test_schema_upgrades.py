@@ -78,7 +78,7 @@ def test_a_v3_9_portfolio_is_upgraded_and_keeps_every_amount() -> None:
 
     recaptured = deserialize(serialize(capture(state)))
     # Version 5: a v3.9 account stated nothing about its forwards (ADR-0084).
-    assert recaptured["schema_version"] == 5 == PORTFOLIO_SNAPSHOT_SCHEMA - 1
+    assert recaptured["schema_version"] == 5 == PORTFOLIO_SNAPSHOT_SCHEMA - 2
     assert restore(from_primitives(recaptured)) == state
 
 

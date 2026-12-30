@@ -672,6 +672,11 @@ def test_v34_added_no_snapshot_owner_and_no_schema_constant() -> None:
 
     This asserts the absence, so that a later release adding durable state to
     one of these packages has to do it deliberately.
+
+    v4.5 (ADR-0102) did one thing here deliberately, and it is no state: an
+    ``InstrumentEconomics`` writes its contract value only when it states one, so
+    that economics stating none are written as they always were. The snapshots
+    that hold economics own them, and version them, as before.
     """
 
     v34_modules = (
@@ -692,6 +697,8 @@ def test_v34_added_no_snapshot_owner_and_no_schema_constant() -> None:
         if not any(name.startswith(prefix) for prefix in v34_modules):
             continue
         for marker in ("SNAPSHOT_SCHEMA", "def capture(", "def restore(", "__serializable__"):
+            if (name, marker) == ("alphalab/conventions/economics.py", "__serializable__"):
+                continue
             if marker in source:
                 offenders.append(f"{name}: {marker}")
     assert offenders == [], (

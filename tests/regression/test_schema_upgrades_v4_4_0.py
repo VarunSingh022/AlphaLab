@@ -33,6 +33,7 @@ from typing import Any
 
 import pytest
 
+import alphalab
 from alphalab.lifecycle import digest_run
 from alphalab.persistence import FileRunStateStore, RunStateRef, deserialize, serialize
 from alphalab.persistence.exceptions import PersistenceError, StateDecodeError
@@ -72,6 +73,10 @@ NEWEST = {
     "checkpoint": "alphalab.runtime.checkpoint:CHECKPOINT_SCHEMA",
     "run_provenance": "alphalab.backtesting.provenance:RUN_PROVENANCE_SCHEMA",
 }
+
+
+#: The formats v4.5 has moved on from the ones frozen here, and to which version.
+SINCE = {"instrument": 6, "portfolio": 7}
 
 
 def _text(name: str) -> str:
@@ -137,7 +142,9 @@ def test_the_newest_version_of_every_format_is_frozen() -> None:
     for kind, where in NEWEST.items():
         module, constant = where.split(":")
         newest[kind] = getattr(importlib.import_module(module), constant)
-    assert {kind: max(versions) for kind, versions in seen.items()} == newest
+    frozen = {kind: max(versions) for kind, versions in seen.items()}
+    assert all(frozen[kind] < version for kind, version in SINCE.items())
+    assert frozen | SINCE == newest
     # And STATE_MODEL's table of what is durable names no format this does not.
     text = (ROOT / "docs" / "STATE_MODEL.md").read_text(encoding="utf-8")
     table = re.findall(r"^\| `\w+` \| `[\w.]+` \| `(\w+)` \| (\d+) \|$", text, re.MULTILINE)
@@ -162,7 +169,8 @@ def _files(folder: Path) -> dict[str, str]:
 def test_this_build_writes_the_set_again_byte_for_byte(tmp_path: Path) -> None:
     """Every workload, run by this build: what it records, where it stops and where it ends.
 
-    A correction that moves one is stated here, as the two of v4.3.0's are below.
+    A correction that moves one is stated here, as the two of v4.3.0's are below. v4.5 has
+    moved none.
     """
 
     assert _written_again(tmp_path, [str(GENERATOR)]) == IDENTITIES["files"]
@@ -202,7 +210,7 @@ def test_another_hosts_maths_library_writes_the_same_set(tmp_path: Path) -> None
 
 def _written_again(where: Path, command: list[str]) -> dict[str, str]:
     done = subprocess.run(
-        [sys.executable, *command, str(where / "again")],
+        [sys.executable, *command, str(where / "again"), "--release", alphalab.__version__],
         cwd=ROOT,
         env={**os.environ, "PYTHONPATH": str(ROOT), "PYTHONHASHSEED": "35"},
         capture_output=True,

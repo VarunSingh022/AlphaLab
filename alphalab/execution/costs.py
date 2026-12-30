@@ -53,7 +53,7 @@ answer. The order is fixed here and stated once::
       -> slippage                 per-unit concession
       -> impact                   per-unit concession
       -> fill price = reference +/- (spread + slippage + impact)
-      -> cash base  = fill price * filled quantity
+      -> cash base  = |what a unit is worth at the fill price| * filled quantity
       -> commission, fee, tax     charged on that cash base
       -> execution result
 
@@ -62,6 +62,20 @@ additive, so they do not compound and their order among themselves does not
 matter. The three cash costs are computed from the **post-concession** cash base,
 because that is the notional that actually changed hands -- a fee quoted as a
 fraction of consideration is a fraction of what was paid, not of what was quoted.
+
+What a unit is worth is the instrument's to say
+------------------------------------------------
+
+One unit of a share is worth its price. One of an index future is worth fifty times it, a
+London share quoted in pence a hundredth of it, and an inverse contract a sum divided by it.
+:attr:`CostContext.economics` says which (v4.5), and the cash base is read from it, as a
+magnitude: a fee on crude oil at -37 is a fee on what was traded, not a payment to the trader.
+Until v4.5 the base was the price times the quantity whatever the instrument, so a
+proportional charge on a contract was wrong by its multiplier, and one at a negative price
+stopped the run (V45-F01, V45-F02).
+
+The three concessions stay per unit of *price*, as a market quotes them.
+:meth:`ExecutionCostModel.in_money` puts a whole fill's costs in one currency.
 
 Nothing here assumes a cost
 ---------------------------
@@ -81,11 +95,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal, DivisionByZero, InvalidOperation, Overflow
 from enum import Enum, auto
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.currency_units import ISO_4217_MINOR_UNITS
 from alphalab.common.evolve import slot_init
+from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side
 from alphalab.execution.commission import CommissionModel, FixedCommission
 from alphalab.execution.exceptions import ExecutionValidationError
@@ -99,6 +114,7 @@ __all__ = [
     "FREE",
     "BookImpact",
     "BookSpread",
+    "ContextCommissionModel",
     "CostContext",
     "CostSettlement",
     "ExecutionCostModel",
@@ -150,6 +166,7 @@ _CONCESSION_CONTEXT = Context(
 )
 
 _ZERO = Decimal("0")
+_ONE = Decimal("1")
 
 
 def _concession(amount: Decimal) -> Decimal:
@@ -204,6 +221,12 @@ class CostContext:
         level_price: The displayed price this fill took, when it took one of a
             book's (v4.4, ADR-0086); ``bid`` and ``ask`` are then that book's
             best. ``None`` for a fill at the event's one price.
+        economics: What one unit of the asset is worth, or ``None`` for one worth its
+            price (v4.5).
+        order_filled: What the order had filled before this fill (v4.5).
+        order_consideration: What that came to, in ``currency``. With these a charge
+            stated by the order -- a minimum commission, a flat fee an order -- is taken
+            once, however many fills it takes (:mod:`alphalab.execution.charges`).
     """
 
     asset_id: str
@@ -218,6 +241,16 @@ class CostContext:
     available_liquidity: Decimal | None = None
     minor_units: int | None = None
     level_price: Decimal | None = None
+    economics: InstrumentEconomics | None = None
+    order_filled: Decimal = _ZERO
+    order_consideration: Decimal = _ZERO
+
+    def worth(self, price: Decimal) -> Decimal:
+        """What this fill is worth at ``price``, in ``currency``: a magnitude, exact."""
+
+        economics = self.economics
+        unit = price if economics is None else economics.size(price)
+        return ACCOUNTING_CONTEXT.abs(ACCOUNTING_CONTEXT.multiply(unit, self.quantity))
 
     def money(self, amount: Decimal) -> Decimal:
         """``amount`` rounded half-even to ``currency``'s minor unit.
@@ -304,18 +337,21 @@ class ExecutionCosts:
         ctx = ACCOUNTING_CONTEXT
         return ctx.add(ctx.add(self.commission, self.fees), self.tax)
 
-    def total(self, quantity: Decimal) -> Decimal:
+    def total(self, quantity: Decimal, multiplier: Decimal = _ONE) -> Decimal:
         """All-in cost of a fill of ``quantity``, in the fill's currency.
 
-        ``price_concession * quantity + cash_charged``. The quantity is required
-        rather than remembered because the concessions are per-unit: an
+        ``price_concession * quantity * multiplier + cash_charged``. The quantity is
+        required rather than remembered because the concessions are per-unit: an
         ``ExecutionCosts`` describes a *rate* of concession and an *amount* of
         cash, and only the caller knows which fill it is being applied to.
+        ``multiplier`` is what a unit of price is worth on one unit of the asset (v4.5):
+        a concession of 0.01 on an option of 100 costs a whole unit of currency.
         """
 
-        return ACCOUNTING_CONTEXT.add(
-            ACCOUNTING_CONTEXT.multiply(self.price_concession, quantity), self.cash_charged
-        )
+        conceded = ACCOUNTING_CONTEXT.multiply(self.price_concession, quantity)
+        if multiplier != _ONE:
+            conceded = ACCOUNTING_CONTEXT.multiply(conceded, multiplier)
+        return ACCOUNTING_CONTEXT.add(conceded, self.cash_charged)
 
     def by_settlement(self, settlement: CostSettlement) -> Mapping[str, Decimal]:
         """The components of one settlement kind, keyed by role name."""
@@ -357,6 +393,20 @@ class ImpactModel(Protocol):
     """
 
     def impact(self, context: CostContext) -> Decimal: ...
+
+
+@runtime_checkable
+class ContextCommissionModel(CommissionModel, Protocol):
+    """A commission model that reads the whole fill, not its quantity and price alone (v4.5).
+
+    A model that defines :meth:`commission` is asked it wherever a fill is priced, and
+    ``calculate`` nowhere there: what a contract is worth, which order the fill is of and
+    when it happened are the context's to say. One that does not is asked what it always was.
+    """
+
+    def commission(self, context: CostContext, cash_base: Decimal) -> Decimal:
+        """What is charged for the fill ``context`` describes, worth ``cash_base``."""
+        ...
 
 
 class FeeModel(Protocol):
@@ -727,9 +777,14 @@ class ExecutionCostModel:
 
         ctx = ACCOUNTING_CONTEXT
         fill_price = self.fill_price_from(context, ctx.add(ctx.add(spread, slippage), impact))
-        cash_base = ctx.multiply(fill_price, context.quantity)
+        cash_base = context.worth(fill_price)
 
-        commission = context.money(self.commission_model.calculate(context.quantity, fill_price))
+        model = self.commission_model
+        commission = context.money(
+            model.commission(context, cash_base)
+            if hasattr(model, "commission")
+            else model.calculate(context.quantity, fill_price)
+        )
         fees = context.money(self.fee_model.fee(context, cash_base))
         tax = context.money(self.tax_model.tax(context, cash_base))
 
@@ -786,6 +841,26 @@ class ExecutionCostModel:
 
         return self.fill_price_from(context, costs.price_concession)
 
+    def in_money(self, context: CostContext, costs: ExecutionCosts) -> Decimal:
+        """What the fill ``context`` describes costs in all, in its currency (v4.5).
+
+        What its concession is worth on every unit of it, and its cash. Two venues'
+        costs of one order are compared by this: a hundredth of a price and a commission
+        are of one kind only once both are money.
+        """
+
+        economics = context.economics
+        if economics is None:
+            return costs.total(context.quantity)
+        if economics.value is None:
+            return costs.total(context.quantity, economics.multiplier)
+        ctx = ACCOUNTING_CONTEXT
+        moved = ctx.subtract(
+            economics.worth(self.fill_price(context, costs)),
+            economics.worth(context.reference_price),
+        )
+        return ctx.add(ctx.multiply(ctx.abs(moved), context.quantity), costs.cash_charged)
+
 
 #: The cost model of a participant who pays nothing: six absences, named.
 #:
@@ -817,7 +892,9 @@ def reconciles(costs: ExecutionCosts, concession: Decimal, cash: Decimal) -> boo
     return costs.price_concession == concession and costs.cash_charged == cash
 
 
-def itemized(costs: ExecutionCosts, quantity: Decimal) -> Mapping[str, Decimal]:
+def itemized(
+    costs: ExecutionCosts, quantity: Decimal, multiplier: Decimal = _ONE
+) -> Mapping[str, Decimal]:
     """The **money** one fill paid in each of the six roles, keyed by role name.
 
     ``quantity`` is required, and required for the reason :meth:`ExecutionCosts.total`
@@ -830,7 +907,8 @@ def itemized(costs: ExecutionCosts, quantity: Decimal) -> Mapping[str, Decimal]:
 
     So the concessions are multiplied out here, once, and every value returned
     is an amount in the fill's settlement currency. The values therefore sum to
-    :meth:`ExecutionCosts.total`.
+    :meth:`ExecutionCosts.total`, of the same ``quantity`` and ``multiplier``: what a unit
+    of price is worth on one unit of the asset (v4.5).
 
     This is the projection :mod:`alphalab.analytics.attribution` consumes for
     execution attribution. It is a function here rather than a second dataclass
@@ -841,10 +919,11 @@ def itemized(costs: ExecutionCosts, quantity: Decimal) -> Mapping[str, Decimal]:
     the boundary without either.
     """
 
+    units = quantity if multiplier == _ONE else ACCOUNTING_CONTEXT.multiply(quantity, multiplier)
     return {
-        "spread": ACCOUNTING_CONTEXT.multiply(costs.spread, quantity),
-        "slippage": ACCOUNTING_CONTEXT.multiply(costs.slippage, quantity),
-        "impact": ACCOUNTING_CONTEXT.multiply(costs.impact, quantity),
+        "spread": ACCOUNTING_CONTEXT.multiply(costs.spread, units),
+        "slippage": ACCOUNTING_CONTEXT.multiply(costs.slippage, units),
+        "impact": ACCOUNTING_CONTEXT.multiply(costs.impact, units),
         "commission": costs.commission,
         "fees": costs.fees,
         "tax": costs.tax,

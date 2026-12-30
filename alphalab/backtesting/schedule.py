@@ -2026,7 +2026,12 @@ def _funding(state: RunState, item: ScheduledFundingRate) -> CashFlow | None:
             "and the run has none."
         )
     ctx = ACCOUNTING_CONTEXT
-    notional = ctx.multiply(ctx.multiply(position.quantity, position.multiplier), mark)
+    # A contract settled in its own coin pays its funding in the coin, on its size (v4.5).
+    notional = (
+        position.sized(position.quantity, mark)
+        if position.economics is not None and position.economics.value is not None
+        else ctx.multiply(ctx.multiply(position.quantity, position.multiplier), mark)
+    )
     amount = -ctx.multiply(notional, item.rate)
     if amount == 0:
         return None

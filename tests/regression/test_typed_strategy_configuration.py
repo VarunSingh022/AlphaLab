@@ -32,6 +32,8 @@ from alphalab.backtesting import BacktestEngine
 from alphalab.backtesting.provenance import RunProvenance
 from alphalab.common.ids import IdStreamPosition
 from alphalab.common.order_terms import OrderTerms
+from alphalab.conventions.contract_value import ContractValue, InverseValue
+from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
 from alphalab.instrument.snapshot import InstrumentRegistrySnapshot
 from alphalab.lifecycle import digest_run
 from alphalab.market.bar import TimeFrame
@@ -541,6 +543,9 @@ OURS: tuple[Any, ...] = (
     CurrencyAmounts({"USD": Decimal("1.50")}),
     DailyLossLimit(Decimal("250"), "America/New_York", time(9, 30)),
     IdStreamPosition(seed=7, draws=3),
+    InstrumentEconomics(
+        Decimal("1"), SettlementModel.PERPETUAL, value=InverseValue(Decimal("100"))
+    ),
     InstrumentRegistrySnapshot(instruments=()),
     OrderTerms.limit(Decimal("99.5"), one_of="exit"),
     RetentionPolicy(results=5),
@@ -580,6 +585,33 @@ def test_no_class_of_ours_that_writes_itself_is_left_out() -> None:
     # Declared as itself, a TypedConfiguration reads back by what it recorded of its types.
     found.remove("TypedConfiguration")
     assert found == {type(value).__name__ for value in OURS} | OF_A_RUN
+
+
+def test_a_class_answers_for_a_field_no_declaration_covers_by_reading_it_back() -> None:
+    """Economics hold any class that says what a contract is worth, and give back only ours."""
+
+    class Mine:
+        def worth(self, price: Decimal) -> Decimal:
+            return price * price
+
+        def size(self, price: Decimal) -> Decimal:
+            return price * price
+
+    futures = SettlementModel.FUTURES_VARIATION
+    plain = InstrumentEconomics(Decimal("50"), futures)
+    require_configuration(plain, InstrumentEconomics)
+    mine = InstrumentEconomics(Decimal("50"), futures, value=Mine())
+    with pytest.raises(StrategyConfigurationError, match=r"config\.value: InstrumentEconomics can"):
+        require_configuration(mine, InstrumentEconomics)
+
+    @dataclass(frozen=True)
+    class Both:
+        economics: InstrumentEconomics
+        value: ContractValue | None = None
+
+    # What the class answers for in its own field is still no type to declare in another's.
+    with pytest.raises(StrategyConfigurationError, match=r"config\.value: .* cannot be declared"):
+        require_configuration(Both(plain), Both)
 
 
 def test_an_inverse_that_makes_something_else_is_refused() -> None:

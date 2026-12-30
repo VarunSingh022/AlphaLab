@@ -250,8 +250,8 @@ class ContractChain:
 
     Raises:
         FuturesInputError: If the chain is empty, names a root a contract does
-            not carry, repeats or mis-orders an expiry, or mixes multipliers,
-            tick sizes or currencies.
+            not carry, repeats or mis-orders an expiry, mixes multipliers, tick
+            sizes or currencies, or holds two contracts of one symbol.
     """
 
     root: str
@@ -292,6 +292,15 @@ class ContractChain:
                     f"before contract {index} at {earlier.expiry}. A chain is ordered by "
                     "expiry and holds each month once."
                 )
+        named: set[str] = set()
+        for symbol in self.symbols:
+            if symbol in named:
+                raise FuturesInputError(
+                    f"{self.root}: two contracts are both {symbol}. Their bars are read by it, so "
+                    "one series would be spliced from the other's: a contract that shares its "
+                    "month with another says which it is (FutureContract.series)."
+                )
+            named.add(symbol)
 
     @property
     def symbols(self) -> tuple[str, ...]:
@@ -300,7 +309,7 @@ class ContractChain:
         return tuple(futures_symbol(contract) for contract in self.contracts)
 
     @property
-    def multiplier(self) -> int:
+    def multiplier(self) -> int | Decimal:
         """The multiplier every contract in the chain shares."""
 
         return self.contracts[0].multiplier

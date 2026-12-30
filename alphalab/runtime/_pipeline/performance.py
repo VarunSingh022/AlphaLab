@@ -158,9 +158,10 @@ def _in_account_currency(
     made = results[: len(records)]
     turnover = _Sum()
     for record in records:
-        worth = ACCOUNTING_CONTEXT.multiply(
-            record.notional_value.copy_abs(), _multiplier(economics[record.asset_id])
-        )
+        terms = economics[record.asset_id]
+        worth = record.notional_value.copy_abs()
+        if terms is None or terms.value is None:  # else it is the fill's size already
+            worth = ACCOUNTING_CONTEXT.multiply(worth, _multiplier(terms))
         turnover.add(worth, currencies[record.asset_id])
     stated = _Stated(state, rates)
     return evolve(
@@ -190,10 +191,11 @@ class _Contract:
 
     A future sold for more than it was bought at has made the difference, whatever its marks
     paid on the way. The position that says how much is the one a share has: the fills at their
-    own prices, at average cost, each closing one realizing its part.
+    own prices, at average cost, each closing one realizing its part. A contract worth no
+    multiple of its price is taken at what it was worth at each, for the same reason (v4.5).
     """
 
-    __slots__ = ("bought", "last", "made", "position")
+    __slots__ = ("bought", "last", "made", "position", "worth")
 
     def __init__(
         self,
@@ -211,8 +213,11 @@ class _Contract:
             currency,
             0.0,
             minor_units=state.portfolio.account.currency_units.minor_units(currency),
-            economics=replace(terms, settlement=SettlementModel.OPTION_PREMIUM),
+            economics=replace(terms, settlement=SettlementModel.OPTION_PREMIUM)
+            if terms.value is None
+            else None,
         )
+        self.worth = None if terms.value is None else terms.worth
         self.made: list[Decimal] = []
         self.bought = _ZERO
         self.last = _ZERO
@@ -220,11 +225,11 @@ class _Contract:
     def take(self, entry: Transaction) -> None:
         """One of its ledger entries: a fill, or a mark that paid."""
 
-        self.last = entry.price
+        self.last = entry.price if self.worth is None else self.worth(entry.price)
         if entry.type in _FILLS:
             self.bought += entry.quantity
             self.position, made = self.position.apply_fill(
-                entry.quantity, entry.price, entry.timestamp
+                entry.quantity, self.last, entry.timestamp
             )
             self.made.append(made)
 

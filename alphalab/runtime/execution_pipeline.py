@@ -134,6 +134,7 @@ from alphalab.runtime._pipeline.economics import (
     _EXPIRING,
     _REDEEMED,
     _multiplier,
+    _recorded_notional,
     _unit_value,
 )
 from alphalab.runtime._pipeline.economics import _NO_WORKING as _NO_WORKING
@@ -2547,7 +2548,7 @@ class ExecutionPipeline:
                 asset_id=asset_id,
                 sector_id=_sector_for(current, asset_id),
                 realized_pnl=realized,
-                notional_value=ACCOUNTING_CONTEXT.multiply(position.quantity.copy_abs(), price),
+                notional_value=_recorded_notional(economics, position.quantity.copy_abs(), price),
                 holding_period_seconds=(
                     None if opened_at is None else seconds_between(opened_at, timestamp)
                 ),

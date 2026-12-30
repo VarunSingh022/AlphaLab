@@ -33,7 +33,7 @@ def _default(cls: type) -> object:
 def test_each_default_is_the_version_written_without_the_new_content() -> None:
     assert (_default(ReplaySnapshot), REPLAY_SNAPSHOT_SCHEMA) == (3, 4)
     assert (_default(RunSnapshot), RUN_SNAPSHOT_SCHEMA) == (5, 6)
-    assert (_default(InstrumentRegistrySnapshot), INSTRUMENT_SNAPSHOT_SCHEMA) == (4, 5)
+    assert (_default(InstrumentRegistrySnapshot), INSTRUMENT_SNAPSHOT_SCHEMA) == (4, 6)
 
 
 def test_a_registry_snapshot_built_directly_reads_back() -> None:

@@ -155,7 +155,7 @@ def round_to_lots(
             raise ConstructionInputError(
                 f"The economics of {asset!r} are {declared!r}, not InstrumentEconomics."
             )
-        unit = ctx.multiply(price, declared.multiplier)
+        unit = declared.size(price)
         try:
             target = ctx.divide(ctx.multiply(capital, Decimal(repr(weight))), unit)
             quantity = target.quantize(quantum, rounding=ROUND_DOWN, context=ctx)

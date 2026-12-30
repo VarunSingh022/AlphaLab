@@ -24,6 +24,61 @@ to what the engine does. Its record is `docs/work/v4.5.0/`. Additive on the v4.4
 contract: every v4.2.1, v4.3.0 and v4.4.0 call, payload and identity stays as it was
 unless an entry below says it was wrong.
 
+## Added
+
+- **A contract worth no multiple of its price** (ADR-0102, V45-F12). A bond future quoted
+  as 100 less its yield is worth what the exchange's formula says, and an inverse perpetual a
+  sum of dollars in coins. `InstrumentEconomics` takes `value`, a `ContractValue`:
+  `YieldQuotedBond` and `YieldQuotedBill`, held to the tables ASX publishes, and `InverseValue`.
+  Such a contract trades through every driver, to the variation margin the clearing house
+  states: 12,740.40 on ten ten-year contracts from 95.500 to 95.350.
+  - `InstrumentEconomics.worth(price)` is what a unit is worth and `size(price)` how large it is.
+    Margin, funding, limits, budgets and costs are of the second.
+  - A record or a book that states one is written at the instrument snapshot's version 6 and the
+    portfolio's version 7; every other is written as v4.4 wrote it.
+  - A `ContractValue` of a caller's own runs, and is refused where the run is saved.
+- **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked
+  `commission(context, cash_base)`; one written for v4.4 is asked what it was.
+  `ExecutionCostModel.in_money` is what a whole fill costs, in one currency.
+- **Contracts at a paper venue** (V45-F30). `PaperBroker` takes `economics`, by symbol, and books
+  an option at its multiple and a future at none of its notional. A symbol it is not told of is a
+  share, as every symbol was.
+- **Weekly contracts beside a month's others** (V45-F37). `FutureContract` takes `series`, which
+  its symbol ends with, and `future_contract_from_spec` passes one on.
+
+## Changed
+
+- **Contracts of less than a whole unit** (V45-F31). The `multiplier` of a `FutureContract` and an
+  `OptionContract` is an `int` or a `Decimal`: a micro bitcoin future is a tenth of a coin.
+- **What measures execution, capacity and stress takes an instrument's economics** (ADR-0102,
+  V45-F03): `OrderExecution`, `RouteRequest`, `AssetLiquidity`, `ScenarioExposure` and
+  `from_positions`. `itemized` takes a multiplier. Without them each reads a share, as it did.
+- `CostContext` and `OrderInstruction` say what a unit is worth, and what the order had filled
+  before the fill and what that came to.
+- A class that writes itself and reads itself back may be a strategy's setting whatever its
+  fields hold, when it gives back what it was given (`alphalab.strategy.configuration`).
+
+## Fixed
+
+- **A proportional commission, fee or tax on a contract was of its price and not its worth**
+  (V45-F01). Two hundredths of a percent of an index future at 5,000, worth 250,000, was 1.00 and
+  is 50.00. Half of one percent on 100 London shares at 250 pence was 125.00 and is 1.25. A run
+  that charged one is charged differently, and only there.
+- **A proportional fee at a negative price stopped the run** (V45-F02). It is of the magnitude
+  traded.
+- **A venue chosen by cost, a shortfall, a capacity and a stress each mixed a price with a sum of
+  money for a contract** (V45-F03). One index future bought two points above its decision for 2.50
+  fell short by 102.50, not 4.50. `CheapestVenue` compares money.
+- **A book of futures counted their notional as its equity** (V45-F35). A strategy sized by
+  `AccountEquity` rebalanced on several times what the account held.
+- **A provider's multiplier was cut to a whole number** (V45-F31): 0.1 was refused as nothing and
+  1.5 was taken for 1, by `future_contract_from_spec` and `option_contract_from_spec`.
+- **Two strikes half a tick apart had one symbol** (V45-F36). `occ_symbol` rounded a strike to a
+  thousandth, so a spread of EUR/USD options at 1.0800 and 1.0805 read one price for both legs. A
+  finer strike now keeps its digits.
+- **A chain took two contracts of one month under one symbol** (V45-F37), and would have spliced
+  one from the other's bars. It refuses them.
+
 ---
 
 # [4.4.0] - 2026-12-27

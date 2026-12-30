@@ -86,8 +86,9 @@ def test_the_shared_constant_itself_did_not_move() -> None:
     from alphalab.portfolio.snapshot import PORTFOLIO_SNAPSHOT_SCHEMA
 
     assert DEFAULT_SCHEMA_VERSION == 1
-    # v3.11 moved it to 5 for economics, and v4.4 to 6 for an account's forwards (ADR-0084).
-    assert PORTFOLIO_SNAPSHOT_SCHEMA == 6
+    # v3.11 moved it to 5 for economics, v4.4 to 6 for an account's forwards (ADR-0084)
+    # and v4.5 to 7 for contracts of a stated value.
+    assert PORTFOLIO_SNAPSHOT_SCHEMA == 7
 
 
 def test_a_payload_this_build_writes_is_a_payload_this_build_reads() -> None:

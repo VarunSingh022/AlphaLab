@@ -94,6 +94,7 @@ that might exist is not reported as one that does not.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -104,6 +105,8 @@ from typing import Final
 from alphalab.common.arithmetic import canonical_text
 from alphalab.common.currency_units import ISO_4217_MINOR_UNITS
 from alphalab.common.instant import seconds_between
+from alphalab.conventions.contract_value import contract_value_to_primitives
+from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.capabilities import (
     CapabilityDeclaration,
     CompatibilityReport,
@@ -380,6 +383,9 @@ class RouteRequest:
         quantity_increment: Executable quantities are floored to it.
         decided_at: The instant the decision is made at. Quote age and
             look-ahead are judged against it; nothing reads a clock.
+        economics: What one unit of the asset is worth (v4.5), which a venue's cash
+            charges are spread over to be compared with its price. ``None`` for one
+            worth its price; written into the decision's identity only when stated.
     """
 
     order_id: str
@@ -391,6 +397,7 @@ class RouteRequest:
     requirements: ExecutionRequirements
     quantity_increment: Decimal
     decided_at: float
+    economics: InstrumentEconomics | None = None
 
     def __post_init__(self) -> None:
         for name in ("order_id", "asset_id", "currency"):
@@ -411,6 +418,7 @@ class RouteRequest:
             f"request={self.order_id!r}|{self.asset_id!r}|{self.side}|{_value(self.quantity)}"
             f"|{_value(self.limit_price)}|{self.currency!r}|{self.requirements.requirements_id}"
             f"|{_value(self.quantity_increment)}|{self.decided_at!r}"
+            + ("" if self.economics is None else f"|unit={_unit_text(self.economics)}")
         )
 
 
@@ -577,10 +585,33 @@ def _floor_to(quantity: Decimal, increment: Decimal) -> Decimal:
     return _CONTEXT.multiply(units, increment)
 
 
-def _all_in(side: Side, fill_price: Decimal, costs: ExecutionCosts, quantity: Decimal) -> Decimal:
-    """Per-unit price with cash costs included: paid to buy, received to sell."""
+def _unit_text(economics: InstrumentEconomics) -> str:
+    """What one unit is worth, as a decision's identity states it."""
 
-    per_unit_cash = _CONTEXT.divide(costs.cash_charged, quantity)
+    stated = economics.value
+    text = canonical_text(economics.multiplier)
+    if stated is None:
+        return text
+    return f"{text}x{json.dumps(contract_value_to_primitives(stated), sort_keys=True)}"
+
+
+def _all_in(
+    side: Side,
+    fill_price: Decimal,
+    costs: ExecutionCosts,
+    quantity: Decimal,
+    economics: InstrumentEconomics | None,
+) -> Decimal:
+    """Per-unit price with cash costs included: paid to buy, received to sell.
+
+    Cash is of the whole fill, and a price is of one unit's worth of it: a commission of 65
+    cents on an option of 100 is worth 0.0065 of its price (v4.5).
+    """
+
+    units = quantity
+    if economics is not None:
+        units = _CONTEXT.multiply(quantity, economics.multiple_at(fill_price))
+    per_unit_cash = _CONTEXT.divide(costs.cash_charged, units)
     if side is Side.BUY:
         return _CONTEXT.add(fill_price, per_unit_cash)
     return _CONTEXT.subtract(fill_price, per_unit_cash)
@@ -608,10 +639,12 @@ def _price_leg(
         bid=quote.bid,
         ask=quote.ask,
         available_liquidity=shown,
+        economics=request.economics,
     )
     costs = profile.costs.quote(context)
     fill_price = profile.costs.fill_price(context, costs)
-    return fill_price, costs, _all_in(request.side, fill_price, costs, quantity)
+    all_in = _all_in(request.side, fill_price, costs, quantity, request.economics)
+    return fill_price, costs, all_in
 
 
 def _candidate(
@@ -1139,7 +1172,8 @@ def _optimal_allocation(
         def price(units: int) -> Decimal:
             quantity = _CONTEXT.multiply(Decimal(units), increment)
             fill_price, costs, _ = _price_leg(profile, quote, request, quantity)
-            paid = _CONTEXT.multiply(fill_price, quantity)
+            unit = fill_price if request.economics is None else request.economics.size(fill_price)
+            paid = _CONTEXT.multiply(unit, quantity)
             if request.side is Side.BUY:
                 return _CONTEXT.add(paid, costs.cash_charged)
             return _CONTEXT.subtract(costs.cash_charged, paid)

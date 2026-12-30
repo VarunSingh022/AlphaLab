@@ -215,6 +215,9 @@ class ExecutionSimulator:
             available_liquidity,
             instruction.minor_units,
             level_price,
+            instruction.economics,
+            instruction.filled,  # order_filled
+            instruction.consideration,  # order_consideration
         )
 
     def simulate_costs(

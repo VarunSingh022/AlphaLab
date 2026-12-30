@@ -64,6 +64,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum, auto
 
+from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side
 from alphalab.execution.costs import CostContext, ImpactModel
 from alphalab.execution.exceptions import ExecutionValidationError
@@ -125,6 +126,9 @@ class AssetLiquidity:
             exceed it, and normalising silently would understate participation.
         currency: Currency ``price`` is quoted in.
         venue: Venue the capacity is measured against.
+        economics: What one unit of volume is worth at a price (v4.5): fifty times it, for
+            an index future of fifty. ``None`` for one worth its price, as a share is. Until
+            v4.5 a contract's capacity was short of the money by its multiplier.
     """
 
     asset_id: str
@@ -133,6 +137,7 @@ class AssetLiquidity:
     weight: Decimal
     currency: str
     venue: str
+    economics: InstrumentEconomics | None = None
 
     def __post_init__(self) -> None:
         if self.price <= _ZERO:
@@ -155,9 +160,15 @@ class AssetLiquidity:
 
     @property
     def daily_notional(self) -> Decimal:
-        """``average_daily_volume * price`` -- what the name turns over."""
+        """``average_daily_volume * unit_value`` -- what the name turns over."""
 
-        return self.average_daily_volume * self.price
+        return self.average_daily_volume * self.unit_value
+
+    @property
+    def unit_value(self) -> Decimal:
+        """How much money one unit of volume is: its price, or its contract's size (v4.5)."""
+
+        return self.price if self.economics is None else self.economics.size(self.price)
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,7 +279,7 @@ class CapacityModel:
     def participation_capacity(self, asset: AssetLiquidity) -> Decimal:
         """Capital at which ``asset`` hits :attr:`participation_limit`.
 
-        ``participation_limit * adv * price / (weight * turnover)``. A name the
+        ``participation_limit * adv * unit_value / (weight * turnover)``. A name the
         strategy does not hold (``weight == 0``) never binds, and is reported as
         the search ceiling rather than as infinity -- a capacity result carries
         Decimals, and one of them cannot be infinite.
@@ -281,7 +292,7 @@ class CapacityModel:
     def participation_at(self, asset: AssetLiquidity, capital: Decimal) -> Decimal:
         """The share of ``asset``'s volume the strategy takes at ``capital``."""
 
-        traded_units = capital * asset.weight * self.turnover / asset.price
+        traded_units = capital * asset.weight * self.turnover / asset.unit_value
         return traded_units / asset.average_daily_volume
 
     def impact_at(self, asset: AssetLiquidity, capital: Decimal, timestamp: float) -> Decimal:
@@ -292,7 +303,7 @@ class CapacityModel:
         study charges is the impact a fill of that size would be charged.
         """
 
-        traded_units = capital * asset.weight * self.turnover / asset.price
+        traded_units = capital * asset.weight * self.turnover / asset.unit_value
         context = CostContext(
             asset_id=asset.asset_id,
             # Capacity is a question about size, not direction, and a buy is the

@@ -223,7 +223,23 @@ class ExecutionEngine:
                 if filled
                 else ExecutionEngine.partial_fill(current, report, remaining)
             )
+            if not filled:
+                # What the next price's charges read the order as having filled (v4.5).
+                instruction = _filled_further(instruction, report)
         return current
+
+
+def _filled_further(instruction: OrderInstruction, report: ExecutionReport) -> OrderInstruction:
+    """``instruction`` once ``report`` is part of what its order has filled."""
+
+    economics, ctx = instruction.economics, ACCOUNTING_CONTEXT
+    unit = report.fill_price if economics is None else economics.size(report.fill_price)
+    paid = ctx.abs(ctx.multiply(unit, report.fill_quantity))
+    return evolve(
+        instruction,
+        filled=ctx.add(instruction.filled, report.fill_quantity),
+        consideration=ctx.add(instruction.consideration, paid),
+    )
 
 
 def _executed(

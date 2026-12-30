@@ -37,6 +37,16 @@ What it declares
     was in April 2020, power and spread instruments routinely are (ledger
     ACC-007). Every other instrument's price is positive, and a non-positive
     one is refused rather than booked.
+``value``
+    How the price becomes a value, for a contract that is not worth a multiple of
+    it (v4.5): :mod:`alphalab.conventions.contract_value`. ``None``, for every
+    other, is ``price x multiplier``. Only a contract whose gains settle as cash
+    may state one.
+
+What a unit is worth, and how large it is, is asked of :meth:`InstrumentEconomics.worth`
+and :meth:`InstrumentEconomics.size`, by everything that needs either: the variation a
+position settles, the exposure and margin it is held to, and what a fill of it costs (v4.5).
+Until v4.5 each multiplied by the multiplier for itself, and the costs of a fill did not.
 
 Nothing here has a default for the multiplier or the settlement: one assumed
 wrongly produces a number, not a refusal (the v3.4 rule for market
@@ -52,6 +62,12 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum, unique
 from typing import Any, Final
 
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.conventions.contract_value import (
+    ContractValue,
+    contract_value_from_primitives,
+    contract_value_to_primitives,
+)
 from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.conventions.lot import LotSpecification
 
@@ -60,6 +76,7 @@ __all__ = [
     "InstrumentEconomics",
     "SettlementModel",
     "economics_from_primitives",
+    "states_v45_economics",
 ]
 
 
@@ -97,8 +114,9 @@ class InstrumentEconomics:
     Raises:
         ConventionInputError: If the multiplier is not a positive finite
             number, the settlement is not a :class:`SettlementModel`, the lot
-            is not a :class:`~alphalab.conventions.lot.LotSpecification`, or the
-            minimum notional is not a non-negative finite one.
+            is not a :class:`~alphalab.conventions.lot.LotSpecification`, the
+            minimum notional is not a non-negative finite one, or a contract value
+            is stated for an instrument paid for at the trade.
     """
 
     multiplier: Decimal
@@ -106,6 +124,25 @@ class InstrumentEconomics:
     lot: LotSpecification | None = None
     minimum_notional: Decimal | None = None
     allows_negative_prices: bool = False
+    value: ContractValue | None = None
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``value`` only when it is stated: a payload without one is as it was."""
+
+        return {
+            "multiplier": self.multiplier,
+            "settlement": self.settlement,
+            "lot": self.lot,
+            "minimum_notional": self.minimum_notional,
+            "allows_negative_prices": self.allows_negative_prices,
+            **({} if self.value is None else {"value": contract_value_to_primitives(self.value)}),
+        }
+
+    @classmethod
+    def __from_serializable__(cls, written: Any) -> InstrumentEconomics:
+        """The inverse of :meth:`__serializable__`: a strategy's setting is read back by it."""
+
+        return economics_from_primitives(written)
 
     def __post_init__(self) -> None:
         if not isinstance(self.multiplier, Decimal) or not self.multiplier.is_finite():
@@ -136,6 +173,19 @@ class InstrumentEconomics:
             raise ConventionInputError(
                 f"allows_negative_prices is a bool, got {self.allows_negative_prices!r}."
             )
+        if self.value is not None:
+            if not isinstance(self.value, ContractValue):
+                raise ConventionInputError(
+                    f"value is a ContractValue -- an object with worth and size -- or None, got "
+                    f"{self.value!r}."
+                )
+            if self.settlement.pays_notional:
+                raise ConventionInputError(
+                    f"A contract value is stated for an instrument settled as "
+                    f"{self.settlement.value}, which is paid for at the trade: it is worth what "
+                    "was paid, price x multiplier. Only a contract whose gains settle as cash "
+                    "is worth something else."
+                )
 
     @property
     def is_cash_equity(self) -> bool:
@@ -148,10 +198,44 @@ class InstrumentEconomics:
 
         return price.is_finite() and (self.allows_negative_prices or price > 0)
 
+    def worth(self, price: Decimal) -> Decimal:
+        """What one unit is worth at ``price``: what its holder gains is the change of this."""
+
+        if self.value is not None:
+            return ACCOUNTING_CONTEXT.multiply(self.value.worth(price), self.multiplier)
+        return ACCOUNTING_CONTEXT.multiply(price, self.multiplier)
+
+    def size(self, price: Decimal) -> Decimal:
+        """How large one unit is at ``price``: what exposure, margin and costs are fractions of.
+
+        Signed as the price is, for a unit worth a multiple of it; positive for any other.
+        """
+
+        if self.value is not None:
+            return ACCOUNTING_CONTEXT.multiply(self.value.size(price), self.multiplier)
+        return ACCOUNTING_CONTEXT.multiply(price, self.multiplier)
+
+    def multiple_at(self, price: Decimal) -> Decimal:
+        """What ``price`` is multiplied by to give :meth:`size`: the multiplier, or its like."""
+
+        if self.value is None:
+            return self.multiplier
+        return ACCOUNTING_CONTEXT.divide(self.size(price), price)
+
 
 #: A fully paid instrument with a multiplier of one and no quantity grid: what the
 #: canonical path assumed of every instrument until v3.11.
 CASH_EQUITY: Final = InstrumentEconomics(Decimal("1"), SettlementModel.CASH_EQUITY)
+
+
+def states_v45_economics(economics: InstrumentEconomics | None) -> bool:
+    """Whether ``economics`` state something v4.5 added, which no earlier build reads.
+
+    What a payload that holds them is versioned by: an earlier build that ignored a contract's
+    stated value would book it as a multiple of its price.
+    """
+
+    return economics is not None and economics.value is not None
 
 
 def _decimal(value: Any, where: str) -> Decimal:
@@ -206,10 +290,12 @@ def economics_from_primitives(value: Any, where: str = "economics") -> Instrumen
             f"{where}.settlement {settlement!r} is not a settlement model."
         ) from exc
     minimum = value["minimum_notional"]
+    stated = value.get("value")
     return InstrumentEconomics(
         multiplier=_decimal(value["multiplier"], f"{where}.multiplier"),
         settlement=model,
         lot=lot,
         minimum_notional=None if minimum is None else _decimal(minimum, f"{where}.minimum"),
         allows_negative_prices=value["allows_negative_prices"],
+        value=None if stated is None else contract_value_from_primitives(stated, f"{where}.value"),
     )

@@ -18,6 +18,7 @@ from alphalab.common.evolve import evolve
 from alphalab.common.ids import id_position_after
 from alphalab.common.instant import seconds_between
 from alphalab.common.persistent_map import PersistentMap
+from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import AssetType
 from alphalab.core.enums import Side as CoreSide
@@ -53,7 +54,7 @@ from alphalab.portfolio.position import Position
 from alphalab.portfolio.settlement import _indexed
 from alphalab.portfolio.valuation import PortfolioValuation, PortfolioValuationSnapshot
 from alphalab.runtime._pipeline.alternatives import _aside, _counting
-from alphalab.runtime._pipeline.economics import _economics_of
+from alphalab.runtime._pipeline.economics import _economics_of, _recorded_notional
 from alphalab.runtime._pipeline.instruments import _expired_at
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, SettlementRefusal
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
@@ -183,6 +184,7 @@ def _trade_record(
     opened_at: float | None,
     contributions: tuple[StrategyContribution, ...],
     sector: str | None,
+    economics: InstrumentEconomics | None,
 ) -> TradeRecord:
     """Build the analytics trade record for one execution report.
 
@@ -224,7 +226,7 @@ def _trade_record(
         report.asset_id,
         sector,  # sector_id
         realized,  # realized_pnl
-        ACCOUNTING_CONTEXT.multiply(report.fill_quantity, report.fill_price),  # notional_value
+        _recorded_notional(economics, report.fill_quantity, report.fill_price),  # notional_value
         holding_period,  # holding_period_seconds
         contributions,
     )

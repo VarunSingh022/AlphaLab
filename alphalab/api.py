@@ -1194,7 +1194,21 @@ def _exact(value: float, field: str, symbol: str) -> Decimal:
     return converted
 
 
-def future_contract_from_spec(spec: FutureSpec, currency: str | None = None) -> FutureContract:
+def _multiple(value: float, symbol: str) -> int | Decimal:
+    """A contract's multiplier exactly: a whole number where it is one, else its decimal.
+
+    A tenth of a bitcoin is a contract's size. Until v4.5 it was cut to a whole number,
+    which refused that contract and took one of 1.5 for one of 1 (V45-F31).
+    """
+
+    exact = _exact(value, "multiplier", symbol)
+    whole = int(exact)
+    return whole if whole == exact else exact
+
+
+def future_contract_from_spec(
+    spec: FutureSpec, currency: str | None = None, *, series: str = ""
+) -> FutureContract:
     """Lift a wire :class:`~alphalab.data.assets.FutureSpec` into the domain.
 
     Args:
@@ -1205,6 +1219,9 @@ def future_contract_from_spec(spec: FutureSpec, currency: str | None = None) -> 
             contract settles somewhere other than where its price series is
             labelled", which is a real and separate fact (ADR-0019's four
             currency roles).
+        series: What tells the contract from another of its month
+            (:attr:`~alphalab.futures.contract.FutureContract.series`), which a
+            spec does not carry.
 
     Raises:
         DataValidationError: If the spec names no ``contract_month``.
@@ -1224,9 +1241,10 @@ def future_contract_from_spec(spec: FutureSpec, currency: str | None = None) -> 
         underlying_asset_id=spec.root,
         contract_month=spec.contract_month,
         expiry=spec.expiry,
-        multiplier=int(_exact(spec.multiplier, "multiplier", spec.symbol)),
+        multiplier=_multiple(spec.multiplier, spec.symbol),
         tick_size=_exact(spec.tick_size, "tick_size", spec.symbol),
         currency=spec.currency if currency is None else currency,
+        series=series,
     )
 
 
@@ -1244,7 +1262,7 @@ def option_contract_from_spec(spec: OptionSpec) -> OptionContract:
         expiry=spec.expiry,
         option_type=spec.option_type,
         style=spec.style,
-        multiplier=int(_exact(spec.multiplier, "multiplier", spec.symbol)),
+        multiplier=_multiple(spec.multiplier, spec.symbol),
     )
 
 

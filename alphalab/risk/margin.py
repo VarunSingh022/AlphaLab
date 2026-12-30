@@ -10,7 +10,13 @@ from alphalab.common.evolve import slot_init
 @slot_init
 @dataclass(frozen=True, slots=True)
 class MarginStatus:
-    """Immutable snapshot of margin requirements and utilization."""
+    """Immutable snapshot of margin requirements and utilization.
+
+    What a caller states is what it says. A run's own states the book's net asset value and
+    its gross exposure, which is what the utilization limit reads, and leaves both
+    requirements at zero: what its instruments' margin terms require is
+    :func:`~alphalab.runtime.execution_pipeline.margin_position`'s to say (ADR-0097).
+    """
 
     initial_margin: Decimal = Decimal("0.00")
     maintenance_margin: Decimal = Decimal("0.00")

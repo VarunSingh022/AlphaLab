@@ -262,11 +262,20 @@ def test_v39_added_no_package_edge() -> None:
 
     assert _package_edges("core") == {"common"}
     assert _package_edges("common") == set()
-    assert _package_edges("execution") == {"common", "core"}
+    # v4.5 (ADR-0102): a fill costs a fraction of what it is worth, and what one unit is
+    # worth is the instrument's economics, a convention. Both sit above only ``common``.
+    assert _package_edges("execution") == {"common", "conventions", "core"}
     assert _package_edges("analytics") == {"common", "core"}
     # v3.11 (BRK-008): the paper venue charges the execution cost model, the one
     # cost authority; execution sits below broker, so no cycle is introduced.
-    assert _package_edges("broker") == {"common", "core", "execution", "persistence"}
+    # v4.5 (ADR-0102): it books a contract at its worth, by the same economics.
+    assert _package_edges("broker") == {
+        "common",
+        "conventions",
+        "core",
+        "execution",
+        "persistence",
+    }
     assert _package_edges("oms") == {"common", "core", "persistence"}
     # v3.11 (FEA-001): the lot grid a target is rounded to lives in conventions.
     assert _package_edges("allocation") == {

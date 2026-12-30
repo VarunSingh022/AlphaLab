@@ -34,8 +34,10 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Final
 
+from alphalab.common.arithmetic import canonical_text
 from alphalab.data.exceptions import DataValidationError
 from alphalab.data.transforms import TransformCitation
 from alphalab.futures.chain import (
@@ -146,9 +148,15 @@ class ContinuousSeries:
         return TransformCitation(CONTINUOUS_SCHEME, self.transform_id)
 
 
+def _whole(multiplier: int | Decimal) -> int | str:
+    """A multiplier as a key states it: a whole one as the number it always was."""
+
+    return int(multiplier) if multiplier == int(multiplier) else canonical_text(Decimal(multiplier))
+
+
 def _key(transform: ContinuousFutures, rolls: Sequence[RollEvent]) -> str:
     contracts = [
-        [futures_symbol(c), repr(c.expiry), c.multiplier, str(c.tick_size), c.currency]
+        [futures_symbol(c), repr(c.expiry), _whole(c.multiplier), str(c.tick_size), c.currency]
         for c in transform.chain.contracts
     ]
     return "\n".join(

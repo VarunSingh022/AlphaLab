@@ -289,8 +289,9 @@ def test_neither_identity_enters_any_persisted_snapshot() -> None:
     # dataset identity, and not something this file should pin -- and to 3 in v4.4
     # for an instant counted in nanoseconds (ADR-0092).
     assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
-    # Moved in v3.11 for each position's economics, and in v4.4 for an account's forwards.
-    assert PORTFOLIO_SNAPSHOT_SCHEMA == 6
+    # Moved in v3.11 for each position's economics, in v4.4 for an account's forwards and
+    # in v4.5 for contracts of a stated value.
+    assert PORTFOLIO_SNAPSHOT_SCHEMA == 7
 
 
 def test_the_evidence_layer_gains_no_field_from_run_provenance() -> None:

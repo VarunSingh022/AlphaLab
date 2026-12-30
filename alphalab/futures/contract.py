@@ -26,7 +26,8 @@ class FutureContract:
         contract_month: Unix timestamp representing the delivery month (the day
             value is not significant; only year/month are used by `futures_symbol`).
         expiry: Unix timestamp of the last trading day.
-        multiplier: Contract size, e.g. 1000 for a 1,000-barrel crude contract.
+        multiplier: Contract size, e.g. 1000 for a 1,000-barrel crude contract, or
+            ``Decimal("0.1")`` for a tenth of a bitcoin.
         tick_size: Minimum price movement.
         currency: Settlement currency. **Required** as of v3.4, having defaulted
             to ``"USD"``. It becomes ``Position.currency`` through
@@ -36,14 +37,18 @@ class FutureContract:
             where a US default is wrong. The same change v2.17 made to
             :func:`alphalab.options.contract.open_option_position`, for the same
             reason, under ADR-0019's rule: a currency is named, never assumed.
+        series: What tells the contract from another of its month -- a weekly's week, a
+            daily's day -- which its symbol then ends with (v4.5). Empty for a month's
+            only contract.
     """
 
     underlying_asset_id: str
     contract_month: float
     expiry: float
-    multiplier: int
+    multiplier: int | Decimal
     tick_size: Decimal
     currency: str
+    series: str = ""
 
     def __post_init__(self) -> None:
         if not self.currency.strip():
@@ -63,10 +68,12 @@ def futures_symbol(contract: FutureContract) -> str:
     """Builds a stable, human-readable synthetic asset_id for a contract.
 
     Format: "{underlying}_{contract_month:%Y%m}", e.g. "CL_202612" for a December
-    2026 crude oil contract. Used directly as `Position.asset_id`.
+    2026 crude oil contract, and with "_{series}" after it for one of several in a
+    month, e.g. "VX_202612_W50". Used directly as `Position.asset_id`.
     """
     month_code = datetime_at(contract.contract_month, UTC).strftime("%Y%m")
-    return f"{contract.underlying_asset_id}_{month_code}"
+    series = f"_{contract.series}" if contract.series else ""
+    return f"{contract.underlying_asset_id}_{month_code}{series}"
 
 
 def open_future_position(

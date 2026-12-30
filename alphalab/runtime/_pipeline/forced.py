@@ -45,7 +45,7 @@ from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.alternatives import _counted, _working_in
 from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, _PACKAGE_LEGS, _Routed
-from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
+from alphalab.runtime._pipeline.economics import _economics_of
 from alphalab.runtime._pipeline.instruments import _strategy_parts
 from alphalab.runtime._pipeline.margin import (
     _forced_target,
@@ -86,7 +86,7 @@ def _least_traded(state: ExecutionPipelineState, asset_id: str, step: Decimal | 
     least = _ZERO if economics.lot is None else economics.lot.minimum_quantity
     price = state.market_prices.get(asset_id)
     if economics.minimum_notional and price:
-        unit = ACCOUNTING_CONTEXT.multiply(price.copy_abs(), _multiplier(economics))
+        unit = economics.size(price).copy_abs()
         by_value = ACCOUNTING_CONTEXT.divide(economics.minimum_notional, unit)
         least = max(least, _in_steps(by_value, step or QUANTITY_QUANTUM, decimal.ROUND_CEILING))
     return least
@@ -184,8 +184,8 @@ def _an_order_alone(state: ExecutionPipelineState, asset_id: str, part: Decimal)
     price = state.market_prices.get(asset_id)
     if economics.minimum_notional is None or price is None:
         return True
-    units = ACCOUNTING_CONTEXT.multiply(part.copy_abs(), _multiplier(economics))
-    return ACCOUNTING_CONTEXT.multiply(units, price.copy_abs()) >= economics.minimum_notional
+    size = ACCOUNTING_CONTEXT.multiply(part.copy_abs(), economics.size(price).copy_abs())
+    return size >= economics.minimum_notional
 
 
 # -- what may stand in for it ------------------------------------------------

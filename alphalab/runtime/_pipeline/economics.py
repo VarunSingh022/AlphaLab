@@ -18,9 +18,11 @@ from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
 from alphalab.core.contribution import split_by_contribution
 from alphalab.core.enums import AssetType
 from alphalab.oms.status import Side as OMSSide
+from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.alternatives import _counting
 from alphalab.runtime._pipeline.common import _ATTRIBUTION_QUANTUM
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.values import _price_in_base
 from alphalab.strategy.events import Intent, IntentKind
 
 
@@ -50,20 +52,70 @@ def _economics_of(state: ExecutionPipelineState, asset_id: str) -> InstrumentEco
 
 
 def _unit_value(state: ExecutionPipelineState, asset_id: str, price: Decimal) -> Decimal:
-    """What one unit of ``asset_id`` is worth at ``price``: the price times its multiplier.
+    """How large one unit of ``asset_id`` is at ``price``: the price times its multiplier.
 
     The figure a notional limit, a working-order commitment and a budget
     compare -- a contract on 50 units of an index is worth 50 times its quoted
     price. ``price`` itself for every instrument whose multiplier is one. Signed
     as the price is; each caller that compares a commitment takes its
     magnitude, since a contract priced below zero commits as much as one priced
-    as far above it (ACC-007).
+    as far above it (ACC-007). A contract whose value is no multiple of its price
+    is as large as its economics say (v4.5).
     """
 
     economics = _economics_of(state, asset_id)
-    if economics is None or economics.multiplier == 1:
+    if economics is None or (economics.multiplier == 1 and economics.value is None):
         return price
-    return ACCOUNTING_CONTEXT.multiply(price, economics.multiplier)
+    return economics.size(price)
+
+
+def _unit_in_base(
+    state: ExecutionPipelineState, asset_id: str, price: Decimal, rates: FxRates, as_of: float
+) -> Decimal:
+    """How large one unit of ``asset_id`` is at ``price``, in the base currency; a magnitude.
+
+    A price converted is a price still where a unit is worth a multiple of it, and it is
+    converted first, as it always was. Where it is not -- a bond future quoted as a yield --
+    a converted price is one nobody quotes, so what the unit is worth is what is converted
+    (v4.5).
+    """
+
+    economics = _economics_of(state, asset_id)
+    if economics is not None and economics.value is not None:
+        return _price_in_base(state, asset_id, economics.size(price), rates, as_of).copy_abs()
+    unit = _price_in_base(state, asset_id, price, rates, as_of)
+    if economics is not None and economics.multiplier != 1:
+        unit = ACCOUNTING_CONTEXT.multiply(unit, economics.multiplier)
+    return unit.copy_abs()
+
+
+def _sized(economics: InstrumentEconomics | None, quantity: Decimal, price: Decimal) -> Decimal:
+    """How large ``quantity`` units are at ``price``, signed as the two are, unrounded.
+
+    ``quantity * price * multiplier``, taken in that order, or what the economics' stated
+    value makes a unit (v4.5).
+    """
+
+    if economics is not None and economics.value is not None:
+        return ACCOUNTING_CONTEXT.multiply(quantity, economics.size(price))
+    size = ACCOUNTING_CONTEXT.multiply(quantity, price)
+    if economics is None or economics.multiplier == 1:
+        return size
+    return ACCOUNTING_CONTEXT.multiply(size, economics.multiplier)
+
+
+def _recorded_notional(
+    economics: InstrumentEconomics | None, quantity: Decimal, price: Decimal
+) -> Decimal:
+    """What a trade record states of a fill's size: ``quantity * price``, without a multiplier.
+
+    A contract worth no multiple of its price has no such product that says how much was
+    traded, and its record states how large the fill was (v4.5).
+    """
+
+    if economics is not None and economics.value is not None:
+        return ACCOUNTING_CONTEXT.multiply(quantity, economics.size(price))
+    return ACCOUNTING_CONTEXT.multiply(quantity, price)
 
 
 def _working_shares(

@@ -9,11 +9,12 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Open | 34 |
+| Open | 28 |
+| Fixed | 9 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 8 |
+| bug | 11 |
 | missing functionality | 22 |
 | architectural limitation | 2 |
 | documentation issue | 2 |
@@ -21,7 +22,7 @@ researcher, and what became of it.
 | Severity | How many |
 | --- | --- |
 | critical | 1 |
-| major | 17 |
+| major | 20 |
 | moderate | 12 |
 | minor | 4 |
 
@@ -29,9 +30,9 @@ researcher, and what became of it.
 
 | Finding | Kind | Severity | Phase | Status |
 | --- | --- | --- | --- | --- |
-| V45-F01 Proportional commissions, fees and taxes ignore the contract multiplier | bug | critical | 1 | Open |
-| V45-F02 A proportional fee stops the run when the price is negative | bug | major | 1 | Open |
-| V45-F03 What execution cost, measured without the multiplier | bug | major | 1 | Open |
+| V45-F01 Proportional commissions, fees and taxes ignore the contract multiplier | bug | critical | 1 | Fixed |
+| V45-F02 A proportional fee stops the run when the price is negative | bug | major | 1 | Fixed |
+| V45-F03 What execution cost, measured without the multiplier | bug | major | 1 | Fixed |
 | V45-F04 An odd remainder of a holding can never be sold | missing functionality | major | 1 | Open |
 | V45-F05 Shares bought today can be sold today where the market forbids it | missing functionality | major | 1 | Open |
 | V45-F06 A commission per order, or its minimum, cannot be stated | missing functionality | major | 1 | Open |
@@ -40,7 +41,7 @@ researcher, and what became of it.
 | V45-F09 A dividend is paid on the day it is earned, and never taxed | missing functionality | major | 1 | Open |
 | V45-F10 A liquidity cap is taken once by every order | bug | major | 1 | Open |
 | V45-F11 A buyer is filled at a locked limit-up price | missing functionality | major | 1 | Open |
-| V45-F12 A contract worth more than a multiple of its price cannot be stated | missing functionality | major | 1 | Open |
+| V45-F12 A contract worth more than a multiple of its price cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F13 One strategy cannot tell another anything | missing functionality | major | 1 | Open |
 | V45-F14 A strategy cannot ask to be woken | missing functionality | moderate | 1 | Open |
 | V45-F15 Extension points and exceptions that nothing uses | documentation issue | minor | 1 | Open |
@@ -58,15 +59,18 @@ researcher, and what became of it.
 | V45-F27 One limit on position and order size for every instrument | missing functionality | moderate | 1 | Open |
 | V45-F28 Rates compounded simply or by the business day cannot be stated | missing functionality | minor | 1 | Open |
 | V45-F29 Only prices are ingested from a table | missing functionality | moderate | 1 | Open |
-| V45-F30 The paper venue books a contract as a share | missing functionality | moderate | 1 | Open |
-| V45-F31 A contract's multiplier is annotated as a whole number | documentation issue | minor | 1 | Open |
+| V45-F30 The paper venue books a contract as a share | missing functionality | moderate | 1 | Fixed |
+| V45-F31 A contract's multiplier is annotated as a whole number | documentation issue | minor | 1 | Fixed |
 | V45-F32 A holder's right to convert a holding cannot be stated | missing functionality | major | 1 | Open |
 | V45-F33 Vanilla rate options have no terms and no value | missing functionality | moderate | 1 | Open |
 | V45-F34 A contract on realized variance has no value before it settles | missing functionality | minor | 1 | Open |
+| V45-F35 A book of futures reads their notional as its equity | bug | major | 1 | Fixed |
+| V45-F36 Two option strikes half a tick apart share one identifier | bug | major | 1 | Fixed |
+| V45-F37 A chain takes two contracts of one month under one symbol | bug | major | 1 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
-*bug, critical; phase 1; **Open***
+*bug, critical; phase 1; **Fixed***
 
 - **Where.** alphalab/execution/costs.py ExecutionCostModel.quote; alphalab/execution/commission.py PercentageCommission
 - **What it is for.** Itemise what a fill costs; a proportional charge is documented as a fraction of consideration.
@@ -77,10 +81,12 @@ researcher, and what became of it.
 - **Who meets it.** Futures and options everywhere; shares quoted in pence, cents or agorot (London, Johannesburg, Tel Aviv)
 - **Solution.** Give the cost context what one unit is worth, from the instrument's economics, and take every proportional charge on that.
 - **What must hold.** The two cases above, both signs of side, through every driver; a multiplier of one unchanged to the byte.
+- **What was done.** ADR-0102. A fill's costs are given the instrument's economics, and every proportional charge is a fraction of the fill's size. Example 72, which charges an index future a percentage, has a new pinned result; its fills moved in nothing but that contract's commission.
+- **Held by.** `tests/integration/test_what_a_contract_is_worth.py::test_a_proportional_charge_is_of_what_the_contract_is_worth`, `tests/integration/test_what_a_contract_is_worth.py::test_stamp_duty_on_a_share_quoted_in_pence`, `tests/integration/test_what_a_contract_is_worth.py::test_a_venues_fee_reads_the_contracts_size`, `tests/integration/test_what_a_contract_is_worth.py::test_a_share_is_charged_as_it_always_was`, `tests/integration/test_provenance_end_to_end.py::test_the_run_and_its_provenance_are_the_pinned_ones_on_this_host`
 
 ## V45-F02: A proportional fee stops the run when the price is negative
 
-*bug, major; phase 1; **Open***
+*bug, major; phase 1; **Fixed***
 
 - **Where.** alphalab/execution/costs.py ExecutionCosts
 - **What it is for.** Refuse a cost that is negative.
@@ -91,10 +97,12 @@ researcher, and what became of it.
 - **Who meets it.** Energy and power futures, calendar spreads
 - **Solution.** Take proportional charges on the magnitude of the consideration.
 - **What must hold.** A fill at a negative price pays the same fee as one at the same distance above zero.
+- **What was done.** ADR-0102. The size a charge is a fraction of is a magnitude.
+- **Held by.** `tests/integration/test_what_a_contract_is_worth.py::test_a_charge_at_a_negative_price_is_of_what_was_traded`
 
 ## V45-F03: What execution cost, measured without the multiplier
 
-*bug, major; phase 1; **Open***
+*bug, major; phase 1; **Fixed***
 
 - **Where.** alphalab/runtime/_pipeline/reports.py _venue_for; alphalab/execution/{costs,routing,quality,capacity}.py; alphalab/scenario/exposure.py
 - **What it is for.** Choose the cheapest venue; measure shortfall, capacity and stress in money.
@@ -105,6 +113,8 @@ researcher, and what became of it.
 - **Who meets it.** Futures and options research: routing, transaction-cost analysis, capacity, stress
 - **Solution.** One statement of what a unit is worth, read by each of them, one where none is given.
 - **What must hold.** The three figures above; a multiplier of one unchanged.
+- **What was done.** ADR-0102. Routing compares whole costs in money; a shortfall, a slippage, a capacity and a stress each take the instrument's economics.
+- **Held by.** `tests/integration/test_what_a_contract_is_worth.py::test_the_router_compares_money_with_money`, `tests/integration/test_what_a_contract_is_worth.py::test_a_contracts_shortfall_is_money`, `tests/integration/test_what_a_contract_is_worth.py::test_what_a_fill_cost_by_role_is_money_and_adds_up`, `tests/integration/test_what_a_contract_is_worth.py::test_a_contracts_capacity_is_money`, `tests/integration/test_what_a_contract_is_worth.py::test_a_stressed_book_holds_its_contracts_at_their_size`
 
 ## V45-F04: An odd remainder of a holding can never be sold
 
@@ -220,7 +230,7 @@ researcher, and what became of it.
 
 ## V45-F12: A contract worth more than a multiple of its price cannot be stated
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/conventions/economics.py InstrumentEconomics
 - **What it is for.** Say what one unit is worth.
@@ -231,6 +241,8 @@ researcher, and what became of it.
 - **Who meets it.** Australia, New Zealand, coin-margined crypto venues
 - **Solution.** Economics may state how a price becomes a value; variation, exposure and costs read it.
 - **What must hold.** ASX Clear's published values, margins and rounding for bills and 3, 5, 10 and 20-year bonds; the reciprocal contract by hand.
+- **What was done.** ADR-0102. Economics may state a ContractValue. The formulas are held to the figures ASX publishes, and its three variation-margin examples to every driver. What the unit is worth is converted to the account's currency, never its price.
+- **Held by.** `tests/unit/conventions/test_contract_value.py::test_a_contract_is_worth_what_its_exchange_publishes`, `tests/integration/test_what_a_contract_is_worth.py::test_variation_margin_is_what_the_clearing_house_publishes`, `tests/integration/test_what_a_contract_is_worth.py::test_a_position_in_one_is_added_to_reduced_and_reversed_at_its_worth`, `tests/integration/test_what_a_contract_is_worth.py::test_an_inverse_perpetual_gains_and_pays_in_its_coin`, `tests/integration/test_what_a_contract_is_worth.py::test_what_one_is_worth_is_converted_and_never_its_price`, `tests/integration/test_what_a_contract_is_worth.py::test_an_option_on_one_is_exercised_into_it_at_its_strike`, `tests/integration/test_what_a_contract_is_worth.py::test_its_report_is_of_what_it_was_worth`, `tests/integration/test_what_a_contract_is_worth.py::test_a_book_that_holds_one_is_written_at_a_version_that_says_so`, `tests/integration/test_what_a_contract_is_worth.py::test_what_would_need_its_price_to_be_a_cost_is_refused`
 
 ## V45-F13: One strategy cannot tell another anything
 
@@ -472,7 +484,7 @@ researcher, and what became of it.
 
 ## V45-F30: The paper venue books a contract as a share
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/broker/paper.py
 - **What it is for.** Stand in for a venue.
@@ -483,10 +495,12 @@ researcher, and what became of it.
 - **Who meets it.** Paper and live rehearsal of futures and options
 - **Solution.** The venue reads the instrument's economics when it is given a registry.
 - **What must hold.** A future, an option and a share at the venue, cash and position equal to the portfolio's.
+- **What was done.** The venue is told each symbol's economics. A contract worth no multiple of its price is settled at every fill, since no mean of its prices is worth what was paid.
+- **Held by.** `tests/integration/test_what_a_contract_is_worth.py::test_the_paper_broker_holds_a_contract_at_what_it_is_worth`, `tests/integration/test_what_a_contract_is_worth.py::test_the_paper_broker_settles_an_inverse_contract_at_every_fill`
 
 ## V45-F31: A contract's multiplier is annotated as a whole number
 
-*documentation issue, minor; phase 1; **Open***
+*documentation issue, minor; phase 1; **Fixed***
 
 - **Where.** alphalab/futures/contract.py; alphalab/options/contract.py
 - **What it is for.** Describe a contract.
@@ -497,6 +511,8 @@ researcher, and what became of it.
 - **Who meets it.** Micro contracts
 - **Solution.** int \| Decimal.
 - **What must hold.** A tenth through a chain, a roll and a price.
+- **What was done.** A multiplier is an int or a Decimal, and a provider's is carried exactly.
+- **Held by.** `tests/unit/test_a_contracts_own_terms.py::test_a_multiplier_is_carried_exactly`, `tests/unit/test_a_contracts_own_terms.py::test_a_tenth_of_a_coin_ticks_and_pays_a_tenth`, `tests/unit/test_a_contracts_own_terms.py::test_a_chain_is_identified_by_a_whole_multiplier_as_it_always_was`
 
 ## V45-F32: A holder's right to convert a holding cannot be stated
 
@@ -539,3 +555,51 @@ researcher, and what became of it.
 - **Who meets it.** Equity and index volatility
 - **Solution.** Realized variance under a stated convention, the fair strike replicated from a smile, and the value between.
 - **What must hold.** A flat smile's fair strike is its variance; accrual by hand.
+
+## V45-F35: A book of futures reads their notional as its equity
+
+*bug, major; phase 1; **Fixed***
+
+- **Where.** alphalab/rebalancing/capital.py AccountEquity
+- **What it is for.** Say what the account is worth, for a strategy that sizes itself by it.
+- **Expected.** A million in cash and one index future worth 250,000 is a million: every mark has paid the future's gain in cash.
+- **Observed.** 1,250,000: the position's quantity x price x multiplier is added to the cash.
+- **To see it.** AccountEquity('USD').amount on a context holding one future of fifty at 5,000.
+- **What it costs.** A rebalanced futures book sizes itself on several times its capital, and more so the more it holds: each rebalance raises the next.
+- **Who meets it.** Rebalanced portfolios holding futures or perpetuals
+- **Solution.** Leave out what settles its gains as cash; the cash has them.
+- **What must hold.** The equity of a book holding a future is its cash, at every slice.
+- **What was done.** What settles its gains as cash adds nothing beyond them.
+- **Held by.** `tests/integration/test_what_a_contract_is_worth.py::test_a_books_equity_counts_a_futures_gains_and_not_its_notional`
+
+## V45-F36: Two option strikes half a tick apart share one identifier
+
+*bug, major; phase 1; **Fixed***
+
+- **Where.** alphalab/options/contract.py occ_symbol
+- **What it is for.** A symbol unique per underlying, expiry, type and strike, used as the position's asset id.
+- **Expected.** EUR/USD calls struck at 1.0800 and 1.0805 are two contracts.
+- **Observed.** Both are 6E_20261218_C_00001080: the strike is rounded to a thousandth.
+- **To see it.** occ_symbol of the two contracts.
+- **What it costs.** A spread between them reads one premium for both legs, and a book holds the two as one position.
+- **Who meets it.** Options on currency futures, on yen futures, and on anything quoted below a few units
+- **Solution.** Write the rest of a finer strike's digits after a point; leave every other symbol as it is.
+- **What must hold.** Strikes at and between thousandths; a spread's profit from its two premiums.
+- **What was done.** A strike finer than a thousandth keeps its digits; every other symbol is what it was.
+- **Held by.** `tests/unit/test_a_contracts_own_terms.py::test_a_strikes_code_is_its_own`, `tests/unit/test_a_contracts_own_terms.py::test_a_spread_of_neighbouring_strikes_reads_two_prices`
+
+## V45-F37: A chain takes two contracts of one month under one symbol
+
+*bug, major; phase 1; **Fixed***
+
+- **Where.** alphalab/futures/chain.py ContractChain; alphalab/futures/contract.py futures_symbol
+- **What it is for.** The listed contracts of one root, whose bars are read by their symbols.
+- **Expected.** Two VIX futures expiring in one December are told apart, or refused.
+- **Observed.** Accepted, both as VX_202612: each reads the other's bars, open interest and margin.
+- **To see it.** ContractChain('VX', (expiring 9 December, expiring 16 December)).
+- **What it costs.** A continuous series over weekly or daily contracts is spliced from the wrong prices without a word.
+- **Who meets it.** Weekly and daily futures: volatility, power, gas
+- **Solution.** A contract that shares its month says which it is, and a chain refuses two of one symbol.
+- **What must hold.** Refused unnamed, accepted named, a month's only contract named as before.
+- **What was done.** FutureContract.series tells them apart, and a chain refuses two of one symbol.
+- **Held by.** `tests/unit/test_a_contracts_own_terms.py::test_two_contracts_of_one_month_are_named_apart_or_refused`, `tests/unit/test_a_contracts_own_terms.py::test_a_months_only_contract_is_named_as_it_was`

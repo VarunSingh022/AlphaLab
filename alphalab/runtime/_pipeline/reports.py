@@ -17,6 +17,7 @@ from alphalab.allocation.engine import AllocationEngine
 from alphalab.allocation.state import AllocationState
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context, unpinned
 from alphalab.common.evolve import evolve
+from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.fill import Fill as CoreFill
 from alphalab.core.order_request import OrderRequest
@@ -40,7 +41,7 @@ from alphalab.runtime._pipeline.calendars import _settles_at
 from alphalab.runtime._pipeline.cash import _purchase_cost, _spends_owed_cash
 from alphalab.runtime._pipeline.common import _NO_LATENCY, BUY_IN
 from alphalab.runtime._pipeline.displayed import _shown_book
-from alphalab.runtime._pipeline.economics import _economics_of, _unit_value
+from alphalab.runtime._pipeline.economics import _economics_of, _sized
 from alphalab.runtime._pipeline.instruments import _fx_record, _opened_at, _sector_for
 from alphalab.runtime._pipeline.margin import _borrows_for, _buy_in_charges
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
@@ -192,10 +193,8 @@ def _apply_reports(
         # exchange rates -- see _budget_prices.
         executed_notional = _in_budget_currency(
             current,
-            _unit_value(
-                current,
-                report.asset_id,
-                ACCOUNTING_CONTEXT.multiply(report.fill_quantity, report.fill_price),
+            _sized(
+                _economics_of(current, report.asset_id), report.fill_quantity, report.fill_price
             ).copy_abs(),
             report.currency,
             rates,
@@ -430,6 +429,7 @@ def _apply_report_to_portfolio(
     # sector parity across the four environments is structural rather than a
     # convention two call sites have to keep. See ADR-0027 decision 6.
     sector = _sector_for(state, report.asset_id)
+    economics = _economics_of(state, report.asset_id)
     fx = _fx_record(state, report.asset_id)
     if fx is not None:
         # ADR-0067: an FX deal books the two currencies it exchanges, and no position.
@@ -446,11 +446,13 @@ def _apply_report_to_portfolio(
             report.commission,
             report.timestamp,
             report.currency,
-            economics=_economics_of(state, report.asset_id),
+            economics=economics,
             settles_at=_settles_at(state, report.asset_id, report.timestamp),
             financed=reported or (signed_quantity > 0 and _is_financed(state, report, rates)),
         )
-    record = _trade_record(report, portfolio.events[before:], opened_at, contributions, sector)
+    record = _trade_record(
+        report, portfolio.events[before:], opened_at, contributions, sector, economics
+    )
     if fx is None and state.execution.walked is not None:
         # An order that walks a book pays the worst price last, and a position a fill
         # priced is worth that price until its next mark: what the walk cost would
@@ -613,6 +615,7 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
 
 def _instruction(order: OMSOrder, state: ExecutionPipelineState) -> OrderInstruction:
     currency = _settlement_currency_for(state, order.asset_id)
+    economics = _economics_of(state, order.asset_id)
     return OrderInstruction(
         order_text(order.order_id),
         order.strategy_id,
@@ -626,7 +629,22 @@ def _instruction(order: OMSOrder, state: ExecutionPipelineState) -> OrderInstruc
         # The account's unit for the settlement currency, so a simulated fill's
         # cash costs are rounded where the portfolio will book them.
         state.config.account.currency_units.minor_units(currency),
+        # What a unit is worth, and what the order has come to already: what its
+        # charges are fractions of, and are taken once on (v4.5).
+        economics,
+        order.filled_quantity,
+        _consideration(order, economics),
     )
+
+
+def _consideration(order: OMSOrder, economics: InstrumentEconomics | None) -> Decimal:
+    """What ``order``'s fills have come to, by their average price; a magnitude (v4.5)."""
+
+    if order.filled_quantity == 0:
+        return _ZERO
+    average = order.average_fill_price
+    unit = average if economics is None else economics.size(average)
+    return ACCOUNTING_CONTEXT.abs(ACCOUNTING_CONTEXT.multiply(unit, order.filled_quantity))
 
 
 def _venue_for(
@@ -683,7 +701,7 @@ def _venue_for(
                 level_price,
             )
             model = simulator.costs if level_price is None else simulator.book_costs
-            return model.quote(context).total(request.quantity)
+            return model.in_money(context, model.quote(context))
 
         return router.choose(tuple(venues), cost_at), "router"
     listing = _listing_exchange(state, request.asset_id)
@@ -723,6 +741,7 @@ def _request_instruction(
         venue,
         currency,
         minor_units=state.config.account.currency_units.minor_units(currency),
+        economics=_economics_of(state, request.asset_id),
     )
 
 

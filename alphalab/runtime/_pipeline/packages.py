@@ -180,6 +180,11 @@ def _package_plan(
             underlying.economics,
             f"{underlying.symbol} on {underlying.exchange}",
         )
+        if component_economics.value is not None:
+            raise RuntimeValidationError(
+                f"{named} delivers {underlying.symbol} in a package, and it is worth no multiple "
+                "of its price: no part of the consideration can be stated as its price."
+            )
         units = ctx.multiply(d.units, contracts)
         whole = _whole_part(state, component_economics, units)
         fraction = ctx.subtract(units, whole)

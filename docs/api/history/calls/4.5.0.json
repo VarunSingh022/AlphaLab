@@ -105,6 +105,10 @@
 "record_id",
 "stamp"
 ],
+"alphalab.conventions.ContractValue": [
+"size",
+"worth"
+],
 "alphalab.conventions.TradingDayCalendar": [
 "is_trading_day"
 ],
@@ -129,6 +133,10 @@
 ],
 "alphalab.execution.CommissionModel": [
 "calculate"
+],
+"alphalab.execution.ContextCommissionModel": [
+"calculate",
+"commission"
 ],
 "alphalab.execution.FeeModel": [
 "fee"
@@ -340,6 +348,9 @@
 "alphalab.runtime.TimedInputs": [
 "binding",
 "cursor_for"
+],
+"alphalab.scenario.UnitWorth": [
+"worth"
 ],
 "alphalab.scheduler.ClockProtocol": [
 "now"
@@ -1465,7 +1476,7 @@
 "()": "function (registry, asset_ids)"
 },
 "alphalab.api.future_contract_from_spec": {
-"()": "function (spec, currency=...)"
+"()": "function (spec, currency=..., *, series=...)"
 },
 "alphalab.api.ingest_columns": {
 "()": "function (source, request)"
@@ -2188,7 +2199,7 @@
 "__init__": "method (self, event_id, timestamp, broker_order_id, oms_order_id)"
 },
 "alphalab.broker.PaperBroker": {
-"__init__": "method (self, cost_model)",
+"__init__": "method (self, cost_model, economics=...)",
 "account": "method (self, state)",
 "apply_execution": "method (self, state, execution, timestamp)",
 "apply_execution_logged": "method (self, state, execution, log, timestamp)",
@@ -2774,6 +2785,11 @@
 "alphalab.conventions.ContractNotional": {
 "__init__": "method (self, amount, currency, quantity, price, multiplier, underlying_units)"
 },
+"alphalab.conventions.ContractValue": {
+"__init__": "method (self, *args, **kwargs)",
+"size": "method (self, price)",
+"worth": "method (self, price)"
+},
 "alphalab.conventions.DayCountTerms": {
 "__init__": "method (self, period_start=..., period_end=..., frequency=..., termination=..., holidays=..., weekend=...)",
 "given": "method (self)"
@@ -2783,9 +2799,17 @@
 "round": "method (self, value)"
 },
 "alphalab.conventions.InstrumentEconomics": {
-"__init__": "method (self, multiplier, settlement, lot=..., minimum_notional=..., allows_negative_prices=...)",
+"__init__": "method (self, multiplier, settlement, lot=..., minimum_notional=..., allows_negative_prices=..., value=...)",
 "admits_price": "method (self, price)",
-"is_cash_equity": "property"
+"is_cash_equity": "property",
+"multiple_at": "method (self, price)",
+"size": "method (self, price)",
+"worth": "method (self, price)"
+},
+"alphalab.conventions.InverseValue": {
+"__init__": "method (self, face)",
+"size": "method (self, price)",
+"worth": "method (self, price)"
 },
 "alphalab.conventions.LotSpecification": {
 "__init__": "method (self, lot_size, minimum_quantity)",
@@ -2827,6 +2851,16 @@
 "alphalab.conventions.ValueDateRule": {
 "__init__": "method (self, spot_lag, counted, settles)"
 },
+"alphalab.conventions.YieldQuotedBill": {
+"__init__": "method (self, face, days, basis, result)",
+"size": "method (self, price)",
+"worth": "method (self, price)"
+},
+"alphalab.conventions.YieldQuotedBond": {
+"__init__": "method (self, face, coupon, half_years, step, result)",
+"size": "method (self, price)",
+"worth": "method (self, price)"
+},
 "alphalab.conventions.add_business_days": {
 "()": "function (day, count, calendars)"
 },
@@ -2841,6 +2875,12 @@
 },
 "alphalab.conventions.contract_notional": {
 "()": "function (convention, quantity, price)"
+},
+"alphalab.conventions.contract_value_from_primitives": {
+"()": "function (value, where=...)"
+},
+"alphalab.conventions.contract_value_to_primitives": {
+"()": "function (value)"
 },
 "alphalab.conventions.day_count_days": {
 "()": "function (start, end, basis, *, terms=...)"
@@ -3937,8 +3977,9 @@
 "__init__": "method (self, asset_id, participation_capacity, impact_capacity, capacity, constraint, participation_at_capacity)"
 },
 "alphalab.execution.AssetLiquidity": {
-"__init__": "method (self, asset_id, price, average_daily_volume, weight, currency, venue)",
-"daily_notional": "property"
+"__init__": "method (self, asset_id, price, average_daily_volume, weight, currency, venue, economics=...)",
+"daily_notional": "property",
+"unit_value": "property"
 },
 "alphalab.execution.AuctionReopening": {
 "__init__": "method (self, halt_end, at, price=..., matched=..., imbalance=..., extended_to=..., reason=...)"
@@ -3991,10 +4032,16 @@
 "__init__": "method (self, latency)",
 "calculate": "method (self, order_id, current_timestamp)"
 },
+"alphalab.execution.ContextCommissionModel": {
+"__init__": "method (self, *args, **kwargs)",
+"calculate": "method (self, fill_quantity, fill_price)",
+"commission": "method (self, context, cash_base)"
+},
 "alphalab.execution.CostContext": {
-"__init__": "method (self, asset_id, side, quantity, reference_price, currency, venue, timestamp, bid=..., ask=..., available_liquidity=..., minor_units=..., level_price=...)",
+"__init__": "method (self, asset_id, side, quantity, reference_price, currency, venue, timestamp, bid=..., ask=..., available_liquidity=..., minor_units=..., level_price=..., economics=..., order_filled=..., order_consideration=...)",
 "money": "method (self, amount)",
-"participation": "property"
+"participation": "property",
+"worth": "method (self, price)"
 },
 "alphalab.execution.DeterministicLatency": {
 "__init__": "method (self, min_lat, max_lat)",
@@ -4014,6 +4061,7 @@
 "__init__": "method (self, spread_model, slippage_model, impact_model, commission_model, fee_model, tax_model)",
 "fill_price": "method (self, context, costs)",
 "fill_price_from": "static (context, concession)",
+"in_money": "method (self, context, costs)",
 "quote": "method (self, context)"
 },
 "alphalab.execution.ExecutionCosts": {
@@ -4021,7 +4069,7 @@
 "by_settlement": "method (self, settlement)",
 "cash_charged": "property",
 "price_concession": "property",
-"total": "method (self, quantity)"
+"total": "method (self, quantity, multiplier=...)"
 },
 "alphalab.execution.ExecutionEngine": {
 "execute": "static (state, report)",
@@ -4175,14 +4223,14 @@
 "__init__": "method (self, order_id, before, after, executed=...)"
 },
 "alphalab.execution.OrderExecution": {
-"__init__": "method (self, order, fills, currency, outcome, benchmarks, limit_price, timeline, fill_midpoints, account_id)",
+"__init__": "method (self, order, fills, currency, outcome, benchmarks, limit_price, timeline, fill_midpoints, account_id, economics=...)",
 "average_fill_price": "property",
 "decision_price": "method (self)",
 "filled_quantity": "property",
 "venues": "property"
 },
 "alphalab.execution.OrderInstruction": {
-"__init__": "method (self, order_id, strategy_id, asset_id, quantity, price, side, venue, currency, minor_units=...)"
+"__init__": "method (self, order_id, strategy_id, asset_id, quantity, price, side, venue, currency, minor_units=..., economics=..., filled=..., consideration=...)"
 },
 "alphalab.execution.OrderNews": {
 "__init__": "method (self, order_id, contributions, execution_id=..., child_id=..., reason=..., refused=...)"
@@ -4214,7 +4262,8 @@
 },
 "alphalab.execution.PercentageCommission": {
 "__init__": "method (self, rate)",
-"calculate": "method (self, fill_quantity, fill_price)"
+"calculate": "method (self, fill_quantity, fill_price)",
+"commission": "method (self, context, cash_base)"
 },
 "alphalab.execution.PercentageSlippage": {
 "__init__": "method (self, rate)",
@@ -4277,7 +4326,7 @@
 "__init__": "method (self, venue, quantity, quoted_price, expected_price, expected_costs, all_in_price)"
 },
 "alphalab.execution.RouteRequest": {
-"__init__": "method (self, order_id, asset_id, side, quantity, limit_price, currency, requirements, quantity_increment, decided_at)"
+"__init__": "method (self, order_id, asset_id, side, quantity, limit_price, currency, requirements, quantity_increment, decided_at, economics=...)"
 },
 "alphalab.execution.RoutingPolicy": {
 "__init__": "method (self, objective, max_quote_age_seconds, max_latency_seconds, allow_split, allow_partial, excluded_venues, split_method=...)",
@@ -4391,7 +4440,7 @@
 "()": "function (execution)"
 },
 "alphalab.execution.itemized": {
-"()": "function (costs, quantity)"
+"()": "function (costs, quantity, multiplier=...)"
 },
 "alphalab.execution.measure_latency": {
 "()": "function (timeline, start, end)"
@@ -4902,7 +4951,7 @@
 "valuation_id": "property"
 },
 "alphalab.futures.FutureContract": {
-"__init__": "method (self, underlying_asset_id, contract_month, expiry, multiplier, tick_size, currency)"
+"__init__": "method (self, underlying_asset_id, contract_month, expiry, multiplier, tick_size, currency, series=...)"
 },
 "alphalab.futures.FuturesCurve": {
 "__init__": "method (self, underlying_asset_id, timestamp, points)"
@@ -7615,6 +7664,7 @@
 "pays_notional": "property",
 "settle": "method (self, price, timestamp)",
 "side": "property",
+"sized": "method (self, units, price=...)",
 "split": "method (self, ratio, timestamp)",
 "unrealized_pnl": "property",
 "update_market_price": "method (self, price, timestamp)",
@@ -10008,7 +10058,7 @@
 "required_keys": "method (self)"
 },
 "alphalab.scenario.ScenarioExposure": {
-"__init__": "method (self, asset_id, quantity, price, currency, volatility=..., available_liquidity=..., sector=...)",
+"__init__": "method (self, asset_id, quantity, price, currency, volatility=..., available_liquidity=..., sector=..., economics=...)",
 "market_value": "property"
 },
 "alphalab.scenario.ScenarioResult": {
@@ -10037,6 +10087,10 @@
 "key": "method (self)",
 "scenario_id": "property"
 },
+"alphalab.scenario.UnitWorth": {
+"__init__": "method (self, *args, **kwargs)",
+"worth": "method (self, price)"
+},
 "alphalab.scenario.apply_all": {
 "()": "function (scenarios, state)"
 },
@@ -10050,7 +10104,7 @@
 "()": "function (magnitude, scope=...)"
 },
 "alphalab.scenario.from_positions": {
-"()": "function (positions, base_currency, rates=...)"
+"()": "function (positions, base_currency, rates=..., economics=...)"
 },
 "alphalab.scenario.fx_shock": {
 "()": "function (magnitude, *currencies)"

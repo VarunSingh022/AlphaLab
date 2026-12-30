@@ -222,6 +222,8 @@ def _deliverable_multiplier(
     Read from the deliverable's own declaration -- a cash-settled index option
     names its index as an instrument too -- so a contract on a future or on an
     instrument with a multiplier of its own is valued by it, not by an assumed one.
+    A deliverable worth no multiple of its price, a bond future quoted as a yield, is
+    struck and delivered in that price: one point of it is one of the contract's (v4.5).
     """
 
     underlying = _declared(state, deliverable.asset_id)
@@ -232,7 +234,13 @@ def _deliverable_multiplier(
             "of it is worth is that declaration's to say."
         )
     named = f"{underlying.symbol} on {underlying.exchange}"
-    return economics_for(underlying.asset_type, underlying.economics, named).multiplier
+    economics = economics_for(underlying.asset_type, underlying.economics, named)
+    if economics.value is None:
+        return economics.multiplier
+    own = economics_for(
+        contract.asset_type, contract.economics, f"{contract.symbol} on {contract.exchange}"
+    )
+    return ACCOUNTING_CONTEXT.divide(own.multiplier, deliverable.units)
 
 
 def _forward_settlement(

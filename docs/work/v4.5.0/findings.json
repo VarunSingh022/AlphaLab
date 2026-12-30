@@ -15,8 +15,15 @@
    "severity": "critical",
    "solution": "Give the cost context what one unit is worth, from the instrument's economics, and take every proportional charge on that.",
    "regression": "The two cases above, both signs of side, through every driver; a multiplier of one unchanged to the byte.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_proportional_charge_is_of_what_the_contract_is_worth",
+    "tests/integration/test_what_a_contract_is_worth.py::test_stamp_duty_on_a_share_quoted_in_pence",
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_venues_fee_reads_the_contracts_size",
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_share_is_charged_as_it_always_was",
+    "tests/integration/test_provenance_end_to_end.py::test_the_run_and_its_provenance_are_the_pinned_ones_on_this_host"
+   ],
+   "done": "ADR-0102. A fill's costs are given the instrument's economics, and every proportional charge is a fraction of the fill's size. Example 72, which charges an index future a percentage, has a new pinned result; its fills moved in nothing but that contract's commission."
   },
   {
    "id": "V45-F02",
@@ -33,8 +40,11 @@
    "severity": "major",
    "solution": "Take proportional charges on the magnitude of the consideration.",
    "regression": "A fill at a negative price pays the same fee as one at the same distance above zero.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_charge_at_a_negative_price_is_of_what_was_traded"
+   ],
+   "done": "ADR-0102. The size a charge is a fraction of is a magnitude."
   },
   {
    "id": "V45-F03",
@@ -51,8 +61,15 @@
    "severity": "major",
    "solution": "One statement of what a unit is worth, read by each of them, one where none is given.",
    "regression": "The three figures above; a multiplier of one unchanged.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_a_contract_is_worth.py::test_the_router_compares_money_with_money",
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_contracts_shortfall_is_money",
+    "tests/integration/test_what_a_contract_is_worth.py::test_what_a_fill_cost_by_role_is_money_and_adds_up",
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_contracts_capacity_is_money",
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_stressed_book_holds_its_contracts_at_their_size"
+   ],
+   "done": "ADR-0102. Routing compares whole costs in money; a shortfall, a slippage, a capacity and a stress each take the instrument's economics."
   },
   {
    "id": "V45-F04",
@@ -213,8 +230,19 @@
    "severity": "major",
    "solution": "Economics may state how a price becomes a value; variation, exposure and costs read it.",
    "regression": "ASX Clear's published values, margins and rounding for bills and 3, 5, 10 and 20-year bonds; the reciprocal contract by hand.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/conventions/test_contract_value.py::test_a_contract_is_worth_what_its_exchange_publishes",
+    "tests/integration/test_what_a_contract_is_worth.py::test_variation_margin_is_what_the_clearing_house_publishes",
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_position_in_one_is_added_to_reduced_and_reversed_at_its_worth",
+    "tests/integration/test_what_a_contract_is_worth.py::test_an_inverse_perpetual_gains_and_pays_in_its_coin",
+    "tests/integration/test_what_a_contract_is_worth.py::test_what_one_is_worth_is_converted_and_never_its_price",
+    "tests/integration/test_what_a_contract_is_worth.py::test_an_option_on_one_is_exercised_into_it_at_its_strike",
+    "tests/integration/test_what_a_contract_is_worth.py::test_its_report_is_of_what_it_was_worth",
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_book_that_holds_one_is_written_at_a_version_that_says_so",
+    "tests/integration/test_what_a_contract_is_worth.py::test_what_would_need_its_price_to_be_a_cost_is_refused"
+   ],
+   "done": "ADR-0102. Economics may state a ContractValue. The formulas are held to the figures ASX publishes, and its three variation-margin examples to every driver. What the unit is worth is converted to the account's currency, never its price."
   },
   {
    "id": "V45-F13",
@@ -537,8 +565,12 @@
    "severity": "moderate",
    "solution": "The venue reads the instrument's economics when it is given a registry.",
    "regression": "A future, an option and a share at the venue, cash and position equal to the portfolio's.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_a_contract_is_worth.py::test_the_paper_broker_holds_a_contract_at_what_it_is_worth",
+    "tests/integration/test_what_a_contract_is_worth.py::test_the_paper_broker_settles_an_inverse_contract_at_every_fill"
+   ],
+   "done": "The venue is told each symbol's economics. A contract worth no multiple of its price is settled at every fill, since no mean of its prices is worth what was paid."
   },
   {
    "id": "V45-F31",
@@ -555,8 +587,13 @@
    "severity": "minor",
    "solution": "int | Decimal.",
    "regression": "A tenth through a chain, a roll and a price.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/test_a_contracts_own_terms.py::test_a_multiplier_is_carried_exactly",
+    "tests/unit/test_a_contracts_own_terms.py::test_a_tenth_of_a_coin_ticks_and_pays_a_tenth",
+    "tests/unit/test_a_contracts_own_terms.py::test_a_chain_is_identified_by_a_whole_multiplier_as_it_always_was"
+   ],
+   "done": "A multiplier is an int or a Decimal, and a provider's is carried exactly."
   },
   {
    "id": "V45-F32",
@@ -611,6 +648,71 @@
    "regression": "A flat smile's fair strike is its variance; accrual by hand.",
    "status": "Open",
    "tests": []
+  },
+  {
+   "id": "V45-F35",
+   "phase": 1,
+   "title": "A book of futures reads their notional as its equity",
+   "where": "alphalab/rebalancing/capital.py AccountEquity",
+   "responsibility": "Say what the account is worth, for a strategy that sizes itself by it.",
+   "expected": "A million in cash and one index future worth 250,000 is a million: every mark has paid the future's gain in cash.",
+   "observed": "1,250,000: the position's quantity x price x multiplier is added to the cash.",
+   "reproduction": "AccountEquity('USD').amount on a context holding one future of fifty at 5,000.",
+   "impact": "A rebalanced futures book sizes itself on several times its capital, and more so the more it holds: each rebalance raises the next.",
+   "affects": "Rebalanced portfolios holding futures or perpetuals",
+   "kind": "bug",
+   "severity": "major",
+   "solution": "Leave out what settles its gains as cash; the cash has them.",
+   "regression": "The equity of a book holding a future is its cash, at every slice.",
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_a_contract_is_worth.py::test_a_books_equity_counts_a_futures_gains_and_not_its_notional"
+   ],
+   "done": "What settles its gains as cash adds nothing beyond them."
+  },
+  {
+   "id": "V45-F36",
+   "phase": 1,
+   "title": "Two option strikes half a tick apart share one identifier",
+   "where": "alphalab/options/contract.py occ_symbol",
+   "responsibility": "A symbol unique per underlying, expiry, type and strike, used as the position's asset id.",
+   "expected": "EUR/USD calls struck at 1.0800 and 1.0805 are two contracts.",
+   "observed": "Both are 6E_20261218_C_00001080: the strike is rounded to a thousandth.",
+   "reproduction": "occ_symbol of the two contracts.",
+   "impact": "A spread between them reads one premium for both legs, and a book holds the two as one position.",
+   "affects": "Options on currency futures, on yen futures, and on anything quoted below a few units",
+   "kind": "bug",
+   "severity": "major",
+   "solution": "Write the rest of a finer strike's digits after a point; leave every other symbol as it is.",
+   "regression": "Strikes at and between thousandths; a spread's profit from its two premiums.",
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/test_a_contracts_own_terms.py::test_a_strikes_code_is_its_own",
+    "tests/unit/test_a_contracts_own_terms.py::test_a_spread_of_neighbouring_strikes_reads_two_prices"
+   ],
+   "done": "A strike finer than a thousandth keeps its digits; every other symbol is what it was."
+  },
+  {
+   "id": "V45-F37",
+   "phase": 1,
+   "title": "A chain takes two contracts of one month under one symbol",
+   "where": "alphalab/futures/chain.py ContractChain; alphalab/futures/contract.py futures_symbol",
+   "responsibility": "The listed contracts of one root, whose bars are read by their symbols.",
+   "expected": "Two VIX futures expiring in one December are told apart, or refused.",
+   "observed": "Accepted, both as VX_202612: each reads the other's bars, open interest and margin.",
+   "reproduction": "ContractChain('VX', (expiring 9 December, expiring 16 December)).",
+   "impact": "A continuous series over weekly or daily contracts is spliced from the wrong prices without a word.",
+   "affects": "Weekly and daily futures: volatility, power, gas",
+   "kind": "bug",
+   "severity": "major",
+   "solution": "A contract that shares its month says which it is, and a chain refuses two of one symbol.",
+   "regression": "Refused unnamed, accepted named, a month's only contract named as before.",
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/test_a_contracts_own_terms.py::test_two_contracts_of_one_month_are_named_apart_or_refused",
+    "tests/unit/test_a_contracts_own_terms.py::test_a_months_only_contract_is_named_as_it_was"
+   ],
+   "done": "FutureContract.series tells them apart, and a chain refuses two of one symbol."
   }
  ]
 }

@@ -45,7 +45,10 @@ def test_the_register_is_current_and_every_disposition_has_its_evidence(
 
 
 def test_every_source_is_read_whole(script: ModuleType) -> None:
-    """Nothing is dropped: each source's count is the count its own record states."""
+    """Nothing is dropped: each source's count is the count its own record states.
+
+    An ADR of a later release is no item of v4.4.0's register: it is in its own programme's.
+    """
 
     rows, _ = script.build()
     by_source = Counter(row.source for row in rows)
@@ -55,7 +58,9 @@ def test_every_source_is_read_whole(script: ModuleType) -> None:
     assert by_source["ledger"] == ledger.count("\n  - id: ")
     assert f"**{by_source['inventory']} items in 39 sections:**" in inventory
     assert by_source["v4.3 gap register"] == 53
-    assert by_source["ADR"] == len(list((ROOT / "docs" / "ADR").glob("[0-9]*.md")))
+    decided = sorted(path.name[:4] for path in (ROOT / "docs" / "ADR").glob("[0-9]*.md"))
+    assert script.LAST_ADR == "0101"
+    assert by_source["ADR"] == decided.index(script.LAST_ADR) + 1
 
 
 def test_nothing_is_partly_done_or_still_to_do(script: ModuleType) -> None:

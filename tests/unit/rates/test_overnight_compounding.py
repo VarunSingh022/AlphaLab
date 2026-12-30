@@ -407,7 +407,7 @@ def test_a_registry_is_written_at_version_5_only_when_its_terms_need_it() -> Non
 
     assert capture(_registry(plain)).schema_version == 4
     late = capture(_registry(_ois(2)))
-    assert late.schema_version == INSTRUMENT_SNAPSHOT_SCHEMA == 5
+    assert late.schema_version == INSTRUMENT_SNAPSHOT_SCHEMA - 1 == 5
     payload = json.loads(serialize(late))
     assert from_primitives(payload) == late
     with pytest.raises(StateDecodeError, match="written at version 5"):

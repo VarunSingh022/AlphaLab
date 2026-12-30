@@ -42,11 +42,16 @@ rests: this venue sees no market data, so nothing fills it until a caller
 reports an execution through :meth:`PaperBroker.apply_execution`. Resting orders
 that fill against simulated market data are the simulator's
 (:mod:`alphalab.execution.simulator`), not this venue's.
+
+For the same reason a position here carries no mark: its ``market_price``,
+``market_value`` and ``unrealized_pnl`` are zero, which says that this venue has not
+valued it and not that it is worth nothing.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
+from types import MappingProxyType
 
 from alphalab.broker.account import BrokerAccount
 from alphalab.broker.events import (
@@ -76,6 +81,7 @@ from alphalab.broker.validation import (
     validate_replace_request,
 )
 from alphalab.common.ids import new_id
+from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import OrderStatus as CoreOrderStatus
 from alphalab.core.enums import OrderType as CoreOrderType
 from alphalab.core.enums import Side as CoreSide
@@ -85,8 +91,21 @@ _ZERO = Decimal("0")
 _BOOK_QUANTUM = Decimal("0.0001")
 
 
+def _worth(price: Decimal, quantity: Decimal, economics: InstrumentEconomics | None) -> Decimal:
+    """What ``quantity`` units are worth at ``price``: its product, for a share."""
+
+    if not quantity:
+        return _ZERO  # an order nothing has filled has no price to ask it at
+    return quantity * (price if economics is None else economics.worth(price))
+
+
 def position_after_fill(
-    position: BrokerPosition, side: CoreSide, quantity: Decimal, price: Decimal
+    position: BrokerPosition,
+    side: CoreSide,
+    quantity: Decimal,
+    price: Decimal,
+    *,
+    economics: InstrumentEconomics | None = None,
 ) -> BrokerPosition:
     """A venue position after one fill, at average cost on either side of zero.
 
@@ -95,7 +114,13 @@ def position_after_fill(
     the position's direction and leaves the average where it was. A fill that
     crosses zero closes the whole position -- realizing on that part only -- and
     opens the remainder at ``price``. Averages and realized P&L are kept to four
-    decimal places, the venue's reporting precision.
+    decimal places, the venue's reporting precision. What a unit gains between two prices
+    is ``economics``' to say (v4.5); without them, their difference.
+
+    A contract worth no multiple of its price has no average price: what was paid for two
+    lots of it is not what one lot is worth at the mean of their prices. Its position is
+    settled at every fill instead, as its clearing house settles it: what it has gained since
+    the last is realized, unrounded, and the fill's price is where it stands.
     """
 
     signed = quantity if side is CoreSide.BUY else -quantity
@@ -103,12 +128,26 @@ def position_after_fill(
     realized = position.realized_pnl
     after = held + signed
 
+    if economics is not None and economics.value is not None:
+        if held:
+            gained = economics.worth(price) - economics.worth(position.average_price)
+            realized += held * gained
+        return replace(
+            position,
+            quantity=after,
+            average_price=price if after else _ZERO,
+            realized_pnl=realized,
+        )
+
     if held == _ZERO or (held > _ZERO) == (signed > _ZERO):
         average = (abs(held) * position.average_price + quantity * price) / abs(after)
     else:
         closed = min(abs(held), quantity)
         direction = Decimal(1) if held > _ZERO else Decimal(-1)
-        realized += closed * (price - position.average_price) * direction
+        gained = price - position.average_price
+        if economics is not None:
+            gained *= economics.multiplier
+        realized += closed * gained * direction
         if after == _ZERO:
             average = _ZERO
         elif (after > _ZERO) == (held > _ZERO):
@@ -130,19 +169,28 @@ class PaperBroker:
     Args:
         cost_model: What a fill here costs; see the module docstring. Required:
             ``FREE`` says a paper venue charges nothing, out loud.
+        economics: What one unit of each symbol is worth and how it settles (v4.5), as
+            its record declares: a venue that lists contracts books an option at its
+            multiple and a future at none of its notional. A symbol left out is a share,
+            paid for at its price, which every symbol was until v4.5.
 
     Raises:
         BrokerValidationError: If ``cost_model`` is not an
             :class:`~alphalab.execution.costs.ExecutionCostModel`.
     """
 
-    def __init__(self, cost_model: ExecutionCostModel) -> None:
+    def __init__(
+        self,
+        cost_model: ExecutionCostModel,
+        economics: Mapping[str, InstrumentEconomics] = MappingProxyType({}),
+    ) -> None:
         if not isinstance(cost_model, ExecutionCostModel):
             raise BrokerValidationError(
                 f"A paper venue needs the ExecutionCostModel its fills are charged under, got "
                 f"{cost_model!r}. Pass alphalab.execution.costs.FREE to charge nothing."
             )
         self._cost_model = cost_model
+        self._economics = MappingProxyType(dict(economics))
 
     @property
     def cost_model(self) -> ExecutionCostModel:
@@ -252,6 +300,7 @@ class PaperBroker:
     ) -> tuple[BrokerState, tuple[BrokerEvent, ...]]:
         """Fill ``fill_qty`` of ``order`` under the venue's cost model, and book it."""
 
+        economics = self._economics.get(order.symbol)
         context = CostContext(
             asset_id=order.symbol,
             side=order.side,
@@ -260,6 +309,11 @@ class PaperBroker:
             currency=state.account.currency,
             venue=state.broker_name,
             timestamp=timestamp,
+            economics=economics,
+            order_filled=order.filled_quantity,
+            order_consideration=_worth(
+                order.average_fill_price, order.filled_quantity, economics
+            ).copy_abs(),
         )
         costs = self._cost_model.quote(context)
         fill_price = self._cost_model.fill_price(context, costs)
@@ -299,20 +353,23 @@ class PaperBroker:
             updated_at=timestamp,
         )
 
-        # 2. Cash: the notional moves one way, the charges always leave.
-        notional = fill_qty * fill_price
-        if order.side == CoreSide.BUY:
-            new_cash = state.account.cash - notional - commission
-        else:
-            new_cash = state.account.cash + notional - commission
-        updated_account = replace(state.account, cash=new_cash)
-
-        # 3. The position, at average cost on either side of zero.
+        # 2. The position, at average cost on either side of zero.
         current = state.positions.get(
             order.symbol,
             BrokerPosition(order.symbol, _ZERO, _ZERO, _ZERO, _ZERO, _ZERO),
         )
-        updated_position = position_after_fill(current, order.side, fill_qty, fill_price)
+        updated_position = position_after_fill(
+            current, order.side, fill_qty, fill_price, economics=economics
+        )
+
+        # 3. Cash: what was paid for moves its notional one way, a contract that settles
+        # as cash only what closing some of it gained; the charges always leave.
+        if economics is not None and not economics.settlement.pays_notional:
+            moved = updated_position.realized_pnl - current.realized_pnl
+        else:
+            notional = _worth(fill_price, fill_qty, economics)
+            moved = -notional if order.side == CoreSide.BUY else notional
+        updated_account = replace(state.account, cash=state.account.cash + moved - commission)
 
         events_out = (*existing_events, exec_evt)
         new_state = replace(

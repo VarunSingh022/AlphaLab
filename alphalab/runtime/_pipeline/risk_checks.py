@@ -43,7 +43,7 @@ from alphalab.runtime._pipeline.commitments import (
     _working,
 )
 from alphalab.runtime._pipeline.common import _HELD_TIMINGS
-from alphalab.runtime._pipeline.economics import _unit_value
+from alphalab.runtime._pipeline.economics import _unit_in_base
 from alphalab.runtime._pipeline.margin import (
     _buying_power_charge,
     _lent_on_margin,
@@ -57,7 +57,7 @@ from alphalab.runtime._pipeline.model import (
     UnpricedReason,
 )
 from alphalab.runtime._pipeline.risk_sync import _ValuesInBase
-from alphalab.runtime._pipeline.values import _EXACT_SUM, _committed_value, _price_in_base
+from alphalab.runtime._pipeline.values import _EXACT_SUM, _committed_value
 from alphalab.strategy.events import Intent
 
 #: The position of an asset not held, one value rather than a literal parsed on every
@@ -193,11 +193,7 @@ def _risk_decision(
     held = position.quantity if position is not None else _ZERO
     # One unit's value, not its price: a notional limit reads a contract on
     # fifty units of an index as fifty times its quote (ACC-005).
-    price = _unit_value(
-        state,
-        request.asset_id,
-        _price_in_base(state, request.asset_id, request.price, rates, timestamp),
-    ).copy_abs()
+    price = _unit_in_base(state, request.asset_id, request.price, rates, timestamp)
     # What it is an alternative to is not beside it: it would trade in its place.
     aside = _ALL if request.terms.one_of is None else _aside(state, request)
     active = bool(state.oms.active_orders)

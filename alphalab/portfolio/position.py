@@ -139,6 +139,38 @@ class Position:
 
         return self.economics is None or self.economics.settlement.pays_notional
 
+    def sized(self, units: Decimal, price: Decimal | None = None) -> Decimal:
+        """How large ``units`` of it are, at its mark or at ``price``, unrounded (v4.5).
+
+        ``units * price * multiplier``, or what its economics' contract value says.
+        """
+
+        at = self.market_price if price is None else price
+        economics = self.economics
+        if economics is not None and economics.value is not None:
+            return ACCOUNTING_CONTEXT.multiply(units, economics.size(at))
+        return self._scaled(ACCOUNTING_CONTEXT.multiply(units, at))
+
+    def _worth(self, units: Decimal, price: Decimal) -> Decimal:
+        """What ``|units|`` of a position settled as cash are worth at ``price``, as money.
+
+        The basis a settled position is carried at. Of an inverse contract it is
+        negative, and only its change means anything (v4.5).
+        """
+
+        economics = self.economics
+        if economics is not None and economics.value is not None:
+            return self._money(
+                ACCOUNTING_CONTEXT.multiply(units.copy_abs(), economics.worth(price))
+            )
+        return self._money(self._scaled(ACCOUNTING_CONTEXT.multiply(abs(units), price)))
+
+    @property
+    def _valued(self) -> bool:
+        """Whether a unit is worth something other than a multiple of its price (v4.5)."""
+
+        return self.economics is not None and self.economics.value is not None
+
     def _scaled(self, amount: Decimal) -> Decimal:
         """``amount`` per unit, times the multiplier -- untouched for a multiplier of one."""
 
@@ -169,10 +201,17 @@ class Position:
 
     @property
     def basis(self) -> Decimal:
-        """Exact money cost basis of the open quantity, always non-negative."""
+        """Exact money cost basis of the open quantity, non-negative but of an inverse contract.
+
+        Of a position settled as cash it is what the position was worth when it was last
+        settled, which for a contract settled in its own coin is below zero
+        (:mod:`alphalab.conventions.contract_value`).
+        """
 
         if self.cost_basis is not None:
             return self.cost_basis
+        if self._valued:
+            return self._worth(self.quantity, self.average_cost)
         return self._money(
             self._scaled(ACCOUNTING_CONTEXT.multiply(abs(self.quantity), self.average_cost))
         )
@@ -187,9 +226,7 @@ class Position:
         position and not for one that settles as cash.
         """
 
-        return self._money(
-            self._scaled(ACCOUNTING_CONTEXT.multiply(self.quantity, self.market_price))
-        )
+        return self._money(self.sized(self.quantity))
 
     @property
     def carrying_value(self) -> Decimal:
@@ -224,6 +261,9 @@ class Position:
         value = self.market_value
         if self.quantity == 0:
             return value, ZERO_MONEY
+        if self._valued:
+            gained = self._worth(self.quantity, self.market_price) - self.basis
+            return value, gained if self.quantity > 0 else -gained
         if self.quantity > 0:
             return value, value - self.basis
         # Short: market_value is negative, basis is the credit received.
@@ -262,7 +302,17 @@ class Position:
         Its value does not move: the quantity is multiplied, the basis is kept
         exactly, and the average cost and the mark are divided -- so the market
         value, the unrealized P&L and every realized figure are what they were.
+
+        Raises:
+            PortfolioError: If the position is in a contract worth something other than a
+                multiple of its price: dividing its price would not keep its value.
         """
+
+        if self._valued:
+            raise PortfolioError(
+                f"{self.asset_id} is worth what its price makes it and no multiple of the "
+                "price, so a split of it has no meaning."
+            )
 
         return self._rebased(
             self.quantity * ratio,
@@ -285,6 +335,14 @@ class Position:
 
         if self.pays_notional or self.quantity == 0:
             return self.update_market_price(price, timestamp), ZERO_MONEY
+        if self._valued:
+            worth = self._worth(self.quantity, price)
+            gained = worth - self.basis
+            amount = gained if self.quantity > 0 else -gained
+            return (
+                self._rebased(self.quantity, worth, self.realized_pnl + amount, price, timestamp),
+                amount,
+            )
         amount = self._money(
             self._scaled(ACCOUNTING_CONTEXT.multiply(self.quantity, price - self.average_cost))
         )
@@ -314,11 +372,12 @@ class Position:
         reversal.
         """
 
-        average = (
-            plain(ACCOUNTING_CONTEXT.divide(basis, self._scaled(abs(quantity))))
-            if quantity != 0
-            else _ZERO
-        )
+        if quantity == 0:
+            average = _ZERO
+        elif self._valued:
+            average = price  # where it was settled: its basis is no multiple of a price
+        else:
+            average = plain(ACCOUNTING_CONTEXT.divide(basis, self._scaled(abs(quantity))))
         # Field by field rather than through ``dataclasses.replace``, which
         # introspects the class on every call: this runs on every fill (PRF-006).
         return Position(
@@ -396,7 +455,7 @@ class Position:
         opened = settled.quantity == 0
         remaining = settled.quantity + quantity
         reverses = not opened and remaining != 0 and (remaining > 0) != (settled.quantity > 0)
-        basis = self._money(self._scaled(ACCOUNTING_CONTEXT.multiply(abs(remaining), price)))
+        basis = self._worth(remaining, price)
         position = settled._rebased(
             remaining,
             basis if remaining != 0 else ZERO_MONEY,

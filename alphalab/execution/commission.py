@@ -32,10 +32,20 @@ class FixedCommission:
 
 
 class PercentageCommission:
+    """A fraction of what a fill is worth.
+
+    Of a contract's whole value, its multiplier in it (v4.5, V45-F01), and of its
+    magnitude where the price is below zero: a
+    :class:`~alphalab.execution.costs.ContextCommissionModel`.
+    """
+
     __slots__ = ("_rate",)
 
     def __init__(self, rate: Decimal) -> None:
         self._rate = rate
+
+    def commission(self, context: object, cash_base: Decimal) -> Decimal:
+        return ACCOUNTING_CONTEXT.multiply(cash_base, self._rate)
 
     def calculate(self, fill_quantity: Decimal, fill_price: Decimal) -> Decimal:
         trade_value = ACCOUNTING_CONTEXT.multiply(fill_quantity, fill_price)

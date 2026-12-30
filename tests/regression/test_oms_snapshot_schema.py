@@ -398,8 +398,9 @@ def test_other_subsystems_keep_their_own_schema_rules() -> None:
     from alphalab.portfolio.snapshot import PORTFOLIO_SNAPSHOT_SCHEMA
 
     assert OMS_SNAPSHOT_SCHEMA == 3  # v3.11: order terms, upgraded from 1; v4.4: ADR-0092
-    # v3.11 moved it to 5 for economics, and v4.4 to 6 for an account's forwards (ADR-0084).
-    assert PORTFOLIO_SNAPSHOT_SCHEMA == 6
+    # v3.11 moved it to 5 for economics, v4.4 to 6 for an account's forwards (ADR-0084)
+    # and v4.5 to 7 for contracts of a stated value.
+    assert PORTFOLIO_SNAPSHOT_SCHEMA == 7
     assert LIFECYCLE_SNAPSHOT_SCHEMA == 3
 
 

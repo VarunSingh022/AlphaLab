@@ -99,6 +99,7 @@ from typing import Final
 from alphalab.common.arithmetic import canonical_text
 from alphalab.common.currency import ConversionRecord, CurrencyConverter
 from alphalab.common.instant import decimal_seconds
+from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.contribution import split_by_contribution
 from alphalab.core.enums import OrderStatus, Side
 from alphalab.core.order_request import OrderRequest
@@ -324,6 +325,10 @@ class OrderExecution:
             effective spread; ``None`` when not recorded.
         account_id: The account it traded in, for provenance; ``None`` when not
             known.
+        economics: What one unit of the asset is worth (v4.5): its record's, for a
+            contract. ``None`` measures a unit worth its price, which every order was
+            measured as until v4.5: a future's shortfall was then its price's, short of
+            the money by the multiplier.
 
     Raises:
         ExecutionValidationError: If a fill names another order, asset or
@@ -339,6 +344,14 @@ class OrderExecution:
     timeline: OrderTimeline | None
     fill_midpoints: Mapping[str, Decimal] | None
     account_id: str | None
+    economics: InstrumentEconomics | None = None
+
+    def _gained(self, after: Decimal, before: Decimal) -> Decimal:
+        """What one unit's worth moves by from ``before`` to ``after``."""
+
+        if self.economics is None:
+            return _sub(after, before)
+        return _sub(self.economics.worth(after), self.economics.worth(before))
 
     def __post_init__(self) -> None:
         if not self.currency.strip():
@@ -432,7 +445,8 @@ class ImplementationShortfall:
         arrival_price: The market at arrival, when supplied.
         end_price: The price the unfilled remainder is costed at, when supplied.
         average_fill_price: ``None`` with no fill.
-        paper_notional: ``ordered_quantity * decision_price``.
+        paper_notional: ``ordered_quantity * decision_price``, times what a unit of
+            price is worth on one unit of the asset.
         execution_cost: Fills against the decision price.
         delay_cost: Arrival against decision, on the filled quantity; ``None``
             without an arrival price.
@@ -490,7 +504,7 @@ def implementation_shortfall(execution: OrderExecution) -> ImplementationShortfa
     unavailable: dict[str, str] = {}
 
     execution_cost = _sum(
-        _mul(_mul(fill.fill_quantity, _sub(fill.fill_price, decision)), sign)
+        _mul(_mul(fill.fill_quantity, execution._gained(fill.fill_price, decision)), sign)
         for fill in execution.fills
     )
     explicit = _sum(fill.commission for fill in execution.fills)
@@ -504,9 +518,9 @@ def implementation_shortfall(execution: OrderExecution) -> ImplementationShortfa
     else:
         arrival = benchmarks.arrival_price
         assumptions.append(f"arrival price supplied by {benchmarks.source!r}")
-        delay = _mul(_mul(filled, _sub(arrival, decision)), sign)
+        delay = _mul(_mul(filled, execution._gained(arrival, decision)), sign)
         trading = _sum(
-            _mul(_mul(fill.fill_quantity, _sub(fill.fill_price, arrival)), sign)
+            _mul(_mul(fill.fill_quantity, execution._gained(fill.fill_price, arrival)), sign)
             for fill in execution.fills
         )
 
@@ -519,10 +533,11 @@ def implementation_shortfall(execution: OrderExecution) -> ImplementationShortfa
             f"{unfilled} did not fill and no end price was supplied to cost it at"
         )
     else:
-        opportunity = _mul(_mul(unfilled, _sub(benchmarks.end_price, decision)), sign)
+        opportunity = _mul(_mul(unfilled, execution._gained(benchmarks.end_price, decision)), sign)
         assumptions.append(f"end price supplied by {benchmarks.source!r}")
 
-    paper = _mul(order.quantity, decision)
+    economics = execution.economics
+    paper = _mul(order.quantity, decision if economics is None else economics.size(decision))
     total = None if opportunity is None else _add(_add(execution_cost, explicit), opportunity)
     if total is None:
         unavailable["total"] = "the opportunity cost is unknown"
@@ -578,7 +593,8 @@ class SlippageMeasurement:
         filled_quantity: What the average is over.
         currency: What the amounts are in.
         per_unit: ``(average - reference) * s``.
-        amount: ``per_unit * filled_quantity``.
+        amount: ``per_unit * filled_quantity``, in money: times what a unit of price is
+            worth on one unit of the asset (v4.5).
         bps: ``per_unit / reference * 10,000``.
         reason: Why it is unavailable; empty when it is not.
     """
@@ -715,7 +731,7 @@ def measure_slippage(execution: OrderExecution, reference: ReferencePrice) -> Sl
         filled,
         execution.currency,
         per_unit,
-        _mul(per_unit, filled),
+        _mul(_mul(execution._gained(average, value), _sign(execution.order.side)), filled),
         _mul(_div(per_unit, value), _BPS),
         "",
     )
