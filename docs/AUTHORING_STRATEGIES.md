@@ -245,6 +245,12 @@ result = BacktestEngine.run(config_for("MODEL"), DATA, state, CONTEXTS)
 assert result.state.portfolio.positions
 ```
 
+A model that reads a sequence is given one with `steps` (v4.5, ADR-0115): the row is then each
+feature after each of the asset's last that many records, oldest first, named `mom_2@1`, `mom_2@0`.
+It is what `alphalab.ml.windowed` makes of a history to train on, so
+`alphalab.deep_learning.RecurrentNetwork` trades what it was trained on. The window is part of the
+strategy's state.
+
 A trained reinforcement-learning policy is traded the same way, by
 `alphalab.reinforcement_learning.PolicyStrategy`
 (`docs/REINFORCEMENT_AND_DEEP_LEARNING.md`).

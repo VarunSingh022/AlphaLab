@@ -12,4 +12,9 @@ class RiskValidationError(RiskError):
 
 
 class RiskConfigurationError(RiskError):
-    """Raised when limits or configurations are invalid."""
+    """Limits that are no limits.
+
+    Exported, and raised nowhere (V45-F15). A malformed limit is refused as it is made, as a
+    :class:`RiskValidationError`.
+    The name is kept by the 4.x contract.
+    """

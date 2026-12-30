@@ -139,6 +139,24 @@ unless an entry below says it was wrong.
   each fixing. `value_cap_floor` and `value_swaption` take a `RateOptionModel`: `LognormalRate`,
   `NormalRate`, or one of the caller's. A swaption in a run is an option on the swap's record struck at
   nothing. `RatesTerms` and `CouponTerms` name the new terms.
+- **A contract on realized variance** (ADR-0114, V45-F34). `realized_variance` counts by a stated
+  `VarianceConvention`; `fair_variance` reads what a `TotalVarianceSmile` implies between stated wings,
+  and `strip_variance` what a venue's listed strikes do, each a `FairVariance`; and
+  `variance_swap_value` is the two together on any day. In a run a variance swap is a forward on what
+  is realized, delivered at its strike.
+- **Networks that are filed and traded** (ADR-0115, V45-F16). `DenseNetwork` and
+  `RecurrentNetwork` are models as the ridge and the trees are, with no framework installed: they
+  state every choice, are fitted on features set to one scale (`NetworkFit`) for a `NetworkTask`,
+  and are their captured bytes (`DENSE_NETWORK_KIND`, `RECURRENT_NETWORK_KIND`). `windowed` and
+  `window_names` make rows that are windows, and `ModelSignal` takes `steps`, for a model that
+  reads one.
+- **What a run is paid, from the file that says so** (ADR-0116, V45-F29).
+  `alphalab.backtesting.read_dated` reads a table of dividends, splits, exchange rates, funding,
+  borrow or fixings into the schedule's own records, by the columns the caller states
+  (`DistributionColumns`, `SplitColumns`, `FxRateColumns`, `FundingRateColumns`, `BorrowColumns`,
+  `FixingColumns`, or a `DatedColumns` of the caller's own). A row that is none is refused by its
+  line. `DatedInputs` has the table's version, which a run's provenance cites
+  (`DATED_TABLE_SCHEME`). Dates are read by a `DatedReading`, which `TimestampReading` is.
 - **Bonds that begin or end in the middle** (V45-F17, V45-F38). `Bond` takes `first_coupon`, for
   a long first period, and `end_of_month`, for coupons on each month's last day.
 - **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked
@@ -166,6 +184,9 @@ unless an entry below says it was wrong.
   the lot is finer, as finely as the lot is written: 0.00012345 of a bitcoin is no longer
   0.000123. A sizing model of a caller's own that defines `uncut` is asked it
   (`alphalab.allocation.sizing.UncutSizingModel`).
+- **Names that nothing uses say so** (V45-F15). Nine protocols nothing accepts, ten exceptions
+  nothing raises, six events nothing emits and one enumeration nothing reads keep their names, which
+  the 4.x contract holds, and each now names what to use instead. A test finds them in the source.
 - A class that writes itself and reads itself back may be a strategy's setting whatever its
   fields hold, when it gives back what it was given (`alphalab.strategy.configuration`).
 
@@ -175,6 +196,11 @@ unless an entry below says it was wrong.
   crude oil that settled at -37.63 was worth 42.63, and the value it expired against was refused.
   `Exercise`, `Assignment` and `OptionExpiry` take one, and a run settles by it where the
   deliverable's economics or the option's terms say it may be there.
+- **Yen counted as dollars refused a whole batch** (V45-F47). An order for an instrument in a
+  currency the run does not settle was weighed against the budget at its own price before it was
+  refused for its currency: a thousand shares at 2,400 yen came to 2,400,000 dollars, and every other
+  order of the batch was refused with it, as over the budget. It now commits nothing.
+  `AllocationEngine.allocate` takes `unplaceable`.
 - **A holding exchanged for a contract lost what it had cost** (ADR-0111, V45-F45). Shares that cost
   1,000 and were exchanged for a perpetual left the account 1,000 poorer: a contract whose gains
   are paid as they are made has no cost to carry. `apply_exchange` refuses it, either way.

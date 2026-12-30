@@ -104,7 +104,11 @@ class AssetType(StrEnum):
 
 @unique
 class EventType(StrEnum):
-    """Core event categories emitted by the domain layer."""
+    """Categories of event.
+
+    Exported, and read nowhere (V45-F15): an event is told by its own class
+    (``docs/EVENT_MODEL.md``). The name is kept by the 4.x contract.
+    """
 
     SIGNAL = "signal"
     ORDER = "order"

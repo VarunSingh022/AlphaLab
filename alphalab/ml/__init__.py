@@ -7,6 +7,8 @@ artifact store and declared by the strategy that trades it. Three reference
 models implement it in pure Python: :class:`RidgeRegression`,
 :class:`LogisticRegression` and :class:`GradientBoostedTrees`. Adapters for
 external frameworks live outside the core, in ``alphalab-models`` (ADR-0057).
+Two networks implement it too, in :mod:`alphalab.deep_learning` (v4.5, ADR-0115),
+and :func:`windowed` makes the rows a recurrent one reads.
 
 Point-in-time research data (plan I.3): label makers -- a fixed horizon, a
 triple barrier, meta-labels -- whose every label knows when it became known,
@@ -105,6 +107,7 @@ from alphalab.ml.protocol import (
     train_model,
 )
 from alphalab.ml.strategy import ModelSignal
+from alphalab.ml.windows import window_names, windowed
 
 __all__ = [
     "GRADIENT_BOOSTED_TREES_KIND",
@@ -179,4 +182,6 @@ __all__ = [
     "transpose",
     "triple_barrier_labels",
     "walk_forward_split",
+    "window_names",
+    "windowed",
 ]

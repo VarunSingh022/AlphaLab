@@ -20,7 +20,12 @@ class ConstraintViolationError(PortfolioEngineError):
 
 
 class InvalidPortfolioStateError(PortfolioEngineError):
-    """Raised when an illegal lifecycle transition is attempted."""
+    """A portfolio moved where it could not go.
+
+    Exported, and raised nowhere (V45-F15). A portfolio here has no lifecycle to move through, and a
+    malformed one is a :class:`PortfolioValidationError`.
+    The name is kept by the 4.x contract.
+    """
 
 
 class BackendDisagreementError(OptimizationError):

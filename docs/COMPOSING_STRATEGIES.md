@@ -246,6 +246,36 @@ applies it through one `ScheduleCursor`:
 | Timers | `TimerEvent` | after the records of their instant, to `on_timer` |
 | Contract settlement | `ScheduledSettlement` | after; see below |
 
+**Read them from the files they arrive in** (v4.5, ADR-0116). `alphalab.backtesting.read_dated`
+makes a table of dividends, splits, exchange rates, funding, borrow or fixings into these records,
+by the columns you state:
+
+```python
+table = read_delimited(decode_text(payload, "utf-8"), CsvDialect(","))
+dividends = read_dated(
+    table,
+    "2025 dividends",
+    source,  # source, payload = raw_source_from_path(...)
+    DistributionColumns(
+        asset="isin",
+        per_unit="gross",
+        at="ex_date",
+        currency="ccy",
+        paid_at="pay_date",
+        withholding="tax",
+    ),
+    TimestampReading(TimestampFormat.DATE_ONLY, "America/New_York", DateOnlyPolicy.START_OF_DAY),
+    assets={"US0000000001": acme.asset_id},  # what the vendor calls each instrument
+)
+schedule = RunSchedule.of(distributions=dividends.records)
+```
+
+`dividends.rejected` is every row that is none, by its line, with the reason: a name nobody mapped, a
+number that is none, a payment before its ex-date, a row given twice. Two rows that contradict each
+other stop the table. `dividends.citation` goes in the run's provenance
+(`run_provenance(..., transforms=[dividends.citation])`), so what the run was paid is traced to the
+file. `examples/113_pay_a_run_from_the_files_that_say_so.py` runs it.
+
 Two entries naming one thing at one instant are refused. A future or option
 declares `last_trade_at` on its `InstrumentRecord`: records after it are
 skipped, requests after it are refused before an order exists, and a

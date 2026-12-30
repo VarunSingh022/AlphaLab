@@ -12,4 +12,10 @@ class DLInputError(DeepLearningError):
 
 
 class DLComputationError(DeepLearningError):
-    """Raised when a forward or backward pass cannot produce a defined result."""
+    """A pass through a network with no defined result.
+
+    Exported, and raised nowhere (V45-F15). Inputs that would give one are refused as a
+    :class:`DLInputError`, and a network model that diverges as an
+    :class:`~alphalab.ml.exceptions.MLInputError`.
+    The name is kept by the 4.x contract.
+    """

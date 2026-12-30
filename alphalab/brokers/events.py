@@ -90,5 +90,10 @@ class RoutedExecutionReceived(BrokerConnectorEvent):
 
 @dataclass(frozen=True, slots=True)
 class RegisteredBrokerHeartbeat(BrokerConnectorEvent):
+    """A registered broker's connection answered.
+
+    Exported, and never emitted (V45-F15). The name is kept by the 4.x contract.
+    """
+
     broker_id: str
     latency_ms: float

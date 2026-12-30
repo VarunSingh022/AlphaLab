@@ -1,6 +1,6 @@
 """Pure functional Allocation Engine."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal
 from types import MappingProxyType
@@ -98,6 +98,7 @@ class AllocationEngine:
         declined: list[DeclinedIntent] | None = None,
         alternatives: Mapping[SetOfAlternatives, tuple[Alternative, ...]] = MappingProxyType({}),
         saleable: Mapping[str, Decimal] = MappingProxyType({}),
+        unplaceable: Callable[[str], bool] | None = None,
     ) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
         """
                 Processes a batch of intents, sizes them, applies cross-strategy netting,
@@ -194,6 +195,12 @@ class AllocationEngine:
                 was bought too recently (v4.5, ADR-0105). A sale toward a target goes as
                 far as that; a stated delta is placed as it is stated, for the venue's
                 rule to refuse. An asset it does not name is not held back.
+
+        ``unplaceable`` says of an asset that the caller places no order for it, whatever
+                the budget says: it trades in a currency the caller does not settle, so its
+                price is no figure of the budget's (v4.5, V45-F47). Asked only of a batch
+                that comes to more than the budget: such an order then commits nothing,
+                and the others are judged without it.
         """
         started = AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
         if not intents:
@@ -456,7 +463,17 @@ class AllocationEngine:
         # Read once: a property computing the same figure each time (v4.3, TD-138).
         available = state.budget.available_global_capital
         remaining = available - outstanding
-        if committed > available or (committed > state.budget.maximum_exposure):
+        exposure = state.budget.maximum_exposure
+        if (committed > available or committed > exposure) and unplaceable is not None:
+            # What the caller will refuse whatever is decided here is no reason to refuse
+            # the rest: yen counted as dollars dropped every order of the batch (V45-F47).
+            emitted = [
+                (order, _ZERO_MONEY if unplaceable(order.asset_id) else commitment, reduces)
+                for order, commitment, reduces in emitted
+            ]
+            total_notional = sum((commitment for _, commitment, _ in emitted), _ZERO_MONEY)
+            committed = outstanding + total_notional
+        if committed > available or committed > exposure:
             reason = (
                 "Requested notional plus outstanding commitment exceeds global "
                 "capital or exposure limits."

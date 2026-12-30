@@ -25,11 +25,15 @@ class StrategyValidationError(StrategyRuntimeError):
 
 
 class HookExecutionError(StrategyRuntimeError):
-    """Raised when a strategy hook throws an unhandled exception.
+    """A strategy's hook that failed.
 
-    A hook has no time limit: a run is single-threaded, so nothing outside a
-    hook could stop it, and a host that needs one runs the run in a process it
-    can end.
+    Exported, and raised nowhere (V45-F15): a hook that throws fails its strategy and not the
+    run. Its name begins the text of the failure the run records
+    (:attr:`~alphalab.runtime.run.RunState.strategy_failures`), which is where to look.
+
+    A hook has no time limit: a run is single-threaded, so nothing outside a hook
+    could stop it, and a host that needs one runs the run in a process it can end.
+    The name is kept by the 4.x contract.
     """
 
 

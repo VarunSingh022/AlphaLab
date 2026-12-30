@@ -9,12 +9,11 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Open | 4 |
-| Fixed | 42 |
+| Fixed | 47 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 19 |
+| bug | 20 |
 | missing functionality | 23 |
 | architectural limitation | 2 |
 | documentation issue | 2 |
@@ -23,7 +22,7 @@ researcher, and what became of it.
 | --- | --- |
 | critical | 2 |
 | major | 24 |
-| moderate | 15 |
+| moderate | 16 |
 | minor | 5 |
 
 ## All of them
@@ -44,8 +43,8 @@ researcher, and what became of it.
 | V45-F12 A contract worth more than a multiple of its price cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F13 One strategy cannot tell another anything | missing functionality | major | 1 | Fixed |
 | V45-F14 A strategy cannot ask to be woken | missing functionality | moderate | 1 | Fixed |
-| V45-F15 Extension points and exceptions that nothing uses | documentation issue | minor | 1 | Open |
-| V45-F16 The engine's own networks cannot be filed or traded | missing functionality | moderate | 1 | Open |
+| V45-F15 Extension points and exceptions that nothing uses | documentation issue | minor | 1 | Fixed |
+| V45-F16 The engine's own networks cannot be filed or traded | missing functionality | moderate | 1 | Fixed |
 | V45-F17 A short first coupon is paid in full and accrues from before the issue | bug | major | 1 | Fixed |
 | V45-F18 Ratio adjustment across a price at or below zero | bug | moderate | 1 | Fixed |
 | V45-F19 Swaps beyond fixed against floating in one currency | missing functionality | major | 1 | Fixed |
@@ -58,12 +57,12 @@ researcher, and what became of it.
 | V45-F26 A short sale's price test cannot be stated | missing functionality | moderate | 1 | Fixed |
 | V45-F27 One limit on position and order size for every instrument | missing functionality | moderate | 1 | Fixed |
 | V45-F28 Rates compounded simply or by the business day cannot be stated | missing functionality | minor | 1 | Fixed |
-| V45-F29 Only prices are ingested from a table | missing functionality | moderate | 1 | Open |
+| V45-F29 Only prices are ingested from a table | missing functionality | moderate | 1 | Fixed |
 | V45-F30 The paper venue books a contract as a share | missing functionality | moderate | 1 | Fixed |
 | V45-F31 A contract's multiplier is annotated as a whole number | documentation issue | minor | 1 | Fixed |
 | V45-F32 A holder's right to convert a holding cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F33 Vanilla rate options have no terms and no value | missing functionality | moderate | 1 | Fixed |
-| V45-F34 A contract on realized variance has no value before it settles | missing functionality | minor | 1 | Open |
+| V45-F34 A contract on realized variance has no value before it settles | missing functionality | minor | 1 | Fixed |
 | V45-F35 A book of futures reads their notional as its equity | bug | major | 1 | Fixed |
 | V45-F36 Two option strikes half a tick apart share one identifier | bug | major | 1 | Fixed |
 | V45-F37 A chain takes two contracts of one month under one symbol | bug | major | 1 | Fixed |
@@ -76,6 +75,7 @@ researcher, and what became of it.
 | V45-F44 A payment smaller than a cent stops the run | bug | major | 1 | Fixed |
 | V45-F45 A holding exchanged for a contract that pays its gains as they are made loses its cost | bug | moderate | 1 | Fixed |
 | V45-F46 No option can settle against a price below zero | bug | major | 1 | Fixed |
+| V45-F47 An order in a currency the run does not settle refused the whole batch | bug | moderate | 1 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -303,7 +303,7 @@ researcher, and what became of it.
 
 ## V45-F15: Extension points and exceptions that nothing uses
 
-*documentation issue, minor; phase 1; **Open***
+*documentation issue, minor; phase 1; **Fixed***
 
 - **Where.** allocation.AllocationOptimizer, data.DataExtractorProtocol, distributed.JobRunnerProtocol, portfolio_optimizer.AlphaSignalProtocol, replay.DataLoaderProtocol, reporting.ExportProtocol, research.ResearchProtocol; ten exceptions documented 'Raised when'; feature_store's cache events
 - **What it is for.** Say where a researcher's own code goes.
@@ -314,10 +314,12 @@ researcher, and what became of it.
 - **Who meets it.** Anyone extending the engine
 - **Solution.** The 4.x contract keeps the names: each says that nothing uses it and names what to use instead, and a test holds the list.
 - **What must hold.** Every exported protocol is consumed or says it is not; every exception is raised or says it is not.
+- **What was done.** Each name says that nothing uses it and what to use instead, and a test that follows every import holds both halves. The census found more than the finding had: nine protocols, ten exceptions, six events and one enumeration.
+- **Held by.** `tests/regression/test_names_nothing_uses_say_so.py::test_a_name_with_no_use_says_it_has_none`, `tests/regression/test_names_nothing_uses_say_so.py::test_a_name_that_says_it_has_no_use_has_none`, `tests/regression/test_names_nothing_uses_say_so.py::test_what_is_told_by_its_shape_is_read_where_this_says`, `tests/regression/test_names_nothing_uses_say_so.py::test_the_reader_finds_what_it_looks_for`
 
 ## V45-F16: The engine's own networks cannot be filed or traded
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/deep_learning
 - **What it is for.** Train networks in pure Python.
@@ -328,6 +330,8 @@ researcher, and what became of it.
 - **Who meets it.** Machine-learning research on a bare install
 - **Solution.** A dense and a recurrent model that satisfy the protocol, their captures canonical.
 - **What must hold.** Fitted, filed, restored to the same bytes and traded through a run; the same predictions after.
+- **What was done.** DenseNetwork and RecurrentNetwork are models of the protocol, windowed makes their rows and ModelSignal keeps the same window (ADR-0115).
+- **Held by.** `tests/unit/deep_learning/test_network_models.py::test_a_step_is_down_the_slope_of_the_loss_it_says`, `tests/unit/deep_learning/test_network_models.py::test_without_a_hidden_layer_it_comes_to_what_least_squares_does`, `tests/unit/deep_learning/test_network_models.py::test_a_hidden_layer_learns_what_no_line_can`, `tests/unit/deep_learning/test_network_models.py::test_a_recurrent_network_remembers_how_a_window_began`, `tests/unit/deep_learning/test_network_models.py::test_what_was_learned_is_its_bytes_and_comes_back_from_them`, `tests/unit/deep_learning/test_network_models.py::test_an_artifact_that_is_not_what_it_says_is_refused`, `tests/unit/deep_learning/test_network_models.py::test_a_weight_counts_a_row_and_a_penalty_holds_the_weights_down`, `tests/unit/deep_learning/test_network_models.py::test_a_feature_that_never_moves_and_a_label_that_does_not_are_no_trouble`, `tests/unit/deep_learning/test_network_models.py::test_every_choice_is_checked`, `tests/unit/deep_learning/test_network_models.py::test_what_a_network_cannot_be_fitted_on_is_refused`, `tests/unit/deep_learning/test_network_models.py::test_a_window_is_every_measure_at_every_step_oldest_first`, `tests/integration/test_a_network_is_filed_and_traded.py::test_it_trades_as_the_bytes_it_was_filed_by_say`
 
 ## V45-F17: A short first coupon is paid in full and accrues from before the issue
 
@@ -523,7 +527,7 @@ researcher, and what became of it.
 
 ## V45-F29: Only prices are ingested from a table
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/data/ingestion.py
 - **What it is for.** Turn a file into a dataset with provenance.
@@ -534,6 +538,8 @@ researcher, and what became of it.
 - **Who meets it.** Everyone
 - **Solution.** Declared columns for a table of dated events, read into the schedule's own types with the digest of the file.
 - **What must hold.** A table read twice is one identity; a malformed row is refused by line; a run built from it cites it.
+- **What was done.** read_dated reads a table of dividends, splits, exchange rates, funding, borrow or fixings into the schedule's own records, each refused row by its line, with a version a run's provenance cites (ADR-0116). The finding was partly wrong: observations, events and fundamentals already had readers of their own (alphalab.api.ingest_observations, ingest_events, ingest_fundamentals), which the archaeology did not count.
+- **Held by.** `tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_each_row_is_a_dividend_or_is_refused_by_its_line`, `tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_a_table_read_twice_is_one_version_and_read_otherwise_another`, `tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_a_run_is_paid_what_the_files_say_and_cites_them`, `tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_rates_funding_borrow_and_fixings_arrive_in_files_too`, `tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_a_source_that_contradicts_itself_or_says_nothing_is_refused`
 
 ## V45-F30: The paper venue books a contract as a share
 
@@ -601,7 +607,7 @@ researcher, and what became of it.
 
 ## V45-F34: A contract on realized variance has no value before it settles
 
-*missing functionality, minor; phase 1; **Open***
+*missing functionality, minor; phase 1; **Fixed***
 
 - **Where.** alphalab/options
 - **What it is for.** Value volatility products.
@@ -612,6 +618,8 @@ researcher, and what became of it.
 - **Who meets it.** Equity and index volatility
 - **Solution.** Realized variance under a stated convention, the fair strike replicated from a smile, and the value between.
 - **What must hold.** A flat smile's fair strike is its variance; accrual by hand.
+- **What was done.** Realized variance under a stated convention, what a smile or a strip implies of the rest, and the value of both together; a variance swap in a run is a forward on what is realized (ADR-0114).
+- **Held by.** `tests/unit/options/test_variance.py::test_what_is_realized_is_counted_as_the_contract_says`, `tests/unit/options/test_variance.py::test_a_flat_smiles_fair_variance_is_its_own`, `tests/unit/options/test_variance.py::test_a_skewed_smiles_is_gatherals_integral_over_d2`, `tests/unit/options/test_variance.py::test_hestons_expected_variance_is_read_back_from_its_own_options`, `tests/unit/options/test_variance.py::test_a_venues_strikes_say_the_same_the_closer_they_are`, `tests/unit/options/test_variance.py::test_a_swap_goes_from_what_is_implied_to_what_was_realized`, `tests/unit/options/test_variance.py::test_what_is_no_variance_is_refused`, `tests/integration/test_a_variance_swap_in_a_run.py::test_it_is_worth_its_two_parts_each_day_and_what_was_realized_at_the_end`
 
 ## V45-F35: A book of futures reads their notional as its equity
 
@@ -804,3 +812,19 @@ researcher, and what became of it.
 - **What must hold.** A put and a call settled in cash either side of zero, one that delivers, a share refused, and the resolver outside a run.
 - **What was done.** Any finite value is taken, and a run settles by one below zero where the deliverable's economics or the option's terms say it may be there (ADR-0112).
 - **Held by.** `tests/integration/test_options_struck_below_nothing.py::test_a_put_struck_at_five_pays_out_when_the_price_is_below_nothing`, `tests/integration/test_options_struck_below_nothing.py::test_what_is_never_worth_less_than_nothing_is_not_settled_there`, `tests/integration/test_options_struck_below_nothing.py::test_one_settled_in_cash_pays_how_far_it_went`, `tests/unit/options/test_normal_model.py::test_an_expiry_below_nothing_is_resolved_where_the_contract_says_it_may_be`, `tests/integration/test_margin_option_repricing.py::test_while_the_underlying_is_below_nothing_an_option_is_margined_by_its_own_terms`
+
+## V45-F47: An order in a currency the run does not settle refused the whole batch
+
+*bug, moderate; phase 1; **Fixed***
+
+- **Where.** alphalab/allocation/engine.py, alphalab/runtime/_pipeline/routing.py
+- **What it is for.** Judge a batch of orders against the capital the budget allows.
+- **Expected.** A request for an instrument in a currency the run does not settle is refused for that, and the others are judged without it.
+- **Observed.** It was weighed against the budget at its own price first: a thousand shares at 2,400 yen came to 2,400,000 dollars, and every order of the batch was refused as over the budget.
+- **To see it.** Two shares bought in one instant, one of them in yen, in a run that settles dollars alone. Found writing example 113.
+- **What it costs.** A strategy with one instrument the run was not configured for traded nothing, and was told the wrong reason.
+- **Who meets it.** Every book over more than one market
+- **Solution.** Such an order commits nothing when a batch comes to more than the budget; it is then refused for its currency, as it was.
+- **What must hold.** The dollar share is bought and the yen one refused by name; a batch that passed in v4.4 is recorded as v4.4 recorded it; an order too large by itself is still refused.
+- **What was done.** AllocationEngine.allocate takes unplaceable, asked only of a batch over the budget.
+- **Held by.** `tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_the_rest_of_the_batch_is_placed_and_the_currency_is_named`, `tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_one_that_passed_is_recorded_as_it_was`, `tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_an_order_that_is_too_much_by_itself_is_still_refused`

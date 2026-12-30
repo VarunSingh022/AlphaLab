@@ -218,8 +218,10 @@ network, one-dimensional convolution, an LSTM cell and regressor trained
 through time, and scaled dot-product and self-attention. Every learnable
 component's backward pass is checked against `numerical_gradient` in its own
 tests. It is the reference a framework's arithmetic can be checked against,
-and it teaches. It is not a model of the protocol: research-scale networks come
-through the adapter above.
+and it teaches. Since v4.5 (ADR-0115) two models of the protocol are made of it,
+`DenseNetwork` and `RecurrentNetwork` (`docs/ML.md`): a small network can be
+searched, filed and traded with no framework installed. Research-scale networks
+come through the adapter above.
 
 ## What an episode step costs
 

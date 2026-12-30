@@ -50,7 +50,12 @@ __all__ = ["BrokerConnectorProtocol"]
 
 
 class BrokerConnectorProtocol(Protocol):
-    """Pure functional interface defining generic multi-broker interaction."""
+    """Many brokers behind one interface, each operation returning the state and what happened.
+
+    Nothing in AlphaLab takes one (V45-F15). A run reaches a venue through a
+    :class:`~alphalab.broker.engine.BrokerProtocol`, which a venue's connector implements
+    (``docs/INTEGRATION.md``). The name is kept by the 4.x contract.
+    """
 
     def connect(
         self, state: BrokerConnectorState, timestamp: float

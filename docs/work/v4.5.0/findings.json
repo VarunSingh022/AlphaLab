@@ -395,8 +395,14 @@
    "severity": "minor",
    "solution": "The 4.x contract keeps the names: each says that nothing uses it and names what to use instead, and a test holds the list.",
    "regression": "Every exported protocol is consumed or says it is not; every exception is raised or says it is not.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/regression/test_names_nothing_uses_say_so.py::test_a_name_with_no_use_says_it_has_none",
+    "tests/regression/test_names_nothing_uses_say_so.py::test_a_name_that_says_it_has_no_use_has_none",
+    "tests/regression/test_names_nothing_uses_say_so.py::test_what_is_told_by_its_shape_is_read_where_this_says",
+    "tests/regression/test_names_nothing_uses_say_so.py::test_the_reader_finds_what_it_looks_for"
+   ],
+   "done": "Each name says that nothing uses it and what to use instead, and a test that follows every import holds both halves. The census found more than the finding had: nine protocols, ten exceptions, six events and one enumeration."
   },
   {
    "id": "V45-F16",
@@ -413,8 +419,22 @@
    "severity": "moderate",
    "solution": "A dense and a recurrent model that satisfy the protocol, their captures canonical.",
    "regression": "Fitted, filed, restored to the same bytes and traded through a run; the same predictions after.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/deep_learning/test_network_models.py::test_a_step_is_down_the_slope_of_the_loss_it_says",
+    "tests/unit/deep_learning/test_network_models.py::test_without_a_hidden_layer_it_comes_to_what_least_squares_does",
+    "tests/unit/deep_learning/test_network_models.py::test_a_hidden_layer_learns_what_no_line_can",
+    "tests/unit/deep_learning/test_network_models.py::test_a_recurrent_network_remembers_how_a_window_began",
+    "tests/unit/deep_learning/test_network_models.py::test_what_was_learned_is_its_bytes_and_comes_back_from_them",
+    "tests/unit/deep_learning/test_network_models.py::test_an_artifact_that_is_not_what_it_says_is_refused",
+    "tests/unit/deep_learning/test_network_models.py::test_a_weight_counts_a_row_and_a_penalty_holds_the_weights_down",
+    "tests/unit/deep_learning/test_network_models.py::test_a_feature_that_never_moves_and_a_label_that_does_not_are_no_trouble",
+    "tests/unit/deep_learning/test_network_models.py::test_every_choice_is_checked",
+    "tests/unit/deep_learning/test_network_models.py::test_what_a_network_cannot_be_fitted_on_is_refused",
+    "tests/unit/deep_learning/test_network_models.py::test_a_window_is_every_measure_at_every_step_oldest_first",
+    "tests/integration/test_a_network_is_filed_and_traded.py::test_it_trades_as_the_bytes_it_was_filed_by_say"
+   ],
+   "done": "DenseNetwork and RecurrentNetwork are models of the protocol, windowed makes their rows and ModelSignal keeps the same window (ADR-0115)."
   },
   {
    "id": "V45-F17",
@@ -755,8 +775,15 @@
    "severity": "moderate",
    "solution": "Declared columns for a table of dated events, read into the schedule's own types with the digest of the file.",
    "regression": "A table read twice is one identity; a malformed row is refused by line; a run built from it cites it.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_each_row_is_a_dividend_or_is_refused_by_its_line",
+    "tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_a_table_read_twice_is_one_version_and_read_otherwise_another",
+    "tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_a_run_is_paid_what_the_files_say_and_cites_them",
+    "tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_rates_funding_borrow_and_fixings_arrive_in_files_too",
+    "tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_a_source_that_contradicts_itself_or_says_nothing_is_refused"
+   ],
+   "done": "read_dated reads a table of dividends, splits, exchange rates, funding, borrow or fixings into the schedule's own records, each refused row by its line, with a version a run's provenance cites (ADR-0116). The finding was partly wrong: observations, events and fundamentals already had readers of their own (alphalab.api.ingest_observations, ingest_events, ingest_fundamentals), which the archaeology did not count."
   },
   {
    "id": "V45-F30",
@@ -885,8 +912,18 @@
    "severity": "minor",
    "solution": "Realized variance under a stated convention, the fair strike replicated from a smile, and the value between.",
    "regression": "A flat smile's fair strike is its variance; accrual by hand.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/options/test_variance.py::test_what_is_realized_is_counted_as_the_contract_says",
+    "tests/unit/options/test_variance.py::test_a_flat_smiles_fair_variance_is_its_own",
+    "tests/unit/options/test_variance.py::test_a_skewed_smiles_is_gatherals_integral_over_d2",
+    "tests/unit/options/test_variance.py::test_hestons_expected_variance_is_read_back_from_its_own_options",
+    "tests/unit/options/test_variance.py::test_a_venues_strikes_say_the_same_the_closer_they_are",
+    "tests/unit/options/test_variance.py::test_a_swap_goes_from_what_is_implied_to_what_was_realized",
+    "tests/unit/options/test_variance.py::test_what_is_no_variance_is_refused",
+    "tests/integration/test_a_variance_swap_in_a_run.py::test_it_is_worth_its_two_parts_each_day_and_what_was_realized_at_the_end"
+   ],
+   "done": "Realized variance under a stated convention, what a smile or a strip implies of the rest, and the value of both together; a variance swap in a run is a forward on what is realized (ADR-0114)."
   },
   {
    "id": "V45-F35",
@@ -1163,6 +1200,29 @@
     "tests/integration/test_margin_option_repricing.py::test_while_the_underlying_is_below_nothing_an_option_is_margined_by_its_own_terms"
    ],
    "done": "Any finite value is taken, and a run settles by one below zero where the deliverable's economics or the option's terms say it may be there (ADR-0112)."
+  },
+  {
+   "id": "V45-F47",
+   "phase": 1,
+   "title": "An order in a currency the run does not settle refused the whole batch",
+   "where": "alphalab/allocation/engine.py, alphalab/runtime/_pipeline/routing.py",
+   "responsibility": "Judge a batch of orders against the capital the budget allows.",
+   "expected": "A request for an instrument in a currency the run does not settle is refused for that, and the others are judged without it.",
+   "observed": "It was weighed against the budget at its own price first: a thousand shares at 2,400 yen came to 2,400,000 dollars, and every order of the batch was refused as over the budget.",
+   "reproduction": "Two shares bought in one instant, one of them in yen, in a run that settles dollars alone. Found writing example 113.",
+   "impact": "A strategy with one instrument the run was not configured for traded nothing, and was told the wrong reason.",
+   "affects": "Every book over more than one market",
+   "kind": "bug",
+   "severity": "moderate",
+   "solution": "Such an order commits nothing when a batch comes to more than the budget; it is then refused for its currency, as it was.",
+   "regression": "The dollar share is bought and the yen one refused by name; a batch that passed in v4.4 is recorded as v4.4 recorded it; an order too large by itself is still refused.",
+   "status": "Fixed",
+   "tests": [
+    "tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_the_rest_of_the_batch_is_placed_and_the_currency_is_named",
+    "tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_one_that_passed_is_recorded_as_it_was",
+    "tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_an_order_that_is_too_much_by_itself_is_still_refused"
+   ],
+   "done": "AllocationEngine.allocate takes unplaceable, asked only of a batch over the budget."
   }
  ]
 }

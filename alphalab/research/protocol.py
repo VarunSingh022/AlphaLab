@@ -121,6 +121,10 @@ class ResearchPayload:
 
 
 class ResearchProtocol(Protocol):
-    """Pure functional interface for providing research data."""
+    """Something that has a :class:`ResearchPayload` to give.
+
+    Nothing in AlphaLab takes one (V45-F15). :class:`~alphalab.research.engine.ResearchEngine` is
+    given the payload itself. The name is kept by the 4.x contract.
+    """
 
     def get_research_payload(self) -> ResearchPayload: ...

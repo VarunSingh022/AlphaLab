@@ -5,7 +5,13 @@ from typing import Protocol
 
 
 class AlphaSignalProtocol(Protocol):
-    """Pure functional interface defining incoming strategy alpha signals."""
+    """Expected returns, and the confidence in each, by asset.
+
+    Nothing in AlphaLab takes one (V45-F15). The optimizers are given expected returns as
+    values (:class:`~alphalab.portfolio_optimizer.construction.ConstructionProblem`), and what
+    scores assets inside a strategy is a :class:`~alphalab.strategy.compose.Signal`. The name is
+    kept by the 4.x contract.
+    """
 
     @property
     def expected_returns(self) -> Mapping[str, float]:
@@ -19,7 +25,12 @@ class AlphaSignalProtocol(Protocol):
 
 
 class RiskModelProtocol(Protocol):
-    """Pure functional interface defining incoming risk models."""
+    """Volatilities and covariances, by asset.
+
+    Nothing in AlphaLab takes one (V45-F15). The optimizers are given a
+    :class:`~alphalab.analytics.risk_model.CovarianceMatrix`, as a value. The name is kept by the
+    4.x contract.
+    """
 
     @property
     def asset_volatilities(self) -> Mapping[str, float]:

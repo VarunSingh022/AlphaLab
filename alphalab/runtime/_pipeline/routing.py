@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import replace
 from decimal import Decimal
+from functools import partial
 from types import MappingProxyType
 from typing import Final, NamedTuple
 
@@ -599,6 +600,7 @@ def _allocate(
         declined=declined,
         alternatives=_alternatives_working(state, intents) if names_a_set else _NO_SETS,
         saleable=_most_saleable(state, {intent.instrument for intent in intents}, timestamp),
+        unplaceable=partial(_settled_elsewhere, state),
     )
     if not declined:
         return allocation, requests, ()
@@ -609,6 +611,18 @@ def _allocate(
         )
         for each in declined
     )  # fmt: skip
+
+
+def _settled_elsewhere(state: ExecutionPipelineState, asset_id: str) -> bool:
+    """Whether ``asset_id`` trades in a currency this run does not settle.
+
+    :func:`_settlement_refusal` drops its order for that, with the reason. Until v4.5 its
+    price was counted against the budget first, as if it were the budget's currency.
+    """
+
+    registry = state.config.instruments
+    currency = None if registry is None else _currency_of(registry, asset_id)
+    return currency is not None and currency not in state.config.settlement_currencies
 
 
 def _instrument_grid(

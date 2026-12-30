@@ -17,6 +17,12 @@ class PortfolioCreated(PortfolioEvent):
 
 @dataclass(frozen=True, slots=True)
 class PortfolioUpdated(PortfolioEvent):
+    """A portfolio changed.
+
+    Exported, and never emitted (V45-F15): what changed it is, as a :class:`WeightsCalculated` or a
+    :class:`Rebalanced`. The name is kept by the 4.x contract.
+    """
+
     portfolio_id: str
 
 
@@ -47,4 +53,10 @@ class ConstraintViolated(PortfolioEvent):
 
 @dataclass(frozen=True, slots=True)
 class ExposureUpdated(PortfolioEvent):
+    """A portfolio's exposure changed.
+
+    Exported, and never emitted (V45-F15): a run's exposures are the risk engine's, whose
+    :class:`alphalab.risk.events.ExposureUpdated` says so. The name is kept by the 4.x contract.
+    """
+
     portfolio_id: str

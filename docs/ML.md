@@ -1,7 +1,8 @@
 # Machine Learning: A Trained Model Is Its Bytes
 
 `alphalab.ml` (v4.3, ADR-0064) holds what supervised research needs:
-- a protocol a model implements, and three reference models;
+- a protocol a model implements, and three reference models, with two networks beside
+  them (v4.5);
 - the binding of a trained model to the artifact store that names it;
 - labels that know when they became known, and point-in-time panels;
 - weights by label uniqueness.
@@ -82,6 +83,49 @@ threshold, and a subsample is drawn from SHA-256 of the seed, the same on every
 interpreter. Each captures canonical JSON -- sorted keys, floats by their
 shortest `repr` -- and a restore refuses bytes that parse but are not the
 model's own capture, so one model has one artifact.
+
+## Networks, with no framework
+
+`alphalab.deep_learning` has two models of the same protocol (v4.5, ADR-0115), written in pure
+Python:
+
+| Model | A row is | Stated |
+| --- | --- | --- |
+| `DenseNetwork` | A day's features | `hidden` widths, `activation`, `task`, `learning_rate`, `epochs`, `penalty`, `shuffled` |
+| `RecurrentNetwork` | A window: the same measures at each of `steps` steps | `steps`, `hidden`, `task`, `learning_rate`, `epochs`, `penalty`, `shuffled` |
+
+`NetworkTask` says whether it is trained on the label or on the probability that the label is one.
+Each feature is set to a mean of nothing and a deviation of one by the rows it is fitted on, and
+those figures are part of what is captured (`NetworkFit`), so a row to predict is set by the past
+alone. A fit goes through `exp` and `tanh`: numerical class 3.
+
+A window is a row whose columns say which step they are, oldest first:
+
+```python
+from alphalab.deep_learning import NetworkTask, RecurrentNetwork
+from alphalab.ml import FeatureMatrix, TrainingSet, windowed
+
+returns = FeatureMatrix.of(("ret",), [(0.01,), (-0.01,), (0.02,), (0.01,), (-0.02,), (0.01,)])
+seen = windowed(returns, 2)  # ret@1, ret@0: five rows of two days each
+network = RecurrentNetwork(
+    steps=2,
+    hidden=4,
+    task=NetworkTask.REGRESSION,
+    learning_rate=0.05,
+    epochs=20,
+    penalty=0.0,
+    shuffled=True,
+)
+fitted = network.fit(TrainingSet(seen, (0.02, 0.01, -0.02, 0.01, 0.0)), seed=7)
+```
+
+Windows of several instruments are made one instrument at a time, so that none reaches from the end
+of one into the start of another. `ModelSignal(..., steps=2)` keeps the same window as the market is
+shown and names it the same way (`docs/AUTHORING_STRATEGIES.md`). A window handed over backwards, or
+a step short, is refused. `examples/114_train_a_network_file_it_and_trade_it.py` runs the whole path.
+
+These are for a few hundred weights and a few thousand rows. A larger network is a framework's, through
+`alphalab-models` below.
 
 ## Artifacts: filing, declaring, restoring
 
@@ -248,7 +292,7 @@ splitters each instant's label end.
 
 ## Deep learning and reinforcement learning
 
-A PyTorch network is a model like any other here, through `alphalab-models`'
-`torch` extra. Episodes over datasets, declared action spaces and policies
+A network is a model like any other here: `DenseNetwork` and `RecurrentNetwork` with nothing
+installed, and a PyTorch network through `alphalab-models`' `torch` extra. Episodes over datasets, declared action spaces and policies
 traded as strategies are `docs/REINFORCEMENT_AND_DEEP_LEARNING.md`'s. Array
 backends and screening evaluators are `alphalab-compute`'s.

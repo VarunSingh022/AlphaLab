@@ -83,6 +83,9 @@ EXAMPLES = (
     "109_close_an_arbitrage_by_converting.py",
     "110_an_option_when_oil_is_worth_less_than_nothing.py",
     "111_swap_one_currency_for_another.py",
+    "112_sell_variance_and_settle_at_what_was_realized.py",
+    "113_pay_a_run_from_the_files_that_say_so.py",
+    "114_train_a_network_file_it_and_trade_it.py",
 )
 
 

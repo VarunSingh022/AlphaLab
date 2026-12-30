@@ -56,6 +56,14 @@
 "reporting_value",
 "strategy_id"
 ],
+"alphalab.backtesting.DatedColumns": [
+"build",
+"reads",
+"settles"
+],
+"alphalab.backtesting.DatedReading": [
+"read"
+],
 "alphalab.backtesting.FillPolicy": [
 "decide"
 ],
@@ -252,6 +260,9 @@
 "alphalab.model_registry.SelfIdentified": [
 "evidence_identity",
 "evidence_kind"
+],
+"alphalab.options.TotalVarianceSmile": [
+"total_variance"
 ],
 "alphalab.options.models.PathPayoff": [
 "canonical",
@@ -522,7 +533,7 @@
 "__init__": "method (self, max_weight_per_asset=..., min_weight_per_asset=..., allow_shorting=..., enforce_integer_quantities=...)"
 },
 "alphalab.allocation.AllocationEngine": {
-"allocate": "static (state, intents, market_prices, sizing_model, constraints, timestamp, budget_prices=..., *, positions=..., working=..., lots=..., minimum_notionals=..., multipliers=..., declined=..., alternatives=..., saleable=...)",
+"allocate": "static (state, intents, market_prices, sizing_model, constraints, timestamp, budget_prices=..., *, positions=..., working=..., lots=..., minimum_notionals=..., multipliers=..., declined=..., alternatives=..., saleable=..., unplaceable=...)",
 "apply_execution": "static (state, order_id, executed_notional, timestamp)",
 "apply_lifecycle": "static (state, asset_id, closed, delivered_asset=..., delivered=..., unit_value=...)",
 "apply_split": "static (state, asset_id, ratio)",
@@ -1642,6 +1653,13 @@
 "decide": "method (self, context)",
 "walk": "method (self, context, levels, *, whole_units)"
 },
+"alphalab.backtesting.BorrowColumns": {
+"__init__": "method (self, asset, effective_at, annual_rate, available=...)",
+"build": "method (self, row)",
+"by_asset": "static (records)",
+"reads": "method (self)",
+"settles": "method (self, record)"
+},
 "alphalab.backtesting.CalendarSessions": {
 "__init__": "method (self, calendar)"
 },
@@ -1677,12 +1695,32 @@
 "key": "property",
 "rates_on": "method (self, day)"
 },
+"alphalab.backtesting.DatedColumns": {
+"__init__": "method (self, *args, **kwargs)",
+"build": "method (self, row)",
+"reads": "method (self)",
+"settles": "method (self, record)"
+},
+"alphalab.backtesting.DatedInputs": {
+"__init__": "method (self, name, records, rejected, version)",
+"citation": "property"
+},
+"alphalab.backtesting.DatedReading": {
+"__init__": "method (self, *args, **kwargs)",
+"read": "method (self, text)"
+},
 "alphalab.backtesting.DeliveredExchange": {
 "__init__": "method (self, exchange, at, deliveries, payment_at=..., convention=...)"
 },
 "alphalab.backtesting.DeliveryAmendment": {
 "__init__": "method (self, holding, effective_at, asset_id, at, change, delivers_at=..., units=..., reference=...)",
 "key": "property"
+},
+"alphalab.backtesting.DistributionColumns": {
+"__init__": "method (self, asset, per_unit, at, currency=..., currency_is=..., paid_at=..., withholding=..., kind=..., reference=...)",
+"build": "method (self, row)",
+"reads": "method (self)",
+"settles": "method (self, record)"
 },
 "alphalab.backtesting.ElectiveExchange": {
 "__init__": "method (self, alternatives, default, announced_at, deadline, at, reference, payment_at=..., proration=..., record_at=..., corrections=..., deliveries=..., convention=...)",
@@ -1730,8 +1768,26 @@
 "alphalab.backtesting.FixedInterval": {
 "__init__": "method (self, seconds, origin)"
 },
+"alphalab.backtesting.FixingColumns": {
+"__init__": "method (self, fixed_on, value, published_at, index=..., index_is=...)",
+"build": "method (self, row)",
+"reads": "method (self)",
+"settles": "method (self, record)"
+},
 "alphalab.backtesting.Funding": {
 "__init__": "method (self, amount, currency, at)"
+},
+"alphalab.backtesting.FundingRateColumns": {
+"__init__": "method (self, asset, rate, at)",
+"build": "method (self, row)",
+"reads": "method (self)",
+"settles": "method (self, record)"
+},
+"alphalab.backtesting.FxRateColumns": {
+"__init__": "method (self, base, quote, rate, as_of, source)",
+"build": "method (self, row)",
+"reads": "method (self)",
+"settles": "method (self, record)"
 },
 "alphalab.backtesting.ImmediateFill": {
 "__init__": "method (self)",
@@ -1946,6 +2002,12 @@
 "__init__": "method (self, participation_rate, sizes_required)",
 "decide": "method (self, context)"
 },
+"alphalab.backtesting.SplitColumns": {
+"__init__": "method (self, asset, at, after, before=...)",
+"build": "method (self, row)",
+"reads": "method (self)",
+"settles": "method (self, record)"
+},
 "alphalab.backtesting.StaticFill": {
 "__init__": "method (self, status=..., quantity=...)",
 "decide": "method (self, context)"
@@ -2025,6 +2087,9 @@
 },
 "alphalab.backtesting.rates_payments": {
 "()": "function (record, calendars, paid, *, start, end, fixings=..., prints=...)"
+},
+"alphalab.backtesting.read_dated": {
+"()": "function (table, name, source, columns, reading, *, assets=...)"
 },
 "alphalab.backtesting.realized_pnl": {
 "()": "function (result)"
@@ -3521,6 +3586,15 @@
 "alphalab.deep_learning.DenseLayer": {
 "__init__": "method (self, weights, bias, activation)"
 },
+"alphalab.deep_learning.DenseNetwork": {
+"__init__": "method (self, hidden, activation, task, learning_rate, epochs, penalty, shuffled, fitted=...)",
+"capture": "method (self)",
+"fit": "method (self, training, *, seed)",
+"hyperparameters": "method (self)",
+"model_kind": "property",
+"predict": "method (self, features)",
+"restore": "class (artifact)"
+},
 "alphalab.deep_learning.LSTMCell": {
 "__init__": "method (self, forget_gate, input_gate, candidate_gate, output_gate, hidden_size)"
 },
@@ -3535,6 +3609,19 @@
 },
 "alphalab.deep_learning.LSTMStepCache": {
 "__init__": "method (self, previous, forget, input, candidate, output, state, cell_tanh)"
+},
+"alphalab.deep_learning.NetworkFit": {
+"__init__": "method (self, features, centres, scales, label_centre, label_scale, layers)",
+"scaled": "method (self, row)"
+},
+"alphalab.deep_learning.RecurrentNetwork": {
+"__init__": "method (self, steps, hidden, task, learning_rate, epochs, penalty, shuffled, fitted=...)",
+"capture": "method (self)",
+"fit": "method (self, training, *, seed)",
+"hyperparameters": "method (self)",
+"model_kind": "property",
+"predict": "method (self, features)",
+"restore": "class (artifact)"
 },
 "alphalab.deep_learning.SelfAttentionCache": {
 "__init__": "method (self, query, key, value, attention)"
@@ -6709,7 +6796,7 @@
 "restore": "class (artifact)"
 },
 "alphalab.ml.ModelSignal": {
-"__init__": "method (self, model, features, assets, timezone)",
+"__init__": "method (self, model, features, assets, timezone, *, steps=...)",
 "capture": "method (self)",
 "read": "method (self, record)",
 "restore": "method (self, state)",
@@ -6861,6 +6948,12 @@
 },
 "alphalab.ml.walk_forward_split": {
 "()": "function (n_samples, n_splits, min_train_size, expanding=...)"
+},
+"alphalab.ml.window_names": {
+"()": "function (names, steps)"
+},
+"alphalab.ml.windowed": {
+"()": "function (features, steps)"
 },
 "alphalab.model_registry.ArtifactRef": {
 "__init__": "method (self, uri, media_type=..., checksum=..., size_bytes=...)"
@@ -7143,6 +7236,10 @@
 "alphalab.options.ExpirationResult": {
 "__init__": "method (self, contract_symbol, outcome, moneyness, contracts, intrinsic_per_unit, cash_flow, underlying_units)"
 },
+"alphalab.options.FairVariance": {
+"__init__": "method (self, total, years, wings)",
+"rate": "property"
+},
 "alphalab.options.Greeks": {
 "__init__": "method (self, delta, gamma, theta, vega, rho)"
 },
@@ -7168,6 +7265,13 @@
 },
 "alphalab.options.SurfaceRefusal": {
 "__init__": "method (self, contract_symbol, strike, expiry, reason)"
+},
+"alphalab.options.TotalVarianceSmile": {
+"__init__": "method (self, *args, **kwargs)",
+"total_variance": "method (self, log_moneyness)"
+},
+"alphalab.options.VarianceConvention": {
+"__init__": "method (self, periods_per_year, expected, subtracts_mean=...)"
 },
 "alphalab.options.VolPoint": {
 "__init__": "method (self, strike, expiry, implied_vol)"
@@ -7215,6 +7319,9 @@
 },
 "alphalab.options.expiries": {
 "()": "function (chain)"
+},
+"alphalab.options.fair_variance": {
+"()": "function (smile, years, *, wings, steps)"
 },
 "alphalab.options.foreign_rate": {
 "()": "function (rate)"
@@ -7404,6 +7511,9 @@
 "alphalab.options.puts": {
 "()": "function (chain)"
 },
+"alphalab.options.realized_variance": {
+"()": "function (prices, convention)"
+},
 "alphalab.options.resolve_expiration": {
 "()": "function (contract, contracts, settlement_price, policy)"
 },
@@ -7415,6 +7525,9 @@
 },
 "alphalab.options.strikes_for_expiry": {
 "()": "function (chain, expiry)"
+},
+"alphalab.options.strip_variance": {
+"()": "function (quotes, *, forward, years, discount)"
 },
 "alphalab.options.surface_expiries": {
 "()": "function (surface)"
@@ -7430,6 +7543,9 @@
 },
 "alphalab.options.time_to_expiry_years": {
 "()": "function (contract, valuation_timestamp)"
+},
+"alphalab.options.variance_swap_value": {
+"()": "function (*, strike, observed, remaining, convention, discount)"
 },
 "alphalab.persistence.FileRunStateStore": {
 "__init__": "method (self, root)",

@@ -201,6 +201,42 @@ or less. In a run the statement is `OptionTerms.allows_negative_prices`, and an 
 settlement value below zero where that or the deliverable's economics allow it. Example 110 holds a
 put to -37.63.
 
+## Variance, realized and implied
+
+A variance swap pays the variance its underlying turns out to have had, less a strike. What it is worth
+on any day is what has been realized and what the smile says of the rest (v4.5,
+[ADR-0114](ADR/0114-a-variance-swap-is-a-forward-on-what-is-realized.md)):
+
+```python
+from alphalab.options import (
+    VarianceConvention,
+    fair_variance,
+    realized_variance,
+    variance_swap_value,
+)
+from alphalab.options.models import SviParameters
+
+daily = VarianceConvention(periods_per_year=252, expected=63)
+smile = SviParameters(a=0.004, b=0.05, rho=-0.6, m=0.01, sigma=0.12)
+fair = fair_variance(smile, 0.25, wings=(-3.0, 3.0), steps=1_000)
+at_the_money = smile.total_variance(0.0) / 0.25
+assert at_the_money < fair.rate  # a skew is worth something
+struck = variance_swap_value(
+    strike=fair.rate, observed=[4_000.0], remaining=fair, convention=daily, discount=0.99
+)
+assert abs(struck) < 1e-15
+assert abs(realized_variance([4_000.0, 4_040.0], daily) - 0.0099503**2 * 252 / 63) < 1e-8
+```
+
+- **What is counted** is the contract's to say: `VarianceConvention` states how many observations make a
+  year, how many returns were expected at the start and whether a mean is taken out.
+- **What is implied** is read from a smile between the wings you state, by a strip of options that needs
+  no model of volatility. `strip_variance` reads the strikes a venue lists, by the rule its volatility
+  index uses.
+- **In a run it is a forward**: a `FORWARD` record on an `INDEX` record of what is realized, delivered in
+  cash at the strike, marked at `variance_swap_value` and settled by a `ForwardDelivery` at
+  `realized_variance`. Example 112 sells one.
+
 ## Choosing a tolerance and a gradient step
 
 A fit can only reach a tolerance its objective allows. Two measurements in
@@ -256,6 +292,8 @@ margin as the worst scenario loss by hand and reconciles the cash to the cent.
   is written on (`docs/RATES.md`): a simulated path is of one price.
 - American exercise under Heston, local volatility or the normal model: a
   simulated payoff is paid at maturity.
+- A volatility swap, and the cap on a single name's variance swap: each is an option on variance
+  (ADR-0114).
 - SSVI, eSSVI and other surface parameterizations, and local volatility
   calibrated to prices rather than read from a checked SVI surface.
 - A Heston fit from any start: its objective is ill-conditioned, and from some

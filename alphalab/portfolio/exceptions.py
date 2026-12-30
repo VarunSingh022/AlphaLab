@@ -14,7 +14,12 @@ class InvalidTransactionError(PortfolioError):
 
 
 class PositionNotFoundError(PortfolioError):
-    """Raised when operating on a non-existent position."""
+    """An operation on a position the book does not hold.
+
+    Exported, and raised nowhere (V45-F15). The operations that need one refuse as an
+    :class:`InvalidTransactionError`, and a position not held reads as ``None``.
+    The name is kept by the 4.x contract.
+    """
 
 
 class MixedCurrencyValuationError(PortfolioError):

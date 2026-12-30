@@ -16,6 +16,11 @@ class ExecutionValidationError(ExecutionError):
 
 
 class InvalidExecutionStateError(ExecutionError):
-    """Raised when an execution state transition is invalid."""
+    """An execution moved where it could not go.
+
+    Exported, and raised nowhere (V45-F15). Execution state is an append-only record and has no
+    transition to refuse; a malformed execution is an :class:`ExecutionValidationError`.
+    The name is kept by the 4.x contract.
+    """
 
     pass

@@ -12,4 +12,9 @@ class CryptoInputError(CryptoError):
 
 
 class CryptoComputationError(CryptoError):
-    """Raised when a computation cannot produce a defined result."""
+    """A computation with no defined result.
+
+    Exported, and raised nowhere (V45-F15). What cannot be computed is refused by its inputs, as a
+    :class:`CryptoInputError`.
+    The name is kept by the 4.x contract.
+    """

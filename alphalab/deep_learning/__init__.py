@@ -13,6 +13,11 @@ regressor -- and attention: the backward pass of softmax(QK^T/sqrt(d))V and a
 self-attention layer with trained query, key and value projections (ledger
 SCF-004). Until then both were forward-only, deliberately, because an unchecked
 gradient is worse than none.
+
+What a strategy trades is a model, and two of these are (v4.5, ADR-0115):
+:class:`DenseNetwork` and :class:`RecurrentNetwork` are
+:class:`~alphalab.ml.protocol.Model`, fitted on named features, filed by their
+bytes and restored to the same ones.
 """
 
 from alphalab.deep_learning.activations import (
@@ -79,6 +84,14 @@ from alphalab.deep_learning.lstm import (
     train_lstm,
     train_lstm_step,
 )
+from alphalab.deep_learning.models import (
+    DENSE_NETWORK_KIND,
+    RECURRENT_NETWORK_KIND,
+    DenseNetwork,
+    NetworkFit,
+    NetworkTask,
+    RecurrentNetwork,
+)
 from alphalab.deep_learning.network import (
     Sequential,
     forward_network,
@@ -88,6 +101,8 @@ from alphalab.deep_learning.network import (
 )
 
 __all__ = [
+    "DENSE_NETWORK_KIND",
+    "RECURRENT_NETWORK_KIND",
     "ActivationType",
     "AttentionGradients",
     "AttentionOutput",
@@ -100,11 +115,15 @@ __all__ = [
     "DenseForwardCache",
     "DenseGradients",
     "DenseLayer",
+    "DenseNetwork",
     "LSTMCell",
     "LSTMGradients",
     "LSTMRegressor",
     "LSTMState",
     "LSTMStepCache",
+    "NetworkFit",
+    "NetworkTask",
+    "RecurrentNetwork",
     "SelfAttentionCache",
     "SelfAttentionGradients",
     "SelfAttentionLayer",

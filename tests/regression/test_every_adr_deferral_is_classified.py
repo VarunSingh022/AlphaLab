@@ -358,6 +358,16 @@ CLASSIFIED: dict[tuple[str, str], str] = {
         "A bond that repays its principal as it goes is not a floater with notionals",
     ): "FUT-010",
     ("0113", "A cap's volatility is one, unless the model says otherwise"): "BDY-015",
+    # ADR-0114, v4.5: a contract on realized variance.
+    ("0114", "A cap on what is paid is not valued"): "BDY-015",
+    ("0114", "A volatility swap is not"): "BDY-015",
+    ("0114", "A price that jumps pays less than the strip says"): "BDY-015",
+    # ADR-0115, v4.5: networks as models.
+    ("0115", "It is pure Python, one row at a time"): "LIM-001",
+    ("0115", "It stops when it is told to"): "LIM-001",
+    # ADR-0116, v4.5: dated tables.
+    ("0116", "It checks what a table says of itself"): "LIM-001",
+    ("0116", "It reads delimited text and rows in memory"): "LIM-001",
 }
 
 

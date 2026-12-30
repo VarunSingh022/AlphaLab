@@ -32,7 +32,9 @@ What v4.5 added
 
 A third model, for what may be worth nothing or less: Bachelier's normal one
 (`normal_price`, `normal_greeks`, `implied_normal_volatility`), and contracts
-that say they may be struck there (`OptionContract.allows_negative_prices`).
+that say they may be struck there (`OptionContract.allows_negative_prices`). And
+contracts on realized variance: what has been realized, what a smile or a strip of
+options implies of the rest, and the two together (`variance_swap_value`).
 """
 
 from alphalab.options.binomial import (
@@ -99,6 +101,15 @@ from alphalab.options.strategy import (
     net_premium,
     signed_quantity,
 )
+from alphalab.options.variance import (
+    FairVariance,
+    TotalVarianceSmile,
+    VarianceConvention,
+    fair_variance,
+    realized_variance,
+    strip_variance,
+    variance_swap_value,
+)
 from alphalab.options.volatility_surface import (
     ExpiryInterpolation,
     SurfaceRefusal,
@@ -127,6 +138,7 @@ __all__ = [
     "ExpirationPolicy",
     "ExpirationResult",
     "ExpiryInterpolation",
+    "FairVariance",
     "Greeks",
     "ImpliedVolatility",
     "ImpliedVolatilityError",
@@ -143,6 +155,8 @@ __all__ = [
     "PricingModel",
     "SettlementStyle",
     "SurfaceRefusal",
+    "TotalVarianceSmile",
+    "VarianceConvention",
     "VolPoint",
     "VolSlice",
     "VolatilitySurface",
@@ -158,6 +172,7 @@ __all__ = [
     "compute_pnl",
     "dividend_yield",
     "expiries",
+    "fair_variance",
     "foreign_rate",
     "implied_normal_volatility",
     "implied_vol_across_expiries",
@@ -173,13 +188,16 @@ __all__ = [
     "occ_symbol",
     "open_option_position",
     "puts",
+    "realized_variance",
     "resolve_expiration",
     "resolve_strategy_expiration",
     "signed_quantity",
     "strikes_for_expiry",
+    "strip_variance",
     "surface_expiries",
     "surface_from_chain",
     "surface_slice",
     "term_structure",
     "time_to_expiry_years",
+    "variance_swap_value",
 ]

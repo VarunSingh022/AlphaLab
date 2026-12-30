@@ -1,6 +1,6 @@
 # AlphaLab Examples
 
-One hundred and eleven runnable scripts, each demonstrating one part of AlphaLab against
+One hundred and fourteen runnable scripts, each demonstrating one part of AlphaLab against
 its real public API. Every one of them runs:
 
 ```bash
@@ -8,7 +8,7 @@ python examples/01_research.py
 ```
 
 They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all one hundred and eleven are
+paths far more thoroughly under `tests/` — but all one hundred and fourteen are
 executed as a release gate, and a change that breaks one is a change that breaks
 a documented API.
 
@@ -129,6 +129,9 @@ a documented API.
 | 109 | `109_close_an_arbitrage_by_converting.py` | **Close an arbitrage by converting** (v4.5, ADR-0111): a convertible bond bought, its shares sold short, and one turned into the other for the same gain wherever the shares have gone; a fund's units made of their basket to deliver against a short of them; and a request the terms do not allow, which moves nothing |
 | 110 | `110_an_option_when_oil_is_worth_less_than_nothing.py` | **An option when oil is worth less than nothing** (v4.5, ADR-0112): a lognormal model and a normal one that agree at the money and nowhere else, down to a strike of -10 only one of them can state; a put struck at 5 held through a backtest to its expiry at -37.63; and an average and a payoff written in the example, each priced by simulation |
 | 111 | `111_swap_one_currency_for_another.py` | **Swap one currency for another** (v4.5, ADR-0113): five years of euros against dollars, worth nothing at the spot rate and 15 on every 100 after the euro has moved, unless the dollar side is set again each quarter; six months of one held through a backtest, its principal and its interest booked in each currency; and a right to receive a fixed rate exercised into a swap whose first period is a short one |
+| 112 | `112_sell_variance_and_settle_at_what_was_realized.py` | **Sell variance and settle at what was realized** (v4.5, ADR-0114): what a whole smile implies beside its volatility at the money; a hundred thousand of it sold for a quarter as a forward on what is realized, marked each week and settled at the variance the index had; and the same quarter with one day down 12% |
+| 113 | `113_pay_a_run_from_the_files_that_say_so.py` | **Pay a run from the files that say so** (v4.5, ADR-0116): a dividend file with an unknown share, an amount that is no number and a row given twice, each refused by its line; a thousand shares split and paid a dividend on the day the file says, and another thousand paid theirs in whole yen; and the version of each file, cited by the run it paid |
+| 114 | `114_train_a_network_file_it_and_trade_it.py` | **Train a network, file it and trade it** (v4.5, ADR-0115): a pattern in two days' moves that a ridge calls no better than a coin and a recurrent network calls nine times in ten, on days neither saw; the network filed by its bytes, restored from its name and saying the same; and traded over those days by a strategy that keeps the same window |
 
 ## Reading order
 

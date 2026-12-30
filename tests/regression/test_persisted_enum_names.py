@@ -41,6 +41,8 @@ NAMED: dict[str, tuple[str, ...]] = {
     "alphalab.instrument.controls.BandAction": ("REFUSE", "CAP"),
     # v4.5 (V45-F26): where a venue lets a short sale be offered.
     "alphalab.instrument.controls.ShortSalePrice": ("ABOVE_BID", "AT_ASK"),
+    # v4.5 (V45-F16): a network's layers, in the bytes it is filed by.
+    "alphalab.deep_learning.activations.ActivationType": ("LINEAR", "RELU", "SIGMOID", "TANH"),
     # Phase 4 (FUT-033): a halt's computed uncross, by its tie-break and priority.
     "alphalab.instrument.controls.AuctionTieBreak": ("HIGHEST", "LOWEST", "NEAREST_REFERENCE"),
     "alphalab.instrument.controls.AuctionPriority": ("PUBLISHED_FIRST", "PRO_RATA"),
@@ -231,6 +233,8 @@ NAMED: dict[str, tuple[str, ...]] = {
 
 #: Every enum written by value that a decoder reads: its values.
 VALUES: dict[str, tuple[str, ...]] = {
+    # v4.5 (V45-F16): what a network is trained to say.
+    "alphalab.deep_learning.models.NetworkTask": ("regression", "classification"),
     # v4.3 (ADR-0070): an L3 feed's resting order's side, written only when a
     # run's books were built from orders.
     "alphalab.market.depth.BookSide": ("bid", "ask"),

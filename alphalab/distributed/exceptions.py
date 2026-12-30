@@ -16,4 +16,9 @@ class InvalidJobStateError(DistributedError):
 
 
 class InvalidNodeStateError(DistributedError):
-    """Raised when an illegal operation is attempted on a WorkerNode."""
+    """An operation a worker's state does not allow.
+
+    Exported, and raised nowhere (V45-F15). A worker that cannot take a job is refused as a
+    :class:`DistributedValidationError`.
+    The name is kept by the 4.x contract.
+    """

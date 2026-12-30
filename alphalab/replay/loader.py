@@ -17,6 +17,10 @@ class HistoricalEventProtocol(Protocol):
 
 
 class DataLoaderProtocol(Protocol):
-    """Protocol for components that load historical data blocks into memory."""
+    """Historical events of a span of time, loaded into memory.
+
+    Nothing in AlphaLab takes one (V45-F15). A replay is given its events, and a backtest its
+    :class:`~alphalab.backtesting.dataset.MarketDataset`. The name is kept by the 4.x contract.
+    """
 
     def load(self, start_time: float, end_time: float) -> tuple[HistoricalEventProtocol, ...]: ...
