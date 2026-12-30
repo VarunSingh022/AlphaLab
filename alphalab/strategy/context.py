@@ -249,6 +249,35 @@ class RiskViewProtocol(Protocol):
 
 
 @runtime_checkable
+class ShortSaleViewProtocol(Protocol):
+    """A universe view that says what a venue asks of a short sale's price now (v4.5, ADR-0105).
+
+    The view the pipeline hands a strategy implements it, as :attr:`StrategyContext.universe`.
+    A protocol of its own, as :class:`MarginViewProtocol` is.
+    """
+
+    def short_sale_price(self, asset_id: str) -> Any | None:
+        """The :class:`~alphalab.instrument.controls.ShortSalePrice` in force, or ``None``."""
+        ...
+
+
+@runtime_checkable
+class ResaleViewProtocol(Protocol):
+    """A portfolio view that says how much of a holding its venue lets be sold now (v4.5, ADR-0105).
+
+    The view the pipeline hands a strategy implements it, as :attr:`StrategyContext.portfolio`.
+    A protocol of its own, as :class:`MarginViewProtocol` is.
+    """
+
+    def sellable(self, asset_id: str) -> Any:
+        """The units held long, less what was bought too recently to be sold; zero when none.
+
+        What is working to be sold already is among them: it is in ``context.orders``.
+        """
+        ...
+
+
+@runtime_checkable
 class MarginViewProtocol(Protocol):
     """A risk view that reads what an account on margin and its dealers require (v4.4, ADR-0097).
 
@@ -486,6 +515,9 @@ class NoPortfolio:
         return None
 
     def quantity(self, asset_id: str) -> Decimal:
+        return Decimal("0")
+
+    def sellable(self, asset_id: str) -> Decimal:
         return Decimal("0")
 
     def cash(self, currency: str) -> Decimal:
@@ -848,6 +880,9 @@ class NoUniverse:
         return False
 
     def price_band(self, asset_id: str) -> tuple[Decimal, Decimal] | None:
+        return None
+
+    def short_sale_price(self, asset_id: str) -> Any | None:
         return None
 
     def borrow(self, asset_id: str) -> tuple[Decimal | None, Decimal] | None:

@@ -7,6 +7,9 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
+
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
 from alphalab.market.events import MarketEvent
@@ -16,6 +19,7 @@ from alphalab.portfolio.settlement import _indexed
 from alphalab.portfolio.types import TransactionType
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.packing import packed
+from alphalab.runtime._pipeline.resale import _still_held_back
 from alphalab.runtime.retention import slack, trimmed
 
 
@@ -53,7 +57,8 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
     portfolio = state.portfolio
     portfolio_events = trimmed(portfolio.events, audit)
     ledger = portfolio.ledger
-    transactions = trimmed(ledger.transactions, _ledger_bound(portfolio, policy.results))
+    held = partial(_still_held_back, state)
+    transactions = trimmed(ledger.transactions, _ledger_bound(portfolio, policy.results, held))
     if transactions is not ledger.transactions:
         # Its own object while nothing of it is trimmed: a ledger keeps where its
         # accruals stand, and a new one reads all of itself to find them (LIM-006).
@@ -85,7 +90,9 @@ def _in_the_open_instant(events: AppendOnlyLog[MarketEvent], bound: int | None) 
     return events[len(events) - bound - 1].timestamp == events[-1].timestamp
 
 
-def _ledger_bound(portfolio: PortfolioState, bound: int | None) -> int | None:
+def _ledger_bound(
+    portfolio: PortfolioState, bound: int | None, held: Callable[[], int] = lambda: 0
+) -> int | None:
     """The ledger's bound, widened so nothing a restore rebuilds from is trimmed.
 
     A restore rebuilds the fills not yet settled (FUT-015) from the ledger they
@@ -93,7 +100,8 @@ def _ledger_bound(portfolio: PortfolioState, bound: int | None) -> int | None:
     (FUT-023): trimming one before it settles or posts would lose an obligation
     (ACC-015). The bound grows to keep the oldest such transaction and
     everything after it -- a settlement cycle's fills, a period's days -- and
-    only while one is open.
+    only while one is open. ``held`` is how far back the purchases reach that may not be sold
+    yet, which say how much of a holding may (v4.5, ADR-0105).
     """
 
     if bound is None:
@@ -103,7 +111,7 @@ def _ledger_bound(portfolio: PortfolioState, bound: int | None) -> int | None:
         # Nothing is trimmed until a log stands that far past its bound, and a
         # wider bound is further off: asked on every record, this is not (v4.4).
         return bound
-    return max(bound, _needed(portfolio))
+    return max(bound, _needed(portfolio), held())
 
 
 def _needed(portfolio: PortfolioState) -> int:

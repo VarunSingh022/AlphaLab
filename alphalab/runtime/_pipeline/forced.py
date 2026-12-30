@@ -51,11 +51,12 @@ from alphalab.runtime._pipeline.margin import (
     _forced_target,
     _trading_step,
     _value_of_one,
-    _venue_blocks,
 )
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
+from alphalab.runtime._pipeline.resale import _sellable
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
 from alphalab.runtime._pipeline.values import _whole_units
+from alphalab.runtime._pipeline.venue_rules import _stopped
 from alphalab.runtime._pipeline.working import _end_unfilled
 from alphalab.strategy.events import Intent, IntentKind
 
@@ -93,14 +94,27 @@ def _least_traded(state: ExecutionPipelineState, asset_id: str, step: Decimal | 
 
 
 def _forced_size(
-    state: ExecutionPipelineState, asset_id: str, required: Decimal, held: Decimal
+    state: ExecutionPipelineState, asset_id: str, required: Decimal, held: Decimal, at: float
 ) -> Decimal:
-    """What is traded where ``required`` units of a position of ``held`` have to be.
+    """What is traded where ``required`` units of a position of ``held``, signed, have to be.
 
     Rounded up to what the run trades the instrument in and to its smallest order, and
-    never past the position. Zero when no order the instrument takes is within it.
+    never past the position, nor past what of a long the venue lets be sold at ``at``
+    (ADR-0105). Zero when no order the instrument takes is within it.
     """
 
+    registry = state.config.instruments
+    if held > 0 and registry is not None and registry.resold and asset_id in registry.resold:
+        most = _sellable(state, asset_id, at)
+        required, held = min(required, most), min(held, most)
+        if held == 0:
+            return _ZERO
+    economics = _economics_of(state, asset_id)
+    lot = None if economics is None else economics.lot
+    if lot is not None and lot.closes_remainder and held > 0:
+        # The venue takes the odd part of a holding, so all of it can go (V45-F04).
+        least = max(required, _least_traded(state, asset_id, None))
+        return lot.least_sale(min(least, held), held)
     held = held.copy_abs()
     step = _trading_step(state, asset_id, held)
     least = _least_traded(state, asset_id, step)
@@ -116,17 +130,24 @@ def _at_once(
 ) -> Decimal:
     """How much of a forced trade of ``size`` one order may be, by the run's own limit on one.
 
-    ``RiskLimits.order_size`` bounds an order, and not what a lender, a dealer or the
-    account's margin requires. What is over it is traded at the steps after, each order as
-    large as one may be. Zero where the limit admits no order the instrument takes.
+    ``RiskLimits.order_size``, and the instrument's own beside it, bound an order, and not
+    what a lender, a dealer or the account's margin requires. What is over it is traded at
+    the steps after, each order as large as one may be. Zero where the limit admits no order
+    the instrument takes.
     """
 
     ctx = ACCOUNTING_CONTEXT
-    limit = state.risk.active_limits.order_size
-    most = min(size, limit.max_quantity)
+    limits = state.risk.active_limits
+    own = limits.limit_of(asset_id) if limits.instruments else None
+    most, notional = min(size, limits.order_size.max_quantity), limits.order_size.max_notional
+    if own is not None:
+        if own.max_order_quantity is not None:
+            most = min(most, own.max_order_quantity)
+        if own.max_order_notional is not None:
+            notional = min(notional, own.max_order_notional)
     value = _value_of_one(state, asset_id, rates, at)
-    if value and ctx.multiply(most, value) > limit.max_notional:
-        most = ctx.divide(limit.max_notional, value)
+    if value and ctx.multiply(most, value) > notional:
+        most = ctx.divide(notional, value)
     if most >= size:
         return size
     step = _trading_step(state, asset_id, size)
@@ -205,7 +226,8 @@ def _puts_off(
     sale. It trades at its instrument's next turn, and what it leaves is called for then.
     A resting limit or stop is never asked of: it is a price the strategy waits for (ACC-016).
 
-    Not one the venue holds, by a halt or a band its price is outside: until v4.4 a
+    Not one the venue holds, by a halt, a band its price is outside or a locked limit
+    (ADR-0105): until v4.4 a
     halted position's order kept every other from being reduced. And a package trades
     only at an instant that prices every leg and fills each whole, which need not come.
     So its leg puts a trade off for one instant, the first it might have traded at, and is
@@ -213,7 +235,7 @@ def _puts_off(
     """
 
     price = state.market_prices.get(order.asset_id)
-    if price is None or _venue_blocks(state, order.asset_id, at, price):
+    if price is None or _stopped(state, order.asset_id, order.side, at, price):
         return state, False
     if _PACKAGE not in order.metadata:
         return state, True

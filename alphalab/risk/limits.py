@@ -31,12 +31,21 @@ dimension may hold -- every instrument of one sector, one issuer, one country
 says which bucket the order's instrument is in and what the bucket holds,
 before and after (:class:`~alphalab.risk.projection.BucketExposure`), as it
 says the order's price.
+
+One instrument's own limits (v4.5)
+----------------------------------
+:class:`InstrumentLimit` bounds one instrument's orders and its position: an
+exchange's position limit and its largest order, a desk's cap on one name, a
+name that may only be reduced. It is asked beside the account's
+:class:`OrderSizeLimit` and :class:`PositionLimit`, so the tighter refuses.
 """
 
+from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import UTC, date, time, timedelta
 from decimal import Decimal
-from typing import Final
+from itertools import pairwise
+from typing import Any, Final
 
 from alphalab.common.instant import datetime_at
 from alphalab.data.exceptions import DataValidationError
@@ -279,6 +288,63 @@ class ClassificationLimit:
         return self.dimension == dimension and self.label == label
 
 
+def _named(limit: "InstrumentLimit") -> str:
+    return limit.asset_id
+
+
+@dataclass(frozen=True, slots=True)
+class InstrumentLimit:
+    """What one instrument's orders, and its position, may reach (v4.5, ADR-0105).
+
+    Each is ``None`` where it states none, and at least one is stated. The position's are
+    reduce-only, as :class:`PositionLimit` is: an order that does not grow the position is
+    never refused by them, so a limit of zero is an instrument that may only be reduced.
+
+    Attributes:
+        asset_id: The instrument.
+        max_order_quantity: The largest single order, in units.
+        max_order_notional: The largest single order's value, in the base currency.
+        max_quantity: The largest absolute signed position after the order and every working
+            order, in units.
+        max_notional: The largest absolute value of that position, in the base currency.
+
+    Raises:
+        RiskValidationError: If it names no instrument, states no limit, or states one that is
+            negative or not finite.
+    """
+
+    asset_id: str
+    max_order_quantity: Decimal | None = None
+    max_order_notional: Decimal | None = None
+    max_quantity: Decimal | None = None
+    max_notional: Decimal | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.asset_id, str) or not self.asset_id:
+            raise RiskValidationError(
+                f"An instrument's limit names the instrument, got {self.asset_id!r}."
+            )
+        stated = self.stated()
+        if not stated:
+            raise RiskValidationError(f"The limit on {self.asset_id} states nothing.")
+        for name, limit in stated.items():
+            if not isinstance(limit, Decimal) or not limit.is_finite() or limit < 0:
+                raise RiskValidationError(
+                    f"{name} must be a finite, non-negative Decimal, got {limit!r}."
+                )
+
+    def stated(self) -> dict[str, Decimal]:
+        """Each limit it states, by its field's name."""
+
+        held = {
+            "max_order_quantity": self.max_order_quantity,
+            "max_order_notional": self.max_order_notional,
+            "max_quantity": self.max_quantity,
+            "max_notional": self.max_notional,
+        }
+        return {name: limit for name, limit in held.items() if limit is not None}
+
+
 @dataclass(frozen=True, slots=True)
 class RiskLimits:
     """Aggregated risk limits configuration for an account or strategy.
@@ -297,6 +363,9 @@ class RiskLimits:
     #: Limits on the buckets of classification dimensions (v3.12, ledger
     #: OFE-001). Empty by default: no bucket is limited, as before.
     classification: tuple[ClassificationLimit, ...] = ()
+    #: One instrument's own limits, beside the account's, one entry to each and in the order
+    #: of their identifiers (v4.5). Empty by default.
+    instruments: tuple[InstrumentLimit, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.classification, tuple):
@@ -306,6 +375,45 @@ class RiskLimits:
                 raise RiskValidationError(
                     f"classification holds ClassificationLimit values, got {limit!r}."
                 )
+        if not self.instruments and type(self.instruments) is tuple:
+            return
+        own = tuple(self.instruments)
+        for each in own:
+            if not isinstance(each, InstrumentLimit):
+                raise RiskValidationError(
+                    f"instruments holds InstrumentLimit values, got {each!r}."
+                )
+        ordered = tuple(sorted(own, key=_named))
+        for before, after in pairwise(ordered):
+            if before.asset_id == after.asset_id:
+                raise RiskValidationError(f"{after.asset_id} is limited twice.")
+        object.__setattr__(self, "instruments", ordered)
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The limits' fields, ``instruments`` only where one has limits of its own.
+
+        So limits that state none are written, and a run or a specification under them is
+        identified, as before one could.
+        """
+
+        return {
+            "order_size": self.order_size,
+            "position": self.position,
+            "exposure": self.exposure,
+            "leverage": self.leverage,
+            "margin": self.margin,
+            "daily_loss": self.daily_loss,
+            "drawdown": self.drawdown,
+            "classification": self.classification,
+            **({"instruments": self.instruments} if self.instruments else {}),
+        }
+
+    def limit_of(self, asset_id: str) -> InstrumentLimit | None:
+        """``asset_id``'s own limits, or ``None`` where it has none."""
+
+        own = self.instruments
+        at = bisect_left(own, asset_id, key=_named)
+        return own[at] if at < len(own) and own[at].asset_id == asset_id else None
 
     def bucket_limits(self, dimension: str, label: str | None) -> tuple[ClassificationLimit, ...]:
         """The limits binding the bucket ``label`` of ``dimension``.

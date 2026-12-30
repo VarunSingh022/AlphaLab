@@ -34,13 +34,26 @@ from alphalab.common.ids import IdStreamPosition
 from alphalab.common.order_terms import OrderTerms
 from alphalab.conventions.contract_value import ContractValue, InverseValue
 from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
-from alphalab.instrument.snapshot import InstrumentRegistrySnapshot
+from alphalab.conventions.lot import LotSpecification
+from alphalab.core.enums import AssetType
+from alphalab.instrument.controls import BandAction, PriceBand, ReferenceBand
+from alphalab.instrument.snapshot import InstrumentRegistryRecord, InstrumentRegistrySnapshot
 from alphalab.lifecycle import digest_run
 from alphalab.market.bar import TimeFrame
 from alphalab.persistence import deserialize, serialize
 from alphalab.persistence.exceptions import StateDecodeError
 from alphalab.portfolio.amounts import CurrencyAmounts
-from alphalab.risk.limits import DailyLossLimit
+from alphalab.risk.limits import (
+    DailyLossLimit,
+    DrawdownLimit,
+    ExposureLimit,
+    InstrumentLimit,
+    LeverageLimit,
+    MarginLimit,
+    OrderSizeLimit,
+    PositionLimit,
+    RiskLimits,
+)
 from alphalab.runtime.retention import RetentionPolicy
 from alphalab.runtime.run_snapshot import RunObjects, capture, from_primitives, restore
 from alphalab.runtime.schedule_check import ScheduleBinding
@@ -543,12 +556,45 @@ OURS: tuple[Any, ...] = (
     CurrencyAmounts({"USD": Decimal("1.50")}),
     DailyLossLimit(Decimal("250"), "America/New_York", time(9, 30)),
     IdStreamPosition(seed=7, draws=3),
+    InstrumentRegistryRecord(
+        "600000",
+        AssetType.EQUITY,
+        "XSHG",
+        "CNY",
+        None,
+        MappingProxyType({}),
+        (),
+        dimensions=MappingProxyType({}),
+        resale=MappingProxyType({"basis": "TRADING_DAYS", "offset_days": 1}),
+    ),
     InstrumentEconomics(
         Decimal("1"), SettlementModel.PERPETUAL, value=InverseValue(Decimal("100"))
     ),
     InstrumentRegistrySnapshot(instruments=()),
+    LotSpecification(Decimal("100"), Decimal("100"), closes_remainder=True),
     OrderTerms.limit(Decimal("99.5"), one_of="exit"),
+    PriceBand("X", 1.0, None, Decimal("9.5"), Decimal("11"), BandAction.CAP, locks=True),
+    ReferenceBand(
+        "X",
+        1.0,
+        None,
+        BandAction.REFUSE,
+        Decimal("0.1"),
+        Decimal("0.1"),
+        stale_after=5.0,
+        locks=True,
+    ),
     RetentionPolicy(results=5),
+    RiskLimits(
+        OrderSizeLimit(Decimal(1), Decimal(2)),
+        PositionLimit(Decimal(3), Decimal(4)),
+        ExposureLimit(Decimal(5), Decimal(6)),
+        LeverageLimit(Decimal(7)),
+        MarginLimit(Decimal(8)),
+        None,
+        DrawdownLimit(Decimal("0.5")),
+        instruments=(InstrumentLimit("X", max_quantity=Decimal(9)),),
+    ),
     RunProvenance("result", "0" * 64, ScheduleBinding("alphalab.schedule_binding.v1", None)),
     TimeFrame.parse("90s"),
 )

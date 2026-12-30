@@ -56,6 +56,29 @@ unless an entry below says it was wrong.
   policies are each order's, as they were, so a saved run goes on as it began, and their words
   now say so. `LiquidityContext` takes `taken`, for a policy of a caller's own that says it
   shares, and `ExecutionState` keeps it.
+- **What a venue lets an order do** (ADR-0105). Each is stated where the rule is, dated where the
+  rule is, and an instrument that states none trades as it did.
+  - **An odd remainder may be sold** (V45-F04). `LotSpecification` takes `closes_remainder`: of 130
+    shares in lots of 100, the 30 that a bonus issue left could never be sold, and are now, whole
+    or with the rest. `admits_sale`, `largest_sale` and `least_sale` say what a venue takes.
+  - **Shares bought today are sold from the day the market says** (V45-F05). `InstrumentRecord` takes
+    `resale`, a `SettlementRule`: mainland China's shares from the next trading day, holidays
+    counted. What was held before stays saleable, and `context.portfolio.sellable(asset_id)`
+    (`ResaleViewProtocol`) says how much that is.
+  - **A price limit may lock** (V45-F11). `PriceBand` and `ReferenceBand` take `locks`: a purchase at
+    the limit up, and a sale at the limit down, wait until someone trades with them, a margin
+    call's own sale included.
+  - **A short sale's price is tested** (V45-F26). `ShortSaleTest`, with `ShortSalePrice.ABOVE_BID` for
+    Regulation SHO's Rule 201 and `AT_ASK` for Hong Kong's tick rule, is declared in
+    `TradingControls` or delivered during a run. `context.universe.short_sale_price(asset_id)`
+    (`ShortSaleViewProtocol`) says what is in force.
+  - **An instrument has limits of its own** (V45-F27). `RiskLimits` takes `instruments`, an
+    `InstrumentLimit` each: the largest order and the largest position, in units or in money. A
+    forced sale is divided into orders the instrument takes.
+  - A registry that states one is written at the instrument snapshot's version 6, and a run limited
+    by one, or told of one, at the pipeline's version 11. A run's stated venue conditions name them.
+  - `DeliveredControl` carries a `ShortSaleTest` as it does a halt; `InstrumentRegistry.resold` names
+    the instruments that hold back what was bought, and `InstrumentRegistryRecord` writes `resale`.
 - **Bonds that begin or end in the middle** (V45-F17, V45-F38). `Bond` takes `first_coupon`, for
   a long first period, and `end_of_month`, for coupons on each month's last day.
 - **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked
@@ -88,6 +111,20 @@ unless an entry below says it was wrong.
 
 ## Fixed
 
+- **A package was not asked what its orders are** (ADR-0106, V45-F40). A leg sold short shares that
+  nobody had to lend, opened a position while the account was being called for margin, or sold units
+  an exchange still owed. Each was refused as an order, and filled in a package.
+- **A package's legs were judged as if the others were not there** (ADR-0106, V45-F41). Two legs of
+  60,000 passed on an account of 100,000, and the run stopped at the fill; a limit of 100,000 on
+  gross exposure let 120,000 through. Each leg is now judged on the book the legs before it leave,
+  so a book that is fully invested can also go from one holding to another in a package that names
+  the sale first, which was refused. What a run records of a package still approved is what it was.
+- **A deployment specification's identity left out its sector, issuer and country limits** (V45-F42).
+  One capped at a quarter in a sector and one not capped had the same identity, and a certificate for
+  one stood for the other. One that states such a limit has another identity than v4.4 gave it, and
+  is built again; any other keeps its own.
+- **An order that must trade at once stayed working** when the price it was reached at was beyond its
+  venue's band (ADR-0105). It goes.
 - **A proportional commission, fee or tax on a contract was of its price and not its worth**
   (V45-F01). Two hundredths of a percent of an index future at 5,000, worth 250,000, was 1.00 and
   is 50.00. Half of one percent on 100 London shares at 250 pence was 125.00 and is 1.25. A run

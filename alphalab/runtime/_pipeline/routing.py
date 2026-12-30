@@ -76,6 +76,7 @@ from alphalab.runtime._pipeline.records import (
     _undelivered_refusal,
 )
 from alphalab.runtime._pipeline.reports import _accepted, _record_venue, _venue_for
+from alphalab.runtime._pipeline.resale import _most_saleable, _resale_refusal
 from alphalab.runtime._pipeline.resized import _filled_by, _gave_way, _signed, _yielded
 from alphalab.runtime._pipeline.risk_checks import (
     _committed_positions,
@@ -84,6 +85,7 @@ from alphalab.runtime._pipeline.risk_checks import (
     _risk_decision,
 )
 from alphalab.runtime._pipeline.settlement import _forward_refusal, _terms_refusal
+from alphalab.runtime._pipeline.venue_rules import _short_sale_refusal
 from alphalab.runtime._pipeline.venues import _await_latency
 from alphalab.runtime._pipeline.working import _work_order
 from alphalab.strategy.events import Intent
@@ -357,6 +359,18 @@ def _route_requests(
             dropped.append((request, undelivered))
             current = _retire_dropped_request(current, request.order_id, instant)
             continue
+        # A short sale is offered where its venue's price test lets it be (ADR-0105).
+        underpriced = _short_sale_refusal(current, event, request, instant)
+        if underpriced is not None:
+            dropped.append((request, underpriced))
+            current = _retire_dropped_request(current, request.order_id, instant)
+            continue
+        # Units bought too recently are not sold, where the venue says so (ADR-0105).
+        too_soon = _resale_refusal(current, request, instant)
+        if too_soon is not None:
+            dropped.append((request, too_soon))
+            current = _retire_dropped_request(current, request.order_id, instant)
+            continue
         unworkable = _terms_refusal(current, request, instant)
         if unworkable is None and current.config.account.forwards is not None:
             # A forward this account must value before it settles, and could not (ADR-0084).
@@ -584,6 +598,7 @@ def _allocate(
         multipliers=multipliers,
         declined=declined,
         alternatives=_alternatives_working(state, intents) if names_a_set else _NO_SETS,
+        saleable=_most_saleable(state, {intent.instrument for intent in intents}, timestamp),
     )
     if not declined:
         return allocation, requests, ()

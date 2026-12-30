@@ -386,6 +386,23 @@ def _own_market(state: ExecutionPipelineState, event: MarketEvent, asset_id: str
 
     if _about(event) == asset_id:
         return event
+    last, ratio = _last_market(state, event, asset_id)
+    if last is None:
+        return MarketEvent(event.event_id, event.timestamp)
+    if ratio is not None:
+        last = _split_as(last, ratio)
+    if isinstance(last, Quote):
+        return QuoteReceived(event.event_id, event.timestamp, last)
+    if isinstance(last, Tick):
+        return TickReceived(event.event_id, event.timestamp, last)
+    return BarClosed(event.event_id, event.timestamp, last)
+
+
+def _last_market(
+    state: ExecutionPipelineState, event: MarketEvent | None, asset_id: str
+) -> tuple[Quote | Tick | Bar | None, Decimal | None]:
+    """What ``asset_id`` last showed, and the ratio of a split since (:func:`_own_market`)."""
+
     market, mark = state.market, state.market_prices[asset_id]
     shown: list[Quote | Tick | Bar | None] = [
         market.latest_quotes.get(asset_id),
@@ -400,18 +417,14 @@ def _own_market(state: ExecutionPipelineState, event: MarketEvent, asset_id: str
         shown.extend(bar for bar in market.latest_bars.values() if bar.asset_id == asset_id)
         last = _latest_shown(shown, mark)
     if last is None:
-        return MarketEvent(event.event_id, event.timestamp)
+        return None, None
     price = _shown_price(last)
     if price != mark and price != 0:
-        last = _split_as(last, ACCOUNTING_CONTEXT.divide(price, mark))
-    if isinstance(last, Quote):
-        return QuoteReceived(event.event_id, event.timestamp, last)
-    if isinstance(last, Tick):
-        return TickReceived(event.event_id, event.timestamp, last)
-    return BarClosed(event.event_id, event.timestamp, last)
+        return last, ACCOUNTING_CONTEXT.divide(price, mark)
+    return last, None
 
 
-def _about(event: MarketEvent) -> str | None:
+def _about(event: MarketEvent | None) -> str | None:
     """The instrument ``event`` is about, or ``None`` when it names none."""
 
     if isinstance(event, QuoteReceived):

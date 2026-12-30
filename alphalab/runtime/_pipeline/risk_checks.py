@@ -9,7 +9,7 @@ imports what it needs from here. Nothing here is public API.
 from __future__ import annotations
 
 import decimal
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Final
 
@@ -159,23 +159,12 @@ def _record_unpriced(
     return evolve(state, unpriced_assets=state.unpriced_assets.set(asset_id, entry))
 
 
-def _evaluate_risk(
-    state: ExecutionPipelineState,
-    request: OrderRequest,
-    timestamp: float,
-    rates: FxRates = NO_RATES,
-) -> tuple[ExecutionPipelineState, RiskDecision]:
-    """Judge ``request`` on the book it would leave: :func:`_risk_decision`, in the state."""
-
-    risk, decision = _risk_decision(state, request, timestamp, rates)
-    return evolve(state, risk=risk), decision
-
-
 def _risk_decision(
     state: ExecutionPipelineState,
     request: OrderRequest,
     timestamp: float,
     rates: FxRates = NO_RATES,
+    beside: Sequence[OrderRequest] = (),
 ) -> tuple[RiskState, RiskDecision]:
     """Judge ``request`` on the book it would leave, counting working orders.
 
@@ -186,7 +175,9 @@ def _risk_decision(
     :mod:`alphalab.risk.projection`): the asset's filled position, the order's
     price in the account's base currency -- converted with the rate in force at
     ``timestamp`` and *not* rounded to a minor unit, because it is a price --
-    and every asset's working orders, read from the OMS's active orders.
+    and every asset's working orders, read from the OMS's active orders. ``beside`` are the
+    legs of its package that fill with it and are not in ``state``, whose margin a declared
+    model reads together (ADR-0106).
     """
 
     position = state.portfolio.positions.get(request.asset_id)
@@ -231,7 +222,9 @@ def _risk_decision(
         working=working,
         buckets=_bucket_exposures(state, request, price, working),
         charge=charge,
-        margin=None if instruments is None else _gate_margin(state, request, rates, timestamp),
+        margin=None
+        if instruments is None
+        else _gate_margin(state, (request, *beside), rates, timestamp),
         # Asked of a purchase alone, and not of one with nothing beside it to pay for.
         payment=_payment(state, request, price, held, working, rates, timestamp, aside)
         if buying and (held < 0 or active)
@@ -305,7 +298,7 @@ def _fills_at_once(state: ExecutionPipelineState, request: OrderRequest) -> bool
 
 
 def _gate_margin(
-    state: ExecutionPipelineState, request: OrderRequest, rates: FxRates, at: float
+    state: ExecutionPipelineState, requests: Sequence[OrderRequest], rates: FxRates, at: float
 ) -> tuple[Decimal, Decimal] | None:
     """The risk gate's margin figure, when the account declares a margin model (FUT-019).
 
@@ -318,7 +311,7 @@ def _gate_margin(
     registry = state.config.instruments
     if registry is None or registry.margin_model is None:
         return None
-    projected = _projected_margin(state, request, rates, at)
+    projected = _projected_margin(state, requests, rates, at)
     if projected is None:
         return None
     equity, initial = projected

@@ -10,10 +10,16 @@ in single shares with odd lots routinely accepted; an Indian derivative trades
 only in exchange-declared lots that the exchange revises; a Japanese equity
 trades in units of 100; a crypto venue quotes a step size with eight decimals.
 None of those is the default, so :class:`LotSpecification` has none.
+
+A bonus issue, a split or a rights issue leaves a holding that is no whole number of
+lots. Some venues take the odd part back: Shanghai sells what of a balance is less than a
+lot, all of it in one order. A venue that does says so
+(:attr:`LotSpecification.closes_remainder`), and at any other the part stays where it is.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import (
     ROUND_FLOOR,
@@ -24,12 +30,12 @@ from decimal import (
     InvalidOperation,
     Overflow,
 )
-from typing import Final
+from typing import Any, Final
 
 from alphalab.common.arithmetic import ACCOUNTING_PRECISION
 from alphalab.conventions.exceptions import ConventionInputError, ConventionViolationError
 
-__all__ = ["LotSpecification", "lots_in", "round_down_to_lot"]
+__all__ = ["LotSpecification", "lot_from_primitives", "lots_in", "round_down_to_lot"]
 
 #: Lot arithmetic is exact or refused: a remainder, a lot count and a rounded
 #: quantity are computed at the accounting precision with ``Inexact`` trapped,
@@ -84,6 +90,9 @@ class LotSpecification:
         minimum_quantity: The smallest tradable quantity, which is not always
             one lot -- a venue may require a minimum of five lots. Must itself
             be a whole number of lots.
+        closes_remainder: Whether the venue takes in one sale what a holding has
+            beyond whole lots, or a whole holding below the minimum, with whole lots
+            beside it or alone (v4.5). See :meth:`admits_sale`.
 
     Raises:
         ConventionInputError: If either value is not positive, or the minimum is
@@ -92,8 +101,28 @@ class LotSpecification:
 
     lot_size: Decimal
     minimum_quantity: Decimal
+    closes_remainder: bool = False
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``closes_remainder`` only when it is stated: as it always was, without."""
+
+        return {
+            "lot_size": self.lot_size,
+            "minimum_quantity": self.minimum_quantity,
+            **({"closes_remainder": True} if self.closes_remainder else {}),
+        }
+
+    @classmethod
+    def __from_serializable__(cls, written: Any) -> LotSpecification:
+        """The inverse of :meth:`__serializable__`."""
+
+        return lot_from_primitives(written)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.closes_remainder, bool):
+            raise ConventionInputError(
+                f"closes_remainder is True or False, got {self.closes_remainder!r}."
+            )
         if self.lot_size <= Decimal("0"):
             raise ConventionInputError(
                 f"lot_size is {self.lot_size}; a non-positive step admits every quantity and "
@@ -128,6 +157,64 @@ class LotSpecification:
             magnitude, self.lot_size
         ) == Decimal("0")
 
+    def admits_sale(self, quantity: Decimal, held: Decimal) -> bool:
+        """Whether ``quantity`` may be sold out of a holding of ``held``.
+
+        Whatever :meth:`admits`; and, where the venue takes a remainder, the odd part of
+        the holding whole, with whole lots beside it or alone, and all of a holding
+        below the minimum. Of 130 in lots of 100: 30, 100 or 130, and never 20. Of 150
+        where the least is 200 and the step one: 150.
+        """
+
+        if self.admits(quantity):
+            return True
+        if not self.closes_remainder or not Decimal("0") < quantity <= held:
+            return False
+        odd = _remainder(held, self.lot_size)
+        if _remainder(quantity, self.lot_size) != odd:
+            return False
+        return quantity in (held, odd) or quantity >= self.minimum_quantity
+
+    def largest_sale(self, quantity: Decimal, held: Decimal) -> Decimal:
+        """The most of ``held`` that may be sold in one order, no more than ``quantity``."""
+
+        most = round_down_to_lot(quantity, self)
+        if not self.closes_remainder or held <= Decimal("0"):
+            return most
+        within = min(quantity, held)
+        odd = _remainder(held, self.lot_size)
+        candidates = [most, held]
+        if within >= odd:
+            lots = _exactly("whole lots", within - odd, self.lot_size)
+            candidates += [odd, odd + _exactly("times", lots, self.lot_size)]
+        return max(
+            (each for each in candidates if each <= within and self.admits_sale(each, held)),
+            default=most,
+        )
+
+    def least_sale(self, quantity: Decimal, held: Decimal) -> Decimal:
+        """The least that may be sold of ``held`` in one order, no less than ``quantity``.
+
+        Zero when no sale of the holding is as large.
+        """
+
+        lots = _exactly("whole lots", quantity, self.lot_size)
+        most = _exactly("times", lots, self.lot_size)
+        up = most if most == quantity else most + self.lot_size
+        candidates = [max(up, self.minimum_quantity)]
+        if self.closes_remainder:
+            odd = _remainder(held, self.lot_size)
+            with_odd = most + odd
+            candidates += [held, odd, with_odd, with_odd + self.lot_size]
+        return min(
+            (
+                each
+                for each in candidates
+                if quantity <= each <= held and self.admits_sale(each, held)
+            ),
+            default=Decimal("0"),
+        )
+
     def require(self, quantity: Decimal) -> Decimal:
         """``quantity`` if it is tradable, else a refusal naming why.
 
@@ -149,6 +236,42 @@ class LotSpecification:
                 "would choose between two different orders on the caller's behalf."
             )
         return quantity
+
+
+def lot_from_primitives(value: Any, where: str = "lot") -> LotSpecification:
+    """Read a :class:`LotSpecification` back from its serialized form.
+
+    Raises:
+        ConventionInputError: If a field is missing, unknown or malformed.
+    """
+
+    stated = {"lot_size", "minimum_quantity"}
+    if not isinstance(value, Mapping) or not stated <= set(value) <= stated | {"closes_remainder"}:
+        raise ConventionInputError(
+            f"{where} is a mapping of lot_size and minimum_quantity, got {value!r}."
+        )
+    if "closes_remainder" in value and value["closes_remainder"] is not True:
+        raise ConventionInputError(
+            f"{where}.closes_remainder is written only when the venue takes a remainder, got "
+            f"{value['closes_remainder']!r}."
+        )
+    return LotSpecification(
+        _size(value["lot_size"], f"{where}.lot_size"),
+        _size(value["minimum_quantity"], f"{where}.minimum_quantity"),
+        closes_remainder="closes_remainder" in value,
+    )
+
+
+def _size(text: Any, where: str) -> Decimal:
+    if isinstance(text, bool) or not isinstance(text, str | int | Decimal):
+        raise ConventionInputError(f"{where} is a decimal written as text, got {text!r}.")
+    try:
+        size = Decimal(text)
+    except InvalidOperation as exc:
+        raise ConventionInputError(f"{where} is not a decimal: {text!r}.") from exc
+    if not size.is_finite():
+        raise ConventionInputError(f"{where} is not a finite decimal: {text!r}.")
+    return size
 
 
 def lots_in(quantity: Decimal, specification: LotSpecification) -> Decimal:

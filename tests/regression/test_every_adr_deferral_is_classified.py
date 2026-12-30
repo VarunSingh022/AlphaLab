@@ -326,6 +326,13 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0103", "A charge does not know what a fill closes"): "EXE-002",
     # ADR-0104, v4.5: whose a liquidity cap is.
     ("0104", "What another run took is not seen"): "EXE-002",
+    # ADR-0105, v4.5: what a venue lets an order do.
+    ("0105", "What holds a unit back is when it was bought, first in first out"): "FUT-015",
+    ("0105", "A lock is the whole of a side"): "FUT-020",
+    ("0105", "Who is exempt from a short-sale test is not stated"): "FUT-018",
+    ("0105", "An instrument's limit is on one account"): "OFE-001",
+    # ADR-0106, v4.5: a package judged whole.
+    ("0106", "A package is judged at the market it was asked in"): "EXE-002",
 }
 
 

@@ -86,8 +86,14 @@
    "severity": "major",
    "solution": "Let a lot state that a closing remainder is sold whole, in one order.",
    "regression": "The case above by order and by target; a lot that does not say so refuses as before.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_may_be_sold_and_when.py::test_the_odd_part_of_a_holding_is_sold_whole_or_not_at_all",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_a_lot_that_does_not_say_so_leaves_the_odd_part_where_it_is",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_two_strategies_whose_parts_are_no_lots_leave_together",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_a_forced_sale_takes_the_odd_part_where_it_must"
+   ],
+   "done": "LotSpecification says when its venue takes the odd part of a holding; orders, targets, netted orders and forced sales follow it (ADR-0105)."
   },
   {
    "id": "V45-F05",
@@ -104,8 +110,18 @@
    "severity": "major",
    "solution": "A record states when what it bought may be sold, by its trading days, and an order for more than may be sold is refused.",
    "regression": "Refused the same day, admitted the next trading day, holidays counted; what was held before stays saleable.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_what_may_be_sold_and_when.py::test_shares_bought_today_are_sold_from_the_next_trading_day",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_what_was_held_before_stays_saleable",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_a_target_goes_as_far_as_the_venue_lets_it",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_a_strategy_reads_what_it_may_sell",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_a_day_of_a_split_restates_what_is_held_back",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_a_bounded_ledger_keeps_what_may_not_be_sold_yet",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_a_venue_with_no_calendar_is_asked_for_one",
+    "tests/integration/test_what_may_be_sold_and_when.py::test_a_run_saved_before_the_shares_may_be_sold_goes_on_holding_them"
+   ],
+   "done": "InstrumentRecord.resale says when what was bought may be sold; the order gate, allocation, forced sales and the strategy's own view read it (ADR-0105)."
   },
   {
    "id": "V45-F06",
@@ -238,8 +254,18 @@
    "severity": "major",
    "solution": "A band states that at its limit the crowded side does not trade.",
    "regression": "A buy at a locked upper limit and a sale at a locked lower one do not fill; the other side does; a day that traded through fills.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_purchase_waits_at_a_locked_limit_up_until_someone_sells",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_sale_is_made_at_the_limit_up_and_a_purchase_at_the_limit_down",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_what_each_order_gets_of_one_bar",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_an_order_placed_as_the_bar_closes_meets_its_close_alone",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_quote_showing_someone_at_the_limit_is_no_lock",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_plans_children_find_nobody_at_a_locked_limit",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_margin_call_cannot_sell_at_a_locked_limit_down",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_package_waits_for_the_leg_that_is_locked"
+   ],
+   "done": "PriceBand and ReferenceBand say that they lock; orders of every kind, plans, packages and margin calls wait there (ADR-0105)."
   },
   {
    "id": "V45-F12",
@@ -540,8 +566,16 @@
    "severity": "moderate",
    "solution": "A dated control: short sales only above the best bid.",
    "regression": "At and above the bid, during and after its interval; a sale of what is held is not a short sale.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_short_is_offered_where_the_rule_lets_it_be",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_market_order_that_would_be_short_is_refused_and_a_sale_of_what_is_held_is_not",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_short_already_working_waits_while_the_rule_is_in_force",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_limit_the_market_rose_past_takes_nothing_until_it_is_the_better_offer",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_package_with_a_short_leg_is_refused_under_the_rule",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_strategy_reads_the_rule_in_force"
+   ],
+   "done": "ShortSaleTest states the rule, declared or delivered: refused at the bid when placed, and waiting when already working (ADR-0105)."
   },
   {
    "id": "V45-F27",
@@ -558,8 +592,16 @@
    "severity": "moderate",
    "solution": "Limits by instrument beside the account's.",
    "regression": "The tighter of the two binds, by instrument; none stated, unchanged.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_an_instruments_own_limits.py::test_each_limit_refuses_what_is_beyond_it_and_binds_its_instrument_alone",
+    "tests/integration/test_an_instruments_own_limits.py::test_a_position_counts_what_is_working_and_a_reduction_is_never_refused",
+    "tests/integration/test_an_instruments_own_limits.py::test_the_accounts_limit_still_binds_where_it_is_the_tighter",
+    "tests/integration/test_an_instruments_own_limits.py::test_a_forced_sale_goes_in_orders_as_large_as_the_instrument_takes",
+    "tests/integration/test_an_instruments_own_limits.py::test_a_limit_on_what_the_registry_does_not_hold_is_refused",
+    "tests/integration/test_an_instruments_own_limits.py::test_they_are_written_only_where_there_are_any"
+   ],
+   "done": "RiskLimits.instruments holds an InstrumentLimit each, beside the account's (ADR-0105)."
   },
   {
    "id": "V45-F28",
@@ -804,6 +846,78 @@
     "tests/unit/futures/test_continuous_transform.py::test_a_ratio_through_zero_is_refused_and_a_difference_is_not"
    ],
    "done": "Each method works out its own."
+  },
+  {
+   "id": "V45-F40",
+   "phase": 1,
+   "title": "A package is not asked what its orders are",
+   "where": "alphalab/runtime/_pipeline/packages.py _place_package",
+   "responsibility": "Approve several legs as one trade, or refuse them whole.",
+   "expected": "A leg is refused for what a single order is: nothing to borrow for a short, an open margin call, units still owed.",
+   "observed": "Only allocation, an FX leg's booking and the risk limits are asked. A short of 100 shares with none to borrow is refused as an order and filled in a package.",
+   "reproduction": "An instrument whose borrow terms offer 0; sell 100 of it alone, and in a package beside a purchase.",
+   "impact": "Pairs, spreads and hedges are backtested with borrow, margin and deliveries that the same trades would not have as orders.",
+   "affects": "Every strategy that trades packages",
+   "kind": "bug",
+   "severity": "major",
+   "solution": "Ask of each leg what is asked of an order, before the package is approved.",
+   "regression": "Each refusal, by an order and by a leg.",
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_a_package_is_approved_whole.py::test_a_short_leg_needs_shares_to_borrow",
+    "tests/integration/test_a_package_is_approved_whole.py::test_a_leg_does_not_sell_what_was_bought_too_recently",
+    "tests/integration/test_a_package_is_approved_whole.py::test_a_package_grows_nothing_while_a_margin_call_is_open",
+    "tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_package_with_a_short_leg_is_refused_under_the_rule"
+   ],
+   "done": "Each leg is asked what an order is, before the package is approved (ADR-0106)."
+  },
+  {
+   "id": "V45-F41",
+   "phase": 1,
+   "title": "A package's legs are judged as if the others were not there",
+   "where": "alphalab/runtime/_pipeline/packages.py _place_package",
+   "responsibility": "Evaluate each leg against the book with the legs before it (ADR-0062).",
+   "expected": "Two legs of 60,000 on 100,000 of cash are refused, as the second of two orders is.",
+   "observed": "Both are approved, and the run stops at the fill with InsufficientFundsError. A gross exposure limit of 100,000 lets a package of 120,000 through.",
+   "reproduction": "A package of two purchases of 6,000 at 10 on an account of 100,000, with a budget that allows it.",
+   "impact": "Any limit on the book can be passed by asking for two legs as one, and a backtest can stop at a fill its own gate approved.",
+   "affects": "Every strategy that trades packages",
+   "kind": "bug",
+   "severity": "critical",
+   "solution": "Judge each leg on the book the legs before it leave, by the portfolio's own booking.",
+   "regression": "The cash, the gross limit and the margin of a package at their edges; a fully invested switch; a roll.",
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_a_package_is_approved_whole.py::test_two_legs_the_cash_cannot_pay_for_together_are_refused_and_the_run_goes_on",
+    "tests/integration/test_a_package_is_approved_whole.py::test_a_limit_on_the_book_reads_every_leg",
+    "tests/integration/test_a_package_is_approved_whole.py::test_a_fully_invested_book_goes_from_one_holding_to_another",
+    "tests/integration/test_a_package_is_approved_whole.py::test_a_roll_needs_no_more_margin_than_it_frees",
+    "tests/integration/test_a_package_is_approved_whole.py::test_a_package_the_margin_cannot_carry_is_refused_whole",
+    "tests/integration/test_a_package_is_approved_whole.py::test_the_run_records_each_leg_as_it_always_did_and_nothing_of_the_book_it_imagined",
+    "tests/integration/test_a_package_is_approved_whole.py::test_a_leg_that_stands_only_beside_the_others_is_recorded_as_it_stands_there"
+   ],
+   "done": "Each leg is judged on the book the legs before it leave (ADR-0106)."
+  },
+  {
+   "id": "V45-F42",
+   "phase": 1,
+   "title": "A deployment specification's identity leaves out its sector, issuer and country limits",
+   "where": "alphalab/lifecycle/specification.py _rendered_risk",
+   "responsibility": "Identify a specification by its own content.",
+   "expected": "Two specifications that differ in a limit have two identities.",
+   "observed": "ClassificationLimit is not rendered: one capped at a quarter in a sector and one not capped are the same.",
+   "reproduction": "specification_id_for with and without RiskLimits.classification.",
+   "impact": "A certificate given to one stands for the other, and a limit taken away after approval is not seen.",
+   "affects": "Certification and portability",
+   "kind": "bug",
+   "severity": "major",
+   "solution": "Render each bucket's limits, and each instrument's own, where there are any.",
+   "regression": "Eight specifications that differ in one limit each; one that states none keeps the identity v4.4 gave it.",
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_an_instruments_own_limits.py::test_a_specification_is_identified_by_every_limit_it_carries"
+   ],
+   "done": "Every bucket's limits and every instrument's own are part of a specification's identity."
   }
  ]
 }

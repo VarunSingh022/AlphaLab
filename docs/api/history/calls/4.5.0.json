@@ -436,6 +436,9 @@
 "realized_pnl_in",
 "reserved"
 ],
+"alphalab.strategy.ResaleViewProtocol": [
+"sellable"
+],
 "alphalab.strategy.RiskViewProtocol": [
 "active_limits",
 "buying_power",
@@ -450,6 +453,9 @@
 "alphalab.strategy.ScopedLoggerProtocol": [
 "error",
 "info"
+],
+"alphalab.strategy.ShortSaleViewProtocol": [
+"short_sale_price"
 ],
 "alphalab.strategy.Signal": [
 "capture",
@@ -508,7 +514,7 @@
 "__init__": "method (self, max_weight_per_asset=..., min_weight_per_asset=..., allow_shorting=..., enforce_integer_quantities=...)"
 },
 "alphalab.allocation.AllocationEngine": {
-"allocate": "static (state, intents, market_prices, sizing_model, constraints, timestamp, budget_prices=..., *, positions=..., working=..., lots=..., minimum_notionals=..., multipliers=..., declined=..., alternatives=...)",
+"allocate": "static (state, intents, market_prices, sizing_model, constraints, timestamp, budget_prices=..., *, positions=..., working=..., lots=..., minimum_notionals=..., multipliers=..., declined=..., alternatives=..., saleable=...)",
 "apply_execution": "static (state, order_id, executed_notional, timestamp)",
 "apply_lifecycle": "static (state, asset_id, closed, delivered_asset=..., delivered=..., unit_value=...)",
 "apply_split": "static (state, asset_id, ratio)",
@@ -2821,8 +2827,11 @@
 "worth": "method (self, price)"
 },
 "alphalab.conventions.LotSpecification": {
-"__init__": "method (self, lot_size, minimum_quantity)",
+"__init__": "method (self, lot_size, minimum_quantity, closes_remainder=...)",
 "admits": "method (self, quantity)",
+"admits_sale": "method (self, quantity, held)",
+"largest_sale": "method (self, quantity, held)",
+"least_sale": "method (self, quantity, held)",
 "require": "method (self, quantity)",
 "single_units": "class ()"
 },
@@ -5164,11 +5173,11 @@
 "members": "method (self, at, *, as_of)"
 },
 "alphalab.instrument.InstrumentRecord": {
-"__init__": "method (self, symbol, asset_type, exchange, currency, sector=..., aliases=..., dated_aliases=..., economics=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=...)",
+"__init__": "method (self, symbol, asset_type, exchange, currency, sector=..., aliases=..., dated_aliases=..., economics=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=...)",
 "canonical_key": "property"
 },
 "alphalab.instrument.InstrumentRegistry": {
-"__init__": "method (self, instruments=..., by_provider=..., classifications=..., dated=..., dimensions=..., members=..., expiring=..., margined=..., margin_model=..., controls=..., recallable=..., universes=..., fx_pairs=..., funds=...)",
+"__init__": "method (self, instruments=..., by_provider=..., classifications=..., dated=..., dimensions=..., members=..., expiring=..., margined=..., margin_model=..., controls=..., recallable=..., universes=..., fx_pairs=..., funds=..., resold=...)",
 "bucket_members": "method (self, dimension, label)",
 "dated_windows": "method (self, provider, symbol)",
 "label_of": "method (self, asset_id, dimension)",
@@ -5181,6 +5190,7 @@
 "band": "method (self, asset_id, at, tick=...)",
 "halt": "method (self, asset_id, venue, at)",
 "reference": "method (self, asset_id, at)",
+"short_sale_test": "method (self, asset_id, at)",
 "unbanded": "method (self, asset_id, at)"
 },
 "alphalab.instrument.MarginExposure": {
@@ -5230,7 +5240,7 @@
 "requirement": "method (self, exposures)"
 },
 "alphalab.instrument.PriceBand": {
-"__init__": "method (self, asset_id, start, end, lower, upper, beyond)",
+"__init__": "method (self, asset_id, start, end, lower, upper, beyond, locks=...)",
 "admits": "method (self, price)",
 "in_force": "method (self, at)"
 },
@@ -5241,7 +5251,7 @@
 "withdrawn": "property"
 },
 "alphalab.instrument.ReferenceBand": {
-"__init__": "method (self, asset_id, start, end, beyond, lower_rate=..., upper_rate=..., lower_offset=..., upper_offset=..., stale_after=...)",
+"__init__": "method (self, asset_id, start, end, beyond, lower_rate=..., upper_rate=..., lower_offset=..., upper_offset=..., stale_after=..., locks=...)",
 "band": "method (self, reference, tick)",
 "in_force": "method (self, at)"
 },
@@ -5260,7 +5270,7 @@
 "__init__": "method (self, effective_at, strike, deliverable, basket=..., cash_per_contract=..., reason=..., announced_at=...)"
 },
 "alphalab.instrument.TradingControls": {
-"__init__": "method (self, bands=..., halts=..., references=..., reference_bands=..., auction_books=..., indications=...)",
+"__init__": "method (self, bands=..., halts=..., references=..., reference_bands=..., auction_books=..., indications=..., short_sale_tests=...)",
 "assets": "property",
 "auction_book": "method (self, asset_id, since, at)",
 "auctions": "property",
@@ -5270,6 +5280,7 @@
 "indication": "method (self, asset_id, since, at)",
 "reference": "method (self, asset_id, at)",
 "reopened_by_auction": "method (self, asset_id, venue, at)",
+"short_sale_test": "method (self, asset_id, at)",
 "unbanded": "method (self, asset_id, at)"
 },
 "alphalab.instrument.TradingHalt": {
@@ -5355,7 +5366,7 @@
 "__init__": "method (self, provider, symbol, valid_from, valid_to)"
 },
 "alphalab.instrument.snapshot.InstrumentRegistryRecord": {
-"__init__": "method (self, symbol, asset_type, exchange, currency, sector, aliases, classifications, dated_aliases=..., later_aliases=..., later_dated_aliases=..., economics=..., dimensions=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=...)"
+"__init__": "method (self, symbol, asset_type, exchange, currency, sector, aliases, classifications, dated_aliases=..., later_aliases=..., later_dated_aliases=..., economics=..., dimensions=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=...)"
 },
 "alphalab.instrument.snapshot.InstrumentRegistrySnapshot": {
 "__init__": "method (self, instruments, schema_version=..., margin_model=..., controls=..., universes=...)"
@@ -9574,6 +9585,10 @@
 "alphalab.risk.FxMarginCall": {
 "__init__": "method (self, event_id, timestamp, dealer, currency, initial_requirement, maintenance_requirement, posted, called, paid, orders)"
 },
+"alphalab.risk.InstrumentLimit": {
+"__init__": "method (self, asset_id, max_order_quantity=..., max_order_notional=..., max_quantity=..., max_notional=...)",
+"stated": "method (self)"
+},
 "alphalab.risk.LeverageLimit": {
 "__init__": "method (self, max_leverage)"
 },
@@ -9624,8 +9639,9 @@
 "__init__": "method (self, event_id, timestamp)"
 },
 "alphalab.risk.RiskLimits": {
-"__init__": "method (self, order_size, position, exposure, leverage, margin, daily_loss, drawdown, classification=...)",
-"bucket_limits": "method (self, dimension, label)"
+"__init__": "method (self, order_size, position, exposure, leverage, margin, daily_loss, drawdown, classification=..., instruments=...)",
+"bucket_limits": "method (self, dimension, label)",
+"limit_of": "method (self, asset_id)"
 },
 "alphalab.risk.RiskProjection": {
 "__init__": "method (self, asset_id, order_quantity, price, committed_position, projected_position, committed_gross, projected_gross, committed_net, projected_net, increasing_notional, available_buying_power, nav, margin_requirement=..., margin_equity=..., payment=..., payable=...)",
@@ -10517,7 +10533,8 @@
 "quantity": "method (self, asset_id)",
 "realized_pnl": "property",
 "realized_pnl_in": "method (self, currency)",
-"reserved": "property"
+"reserved": "property",
+"sellable": "method (self, asset_id)"
 },
 "alphalab.strategy.NoRiskView": {
 "__init__": "method (self)",
@@ -10545,7 +10562,8 @@
 "members": "method (self, universe, at)",
 "price_band": "method (self, asset_id)",
 "reopening": "method (self, asset_id)",
-"sector": "method (self, asset_id)"
+"sector": "method (self, asset_id)",
+"short_sale_price": "method (self, asset_id)"
 },
 "alphalab.strategy.ObservationReceived": {
 "__init__": "method (self, event_id, timestamp, delivery_id=..., subject=..., record=...)"
@@ -10594,6 +10612,10 @@
 "rule_version": "property",
 "validate": "method (self, configuration)"
 },
+"alphalab.strategy.ResaleViewProtocol": {
+"__init__": "method (self, *args, **kwargs)",
+"sellable": "method (self, asset_id)"
+},
 "alphalab.strategy.RiskViewProtocol": {
 "__init__": "method (self, *args, **kwargs)",
 "active_limits": "property",
@@ -10626,6 +10648,10 @@
 "__init__": "method (self, *args, **kwargs)",
 "error": "method (self, msg)",
 "info": "method (self, msg)"
+},
+"alphalab.strategy.ShortSaleViewProtocol": {
+"__init__": "method (self, *args, **kwargs)",
+"short_sale_price": "method (self, asset_id)"
 },
 "alphalab.strategy.Signal": {
 "__init__": "method (self, *args, **kwargs)",

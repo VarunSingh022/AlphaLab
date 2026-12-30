@@ -230,7 +230,7 @@ def _offsets(
         if asset_id is None:
             continue
         required = size if whole else ctx.divide(excess, freed)
-        size = _forced_size(state, asset_id, required, size)
+        size = _forced_size(state, asset_id, required, size, at)
         excess = ctx.subtract(excess, ctx.multiply(size, freed))
         offsets.append((exposure, asset_id, size))
     return offsets

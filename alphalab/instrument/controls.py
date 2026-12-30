@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from decimal import Decimal
 from enum import Enum, auto
 from typing import Any
@@ -49,6 +49,8 @@ __all__ = [
     "PriceBand",
     "PublishedAuction",
     "ReferenceBand",
+    "ShortSalePrice",
+    "ShortSaleTest",
     "TradingControls",
     "TradingHalt",
     "controls_from_primitives",
@@ -58,6 +60,8 @@ __all__ = [
     "delivered_from_primitives",
     "delivered_to_primitives",
     "published",
+    "states_v45_controls",
+    "states_v45_delivery",
 ]
 
 
@@ -76,6 +80,18 @@ def _instant(value: Any, what: str) -> float:
     return kept_instant(value)
 
 
+def _stated_fields(band: PriceBand | ReferenceBand) -> dict[str, Any]:
+    held = {each.name: getattr(band, each.name) for each in fields(band)}
+    if not band.locks:
+        del held["locks"]
+    return held
+
+
+def _require_flag(value: Any, what: str) -> None:
+    if not isinstance(value, bool):
+        raise InstrumentInputError(f"{what} is True or False, got {value!r}.")
+
+
 @dataclass(frozen=True, slots=True)
 class PriceBand:
     """The prices one instrument trades between, from ``start`` until ``end``.
@@ -87,6 +103,10 @@ class PriceBand:
         lower: The limit down: no trade below it.
         upper: The limit up: no trade above it.
         beyond: What the venue does with an order priced beyond the band.
+        locks: Whether nobody sells to a buyer at the limit up, or buys from a seller at
+            the limit down, while the market shows no better price (v4.5, ADR-0105): a
+            purchase waits at a locked limit up, and a sale is made there. ``False`` fills
+            either side at a limit, as every band did before.
     """
 
     asset_id: str
@@ -95,8 +115,19 @@ class PriceBand:
     lower: Decimal
     upper: Decimal
     beyond: BandAction
+    locks: bool = False
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``locks`` only where it does.
+
+        A run's schedule is identified by the bands it delivers, and one saved before a band
+        could lock goes on.
+        """
+
+        return _stated_fields(self)
 
     def __post_init__(self) -> None:
+        _require_flag(self.locks, "A band's locks")
         start = _instant(self.start, "A band's start")
         end = None if self.end is None else _instant(self.end, "A band's end")
         if end is not None and end <= start:
@@ -176,6 +207,8 @@ class ReferenceBand:
             zero -- declared together, when the rates are not.
         stale_after: How old a reference may be, in seconds, or ``None``: any
             reference in effect is current.
+        locks: Whether a side finds nobody to trade with at its limit, as
+            :attr:`PriceBand.locks` says (v4.5, ADR-0105).
     """
 
     asset_id: str
@@ -187,8 +220,15 @@ class ReferenceBand:
     lower_offset: Decimal | None = None
     upper_offset: Decimal | None = None
     stale_after: float | None = None
+    locks: bool = False
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``locks`` only where it does, as :class:`PriceBand` writes its own."""
+
+        return _stated_fields(self)
 
     def __post_init__(self) -> None:
+        _require_flag(self.locks, "A band rule's locks")
         start = _instant(self.start, "A band rule's start")
         end = None if self.end is None else _instant(self.end, "A band rule's end")
         if end is not None and end <= start:
@@ -243,7 +283,63 @@ class ReferenceBand:
             lower = round_to_tick(lower, tick.tick_size_at(lower), RoundingDirection.UP)
             upper = round_to_tick(upper, tick.tick_size_at(upper), RoundingDirection.DOWN)
         start = max(self.start, reference.effective_at)
-        return PriceBand(self.asset_id, start, self.end, lower, upper, self.beyond)
+        return PriceBand(self.asset_id, start, self.end, lower, upper, self.beyond, self.locks)
+
+
+class ShortSalePrice(Enum):
+    """The lowest price a venue lets a short sale be offered at, against its quote."""
+
+    #: Above the best bid: the United States, once a share has fallen far enough in a day.
+    ABOVE_BID = auto()
+    #: At the best ask or above it: Hong Kong, at any time.
+    AT_ASK = auto()
+
+
+@dataclass(frozen=True, slots=True)
+class ShortSaleTest:
+    """A venue's rule on the price of a short sale, from ``start`` until ``end`` (v4.5, ADR-0105).
+
+    While it is in force an order that would leave the account short is refused unless it is a
+    limit at the price the rule lets it be offered at, and one already waiting to take the
+    market waits on. An order placed as the rule asks rests, and trades when it is reached. A
+    sale of what the account holds is no short sale.
+
+    The quote is the instrument's latest. One that has shown no quote is held to the last price
+    it showed: above it, or at it or above.
+
+    Attributes:
+        asset_id: The instrument.
+        start: When the rule takes effect.
+        end: When it lapses, exclusive -- ``None`` for the rest of the run.
+        price: What it asks.
+    """
+
+    asset_id: str
+    start: float
+    end: float | None
+    price: ShortSalePrice
+
+    def __post_init__(self) -> None:
+        start = _instant(self.start, "A short-sale test's start")
+        end = None if self.end is None else _instant(self.end, "A short-sale test's end")
+        if end is not None and end <= start:
+            raise InstrumentInputError(
+                f"A short-sale test ends after it starts, got {start} to {end}."
+            )
+        if not isinstance(self.price, ShortSalePrice):
+            raise InstrumentInputError(f"price is a ShortSalePrice, got {self.price!r}.")
+        object.__setattr__(self, "start", start)
+        object.__setattr__(self, "end", end)
+
+    def in_force(self, at: float) -> bool:
+        """Whether the rule applies at ``at``."""
+
+        return self.start <= at and (self.end is None or at < self.end)
+
+    def admits(self, limit: Decimal, bid: Decimal, ask: Decimal) -> bool:
+        """Whether a short may be offered at ``limit`` where the quote is ``bid`` to ``ask``."""
+
+        return limit > bid if self.price is ShortSalePrice.ABOVE_BID else limit >= ask
 
 
 class AuctionTieBreak(Enum):
@@ -633,6 +729,8 @@ class TradingControls:
     auction_books: tuple[AuctionInterest, ...] = ()
     #: What the venues publish of their auctions' indicative uncross (FUT-040).
     indications: tuple[AuctionIndication, ...] = ()
+    #: The venues' rules on the price of a short sale (v4.5, ADR-0105).
+    short_sale_tests: tuple[ShortSaleTest, ...] = ()
     _bands_by_asset: Mapping[str, tuple[PriceBand, ...]] = field(
         init=False, repr=False, compare=False
     )
@@ -655,6 +753,9 @@ class TradingControls:
         init=False, repr=False, compare=False
     )
     _auctions: bool = field(init=False, repr=False, compare=False)
+    _tests_by_asset: Mapping[str, tuple[ShortSaleTest, ...]] = field(
+        init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         bands = tuple(sorted(self.bands, key=lambda b: (b.asset_id, b.start)))
@@ -747,6 +848,19 @@ class TradingControls:
                     f"A halt of {halt.asset_id} breaks its auction's ties by the reference "
                     "price, and no reference is declared for it."
                 )
+        tests = tuple(sorted(self.short_sale_tests, key=lambda t: (t.asset_id, t.start)))
+        if not all(isinstance(t, ShortSaleTest) for t in tests):
+            raise InstrumentInputError("Trading controls' short-sale tests are ShortSaleTests.")
+        by_test: dict[str, list[ShortSaleTest]] = {}
+        for test in tests:
+            before = by_test.setdefault(test.asset_id, [])
+            if before and (before[-1].end is None or before[-1].end > test.start):
+                raise InstrumentInputError(
+                    f"Two short-sale tests of {test.asset_id} are in force at {test.start!r}."
+                )
+            before.append(test)
+        object.__setattr__(self, "short_sale_tests", tests)
+        object.__setattr__(self, "_tests_by_asset", {a: tuple(t) for a, t in by_test.items()})
         object.__setattr__(self, "bands", bands)
         object.__setattr__(self, "halts", halts)
         object.__setattr__(self, "auction_books", books)
@@ -778,6 +892,7 @@ class TradingControls:
                 *self._rules_by_asset,
                 *self._books_by_asset,
                 *self._indications_by_asset,
+                *self._tests_by_asset,
             )
         )
 
@@ -888,6 +1003,14 @@ class TradingControls:
         ]
         return max(ended, key=lambda halt: halt.end or 0.0) if ended else None
 
+    def short_sale_test(self, asset_id: str, at: float) -> ShortSaleTest | None:
+        """The rule on the price of a short sale of ``asset_id`` at ``at``, or ``None``."""
+
+        for test in self._tests_by_asset.get(asset_id, ()):
+            if test.in_force(at):
+                return test
+        return None
+
     def halt(self, asset_id: str, venue: str, at: float) -> TradingHalt | None:
         """The halt in force on ``asset_id`` or its listing ``venue`` at ``at``, or ``None``."""
 
@@ -903,17 +1026,7 @@ def controls_to_primitives(controls: TradingControls | None) -> dict[str, Any] |
     if controls is None:
         return None
     return {
-        "bands": [
-            {
-                "asset_id": b.asset_id,
-                "start": b.start,
-                "end": b.end,
-                "lower": str(b.lower),
-                "upper": str(b.upper),
-                "beyond": b.beyond.name,
-            }
-            for b in controls.bands
-        ],
+        "bands": [_band_primitives(b) for b in controls.bands],
         "halts": [
             {
                 "start": h.start,
@@ -931,6 +1044,12 @@ def controls_to_primitives(controls: TradingControls | None) -> dict[str, Any] |
             {}
             if not controls.auction_books
             else {"auction_books": [_book_primitives(b) for b in controls.auction_books]}
+        ),
+        # Written only when declared (v4.5, ADR-0105), as everything below is.
+        **(
+            {}
+            if not controls.short_sale_tests
+            else {"short_sale_tests": [_test_primitives(t) for t in controls.short_sale_tests]}
         ),
         # Written only when declared (FUT-040), so controls without them keep
         # their form.
@@ -971,6 +1090,7 @@ def controls_to_primitives(controls: TradingControls | None) -> dict[str, Any] |
                         "lower_offset": _text(r.lower_offset),
                         "upper_offset": _text(r.upper_offset),
                         "stale_after": r.stale_after,
+                        **({"locks": True} if r.locks else {}),
                     }
                     for r in controls.reference_bands
                 ]
@@ -1095,6 +1215,67 @@ def _optional_decimal(value: Any) -> Decimal | None:
     return None if value is None else Decimal(value)
 
 
+def _band_primitives(band: PriceBand) -> dict[str, Any]:
+    """A band as primitives; ``locks`` only where it does (v4.5)."""
+
+    return {
+        "asset_id": band.asset_id,
+        "start": band.start,
+        "end": band.end,
+        "lower": str(band.lower),
+        "upper": str(band.upper),
+        "beyond": band.beyond.name,
+        **({"locks": True} if band.locks else {}),
+    }
+
+
+def _band_from(value: Mapping[str, Any]) -> PriceBand:
+    return PriceBand(
+        value["asset_id"],
+        stated_instant(value["start"]),
+        stated_instant(value["end"]),
+        Decimal(value["lower"]),
+        Decimal(value["upper"]),
+        BandAction[value["beyond"]],
+        value.get("locks", False),
+    )
+
+
+def _test_primitives(test: ShortSaleTest) -> dict[str, Any]:
+    return {
+        "asset_id": test.asset_id,
+        "start": test.start,
+        "end": test.end,
+        "price": test.price.name,
+    }
+
+
+def _test_from(value: Mapping[str, Any]) -> ShortSaleTest:
+    return ShortSaleTest(
+        value["asset_id"],
+        stated_instant(value["start"]),
+        stated_instant(value["end"]),
+        ShortSalePrice[value["price"]],
+    )
+
+
+def states_v45_controls(controls: TradingControls | None) -> bool:
+    """Whether ``controls`` state something v4.5 added, which no earlier build reads."""
+
+    return controls is not None and bool(
+        controls.short_sale_tests
+        or any(band.locks for band in controls.bands)
+        or any(rule.locks for rule in controls.reference_bands)
+    )
+
+
+def states_v45_delivery(delivered: DeliveredControl) -> bool:
+    """Whether ``delivered`` is a control v4.5 added, which no earlier build reads."""
+
+    control = delivered.control
+    return isinstance(control, ShortSaleTest) or (isinstance(control, PriceBand) and control.locks)
+
+
 def controls_from_primitives(value: Any, where: str = "controls") -> TradingControls | None:
     """Read controls :func:`controls_to_primitives` wrote.
 
@@ -1106,17 +1287,7 @@ def controls_from_primitives(value: Any, where: str = "controls") -> TradingCont
         return None
     try:
         return TradingControls(
-            tuple(
-                PriceBand(
-                    b["asset_id"],
-                    stated_instant(b["start"]),
-                    stated_instant(b["end"]),
-                    Decimal(b["lower"]),
-                    Decimal(b["upper"]),
-                    BandAction[b["beyond"]],
-                )
-                for b in value["bands"]
-            ),
+            tuple(_band_from(b) for b in value["bands"]),
             tuple(
                 TradingHalt(
                     stated_instant(h["start"]),
@@ -1149,11 +1320,13 @@ def controls_from_primitives(value: Any, where: str = "controls") -> TradingCont
                     _optional_decimal(r["lower_offset"]),
                     _optional_decimal(r["upper_offset"]),
                     r["stale_after"],
+                    r.get("locks", False),
                 )
                 for r in value.get("reference_bands", ())
             ),
             tuple(_book_from(b) for b in value.get("auction_books", ())),
             tuple(_indication_from(i) for i in value.get("indications", ())),
+            tuple(_test_from(t) for t in value.get("short_sale_tests", ())),
         )
     except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} is not trading controls: {exc}.") from exc
@@ -1166,13 +1339,13 @@ def controls_from_primitives(value: Any, where: str = "controls") -> TradingCont
 
 @dataclass(frozen=True, slots=True)
 class DeliveredControl:
-    """A halt, a band or a reference a venue announced during a run, as the run received it.
+    """A halt, a band, a reference or a short-sale test a venue announced during a run, as received.
 
     What a live session hears from the venue -- or a replay re-delivers from its
     record -- rather than what was declared before the run (ledger FUT-044).
 
     Attributes:
-        control: The halt, the band or the reference, as announced.
+        control: The halt, the band, the reference or the test (v4.5), as announced.
         known_at: When the run received it. It applies from then on and never
             earlier: a halt stated to start before ``known_at`` stops trading
             from ``known_at``, since what traded before it was announced has
@@ -1185,16 +1358,17 @@ class DeliveredControl:
             its own.
     """
 
-    control: TradingHalt | PriceBand | BandReference
+    control: TradingHalt | PriceBand | BandReference | ShortSaleTest
     known_at: float
     source: str
     notice: str
     version: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.control, TradingHalt | PriceBand | BandReference):
+        if not isinstance(self.control, TradingHalt | PriceBand | BandReference | ShortSaleTest):
             raise InstrumentInputError(
-                "A delivered control is a TradingHalt, a PriceBand or a BandReference."
+                "A delivered control is a TradingHalt, a PriceBand, a BandReference or a "
+                "ShortSaleTest."
             )
         if isinstance(self.control, TradingHalt) and self.control.auction:
             raise InstrumentInputError(
@@ -1293,6 +1467,23 @@ class KnownControls:
         reference = self._current(asset_id, at, rule)
         return None if reference is None else rule.band(reference, tick)
 
+    def short_sale_test(self, asset_id: str, at: float) -> ShortSaleTest | None:
+        """The rule on the price of a short sale at ``at``, or ``None``: a delivered one first."""
+
+        found = None
+        for item in _known(self.delivered, at):
+            test = item.control
+            if (
+                isinstance(test, ShortSaleTest)
+                and test.asset_id == asset_id
+                and item.applies_from() <= at
+                and (test.end is None or at < test.end)
+            ):
+                found = test
+        if found is not None or self.declared is None:
+            return found
+        return self.declared.short_sale_test(asset_id, at)
+
     def unbanded(self, asset_id: str, at: float) -> str | None:
         """Why a band rule in force at ``at`` gives no band, or ``None``."""
 
@@ -1337,7 +1528,7 @@ class KnownControls:
 def delivered_controls_to_primitives(
     delivered: tuple[DeliveredControl, ...],
 ) -> list[dict[str, Any]]:
-    """Delivered controls as primitives (FUT-044): a halt, a band or a reference each."""
+    """Delivered controls as primitives (FUT-044): a halt, a band, a reference or a test each."""
 
     out: list[dict[str, Any]] = []
     for item in delivered:
@@ -1353,16 +1544,9 @@ def delivered_controls_to_primitives(
                 }
             }
         elif isinstance(control, PriceBand):
-            body = {
-                "band": {
-                    "asset_id": control.asset_id,
-                    "start": control.start,
-                    "end": control.end,
-                    "lower": str(control.lower),
-                    "upper": str(control.upper),
-                    "beyond": control.beyond.name,
-                }
-            }
+            body = {"band": _band_primitives(control)}
+        elif isinstance(control, ShortSaleTest):
+            body = {"short_sale_test": _test_primitives(control)}
         else:
             body = {
                 "reference": {
@@ -1394,7 +1578,7 @@ def delivered_controls_from_primitives(value: Any) -> tuple[DeliveredControl, ..
     try:
         read: list[DeliveredControl] = []
         for item in value:
-            control: TradingHalt | PriceBand | BandReference
+            control: TradingHalt | PriceBand | BandReference | ShortSaleTest
             if "halt" in item:
                 h = item["halt"]
                 control = TradingHalt(
@@ -1402,12 +1586,9 @@ def delivered_controls_from_primitives(value: Any) -> tuple[DeliveredControl, ..
                     h["venue"], h["reason"],
                 )  # fmt: skip
             elif "band" in item:
-                b = item["band"]
-                control = PriceBand(
-                    b["asset_id"], stated_instant(b["start"]), stated_instant(b["end"]),
-                    Decimal(b["lower"]),
-                    Decimal(b["upper"]), BandAction[b["beyond"]],
-                )  # fmt: skip
+                control = _band_from(item["band"])
+            elif "short_sale_test" in item:
+                control = _test_from(item["short_sale_test"])
             else:
                 r = item["reference"]
                 control = BandReference(

@@ -562,7 +562,12 @@ class RuntimeRequirements:
 
 
 def _rendered_risk(risk: RiskLimits) -> list[str]:
-    """The risk limits in a fixed field order, every number rendered exactly."""
+    """The risk limits in a fixed field order, every number rendered exactly.
+
+    A bucket's limits and an instrument's own are rendered where there are any. Until v4.5 a
+    bucket's were left out, so two specifications that limited a sector differently, or not at
+    all, had one identity (V45-F42).
+    """
 
     return [
         f"order_size.max_quantity={risk.order_size.max_quantity!r}",
@@ -583,6 +588,16 @@ def _rendered_risk(risk: RiskLimits) -> list[str]:
             )
         ),
         f"drawdown.max_drawdown_pct={risk.drawdown.max_drawdown_pct!r}",
+        *(
+            f"classification.{limit.dimension!r}.{limit.label!r}="
+            f"{limit.max_gross!r},{limit.max_share!r},{limit.refuse_unclassified!r}"
+            for limit in risk.classification
+        ),
+        *(
+            f"instruments.{limit.asset_id!r}.{name}={allowed!r}"
+            for limit in risk.instruments
+            for name, allowed in limit.stated().items()
+        ),
     ]
 
 

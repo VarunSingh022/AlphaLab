@@ -341,6 +341,28 @@
    "read_on": "2026-12-30",
    "assumption": "An encyclopedia's figures, which agree with the Federal Reserve's percentages",
    "used_for": "V45-F24"
+  },
+  {
+   "id": "M32",
+   "market": "United States",
+   "convention": "A short sale is not executed or displayed at or below the national best bid while the rule is in force; one displayed above the bid when it was first displayed may be executed later (rule 201(b)(1))",
+   "publisher": "17 CFR 242.201, Cornell Legal Information Institute",
+   "source": "https://www.law.cornell.edu/cfr/text/17/242.201",
+   "document_date": "last amendment cited 2024-04-15",
+   "read_on": "2026-12-30",
+   "assumption": "none",
+   "used_for": "V45-F26"
+  },
+  {
+   "id": "M33",
+   "market": "Hong Kong",
+   "convention": "A short sale of a designated security is not made below the best current ask in the continuous session, nor below the session's reference price in the opening and closing auctions; market makers' and named hedging sales are excepted",
+   "publisher": "HKEX, Regulated Short Selling",
+   "source": "https://www.hkex.com.hk/Services/Trading/Securities/Overview/Regulated-Short-Selling?sc_lang=en",
+   "document_date": "2017-07-21",
+   "read_on": "2026-12-30",
+   "assumption": "The exceptions are not modelled",
+   "used_for": "V45-F26"
   }
  ]
 }

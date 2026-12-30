@@ -342,6 +342,60 @@ that priced every leg, every leg filled in full or none. A package that cannot
 be traded -- one leg, a leg twice, a zero ratio, an unpriced leg, terms other
 than a market order's -- is refused whole and recorded as a `PackageRefused`.
 
+So is one with a leg that would be refused as an order of its own: a short with
+nothing to borrow for it, or units bought too recently to be sold. Each leg is
+judged on the book the legs before it would leave, so the cash of a sale pays
+for the purchase named after it, and a limit on the book is a limit on the whole
+package (v4.5, [ADR-0106](ADR/0106-a-package-is-approved-whole.md)).
+
+---
+
+## What its venue lets an order do
+
+An instrument's venue has rules a fill model does not know. Each is stated on
+the instrument's record, or in the run's `TradingControls`, and is dated where
+the rule is ([ADR-0105](ADR/0105-what-a-venue-lets-an-order-do-is-stated.md)):
+
+| Rule | Stated as | What a run then does |
+| --- | --- | --- |
+| Whole lots, and an odd remainder sold | `LotSpecification(lot, minimum, closes_remainder=True)` | Sells 130 of a lot of 100 whole, by the 100 or by the 30 |
+| What was bought today is not sold today | `InstrumentRecord.resale` | Holds it back from every sale until the day the rule gives |
+| A daily price limit | `PriceBand`, or `ReferenceBand` around a published reference | Trades nothing beyond it, and refuses or caps an order priced there |
+| Nobody sells at the limit up | `locks=True` on either | Leaves a purchase waiting until the market trades below it |
+| Where a short sale may be offered | `ShortSaleTest` | Refuses one at the bid, and leaves one resting until it is reached |
+| A halt, and how it ends | `TradingHalt` | Trades nothing until it ends, by the auction it states |
+| The largest order and position | `RiskLimits.instruments` | Refuses what is beyond either, beside the account's own limits |
+
+```python
+share = InstrumentRecord(
+    "600000",
+    AssetType.EQUITY,
+    "XSHG",
+    "CNY",
+    economics=InstrumentEconomics(
+        Decimal(1),
+        SettlementModel.CASH_EQUITY,
+        lot=LotSpecification(Decimal(100), Decimal(100), closes_remainder=True),
+    ),
+    resale=SettlementRule(SettlementBasis.TRADING_DAYS, 1),
+)
+limit = ReferenceBand(
+    share.asset_id,
+    start,
+    None,
+    BandAction.REFUSE,
+    lower_rate=Decimal("0.1"),
+    upper_rate=Decimal("0.1"),
+    locks=True,
+)
+```
+
+A strategy can ask before it trades: `context.portfolio.sellable(asset_id)`,
+`context.universe.price_band(asset_id)`, `halted(asset_id)` and
+`short_sale_price(asset_id)`. AlphaLab states no market's rules. What the
+Shanghai, Hong Kong, Tokyo, Taiwan and Riyadh exchanges and American law were
+found to say, and where, is in `docs/work/v4.5.0/MARKET_CONVENTIONS.md`.
+
 ---
 
 ## Where an order trades

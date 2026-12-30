@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from decimal import Decimal
+from functools import partial
 from types import MappingProxyType
 from typing import Final
 
@@ -21,6 +22,7 @@ from alphalab.runtime._pipeline.model import (
     ExecutionPipelineState,
     MarginPosition,
 )
+from alphalab.runtime._pipeline.resale import _units_held_back
 from alphalab.runtime.context_views import (
     _NO_ORDERS,
     CapitalView,
@@ -109,7 +111,10 @@ def _populate_context(
 
     portfolio, allocation, market = state.portfolio, state.allocation, state.market
     instruments = state.config.instruments
-    portfolio_view = PortfolioView(portfolio)
+    held_back = None
+    if instruments is not None and instruments.resold:
+        held_back = partial(_units_held_back, state, as_of)
+    portfolio_view = PortfolioView(portfolio, held_back)
     if portfolio.account.agreements or (instruments is not None and instruments.margined):
         risk_view = RiskView(state.risk, _Margins(state, rates, as_of))
     else:

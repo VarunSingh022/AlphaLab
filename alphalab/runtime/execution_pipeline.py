@@ -254,6 +254,7 @@ from alphalab.runtime._pipeline.shared import (
 )
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
+from alphalab.runtime._pipeline.venue_rules import _locked, _short_waits
 from alphalab.runtime._pipeline.venues import _missed_open as _missed_open
 from alphalab.runtime._pipeline.venues import (
     _resting_fill_price,
@@ -351,6 +352,25 @@ def _require_classifiable(config: ExecutionPipelineConfig) -> None:
             f"The risk limits bound {', '.join(dimensions)} buckets, and the run declares no "
             "instrument registry to read an instrument's classification from; configure one "
             "with ExecutionPipelineConfig.instruments."
+        )
+
+
+def _require_instruments_limited(config: ExecutionPipelineConfig) -> None:
+    """Refuse an instrument's own limit that would bind nothing (v4.5, ADR-0105).
+
+    A limit on an identifier the registry holds no instrument under is a mistyped name, and
+    the instrument it was meant for would trade past it with nothing said. A run that
+    declares no registry cannot say, and is not asked.
+    """
+
+    limited, registry = config.risk_limits.instruments, config.instruments
+    if not limited or registry is None:
+        return
+    unknown = [each.asset_id for each in limited if registry.record_for(each.asset_id) is None]
+    if unknown:
+        raise RuntimeValidationError(
+            f"The risk limits bound {', '.join(unknown)}, and the run's instrument registry holds "
+            "no such instrument: the limit would never be asked."
         )
 
 
@@ -478,6 +498,7 @@ class ExecutionPipeline:
         _require_one_account_currency(config)
         _require_settleable_budget(config)
         _require_classifiable(config)
+        _require_instruments_limited(config)
         _require_marginable(config)
         _require_run_by_its_members(config, strategy_state.strategies)
 
@@ -1336,12 +1357,13 @@ class ExecutionPipeline:
             waits = _child_to_take(state, child, event)
             return ChildTurn(state, (), (), (), Decimal("0"), None, waits)
         opened = event.bar.open if opening and isinstance(event, BarClosed) else None
+        taking = not limited or arriving
         if (
             limited
             and opened is not None
             and _within_limit(view, _taker_price(state, view, event, opened))
         ):
-            price = opened
+            price, taking = opened, True
         elif limited:
             if arriving:
                 if book is None and not _within_limit(
@@ -1362,10 +1384,24 @@ class ExecutionPipeline:
         if price is None:
             return ChildTurn(state, (), (), (), Decimal("0"), None)
 
-        if _venue_blocks(state, parent.asset_id, event.timestamp, price):
-            # Halted or outside the band (FUT-020): the child does not trade here,
-            # and is withdrawn as an unfilled market child is, its limit child
-            # resting on; the parent's schedule continues.
+        if taking and _short_waits(state, parent, event.timestamp):
+            # A short sale its venue lets take nothing now (ADR-0105): a market child is
+            # withdrawn as one that finds nobody is, and a limit child is still to take, or
+            # rests, as this market leaves it.
+            if not limited:
+                return ChildTurn(state, (), (), (), Decimal("0"), OrderStatus.CANCELLED)
+            waits = _child_to_take(state, child, event)
+            return ChildTurn(state, (), (), (), Decimal("0"), None, waits)
+        there = None if arriving or late else event
+        displayed = book is not None and (taking or book.now)
+        if _venue_blocks(state, parent.asset_id, event.timestamp, price) or (
+            not displayed
+            and queue_turn is None
+            and _locked(state, parent.asset_id, parent.side, event.timestamp, price, there)
+        ):
+            # Halted, outside the band (FUT-020) or at a limit nobody trades at with its
+            # side: the child does not trade here, and is withdrawn as an unfilled market
+            # child is, its limit child resting on; the parent's schedule continues.
             unworked = OrderStatus.CANCELLED if child.order_type is OrderType.MARKET else None
             return ChildTurn(state, (), (), (), Decimal("0"), unworked)
         taken: _Taken = ()

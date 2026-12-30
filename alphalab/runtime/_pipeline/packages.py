@@ -18,7 +18,7 @@ from alphalab.allocation.sizing import FixedQuantitySizing
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
-from alphalab.common.ids import id_position_after, new_id
+from alphalab.common.ids import id_position_after, new_id, use_id_source
 from alphalab.common.instant import read_instant
 from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.conventions.economics import InstrumentEconomics
@@ -38,8 +38,10 @@ from alphalab.oms.engine import OMSEngine
 from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
+from alphalab.oms.status import Side as OMSSide
 from alphalab.options.enums import OptionType
 from alphalab.portfolio.engine import PortfolioEngine
+from alphalab.portfolio.exceptions import InsufficientFundsError
 from alphalab.portfolio.fx import FxRate, FxRates, MissingRateError, StaleRateError
 from alphalab.portfolio.money import to_money
 from alphalab.risk.decision import RiskDecision
@@ -68,22 +70,41 @@ from alphalab.runtime._pipeline.instruments import (
     _strategy_parts,
 )
 from alphalab.runtime._pipeline.lifecycle import _lifecycle_fill
-from alphalab.runtime._pipeline.margin import _venue_blocks
+from alphalab.runtime._pipeline.margin import (
+    _borrow_refusal,
+    _increases,
+    _margin_standing,
+    _package_margin_refusal,
+    _venue_blocks,
+)
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
-from alphalab.runtime._pipeline.records import _market_price, _settlement_refusal
+from alphalab.runtime._pipeline.records import (
+    _market_price,
+    _settlement_refusal,
+    _undelivered_refusal,
+)
 from alphalab.runtime._pipeline.reports import (
+    _apply_report_to_portfolio,
     _apply_reports,
     _execute_order,
     _record_venue,
     _submit_and_accept_order,
     _venue_for,
 )
-from alphalab.runtime._pipeline.risk_checks import _evaluate_risk
+from alphalab.runtime._pipeline.resale import _resale_refusal
+from alphalab.runtime._pipeline.risk_checks import _risk_decision
 from alphalab.runtime._pipeline.routing import _allocate
-from alphalab.runtime._pipeline.settlement import _forward_refusal
+from alphalab.runtime._pipeline.settlement import _forward_refusal, _terms_refusal
 from alphalab.runtime._pipeline.shared import _taken_already
-from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
+from alphalab.runtime._pipeline.values import (
+    _decide_fill,
+    _in_budget_currency,
+    _settlement_currency_for,
+    _whole_units,
+)
+from alphalab.runtime._pipeline.venue_rules import _locked, _short_sale_refusal, _short_waits
 from alphalab.runtime._pipeline.venues import (
+    _arrived_at,
     _await_latency,
     _latency_spent,
     _opening,
@@ -412,6 +433,8 @@ def _book_package(
     return current
 
 
+_ZERO: Final = Decimal("0")
+
 #: The package's label, its intent's ``instrument``: recorded, never resolved.
 _PACKAGE_LABEL: Final = "package_label"
 
@@ -593,9 +616,21 @@ def _place_package(
                 f"Leg {request.asset_id} is an open-ended fund, dealt once at its NAV, not with a "
                 "package's other legs at one instant (ADR-0076)."
             )
-        unbookable = _fx_leg_refusal(current, request, timestamp, requests, rates)
+        unbookable = _fx_leg_refusal(current, request, timestamp, requests, rates) or _leg_refusal(
+            current, request, event, timestamp
+        )
         if unbookable is not None:
             return refuse(f"Leg {request.asset_id}: {unbookable}")
+    if current.config.instruments is not None and any(
+        _increases(current, request, timestamp) for request in requests
+    ):
+        standing = _margin_standing(current, rates, timestamp)
+        if standing is not None and standing.equity < standing.maintenance:
+            return refuse(
+                f"The account is below its maintenance margin -- equity {standing.equity} "
+                f"against {standing.maintenance} -- and only what reduces its positions trades "
+                "until the call is met."
+            )
     requests = _in_settlement_order(current, requests, timestamp)
     routes: list[tuple[str, str] | None] = []
     for request in requests:
@@ -604,11 +639,34 @@ def _place_package(
             return refuse(f"Leg {request.asset_id}: {venue}")
         routes.append(venue)
     decisions: list[RiskDecision] = []
-    for request in requests:
-        current, decision = _evaluate_risk(current, request, timestamp, rates)
-        decisions.append(decision)
+    judged, asked = current, current.risk
+    for number, request in enumerate(requests, 1):
+        # Approved on the book the legs before it leave: they fill together or not at all
+        # (ADR-0106). What the run records of a leg is its judgement on the book as it
+        # stands, as it always was, but of one that stands only beside the others.
+        beside = requests[number:]
+        base = current
+        risk, decision = _risk_decision(base, request, timestamp, rates)
+        with use_id_source(None):
+            _, together = _risk_decision(judged, request, timestamp, rates, beside)
+        if not together.approved:
+            why = together.reason if decision.approved else decision.reason
+            return refuse(f"Risk refused leg {request.asset_id}: {why}")
         if not decision.approved:
-            return refuse(f"Risk refused leg {request.asset_id}: {decision.reason}")
+            base = judged
+            risk, decision = _risk_decision(base, request, timestamp, rates, beside)
+        said = risk.events[len(base.risk.events) :]
+        asked = evolve(
+            asked, history=asked.history.append(decision), events=asked.events.extend(said)
+        )
+        decisions.append(decision)
+        judged, unpaid = _as_filled(judged, request, timestamp, rates)
+        if unpaid is not None:
+            return refuse(f"Leg {request.asset_id}: {unpaid}")
+    unmargined = _package_margin_refusal(current, judged, requests, rates, timestamp)
+    if unmargined is not None:
+        return refuse(unmargined)
+    current = evolve(current, risk=asked)
     orders: list[OMSOrder] = []
     for request in requests:
         current, order = _submit_and_accept_order(current, request, timestamp)
@@ -635,6 +693,56 @@ def _place_package(
     return evolve(current, id_position=id_position_after(current.id_position)), _Routed(
         decisions=tuple(decisions), orders=held
     )
+
+
+def _leg_refusal(
+    state: ExecutionPipelineState, request: OrderRequest, event: MarketEvent | None, at: float
+) -> str | None:
+    """Why one leg could not be an order of its own, or ``None`` (v4.5, ADR-0106).
+
+    What a single order is refused for before it exists, asked of each leg: a short with
+    nothing to borrow for it or offered where its venue does not let it be, a sale of units
+    still to be delivered or bought too recently, a currency the run does not settle, terms
+    the run cannot work. Until v4.5 a package was asked none of it (V45-F40).
+    """
+
+    if _increases(state, request, at):
+        unborrowable = _borrow_refusal(state, request, at)
+        if unborrowable is not None:
+            return unborrowable
+    unsettled = _settlement_refusal(state, request.asset_id, at)
+    if unsettled is not None:
+        return unsettled.detail
+    return (
+        _undelivered_refusal(state, request, at)
+        or _short_sale_refusal(state, event, request, at)
+        or _resale_refusal(state, request, at)
+        or _terms_refusal(state, request, at)
+    )
+
+
+def _as_filled(
+    state: ExecutionPipelineState, request: OrderRequest, at: float, rates: FxRates
+) -> tuple[ExecutionPipelineState, str | None]:
+    """``state`` as ``request`` filled at the market leaves its book, or why it cannot pay.
+
+    What the package's next leg is judged on, and nothing the run keeps: its identifiers are
+    of no run. At the market and with no charge, as every order is judged before it fills. A
+    book the legs before it have spent refuses the package here, where until v4.5 it stopped
+    the run at the fill (V45-F41).
+    """
+
+    report = ExecutionReport(
+        "", request.order_id, request.asset_id, request.strategy_id, at,
+        state.market_prices[request.asset_id], request.quantity, _ZERO, _ZERO, "", "",
+        _settlement_currency_for(state, request.asset_id), FillStatus.FULL_FILL,
+    )  # fmt: skip
+    side = OMSSide.BUY if request.side is CoreSide.BUY else OMSSide.SELL
+    with use_id_source(None):
+        try:
+            return _apply_report_to_portfolio(state, report, side, rates), None
+        except InsufficientFundsError as short:
+            return state, str(short)
 
 
 def _fx_leg_refusal(
@@ -774,11 +882,19 @@ def _package_turn(
         missed = leg.metadata.get(_MISSED_OPEN) == leg_event.event_id
         opened = None if missed else _opening(current, leg, leg_event)
         price = current.market_prices[leg.asset_id] if opened is None else opened
-        if _venue_blocks(current, leg.asset_id, at, price):
-            return current, _NO_ROUTING  # a block on any leg blocks the package: it rests
         asked, book = policy, None
         if current.execution.walked is not None:
             asked, book = _book_for(current, None, leg.asset_id, policy)
+        # A displayed price has someone at it; the one price an event gives, at a locked
+        # limit, does not (ADR-0105) -- unless the leg was there while the bar traded inside.
+        shown = book is not None and opened is None
+        there = None if missed or _arrived_at(leg) >= at else leg_event
+        if (
+            _venue_blocks(current, leg.asset_id, at, price)
+            or (not shown and _locked(current, leg.asset_id, leg.side, at, price, there))
+            or _short_waits(current, leg, at)
+        ):
+            return current, _NO_ROUTING  # a block on any leg blocks the package: it rests
         if book is None or opened is not None:
             taken_already = _taken_already(current, leg.asset_id, leg.side, leg_event)
             decision = _decide_fill(

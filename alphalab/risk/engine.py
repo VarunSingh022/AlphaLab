@@ -14,6 +14,7 @@ from alphalab.risk.checks import (
     check_daily_loss,
     check_drawdown,
     check_exposure,
+    check_instrument_limit,
     check_leverage,
     check_margin,
     check_net_exposure,
@@ -127,6 +128,8 @@ class RiskEngine:
             lent=lent,
         )
 
+        limits = state.active_limits
+        own = limits.limit_of(request.asset_id) if limits.instruments else None
         checks = (
             check_order_size(request, state, projection),
             check_position_limit(request, state, projection),
@@ -138,6 +141,7 @@ class RiskEngine:
             check_daily_loss(state, projection),
             check_leverage(request, state, projection),
             check_classification(state, projection, buckets) if buckets else None,
+            *(() if own is None else check_instrument_limit(request, own, projection)),
         )
         violations = tuple([result for result in checks if result is not None])
         breaches = RiskEngine.breaches(state)

@@ -458,7 +458,8 @@ def _judged(
     """An order in the first instrument, judged on ``state`` and not placed."""
 
     request = OrderRequest("O-1", "R", RECORDS[0].asset_id, Side.BUY, D(3), D(100))
-    return risk_checks._evaluate_risk(state, request, at, rates)
+    risk, decision = risk_checks._risk_decision(state, request, at, rates)
+    return evolve(state, risk=risk), decision
 
 
 @pytest.mark.parametrize("names", [40, 160])

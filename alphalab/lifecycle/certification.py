@@ -797,6 +797,20 @@ def _declared_risk(specification: DeploymentSpecification) -> dict[str, str]:
             f"{risk.daily_loss.zone} from {risk.daily_loss.day_start.isoformat()}"
         ),
         "declared.drawdown.max_drawdown_pct": str(risk.drawdown.max_drawdown_pct),
+        **{
+            f"declared.classification.{number}": (
+                f"{limit.dimension} {'any' if limit.label is None else limit.label}: gross "
+                f"{'any' if limit.max_gross is None else limit.max_gross}, share "
+                f"{'any' if limit.max_share is None else limit.max_share}"
+                f"{', unclassified refused' if limit.refuse_unclassified else ''}"
+            )
+            for number, limit in enumerate(risk.classification)
+        },
+        **{
+            f"declared.instruments.{limit.asset_id}.{name}": str(allowed)
+            for limit in risk.instruments
+            for name, allowed in limit.stated().items()
+        },
     }
 
 

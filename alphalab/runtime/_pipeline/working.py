@@ -55,6 +55,7 @@ from alphalab.runtime._pipeline.values import (
     _decide_fill,
     _whole_units,
 )
+from alphalab.runtime._pipeline.venue_rules import _locked, _short_waits
 from alphalab.runtime._pipeline.venues import (
     _IMMEDIATE,
     _NON_TRADING_STATUSES,
@@ -80,6 +81,8 @@ def _simulate_fill(
     policy: FillPolicy,
     rates: FxRates,
     price: Decimal | None = None,
+    *,
+    there: MarketEvent | None = None,
 ) -> tuple[
     ExecutionPipelineState,
     tuple[ExecutionReport, ...],
@@ -89,13 +92,22 @@ def _simulate_fill(
     """Give a simulated order its one attempt at ``event``, and settle what it did.
 
     ``price`` is the price it executes against when that is not the event's
-    market price -- a stop order triggered by a bar that gapped through it.
+    market price -- a stop order triggered by a bar that gapped through it. ``there`` is
+    ``event`` for an order in the market from its start, and what a locked limit is judged
+    by (ADR-0105).
     """
 
     base = state.market_prices[order.asset_id] if price is None else price
     if _venue_blocks(state, order.asset_id, event.timestamp, base):
-        # A stop reached at a price beyond the band trades nothing there (FUT-020).
+        # A stop reached at a price beyond the band trades nothing there (FUT-020), and an
+        # order that must trade at once has had its turn (v4.5, ADR-0105).
+        if order.terms.is_immediate:
+            state = _end_unfilled(state, order, event.timestamp)
         return state, (), (), ()
+    if _locked(state, order.asset_id, order.side, event.timestamp, base, there) or _short_waits(
+        state, order, event.timestamp
+    ):
+        return _waits(state, order, event.timestamp), (), (), ()
     taken = _taken_already(state, order.asset_id, order.side, event)
     decision = _decide_fill(policy, order, event, base, _whole_units(state), taken=taken)
     if _kills(order, decision):
@@ -131,6 +143,23 @@ def _simulate_fill(
     current, fills, trades = _apply_reports(current, order, reports, rates)
     current = _after_turn(current, order, event.timestamp)
     return current, reports, fills, trades
+
+
+def _waits(
+    state: ExecutionPipelineState, order: OMSOrder, timestamp: float
+) -> ExecutionPipelineState:
+    """``order``, to take the market, at a turn its venue's rules give it nothing (ADR-0105).
+
+    It waits, as through a halt, and spends no turn: at a locked limit until someone trades
+    there, a short sale until its venue's price test lets it. A stop that was reached waits as
+    the market order it became. One that must trade at once goes.
+    """
+
+    if order.terms.is_immediate:
+        return _end_unfilled(state, order, timestamp)
+    if order.order_type is OrderType.STOP and order.triggered_at is None:
+        return evolve(state, oms=OMSEngine.trigger(state.oms, order.order_id, timestamp))
+    return state
 
 
 def _after_turn(
@@ -250,6 +279,8 @@ def _work_resting(
     one_shot: bool,
     cap: Decimal | None = None,
     available: Decimal | None = None,
+    there: MarketEvent | None = None,
+    met: bool = False,
 ) -> tuple[
     ExecutionPipelineState,
     tuple[ExecutionReport, ...],
@@ -264,10 +295,16 @@ def _work_resting(
     that found no liquidity this event rests. ``cap`` is what a queue model
     allows to fill, when less than the queue cleared (FUT-011), and ``available``
     what recorded orders met the order with, where a model read them (ADR-0087).
+    ``there`` is as in :func:`_simulate_fill`, and ``met`` says that who trades with the order
+    is known -- displayed, allotted by an auction, or reckoned by a queue model -- so that a
+    locked limit is not the answer (ADR-0105).
     """
 
-    if _venue_blocks(state, order.asset_id, event.timestamp, price):
-        # The price it would fill at is outside the band in force (FUT-020).
+    if _venue_blocks(state, order.asset_id, event.timestamp, price) or (
+        not met and _locked(state, order.asset_id, order.side, event.timestamp, price, there)
+    ):
+        # The price it would fill at is outside the band in force (FUT-020), or at a limit
+        # nobody trades at with its side: it rests there.
         current = _end_unfilled(state, order, event.timestamp) if one_shot else state
         return current, (), (), ()
     # What recorded orders met this one with is its own, and shared with no other.
@@ -477,6 +514,7 @@ def _reached_by_book(
         passive=True,
         one_shot=one_shot,
         cap=cap,
+        met=True,
     )
     if reports:
         filled = reports[0].fill_quantity  # one fill, at one price
@@ -588,9 +626,12 @@ def _work_order(
         # one that found no displayed book standing when it was reached.
         opened = None if arriving or late else _opening(state, order, event)
         if book is None or opened is not None:
-            return _simulate_fill(state, order, event, policy, rates, price=opened)
+            there = None if arriving or late else event
+            return _simulate_fill(state, order, event, policy, rates, price=opened, there=there)
         if not book.stands:
             return state, (), (), ()
+        if _short_waits(state, order, timestamp):
+            return _waits(state, order, timestamp), (), (), ()
         return _take(state, order, event, policy, book, rates)
 
     current = state
@@ -604,8 +645,13 @@ def _work_order(
             book = None  # reached inside a bar: at the price that reached it, not the book's
         if kind is OrderType.STOP:
             if book is None:
-                return _simulate_fill(current, order, event, policy, rates, price=reached)
+                there = None if arriving or late else event
+                return _simulate_fill(
+                    current, order, event, policy, rates, price=reached, there=there
+                )
             if book.stands:
+                if _short_waits(current, order, timestamp):
+                    return _waits(current, order, timestamp), (), (), ()
                 return _take(current, order, event, policy, book, rates)
         current = evolve(current, oms=OMSEngine.trigger(current.oms, order.order_id, timestamp))
         if kind is OrderType.STOP:
@@ -615,6 +661,8 @@ def _work_order(
         arriving, execution_price = True, reached
 
     if arriving:
+        if _short_waits(current, order, timestamp):
+            return _held_short(current, order, event), (), (), ()
         current, order = _has_taken(current, order)
         if book is not None:
             return _reach_book(current, order, event, policy, book, rates)
@@ -631,9 +679,12 @@ def _work_order(
         current, order = _has_taken(current, order)
         opened = event.bar.open
         if _within_limit(order, _taker_price(current, order, event, opened)):
+            if _short_waits(current, order, timestamp):
+                return _held_short(current, order, event), (), (), ()
             return _work_resting(
-                current, order, event, policy, rates, price=opened, passive=False, one_shot=one_shot
-            )
+                current, order, event, policy, rates, price=opened, passive=False,
+                one_shot=one_shot, there=event,
+            )  # fmt: skip
         if one_shot:
             return _end_unfilled(current, order, timestamp), (), (), ()
 
@@ -664,4 +715,20 @@ def _work_order(
         one_shot=one_shot,
         cap=cap,
         available=None if reach is None else cap,
+        there=None if late else event,
+        met=queue_turn is not None,
     )
+
+
+def _held_short(
+    state: ExecutionPipelineState, order: OMSOrder, event: MarketEvent
+) -> ExecutionPipelineState:
+    """A short sale's limit order at a turn its venue lets it take nothing (ADR-0105).
+
+    Priced to take, it is still to, at its next turn; priced to rest, it rests from here. One
+    that must trade at once goes.
+    """
+
+    if order.terms.is_immediate:
+        return _end_unfilled(state, order, event.timestamp)
+    return _held_from(state, order, event)[0]

@@ -403,7 +403,11 @@ def _venue_conditions(registry: InstrumentRegistry | None) -> tuple[str, ...]:
     if controls is not None:
         if controls.bands or controls.reference_bands:
             bands = len(controls.bands) + len(controls.reference_bands)
-            found.append(f"{_count(bands, 'price band', 'price bands')}{declared}")
+            locking = sum(1 for b in controls.bands if b.locks) + sum(
+                1 for b in controls.reference_bands if b.locks
+            )
+            locks = f", {locking} with nobody to trade with at its limit," if locking else ""
+            found.append(f"{_count(bands, 'price band', 'price bands')}{locks}{declared}")
         if controls.halts:
             auctions = [h for h in controls.halts if h.auction]
             computed = sum(1 for h in auctions if h.uncross is not None)
@@ -425,6 +429,11 @@ def _venue_conditions(registry: InstrumentRegistry | None) -> tuple[str, ...]:
                 f"published auction indications for {_count(assets, 'instrument', 'instruments')} "
                 f"({_count(len(controls.indications), 'indication', 'indications')}){declared}"
             )
+        if controls.short_sale_tests:
+            tests = _count(
+                len(controls.short_sale_tests), "short-sale price test", "short-sale price tests"
+            )
+            found.append(f"{tests}{declared}")
     if registry.margin_model is not None:
         found.append(f"margin model {type(registry.margin_model).__qualname__}{declared}")
     for term, label in (
@@ -432,8 +441,20 @@ def _venue_conditions(registry: InstrumentRegistry | None) -> tuple[str, ...]:
         ("borrow", "borrow terms"),
         ("tick", "tick sizes"),
         ("settlement", "settlement conventions"),
+        ("resale", "days before what was bought may be sold"),
     ):
         n = sum(1 for record in registry.instruments.values() if getattr(record, term) is not None)
         if n:
             found.append(f"{label} on {_count(n, 'instrument', 'instruments')}{declared}")
+    odd = sum(
+        1
+        for record in registry.instruments.values()
+        if record.economics is not None
+        and record.economics.lot is not None
+        and record.economics.lot.closes_remainder
+    )
+    if odd:
+        found.append(
+            f"sales of an odd remainder on {_count(odd, 'instrument', 'instruments')}{declared}"
+        )
     return tuple(found)

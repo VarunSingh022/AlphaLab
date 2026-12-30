@@ -44,7 +44,6 @@ from alphalab.runtime._pipeline.margin import (
     _margin_standing,
     _strategy_shorts,
     _trading_step,
-    _venue_blocks,
     margin_position,
 )
 from alphalab.runtime._pipeline.model import (
@@ -52,6 +51,7 @@ from alphalab.runtime._pipeline.model import (
     MarginHolding,
     MarginPosition,
 )
+from alphalab.runtime._pipeline.venue_rules import _stopped
 
 #: The name what :func:`_recalled` reads is kept under, beside the positions.
 _RECALLS: Final = "the shorts a lender may recall"
@@ -94,9 +94,11 @@ def _to_reduce(
         asset_id, held = holding.asset_id, holding.quantity.copy_abs()
         if asset_id in waiting or asset_id not in prices or not _holding_shares(current, holding):
             continue
-        if not _at_once(current, asset_id, _forced_size(current, asset_id, held, held), rates, at):
+        most = _forced_size(current, asset_id, held, holding.quantity, at)
+        if not _at_once(current, asset_id, most, rates, at):
             continue
-        blocked = _venue_blocks(current, asset_id, at, prices[asset_id])
+        side = OMSSide.SELL if holding.quantity > 0 else OMSSide.BUY
+        blocked = _stopped(current, asset_id, side, at, prices[asset_id])
         (stopped if blocked else trading).append(holding)
     if waiting and not trading and not stopped:
         return current, None
@@ -137,9 +139,9 @@ def _margin_call(
     if holdings is None:
         return current, _NO_ROUTING
     reductions = (
-        _per_position_reductions(current, margin, holdings)
+        _per_position_reductions(current, margin, holdings, at)
         if margin.model is None
-        else _model_reductions(current, margin, holdings)
+        else _model_reductions(current, margin, holdings, at)
     )
     trades: list[_Forced] = []
     withdrawn: tuple[OMSOrder, ...] = ()
@@ -289,7 +291,11 @@ def _buy_ins(
         )
         placed: tuple[str, ...] = ()
         covered = _at_once(
-            current, asset_id, _forced_size(current, asset_id, excess, short), rates, at
+            current,
+            asset_id,
+            _forced_size(current, asset_id, excess, position.quantity, at),
+            rates,
+            at,
         )
         if shares and covered and asset_id in current.market_prices:
             current, cleared = _made_way(current, asset_id, position.quantity, covered, at)
@@ -378,7 +384,10 @@ def _holding_shares(
 
 
 def _per_position_reductions(
-    state: ExecutionPipelineState, margin: MarginPosition, holdings: tuple[MarginHolding, ...]
+    state: ExecutionPipelineState,
+    margin: MarginPosition,
+    holdings: tuple[MarginHolding, ...],
+    at: float,
 ) -> list[tuple[MarginHolding, Decimal]]:
     """How much of each position a liquidation sells when each is margined on its own (FUT-017).
 
@@ -399,7 +408,7 @@ def _per_position_reductions(
         if improvement <= 0:
             continue
         needed = ctx.divide(remaining, improvement)
-        quantity = _forced_size(state, holding.asset_id, needed, holding.quantity)
+        quantity = _forced_size(state, holding.asset_id, needed, holding.quantity, at)
         reductions.append((holding, quantity))
         remaining = ctx.subtract(remaining, ctx.multiply(quantity, improvement))
     return reductions
@@ -414,7 +423,10 @@ _LIQUIDATION_PASSES: Final = 4
 
 
 def _model_reductions(
-    state: ExecutionPipelineState, margin: MarginPosition, holdings: tuple[MarginHolding, ...]
+    state: ExecutionPipelineState,
+    margin: MarginPosition,
+    holdings: tuple[MarginHolding, ...],
+    when: float,
 ) -> list[tuple[MarginHolding, Decimal]]:
     """How much of each position a liquidation sells under the declared margin model (FUT-019).
 
@@ -500,7 +512,10 @@ def _model_reductions(
             break
     by_asset = {holding.asset_id: holding for holding in holdings}
     return [
-        (by_asset[asset_id], _forced_size(state, asset_id, found, by_asset[asset_id].quantity))
+        (
+            by_asset[asset_id],
+            _forced_size(state, asset_id, found, by_asset[asset_id].quantity, when),
+        )
         for asset_id, found in sold.items()
         if found > 0
     ]

@@ -69,7 +69,7 @@ from alphalab.conventions.contract_value import (
     contract_value_to_primitives,
 )
 from alphalab.conventions.exceptions import ConventionInputError
-from alphalab.conventions.lot import LotSpecification
+from alphalab.conventions.lot import LotSpecification, lot_from_primitives
 
 __all__ = [
     "CASH_EQUITY",
@@ -232,10 +232,14 @@ def states_v45_economics(economics: InstrumentEconomics | None) -> bool:
     """Whether ``economics`` state something v4.5 added, which no earlier build reads.
 
     What a payload that holds them is versioned by: an earlier build that ignored a contract's
-    stated value would book it as a multiple of its price.
+    stated value would book it as a multiple of its price, and one that ignored how a venue
+    takes a remainder would refuse its sale.
     """
 
-    return economics is not None and economics.value is not None
+    return economics is not None and (
+        economics.value is not None
+        or (economics.lot is not None and economics.lot.closes_remainder)
+    )
 
 
 def _decimal(value: Any, where: str) -> Decimal:
@@ -269,19 +273,7 @@ def economics_from_primitives(value: Any, where: str = "economics") -> Instrumen
     if missing:
         raise ConventionInputError(f"{where} is missing {sorted(missing)}.")
     lot_value = value["lot"]
-    lot: LotSpecification | None = None
-    if lot_value is not None:
-        if not isinstance(lot_value, Mapping) or set(lot_value) != {
-            "lot_size",
-            "minimum_quantity",
-        }:
-            raise ConventionInputError(
-                f"{where}.lot is a mapping of lot_size and minimum_quantity, got {lot_value!r}."
-            )
-        lot = LotSpecification(
-            _decimal(lot_value["lot_size"], f"{where}.lot.lot_size"),
-            _decimal(lot_value["minimum_quantity"], f"{where}.lot.minimum_quantity"),
-        )
+    lot = None if lot_value is None else lot_from_primitives(lot_value, f"{where}.lot")
     settlement = value["settlement"]
     try:
         model = SettlementModel(settlement)

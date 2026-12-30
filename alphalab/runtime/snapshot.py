@@ -138,6 +138,7 @@ from alphalab.instrument.controls import (
     delivered_controls_to_primitives,
     delivered_from_primitives,
     delivered_to_primitives,
+    states_v45_delivery,
 )
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.registry import InstrumentRegistry
@@ -228,6 +229,7 @@ from alphalab.risk.limits import (
     DailyLossLimit,
     DrawdownLimit,
     ExposureLimit,
+    InstrumentLimit,
     LeverageLimit,
     MarginLimit,
     OrderSizeLimit,
@@ -266,6 +268,7 @@ from alphalab.runtime.execution_pipeline import (
     UnpricedReason,
     _grouped_book,
     _require_classifiable,
+    _require_instruments_limited,
     _require_one_account_currency,
     _require_run_by_its_members,
 )
@@ -410,7 +413,8 @@ __all__ = [
 #: fill policy that caps the run's share of it (V45-F10), and is written only where the
 #: run's own reports would say otherwise: a fill stamped later than the event it met, or two
 #: events at one instant. A release that knows no version 11 would let the next order take the
-#: share again.
+#: share again. And it is what a run writes whose risk limits bound an instrument on its own, or
+#: that was told during it of a band that locks or of a short sale's price test (ADR-0105).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 11
 
 #: The version of a run that needs something version 10 records and nothing version 11 does.
@@ -910,8 +914,9 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
         SchemaStep(
             10,
             "version 11 says what a run under a shared liquidity cap took of what each instrument "
-            "last showed, written only where its reports would say otherwise; until v4.5 no run "
-            "kept it",
+            "last showed, written only where its reports would say otherwise, an instrument's own "
+            "risk limits, and the locking bands and short-sale tests a run was told of; until "
+            "v4.5 no run had any of it",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -1693,7 +1698,8 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     """The schema version ``snapshot`` is written at (ADR-0060).
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when it says what the run took of what an instrument
-    last showed (v4.5, V45-F10); version 10 when its account states how its forwards are
+    last showed (v4.5, V45-F10), bounds one instrument on its own, or was delivered a control
+    v4.5 added (ADR-0105); version 10 when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
     strategy's settings are kept with their types (ADR-0093), its identifiers are
@@ -1708,7 +1714,12 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     declaring none of it as it was before any of it existed.
     """
 
-    if snapshot.execution.taken is not None:
+    if (
+        snapshot.execution.taken is not None
+        or snapshot.config.risk_limits.instruments
+        or snapshot.risk.active_limits.instruments
+        or any(map(states_v45_delivery, snapshot.market.controls))
+    ):
         return PIPELINE_SNAPSHOT_SCHEMA
     config = snapshot.config
     if (
@@ -2124,6 +2135,7 @@ def restore(
     verify_registry(snapshot.config.instruments_type, instruments_digest, config.instruments)
     _require_one_account_currency(config)
     _require_classifiable(config)
+    _require_instruments_limited(config)
     _require_marginable(config)
     _require_run_by_its_members(config, (record.strategy_id for record in snapshot.strategy))
 
@@ -2322,7 +2334,29 @@ def _risk_limits(value: Any, where: str) -> RiskLimits:
                 as_sequence(require(payload, "classification"), f"{where}.classification")
             )
         ),
+        # Written since v4.5, and only where an instrument has limits of its own.
+        instruments=tuple(
+            _instrument_limit(item, f"{where}.instruments[{index}]")
+            for index, item in enumerate(
+                as_sequence(payload.get("instruments", ()), f"{where}.instruments")
+            )
+        ),
     )
+
+
+def _instrument_limit(value: Any, where: str) -> InstrumentLimit:
+    payload = as_mapping(value, where)
+    names = ("max_order_quantity", "max_order_notional", "max_quantity", "max_notional")
+    try:
+        return InstrumentLimit(
+            as_str(require(payload, "asset_id"), f"{where}.asset_id"),
+            **{
+                name: as_optional_decimal(require(payload, name), f"{where}.{name}")
+                for name in names
+            },
+        )
+    except AlphaLabError as exc:
+        raise StateDecodeError(f"{where} is not a valid instrument limit: {exc}") from exc
 
 
 def _classification_limit(value: Any, where: str) -> ClassificationLimit:
@@ -3647,7 +3681,8 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSna
     # its fill policy walks the book (ADR-0086), an instant of its own is counted in
     # nanoseconds (ADR-0092), a strategy's settings keep their types (ADR-0093) or its
     # identifiers are minted on a branch of their stream (ADR-0094), and version 11 when
-    # its reports do not say what it took of what an instrument last showed (v4.5).
+    # its reports do not say what it took of what an instrument last showed (v4.5), or it
+    # holds an instrument's own limit or a delivered control v4.5 added (ADR-0105).
     require_written_version(
         _SUBSYSTEM,
         version,

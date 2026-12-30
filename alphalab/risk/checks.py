@@ -17,11 +17,32 @@ from decimal import Decimal
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.core.order_request import OrderRequest
+from alphalab.risk.limits import InstrumentLimit
 from alphalab.risk.models import RiskSeverity, RiskViolation
 from alphalab.risk.projection import BucketExposure, RiskProjection
 from alphalab.risk.state import RiskState
 
 _ZERO = Decimal("0")
+
+#: What each of an instrument's own limits is refused as.
+_INSTRUMENT_RULES = {
+    "max_order_quantity": (
+        "InstrumentOrderQuantity",
+        "Order quantity exceeds the instrument's own limit.",
+    ),
+    "max_order_notional": (
+        "InstrumentOrderNotional",
+        "Order notional value exceeds the instrument's own limit.",
+    ),
+    "max_quantity": (
+        "InstrumentPosition",
+        "Projected position exceeds the instrument's own limit.",
+    ),
+    "max_notional": (
+        "InstrumentPositionNotional",
+        "Projected position value exceeds the instrument's own limit.",
+    ),
+}
 
 
 def check_order_size(
@@ -81,6 +102,35 @@ def check_position_limit(
             allowed_value=limit.max_notional,
         )
     return None
+
+
+def check_instrument_limit(
+    request: OrderRequest, limit: InstrumentLimit, projection: RiskProjection
+) -> tuple[RiskViolation, ...]:
+    """The order against its instrument's own limits (v4.5, ADR-0105), each it is beyond.
+
+    Measured as :func:`check_order_size` and :func:`check_position_limit` measure the
+    account's, and beside them.
+    """
+
+    measured = {
+        "max_order_quantity": request.quantity,
+        "max_order_notional": ACCOUNTING_CONTEXT.multiply(request.quantity, projection.price),
+    }
+    if projection.increases_exposure:
+        measured["max_quantity"] = abs(projection.projected_position)
+        measured["max_notional"] = projection.projected_position_value
+    return tuple(
+        RiskViolation(
+            rule=_INSTRUMENT_RULES[name][0],
+            description=_INSTRUMENT_RULES[name][1],
+            severity=RiskSeverity.HIGH,
+            current_value=measured[name],
+            allowed_value=allowed,
+        )
+        for name, allowed in limit.stated().items()
+        if name in measured and measured[name] > allowed
+    )
 
 
 def check_margin(

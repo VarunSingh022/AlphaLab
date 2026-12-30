@@ -488,8 +488,9 @@ def _uncross(
             whole = allot == order.remaining_quantity
             given = StaticFill(FillStatus.FULL_FILL if whole else FillStatus.PARTIAL_FILL, allot)
         current, new_reports, new_fills, new_trades = _work_resting(
-            current, order, event, given, rates, price=price, passive=True, one_shot=one_shot
-        )
+            current, order, event, given, rates, price=price, passive=True, one_shot=one_shot,
+            met=allotted is not None,
+        )  # fmt: skip
         after = current.oms.orders.find(order_id)
         if queue is not None and not after.is_open:
             queue = queue.without(str(order_id.value))

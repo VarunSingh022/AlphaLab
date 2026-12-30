@@ -97,6 +97,7 @@ class AllocationEngine:
         multipliers: Mapping[str, Decimal] = MappingProxyType({}),
         declined: list[DeclinedIntent] | None = None,
         alternatives: Mapping[SetOfAlternatives, tuple[Alternative, ...]] = MappingProxyType({}),
+        saleable: Mapping[str, Decimal] = MappingProxyType({}),
     ) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
         """
                 Processes a batch of intents, sizes them, applies cross-strategy netting,
@@ -187,6 +188,11 @@ class AllocationEngine:
                 what they close, and a target quantity is measured without them. It
                 nets with no other strategy's. Each order still reserves what it alone
                 would add.
+
+        ``saleable`` is the most that may be sold now of an asset whose venue holds back what
+                was bought too recently (v4.5, ADR-0105). A sale toward a target goes as
+                far as that; a stated delta is placed as it is stated, for the venue's
+                rule to refuse. An asset it does not name is not held back.
         """
         started = AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
         if not intents:
@@ -288,6 +294,13 @@ class AllocationEngine:
 
         # 3. Netting, per asset and terms: only equal terms net (EXE-003).
         netted = _netted(sized_deltas)
+        # What a target asks for may be brought to what a venue's lots take of the holding; a
+        # stated delta is placed as it is stated, or refused.
+        stated = {
+            (intent.instrument, intent.terms)
+            for intent in valid_intents
+            if intent.kind is IntentKind.DELTA
+        }
 
         # 4. Enforce constraints & Budget Pre-check
         total_notional = _ZERO_MONEY
@@ -298,6 +311,7 @@ class AllocationEngine:
         # batch's earlier orders for the same asset leave, since one asset can
         # now take two.
         projected = dict(positions) if positions is not None else None
+        left_to_sell = dict(saleable)
 
         for asset_id, terms, net_qty, asked in netted:
             if constraints.enforce_integer_quantities:
@@ -310,7 +324,20 @@ class AllocationEngine:
             try:
                 validate_net_quantity(net_qty)
                 lot = lots.get(asset_id)
-                if lot is not None and not lot.admits(net_qty):
+                most = left_to_sell.get(asset_id)
+                holding = _ZERO if projected is None else projected.get(asset_id, _ZERO)
+                if net_qty < 0 and (asset_id, terms) not in stated:
+                    if most == 0:
+                        raise AllocationValidationError(
+                            f"None of {asset_id} may be sold now: what is held was bought too "
+                            "recently, or is being sold already."
+                        )
+                    net_qty = _sale_toward_a_target(net_qty, lot, holding, most)
+                    if net_qty == 0:
+                        continue
+                if lot is not None and not (
+                    lot.admits(net_qty) if net_qty > 0 else lot.admits_sale(-net_qty, holding)
+                ):
                     raise AllocationValidationError(
                         f"An order for {net_qty} of {asset_id} is not a whole number of its "
                         f"{lot.lot_size} lots at or above {lot.minimum_quantity}; it is "
@@ -331,6 +358,8 @@ class AllocationEngine:
             except AllocationValidationError as e:
                 _decline(events, declined, timestamp, str(e), asset_id, _askers(asked))
                 continue
+            if most is not None and net_qty < 0:
+                left_to_sell[asset_id] = max(_ZERO, most + net_qty)
             if projected is not None and held is not None:
                 projected[asset_id] = (
                     held + net_qty
@@ -1132,7 +1161,9 @@ def _target_delta(
     )
     if whole_units:
         delta = delta.to_integral_value(rounding=ROUND_DOWN, context=ctx)
-    if lot is not None:
+    # A sale at a venue that takes a holding's odd part is brought to its lots once it is
+    # netted: what is odd is the account's, and not one strategy's part of it (V45-F04).
+    if lot is not None and not (lot.closes_remainder and delta < 0):
         delta = round_down_to_lot(delta, lot)
     if delta == 0:
         return delta
@@ -1144,6 +1175,24 @@ def _target_delta(
             "rather than scaled up."
         )
     return delta
+
+
+def _sale_toward_a_target(
+    net_qty: Decimal, lot: LotSpecification | None, holding: Decimal, most: Decimal | None
+) -> Decimal:
+    """A netted sale toward a target, as far as the venue takes it now; signed as it is.
+
+    No more than ``most``, where some of the holding is held back (ADR-0105), in whole lots or,
+    where the venue takes a holding's odd part, with that (V45-F04).
+    """
+
+    wanted = net_qty.copy_abs()
+    quantity = wanted if most is None else min(wanted, most)
+    if lot is not None and lot.closes_remainder:
+        return -lot.largest_sale(quantity, holding)
+    if lot is not None and quantity < wanted:
+        return round_down_to_lot(-quantity, lot)
+    return -quantity
 
 
 def _intent_key(intent: Intent) -> tuple[object, ...]:

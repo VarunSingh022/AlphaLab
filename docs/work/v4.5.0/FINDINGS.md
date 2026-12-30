@@ -9,20 +9,20 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Open | 21 |
-| Fixed | 18 |
+| Open | 16 |
+| Fixed | 26 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 12 |
+| bug | 15 |
 | missing functionality | 23 |
 | architectural limitation | 2 |
 | documentation issue | 2 |
 
 | Severity | How many |
 | --- | --- |
-| critical | 1 |
-| major | 20 |
+| critical | 2 |
+| major | 22 |
 | moderate | 13 |
 | minor | 5 |
 
@@ -33,14 +33,14 @@ researcher, and what became of it.
 | V45-F01 Proportional commissions, fees and taxes ignore the contract multiplier | bug | critical | 1 | Fixed |
 | V45-F02 A proportional fee stops the run when the price is negative | bug | major | 1 | Fixed |
 | V45-F03 What execution cost, measured without the multiplier | bug | major | 1 | Fixed |
-| V45-F04 An odd remainder of a holding can never be sold | missing functionality | major | 1 | Open |
-| V45-F05 Shares bought today can be sold today where the market forbids it | missing functionality | major | 1 | Open |
+| V45-F04 An odd remainder of a holding can never be sold | missing functionality | major | 1 | Fixed |
+| V45-F05 Shares bought today can be sold today where the market forbids it | missing functionality | major | 1 | Fixed |
 | V45-F06 A commission per order, or its minimum, cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F07 A charge whose rate changed, or that is rounded its own way, cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F08 Reference terms that change cannot be stated within a run | architectural limitation | major | 1 | Open |
 | V45-F09 A dividend is paid on the day it is earned, and never taxed | missing functionality | major | 1 | Open |
 | V45-F10 A liquidity cap is taken once by every order | bug | major | 1 | Fixed |
-| V45-F11 A buyer is filled at a locked limit-up price | missing functionality | major | 1 | Open |
+| V45-F11 A buyer is filled at a locked limit-up price | missing functionality | major | 1 | Fixed |
 | V45-F12 A contract worth more than a multiple of its price cannot be stated | missing functionality | major | 1 | Fixed |
 | V45-F13 One strategy cannot tell another anything | missing functionality | major | 1 | Open |
 | V45-F14 A strategy cannot ask to be woken | missing functionality | moderate | 1 | Open |
@@ -55,8 +55,8 @@ researcher, and what became of it.
 | V45-F23 Quantities are cut at six decimals, and smaller orders vanish | bug | major | 1 | Fixed |
 | V45-F24 History before 1970 is refused | bug | moderate | 1 | Fixed |
 | V45-F25 A package cannot state the price it will pay | missing functionality | moderate | 1 | Open |
-| V45-F26 A short sale's price test cannot be stated | missing functionality | moderate | 1 | Open |
-| V45-F27 One limit on position and order size for every instrument | missing functionality | moderate | 1 | Open |
+| V45-F26 A short sale's price test cannot be stated | missing functionality | moderate | 1 | Fixed |
+| V45-F27 One limit on position and order size for every instrument | missing functionality | moderate | 1 | Fixed |
 | V45-F28 Rates compounded simply or by the business day cannot be stated | missing functionality | minor | 1 | Open |
 | V45-F29 Only prices are ingested from a table | missing functionality | moderate | 1 | Open |
 | V45-F30 The paper venue books a contract as a share | missing functionality | moderate | 1 | Fixed |
@@ -69,6 +69,9 @@ researcher, and what became of it.
 | V45-F37 A chain takes two contracts of one month under one symbol | bug | major | 1 | Fixed |
 | V45-F38 A bond that matures on a month's last day pays its other coupons early | missing functionality | moderate | 1 | Fixed |
 | V45-F39 A roll at a price of zero stops an additive adjustment | bug | minor | 1 | Fixed |
+| V45-F40 A package is not asked what its orders are | bug | major | 1 | Fixed |
+| V45-F41 A package's legs are judged as if the others were not there | bug | critical | 1 | Fixed |
+| V45-F42 A deployment specification's identity leaves out its sector, issuer and country limits | bug | major | 1 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -120,7 +123,7 @@ researcher, and what became of it.
 
 ## V45-F04: An odd remainder of a holding can never be sold
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/allocation/engine.py; alphalab/conventions/lot.py
 - **What it is for.** Hold orders to a venue's lots.
@@ -131,10 +134,12 @@ researcher, and what became of it.
 - **Who meets it.** Mainland China, and any lot-traded market that takes a remainder whole
 - **Solution.** Let a lot state that a closing remainder is sold whole, in one order.
 - **What must hold.** The case above by order and by target; a lot that does not say so refuses as before.
+- **What was done.** LotSpecification says when its venue takes the odd part of a holding; orders, targets, netted orders and forced sales follow it (ADR-0105).
+- **Held by.** `tests/integration/test_what_may_be_sold_and_when.py::test_the_odd_part_of_a_holding_is_sold_whole_or_not_at_all`, `tests/integration/test_what_may_be_sold_and_when.py::test_a_lot_that_does_not_say_so_leaves_the_odd_part_where_it_is`, `tests/integration/test_what_may_be_sold_and_when.py::test_two_strategies_whose_parts_are_no_lots_leave_together`, `tests/integration/test_what_may_be_sold_and_when.py::test_a_forced_sale_takes_the_odd_part_where_it_must`
 
 ## V45-F05: Shares bought today can be sold today where the market forbids it
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/runtime/_pipeline (order gate); alphalab/instrument/record.py
 - **What it is for.** Hold an order to its venue's rules before it is placed.
@@ -145,6 +150,8 @@ researcher, and what became of it.
 - **Who meets it.** Mainland China A-shares; any market without day trading
 - **Solution.** A record states when what it bought may be sold, by its trading days, and an order for more than may be sold is refused.
 - **What must hold.** Refused the same day, admitted the next trading day, holidays counted; what was held before stays saleable.
+- **What was done.** InstrumentRecord.resale says when what was bought may be sold; the order gate, allocation, forced sales and the strategy's own view read it (ADR-0105).
+- **Held by.** `tests/integration/test_what_may_be_sold_and_when.py::test_shares_bought_today_are_sold_from_the_next_trading_day`, `tests/integration/test_what_may_be_sold_and_when.py::test_what_was_held_before_stays_saleable`, `tests/integration/test_what_may_be_sold_and_when.py::test_a_target_goes_as_far_as_the_venue_lets_it`, `tests/integration/test_what_may_be_sold_and_when.py::test_a_strategy_reads_what_it_may_sell`, `tests/integration/test_what_may_be_sold_and_when.py::test_a_day_of_a_split_restates_what_is_held_back`, `tests/integration/test_what_may_be_sold_and_when.py::test_a_bounded_ledger_keeps_what_may_not_be_sold_yet`, `tests/integration/test_what_may_be_sold_and_when.py::test_a_venue_with_no_calendar_is_asked_for_one`, `tests/integration/test_what_may_be_sold_and_when.py::test_a_run_saved_before_the_shares_may_be_sold_goes_on_holding_them`
 
 ## V45-F06: A commission per order, or its minimum, cannot be stated
 
@@ -224,7 +231,7 @@ researcher, and what became of it.
 
 ## V45-F11: A buyer is filled at a locked limit-up price
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/instrument/controls.py; alphalab/runtime/_pipeline
 - **What it is for.** Hold fills to a venue's price bands.
@@ -235,6 +242,8 @@ researcher, and what became of it.
 - **Who meets it.** Markets with daily limits: mainland China, Taiwan, Japan, Saudi Arabia and others
 - **Solution.** A band states that at its limit the crowded side does not trade.
 - **What must hold.** A buy at a locked upper limit and a sale at a locked lower one do not fill; the other side does; a day that traded through fills.
+- **What was done.** PriceBand and ReferenceBand say that they lock; orders of every kind, plans, packages and margin calls wait there (ADR-0105).
+- **Held by.** `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_purchase_waits_at_a_locked_limit_up_until_someone_sells`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_sale_is_made_at_the_limit_up_and_a_purchase_at_the_limit_down`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_what_each_order_gets_of_one_bar`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_an_order_placed_as_the_bar_closes_meets_its_close_alone`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_quote_showing_someone_at_the_limit_is_no_lock`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_plans_children_find_nobody_at_a_locked_limit`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_margin_call_cannot_sell_at_a_locked_limit_down`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_package_waits_for_the_leg_that_is_locked`
 
 ## V45-F12: A contract worth more than a multiple of its price cannot be stated
 
@@ -444,7 +453,7 @@ researcher, and what became of it.
 
 ## V45-F26: A short sale's price test cannot be stated
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/instrument/controls.py; alphalab/runtime/_pipeline
 - **What it is for.** Hold orders to a venue's rules.
@@ -455,10 +464,12 @@ researcher, and what became of it.
 - **Who meets it.** United States; markets with a tick rule
 - **Solution.** A dated control: short sales only above the best bid.
 - **What must hold.** At and above the bid, during and after its interval; a sale of what is held is not a short sale.
+- **What was done.** ShortSaleTest states the rule, declared or delivered: refused at the bid when placed, and waiting when already working (ADR-0105).
+- **Held by.** `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_short_is_offered_where_the_rule_lets_it_be`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_market_order_that_would_be_short_is_refused_and_a_sale_of_what_is_held_is_not`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_short_already_working_waits_while_the_rule_is_in_force`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_limit_the_market_rose_past_takes_nothing_until_it_is_the_better_offer`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_package_with_a_short_leg_is_refused_under_the_rule`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_strategy_reads_the_rule_in_force`
 
 ## V45-F27: One limit on position and order size for every instrument
 
-*missing functionality, moderate; phase 1; **Open***
+*missing functionality, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/risk/limits.py
 - **What it is for.** Limit orders and positions.
@@ -469,6 +480,8 @@ researcher, and what became of it.
 - **Who meets it.** Multi-asset accounts; futures under exchange limits
 - **Solution.** Limits by instrument beside the account's.
 - **What must hold.** The tighter of the two binds, by instrument; none stated, unchanged.
+- **What was done.** RiskLimits.instruments holds an InstrumentLimit each, beside the account's (ADR-0105).
+- **Held by.** `tests/integration/test_an_instruments_own_limits.py::test_each_limit_refuses_what_is_beyond_it_and_binds_its_instrument_alone`, `tests/integration/test_an_instruments_own_limits.py::test_a_position_counts_what_is_working_and_a_reduction_is_never_refused`, `tests/integration/test_an_instruments_own_limits.py::test_the_accounts_limit_still_binds_where_it_is_the_tighter`, `tests/integration/test_an_instruments_own_limits.py::test_a_forced_sale_goes_in_orders_as_large_as_the_instrument_takes`, `tests/integration/test_an_instruments_own_limits.py::test_a_limit_on_what_the_registry_does_not_hold_is_refused`, `tests/integration/test_an_instruments_own_limits.py::test_they_are_written_only_where_there_are_any`
 
 ## V45-F28: Rates compounded simply or by the business day cannot be stated
 
@@ -651,3 +664,51 @@ researcher, and what became of it.
 - **What must hold.** The additive series at a roll price of zero.
 - **What was done.** Each method works out its own.
 - **Held by.** `tests/unit/futures/test_continuous_transform.py::test_a_ratio_through_zero_is_refused_and_a_difference_is_not`
+
+## V45-F40: A package is not asked what its orders are
+
+*bug, major; phase 1; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/packages.py _place_package
+- **What it is for.** Approve several legs as one trade, or refuse them whole.
+- **Expected.** A leg is refused for what a single order is: nothing to borrow for a short, an open margin call, units still owed.
+- **Observed.** Only allocation, an FX leg's booking and the risk limits are asked. A short of 100 shares with none to borrow is refused as an order and filled in a package.
+- **To see it.** An instrument whose borrow terms offer 0; sell 100 of it alone, and in a package beside a purchase.
+- **What it costs.** Pairs, spreads and hedges are backtested with borrow, margin and deliveries that the same trades would not have as orders.
+- **Who meets it.** Every strategy that trades packages
+- **Solution.** Ask of each leg what is asked of an order, before the package is approved.
+- **What must hold.** Each refusal, by an order and by a leg.
+- **What was done.** Each leg is asked what an order is, before the package is approved (ADR-0106).
+- **Held by.** `tests/integration/test_a_package_is_approved_whole.py::test_a_short_leg_needs_shares_to_borrow`, `tests/integration/test_a_package_is_approved_whole.py::test_a_leg_does_not_sell_what_was_bought_too_recently`, `tests/integration/test_a_package_is_approved_whole.py::test_a_package_grows_nothing_while_a_margin_call_is_open`, `tests/integration/test_a_locked_limit_and_a_short_sales_price.py::test_a_package_with_a_short_leg_is_refused_under_the_rule`
+
+## V45-F41: A package's legs are judged as if the others were not there
+
+*bug, critical; phase 1; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/packages.py _place_package
+- **What it is for.** Evaluate each leg against the book with the legs before it (ADR-0062).
+- **Expected.** Two legs of 60,000 on 100,000 of cash are refused, as the second of two orders is.
+- **Observed.** Both are approved, and the run stops at the fill with InsufficientFundsError. A gross exposure limit of 100,000 lets a package of 120,000 through.
+- **To see it.** A package of two purchases of 6,000 at 10 on an account of 100,000, with a budget that allows it.
+- **What it costs.** Any limit on the book can be passed by asking for two legs as one, and a backtest can stop at a fill its own gate approved.
+- **Who meets it.** Every strategy that trades packages
+- **Solution.** Judge each leg on the book the legs before it leave, by the portfolio's own booking.
+- **What must hold.** The cash, the gross limit and the margin of a package at their edges; a fully invested switch; a roll.
+- **What was done.** Each leg is judged on the book the legs before it leave (ADR-0106).
+- **Held by.** `tests/integration/test_a_package_is_approved_whole.py::test_two_legs_the_cash_cannot_pay_for_together_are_refused_and_the_run_goes_on`, `tests/integration/test_a_package_is_approved_whole.py::test_a_limit_on_the_book_reads_every_leg`, `tests/integration/test_a_package_is_approved_whole.py::test_a_fully_invested_book_goes_from_one_holding_to_another`, `tests/integration/test_a_package_is_approved_whole.py::test_a_roll_needs_no_more_margin_than_it_frees`, `tests/integration/test_a_package_is_approved_whole.py::test_a_package_the_margin_cannot_carry_is_refused_whole`, `tests/integration/test_a_package_is_approved_whole.py::test_the_run_records_each_leg_as_it_always_did_and_nothing_of_the_book_it_imagined`, `tests/integration/test_a_package_is_approved_whole.py::test_a_leg_that_stands_only_beside_the_others_is_recorded_as_it_stands_there`
+
+## V45-F42: A deployment specification's identity leaves out its sector, issuer and country limits
+
+*bug, major; phase 1; **Fixed***
+
+- **Where.** alphalab/lifecycle/specification.py _rendered_risk
+- **What it is for.** Identify a specification by its own content.
+- **Expected.** Two specifications that differ in a limit have two identities.
+- **Observed.** ClassificationLimit is not rendered: one capped at a quarter in a sector and one not capped are the same.
+- **To see it.** specification_id_for with and without RiskLimits.classification.
+- **What it costs.** A certificate given to one stands for the other, and a limit taken away after approval is not seen.
+- **Who meets it.** Certification and portability
+- **Solution.** Render each bucket's limits, and each instrument's own, where there are any.
+- **What must hold.** Eight specifications that differ in one limit each; one that states none keeps the identity v4.4 gave it.
+- **What was done.** Every bucket's limits and every instrument's own are part of a specification's identity.
+- **Held by.** `tests/integration/test_an_instruments_own_limits.py::test_a_specification_is_identified_by_every_limit_it_carries`

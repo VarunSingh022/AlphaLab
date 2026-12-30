@@ -86,6 +86,7 @@ from alphalab.instrument.controls import (
     TradingControls,
     controls_from_primitives,
     controls_to_primitives,
+    states_v45_controls,
 )
 from alphalab.instrument.economics import InstrumentEconomics
 from alphalab.instrument.exceptions import InstrumentInputError, InstrumentRegistrationError
@@ -257,6 +258,17 @@ class InstrumentRegistryRecord:
     #: :func:`~alphalab.conventions.tick.tick_to_primitives` writes it, or
     #: ``None`` (v4.2.0).
     tick: Mapping[str, Any] | None = None
+    #: When what was bought may be sold, as ``settlement`` is written, or ``None`` (v4.5,
+    #: ADR-0105). Written only when stated.
+    resale: Mapping[str, Any] | None = None
+
+    def __serializable__(self) -> dict[str, Any]:
+        """Every field, and what v4.5 added only where it is stated."""
+
+        stored = {item.name: getattr(self, item.name) for item in fields(self)}
+        if self.resale is None:
+            del stored["resale"]
+        return stored
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,10 +319,16 @@ def _dated_record(alias: DatedAlias) -> DatedAliasRecord:
     return DatedAliasRecord(alias.provider, alias.symbol, alias.valid_from, alias.valid_to)
 
 
+def _rule_written(rule: SettlementRule | None) -> dict[str, Any] | None:
+    if rule is None:
+        return None
+    return {"basis": rule.basis.name, "offset_days": rule.offset_days}
+
+
 def _states_v45(record: InstrumentRecord | InstrumentRegistryRecord) -> bool:
     """Whether ``record`` states something v4.5 added, which only version 6 carries."""
 
-    return states_v45_economics(record.economics)
+    return states_v45_economics(record.economics) or record.resale is not None
 
 
 def _written_at(*, extended: bool, late: bool, counted: bool) -> int:
@@ -383,14 +401,8 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
                 margin=margin_to_primitives(record.margin),
                 borrow=borrow_to_primitives(record.borrow),
                 tick=tick_to_primitives(record.tick),
-                settlement=(
-                    None
-                    if record.settlement is None
-                    else {
-                        "basis": record.settlement.basis.name,
-                        "offset_days": record.settlement.offset_days,
-                    }
-                ),
+                settlement=_rule_written(record.settlement),
+                resale=_rule_written(record.resale),
             )
         )
     late = any(states_v44_terms(record.terms) for record in registry.instruments.values())
@@ -409,7 +421,8 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
     return InstrumentRegistrySnapshot(
         instruments=tuple(entries),
         schema_version=_written_at(
-            extended=any(map(_states_v45, registry.instruments.values())),
+            extended=any(map(_states_v45, registry.instruments.values()))
+            or states_v45_controls(registry.controls),
             late=late,
             counted=counted,
         ),
@@ -487,6 +500,7 @@ def restore(snapshot: InstrumentRegistrySnapshot) -> InstrumentRegistry:
                 margin=_margin(entry.margin, f"{entry.symbol}.margin"),
                 borrow=_borrow(entry.borrow, f"{entry.symbol}.borrow"),
                 tick=_tick(entry.tick, f"{entry.symbol}.tick"),
+                resale=_settlement(entry.resale, f"{entry.symbol}.resale"),
             )
             if record.asset_id in registry.instruments:
                 raise StateDecodeError(
@@ -674,6 +688,7 @@ def _record(value: Any, index: int) -> InstrumentRegistryRecord:
         margin=_optional_mapping(payload.get("margin"), f"{where}.margin"),
         borrow=_optional_mapping(payload.get("borrow"), f"{where}.borrow"),
         tick=_optional_mapping(payload.get("tick"), f"{where}.tick"),
+        resale=_optional_mapping(payload.get("resale"), f"{where}.resale"),
     )
 
 
@@ -906,7 +921,9 @@ def from_primitives(payload: Mapping[str, Any]) -> InstrumentRegistrySnapshot:
     ]
     late = any(map(states_v44_terms, terms))
     counted = holds_whole_nanoseconds((snapshot.instruments, terms, _instants_of(snapshot)))
-    extended = any(map(_states_v45, snapshot.instruments))
+    extended = any(map(_states_v45, snapshot.instruments)) or states_v45_controls(
+        _controls(snapshot.controls)
+    )
     written = _written_at(extended=extended, late=late, counted=counted)
     # One state has one payload: version 5 is written when, and only when, a
     # record's terms state a convention it carries (v4.4, ADR-0080) or an instant

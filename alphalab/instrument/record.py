@@ -381,6 +381,12 @@ class InstrumentRecord:
             price is accepted, as before v4.2.0. An order whose limit or stop is
             off the grid is refused at placement, as the venue would (see
             :mod:`alphalab.conventions.tick`). Not part of the identity key.
+        resale: When what was bought may be sold, counted from the day it was bought by
+            the listing venue's declared calendar, or ``None``: at once, as every
+            purchase was before v4.5. ``SettlementRule(SettlementBasis.TRADING_DAYS, 1)``
+            is a market where shares bought today are sold from the next trading day. It
+            is not how a trade settles, which ``settlement`` says: Shanghai's B shares are
+            sold from the next day and settle on the third. Not part of the identity key.
         asset_id: The derived canonical identifier. UUIDv5, and therefore
             accepted by :func:`~alphalab.core.ids.validate_uuid_id`.
     """
@@ -399,6 +405,7 @@ class InstrumentRecord:
     margin: MarginTerms | None = None
     borrow: BorrowTerms | None = None
     tick: TickSchedule | None = None
+    resale: SettlementRule | None = None
     asset_id: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -456,6 +463,8 @@ class InstrumentRecord:
             raise InstrumentInputError(
                 f"settlement is a SettlementRule or None, got {self.settlement!r}."
             )
+        if self.resale is not None and not isinstance(self.resale, SettlementRule):
+            raise InstrumentInputError(f"resale is a SettlementRule or None, got {self.resale!r}.")
 
     @property
     def canonical_key(self) -> str:

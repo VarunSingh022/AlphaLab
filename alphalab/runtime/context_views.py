@@ -66,6 +66,7 @@ from typing import TYPE_CHECKING, Any, Final, Protocol
 
 from alphalab.allocation.alternatives import _ONE_OF
 from alphalab.allocation.state import AllocationState
+from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import slot_init
 from alphalab.core.contribution import split_by_contribution
 from alphalab.execution.auction import AuctionReopening
@@ -77,6 +78,7 @@ from alphalab.instrument.controls import (
     DeliveredControl,
     KnownControls,
     PublishedAuction,
+    ShortSalePrice,
     TradingControls,
     published,
 )
@@ -247,6 +249,8 @@ class PortfolioView:
     """
 
     _state: PortfolioState
+    #: What of an asset was bought too recently to be sold; ``None`` where nothing is held back.
+    _held_back: Callable[[str], Decimal] | None = None
 
     @property
     def account(self) -> Account:
@@ -272,6 +276,23 @@ class PortfolioView:
 
         position = self._state.positions.get(asset_id)
         return Decimal("0") if position is None else position.quantity
+
+    def sellable(self, asset_id: str) -> Decimal:
+        """The units held long, less what was bought too recently to be sold; zero when none.
+
+        Its venue says how recently, by the instrument's ``resale`` (v4.5, ADR-0105); an
+        instrument that states none may be sold whole. What is working to be sold already is
+        among them: it is in ``context.orders``. Worked out when read.
+
+        Raises:
+            RuntimeValidationError: If the venue's calendar, which the days are counted by, is
+                not declared.
+        """
+
+        held = max(Decimal("0"), self.quantity(asset_id))
+        if not held or self._held_back is None:
+            return held
+        return max(Decimal("0"), ACCOUNTING_CONTEXT.subtract(held, self._held_back(asset_id)))
 
     def cash(self, currency: str) -> Decimal:
         """Settled cash balance in ``currency``."""
@@ -1161,6 +1182,19 @@ class UniverseView:
         record = self._registry.record_for(asset_id) if self._registry is not None else None
         band = controls.band(asset_id, self._as_of, None if record is None else record.tick)
         return None if band is None else (band.lower, band.upper)
+
+    def short_sale_price(self, asset_id: str) -> ShortSalePrice | None:
+        """What ``asset_id``'s venue asks of a short sale's price now, or ``None`` (ADR-0105).
+
+        By the tests declared before the run, and those announced during it and known by
+        now. When one lapses is not said: a halt's end is not either.
+        """
+
+        controls = self._known()
+        if controls is None or self._as_of is None:
+            return None
+        test = controls.short_sale_test(asset_id, self._as_of)
+        return None if test is None else test.price
 
     def borrow(self, asset_id: str) -> tuple[Decimal | None, Decimal] | None:
         """What a lender offers on ``asset_id`` now: units available and the fee rate.

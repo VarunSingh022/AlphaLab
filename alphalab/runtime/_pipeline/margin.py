@@ -11,7 +11,7 @@ imports what it needs from here. Nothing here is public API.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
 from functools import partial
@@ -611,15 +611,8 @@ def _borrow_refusal(state: ExecutionPipelineState, request: OrderRequest, at: fl
     if record is None or record.borrow is None:
         return None
     terms = record.borrow
-    position = state.portfolio.positions.get(request.asset_id)
-    committed = Decimal("0") if position is None else position.quantity
-    for order in _counting(state, request.asset_id, _aside(state, request)):
-        remaining = order.remaining_quantity
-        committed = ACCOUNTING_CONTEXT.add(
-            committed, remaining if order.side is OMSSide.BUY else -remaining
-        )
-    after = ACCOUNTING_CONTEXT.add(committed, _signed(request))
-    if after >= 0 or (after.copy_abs() <= committed.copy_abs() and committed < 0):
+    after = _short_after(state, request)
+    if after is None:
         return None
     entry = terms.in_effect(at)
     if entry is None:
@@ -635,6 +628,25 @@ def _borrow_refusal(state: ExecutionPipelineState, request: OrderRequest, at: fl
     if entry.allocations:
         return _located_refusal(state, request, entry, record.symbol, at)
     return None
+
+
+def _short_after(state: ExecutionPipelineState, request: OrderRequest) -> Decimal | None:
+    """The short ``request`` would leave the account, or ``None`` unless it opens or grows one.
+
+    With every order working in the instrument filled, and those it is an alternative to not.
+    """
+
+    position = state.portfolio.positions.get(request.asset_id)
+    committed = Decimal("0") if position is None else position.quantity
+    for order in _counting(state, request.asset_id, _aside(state, request)):
+        remaining = order.remaining_quantity
+        committed = ACCOUNTING_CONTEXT.add(
+            committed, remaining if order.side is OMSSide.BUY else -remaining
+        )
+    after = ACCOUNTING_CONTEXT.add(committed, _signed(request))
+    if after >= 0 or (after.copy_abs() <= committed.copy_abs() and committed < 0):
+        return None
+    return after
 
 
 def _strategy_shorts(
@@ -713,7 +725,7 @@ def _initial_margin_refusal(
     if record is None or record.margin is None:
         return None
     if registry.margin_model is not None:
-        projected = _projected_margin(state, request, rates, at)
+        projected = _projected_margin(state, (request,), rates, at)
         if projected is None or projected[0] >= projected[1]:
             return None
         return (
@@ -759,6 +771,55 @@ def _initial_margin_refusal(
         f"against {required} required, {added} of it this order's -- and an order growing a "
         "margined position trades only within it."
     )
+
+
+def _package_margin_refusal(
+    before: ExecutionPipelineState,
+    after: ExecutionPipelineState,
+    legs: Sequence[OrderRequest],
+    rates: FxRates,
+    at: float,
+) -> str | None:
+    """Why a package would leave equity below the initial requirement, or ``None`` (ADR-0106).
+
+    ``after`` is the book ``before`` with every leg filled at the market: what one leg closes
+    no longer counts, since they fill together or not at all. A package that does not raise
+    the requirement is not refused for it, so a book between its maintenance and its initial
+    margin can still be rolled.
+    """
+
+    registry = before.config.instruments
+    if registry is None or not registry.margined:
+        return None
+    if not any(leg.asset_id in registry.margined and _increases(before, leg, at) for leg in legs):
+        return None
+    then = _required_with_working(after, registry, rates, at)
+    if then is None or then[0] >= then[1]:
+        return None
+    now = _required_with_working(before, registry, rates, at)
+    if now is not None and then[1] <= now[1]:
+        return None
+    return (
+        f"The package would leave the account below its initial margin -- equity {then[0]} "
+        f"against {then[1]} required once every leg has filled."
+    )
+
+
+def _required_with_working(
+    state: ExecutionPipelineState, registry: InstrumentRegistry, rates: FxRates, at: float
+) -> tuple[Decimal, Decimal] | None:
+    """The account's margin equity, and its initial requirement with what is working filled.
+
+    ``None`` for a book holding no margined position under each instrument's own terms.
+    """
+
+    if registry.margin_model is not None:
+        return _projected_margin(state, (), rates, at)
+    standing = _margin_standing(state, rates, at)
+    if standing is None:
+        return None
+    committed = _growth_required(state, registry.margined or (), rates, at, asset_id="", aside=_ALL)
+    return standing.equity, ACCOUNTING_CONTEXT.add(standing.initial, committed)
 
 
 def _value_of_one(
@@ -1090,22 +1151,29 @@ def _margin_unit(
 
 
 def _projected_margin(
-    state: ExecutionPipelineState, request: OrderRequest, rates: FxRates, at: float
+    state: ExecutionPipelineState,
+    requests: Sequence[OrderRequest],
+    rates: FxRates,
+    at: float,
 ) -> tuple[Decimal, Decimal] | None:
-    """Margin equity and the initial requirement, were ``request`` to fill (FUT-019).
+    """Margin equity and the initial requirement, were ``requests`` to fill (FUT-019).
+
+    One order, or the legs of a package, which fill together or not at all (ADR-0106): a leg
+    whose instrument declares no margin terms adds nothing. None of them asks for the book
+    as it is, with what is working in it.
 
     The declared model is asked for the book as it would be: every margined
     position held, every working order that grows one, and this order -- so an
     order that offsets a held position is credited only as the model credits
     it, and one in an instrument it does not cover only by its own terms.
-    ``None`` when the order's instrument declares no margin terms or no price.
+    ``None`` when the first order's instrument declares no margin terms or no price.
     """
 
     registry = state.config.instruments
     if registry is None:
         return None
-    record = _declared(state, request.asset_id)
-    if record is None or record.margin is None:
+    first = _declared(state, requests[0].asset_id) if requests else None
+    if requests and (first is None or first.margin is None):
         return None
     margin = margin_position(state, rates, at)
     if margin is None:
@@ -1126,7 +1194,7 @@ def _projected_margin(
         quantities[asset_id] = ctx.add(quantities.get(asset_id, base), signed)
         return True
 
-    aside = _aside(state, request)
+    aside = _aside(state, requests[0]) if len(requests) == 1 else _ALL
     for asset_id in registry.margined or ():
         margined = _declared(state, asset_id)
         if margined is None or margined.margin is None:
@@ -1136,8 +1204,11 @@ def _projected_margin(
             signed = remaining if order.side is OMSSide.BUY else -remaining
             if _growth_of(state, asset_id, signed):
                 grow(asset_id, margined.margin, signed)
-    if not grow(request.asset_id, record.margin, _signed(request)):
-        return None
+    for request in requests:
+        record = _declared(state, request.asset_id)
+        terms = None if record is None else record.margin
+        if terms is not None and not grow(request.asset_id, terms, _signed(request)):
+            return None
     equity, initial, _ = margin.figures(quantities, tuple(added.values()))
     return equity, initial
 

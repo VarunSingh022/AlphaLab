@@ -188,6 +188,8 @@ class InstrumentRegistry:
             reads before it deals an order at a NAV, so a registry holding
             none costs that path one emptiness check. An index, derived like
             ``fx_pairs``.
+        resold: ``asset_id`` -> ``None``, for every instrument that says when what was
+            bought may be sold (v4.5, ADR-0105). An index, derived like ``fx_pairs``.
     """
 
     instruments: PersistentMap[str, InstrumentRecord] = field(default_factory=PersistentMap)
@@ -210,6 +212,7 @@ class InstrumentRegistry:
     universes: PersistentMap[str, HistoricalUniverse] = field(default_factory=PersistentMap)
     fx_pairs: PersistentMap[str, None] | None = None
     funds: PersistentMap[str, None] | None = None
+    resold: PersistentMap[str, None] | None = None
 
     def __post_init__(self) -> None:
         # The containers' own types only -- inspecting the entries here would
@@ -264,6 +267,18 @@ class InstrumentRegistry:
                         asset_id: None
                         for asset_id, record in self.instruments.items()
                         if record.borrow is not None and record.borrow.recalls
+                    }
+                ),
+            )
+        if self.resold is None:
+            object.__setattr__(
+                self,
+                "resold",
+                PersistentMap(
+                    {
+                        asset_id: None
+                        for asset_id, record in self.instruments.items()
+                        if record.resale is not None
                     }
                 ),
             )
@@ -552,6 +567,11 @@ def register_instrument(
                 registry.funds
                 if record.asset_type is not AssetType.FUND or registry.funds is None
                 else registry.funds.set(record.asset_id, None)
+            ),
+            resold=(
+                registry.resold
+                if record.resale is None or registry.resold is None
+                else registry.resold.set(record.asset_id, None)
             ),
         )
     )
