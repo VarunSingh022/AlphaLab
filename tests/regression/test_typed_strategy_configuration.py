@@ -30,6 +30,7 @@ import alphalab
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.backtesting import BacktestEngine
 from alphalab.backtesting.provenance import RunProvenance
+from alphalab.backtesting.schedule import ScheduledDistribution
 from alphalab.common.ids import IdStreamPosition
 from alphalab.common.order_terms import OrderTerms
 from alphalab.conventions.contract_value import ContractValue, InverseValue
@@ -596,6 +597,9 @@ OURS: tuple[Any, ...] = (
         instruments=(InstrumentLimit("X", max_quantity=Decimal(9)),),
     ),
     RunProvenance("result", "0" * 64, ScheduleBinding("alphalab.schedule_binding.v1", None)),
+    ScheduledDistribution(
+        "X", Decimal("0.8"), "USD", 5.0, paid_at=9.0, withholding=Decimal("0.15")
+    ),
     TimeFrame.parse("90s"),
 )
 #: Parts of a run's record. Each holds events of more kinds than its field names, so one that has

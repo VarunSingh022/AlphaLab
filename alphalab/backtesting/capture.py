@@ -372,7 +372,10 @@ class CalendarSessions:
             raise CaptureError(
                 f"CalendarSessions.calendar must be a MarketCalendar, got {calendar!r}."
             )
-        if not any((*calendar.weekly_sessions.values(), *calendar.special_sessions.values())):
+        weeks = (calendar.weekly_sessions, *calendar.later_weeks.values())
+        if not any(
+            (*(day for week in weeks for day in week.values()), *calendar.special_sessions.values())
+        ):
             raise CaptureError(
                 f"{calendar.calendar_id} declares no session, so there is no close to read at."
             )

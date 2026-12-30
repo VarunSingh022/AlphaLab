@@ -216,7 +216,7 @@ applies it through one `ScheduleCursor`:
 | FX rates | `FxRate` | before the records of their instant; every later step converts at the rate in force, and a mixed-currency book without one is refused (`MissingRateError`) |
 | Deposits and withdrawals | `Funding` | before the records of their instant |
 | Stated cash flows | `ScheduledCashFlow` | before; the amount is the total |
-| Dividends, coupons, distributions | `ScheduledDistribution` | before; per unit, times whatever is held then -- a short pays |
+| Dividends, coupons, distributions | `ScheduledDistribution` | before; per unit, times whatever is held then -- a short pays; paid later, and less tax, where it says so |
 | Perpetual funding | `ScheduledFundingRate` | before; `-(quantity x multiplier x mark x rate)`, refused without a mark |
 | Splits | `ScheduledSplit` | before; working orders are cancelled, as for any split |
 | Timers | `TimerEvent` | after the records of their instant, to `on_timer` |

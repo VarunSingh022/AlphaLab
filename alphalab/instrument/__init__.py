@@ -87,6 +87,8 @@ from alphalab.instrument.controls import (
     PriceBand,
     PublishedAuction,
     ReferenceBand,
+    ShortSalePrice,
+    ShortSaleTest,
     TradingControls,
     TradingHalt,
 )
@@ -133,7 +135,7 @@ from alphalab.instrument.record import (
     normalize_key_field,
     normalize_sector_label,
 )
-from alphalab.instrument.reference import settlement_from_pack
+from alphalab.instrument.reference import settlement_from_pack, settlement_terms_from_pack
 from alphalab.instrument.registry import (
     InstrumentRegistry,
     classification_history,
@@ -154,6 +156,7 @@ from alphalab.instrument.registry import (
     register_universe,
     sector_as_of,
 )
+from alphalab.instrument.revision import TermsRevision
 from alphalab.instrument.terms import (
     AutomaticExercise,
     CashInLieu,
@@ -228,7 +231,10 @@ __all__ = [
     "ScenarioMargin",
     "SectorClassification",
     "SettlementModel",
+    "ShortSalePrice",
+    "ShortSaleTest",
     "TermsAdjustment",
+    "TermsRevision",
     "TradingControls",
     "TradingHalt",
     "canonical_instrument_key",
@@ -255,6 +261,7 @@ __all__ = [
     "register_universe",
     "sector_as_of",
     "settlement_from_pack",
+    "settlement_terms_from_pack",
     "universe_from_pack",
     "universe_from_primitives",
     "universe_to_primitives",

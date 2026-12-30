@@ -532,8 +532,24 @@ _PENDING_TYPES: Final = frozenset(
         TransactionType.FX_LEG,
     }
 )
+#: The ledger entries of what a holding earned or cost, which a statement may pay on a later day
+#: (v4.5, ADR-0108): pending only where one says when.
+_CASH_FLOWS: Final = frozenset(
+    {
+        TransactionType.DIVIDEND,
+        TransactionType.INTEREST,
+        TransactionType.FEE,
+        TransactionType.FUNDING,
+    }
+)
 #: The ledger entries whose quantity is cash and which move no units.
-_CASH_ONLY: Final = frozenset({TransactionType.EXCHANGE, TransactionType.FX_LEG})
+_CASH_ONLY: Final = frozenset({TransactionType.EXCHANGE, TransactionType.FX_LEG}) | _CASH_FLOWS
+
+
+def paid_later(transaction: Transaction) -> bool:
+    """Whether ``transaction`` is cash a holding earned that is paid on another day (v4.5)."""
+
+    return transaction.type in _CASH_FLOWS and SETTLES_AT in transaction.metadata
 
 
 def settlement_entry(transaction: Transaction, settles_at: float) -> PendingSettlement:
@@ -606,13 +622,14 @@ def pending_from(transactions: Iterable[Transaction]) -> tuple[PendingSettlement
     """The index a ledger implies: its fills replayed through :func:`settle_pending`, in order.
 
     A fill, an exchange's cash paid after its instant (FUT-025), an amendment
-    of it (FUT-034), and an FX deal's legs (ADR-0067) keep it.
+    of it (FUT-034), an FX deal's legs (ADR-0067), and a distribution paid after it was
+    earned (ADR-0108) keep it.
     """
 
     pending: tuple[PendingSettlement, ...] = ()
     booked: dict[str, Transaction] = {}
     for transaction in transactions:
-        if transaction.type not in _PENDING_TYPES:
+        if transaction.type not in _PENDING_TYPES and not paid_later(transaction):
             continue  # only what moves cash later keeps the index, live or rebuilt
         if transaction.type is TransactionType.EXCHANGE:
             booked[transaction.transaction_id] = transaction

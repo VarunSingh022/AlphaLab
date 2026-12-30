@@ -487,11 +487,14 @@ def calendar_from_pack(pack: ReferencePack, calendar_id: str) -> MarketCalendar:
     calendar's zone, so a day outside it is refused rather than answered. Cite
     ``pack.citation`` beside the run's record.
 
+    A schedule that takes effect within the pack's range is the week from that local date
+    (v4.5, ADR-0107): every session of it is stated with that instant, and it stands whole.
+
     Raises:
         DataValidationError: If the pack states no session of ``calendar_id``;
-            its sessions name two zones, or a schedule that changes within the
-            pack's range; a weekday, time or date does not read; or a holiday
-            falls outside the pack's range.
+            its sessions name two zones, or none in force from the start of its range; a
+            schedule changes inside a local day; a weekday, time or date does not read; or a
+            holiday falls outside the pack's range.
     """
 
     sessions = [entry for entry in pack.of(VENUE_SESSION) if entry["calendar_id"] == calendar_id]
@@ -507,14 +510,8 @@ def calendar_from_pack(pack: ReferencePack, calendar_id: str) -> MarketCalendar:
             f"Pack {pack.pack_id} states {calendar_id}'s sessions in {sorted(zones)}: one "
             "calendar keeps one zone."
         )
-    if any(entry["effective_at"] != pack.valid_from for entry in sessions):
-        raise DataValidationError(
-            f"Pack {pack.pack_id} states a schedule of {calendar_id} that changes within its "
-            "range; a calendar holds one weekly schedule, and a change is refused rather than "
-            "flattened."
-        )
     (zone,) = zones
-    weekly: dict[int, list[SessionWindow]] = {}
+    weeks: dict[float, dict[int, list[SessionWindow]]] = {}
     for entry in sessions:
         weekday = entry["weekday"]
         if weekday not in {"0", "1", "2", "3", "4", "5", "6"}:
@@ -526,7 +523,12 @@ def calendar_from_pack(pack: ReferencePack, calendar_id: str) -> MarketCalendar:
             _clock(entry["opens"], f"{calendar_id}'s opens"),
             _clock(entry["closes"], f"{calendar_id}'s closes"),
         )
-        weekly.setdefault(int(weekday), []).append(window)
+        weeks.setdefault(entry["effective_at"], {}).setdefault(int(weekday), []).append(window)
+    if min(weeks) != pack.valid_from:
+        raise DataValidationError(
+            f"Pack {pack.pack_id} states no schedule of {calendar_id} from the start of its range: "
+            "its first takes effect after it, and what was in force before is not assumed."
+        )
     first, last = _local_days(pack, zone)
     holidays: set[date] = set()
     for entry in pack.of(HOLIDAY):
@@ -548,10 +550,26 @@ def calendar_from_pack(pack: ReferencePack, calendar_id: str) -> MarketCalendar:
     return MarketCalendar(
         calendar_id,
         zone,
-        {
-            weekday: tuple(sorted(windows, key=lambda w: w.opens))
-            for weekday, windows in weekly.items()
-        },
+        _week(weeks.pop(pack.valid_from)),
         frozenset(holidays),
         coverage=(first, last),
+        later_weeks={
+            _begins(pack, calendar_id, zone, at): _week(week) for at, week in sorted(weeks.items())
+        },
     )
+
+
+def _week(windows: Mapping[int, list[SessionWindow]]) -> dict[int, tuple[SessionWindow, ...]]:
+    return {day: tuple(sorted(held, key=lambda w: w.opens)) for day, held in windows.items()}
+
+
+def _begins(pack: ReferencePack, calendar_id: str, zone: str, at: float) -> date:
+    """The local date a schedule taking effect at ``at`` begins on."""
+
+    local = datetime_at(at, resolve_zone(zone))
+    if local.time() != time(0):
+        raise DataValidationError(
+            f"Pack {pack.pack_id} changes {calendar_id}'s schedule at {local.isoformat()}, inside "
+            "a day: a week begins with one."
+        )
+    return local.date()

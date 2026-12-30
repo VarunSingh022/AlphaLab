@@ -188,12 +188,16 @@ refused. It refuses:
 
 - a venue the pack does not state;
 - sessions stated in two zones;
-- a weekly schedule that changes within the pack's range, rather than
-  flattening it;
+- a weekly schedule that is not stated from the start of the range, or changes
+  inside a local day;
 - a holiday outside the range.
+
+A schedule that takes effect within the range is the week from that date (v4.5).
 
 `settlement_from_pack(pack, venue)` is the `SettlementRule` a record declares:
 the one cycle the pack states for the venue, in force across its whole range.
+One that changes is read by `settlement_terms_from_pack(pack, venue)`, as the
+first rule and a revision for each change.
 
 GR-1, `tests/integration/test_venues_from_packs.py`:
 
@@ -203,6 +207,63 @@ GR-1, `tests/integration/test_venues_from_packs.py`:
   holiday and Tokyo's Respect for the Aged Day, each at its venue's next open;
 - a closure announced the day before the pack was taken held by it;
 - a venue, a day and a run outside the pack, and a tampered pack, refused.
+
+---
+
+## Terms that change
+
+A market changes its rules, and a backtest of any length crosses a change. A
+record states what its terms became and when
+([ADR-0107](ADR/0107-an-instruments-terms-change-on-the-day-they-changed.md)):
+
+```python
+def business_days(n):
+    return SettlementRule(SettlementBasis.TRADING_DAYS, n)
+
+
+spy = InstrumentRecord(
+    "SPY",
+    AssetType.ETF,
+    "ARCX",
+    "USD",
+    settlement=business_days(2),
+    revisions=(TermsRevision(may_28_2024, settlement=business_days(1)),),
+)
+```
+
+A `TermsRevision` may state the tick, the lot, the least order, the settlement,
+the margin and the resale; what it does not name is as it was. A run takes each
+up at the first thing it does at or after its instant. A trade keeps the cycle
+of the day it was made, a margin raised overnight is called for at the next
+price, and `context.universe.instrument(asset_id)` shows a strategy the terms in
+effect and none still to come. `record.as_of(instant)` answers outside a run.
+
+A calendar's week changes by `MarketCalendar(..., later_weeks={date: week})`:
+Tel Aviv's moved from Sunday to Thursday to Monday to Friday on 5 January 2026.
+
+What a unit is worth does not change: a contract with another multiplier is
+another contract.
+
+---
+
+## Dividends, earned and then paid
+
+```python
+ScheduledDistribution(
+    asset_id,
+    Decimal("0.80"),
+    "USD",
+    at=ex_date_open,
+    paid_at=payment_date,
+    withholding=Decimal("0.15"),
+)
+```
+
+Whoever holds at `at` has earned it, and may sell the share. From then it is
+part of what the account is worth, and it can be spent once `paid_at` comes. Tax
+is kept from what a long is paid; a short owes its lender the whole
+([ADR-0108](ADR/0108-a-distribution-is-earned-and-then-paid.md)). Without
+`paid_at` it is paid at once. AlphaLab ships no rate of any treaty.
 
 ---
 
@@ -286,8 +347,6 @@ run's identity, are what they were.
 
 - **Real reference data.** Packs are distributed apart from the engine, and
   the example pack is synthetic.
-- **A schedule or a settlement cycle that changes within a pack's range.** It
-  is refused rather than flattened: state one pack per regime.
 - **Tax beyond lot relief.** Lot relief states which acquisitions a sale
   relieves. It computes no tax.
 - **An ETF's creation and redemption** by authorized participants.

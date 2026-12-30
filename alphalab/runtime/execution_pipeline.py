@@ -117,6 +117,7 @@ from alphalab.runtime._pipeline.common import _NO_MINIMUMS as _NO_MINIMUMS
 from alphalab.runtime._pipeline.common import _NO_MULTIPLIERS as _NO_MULTIPLIERS
 from alphalab.runtime._pipeline.common import _NO_ROUTING, _Routed, _with_untold
 from alphalab.runtime._pipeline.context import _populate_context as _populate_context
+from alphalab.runtime._pipeline.dated_terms import _in_effect
 from alphalab.runtime._pipeline.displayed import (
     _Book,
     _book_for,
@@ -819,6 +820,8 @@ class ExecutionPipeline:
             RuntimeValidationError: As said above.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, event.timestamp)
         refusal = price_refusal(state, _event_payload(event))
         if refusal is not None:
             raise MarketValidationError(refusal)
@@ -1109,6 +1112,8 @@ class ExecutionPipeline:
                 instrument trades in (V44-F44).
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, report.timestamp)
         if report.execution_id in state.execution.reports:
             return state, (), ()
         _require_traded_currency(state, report)
@@ -1295,6 +1300,8 @@ class ExecutionPipeline:
                 the over-execution the parent's quantity forbids.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, event.timestamp)
         if state.config.routing is not ExecutionRouting.ALGORITHMIC:
             raise RuntimeValidationError(
                 f"Children are worked by the pipeline only under ALGORITHMIC routing; this run "
@@ -1498,6 +1505,8 @@ class ExecutionPipeline:
         each was accepted and never that it was over (V44-F60).
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, event.timestamp)
         untold = state.execution.untold
         if not (fills or untold) or not _hears(state.strategy):
             return state, ()
@@ -1565,6 +1574,8 @@ class ExecutionPipeline:
                 pipeline processed.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         last = state.market.events[-1] if len(state.market.events) else None
         if not state.execution.untold or last is None:
             return state, (), ()
@@ -1634,6 +1645,8 @@ class ExecutionPipeline:
                 ``rates`` cannot express in the budget's.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         named = str(order.order_id.value)
         asked = AllocationEngine.contributions_for(state.allocation, named)
         moved = None if limit_price == order.limit_price else limit_price
@@ -1681,6 +1694,8 @@ class ExecutionPipeline:
                 pipeline processed.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timer.timestamp)
         last = state.market.events[-1] if len(state.market.events) else None
         if last is not None and timer.timestamp < last.timestamp:
             raise RuntimeValidationError(
@@ -1720,6 +1735,8 @@ class ExecutionPipeline:
                 last event the pipeline processed.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, event.timestamp)
         last = state.market.events[-1] if len(state.market.events) else None
         if last is not None and event.timestamp < last.timestamp:
             raise RuntimeValidationError(
@@ -1845,6 +1862,8 @@ class ExecutionPipeline:
                 the pipeline processed: a strategy cannot be stopped in the past.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         last = state.market.events[-1] if len(state.market.events) else None
         if last is not None and timestamp < last.timestamp:
             raise RuntimeValidationError(
@@ -1901,6 +1920,9 @@ class ExecutionPipeline:
         flow: CashFlow,
         timestamp: float,
         rates: FxRates = NO_RATES,
+        *,
+        pays_at: float | None = None,
+        withheld: Decimal = Decimal("0"),
     ) -> ExecutionPipelineState:
         """Book a dividend, interest, a fee or a funding payment (ledger ACC-006).
 
@@ -1910,7 +1932,8 @@ class ExecutionPipeline:
         from the book, and an equity point is recorded, so the equity curve
         shows the payment at the instant it was made. Which cash flows a run
         receives, and when, is the driver's to say: they are reference data, not
-        market data.
+        market data. One earned now and paid later says when it is paid, by ``pays_at``,
+        and what is kept from it as tax, by ``withheld`` (v4.5, ADR-0108).
 
         Raises:
             RuntimeValidationError: If ``timestamp`` is before the last event
@@ -1919,6 +1942,8 @@ class ExecutionPipeline:
                 no valuation of it can express (ADR-0028).
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         _require_not_before_last_event(state, timestamp, "A cash flow")
         if flow.currency not in state.config.settlement_currencies:
             raise RuntimeValidationError(
@@ -1926,7 +1951,9 @@ class ExecutionPipeline:
                 f"settles in {sorted(state.config.settlement_currencies)}; add it to "
                 "ExecutionPipelineConfig.also_settles to hold it."
             )
-        portfolio = PortfolioEngine.apply_cash_flow(state.portfolio, flow, timestamp)
+        portfolio = PortfolioEngine.apply_cash_flow(
+            state.portfolio, flow, timestamp, pays_at=pays_at, withheld=withheld
+        )
         return _after_book_change(state, portfolio, timestamp, rates)
 
     @staticmethod
@@ -2266,6 +2293,8 @@ class ExecutionPipeline:
                 external routing.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         _require_not_before_last_event(state, timestamp, "A split")
         _require_adjusted_for(state, split, timestamp)
         working = state.oms.working_orders_for(split.asset_id)
@@ -2359,6 +2388,8 @@ class ExecutionPipeline:
                 or any check above fails.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         _require_not_before_last_event(state, timestamp, "A holding exchange")
         if payment_at is not None and payment_at < timestamp:
             raise RuntimeValidationError(
@@ -2488,6 +2519,8 @@ class ExecutionPipeline:
                 delivery is before its instant.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         _require_not_before_last_event(state, timestamp, "A contract settlement")
         asset_id = settlement.asset_id
         registry = state.config.instruments
@@ -2666,6 +2699,8 @@ class ExecutionPipeline:
                 cannot be taken -- see :meth:`expire_option`.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         record, terms, economics, named = _declared_option(state, exercise.asset_id, timestamp)
         _require_in_window(record, terms, timestamp, named, "exercised")
         _require_no_working_orders(state, exercise.asset_id, named, "exercised")
@@ -2708,6 +2743,8 @@ class ExecutionPipeline:
             RuntimeValidationError: As :meth:`exercise`, with "short" for "long".
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         record, terms, economics, named = _declared_option(state, assignment.asset_id, timestamp)
         _require_in_window(record, terms, timestamp, named, "assigned")
         _require_no_working_orders(state, assignment.asset_id, named, "assigned")
@@ -2849,6 +2886,8 @@ class ExecutionPipeline:
                 delivery cannot be taken.
         """
 
+        if state.config.instruments is not None:
+            state = _in_effect(state, timestamp)
         record, terms, economics, named = _declared_option(state, expiry.asset_id, timestamp)
         if timestamp < terms.expires_at:
             raise RuntimeValidationError(

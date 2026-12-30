@@ -110,6 +110,11 @@ from alphalab.instrument.registry import (
     register_dated_alias,
     register_instrument,
 )
+from alphalab.instrument.revision import (
+    TermsRevision,
+    revisions_from_primitives,
+    revisions_to_primitives,
+)
 from alphalab.instrument.terms import ContractTerms, terms_from_primitives, terms_to_primitives
 from alphalab.persistence.decode import (
     as_instant,
@@ -261,6 +266,10 @@ class InstrumentRegistryRecord:
     #: When what was bought may be sold, as ``settlement`` is written, or ``None`` (v4.5,
     #: ADR-0105). Written only when stated.
     resale: Mapping[str, Any] | None = None
+    #: What its terms became and when, as
+    #: :func:`~alphalab.instrument.revision.revisions_to_primitives` writes them (v4.5,
+    #: ADR-0107). Written only when there are any.
+    revisions: tuple[Mapping[str, Any], ...] = ()
 
     def __serializable__(self) -> dict[str, Any]:
         """Every field, and what v4.5 added only where it is stated."""
@@ -268,6 +277,8 @@ class InstrumentRegistryRecord:
         stored = {item.name: getattr(self, item.name) for item in fields(self)}
         if self.resale is None:
             del stored["resale"]
+        if not self.revisions:
+            del stored["revisions"]
         return stored
 
 
@@ -328,7 +339,11 @@ def _rule_written(rule: SettlementRule | None) -> dict[str, Any] | None:
 def _states_v45(record: InstrumentRecord | InstrumentRegistryRecord) -> bool:
     """Whether ``record`` states something v4.5 added, which only version 6 carries."""
 
-    return states_v45_economics(record.economics) or record.resale is not None
+    return (
+        states_v45_economics(record.economics)
+        or record.resale is not None
+        or bool(record.revisions)
+    )
 
 
 def _written_at(*, extended: bool, late: bool, counted: bool) -> int:
@@ -347,9 +362,11 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
     captures of one registry produce identical payloads. An alias the provider
     index holds that the record did not declare is captured as a later alias,
     sorted, so the order in which later aliases were added does not change the
-    payload.
+    payload. A registry whose terms are those of an instant is captured as it was
+    declared, with all of them (ADR-0107).
     """
 
+    registry = registry.declared
     static: dict[str, list[tuple[str, str]]] = {}
     for provider, symbols in registry.by_provider.items():
         for symbol, asset_id in symbols.items():
@@ -403,6 +420,7 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
                 tick=tick_to_primitives(record.tick),
                 settlement=_rule_written(record.settlement),
                 resale=_rule_written(record.resale),
+                revisions=tuple(revisions_to_primitives(record.revisions)),
             )
         )
     late = any(states_v44_terms(record.terms) for record in registry.instruments.values())
@@ -501,6 +519,7 @@ def restore(snapshot: InstrumentRegistrySnapshot) -> InstrumentRegistry:
                 borrow=_borrow(entry.borrow, f"{entry.symbol}.borrow"),
                 tick=_tick(entry.tick, f"{entry.symbol}.tick"),
                 resale=_settlement(entry.resale, f"{entry.symbol}.resale"),
+                revisions=_revisions(entry.revisions, f"{entry.symbol}.revisions"),
             )
             if record.asset_id in registry.instruments:
                 raise StateDecodeError(
@@ -689,11 +708,24 @@ def _record(value: Any, index: int) -> InstrumentRegistryRecord:
         borrow=_optional_mapping(payload.get("borrow"), f"{where}.borrow"),
         tick=_optional_mapping(payload.get("tick"), f"{where}.tick"),
         resale=_optional_mapping(payload.get("resale"), f"{where}.resale"),
+        revisions=tuple(
+            as_mapping(entry, f"{where}.revisions[{number}]")
+            for number, entry in enumerate(
+                as_sequence(payload.get("revisions", ()), f"{where}.revisions")
+            )
+        ),
     )
 
 
 def _optional_mapping(value: Any, where: str) -> Mapping[str, Any] | None:
     return None if value is None else as_mapping(value, where)
+
+
+def _revisions(value: Sequence[Mapping[str, Any]], where: str) -> tuple[TermsRevision, ...]:
+    try:
+        return revisions_from_primitives(value, where)
+    except InstrumentInputError as exc:
+        raise StateDecodeError(str(exc)) from exc
 
 
 def _controls(value: Mapping[str, Any] | None) -> TradingControls | None:
@@ -960,6 +992,10 @@ def _instants_of(snapshot: InstrumentRegistrySnapshot) -> list[object]:
     return [
         *(
             _borrow(record.borrow, f"instruments[{index}].borrow")
+            for index, record in enumerate(snapshot.instruments)
+        ),
+        *(
+            _revisions(record.revisions, f"instruments[{index}].revisions")
             for index, record in enumerate(snapshot.instruments)
         ),
         _margin_model(snapshot.margin_model),

@@ -190,8 +190,21 @@
    "severity": "major",
    "solution": "Dated revisions of a record's terms, and dated weekly sessions on a calendar, both readable from a pack.",
    "regression": "Each side of each date; a record that states no change is read as it was.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_trade_keeps_the_cycle_of_the_day_it_was_made",
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_run_saved_before_the_change_takes_it_up_after",
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_lot_cut_while_a_position_is_open_is_the_lot_from_then_on",
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_tick_narrowed_admits_a_price_it_refused",
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_margin_raised_overnight_is_called_for_at_the_next_price",
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_strategy_is_shown_the_terms_in_effect_and_none_to_come",
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_change_between_two_prices_is_in_effect_at_a_timer_after_it",
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_market_whose_week_moved_trades_the_week_it_had",
+    "tests/integration/test_terms_that_change_during_a_run.py::test_a_registry_is_written_as_it_was_declared_whatever_the_day",
+    "tests/unit/data/test_venue_packs.py::test_a_week_that_changes_is_the_week_from_that_day",
+    "tests/unit/data/test_venue_packs.py::test_a_cycle_that_changes_is_a_rule_and_its_revisions"
+   ],
+   "done": "InstrumentRecord.revisions and MarketCalendar.later_weeks state what changed and when; a run holds its registry as the terms stand (ADR-0107)."
   },
   {
    "id": "V45-F09",
@@ -208,8 +221,18 @@
    "severity": "major",
    "solution": "A payment instant after the entitlement, the cash pending until it, and a withholding a long bears and a short does not.",
    "regression": "Entitlement before a sale, cash after; long net, short gross; neither stated, unchanged.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_whoever_holds_at_the_ex_date_is_paid_though_the_share_is_sold",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_a_share_bought_on_the_ex_date_earns_nothing",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_what_is_owed_buys_nothing_before_it_is_paid",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_a_long_is_paid_less_tax_and_a_short_owes_the_whole",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_the_tax_is_kept_from_the_payment_and_never_drawn_from_the_account",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_a_run_saved_while_it_is_owed_goes_on_to_be_paid_it",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_a_bounded_ledger_keeps_what_is_still_owed",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_it_is_written_only_where_it_is_stated"
+   ],
+   "done": "A distribution is earned at its instant and pending until paid_at, less the tax withheld from a long (ADR-0108)."
   },
   {
    "id": "V45-F10",
@@ -918,6 +941,55 @@
     "tests/integration/test_an_instruments_own_limits.py::test_a_specification_is_identified_by_every_limit_it_carries"
    ],
    "done": "Every bucket's limits and every instrument's own are part of a specification's identity."
+  },
+  {
+   "id": "V45-F43",
+   "phase": 1,
+   "title": "An order below its venue's least value is placed when it is asked for as a quantity",
+   "where": "alphalab/allocation/engine.py IntentAllocator",
+   "responsibility": "Hold every order to its instrument's declared economics (ACC-005).",
+   "expected": "minimum_notional is the smallest order value a venue accepts: 990 is refused where the least is 1,000.",
+   "observed": "It is refused as a target and placed as a stated delta. Only a target reads the minimum.",
+   "reproduction": "An instrument with minimum_notional 1,000 at a price of 10; ask for a delta of 99, and for a target of 99.",
+   "impact": "A backtest trades in sizes the venue refuses, and the way a strategy puts an order decides it.",
+   "affects": "Every venue with a least order value: crypto pairs, odd-lot rules",
+   "kind": "bug",
+   "severity": "moderate",
+   "solution": "Ask it of the netted order, at its limit where it has one, as the lot is.",
+   "regression": "Both kinds of intent either side of the least, a sale, a limit, a contract, two strategies' netted order, a package.",
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_an_order_worth_less_than_its_venue_takes.py::test_a_quantity_and_a_target_are_held_to_the_same_least_value",
+    "tests/integration/test_an_order_worth_less_than_its_venue_takes.py::test_a_sale_is_held_to_it_too",
+    "tests/integration/test_an_order_worth_less_than_its_venue_takes.py::test_an_order_with_a_limit_is_worth_its_limit",
+    "tests/integration/test_an_order_worth_less_than_its_venue_takes.py::test_what_two_strategies_ask_for_together_is_one_order",
+    "tests/integration/test_an_order_worth_less_than_its_venue_takes.py::test_a_contract_is_worth_its_multiple",
+    "tests/integration/test_an_order_worth_less_than_its_venue_takes.py::test_a_package_with_a_leg_below_it_is_not_placed"
+   ],
+   "done": "The netted order is held to the least value, at its limit where it has one (ADR-0107)."
+  },
+  {
+   "id": "V45-F44",
+   "phase": 1,
+   "title": "A payment smaller than a cent stops the run",
+   "where": "alphalab/backtesting/schedule.py _distribution, _funding, _interest, _borrow_fees; alphalab/runtime/_pipeline/margin.py _buy_in_charges",
+   "responsibility": "Book what a holding earns or costs.",
+   "expected": "What rounds to nothing in its currency is not paid, and the run goes on.",
+   "observed": "InvalidTransactionError: 'rounds to nothing', which ends the run.",
+   "reproduction": "A perpetual position worth 20 dollars under a funding rate of 0.0001: a fifth of a cent.",
+   "impact": "Any run that holds a small position when a payment falls due ends there: one that scales out of a perpetual, or holds a fraction of a share.",
+   "affects": "Perpetuals, fractional shares, small accounts",
+   "kind": "bug",
+   "severity": "major",
+   "solution": "Work out whether a payment is anything once rounded before it is booked.",
+   "regression": "Funding, a dividend, interest, a borrow fee and a withholding of less than a cent; a cent of funding is still booked.",
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_an_hours_funding_on_twenty_dollars_does_not_stop_the_run",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_a_dividend_an_interest_or_a_fee_of_less_than_a_cent_is_none",
+    "tests/integration/test_a_dividend_is_earned_and_then_paid.py::test_tax_of_less_than_a_cent_is_not_kept"
+   ],
+   "done": "What a run works out for a holding is booked when it is something once rounded (ADR-0108)."
   }
  ]
 }

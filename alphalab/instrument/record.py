@@ -64,8 +64,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import Final
+from dataclasses import dataclass, field, replace
+from itertools import pairwise
+from typing import Any, Final
 
 from alphalab.common.instant import kept_instant
 from alphalab.conventions.economics import SettlementModel
@@ -77,6 +78,7 @@ from alphalab.instrument.economics import InstrumentEconomics
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.instrument.identity import canonical_instrument_key, derive_asset_id
 from alphalab.instrument.margin import MarginTerms
+from alphalab.instrument.revision import TermsRevision
 from alphalab.instrument.terms import (
     ContractTerms,
     ForwardContractTerms,
@@ -387,6 +389,11 @@ class InstrumentRecord:
             is a market where shares bought today are sold from the next trading day. It
             is not how a trade settles, which ``settlement`` says: Shanghai's B shares are
             sold from the next day and settle on the third. Not part of the identity key.
+        revisions: What its tick, its lot, its least order, its settlement, its margin and its
+            resale became during the time the record is read over, each from an instant
+            (v4.5, ADR-0107; see :mod:`alphalab.instrument.revision`). In the order they take
+            effect, one to an instant. The fields above say what it was before the first.
+            Not part of the identity key.
         asset_id: The derived canonical identifier. UUIDv5, and therefore
             accepted by :func:`~alphalab.core.ids.validate_uuid_id`.
     """
@@ -406,6 +413,7 @@ class InstrumentRecord:
     borrow: BorrowTerms | None = None
     tick: TickSchedule | None = None
     resale: SettlementRule | None = None
+    revisions: tuple[TermsRevision, ...] = ()
     asset_id: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -465,6 +473,31 @@ class InstrumentRecord:
             )
         if self.resale is not None and not isinstance(self.resale, SettlementRule):
             raise InstrumentInputError(f"resale is a SettlementRule or None, got {self.resale!r}.")
+        if self.revisions or not isinstance(self.revisions, tuple):
+            _require_revisions(self)
+
+    def as_of(self, at: float) -> InstrumentRecord:
+        """This record as its terms stood at ``at``, with no revision before or to come.
+
+        The record itself, when it states no revision.
+        """
+
+        if not self.revisions:
+            return self
+        economics = self.economics
+        changed: dict[str, Any] = {}
+        for revision in self.revisions:
+            if revision.effective_at > at:
+                break
+            changed.update(
+                (name, value)
+                for name in ("tick", "settlement", "margin", "resale")
+                if (value := getattr(revision, name)) is not None
+            )
+            if revision.of_economics:
+                assert economics is not None  # _require_revisions asked
+                economics = revision.economics(economics)
+        return replace(self, revisions=(), economics=economics, **changed)
 
     @property
     def canonical_key(self) -> str:
@@ -475,6 +508,36 @@ class InstrumentRecord:
         """
 
         return canonical_instrument_key(self.asset_type, self.exchange, self.symbol, self.currency)
+
+
+def _require_revisions(record: InstrumentRecord) -> None:
+    """Hold a record's revisions in the order they take effect, and to what it can change."""
+
+    named = f"{record.symbol} on {record.exchange}"
+    revisions = tuple(record.revisions)
+    if not all(isinstance(each, TermsRevision) for each in revisions):
+        raise InstrumentInputError(f"{named}'s revisions are TermsRevisions, got {revisions!r}.")
+    revisions = tuple(sorted(revisions, key=lambda each: each.effective_at))
+    for before, after in pairwise(revisions):
+        if before.effective_at == after.effective_at:
+            raise InstrumentInputError(
+                f"{named} states two revisions at {after.effective_at!r}: one instant is one "
+                "revision, holding all that changed then."
+            )
+    for each in revisions:
+        if each.of_economics and record.economics is None:
+            raise InstrumentInputError(
+                f"{named} revises its lot or its least order at {each.effective_at!r} and "
+                "declares no economics for either to be part of."
+            )
+    if isinstance(record.terms, FxTerms) and any(
+        each.settlement is not None or each.margin is not None for each in revisions
+    ):
+        raise InstrumentInputError(
+            f"{named} is a currency pair, which settles at its value date and is not margined by "
+            "its own terms: neither can be revised."
+        )
+    object.__setattr__(record, "revisions", revisions)
 
 
 def _require_consistent_fx_terms(record: InstrumentRecord, terms: FxTerms, named: str) -> None:

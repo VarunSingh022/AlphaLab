@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +41,7 @@ from alphalab.data.packs import (
     pack_to_primitives,
     reference_pack_digest,
 )
-from alphalab.instrument.reference import settlement_from_pack
+from alphalab.instrument.reference import settlement_from_pack, settlement_terms_from_pack
 from alphalab.runtime.calendars import VenueCalendars, venue_calendars_from_primitives
 
 
@@ -183,9 +183,13 @@ def test_an_overnight_calendar_does_not_assume_the_day_before_its_coverage() -> 
         ),
         (
             lambda: calendar_from_pack(
-                pack(session(), session("1", effective_at=FROM + 86400)), "XTST"
+                pack(session(), session("1", effective_at=FROM + 3600)), "XTST"
             ),
-            "changes within its range",
+            "inside a day",
+        ),
+        (
+            lambda: calendar_from_pack(pack(session(effective_at=FROM + 86400)), "XTST"),
+            "no schedule of XTST from the start of its range",
         ),
         (lambda: calendar_from_pack(pack(session("7")), "XTST"), "weekdays are 0"),
         (lambda: calendar_from_pack(pack(session(opens="9am")), "XTST"), "not an ISO time"),
@@ -196,19 +200,25 @@ def test_an_overnight_calendar_does_not_assume_the_day_before_its_coverage() -> 
         ),
         (
             lambda: settlement_from_pack(pack(cycle(), cycle(effective_at=FROM + 86400)), "XTST"),
-            "changes within its range",
+            "changes within its range, and one rule is asked for",
+        ),
+        (
+            lambda: settlement_terms_from_pack(pack(cycle(effective_at=FROM + 86400)), "XTST"),
+            "no settlement cycle for XTST from the start of its range",
         ),
         (lambda: settlement_from_pack(pack(cycle("T_PLUS")), "XTST"), "a basis is one of"),
         (lambda: settlement_from_pack(pack(cycle(days="-1")), "XTST"), "a basis is one of"),
     ],
     ids=[
         "zones",
-        "schedule-changes",
+        "schedule-changes-inside-a-day",
+        "schedule-begins-late",
         "weekday",
         "time",
         "date",
         "holiday-outside",
         "cycle-changes",
+        "cycle-begins-late",
         "basis",
         "days",
     ],
@@ -218,3 +228,36 @@ def test_what_a_pack_cannot_state_of_a_venue_is_refused(
 ) -> None:
     with pytest.raises(DataValidationError, match=reason):
         build()
+
+
+def test_a_week_that_changes_is_the_week_from_that_day() -> None:
+    """Sunday to Thursday, and from Monday the 6th of January 2025 Monday to Friday (V45-F08)."""
+
+    moved = at("2025-01-06T00:00:00")
+    stated = pack(
+        *(session(day) for day in ("6", "0", "1", "2", "3")),
+        *(session(day, "10:00", "14:00", effective_at=moved) for day in ("0", "1", "2", "3", "4")),
+    )
+    calendar = calendar_from_pack(stated, "XTST")
+    days = [date(2025, 1, 1) + timedelta(days=n) for n in range(14)]
+    traded = [day.isoformat()[-2:] for day in days if calendar.is_trading_day(day)]
+    #   Wed   Thu   Sun | Mon   Tue   Wed   Thu   Fri  | Mon   Tue
+    assert traded == ["01", "02", "05", "06", "07", "08", "09", "10", "13", "14"]
+    assert calendar.windows_on(date(2025, 1, 5))[0].closes != time(14)
+    assert calendar.windows_on(date(2025, 1, 6))[0].closes == time(14)
+    assert calendar.add_trading_days(date(2025, 1, 2), 2) == date(2025, 1, 6)
+    venues = VenueCalendars({"XTST": calendar})
+    assert venues.changes
+    payload = json.loads(json.dumps(venues.__serializable__()))
+    assert list(payload["by_exchange"]["XTST"]["later_weeks"]) == ["2025-01-06"]
+    assert venue_calendars_from_primitives(payload, "calendars") == venues
+
+
+def test_a_cycle_that_changes_is_a_rule_and_its_revisions() -> None:
+    changed = FROM + 86400 * 5
+    held = pack(cycle(days="2"), cycle(days="1", effective_at=changed))
+    rule, revisions = settlement_terms_from_pack(held, "XTST")
+    assert rule.offset_days == 2
+    assert [(each.effective_at, each.settlement.offset_days) for each in revisions
+            if each.settlement is not None] == [(changed, 1)]  # fmt: skip
+    assert settlement_terms_from_pack(pack(cycle(days="2")), "XTST") == (rule, ())

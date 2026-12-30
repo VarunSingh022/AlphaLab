@@ -887,17 +887,22 @@ class RunEngine:
         flow: CashFlow,
         timestamp: float | None = None,
         rates: FxRates = NO_RATES,
+        *,
+        pays_at: float | None = None,
+        withheld: Decimal = Decimal("0"),
     ) -> RunState:
         """Book a dividend, interest, a fee or a funding payment at ``timestamp`` (ACC-006).
 
-        ``timestamp`` defaults to the run's current instant. See
+        ``timestamp`` defaults to the run's current instant, and ``pays_at`` to it. See
         :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.apply_cash_flow`.
         The driver supplies cash flows as it supplies records: they are
         reference data, and which the run receives is its business.
         """
 
         clock = state.current_timestamp if timestamp is None else timestamp
-        pipeline = ExecutionPipeline.apply_cash_flow(state.pipeline, flow, clock, rates)
+        pipeline = ExecutionPipeline.apply_cash_flow(
+            state.pipeline, flow, clock, rates, pays_at=pays_at, withheld=withheld
+        )
         return evolve(
             state, pipeline=pipeline, current_timestamp=max(state.current_timestamp, clock)
         )

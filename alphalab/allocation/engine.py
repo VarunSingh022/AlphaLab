@@ -158,7 +158,8 @@ class AllocationEngine:
                 and recorded, never scaled up. Every netted order for an asset with a
                 declared lot must itself be a whole number of lots, or it is refused
                 with the reason: rounding a strategy's stated delta would place an
-                order nobody asked for.
+                order nobody asked for. So must it be worth the asset's minimum, at its
+                limit where it has one (v4.5, V45-F43).
 
         ``multipliers`` is each asset's contract multiplier, where it is not one
                 (ledger ACC-005): a unit of a contract on fifty units of an index is
@@ -343,6 +344,9 @@ class AllocationEngine:
                         f"{lot.lot_size} lots at or above {lot.minimum_quantity}; it is "
                         "refused rather than rounded to an order nobody asked for."
                     )
+                _require_least_value(
+                    asset_id, net_qty, terms, unit_prices, multipliers, minimum_notionals
+                )
                 held = None if projected is None else projected.get(asset_id, _ZERO)
                 of: SetOfAlternatives | None = None
                 if terms.one_of is not None and held is not None:
@@ -1175,6 +1179,41 @@ def _target_delta(
             "rather than scaled up."
         )
     return delta
+
+
+def _require_least_value(
+    asset_id: str,
+    quantity: Decimal,
+    terms: OrderTerms,
+    unit_prices: Mapping[str, Decimal],
+    multipliers: Mapping[str, Decimal],
+    minimum_notionals: Mapping[str, Decimal],
+) -> None:
+    """Refuse an order worth less than its venue takes (V45-F43).
+
+    At its limit where it has one, and at the market otherwise, in the instrument's currency
+    and by its multiplier. An asset with no price yet is refused for that, after this.
+
+    Raises:
+        AllocationValidationError: If the order is worth less than the asset's minimum.
+    """
+
+    least = minimum_notionals.get(asset_id)
+    if least is None:
+        return
+    unit = unit_prices.get(asset_id)
+    if terms.limit_price is not None:
+        multiplier = multipliers.get(asset_id)
+        limit = terms.limit_price
+        unit = limit if multiplier is None else ACCOUNTING_CONTEXT.multiply(limit, multiplier)
+    if not unit:
+        return
+    value = ACCOUNTING_CONTEXT.multiply(quantity.copy_abs(), unit.copy_abs())
+    if value < least:
+        raise AllocationValidationError(
+            f"An order for {quantity} of {asset_id} is worth {value}, below the {least} its venue "
+            "takes; it is refused rather than scaled up."
+        )
 
 
 def _sale_toward_a_target(

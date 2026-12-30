@@ -37,9 +37,9 @@ one should fire, is answered here, in the market's own zone.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime, time, timedelta
-from typing import Final
+from typing import Any, Final
 
 from alphalab.common.instant import datetime_at
 from alphalab.data.exceptions import DataValidationError
@@ -107,6 +107,10 @@ class MarketCalendar:
             reference pack holds the pack's range, and a day outside it is
             refused rather than answered: a holiday it does not state would
             otherwise be an extra session.
+        later_weeks: What the weekly sessions became, by the local date each new week
+            begins on (v4.5, ADR-0107): a trading week that moved, a close put back, a lunch
+            break dropped. Each stands whole until the next, as ``weekly_sessions`` does
+            until the first.
     """
 
     calendar_id: str
@@ -115,16 +119,32 @@ class MarketCalendar:
     holidays: frozenset[date] = frozenset()
     special_sessions: Mapping[date, tuple[SessionWindow, ...]] = field(default_factory=dict)
     coverage: tuple[date, date] | None = None
+    later_weeks: Mapping[date, Mapping[int, tuple[SessionWindow, ...]]] = field(
+        default_factory=dict
+    )
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``later_weeks`` only where the week changes (v4.5)."""
+
+        stored = {item.name: getattr(self, item.name) for item in fields(self)}
+        if not self.later_weeks:
+            del stored["later_weeks"]
+        return stored
 
     def __post_init__(self) -> None:
         if not self.calendar_id.strip():
             raise DataValidationError("A market calendar must be named.")
         resolve_zone(self.timezone_name)
-        for weekday in self.weekly_sessions:
+        for weekday in (day for week in self._weeks() for day in week):
             if not 0 <= weekday <= 6:
                 raise DataValidationError(
                     f"{self.calendar_id} declares weekday {weekday}; weekdays are 0 (Monday) "
                     "through 6 (Sunday)."
+                )
+        for begins in self.later_weeks:
+            if not isinstance(begins, date) or isinstance(begins, datetime):
+                raise DataValidationError(
+                    f"{self.calendar_id}'s week changes on a local date, got {begins!r}."
                 )
         if self.coverage is not None:
             first, last = self.coverage
@@ -155,8 +175,21 @@ class MarketCalendar:
         """Whether this calendar has a window covering every day, all day."""
 
         return all(
-            self.weekly_sessions.get(weekday) == (CONTINUOUS_SESSION,) for weekday in range(7)
+            week.get(weekday) == (CONTINUOUS_SESSION,)
+            for week in self._weeks()
+            for weekday in range(7)
         )
+
+    def _weeks(self) -> tuple[Mapping[int, tuple[SessionWindow, ...]], ...]:
+        """Every weekly schedule the calendar states, the first and what it became."""
+
+        return (self.weekly_sessions, *self.later_weeks.values())
+
+    def week_of(self, day: date) -> Mapping[int, tuple[SessionWindow, ...]]:
+        """The weekly sessions in force on a local date, before holidays and half days."""
+
+        begun = [begins for begins in self.later_weeks if begins <= day]
+        return self.later_weeks[max(begun)] if begun else self.weekly_sessions
 
     def local_datetime(self, timestamp: float) -> datetime:
         """The instant, read as a wall clock in this market's zone."""
@@ -192,7 +225,8 @@ class MarketCalendar:
             return tuple(self.special_sessions[day])
         if day in self.holidays:
             return ()
-        return tuple(self.weekly_sessions.get(day.weekday(), ()))
+        week = self.week_of(day) if self.later_weeks else self.weekly_sessions
+        return tuple(week.get(day.weekday(), ()))
 
     def session_bounds(self, day: date) -> tuple[float, float] | None:
         """First open and last close on a local date, as Unix seconds.
@@ -231,7 +265,10 @@ class MarketCalendar:
         yesterday = today - timedelta(days=1)
         overnight = any(
             window.crosses_midnight
-            for windows in (*self.weekly_sessions.values(), *self.special_sessions.values())
+            for windows in (
+                *(windows for week in self._weeks() for windows in week.values()),
+                *self.special_sessions.values(),
+            )
             for window in windows
         )
         if not overnight and not self.covers(yesterday):

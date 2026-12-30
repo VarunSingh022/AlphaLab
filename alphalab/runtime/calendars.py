@@ -128,6 +128,13 @@ class VenueCalendars:
                 return calendar
         return self.default
 
+    @property
+    def changes(self) -> bool:
+        """Whether a calendar here states a week that changes, which v4.4 cannot read (v4.5)."""
+
+        held = (*self.by_exchange.values(), *(() if self.default is None else (self.default,)))
+        return any(calendar.later_weeks for calendar in held)
+
     def __serializable__(self) -> dict[str, Any]:
         return {
             "by_exchange": {
@@ -153,10 +160,7 @@ def _calendar_payload(calendar: MarketCalendar) -> dict[str, Any]:
     return {
         "calendar_id": calendar.calendar_id,
         "timezone_name": calendar.timezone_name,
-        "weekly_sessions": {
-            str(weekday): _windows_payload(tuple(windows))
-            for weekday, windows in sorted(calendar.weekly_sessions.items())
-        },
+        "weekly_sessions": _week_payload(calendar.weekly_sessions),
         "holidays": [day.isoformat() for day in sorted(calendar.holidays)],
         "special_sessions": {
             day.isoformat(): _windows_payload(tuple(windows))
@@ -169,7 +173,22 @@ def _calendar_payload(calendar: MarketCalendar) -> dict[str, Any]:
             if calendar.coverage is None
             else {"coverage": [calendar.coverage[0].isoformat(), calendar.coverage[1].isoformat()]}
         ),
+        # v4.5 (ADR-0107): written only for one whose week changes.
+        **(
+            {}
+            if not calendar.later_weeks
+            else {
+                "later_weeks": {
+                    begins.isoformat(): _week_payload(week)
+                    for begins, week in sorted(calendar.later_weeks.items())
+                }
+            }
+        ),
     }
+
+
+def _week_payload(week: Mapping[int, tuple[SessionWindow, ...]]) -> dict[str, list[list[str]]]:
+    return {str(day): _windows_payload(tuple(windows)) for day, windows in sorted(week.items())}
 
 
 def _time(value: Any, where: str) -> time:
@@ -208,6 +227,13 @@ def _weekday(text: str, where: str) -> int:
     return int(text)
 
 
+def _week(value: Any, where: str) -> dict[int, tuple[SessionWindow, ...]]:
+    return {
+        _weekday(key, where): _windows(windows, f"{where}.{key}")
+        for key, windows in as_mapping(value, where).items()
+    }
+
+
 def _coverage(value: Any, where: str) -> tuple[date, date] | None:
     if value is None:
         return None
@@ -225,12 +251,7 @@ def _calendar(value: Any, where: str) -> MarketCalendar:
         return MarketCalendar(
             calendar_id=as_str(require(payload, "calendar_id"), f"{where}.calendar_id"),
             timezone_name=as_str(require(payload, "timezone_name"), f"{where}.timezone_name"),
-            weekly_sessions={
-                _weekday(key, f"{where}.weekly_sessions"): _windows(
-                    windows, f"{where}.weekly_sessions.{key}"
-                )
-                for key, windows in weekly.items()
-            },
+            weekly_sessions=_week(weekly, f"{where}.weekly_sessions"),
             holidays=frozenset(
                 _date(entry, f"{where}.holidays[{index}]")
                 for index, entry in enumerate(
@@ -244,6 +265,12 @@ def _calendar(value: Any, where: str) -> MarketCalendar:
                 for key, windows in special.items()
             },
             coverage=_coverage(payload.get("coverage"), f"{where}.coverage"),
+            later_weeks={
+                _date(key, f"{where}.later_weeks"): _week(week, f"{where}.later_weeks.{key}")
+                for key, week in as_mapping(
+                    payload.get("later_weeks", {}), f"{where}.later_weeks"
+                ).items()
+            },
         )
     except DataValidationError as exc:
         raise StateDecodeError(f"{where} is not a valid calendar: {exc}") from exc

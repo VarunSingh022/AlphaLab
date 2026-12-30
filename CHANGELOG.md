@@ -77,8 +77,23 @@ unless an entry below says it was wrong.
     forced sale is divided into orders the instrument takes.
   - A registry that states one is written at the instrument snapshot's version 6, and a run limited
     by one, or told of one, at the pipeline's version 11. A run's stated venue conditions name them.
+  - `ShortSaleTest` and `ShortSalePrice` are exported from `alphalab.instrument`.
   - `DeliveredControl` carries a `ShortSaleTest` as it does a halt; `InstrumentRegistry.resold` names
     the instruments that hold back what was bought, and `InstrumentRegistryRecord` writes `resale`.
+- **Terms that change on the day they changed** (ADR-0107, V45-F08). United States shares settled in
+  two days until 27 May 2024 and in one from the 28th, and a record said one or the other for the
+  whole of a run. `InstrumentRecord` takes `revisions`, a `TermsRevision` for each change of its
+  tick, lot, least order, settlement, margin or resale. A run takes each up at its instant, on every
+  driver and across a pause, and a strategy is shown the terms in effect and none to come.
+  - `InstrumentRecord.as_of(at)` and `InstrumentRegistry.in_effect(at)` are either as its terms
+    stood; `InstrumentRegistry.revised` names what has any, and `InstrumentRegistryRecord` writes
+    them. `InstrumentEconomics.books_as` says that a lot may change under an open position.
+  - `MarketCalendar` takes `later_weeks`, for a trading week that moved, and `calendar_from_pack`
+    reads one. `settlement_terms_from_pack` reads a cycle that changes.
+- **A dividend earned on one day and paid on another** (ADR-0108, V45-F09). `ScheduledDistribution`
+  takes `paid_at`, until when it is part of what the account is worth and can buy nothing, and
+  `withholding`, the tax a long is not paid and a short's lender is still owed. `apply_cash_flow`
+  takes `pays_at` and `withheld`, on `RunEngine`, `ExecutionPipeline` and `PortfolioEngine`.
 - **Bonds that begin or end in the middle** (V45-F17, V45-F38). `Bond` takes `first_coupon`, for
   a long first period, and `end_of_month`, for coupons on each month's last day.
 - **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked
@@ -123,6 +138,12 @@ unless an entry below says it was wrong.
   One capped at a quarter in a sector and one not capped had the same identity, and a certificate for
   one stood for the other. One that states such a limit has another identity than v4.4 gave it, and
   is built again; any other keeps its own.
+- **A payment smaller than a cent stopped the run** (ADR-0108, V45-F44). An hour's funding at a
+  hundredth of a percent on twenty dollars of a perpetual is a fifth of a cent, and any run that
+  scaled out of one ended there. What a run works out for a holding is booked when it is something
+  once it is rounded.
+- **An order worth less than its venue takes was placed** when it was asked for as a quantity, and
+  refused as a target (ADR-0107, V45-F43). It is refused, at its limit where it has one.
 - **An order that must trade at once stayed working** when the price it was reached at was beyond its
   venue's band (ADR-0105). It goes.
 - **A proportional commission, fee or tax on a contract was of its price and not its worth**

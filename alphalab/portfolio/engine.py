@@ -539,7 +539,9 @@ class PortfolioEngine:
                 "One position has one currency; a fill in another is a different instrument "
                 "or a mislabelled report, and booking it would mix two currencies in one basis."
             )
-        if pos.economics != declared:
+        if pos.economics != declared and not (pos.economics or CASH_EQUITY).books_as(
+            declared or CASH_EQUITY
+        ):
             raise InvalidTransactionError(
                 f"{asset_id} is held by the economics {pos.economics!r} and this fill is "
                 f"booked by {declared!r}. A position is booked one way for its life; a "
@@ -1304,7 +1306,14 @@ class PortfolioEngine:
 
     @staticmethod
     @in_accounting_context
-    def apply_cash_flow(state: PortfolioState, flow: CashFlow, timestamp: float) -> PortfolioState:
+    def apply_cash_flow(
+        state: PortfolioState,
+        flow: CashFlow,
+        timestamp: float,
+        *,
+        pays_at: float | None = None,
+        withheld: Decimal = _ZERO,
+    ) -> PortfolioState:
         """Book cash a holding earned or cost without a trade (ledger ACC-006).
 
         A dividend, interest, a fee or a funding payment: the cash moves by the
@@ -1314,19 +1323,37 @@ class PortfolioEngine:
         payment is an obligation and is booked whether or not cash covers it,
         as :meth:`~alphalab.portfolio.cash.CashLedger.settle` records.
 
+        ``pays_at``, when later than ``timestamp``, is when the cash moves (v4.5, ADR-0108):
+        it is earned, and part of what the account is worth, from ``timestamp``, and pending
+        until then, as a sale's proceeds are until they settle.
+
+        ``withheld`` is what is kept from a payment received, as tax. It is booked beside the
+        payment as a fee of its own, and what is paid, or pending, is what is left: it is
+        kept from the payment, and never drawn from the account.
+
         Raises:
             InvalidTransactionError: If the amount rounds to nothing at the
-                currency's minor unit.
+                currency's minor unit, or what is withheld is not less than a payment
+                received.
             UnknownCurrencyUnitsError: If the account cannot say what the
                 currency's minor unit is.
         """
 
-        amount = to_money(flow.amount, flow.currency, state.account.currency_units)
+        units = state.account.currency_units
+        amount = to_money(flow.amount, flow.currency, units)
         if amount == 0:
             raise InvalidTransactionError(
                 f"A {flow.kind.value} of {flow.amount} {flow.currency} rounds to nothing at the "
                 "currency's minor unit; there is nothing to book."
             )
+        kept = to_money(withheld, flow.currency, units)
+        if kept < 0 or (kept > 0 and kept >= amount):
+            raise InvalidTransactionError(
+                f"{withheld} {flow.currency} cannot be withheld from a {flow.kind.value} of "
+                f"{amount}: tax is kept from a payment received, and is less than it."
+            )
+        paid = amount - kept
+        deferred = pays_at is not None and pays_at > timestamp
         tx = Transaction(
             str(new_id()),
             timestamp,
@@ -1337,22 +1364,45 @@ class PortfolioEngine:
             Decimal("1.0"),
             Decimal("0.0"),
             flow.currency,
+            {SETTLES_AT: pays_at, SETTLEMENT_CASH: str(paid)} if deferred else {},
         )
-        evt = CashFlowBooked(
-            timestamp,
-            state.account.account_id,
-            flow.kind.value,
-            flow.asset_id,
-            amount,
-            flow.currency,
-            flow.reference,
+        unsettled = state.unsettled
+        if deferred:
+            assert pays_at is not None
+            unsettled = settle_pending(unsettled, timestamp, settlement_entry(tx, pays_at))
+        ledger = state.ledger.append(tx)
+        events = state.events.append(
+            CashFlowBooked(
+                timestamp,
+                state.account.account_id,
+                flow.kind.value,
+                flow.asset_id,
+                amount,
+                flow.currency,
+                flow.reference,
+            )
         )
+        if kept:
+            named = f"{flow.reference}:withholding" if flow.reference else "withholding"
+            ledger = ledger.append(
+                Transaction(
+                    str(new_id()), timestamp, state.account.account_id, TransactionType.FEE,
+                    flow.asset_id or "CASH", -kept, Decimal("1.0"), Decimal("0.0"), flow.currency,
+                )
+            )  # fmt: skip
+            events = events.append(
+                CashFlowBooked(
+                    timestamp, state.account.account_id, CashFlowKind.FEE.value, flow.asset_id,
+                    -kept, flow.currency, named,
+                )
+            )  # fmt: skip
         return evolve(
             state,
-            cash=state.cash.settle(amount, flow.currency),
-            ledger=state.ledger.append(tx),
-            events=state.events.append(evt),
-            realized_pnl=state.realized_pnl.add(amount, flow.currency),
+            cash=state.cash.settle(paid, flow.currency),
+            ledger=ledger,
+            events=events,
+            realized_pnl=state.realized_pnl.add(paid, flow.currency),
+            unsettled=unsettled,
         )
 
     @staticmethod

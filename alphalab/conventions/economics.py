@@ -193,6 +193,21 @@ class InstrumentEconomics:
 
         return self == CASH_EQUITY
 
+    def books_as(self, other: InstrumentEconomics) -> bool:
+        """Whether a position is booked by ``other`` as it is by this (v4.5, ADR-0107).
+
+        By what a unit is worth and how it settles. A lot and a least order say what may be
+        traded and nothing of what is held, so a venue may change either while a position is
+        open.
+        """
+
+        return self == other or (
+            self.multiplier == other.multiplier
+            and self.settlement is other.settlement
+            and self.allows_negative_prices == other.allows_negative_prices
+            and self.value == other.value
+        )
+
     def admits_price(self, price: Decimal) -> bool:
         """Whether ``price`` is one this instrument can trade or be marked at."""
 

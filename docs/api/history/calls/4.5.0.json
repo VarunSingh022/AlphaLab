@@ -1902,7 +1902,7 @@
 "__init__": "method (self, delivery, at)"
 },
 "alphalab.backtesting.ScheduledDistribution": {
-"__init__": "method (self, asset_id, per_unit, currency, at, kind=..., reference=...)"
+"__init__": "method (self, asset_id, per_unit, currency, at, kind=..., reference=..., paid_at=..., withholding=...)"
 },
 "alphalab.backtesting.ScheduledExchange": {
 "__init__": "method (self, exchange, at)"
@@ -2816,6 +2816,7 @@
 "alphalab.conventions.InstrumentEconomics": {
 "__init__": "method (self, multiplier, settlement, lot=..., minimum_notional=..., allows_negative_prices=..., value=...)",
 "admits_price": "method (self, price)",
+"books_as": "method (self, other)",
 "is_cash_equity": "property",
 "multiple_at": "method (self, price)",
 "size": "method (self, price)",
@@ -3231,7 +3232,7 @@
 "__init__": "method (self, line_number, values, reason)"
 },
 "alphalab.data.MarketCalendar": {
-"__init__": "method (self, calendar_id, timezone_name, weekly_sessions, holidays=..., special_sessions=..., coverage=...)",
+"__init__": "method (self, calendar_id, timezone_name, weekly_sessions, holidays=..., special_sessions=..., coverage=..., later_weeks=...)",
 "add_trading_days": "method (self, day, count)",
 "continuous": "class (calendar_id, timezone_name)",
 "covers": "method (self, day)",
@@ -3246,6 +3247,7 @@
 "session_windows_on": "method (self, day)",
 "sessions_between": "method (self, start, end)",
 "trading_day_of": "method (self, timestamp)",
+"week_of": "method (self, day)",
 "windows_on": "method (self, day)"
 },
 "alphalab.data.Merger": {
@@ -5173,13 +5175,16 @@
 "members": "method (self, at, *, as_of)"
 },
 "alphalab.instrument.InstrumentRecord": {
-"__init__": "method (self, symbol, asset_type, exchange, currency, sector=..., aliases=..., dated_aliases=..., economics=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=...)",
+"__init__": "method (self, symbol, asset_type, exchange, currency, sector=..., aliases=..., dated_aliases=..., economics=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=..., revisions=...)",
+"as_of": "method (self, at)",
 "canonical_key": "property"
 },
 "alphalab.instrument.InstrumentRegistry": {
-"__init__": "method (self, instruments=..., by_provider=..., classifications=..., dated=..., dimensions=..., members=..., expiring=..., margined=..., margin_model=..., controls=..., recallable=..., universes=..., fx_pairs=..., funds=..., resold=...)",
+"__init__": "method (self, instruments=..., by_provider=..., classifications=..., dated=..., dimensions=..., members=..., expiring=..., margined=..., margin_model=..., controls=..., recallable=..., universes=..., fx_pairs=..., funds=..., resold=..., revised=...)",
 "bucket_members": "method (self, dimension, label)",
 "dated_windows": "method (self, provider, symbol)",
+"declared": "property",
+"in_effect": "method (self, at)",
 "label_of": "method (self, asset_id, dimension)",
 "record_for": "method (self, asset_id)",
 "resolve": "method (self, provider, symbol)",
@@ -5266,8 +5271,18 @@
 "classified": "property",
 "effective_at": "method (self, timestamp)"
 },
+"alphalab.instrument.ShortSaleTest": {
+"__init__": "method (self, asset_id, start, end, price)",
+"admits": "method (self, limit, bid, ask)",
+"in_force": "method (self, at)"
+},
 "alphalab.instrument.TermsAdjustment": {
 "__init__": "method (self, effective_at, strike, deliverable, basket=..., cash_per_contract=..., reason=..., announced_at=...)"
+},
+"alphalab.instrument.TermsRevision": {
+"__init__": "method (self, effective_at, tick=..., lot=..., minimum_notional=..., settlement=..., margin=..., resale=...)",
+"economics": "method (self, before)",
+"of_economics": "property"
 },
 "alphalab.instrument.TradingControls": {
 "__init__": "method (self, bands=..., halts=..., references=..., reference_bands=..., auction_books=..., indications=..., short_sale_tests=...)",
@@ -5359,6 +5374,9 @@
 "alphalab.instrument.settlement_from_pack": {
 "()": "function (pack, venue)"
 },
+"alphalab.instrument.settlement_terms_from_pack": {
+"()": "function (pack, venue)"
+},
 "alphalab.instrument.snapshot.ClassificationRecord": {
 "__init__": "method (self, sector, source, as_of)"
 },
@@ -5366,7 +5384,7 @@
 "__init__": "method (self, provider, symbol, valid_from, valid_to)"
 },
 "alphalab.instrument.snapshot.InstrumentRegistryRecord": {
-"__init__": "method (self, symbol, asset_type, exchange, currency, sector, aliases, classifications, dated_aliases=..., later_aliases=..., later_dated_aliases=..., economics=..., dimensions=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=...)"
+"__init__": "method (self, symbol, asset_type, exchange, currency, sector, aliases, classifications, dated_aliases=..., later_aliases=..., later_dated_aliases=..., economics=..., dimensions=..., last_trade_at=..., terms=..., settlement=..., margin=..., borrow=..., tick=..., resale=..., revisions=...)"
 },
 "alphalab.instrument.snapshot.InstrumentRegistrySnapshot": {
 "__init__": "method (self, instruments, schema_version=..., margin_model=..., controls=..., universes=...)"
@@ -7662,7 +7680,7 @@
 "accrued": "static (state, key)",
 "amend_delivery": "static (state, holding, effective_at, asset_id, change, timestamp, *, delivers_at=..., units=..., reference=...)",
 "amend_payment": "static (state, holding, effective_at, currency, change, timestamp, *, units=..., per_unit=..., replacement_currency=..., pays_at=..., reference=...)",
-"apply_cash_flow": "static (state, flow, timestamp)",
+"apply_cash_flow": "static (state, flow, timestamp, *, pays_at=..., withheld=...)",
 "apply_deposit": "static (state, amount, currency, timestamp)",
 "apply_exchange": "static (state, asset_id, received, retained_basis, consideration, realized, timestamp, reference=..., *, pays_at=..., kept=..., delivers=..., convention=..., effective_at=...)",
 "apply_fill": "static (state, asset_id, quantity, price, commission, timestamp, currency, *, economics=..., final_settlement=..., settles_at=..., financed=...)",
@@ -9750,7 +9768,7 @@
 "amend_delivery": "static (state, holding, effective_at, asset_id, change, timestamp, rates=..., *, delivers_at=..., units=..., reference=...)",
 "amend_payment": "static (state, holding, effective_at, currency, change, timestamp, rates=..., *, per_unit=..., replacement_currency=..., payment_at=..., reference=...)",
 "apply_amendment": "static (state, order, quantity, limit_price, timestamp, rates=..., *, reason=...)",
-"apply_cash_flow": "static (state, flow, timestamp, rates=...)",
+"apply_cash_flow": "static (state, flow, timestamp, rates=..., *, pays_at=..., withheld=...)",
 "apply_exchange": "static (state, exchange, timestamp, rates=..., *, payment_at=..., part=..., delivers_at=..., delivery=...)",
 "apply_execution_report": "static (state, order, report, rates=..., *, child_id=...)",
 "apply_split": "static (state, split, timestamp, rates=...)",
@@ -9888,7 +9906,7 @@
 "advance": "static (state, record, context_factory, now=..., rates=..., *, queue=...)",
 "amend_delivery": "static (state, holding, effective_at, asset_id, change, timestamp=..., rates=..., *, delivers_at=..., units=..., reference=...)",
 "amend_payment": "static (state, holding, effective_at, currency, change, timestamp=..., rates=..., *, per_unit=..., replacement_currency=..., payment_at=..., reference=...)",
-"apply_cash_flow": "static (state, flow, timestamp=..., rates=...)",
+"apply_cash_flow": "static (state, flow, timestamp=..., rates=..., *, pays_at=..., withheld=...)",
 "apply_exchange": "static (state, exchange, timestamp=..., rates=..., *, payment_at=..., part=..., delivers_at=..., delivery=...)",
 "apply_split": "static (state, split, timestamp=..., rates=...)",
 "assign": "static (state, assignment, timestamp=..., rates=...)",
@@ -9950,6 +9968,7 @@
 "alphalab.runtime.VenueCalendars": {
 "__init__": "method (self, by_exchange=..., default=...)",
 "calendar_for": "method (self, exchange)",
+"changes": "property",
 "declared": "property"
 },
 "alphalab.runtime.apply_broker_execution": {

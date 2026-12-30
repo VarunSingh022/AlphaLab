@@ -5,7 +5,7 @@ external information, exchange rates, cash put into a second currency, cash a
 holding earns or costs, a corporate action, a timer, a contract's final
 settlement -- arrives at an instant of its own, and the canonical accounting
 needs each at that instant: a rate converts nothing before it was quoted, a
-dividend is booked when it is paid, a contract is settled when the exchange
+dividend is booked when it is earned and paid when it is, a contract is settled when the exchange
 says so. Until v4.1.1 :meth:`BacktestEngine.run
 <alphalab.backtesting.engine.BacktestEngine.run>` took observations and nothing
 else, so a two-currency book, an ``on_timer`` strategy or a perpetual's funding
@@ -66,7 +66,7 @@ from __future__ import annotations
 import decimal
 import hashlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum, IntEnum, StrEnum, auto, unique
@@ -110,6 +110,7 @@ from alphalab.portfolio.financing import (
 )
 from alphalab.portfolio.forwards import FxForwardCurve, SettlementDiscounts
 from alphalab.portfolio.fx import FxRate, FxRates
+from alphalab.portfolio.money import to_money
 from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime.execution_pipeline import ContextFactory
@@ -281,13 +282,31 @@ class ScheduledCashFlow:
 
 @dataclass(frozen=True, slots=True)
 class ScheduledDistribution:
-    """A dividend or coupon declared per unit held, paid to whoever holds at ``at``.
+    """A dividend or coupon declared per unit held, earned by whoever holds at ``at``.
 
     A schedule is written before the run, so it cannot know a position's size;
     this states the per-unit figure an issuer declares, and the run books
     ``per_unit * quantity held`` as a :class:`~alphalab.portfolio.corporate_actions.CashFlow`
     when it applies -- received on a long, paid on a short, nothing on no
-    position. ``at`` is the instant entitlement is fixed (the ex-date's open).
+    position or where it comes to less than the currency's smallest unit.
+
+    Attributes:
+        asset_id: The holding.
+        per_unit: What each unit earns, before tax.
+        currency: What it is paid in.
+        at: The instant entitlement is fixed: the ex-date's open. It is the holder's from
+            here, and part of what the account is worth.
+        kind: What it is.
+        reference: The caller's reference, not interpreted.
+        paid_at: When the cash moves, or ``None`` for at ``at`` (v4.5, ADR-0108). Until then
+            it is owed, and pays for nothing.
+        withholding: The fraction of what a long is paid that is kept from it as tax, from
+            zero up to but not including one. Booked beside the whole, as a fee. A short owes
+            its lender the whole.
+
+    Raises:
+        ScheduleValidationError: If it is paid before it is earned, or the withholding is no
+            such fraction.
     """
 
     asset_id: str
@@ -296,6 +315,34 @@ class ScheduledDistribution:
     at: float
     kind: CashFlowKind = CashFlowKind.DIVIDEND
     reference: str = ""
+    paid_at: float | None = None
+    withholding: Decimal = Decimal("0")
+
+    def __post_init__(self) -> None:
+        if self.paid_at is not None and not self.paid_at >= self.at:
+            raise ScheduleValidationError(
+                f"A distribution earned at {self.at!r} is paid at {self.paid_at!r}, before it."
+            )
+        kept = self.withholding
+        if not isinstance(kept, Decimal) or not kept.is_finite() or not 0 <= kept < 1:
+            raise ScheduleValidationError(
+                f"A withholding is the fraction of a payment kept as tax, a Decimal from 0 up to "
+                f"but not including 1; got {kept!r}."
+            )
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``paid_at`` and ``withholding`` only where they are stated.
+
+        A run's schedule is identified by its entries, and one that states neither is what it
+        was before either could be.
+        """
+
+        stored = {each.name: getattr(self, each.name) for each in fields(self)}
+        if self.paid_at is None:
+            del stored["paid_at"]
+        if self.withholding == 0:
+            del stored["withholding"]
+        return stored
 
 
 @dataclass(frozen=True, slots=True)
@@ -1886,10 +1933,13 @@ def _apply(
     if kind is ScheduleKind.CASH_FLOW:
         return rates, RunEngine.apply_cash_flow(state, item.flow, item.at, rates)
     if kind is ScheduleKind.DISTRIBUTION:
-        flow = _distribution(state, item)
-        if flow is None:
+        earned = _distribution(state, item)
+        if earned is None:
             return rates, state
-        return rates, RunEngine.apply_cash_flow(state, flow, item.at, rates)
+        kept = ACCOUNTING_CONTEXT.multiply(max(earned.amount, Decimal("0")), item.withholding)
+        return rates, RunEngine.apply_cash_flow(
+            state, earned, item.at, rates, pays_at=item.paid_at, withheld=kept
+        )
     if kind is ScheduleKind.FUNDING_RATE:
         flow = _funding(state, item)
         if flow is None:
@@ -1996,6 +2046,16 @@ def _held(state: RunState, asset_id: str) -> Any:
     return None if position is None or position.quantity == 0 else position
 
 
+def _booked(state: RunState, amount: Decimal, currency: str) -> bool:
+    """Whether ``amount`` is anything once it is rounded to what ``currency`` is paid in.
+
+    What a run works out for a small holding can come to less than a cent. No bank moves it,
+    and until v4.5 it stopped the run: an hour's funding on twenty dollars did (V45-F44).
+    """
+
+    return to_money(amount, currency, state.pipeline.portfolio.account.currency_units) != 0
+
+
 def _distribution(state: RunState, item: ScheduledDistribution) -> CashFlow | None:
     """The cash a per-unit distribution pays the position held now, or ``None`` for none."""
 
@@ -2003,7 +2063,7 @@ def _distribution(state: RunState, item: ScheduledDistribution) -> CashFlow | No
     if position is None:
         return None
     amount = ACCOUNTING_CONTEXT.multiply(item.per_unit, position.quantity)
-    if amount == 0:
+    if not _booked(state, amount, item.currency):
         return None
     return CashFlow(item.kind, amount, item.currency, item.asset_id, item.reference)
 
@@ -2033,7 +2093,7 @@ def _funding(state: RunState, item: ScheduledFundingRate) -> CashFlow | None:
         else ctx.multiply(ctx.multiply(position.quantity, position.multiplier), mark)
     )
     amount = -ctx.multiply(notional, item.rate)
-    if amount == 0:
+    if not _booked(state, amount, position.currency):
         return None
     return CashFlow(CashFlowKind.FUNDING, amount, position.currency, item.asset_id, item.reference)
 
@@ -2057,7 +2117,7 @@ def _interest(state: RunState, item: ScheduledInterest) -> CashFlow | None:
     balance = _balance_for(portfolio, item, item.at)
     fraction = day_fraction(item.start, item.end, item.day_count)
     amount = accrued_interest(balance, item.debit_tiers, item.credit_rate, fraction)
-    if amount == 0:
+    if not _booked(state, amount, item.currency):
         return None
     return CashFlow(CashFlowKind.INTEREST, amount, item.currency, "", item.reference)
 
@@ -2307,7 +2367,7 @@ def _borrow_fees(state: RunState, item: ScheduledBorrowFee) -> tuple[CashFlow, .
         value = ctx.multiply(ctx.multiply(position.quantity.copy_abs(), position.multiplier), mark)
         fraction = day_fraction(item.start, item.end, terms.day_count)
         amount = -ctx.multiply(ctx.multiply(value, entry.annual_rate), fraction)
-        if amount != 0:
+        if _booked(state, amount, position.currency):
             flows.append(
                 CashFlow(CashFlowKind.FEE, amount, position.currency, asset_id, item.reference)
             )

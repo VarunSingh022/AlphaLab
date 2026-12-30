@@ -453,6 +453,13 @@ def _venue_conditions(registry: InstrumentRegistry | None) -> tuple[str, ...]:
         and record.economics.lot is not None
         and record.economics.lot.closes_remainder
     )
+    changing = sum(1 for record in registry.instruments.values() if record.revisions)
+    if changing:
+        changes = sum(len(record.revisions) for record in registry.instruments.values())
+        found.append(
+            f"{_count(changes, 'change', 'changes')} of terms on "
+            f"{_count(changing, 'instrument', 'instruments')}, each from its instant,{declared}"
+        )
     if odd:
         found.append(
             f"sales of an odd remainder on {_count(odd, 'instrument', 'instruments')}{declared}"

@@ -60,7 +60,7 @@ written at.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from decimal import Decimal
 from typing import Any, Final
@@ -159,6 +159,7 @@ from alphalab.portfolio.settlement import (
     SETTLES_AT,
     VALUE_DATE,
     entitlement_key,
+    paid_later,
     pending_from,
 )
 from alphalab.portfolio.transaction import Transaction
@@ -226,8 +227,9 @@ __all__ = [
 #: has posted.
 #:
 #: Version 7 (v4.5) records a position in a contract whose value is no multiple of
-#: its price, and is written only by a book that holds one: an earlier release would
-#: settle it by the multiplier it does read.
+#: its price, and what a holding earned that is paid on a later day (ADR-0108). It is written
+#: only by a book that holds either: an earlier release would settle the one by the multiplier
+#: it does read, and spend the other before it is paid.
 PORTFOLIO_SNAPSHOT_SCHEMA = 7
 
 #: The version of a book that needs nothing version 7 records and something version 6 does.
@@ -379,10 +381,17 @@ def _counted(snapshot: PortfolioSnapshot) -> bool:
     )
 
 
-def _written_version(account: Account, positions: Sequence[Position], counted: bool) -> int:
+def _written_version(
+    account: Account,
+    positions: Sequence[Position],
+    counted: bool,
+    transactions: Iterable[Transaction],
+) -> int:
     """The version a book of ``account`` is written at: one state, one payload (ADR-0084)."""
 
-    if any(states_v45_economics(position.economics) for position in positions):
+    if any(states_v45_economics(position.economics) for position in positions) or any(
+        map(paid_later, transactions)
+    ):
         return PORTFOLIO_SNAPSHOT_SCHEMA
     if account.forwards is None and not account.agreements and not counted:
         return _WITHOUT_FORWARDS
@@ -409,7 +418,9 @@ def capture(state: PortfolioState) -> PortfolioSnapshot:
         pending_marks=state.pending_marks,
         posted=dict(state.cash.posted),
     )
-    written = _written_version(state.account, snapshot.positions, _counted(snapshot))
+    written = _written_version(
+        state.account, snapshot.positions, _counted(snapshot), snapshot.transactions
+    )
     return replace(snapshot, schema_version=written)
 
 
@@ -883,7 +894,8 @@ PORTFOLIO_SCHEMA_HISTORY = SchemaHistory(
         SchemaStep(
             6,
             "version 7 records positions in contracts whose value is no multiple of their price, "
-            "written only when it holds one; no earlier book held any",
+            "written only when it holds one, or what a holding earned that is paid on a later "
+            "day; no earlier book held either",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -947,7 +959,7 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PortfolioSn
         posted=_posted(payload, account),
     )
     counted = _counted(snapshot)
-    written = _written_version(account, positions, counted)
+    written = _written_version(account, positions, counted, snapshot.transactions)
     require_written_version(
         _SUBSYSTEM,
         version,

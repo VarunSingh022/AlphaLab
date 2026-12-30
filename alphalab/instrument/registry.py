@@ -190,6 +190,10 @@ class InstrumentRegistry:
             ``fx_pairs``.
         resold: ``asset_id`` -> ``None``, for every instrument that says when what was
             bought may be sold (v4.5, ADR-0105). An index, derived like ``fx_pairs``.
+        revised: ``asset_id`` -> ``None``, for every instrument whose terms change at an
+            instant it states (v4.5, ADR-0107) -- what :meth:`in_effect` reads, so a registry
+            whose instruments state none costs a run one emptiness check. An index, derived
+            like ``fx_pairs``.
     """
 
     instruments: PersistentMap[str, InstrumentRecord] = field(default_factory=PersistentMap)
@@ -213,6 +217,14 @@ class InstrumentRegistry:
     fx_pairs: PersistentMap[str, None] | None = None
     funds: PersistentMap[str, None] | None = None
     resold: PersistentMap[str, None] | None = None
+    revised: PersistentMap[str, None] | None = None
+    #: Of a registry :meth:`in_effect` made: the one it was made from, and the span its terms
+    #: hold for. A registry that was declared is its own, for all time.
+    _declared: InstrumentRegistry | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _since: float = field(default=-math.inf, init=False, repr=False, compare=False)
+    _until: float = field(default=math.inf, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         # The containers' own types only -- inspecting the entries here would
@@ -282,6 +294,18 @@ class InstrumentRegistry:
                     }
                 ),
             )
+        if self.revised is None:
+            object.__setattr__(
+                self,
+                "revised",
+                PersistentMap(
+                    {
+                        asset_id: None
+                        for asset_id, record in self.instruments.items()
+                        if record.revisions
+                    }
+                ),
+            )
         if self.fx_pairs is None:
             object.__setattr__(
                 self,
@@ -306,6 +330,44 @@ class InstrumentRegistry:
                     }
                 ),
             )
+
+    @property
+    def declared(self) -> InstrumentRegistry:
+        """The registry as it was declared, with every revision its records state (ADR-0107).
+
+        Itself, unless :meth:`in_effect` made it.
+        """
+
+        return self if self._declared is None else self._declared
+
+    def in_effect(self, at: float) -> InstrumentRegistry:
+        """This registry as its instruments' terms stand at ``at`` (v4.5, ADR-0107).
+
+        Each record is :meth:`~alphalab.instrument.record.InstrumentRecord.as_of` that
+        instant, and says nothing of what is still to come. The registry itself where no
+        instrument revises its terms, and where the terms it holds are those of ``at``. What
+        it is written and identified as is :attr:`declared`.
+        """
+
+        if not self.revised:
+            return self
+        if self._declared is not None and self._since <= at < self._until:
+            return self
+        whole = self.declared
+        since, until, instruments = -math.inf, math.inf, whole.instruments
+        for asset_id in self.revised:
+            record = whole.instruments[asset_id]
+            instruments = instruments.set(asset_id, record.as_of(at))
+            for revision in record.revisions:
+                if revision.effective_at <= at:
+                    since = max(since, revision.effective_at)
+                else:
+                    until = min(until, revision.effective_at)
+        made = replace(whole, instruments=instruments, margined=None, resold=None)
+        object.__setattr__(made, "_declared", whole)
+        object.__setattr__(made, "_since", since)
+        object.__setattr__(made, "_until", until)
+        return made
 
     def resolve(self, provider: str, symbol: str) -> str | None:
         """The ``asset_id`` ``provider`` means by ``symbol``, or ``None``.
@@ -572,6 +634,11 @@ def register_instrument(
                 registry.resold
                 if record.resale is None or registry.resold is None
                 else registry.resold.set(record.asset_id, None)
+            ),
+            revised=(
+                registry.revised
+                if not record.revisions or registry.revised is None
+                else registry.revised.set(record.asset_id, None)
             ),
         )
     )

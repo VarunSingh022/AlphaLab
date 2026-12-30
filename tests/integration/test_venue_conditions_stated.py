@@ -32,6 +32,7 @@ from alphalab.instrument.controls import (
 )
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.registry import declare_trading_controls
+from alphalab.instrument.revision import TermsRevision
 from alphalab.runtime.assumptions import execution_assumptions
 from tests.integration import test_surface_feeds as feeds
 from tests.integration.harness import registry_of
@@ -109,6 +110,10 @@ def test_what_v45_lets_a_venue_state_is_stated_too() -> None:
             D(1), SettlementModel.CASH_EQUITY, lot=LotSpecification(D(100), D(100), True)
         ),
         resale=SettlementRule(SettlementBasis.TRADING_DAYS, 1),
+        revisions=(
+            TermsRevision(T0 + 5, resale=SettlementRule(SettlementBasis.TRADING_DAYS, 0)),
+            TermsRevision(T0 + 9, lot=LotSpecification(D(1), D(1))),
+        ),
     )  # fmt: skip
     controls = TradingControls(
         bands=(
@@ -124,5 +129,6 @@ def test_what_v45_lets_a_venue_state_is_stated_too() -> None:
         f"2 price bands, 1 with nobody to trade with at its limit, {NOT_VERIFIED}",
         f"1 short-sale price test {NOT_VERIFIED}",
         f"days before what was bought may be sold on 1 instrument {NOT_VERIFIED}",
+        f"2 changes of terms on 1 instrument, each from its instant, {NOT_VERIFIED}",
         f"sales of an odd remainder on 1 instrument {NOT_VERIFIED}",
     )

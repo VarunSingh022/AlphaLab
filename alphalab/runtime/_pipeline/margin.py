@@ -972,9 +972,10 @@ def _buy_in_charges(
         (order.strategy_id, charge),
     )
     portfolio = state.portfolio
+    units = portfolio.account.currency_units
     for strategy_id, part in parts:
-        if part == 0:
-            continue
+        if to_money(part, report.currency, units) == 0:
+            continue  # less than the currency's smallest unit is charged to nobody (V45-F44)
         flow = CashFlow(
             CashFlowKind.FEE, -part, report.currency, order.asset_id, f"buy-in:{strategy_id}"
         )

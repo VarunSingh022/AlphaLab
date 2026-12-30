@@ -333,6 +333,12 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0105", "An instrument's limit is on one account"): "OFE-001",
     # ADR-0106, v4.5: a package judged whole.
     ("0106", "A package is judged at the market it was asked in"): "EXE-002",
+    # ADR-0107, v4.5: terms that change during a run.
+    ("0107", "An order working across a change of tick keeps its price"): "FUT-020",
+    ("0107", "A venue's zone does not change"): "FUT-015",
+    # ADR-0108, v4.5: a distribution earned on one day and paid on another.
+    ("0108", "The withholding is one rate"): "ACC-006",
+    ("0108", "A dividend cancelled between the two days is not taken back"): "FUT-034",
 }
 
 

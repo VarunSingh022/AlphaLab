@@ -414,7 +414,8 @@ __all__ = [
 #: run's own reports would say otherwise: a fill stamped later than the event it met, or two
 #: events at one instant. A release that knows no version 11 would let the next order take the
 #: share again. And it is what a run writes whose risk limits bound an instrument on its own, or
-#: that was told during it of a band that locks or of a short sale's price test (ADR-0105).
+#: that was told during it of a band that locks or of a short sale's price test (ADR-0105), or
+#: whose venue's week changes (ADR-0107).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 11
 
 #: The version of a run that needs something version 10 records and nothing version 11 does.
@@ -915,8 +916,8 @@ PIPELINE_SCHEMA_HISTORY: Final = SchemaHistory(
             10,
             "version 11 says what a run under a shared liquidity cap took of what each instrument "
             "last showed, written only where its reports would say otherwise, an instrument's own "
-            "risk limits, and the locking bands and short-sale tests a run was told of; until "
-            "v4.5 no run had any of it",
+            "risk limits, the locking bands and short-sale tests a run was told of, and a venue's "
+            "week that changes; until v4.5 no run had any of it",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -1698,8 +1699,9 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     """The schema version ``snapshot`` is written at (ADR-0060).
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when it says what the run took of what an instrument
-    last showed (v4.5, V45-F10), bounds one instrument on its own, or was delivered a control
-    v4.5 added (ADR-0105); version 10 when its account states how its forwards are
+    last showed (v4.5, V45-F10), bounds one instrument on its own, was delivered a control
+    v4.5 added (ADR-0105), or states a venue's week that changes (ADR-0107); version 10 when
+    its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
     strategy's settings are kept with their types (ADR-0093), its identifiers are
@@ -1719,6 +1721,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or snapshot.config.risk_limits.instruments
         or snapshot.risk.active_limits.instruments
         or any(map(states_v45_delivery, snapshot.market.controls))
+        or snapshot.config.calendars.changes
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     config = snapshot.config
@@ -3682,7 +3685,8 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PipelineSna
     # nanoseconds (ADR-0092), a strategy's settings keep their types (ADR-0093) or its
     # identifiers are minted on a branch of their stream (ADR-0094), and version 11 when
     # its reports do not say what it took of what an instrument last showed (v4.5), or it
-    # holds an instrument's own limit or a delivered control v4.5 added (ADR-0105).
+    # holds an instrument's own limit, a delivered control v4.5 added (ADR-0105) or a venue's
+    # week that changes (ADR-0107).
     require_written_version(
         _SUBSYSTEM,
         version,
