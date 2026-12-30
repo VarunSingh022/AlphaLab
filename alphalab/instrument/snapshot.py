@@ -120,7 +120,12 @@ from alphalab.instrument.revision import (
     revisions_from_primitives,
     revisions_to_primitives,
 )
-from alphalab.instrument.terms import ContractTerms, terms_from_primitives, terms_to_primitives
+from alphalab.instrument.terms import (
+    ContractTerms,
+    states_v45_terms,
+    terms_from_primitives,
+    terms_to_primitives,
+)
 from alphalab.persistence.decode import (
     as_instant,
     as_int,
@@ -355,6 +360,7 @@ def _states_v45(record: InstrumentRecord | InstrumentRegistryRecord) -> bool:
         or record.resale is not None
         or bool(record.revisions)
         or record.conversion is not None
+        or states_v45_terms(record.terms)
     )
 
 
@@ -975,9 +981,8 @@ def from_primitives(payload: Mapping[str, Any]) -> InstrumentRegistrySnapshot:
     ]
     late = any(map(states_v44_terms, terms))
     counted = holds_whole_nanoseconds((snapshot.instruments, terms, _instants_of(snapshot)))
-    extended = any(map(_states_v45, snapshot.instruments)) or states_v45_controls(
-        _controls(snapshot.controls)
-    )
+    extended = any(map(_states_v45, snapshot.instruments)) or any(map(states_v45_terms, terms))
+    extended = extended or states_v45_controls(_controls(snapshot.controls))
     written = _written_at(extended=extended, late=late, counted=counted)
     # One state has one payload: version 5 is written when, and only when, a
     # record's terms state a convention it carries (v4.4, ADR-0080) or an instant

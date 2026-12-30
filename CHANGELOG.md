@@ -113,6 +113,16 @@ unless an entry below says it was wrong.
   they cost, covering a short of them, or makes units where the terms go both ways.
   `ConversionRefused` records one that cannot be done, and nothing moves. A split of what an
   instrument is converted into is refused until its terms say what it is converted into after.
+- **An option on what may be worth less than nothing** (ADR-0112, V45-F21). `normal_price`,
+  `normal_value`, `normal_greeks` and `implied_normal_volatility` are Bachelier's model, by a
+  volatility in units of price (`NORMAL_BACHELIER`, `PricingModel.BACHELIER`). `OptionContract` and
+  `OptionTerms` take `allows_negative_prices`, with which a strike may be zero or less; the
+  lognormal models refuse one and name the model that does not.
+- **Any payoff of a path** (ADR-0112, V45-F22). `monte_carlo_price` takes a `PathPayoff`: an
+  `AveragePayoff` (`AverageOf`), a `DigitalPayoff`, a `LookbackPayoff`, or an object of the caller's
+  own with `pays(path)` and `canonical()`. European and barrier prices are what they were, to the bit.
+- **Interest that is simple, and interest compounded daily** (ADR-0112, V45-F28).
+  `Compounding.SIMPLE` and `Compounding.DAILY`, for a zero rate and a discount factor.
 - **Bonds that begin or end in the middle** (V45-F17, V45-F38). `Bond` takes `first_coupon`, for
   a long first period, and `end_of_month`, for coupons on each month's last day.
 - **A commission model that reads the whole fill** (ADR-0102). `ContextCommissionModel` is asked
@@ -145,6 +155,10 @@ unless an entry below says it was wrong.
 
 ## Fixed
 
+- **No option could settle against a price below zero** (ADR-0112, V45-F46). A put struck at 5 on
+  crude oil that settled at -37.63 was worth 42.63, and the value it expired against was refused.
+  `Exercise`, `Assignment` and `OptionExpiry` take one, and a run settles by it where the
+  deliverable's economics or the option's terms say it may be there.
 - **A holding exchanged for a contract lost what it had cost** (ADR-0111, V45-F45). Shares that cost
   1,000 and were exchanged for a perpetual left the account 1,000 poorer: a contract whose gains
   are paid as they are made has no cost to carry. `apply_exchange` refuses it, either way.

@@ -366,8 +366,10 @@ class DiscountCurve:
         discount = self.discount(day)
         if compounding is Compounding.CONTINUOUS:
             return -math.log(discount) / time
+        if compounding is Compounding.SIMPLE:
+            return (1.0 / discount - 1.0) / time
         periods = compounding.periods_per_year
-        assert periods is not None  # CONTINUOUS is handled above
+        assert periods is not None  # CONTINUOUS and SIMPLE are handled above
         return periods * (float(discount ** (-1.0 / (periods * time))) - 1.0)
 
     def forward_rate(

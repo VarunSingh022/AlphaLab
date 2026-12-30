@@ -363,6 +363,17 @@
    "read_on": "2026-12-30",
    "assumption": "The exceptions are not modelled",
    "used_for": "V45-F26"
+  },
+  {
+   "id": "M34",
+   "market": "United States",
+   "convention": "The May 2020 crude oil contract fell from 17.73 to settle at -37.63 dollars a barrel on 20 April 2020, the day before it expired: the first price below zero in the 37 years it had been listed",
+   "publisher": "Commodity Futures Trading Commission, release 8315-20, on its staff's interim report",
+   "source": "https://www.cftc.gov/PressRoom/PressReleases/8315-20",
+   "document_date": "2020-11-23",
+   "read_on": "2026-12-30",
+   "assumption": "none",
+   "used_for": "V45-F21, V45-F46"
   }
  ]
 }

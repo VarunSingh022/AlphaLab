@@ -348,6 +348,9 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0111", "A conversion is carried out by the run or not at all"): "FUT-021",
     ("0111", "Units made for cash in another currency are not"): "FUT-021",
     ("0111", "An issuer's own choice is the schedule's"): "FUT-021",
+    # ADR-0112, v4.5: an option on what may be worth less than nothing.
+    ("0112", "An American option on a normal underlying is priced as a European one"): "NUM-006",
+    ("0112", "A margin model that reprices options does so by the lognormal model"): "FUT-026",
 }
 
 

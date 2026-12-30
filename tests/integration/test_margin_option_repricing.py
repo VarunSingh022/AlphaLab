@@ -369,3 +369,68 @@ def test_a_repriced_book_replays_to_the_same_result() -> None:
     assert replay.backtest.fills == backtest.fills
     assert required(replay.backtest) == required(backtest)
     assert digest_run(replay.backtest).result_id
+
+
+# --------------------------------------------------------------------------- #
+# Where a lognormal pricer has no value (V45-F21, ADR-0112)
+# --------------------------------------------------------------------------- #
+
+CRUDE = InstrumentRecord(
+    "CL", AssetType.FUTURE, "XNYM", "USD",
+    margin=MarginTerms(MarginBasis.PER_CONTRACT, D(9000), D(8000)),
+    economics=InstrumentEconomics(
+        D(1000), SettlementModel.FUTURES_VARIATION, allows_negative_prices=True
+    ),
+)  # fmt: skip
+
+
+def _on_crude(strike: str) -> InstrumentRecord:
+    put = option("LOP", OptionType.PUT, strike=strike, allows_negative_prices=True)
+    assert isinstance(put.terms, OptionTerms)
+    return replace(put, terms=replace(put.terms, deliverable=Deliverable(CRUDE.asset_id, D(1))))
+
+
+def _by_crude(put: InstrumentRecord) -> ScenarioMargin:
+    return ScenarioMargin(
+        tuple(
+            MarginScenario(name, {CRUDE.asset_id: D(move)})
+            for name, move in (("down", "-0.15"), ("up", "0.15"))
+        ),
+        maintenance_ratio=D(1),
+        repriced={put.asset_id: replace(PRICING, carry=FUTURES_CARRY)},
+    )
+
+
+def test_an_option_struck_below_nothing_is_not_repriced_by_a_lognormal_model() -> None:
+    struck = _on_crude("-10")
+    with pytest.raises(InstrumentRegistrationError, match="lognormal pricers"):
+        declare_margin_model(registry_of(CRUDE, struck), _by_crude(struck))
+
+
+def test_while_the_underlying_is_below_nothing_an_option_is_margined_by_its_own_terms() -> None:
+    """At 20 it is repriced; at -5 there is no value to reprice it to, and the run goes on."""
+
+    put = _on_crude("5")
+    base = backtest_config("S", starting_cash=D(10**6), risk_limits=margin.LEVERED)
+    registry = declare_margin_model(registry_of(CRUDE, put), _by_crude(put))
+    config = replace(base, pipeline=replace(base.pipeline, instruments=registry))
+
+    def held(price: str) -> Decimal:
+        data = [
+            quote(asset, at, D(mid), spread=D("0.02"))
+            for at in (T0, T0 + 60)
+            for asset, mid in ((CRUDE.asset_id, "20" if at == T0 else price), (put.asset_id, "6"))
+        ]
+        run = BacktestEngine.run(
+            config,
+            MarketDataset.of("CRUDE", data),
+            running_strategy_state("S", margin.Trader({(T0, put.asset_id): D(-1)})),
+            context_factory,
+            schedule=RunSchedule.of(),
+        )
+        figures = margin_position(run.state, NO_RATES, T0 + 60)
+        assert figures is not None
+        return figures.initial
+
+    assert held("20") < 1  # far out of the money, in either scenario
+    assert held("-5") == 600  # the whole of its premium, by its own terms

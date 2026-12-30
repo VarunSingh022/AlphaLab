@@ -18,9 +18,18 @@ One enum, two uses
 A conventional bond's yield compounds at its coupon frequency -- a semi-annual
 bond quotes a semi-annual yield -- so :class:`alphalab.macro.bond.Bond` uses
 this enum for both facts rather than carrying two that must agree.
-:attr:`Compounding.CONTINUOUS` is the member a coupon schedule cannot take, and
-``Bond`` refuses it explicitly rather than silently reading it as something
+:attr:`Compounding.CONTINUOUS`, :attr:`Compounding.SIMPLE` and
+:attr:`Compounding.DAILY` are the members a coupon schedule cannot take, and
+``Bond`` refuses each explicitly rather than silently reading it as something
 else.
+
+Where the year is counted another way
+-------------------------------------
+
+How often a rate compounds and how a year is counted are two statements. Brazil's
+interbank deposit rate grows as ``(1 + rate) ** (n / 252)`` over ``n`` business
+days: it is :attr:`Compounding.ANNUAL`, and its year is counted by
+:attr:`~alphalab.conventions.daycount.DayCount.BUSINESS_252`.
 """
 
 from __future__ import annotations
@@ -45,13 +54,22 @@ class Compounding(Enum):
     #: and of most curve mathematics, and not a coupon schedule.
     CONTINUOUS = auto()
 
+    #: Interest on the principal alone (v4.5): ``1 + rate x years``. What a
+    #: deposit, an overnight loan and a bill's money-market yield are quoted at.
+    SIMPLE = auto()
+
+    #: A 365th of the rate added each day, and earning from the next (v4.5): what
+    #: a deposit account compounded daily pays.
+    DAILY = auto()
+
     @property
     def periods_per_year(self) -> int | None:
-        """Compounding periods a year, or ``None`` for continuous.
+        """Compounding periods a year, or ``None`` for continuous and for simple.
 
         ``None`` rather than a large number: continuous compounding is a limit
         and has no period count, and any integer stood in for it would be an
-        approximation presented as the convention.
+        approximation presented as the convention. Simple interest never
+        compounds.
         """
 
         return {
@@ -59,13 +77,14 @@ class Compounding(Enum):
             Compounding.SEMI_ANNUAL: 2,
             Compounding.QUARTERLY: 4,
             Compounding.MONTHLY: 12,
+            Compounding.DAILY: 365,
         }.get(self)
 
     @property
     def is_periodic(self) -> bool:
         """Whether this compounding has a finite period count."""
 
-        return self is not Compounding.CONTINUOUS
+        return self.periods_per_year is not None
 
 
 def compound_factor(rate: float, years: float, compounding: Compounding) -> float:
@@ -75,7 +94,8 @@ def compound_factor(rate: float, years: float, compounding: Compounding) -> floa
         ConventionInputError: If ``years`` is negative, or the rate makes the
             per-period growth factor non-positive -- at which point a power of
             it is not a real number and the result would be either a complex
-            value or a silent ``nan``.
+            value or a silent ``nan``. Under simple interest the period is the
+            whole of ``years``, and the factor is what is left of the principal.
     """
 
     if years < 0.0:
@@ -85,8 +105,16 @@ def compound_factor(rate: float, years: float, compounding: Compounding) -> floa
         )
     if compounding is Compounding.CONTINUOUS:
         return math.exp(rate * years)
+    if compounding is Compounding.SIMPLE:
+        grown = 1.0 + rate * years
+        if grown <= 0.0:
+            raise ConventionInputError(
+                f"A simple rate of {rate} over {years} years leaves {grown} of each unit: nothing "
+                "is lent at a rate that takes the principal whole."
+            )
+        return grown
     periods = compounding.periods_per_year
-    assert periods is not None  # CONTINUOUS is handled above
+    assert periods is not None  # CONTINUOUS and SIMPLE are handled above
     base = 1.0 + rate / periods
     if base <= 0.0:
         raise ConventionInputError(

@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Final
 
-__all__ = ["BLACK_SCHOLES_MERTON", "ModelAssumptions", "PricingModel"]
+__all__ = ["BLACK_SCHOLES_MERTON", "NORMAL_BACHELIER", "ModelAssumptions", "PricingModel"]
 
 
 class PricingModel(Enum):
@@ -51,6 +51,11 @@ class PricingModel(Enum):
     #: the same lognormal underlying and carry, with escrowed cash dividends and
     #: early exercise wherever the contract allows it.
     BINOMIAL_CRR = auto()
+
+    #: Closed-form European pricing on an underlying whose forward is normal, by a
+    #: volatility in units of its price: Bachelier's (v4.5, ADR-0112). It may be
+    #: at, below or struck below zero.
+    BACHELIER = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,5 +136,20 @@ BLACK_SCHOLES_MERTON: Final = ModelAssumptions(
         "European closed form on a lognormal underlying with a stated continuous carry. An "
         "American contract is priced as though it were European, a discrete dividend is not "
         "modelled, and one volatility applies at every strike."
+    ),
+)
+
+#: What :func:`alphalab.options.normal.normal_price` and
+#: :func:`~alphalab.options.normal.normal_greeks` assume (v4.5, ADR-0112).
+NORMAL_BACHELIER: Final = ModelAssumptions(
+    model=PricingModel.BACHELIER,
+    year_basis_days=365.25,
+    prices_early_exercise=False,
+    models_dividends=True,
+    models_volatility_smile=False,
+    note=(
+        "European closed form on an underlying whose forward is normal about where it is, by one "
+        "volatility in units of its price a root year. It may be negative, and so may the "
+        "strike. An American contract is priced as though it were European."
     ),
 )

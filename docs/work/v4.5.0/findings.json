@@ -513,8 +513,22 @@
    "severity": "major",
    "solution": "The normal model: price, greeks and implied volatility, at any strike.",
    "regression": "Its closed form, parity, finite differences, and an inversion round trip through zero.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/options/test_normal_model.py::test_it_is_worth_the_expectation_of_what_it_pays",
+    "tests/unit/options/test_normal_model.py::test_one_at_the_money_is_two_fifths_of_a_deviation",
+    "tests/unit/options/test_normal_model.py::test_a_call_less_a_put_is_the_forward_less_the_strike",
+    "tests/unit/options/test_normal_model.py::test_each_sensitivity_is_the_change_it_says",
+    "tests/unit/options/test_normal_model.py::test_a_volatility_is_found_again_from_its_price_on_either_side_of_nothing",
+    "tests/unit/options/test_normal_model.py::test_a_price_no_volatility_reaches_is_refused",
+    "tests/unit/options/test_normal_model.py::test_a_lognormal_model_refuses_a_strike_no_lognormal_price_reaches",
+    "tests/unit/options/test_normal_model.py::test_a_contract_says_that_its_strike_may_be_below_nothing",
+    "tests/integration/test_options_struck_below_nothing.py::test_one_settled_in_cash_pays_how_far_it_went",
+    "tests/integration/test_options_struck_below_nothing.py::test_one_that_delivers_gives_the_future_at_its_strike",
+    "tests/integration/test_options_struck_below_nothing.py::test_what_is_struck_there_says_so_and_is_written_where_it_does",
+    "tests/integration/test_margin_option_repricing.py::test_an_option_struck_below_nothing_is_not_repriced_by_a_lognormal_model"
+   ],
+   "done": "Bachelier's normal model prices, hedges and implies at any strike, and a contract may say its underlying can be below zero (ADR-0112)."
   },
   {
    "id": "V45-F22",
@@ -531,8 +545,18 @@
    "severity": "moderate",
    "solution": "A payoff protocol over the path, with the shipped two as they are and an average, a digital and a lookback beside them.",
    "regression": "The arithmetic average against its control, a digital against its closed form, the shipped two to the byte, and a payoff of the caller's own.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/options/test_payoffs_of_a_path.py::test_a_digital_is_worth_the_chance_of_its_amount",
+    "tests/unit/options/test_payoffs_of_a_path.py::test_a_geometric_average_is_lognormal_and_has_its_formula",
+    "tests/unit/options/test_payoffs_of_a_path.py::test_an_arithmetic_average_is_the_higher_of_the_two_and_its_forward_is_the_mean_forward",
+    "tests/unit/options/test_payoffs_of_a_path.py::test_an_average_begins_at_the_step_it_says_and_may_be_the_strike",
+    "tests/unit/options/test_payoffs_of_a_path.py::test_a_lookback_struck_at_the_start_is_one_that_floats_and_the_distance_between",
+    "tests/unit/options/test_payoffs_of_a_path.py::test_a_payoff_of_the_callers_own_is_priced_as_any_other_is",
+    "tests/unit/options/test_payoffs_of_a_path.py::test_each_payoff_names_every_term_it_is_worth_something_by",
+    "tests/unit/options/test_payoffs_of_a_path.py::test_what_is_no_payoff_is_refused"
+   ],
+   "done": "monte_carlo_price takes any object that says what a path pays; an average, a digital and a lookback are three (ADR-0112)."
   },
   {
    "id": "V45-F23",
@@ -678,8 +702,16 @@
    "severity": "minor",
    "solution": "Two members, appended.",
    "regression": "Growth and discount against hand arithmetic, each inverse of the other.",
-   "status": "Open",
-   "tests": []
+   "status": "Fixed",
+   "tests": [
+    "tests/unit/conventions/test_conventions.py::test_simple_interest_is_on_the_principal_alone",
+    "tests/unit/conventions/test_conventions.py::test_a_daily_rate_adds_a_365th_of_itself_each_day",
+    "tests/unit/conventions/test_conventions.py::test_a_brazilian_rate_is_annual_over_a_year_of_252_business_days",
+    "tests/unit/conventions/test_conventions.py::test_compounding_and_discounting_are_reciprocal",
+    "tests/unit/rates/test_curve.py::test_a_zero_rate_under_any_compounding_is_the_discount_factor_it_was_read_from",
+    "tests/unit/macro/test_bond.py::test_a_rate_that_is_no_coupon_schedule_is_refused"
+   ],
+   "done": "Compounding.SIMPLE and Compounding.DAILY. The finding was wrong of Brazil, whose rate is annual over a BUSINESS_252 year and could be stated already (ADR-0112)."
   },
   {
    "id": "V45-F29",
@@ -1066,6 +1098,31 @@
     "tests/integration/test_a_holder_converts_what_it_holds.py::test_no_cost_is_carried_into_a_contract_that_has_none"
    ],
    "done": "An exchange that would carry a cost into, or out of, a contract that has none is refused (ADR-0111)."
+  },
+  {
+   "id": "V45-F46",
+   "phase": 1,
+   "title": "No option can settle against a price below zero",
+   "where": "alphalab/portfolio/corporate_actions.py _settlement_value; alphalab/options/expiration.py resolve_expiration",
+   "responsibility": "State the value an exercise, an assignment or an expiry settles against (FUT-013).",
+   "expected": "A put struck at 5 on crude oil pays 42.63 a barrel when the future settles at -37.63.",
+   "observed": "InvalidTransactionError: 'a non-negative finite Decimal'. The run cannot be told what the exchange published.",
+   "reproduction": "OptionExpiry(asset, Decimal('-37.63')).",
+   "impact": "A backtest of crude oil options through 20 April 2020 cannot be run, whatever their strikes.",
+   "affects": "Options on energy, power and spreads",
+   "kind": "bug",
+   "severity": "major",
+   "solution": "Take any finite value, and let the run refuse one below zero where nothing says the underlying may be there.",
+   "regression": "A put and a call settled in cash either side of zero, one that delivers, a share refused, and the resolver outside a run.",
+   "status": "Fixed",
+   "tests": [
+    "tests/integration/test_options_struck_below_nothing.py::test_a_put_struck_at_five_pays_out_when_the_price_is_below_nothing",
+    "tests/integration/test_options_struck_below_nothing.py::test_what_is_never_worth_less_than_nothing_is_not_settled_there",
+    "tests/integration/test_options_struck_below_nothing.py::test_one_settled_in_cash_pays_how_far_it_went",
+    "tests/unit/options/test_normal_model.py::test_an_expiry_below_nothing_is_resolved_where_the_contract_says_it_may_be",
+    "tests/integration/test_margin_option_repricing.py::test_while_the_underlying_is_below_nothing_an_option_is_margined_by_its_own_terms"
+   ],
+   "done": "Any finite value is taken, and a run settles by one below zero where the deliverable's economics or the option's terms say it may be there (ADR-0112)."
   }
  ]
 }

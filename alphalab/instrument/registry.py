@@ -1047,6 +1047,11 @@ def _require_repriceable(
             f"The margin model reprices {record.symbol}, a {terms.exercise_style.name} "
             "contract it has no pricer for: declare its own moves instead."
         )
+    if terms.strike <= 0:
+        raise InstrumentRegistrationError(
+            f"The margin model reprices {record.symbol}, struck at {terms.strike}, where the "
+            "lognormal pricers it reprices by have no value: declare its own moves instead."
+        )
     if terms.exercise_style is ExerciseStyle.AMERICAN and pricing.lattice_steps is None:
         raise InstrumentRegistrationError(
             f"{record.symbol} is American: its repricing declares the lattice it is valued on."

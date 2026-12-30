@@ -215,9 +215,9 @@ def _settlement_value(value: Decimal | None, required: bool, what: str) -> None:
         if required:
             raise InvalidTransactionError(f"{what} needs the underlying's settlement value.")
         return
-    if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+    if not isinstance(value, Decimal) or not value.is_finite():
         raise InvalidTransactionError(
-            f"{what}'s underlying settlement value is a non-negative finite Decimal, got {value!r}."
+            f"{what}'s underlying settlement value is a finite Decimal, got {value!r}."
         )
 
 
@@ -296,7 +296,9 @@ class OptionExpiry:
             venue publishes it -- often not the last trade. Required for a contract
             on one deliverable; ``None`` for one on a package -- a basket or a cash
             component -- whose components are valued at the prices the run has
-            observed for them (v4.2.0, FUT-016).
+            observed for them (v4.2.0, FUT-016). It may be below zero where the
+            deliverable's price may, and a run refuses it where not (v4.5,
+            ADR-0112).
         reference: The caller's reference, not interpreted.
     """
 

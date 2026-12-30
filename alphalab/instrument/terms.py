@@ -324,6 +324,11 @@ class OptionTerms:
             other style.
         adjustments: The contract's adjusted terms, in effective order -- see
             :class:`TermsAdjustment`.
+        allows_negative_prices: Whether what is delivered may be worth nothing or
+            less, so that the contract may be struck there (v4.5, ADR-0112), as an
+            option on crude oil or on a spread may be. A strike there on a contract
+            that does not say so is refused. A deliverable whose own economics say
+            it is enough for the contract to be settled there.
     """
 
     option_type: OptionType
@@ -341,11 +346,19 @@ class OptionTerms:
     exercise_windows: tuple[tuple[float, float], ...] = ()
     consideration_rate: Decimal | None = None
     adjustments: tuple[TermsAdjustment, ...] = ()
+    allows_negative_prices: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.option_type, OptionType):
             raise InstrumentInputError(f"option_type is an OptionType, got {self.option_type!r}.")
-        _positive(self.strike, "A strike")
+        if self.allows_negative_prices is not True:
+            if self.allows_negative_prices is not False:
+                raise InstrumentInputError(
+                    f"allows_negative_prices is True or False, got {self.allows_negative_prices!r}."
+                )
+            _positive(self.strike, "A strike")
+        elif not isinstance(self.strike, Decimal) or not self.strike.is_finite():
+            raise InstrumentInputError(f"A strike is a finite Decimal, got {self.strike!r}.")
         if not isinstance(self.exercise_style, ExerciseStyle):
             raise InstrumentInputError(
                 f"exercise_style is an ExerciseStyle, got {self.exercise_style!r}."
@@ -1050,6 +1063,8 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
         out["consideration_rate"] = str(terms.consideration_rate)
     if terms.exercise_windows:
         out["exercise_windows"] = [[start, end] for start, end in terms.exercise_windows]
+    if terms.allows_negative_prices:
+        out["allows_negative_prices"] = True
     if terms.adjustments:
         out["adjustments"] = [
             {
@@ -1133,6 +1148,12 @@ def _fx_terms_in(value: Mapping[str, Any]) -> FxTerms:
     )
 
 
+def states_v45_terms(terms: object) -> bool:
+    """Whether ``terms`` state something v4.5 added, which only version 6 carries."""
+
+    return isinstance(terms, OptionTerms) and terms.allows_negative_prices
+
+
 def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | None:
     """Read terms :func:`terms_to_primitives` wrote.
 
@@ -1205,6 +1226,7 @@ def terms_from_primitives(value: Any, where: str = "terms") -> ContractTerms | N
                     if value.get("consideration_rate") is None
                     else finite_decimal(value["consideration_rate"], "consideration_rate")
                 ),
+                allows_negative_prices=value.get("allows_negative_prices", False),
             )
     except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} are not contract terms: {exc}.") from exc

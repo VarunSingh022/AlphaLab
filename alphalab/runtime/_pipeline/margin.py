@@ -355,6 +355,8 @@ def _option_risk(
     Its terms in effect now and its underlying's price now. Until the run has
     priced the underlying there is nothing to value the option from, and it is
     margined by its own terms, offsetting nothing -- never at a guessed price.
+    Nor is there while the price is zero or below, where the lognormal pricers a
+    scenario model reprices by have no value (v4.5, ADR-0112).
     """
 
     terms = None if record is None else record.terms
@@ -362,7 +364,7 @@ def _option_risk(
     effective = terms.effective(as_of)
     underlying = effective.deliverable.asset_id
     price = state.market_prices.get(underlying)
-    if price is None:
+    if price is None or price <= 0:
         return None
     return OptionRisk(
         underlying,

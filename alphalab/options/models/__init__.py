@@ -18,7 +18,8 @@ returns its status and no parameters.
 * :func:`heston_price` and :func:`fit_heston`: Heston in semi-closed form, by
   the little trap's characteristic function under a stated rule, and fitted
   across expiries.
-* :func:`monte_carlo_price`: European and barrier payoffs under GBM, local
+* :func:`monte_carlo_price`: any payoff of a path -- European, barrier, average,
+  digital, lookback, or the caller's own :class:`PathPayoff` -- under GBM, local
   volatility or Heston, with a standard error and a required seed. One seed
   gives the same bits on every host.
 """
@@ -48,14 +49,19 @@ from alphalab.options.models.heston import (
 )
 from alphalab.options.models.monte_carlo import (
     MONTE_CARLO_METHOD,
+    AverageOf,
+    AveragePayoff,
     BarrierKind,
     BarrierPayoff,
+    DigitalPayoff,
     EuropeanPayoff,
     GbmDynamics,
     HestonDynamics,
     HestonScheme,
     LocalVolDynamics,
+    LookbackPayoff,
     MonteCarloPrice,
+    PathPayoff,
     monte_carlo_price,
 )
 from alphalab.options.models.smile import (
@@ -85,9 +91,12 @@ __all__ = [
     "SVI_METHOD",
     "ArbitrageKind",
     "ArbitrageViolation",
+    "AverageOf",
+    "AveragePayoff",
     "BarrierKind",
     "BarrierPayoff",
     "CheckedSurface",
+    "DigitalPayoff",
     "EuropeanPayoff",
     "FitStatus",
     "GbmDynamics",
@@ -99,8 +108,10 @@ __all__ = [
     "HestonScheme",
     "KronrodPanels",
     "LocalVolDynamics",
+    "LookbackPayoff",
     "ModelFit",
     "MonteCarloPrice",
+    "PathPayoff",
     "SabrBounds",
     "SabrParameters",
     "SabrQuote",

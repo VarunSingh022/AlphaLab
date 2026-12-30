@@ -197,16 +197,18 @@ def resolve_expiration(
         policy: How expiry is resolved.
 
     Raises:
-        OptionInputError: If ``settlement_price`` is negative, or ``contracts``
+        OptionInputError: If ``settlement_price`` is negative and the contract does
+            not say that its underlying's may be, or ``contracts``
             is zero -- there is no position to resolve, and reporting one as
             expiring worthless would assert something about a holding that does
             not exist.
     """
 
-    if settlement_price < Decimal("0"):
+    if settlement_price < Decimal("0") and not contract.allows_negative_prices:
         raise OptionInputError(
-            f"settlement_price is {settlement_price}. A negative settlement price inverts "
-            "every intrinsic value here and is not assumed."
+            f"settlement_price is {settlement_price}. A price below nothing is not assumed: a "
+            "contract whose underlying may have one says so "
+            "(OptionContract.allows_negative_prices)."
         )
     if contracts == Decimal("0"):
         raise OptionInputError(

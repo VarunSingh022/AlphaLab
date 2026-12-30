@@ -66,6 +66,17 @@ def time_to_expiry_years(contract: OptionContract, valuation_timestamp: float) -
     return seconds_remaining / _SECONDS_PER_YEAR
 
 
+def _require_lognormal(contract: OptionContract) -> None:
+    """Refuse a contract struck where a lognormal price never is (v4.5, ADR-0112)."""
+
+    if contract.strike <= 0:
+        raise OptionInputError(
+            f"A lognormal underlying is never worth {contract.strike} or less, and its formula "
+            "takes the logarithm of the strike: price an option struck there by the normal model "
+            "(alphalab.options.normal)."
+        )
+
+
 def _d1_d2(
     spot: float, strike: float, carry_rate: float, volatility: float, years: float
 ) -> tuple[float, float]:
@@ -105,6 +116,8 @@ def black_scholes_value(
     """
 
     strike_f = float(contract.strike)
+    if strike_f <= 0.0:
+        _require_lognormal(contract)
     carry_rate = carry.cost_of_carry(risk_free_rate)
     d1, d2 = _d1_d2(spot, strike_f, carry_rate, volatility, years)
     discount = math.exp(-risk_free_rate * years)
@@ -225,6 +238,7 @@ def black_scholes_greeks(
             expired as of valuation_timestamp.
     """
     _validate_pricing_inputs(spot, volatility, carry, risk_free_rate)
+    _require_lognormal(contract)
     years = time_to_expiry_years(contract, valuation_timestamp)
 
     spot_f, strike_f = float(spot), float(contract.strike)

@@ -1,6 +1,6 @@
 """Market conventions: settlement, ticks, lots, multipliers, day counts and rates."""
 
-from datetime import date, time
+from datetime import date, time, timedelta
 from decimal import Decimal, localcontext
 
 import pytest
@@ -11,6 +11,7 @@ from alphalab.conventions import (
     ConventionInputError,
     ConventionViolationError,
     DayCount,
+    DayCountTerms,
     LotSpecification,
     MarketConvention,
     RoundingDirection,
@@ -408,6 +409,44 @@ def test_continuous_compounding_has_no_period_count() -> None:
     assert Compounding.CONTINUOUS.periods_per_year is None
     assert not Compounding.CONTINUOUS.is_periodic
     assert Compounding.SEMI_ANNUAL.periods_per_year == 2
+
+
+def test_simple_interest_is_on_the_principal_alone() -> None:
+    """90 days of 360 at 5.40% on a million is 13,500, and not a cent of interest on it."""
+
+    quarter = year_fraction(date(2026, 1, 15), date(2026, 4, 15), DayCount.ACT_360)
+    assert 1_000_000 * compound_factor(0.054, quarter, Compounding.SIMPLE) == pytest.approx(
+        1_013_500.0, abs=1e-9
+    )
+    assert compound_factor(0.05, 10.0, Compounding.SIMPLE) == 1.5
+    assert discount_factor(0.05, 10.0, Compounding.SIMPLE) == 1.0 / 1.5
+    assert Compounding.SIMPLE.periods_per_year is None
+    assert not Compounding.SIMPLE.is_periodic
+    with pytest.raises(ConventionInputError, match="takes the principal whole"):
+        compound_factor(-0.5, 2.0, Compounding.SIMPLE)
+
+
+def test_a_daily_rate_adds_a_365th_of_itself_each_day() -> None:
+    grown = Decimal(1)
+    for _ in range(730):
+        grown *= 1 + Decimal("0.0365") / 365
+    assert compound_factor(0.0365, 2.0, Compounding.DAILY) == pytest.approx(float(grown), rel=1e-13)
+    assert Compounding.DAILY.periods_per_year == 365
+
+
+def test_a_brazilian_rate_is_annual_over_a_year_of_252_business_days() -> None:
+    """100,000 due in 252 business days at 14.25% is worth 87,527.35, and in 63, 96,724.38."""
+
+    holidays = DayCountTerms(holidays=frozenset(), weekend=frozenset({5, 6}))
+    start = date(2026, 1, 5)
+    for days, worth in ((252, "87527.35"), (63, "96724.38")):
+        due = start + timedelta(days=days // 5 * 7 + days % 5)
+        years = year_fraction(start, due, DayCount.BUSINESS_252, terms=holidays)
+        assert years == days / 252
+        by_hand = Decimal(100_000) / (Decimal("1.1425") ** (Decimal(days) / 252))
+        assert f"{by_hand:.2f}" == worth
+        priced = 100_000 * discount_factor(0.1425, years, Compounding.ANNUAL)
+        assert priced == pytest.approx(float(by_hand), rel=1e-13)
 
 
 def test_compounding_and_discounting_are_reciprocal() -> None:

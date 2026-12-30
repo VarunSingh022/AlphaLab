@@ -82,8 +82,8 @@ _MONEY = Decimal("0.00000001")
 
 
 def _periods(bond: Bond) -> int:
-    """Coupons a year. ``CONTINUOUS`` is refused at construction, so this is an
-    integer for every ``Bond`` that exists."""
+    """Coupons a year. What is no coupon schedule is refused at construction, so this
+    is an integer that divides a year of months, for every ``Bond`` that exists."""
 
     periods = bond.frequency.periods_per_year
     assert periods is not None  # refused by Bond.__post_init__
@@ -175,10 +175,12 @@ class Bond:
     end_of_month: bool = False
 
     def __post_init__(self) -> None:
-        if not self.frequency.is_periodic:
+        periods = self.frequency.periods_per_year
+        if periods is None or 12 % periods:
             raise MacroInputError(
-                f"{self.frequency.name} is not a coupon schedule; no bond pays continuously. "
-                "Name the frequency the coupons are actually paid at."
+                f"{self.frequency.name} is not a coupon schedule; no bond pays continuously, and "
+                "a coupon is paid every so many whole months. Name the frequency the coupons are "
+                "actually paid at."
             )
         if self.face <= Decimal("0"):
             raise MacroInputError(f"face must be positive, got {self.face}.")

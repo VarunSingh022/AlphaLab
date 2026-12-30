@@ -28,6 +28,7 @@ from alphalab.runtime._pipeline.instruments import (
     _deliverable_multiplier,
     _require_in_window,
     _require_no_working_orders,
+    _require_settlement_value,
     _strategy_parts,
 )
 from alphalab.runtime._pipeline.lifecycle import _deliver, _lifecycle_fill, _require_deliverable
@@ -229,6 +230,7 @@ def _resolve_option(
     """
 
     named = f"{record.symbol} on {record.exchange}"
+    _require_settlement_value(state, terms, underlying_value, named)
     asset_id = record.asset_id
     parts = (
         _strategy_parts(AllocationEngine.shares_of(state.allocation, asset_id), closing)

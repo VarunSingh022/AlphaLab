@@ -253,6 +253,10 @@
 "evidence_identity",
 "evidence_kind"
 ],
+"alphalab.options.models.PathPayoff": [
+"canonical",
+"pays"
+],
 "alphalab.persistence.RunStateStore": [
 "get",
 "latest",
@@ -5239,7 +5243,7 @@
 "__init__": "method (self, underlying, underlying_price, strike, option_type, style, expires_at, as_of, units, to_base, volatility=...)"
 },
 "alphalab.instrument.OptionTerms": {
-"__init__": "method (self, option_type, strike, exercise_style, settlement, deliverable, expires_at, automatic_exercise, exercisable_from=..., basket=..., cash_per_contract=..., consideration_currency=..., fractions=..., exercise_windows=..., consideration_rate=..., adjustments=...)",
+"__init__": "method (self, option_type, strike, exercise_style, settlement, deliverable, expires_at, automatic_exercise, exercisable_from=..., basket=..., cash_per_contract=..., consideration_currency=..., fractions=..., exercise_windows=..., consideration_rate=..., adjustments=..., allows_negative_prices=...)",
 "basket_intrinsic": "method (self, values, multipliers, multiplier)",
 "deliverables": "property",
 "effective": "method (self, at)",
@@ -7150,7 +7154,7 @@
 "__init__": "method (self, underlying_asset_id, timestamp, contracts)"
 },
 "alphalab.options.OptionContract": {
-"__init__": "method (self, underlying_asset_id, strike, expiry, option_type, style, multiplier)"
+"__init__": "method (self, underlying_asset_id, strike, expiry, option_type, style, multiplier, allows_negative_prices=...)"
 },
 "alphalab.options.OptionLeg": {
 "__init__": "method (self, contract, side, quantity)"
@@ -7211,6 +7215,9 @@
 "alphalab.options.foreign_rate": {
 "()": "function (rate)"
 },
+"alphalab.options.implied_normal_volatility": {
+"()": "function (contract, market_price, spot, risk_free_rate, valuation_timestamp, *, carry)"
+},
 "alphalab.options.implied_vol_across_expiries": {
 "()": "function (surface, strike, expiry, *, method)"
 },
@@ -7227,11 +7234,21 @@
 "__init__": "method (self, kind, expiry, earlier, region, worst)",
 "describe": "method (self)"
 },
+"alphalab.options.models.AveragePayoff": {
+"__init__": "method (self, option_type, strike, of, first=...)",
+"canonical": "method (self)",
+"pays": "method (self, path)"
+},
 "alphalab.options.models.BarrierPayoff": {
 "__init__": "method (self, option_type, strike, barrier, kind)"
 },
 "alphalab.options.models.CheckedSurface": {
 "__init__": "method (self, slices, grid, _token=...)"
+},
+"alphalab.options.models.DigitalPayoff": {
+"__init__": "method (self, option_type, strike, amount)",
+"canonical": "method (self)",
+"pays": "method (self, path)"
 },
 "alphalab.options.models.EuropeanPayoff": {
 "__init__": "method (self, option_type, strike)"
@@ -7264,6 +7281,11 @@
 "alphalab.options.models.LocalVolDynamics": {
 "__init__": "method (self, rate, dividend, surface)"
 },
+"alphalab.options.models.LookbackPayoff": {
+"__init__": "method (self, option_type, strike)",
+"canonical": "method (self)",
+"pays": "method (self, path)"
+},
 "alphalab.options.models.ModelFit": {
 "__init__": "method (self, status, estimate, errors, reason)",
 "largest_error": "property"
@@ -7271,6 +7293,11 @@
 "alphalab.options.models.MonteCarloPrice": {
 "__init__": "method (self, value, standard_error, paths, steps, seed, canonical_key)",
 "price_id": "property"
+},
+"alphalab.options.models.PathPayoff": {
+"__init__": "method (self, *args, **kwargs)",
+"canonical": "method (self)",
+"pays": "method (self, path)"
 },
 "alphalab.options.models.SabrBounds": {
 "__init__": "method (self, alpha, rho, nu)"
@@ -7354,6 +7381,15 @@
 },
 "alphalab.options.net_premium": {
 "()": "function (strategy, entry_prices)"
+},
+"alphalab.options.normal_greeks": {
+"()": "function (contract, spot, volatility, risk_free_rate, valuation_timestamp, *, carry)"
+},
+"alphalab.options.normal_price": {
+"()": "function (contract, spot, volatility, risk_free_rate, valuation_timestamp, *, carry)"
+},
+"alphalab.options.normal_value": {
+"()": "function (contract, spot, volatility, risk_free_rate, years, *, carry)"
 },
 "alphalab.options.occ_symbol": {
 "()": "function (contract)"

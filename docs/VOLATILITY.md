@@ -151,15 +151,55 @@ is class 3: the complex exponential and logarithm are the host's.
 
 ## Monte Carlo
 
-`monte_carlo_price` values a `EuropeanPayoff` or a `BarrierPayoff` under
+`monte_carlo_price` values any payoff of a path under
 `GbmDynamics`, `LocalVolDynamics` on a checked surface, or `HestonDynamics` with
-its `HestonScheme`, and reports its standard error. Each uniform is Python's
+its `HestonScheme`, and reports its standard error. `EuropeanPayoff`, `BarrierPayoff`,
+`AveragePayoff`, `DigitalPayoff` and `LookbackPayoff` are there, and a payoff of your own is an
+object with `pays(path)` and `canonical()` (`PathPayoff`, v4.5,
+[ADR-0112](ADR/0112-an-option-on-what-may-be-worth-less-than-nothing.md)): it is given the price at
+the start and at each step's end, and its one-line name is part of the price's identity. Each
+uniform is Python's
 Mersenne Twister, and each exponential, logarithm and normal quantile is
 computed in a fixed order of correctly rounded operations. So one seed gives
 the same bits on every host, and hosted CI holds the pinned bits equal on Linux
 and macOS. A knock-in and its knock-out sum to the vanilla on one seed. 100,000
 paths take 0.10 CPU seconds for a one-step European call and 1.04 for a
 twelve-step barrier, against the plan's thirty.
+
+## An underlying that may be worth less than nothing
+
+Crude oil settled at -37.63 on 20 April 2020, and a spread or a rate is as often below zero as
+above. A lognormal model has no such price and no option struck there. `normal_price`,
+`normal_greeks` and `implied_normal_volatility` are Bachelier's, for a forward that is normal about
+where it is, by a volatility in units of its price a root year (v4.5, ADR-0112):
+
+```python
+from decimal import Decimal
+
+from alphalab.options import (
+    FUTURES_CARRY,
+    ExerciseStyle,
+    OptionContract,
+    OptionType,
+    implied_normal_volatility,
+    normal_price,
+)
+
+now, month = 1_700_000_000.0, 30 * 86_400.0
+put = OptionContract(
+    "CL", Decimal("-5"), now + month, OptionType.PUT, ExerciseStyle.EUROPEAN, 1000,
+    allows_negative_prices=True,
+)  # fmt: skip
+price = normal_price(put, Decimal("3"), 40.0, 0.03, now, carry=FUTURES_CARRY)
+again = implied_normal_volatility(put, price, Decimal("3"), 0.03, now, carry=FUTURES_CARRY)
+assert price == Decimal("1.6398")
+assert abs(again.value - 40.0) < 0.001
+```
+
+A contract says that its underlying may be there, and one that does not is refused a strike of zero
+or less. In a run the statement is `OptionTerms.allows_negative_prices`, and an expiry may state a
+settlement value below zero where that or the deliverable's economics allow it. Example 110 holds a
+put to -37.63.
 
 ## Choosing a tolerance and a gradient step
 
@@ -212,11 +252,10 @@ margin as the worst scenario loss by hand and reconciles the cash to the cent.
 
 ## Not here
 
-- Exotics beyond the vanillas and barriers Monte Carlo prices (BDY-015).
-  Structured notes are in since v4.4: `alphalab.rates` books and values one by
-  its declared terms (ADR-0079, ADR-0083; `docs/RATES.md`).
-- American exercise under Heston or local volatility: Monte Carlo prices
-  European and barrier payoffs.
+- Exotics on several underlyings, but for the worst-of baskets a structured note
+  is written on (`docs/RATES.md`): a simulated path is of one price.
+- American exercise under Heston, local volatility or the normal model: a
+  simulated payoff is paid at maturity.
 - SSVI, eSSVI and other surface parameterizations, and local volatility
   calibrated to prices rather than read from a checked SVI surface.
 - A Heston fit from any start: its objective is ill-conditioned, and from some

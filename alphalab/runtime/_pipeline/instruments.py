@@ -131,6 +131,23 @@ def _declared_option(
     return record, terms.effective(timestamp), economics, named
 
 
+def _require_settlement_value(
+    state: ExecutionPipelineState, terms: OptionTerms, value: Decimal | None, named: str
+) -> None:
+    """Refuse a value below zero of what is never worth less than nothing (ADR-0112)."""
+
+    if value is None or value >= 0 or terms.allows_negative_prices:
+        return
+    delivered = _declared(state, terms.deliverable.asset_id)
+    economics = None if delivered is None else delivered.economics
+    if economics is None or not economics.allows_negative_prices:
+        raise RuntimeValidationError(
+            f"{named} is settled against {value}, and nothing says that its deliverable may be "
+            "worth less than nothing (InstrumentEconomics.allows_negative_prices of the "
+            "deliverable, or OptionTerms.allows_negative_prices)."
+        )
+
+
 def _require_in_window(
     record: InstrumentRecord, terms: OptionTerms, timestamp: float, named: str, done: str
 ) -> None:

@@ -39,6 +39,11 @@ class OptionContract:
             10 -- and the multiplier scales every payoff, premium and Greek this
             package computes, so a wrong one is wrong by that factor with
             nothing refusing it. A tenth of a coin is ``Decimal("0.1")``.
+        allows_negative_prices: Whether the underlying may be worth nothing or
+            less, and so be struck and settled there (v4.5, ADR-0112), as crude
+            oil and spreads have been. A strike there on a contract that does not
+            say so is refused as the mistake it usually is; only the normal model
+            prices one (:mod:`alphalab.options.normal`).
     """
 
     underlying_asset_id: str
@@ -47,6 +52,7 @@ class OptionContract:
     option_type: OptionType
     style: ExerciseStyle
     multiplier: int | Decimal
+    allows_negative_prices: bool = False
 
     def __post_init__(self) -> None:
         if self.style is ExerciseStyle.BERMUDAN:
@@ -55,8 +61,10 @@ class OptionContract:
                 "exercise dates are lifecycle terms (alphalab.instrument.terms.OptionTerms), "
                 "and pricing it as either style would misstate it."
             )
-        if self.strike <= Decimal("0"):
+        if self.strike <= Decimal("0") and not self.allows_negative_prices:
             raise OptionInputError(f"strike must be positive, got {self.strike}.")
+        if not self.strike.is_finite():
+            raise OptionInputError(f"strike must be finite, got {self.strike}.")
         if self.multiplier <= 0:
             raise OptionInputError(f"multiplier must be positive, got {self.multiplier}.")
 
@@ -75,7 +83,7 @@ def occ_symbol(contract: OptionContract) -> str:
     type_code = "C" if contract.option_type is OptionType.CALL else "P"
     thousandths = contract.strike * 1000
     whole = int(thousandths)
-    finer = thousandths - whole
+    finer = abs(thousandths - whole)
     rest = f".{format(finer, 'f')[2:].rstrip('0')}" if finer else ""
     return f"{contract.underlying_asset_id}_{expiry_date}_{type_code}_{whole:08d}{rest}"
 

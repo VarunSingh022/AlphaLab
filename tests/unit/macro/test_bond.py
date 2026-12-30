@@ -51,6 +51,12 @@ def test_a_continuous_coupon_schedule_is_refused() -> None:
         _bond(frequency=Compounding.CONTINUOUS)
 
 
+@pytest.mark.parametrize("frequency", [Compounding.SIMPLE, Compounding.DAILY])
+def test_a_rate_that_is_no_coupon_schedule_is_refused(frequency: Compounding) -> None:
+    with pytest.raises(MacroInputError, match="every so many whole months"):
+        _bond(frequency=frequency)
+
+
 def test_a_negative_coupon_is_refused_and_a_negative_yield_is_not() -> None:
     with pytest.raises(MacroInputError, match="not a coupon"):
         _bond(coupon=-0.01)

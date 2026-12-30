@@ -26,6 +26,13 @@ stock's cash dividends (`CashDividend`), with its own Greeks and an inversion
 on it (`implied_volatility(..., lattice=)`); and interpolation across expiries
 in total variance, by name (`implied_vol_across_expiries`), refusing
 extrapolation and calendar arbitrage.
+
+What v4.5 added
+---------------
+
+A third model, for what may be worth nothing or less: Bachelier's normal one
+(`normal_price`, `normal_greeks`, `implied_normal_volatility`), and contracts
+that say they may be struck there (`OptionContract.allows_negative_prices`).
 """
 
 from alphalab.options.binomial import (
@@ -65,7 +72,18 @@ from alphalab.options.implied import (
     ImpliedVolatilityError,
     implied_volatility,
 )
-from alphalab.options.model import BLACK_SCHOLES_MERTON, ModelAssumptions, PricingModel
+from alphalab.options.model import (
+    BLACK_SCHOLES_MERTON,
+    NORMAL_BACHELIER,
+    ModelAssumptions,
+    PricingModel,
+)
+from alphalab.options.normal import (
+    implied_normal_volatility,
+    normal_greeks,
+    normal_price,
+    normal_value,
+)
 from alphalab.options.pricing import (
     black_scholes_greeks,
     black_scholes_price,
@@ -99,6 +117,7 @@ __all__ = [
     "BLACK_SCHOLES_MERTON",
     "FUTURES_CARRY",
     "MAX_STEPS",
+    "NORMAL_BACHELIER",
     "BinomialLattice",
     "Carry",
     "CarryKind",
@@ -140,6 +159,7 @@ __all__ = [
     "dividend_yield",
     "expiries",
     "foreign_rate",
+    "implied_normal_volatility",
     "implied_vol_across_expiries",
     "implied_vol_at",
     "implied_volatility",
@@ -147,6 +167,9 @@ __all__ = [
     "moneyness",
     "net_greeks",
     "net_premium",
+    "normal_greeks",
+    "normal_price",
+    "normal_value",
     "occ_symbol",
     "open_option_position",
     "puts",

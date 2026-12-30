@@ -23,7 +23,7 @@ from datetime import date
 
 import pytest
 
-from alphalab.conventions import Compounding, DayCount
+from alphalab.conventions import Compounding, DayCount, discount_factor
 from alphalab.rates import (
     CurveRangeError,
     DiscountCurve,
@@ -94,6 +94,20 @@ def test_linear_zero_holds_the_zero_rate_linear_and_flat_before_the_first_pillar
     # The two methods agree at pillars and differ between them.
     log_linear = curve(Interpolation.LOG_LINEAR_DISCOUNT)
     assert log_linear.discount(day) != pytest.approx(linear.discount(day), rel=1e-6)
+
+
+@pytest.mark.parametrize("compounding", Compounding)
+def test_a_zero_rate_under_any_compounding_is_the_discount_factor_it_was_read_from(
+    compounding: Compounding,
+) -> None:
+    stated = curve(Interpolation.LOG_LINEAR_DISCOUNT)
+    for day in (date(2025, 6, 1), date(2026, 7, 2)):
+        rate = stated.zero_rate(day, compounding)
+        again = discount_factor(rate, stated.time(day), compounding)
+        assert again == pytest.approx(stated.discount(day), rel=1e-13)
+    # A year at 0.96: 4.1667% of simple interest, and a continuous 4.0822%.
+    simple = stated.zero_rate(PILLARS[0].day, Compounding.SIMPLE)
+    assert simple == pytest.approx(1 / 0.96 - 1, rel=1e-13)
 
 
 def test_a_pillar_reads_back_its_own_discount_factor_and_the_anchor_reads_one() -> None:

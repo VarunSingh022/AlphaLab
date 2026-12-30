@@ -86,6 +86,7 @@ from alphalab.options.exceptions import OptionInputError, OptionPricingError
 from alphalab.options.greeks import Greeks
 from alphalab.options.model import BLACK_SCHOLES_MERTON, ModelAssumptions
 from alphalab.options.pricing import (
+    _require_lognormal,
     _require_market_inputs,
     black_scholes_greeks,
     black_scholes_value,
@@ -148,6 +149,9 @@ class ImpliedVolatility:
         value: Annualized volatility as a decimal fraction, e.g. ``0.25`` for
             25%. Not a percentage, matching
             :attr:`alphalab.options.volatility_surface.VolPoint.implied_vol`.
+            One the normal model implied is in units of the underlying's price
+            (:func:`~alphalab.options.normal.implied_normal_volatility`);
+            :attr:`assumptions` says which.
         market_price: The per-unit price that was inverted. Per unit of the
             underlying, not per contract -- the same convention
             :func:`~alphalab.options.pricing.black_scholes_price` returns, and
@@ -238,6 +242,7 @@ def implied_volatility(
     """
 
     _require_market_inputs(spot, risk_free_rate, market_price=market_price)
+    _require_lognormal(contract)
     if lattice is not None:
         return _implied_on_lattice(
             contract, market_price, spot, risk_free_rate, valuation_timestamp, carry, lattice

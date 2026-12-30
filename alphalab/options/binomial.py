@@ -66,7 +66,11 @@ from alphalab.options.enums import ExerciseStyle, OptionType
 from alphalab.options.exceptions import OptionInputError, OptionPricingError
 from alphalab.options.greeks import Greeks
 from alphalab.options.model import ModelAssumptions, PricingModel
-from alphalab.options.pricing import _require_market_inputs, time_to_expiry_years
+from alphalab.options.pricing import (
+    _require_lognormal,
+    _require_market_inputs,
+    time_to_expiry_years,
+)
 
 __all__ = [
     "MAX_STEPS",
@@ -322,6 +326,7 @@ def _lattice_value(
     steps: int,
     dividends: tuple[tuple[float, float], ...],
 ) -> _Layers:
+    _require_lognormal(contract)
     return _roll(
         call=contract.option_type is OptionType.CALL,
         american=contract.style is ExerciseStyle.AMERICAN,

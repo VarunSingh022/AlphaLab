@@ -178,6 +178,7 @@ from alphalab.runtime._pipeline.instruments import (
     _require_in_window,
     _require_no_working_orders,
     _require_not_before_last_event,
+    _require_settlement_value,
     _strategy_parts,
 )
 from alphalab.runtime._pipeline.instruments import _sector_for as _sector_for
@@ -2976,6 +2977,7 @@ class ExecutionPipeline:
                     f"{named} expires against its deliverable's settlement value, which the "
                     "expiry does not state."
                 )
+            _require_settlement_value(state, terms, expiry.underlying_value, named)
             intrinsic = terms.intrinsic(
                 expiry.underlying_value,
                 economics.multiplier,

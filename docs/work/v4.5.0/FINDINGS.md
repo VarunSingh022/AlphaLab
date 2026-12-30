@@ -9,12 +9,12 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Open | 10 |
-| Fixed | 35 |
+| Open | 7 |
+| Fixed | 39 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 18 |
+| bug | 19 |
 | missing functionality | 23 |
 | architectural limitation | 2 |
 | documentation issue | 2 |
@@ -22,7 +22,7 @@ researcher, and what became of it.
 | Severity | How many |
 | --- | --- |
 | critical | 2 |
-| major | 23 |
+| major | 24 |
 | moderate | 15 |
 | minor | 5 |
 
@@ -50,14 +50,14 @@ researcher, and what became of it.
 | V45-F18 Ratio adjustment across a price at or below zero | bug | moderate | 1 | Fixed |
 | V45-F19 Swaps beyond fixed against floating in one currency | missing functionality | major | 1 | Open |
 | V45-F20 A schedule with an irregular first or last period is refused | missing functionality | moderate | 1 | Open |
-| V45-F21 No option model for an underlying that may be negative, or quoted in normal volatility | missing functionality | major | 1 | Open |
-| V45-F22 Monte Carlo prices two payoffs and no other | architectural limitation | moderate | 1 | Open |
+| V45-F21 No option model for an underlying that may be negative, or quoted in normal volatility | missing functionality | major | 1 | Fixed |
+| V45-F22 Monte Carlo prices two payoffs and no other | architectural limitation | moderate | 1 | Fixed |
 | V45-F23 Quantities are cut at six decimals, and smaller orders vanish | bug | major | 1 | Fixed |
 | V45-F24 History before 1970 is refused | bug | moderate | 1 | Fixed |
 | V45-F25 A package cannot state the price it will pay | missing functionality | moderate | 1 | Fixed |
 | V45-F26 A short sale's price test cannot be stated | missing functionality | moderate | 1 | Fixed |
 | V45-F27 One limit on position and order size for every instrument | missing functionality | moderate | 1 | Fixed |
-| V45-F28 Rates compounded simply or by the business day cannot be stated | missing functionality | minor | 1 | Open |
+| V45-F28 Rates compounded simply or by the business day cannot be stated | missing functionality | minor | 1 | Fixed |
 | V45-F29 Only prices are ingested from a table | missing functionality | moderate | 1 | Open |
 | V45-F30 The paper venue books a contract as a share | missing functionality | moderate | 1 | Fixed |
 | V45-F31 A contract's multiplier is annotated as a whole number | documentation issue | minor | 1 | Fixed |
@@ -75,6 +75,7 @@ researcher, and what became of it.
 | V45-F43 An order below its venue's least value is placed when it is asked for as a quantity | bug | moderate | 1 | Fixed |
 | V45-F44 A payment smaller than a cent stops the run | bug | major | 1 | Fixed |
 | V45-F45 A holding exchanged for a contract that pays its gains as they are made loses its cost | bug | moderate | 1 | Fixed |
+| V45-F46 No option can settle against a price below zero | bug | major | 1 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -390,7 +391,7 @@ researcher, and what became of it.
 
 ## V45-F21: No option model for an underlying that may be negative, or quoted in normal volatility
 
-*missing functionality, major; phase 1; **Open***
+*missing functionality, major; phase 1; **Fixed***
 
 - **Where.** alphalab/options/pricing.py, model.py
 - **What it is for.** Price options.
@@ -401,10 +402,12 @@ researcher, and what became of it.
 - **Who meets it.** Energy, spread and interest-rate options
 - **Solution.** The normal model: price, greeks and implied volatility, at any strike.
 - **What must hold.** Its closed form, parity, finite differences, and an inversion round trip through zero.
+- **What was done.** Bachelier's normal model prices, hedges and implies at any strike, and a contract may say its underlying can be below zero (ADR-0112).
+- **Held by.** `tests/unit/options/test_normal_model.py::test_it_is_worth_the_expectation_of_what_it_pays`, `tests/unit/options/test_normal_model.py::test_one_at_the_money_is_two_fifths_of_a_deviation`, `tests/unit/options/test_normal_model.py::test_a_call_less_a_put_is_the_forward_less_the_strike`, `tests/unit/options/test_normal_model.py::test_each_sensitivity_is_the_change_it_says`, `tests/unit/options/test_normal_model.py::test_a_volatility_is_found_again_from_its_price_on_either_side_of_nothing`, `tests/unit/options/test_normal_model.py::test_a_price_no_volatility_reaches_is_refused`, `tests/unit/options/test_normal_model.py::test_a_lognormal_model_refuses_a_strike_no_lognormal_price_reaches`, `tests/unit/options/test_normal_model.py::test_a_contract_says_that_its_strike_may_be_below_nothing`, `tests/integration/test_options_struck_below_nothing.py::test_one_settled_in_cash_pays_how_far_it_went`, `tests/integration/test_options_struck_below_nothing.py::test_one_that_delivers_gives_the_future_at_its_strike`, `tests/integration/test_options_struck_below_nothing.py::test_what_is_struck_there_says_so_and_is_written_where_it_does`, `tests/integration/test_margin_option_repricing.py::test_an_option_struck_below_nothing_is_not_repriced_by_a_lognormal_model`
 
 ## V45-F22: Monte Carlo prices two payoffs and no other
 
-*architectural limitation, moderate; phase 1; **Open***
+*architectural limitation, moderate; phase 1; **Fixed***
 
 - **Where.** alphalab/options/models/monte_carlo.py
 - **What it is for.** Price by simulation.
@@ -415,6 +418,8 @@ researcher, and what became of it.
 - **Who meets it.** Derivatives research
 - **Solution.** A payoff protocol over the path, with the shipped two as they are and an average, a digital and a lookback beside them.
 - **What must hold.** The arithmetic average against its control, a digital against its closed form, the shipped two to the byte, and a payoff of the caller's own.
+- **What was done.** monte_carlo_price takes any object that says what a path pays; an average, a digital and a lookback are three (ADR-0112).
+- **Held by.** `tests/unit/options/test_payoffs_of_a_path.py::test_a_digital_is_worth_the_chance_of_its_amount`, `tests/unit/options/test_payoffs_of_a_path.py::test_a_geometric_average_is_lognormal_and_has_its_formula`, `tests/unit/options/test_payoffs_of_a_path.py::test_an_arithmetic_average_is_the_higher_of_the_two_and_its_forward_is_the_mean_forward`, `tests/unit/options/test_payoffs_of_a_path.py::test_an_average_begins_at_the_step_it_says_and_may_be_the_strike`, `tests/unit/options/test_payoffs_of_a_path.py::test_a_lookback_struck_at_the_start_is_one_that_floats_and_the_distance_between`, `tests/unit/options/test_payoffs_of_a_path.py::test_a_payoff_of_the_callers_own_is_priced_as_any_other_is`, `tests/unit/options/test_payoffs_of_a_path.py::test_each_payoff_names_every_term_it_is_worth_something_by`, `tests/unit/options/test_payoffs_of_a_path.py::test_what_is_no_payoff_is_refused`
 
 ## V45-F23: Quantities are cut at six decimals, and smaller orders vanish
 
@@ -498,7 +503,7 @@ researcher, and what became of it.
 
 ## V45-F28: Rates compounded simply or by the business day cannot be stated
 
-*missing functionality, minor; phase 1; **Open***
+*missing functionality, minor; phase 1; **Fixed***
 
 - **Where.** alphalab/conventions/rates.py Compounding
 - **What it is for.** Say how a rate compounds.
@@ -509,6 +514,8 @@ researcher, and what became of it.
 - **Who meets it.** Money markets; Brazil
 - **Solution.** Two members, appended.
 - **What must hold.** Growth and discount against hand arithmetic, each inverse of the other.
+- **What was done.** Compounding.SIMPLE and Compounding.DAILY. The finding was wrong of Brazil, whose rate is annual over a BUSINESS_252 year and could be stated already (ADR-0112).
+- **Held by.** `tests/unit/conventions/test_conventions.py::test_simple_interest_is_on_the_principal_alone`, `tests/unit/conventions/test_conventions.py::test_a_daily_rate_adds_a_365th_of_itself_each_day`, `tests/unit/conventions/test_conventions.py::test_a_brazilian_rate_is_annual_over_a_year_of_252_business_days`, `tests/unit/conventions/test_conventions.py::test_compounding_and_discounting_are_reciprocal`, `tests/unit/rates/test_curve.py::test_a_zero_rate_under_any_compounding_is_the_discount_factor_it_was_read_from`, `tests/unit/macro/test_bond.py::test_a_rate_that_is_no_coupon_schedule_is_refused`
 
 ## V45-F29: Only prices are ingested from a table
 
@@ -775,3 +782,19 @@ researcher, and what became of it.
 - **What must hold.** An exchange for a perpetual and for a future, each refused with nothing moved.
 - **What was done.** An exchange that would carry a cost into, or out of, a contract that has none is refused (ADR-0111).
 - **Held by.** `tests/integration/test_a_holder_converts_what_it_holds.py::test_no_cost_is_carried_into_a_contract_that_has_none`
+
+## V45-F46: No option can settle against a price below zero
+
+*bug, major; phase 1; **Fixed***
+
+- **Where.** alphalab/portfolio/corporate_actions.py _settlement_value; alphalab/options/expiration.py resolve_expiration
+- **What it is for.** State the value an exercise, an assignment or an expiry settles against (FUT-013).
+- **Expected.** A put struck at 5 on crude oil pays 42.63 a barrel when the future settles at -37.63.
+- **Observed.** InvalidTransactionError: 'a non-negative finite Decimal'. The run cannot be told what the exchange published.
+- **To see it.** OptionExpiry(asset, Decimal('-37.63')).
+- **What it costs.** A backtest of crude oil options through 20 April 2020 cannot be run, whatever their strikes.
+- **Who meets it.** Options on energy, power and spreads
+- **Solution.** Take any finite value, and let the run refuse one below zero where nothing says the underlying may be there.
+- **What must hold.** A put and a call settled in cash either side of zero, one that delivers, a share refused, and the resolver outside a run.
+- **What was done.** Any finite value is taken, and a run settles by one below zero where the deliverable's economics or the option's terms say it may be there (ADR-0112).
+- **Held by.** `tests/integration/test_options_struck_below_nothing.py::test_a_put_struck_at_five_pays_out_when_the_price_is_below_nothing`, `tests/integration/test_options_struck_below_nothing.py::test_what_is_never_worth_less_than_nothing_is_not_settled_there`, `tests/integration/test_options_struck_below_nothing.py::test_one_settled_in_cash_pays_how_far_it_went`, `tests/unit/options/test_normal_model.py::test_an_expiry_below_nothing_is_resolved_where_the_contract_says_it_may_be`, `tests/integration/test_margin_option_repricing.py::test_while_the_underlying_is_below_nothing_an_option_is_margined_by_its_own_terms`
