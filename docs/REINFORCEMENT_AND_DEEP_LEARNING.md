@@ -114,8 +114,8 @@ holds it.
 - **When an episode ends.** It is done at its last decision, or when its net
   asset value reaches zero or below. An insolvent step ends it with its last
   observation.
-- **Unpaid fills.** A fill the account cannot pay raises, as it does in a
-  backtest.
+- **Unpaid fills.** An order whose fill the account cannot pay for ends unfilled, as it
+  does in a backtest (v4.5, ADR-0118).
 - **`environment_id`** digests the run's own configuration identity with the
   episode spec, so a policy's record names exactly what it learned in.
 - **Identifiers** are the configuration's seed's, from its first for every episode,

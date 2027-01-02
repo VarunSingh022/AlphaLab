@@ -9,20 +9,20 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Fixed | 47 |
+| Fixed | 58 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 20 |
-| missing functionality | 23 |
+| bug | 26 |
+| missing functionality | 28 |
 | architectural limitation | 2 |
 | documentation issue | 2 |
 
 | Severity | How many |
 | --- | --- |
-| critical | 2 |
-| major | 24 |
-| moderate | 16 |
+| critical | 3 |
+| major | 32 |
+| moderate | 18 |
 | minor | 5 |
 
 ## All of them
@@ -76,6 +76,17 @@ researcher, and what became of it.
 | V45-F45 A holding exchanged for a contract that pays its gains as they are made loses its cost | bug | moderate | 1 | Fixed |
 | V45-F46 No option can settle against a price below zero | bug | major | 1 | Fixed |
 | V45-F47 An order in a currency the run does not settle refused the whole batch | bug | moderate | 1 | Fixed |
+| V45-F48 A strategy's state loses its types when a run is saved | missing functionality | major | 2 | Fixed |
+| V45-F49 A run stopped when a fill came to more than the cash | bug | critical | 2 | Fixed |
+| V45-F50 An account that may not be short could buy a currency and never sell it | bug | major | 2 | Fixed |
+| V45-F51 An execution algorithm whose slices are as long as its bars filled nothing | bug | major | 2 | Fixed |
+| V45-F52 A merger for shares could not be traded to its end | missing functionality | major | 2 | Fixed |
+| V45-F53 A strategy was told how many limits its order broke, and not which | missing functionality | moderate | 2 | Fixed |
+| V45-F54 An order in an auction paid nothing for its size | missing functionality | major | 2 | Fixed |
+| V45-F55 What a holder pays to use a right was booked as a loss | bug | major | 2 | Fixed |
+| V45-F56 Construction charged a purchase and a sale alike | missing functionality | moderate | 2 | Fixed |
+| V45-F57 One rebalance in ninety had no answer when it charged its costs | bug | major | 2 | Fixed |
+| V45-F58 A run saved after a holding left by no trade could not be read back | bug | major | 2 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -828,3 +839,179 @@ researcher, and what became of it.
 - **What must hold.** The dollar share is bought and the yen one refused by name; a batch that passed in v4.4 is recorded as v4.4 recorded it; an order too large by itself is still refused.
 - **What was done.** AllocationEngine.allocate takes unplaceable, asked only of a batch over the budget.
 - **Held by.** `tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_the_rest_of_the_batch_is_placed_and_the_currency_is_named`, `tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_one_that_passed_is_recorded_as_it_was`, `tests/regression/test_an_order_in_another_currency_costs_the_others_nothing.py::test_an_order_that_is_too_much_by_itself_is_still_refused`
+
+## V45-F48: A strategy's state loses its types when a run is saved
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/strategy/protocol.py, docs/AUTHORING_STRATEGIES.md
+- **What it is for.** Give a strategy back, after a restart, what it remembered.
+- **Expected.** A strategy restored from a saved run goes on as the one that was never stopped.
+- **Observed.** What it hands over is given back as JSON makes it: a Decimal is a string, a tuple a list, an integer key text. The guide's own check never went through the text.
+- **To see it.** S45-02, iteration 5: a strategy that kept its entry price ran a whole backtest and failed on the first bar after it was restored.
+- **What it costs.** A strategy that passes every test in memory fails in the middle of a live book, after the first restart.
+- **Who meets it.** Every strategy that keeps an amount, a date or a tuple
+- **Solution.** A base strategy that names what it keeps, each kept by the typed form a strategy's settings are.
+- **What must hold.** Every kind of value goes through text and back; what cannot be kept is refused when it is saved, by its name; a state of another shape changes nothing.
+- **What was done.** KeepsState keeps the attributes a strategy names, with their types, and deque joined the typed form (ADR-0117). The guide checks through the text.
+- **Held by.** `tests/unit/strategy/test_kept_state.py::test_everything_named_comes_back_as_it_was`, `tests/unit/strategy/test_kept_state.py::test_it_is_the_state_protocol_and_a_plain_strategy`, `tests/unit/strategy/test_kept_state.py::test_the_text_is_the_typed_form_and_stays_so`, `tests/unit/strategy/test_kept_state.py::test_what_cannot_be_kept_is_refused_when_it_is_saved`, `tests/unit/strategy/test_kept_state.py::test_a_state_of_another_shape_changes_nothing`, `tests/unit/common/test_typed_form.py::test_everything_else_is_named_for_its_type`
+
+## V45-F49: A run stopped when a fill came to more than the cash
+
+*bug, critical; phase 2; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/working.py, alphalab/runtime/execution_pipeline.py
+- **What it is for.** Fill an order at the market it meets.
+- **Expected.** An order the account cannot pay for does not fill, its strategy is told, and the run goes on.
+- **Observed.** InsufficientFundsError ended the run: a million placed at 100 met an open of 101.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 raises InsufficientFundsError, Cannot withdraw 1010000.00 USD; this one ends the order and reaches the end of the data. Found by S45-03.
+- **What it costs.** Ten years of backtest, or a paper session, ended by one gap with nothing bought.
+- **Who meets it.** Every account that invests most of its cash
+- **Solution.** The order, the whole package or the algorithm's child ends unfilled and says why; what a venue reports is booked as it was.
+- **What must hold.** An order, a package and a child end and the strategy is told; what was set aside is free; every driver does the same, and a run restored after it goes on to the same result.
+- **What was done.** The fill does not happen, the order ends with the reason in its strategy's on_order, and the run goes on (ADR-0118).
+- **Held by.** `tests/regression/test_what_cannot_be_paid_for_is_not_bought.py::test_the_order_ends_its_strategy_is_told_and_the_run_goes_on`, `tests/regression/test_what_cannot_be_paid_for_is_not_bought.py::test_what_it_would_have_bought_is_there_for_the_order_beside_it`, `tests/regression/test_what_cannot_be_paid_for_is_not_bought.py::test_the_fee_counts`, `tests/regression/test_what_cannot_be_paid_for_is_not_bought.py::test_a_package_one_leg_of_which_cannot_be_paid_for_fills_no_leg`, `tests/regression/test_what_cannot_be_paid_for_is_not_bought.py::test_an_algorithms_child_that_cannot_be_paid_for_is_refused_and_the_rest_goes_on`
+
+## V45-F50: An account that may not be short could buy a currency and never sell it
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/allocation/engine.py, alphalab/runtime/_pipeline/routing.py
+- **What it is for.** Keep a long-only account from selling what it does not hold.
+- **Expected.** A sale of euros is held to the euros the account has.
+- **Observed.** It was refused as a short: a deal of two currencies opens no position, and long-only looked for one.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 buys 100,000 euros and refuses the sale of 60,000, 'Long-only: a delta of -60000'; this one sells them. Found by S45-03.
+- **What it costs.** A long-only book over two currencies could change money one way.
+- **Who meets it.** Every long-only account that settles more than one currency
+- **Solution.** Long-only asks nothing of a sale that pays a currency for another; the rule on the currency's own cash by the value date stands.
+- **What must hold.** A spot and a forward: what is held is sold, and what is not is refused for the cash, with what there is.
+- **What was done.** A sale that pays a currency out of the account's cash is judged by that cash (ADR-0118).
+- **Held by.** `tests/regression/test_what_cannot_be_paid_for_is_not_bought.py::test_an_account_that_may_not_be_short_sells_a_currency_it_holds`
+
+## V45-F51: An execution algorithm whose slices are as long as its bars filled nothing
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/backtesting/algorithmic.py
+- **What it is for.** Work a parent order in children over the market's records.
+- **Expected.** A child placed for a slice trades in the bar that is that slice.
+- **Observed.** Every child expired at the bar's close, before the bar was read: none of 4,000 was filled in four daily slices over daily bars.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 fills 0 of 4,000, and this one 4,000. Found by S45-02.
+- **What it costs.** A schedule at the resolution of its own data does nothing, and says only that its children expired.
+- **Who meets it.** Execution plans over bars
+- **Solution.** A bar that is a child's whole slice, and opened no sooner than the child was there, is read before the child expires.
+- **What must hold.** Four daily slices over daily bars fill; a longer slice, a quote, and a bar that opened before the child behave as v4.4 had them.
+- **What was done.** A child whose slice is the bar that has just closed has its turn first.
+- **Held by.** `tests/regression/test_a_slice_as_long_as_its_bar_trades.py::test_four_slices_over_four_bars_are_four_fills`, `tests/regression/test_a_slice_as_long_as_its_bar_trades.py::test_a_volume_profile_of_a_slice_a_bar`, `tests/regression/test_a_slice_as_long_as_its_bar_trades.py::test_a_limit_child_has_its_bar_and_goes_with_its_slice`, `tests/regression/test_a_slice_as_long_as_its_bar_trades.py::test_what_a_thin_bar_leaves_is_caught_up_with`
+
+## V45-F52: A merger for shares could not be traded to its end
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/portfolio/engine.py, alphalab/runtime/execution_pipeline.py
+- **What it is for.** Exchange a holding as its issuer does.
+- **Expected.** Shares delivered to an account that is short of them cover the short.
+- **Observed.** InvalidTransactionError stopped the run: an exchange does not net opposite holdings.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 stops, and this one closes both legs for the 1,000 the spread was worth. Found by S45-04.
+- **What it costs.** Merger arbitrage, long the target and short the buyer, could be opened and never closed.
+- **Who meets it.** Every trade between two companies one of which buys the other
+- **Solution.** What is delivered closes what is owed, at the cost it carries, as a holder's own conversion does.
+- **What must hold.** Both legs close at the spread; part of a short, and more than it; two strategies each by its own book; shares that come later.
+- **What was done.** An issuer's exchange covers a short at the cost the shares carry, and the covering is recorded as a trade (ADR-0119).
+- **Held by.** `tests/integration/test_holding_exchanges.py::test_a_stock_for_stock_merger_carries_the_basis_and_realizes_nothing`, `tests/integration/test_holding_exchanges.py::test_a_cash_and_stock_merger_realizes_the_cash_against_its_share_of_the_basis`, `tests/integration/test_holding_exchanges.py::test_a_cash_merger_closes_the_holding_for_its_cash`, `tests/integration/test_holding_exchanges.py::test_a_short_holder_owes_the_new_shares_and_pays_the_cash`, `tests/integration/test_holding_exchanges.py::test_a_leg_the_book_is_short_of_covers_the_short`, `tests/integration/test_holding_exchanges.py::test_a_short_that_becomes_a_short_of_what_is_held_reduces_it`
+
+## V45-F53: A strategy was told how many limits its order broke, and not which
+
+*missing functionality, moderate; phase 2; **Fixed***
+
+- **Where.** alphalab/strategy/events.py, alphalab/runtime/_pipeline/feedback.py
+- **What it is for.** Tell a strategy what became of its order.
+- **Expected.** A refusal names each limit, what the order came to and what is allowed.
+- **Observed.** 'Rejected due to 1 constraint violations.'
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0's event has no such field. Found by S45-05.
+- **What it costs.** A strategy could not ask for what would fit without rebuilding the account's limits itself.
+- **Who meets it.** Every strategy that answers a refusal
+- **Solution.** OrderEvent.breached, for an order, a package, and one asked for from on_fill or on_order, a saved run included.
+- **What must hold.** Each of the three ways to ask is told the rule, the figure and the limit, and asks for what fits; a run saved before the telling tells it after.
+- **What was done.** OrderEvent.breached names them, however the order was asked for; OrderNews carries them across a restart (ADR-0098 as amended).
+- **Held by.** `tests/regression/test_a_refusal_says_which_limit.py::test_it_is_told_each_rule_what_it_came_to_and_what_is_allowed`, `tests/regression/test_a_refusal_says_which_limit.py::test_a_refusal_still_to_be_told_keeps_its_limits_when_the_run_is_saved`, `tests/regression/test_a_refusal_says_which_limit.py::test_news_that_names_no_limit_is_written_as_it_was`
+
+## V45-F54: An order in an auction paid nothing for its size
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/execution/simulator.py, alphalab/execution/costs.py
+- **What it is for.** Price a fill by what the run declares it costs.
+- **Expected.** A run can say what an order does to the opening or the closing auction.
+- **Observed.** Ninety shares and nine thousand both filled at the close, whatever impact was declared, and nothing said so.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: both engines fill both at 100 under a square-root impact, and v4.4.0 has nothing that changes it. Found by S45-05.
+- **What it costs.** An idea that lives on what index funds do to a close was free of its own effect on it.
+- **Who meets it.** Everything that trades in an auction at a size
+- **Solution.** An impact model of two, one for trading and one for auctions, and the guide says what an auction order pays.
+- **What must hold.** A tenth of the day's volume moves the open and the close against whoever asks; a run that says nothing of auctions is what it was; a limit is held to the price the order makes.
+- **What was done.** AuctionImpact states what size costs in an auction (ADR-0120).
+- **Held by.** `tests/regression/test_an_auction_charges_for_size.py::test_a_tenth_of_the_day_moves_the_auction_against_whoever_asks`, `tests/regression/test_an_auction_charges_for_size.py::test_a_run_that_says_nothing_of_auctions_charges_what_it_did`, `tests/regression/test_an_auction_charges_for_size.py::test_each_half_prices_its_own_orders_and_no_others`, `tests/regression/test_an_auction_charges_for_size.py::test_a_limit_is_held_to_the_price_the_order_itself_makes`, `tests/regression/test_an_auction_charges_for_size.py::test_what_an_auction_costs_is_not_itself_a_pair`
+
+## V45-F55: What a holder pays to use a right was booked as a loss
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/instrument/conversion.py, alphalab/runtime/_pipeline/conversions.py
+- **What it is for.** Turn what is held into what it is a claim on.
+- **Expected.** A right bought at 54 pence and used for 120 is a share that cost 174.
+- **Observed.** The 120 could be stated only as a fee: a loss on the day, and a gain of as much when the share was sold. And a right that lapsed for nothing stopped the run, which asked what it is converted into afterwards.
+- **To see it.** S45-06, iteration 3, on this release's own conversions (ADR-0111): the covering trade said it had made 126,500 where it had made 6,500. v4.4.0 has no conversions.
+- **What it costs.** Each trade's result, and the basis of a share kept, were wrong by the whole of the price.
+- **Who meets it.** Rights, warrants, and whatever is paid for to be used
+- **Solution.** ConversionTerms states the price, and it goes into the cost of what is received; a holder without the cash is refused; what nobody holds afterwards needs no terms.
+- **What must hold.** A share kept and a short covered each cost what was paid; the account that cannot pay keeps its right; a right that leaves the list for nothing ends at nothing.
+- **What was done.** ConversionTerms.paid_per_unit, part of the cost of what is received (ADR-0111 as amended).
+- **Held by.** `tests/integration/test_a_holder_converts_what_it_holds.py::test_what_a_right_costs_to_use_is_part_of_what_the_share_cost`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_a_short_is_covered_at_what_the_right_and_its_use_cost`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_a_right_the_account_cannot_pay_to_use_is_kept`, `tests/integration/test_a_holder_converts_what_it_holds.py::test_a_right_that_leaves_the_list_for_nothing_needs_no_terms_after_it`
+
+## V45-F56: Construction charged a purchase and a sale alike
+
+*missing functionality, moderate; phase 2; **Fixed***
+
+- **Where.** alphalab/portfolio_optimizer/construction.py
+- **What it is for.** Build the best book for what it costs to reach it.
+- **Expected.** A tax on one side is charged on that side.
+- **Observed.** LinearCosts had one rate an asset.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 takes no second rate. Found by S45-09, where France taxes the buyer and Germany nobody.
+- **What it costs.** A book bought too much where buying is taxed and sold too little where selling is not.
+- **Who meets it.** France, the United Kingdom, mainland China, Korea, Taiwan, India, South Africa
+- **Solution.** A rate for a sale, where it is another figure, in the quadratic and the linear solvers.
+- **What must hold.** Forty drawn problems against the exact best of every orthant; one rate stated twice is one rate to the last bit, and keeps its identity.
+- **What was done.** LinearCosts.sale_rates, in every solver that charges a cost (ADR-0121).
+- **Held by.** `tests/unit/portfolio_optimizer/test_costs_and_lots.py::test_a_purchase_and_a_sale_may_cost_differently`, `tests/unit/portfolio_optimizer/test_costs_and_lots.py::test_a_sale_at_the_rate_of_a_purchase_is_what_one_rate_says`, `tests/unit/portfolio_optimizer/test_costs_and_lots.py::test_a_sale_that_is_dear_is_not_made_where_a_purchase_as_dear_to_others_is`, `tests/unit/portfolio_optimizer/test_linear_objectives.py::test_a_duty_on_one_side_is_charged_on_that_side`
+
+## V45-F57: One rebalance in ninety had no answer when it charged its costs
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/portfolio_optimizer/construction.py
+- **What it is for.** Solve and certify a construction problem.
+- **Expected.** A convex problem that can be met has an answer.
+- **Observed.** NUMERICAL_FAILURE and no weights, where an asset was held at nothing or at its bound: every side the certificate asked for had been solved.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 gives no answer to 17 of 1,500 drawn problems, and this one answers all. Found by S45-09, whose strategy stopped for it.
+- **What it costs.** A strategy that asks for weights and has none fails, on some day nobody can foresee.
+- **Who meets it.** Every rebalance that charges costs from a book most of which is at nothing or at a limit
+- **Solution.** At such a corner a linear program asks whether any trade the constraints allow lowers the objective: none is the certificate, and one names a side that is lower.
+- **What must hold.** The 23 problems that had no answer, each held to the objective at the answers of twenty problems near it; 150 more; and under a limit on a group's volatility.
+- **What was done.** A certified linear program over the directions left settles a degenerate vertex (ADR-0121).
+- **Held by.** `tests/unit/portfolio_optimizer/test_costs_at_a_corner.py::test_the_best_way_from_a_corner_is_found`, `tests/unit/portfolio_optimizer/test_costs_at_a_corner.py::test_every_book_at_a_corner_is_answered`, `tests/unit/portfolio_optimizer/test_costs_at_a_corner.py::test_an_answer_says_how_it_was_certified`, `tests/unit/portfolio_optimizer/test_costs_at_a_corner.py::test_it_holds_under_a_limit_on_a_groups_volatility`
+
+## V45-F58: A run saved after a holding left by no trade could not be read back
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/portfolio/engine.py, alphalab/portfolio/snapshot.py
+- **What it is for.** Keep which positions wait for the market to price them.
+- **Expected.** Every run that can be saved can be restored.
+- **Observed.** The name of a holding that was exchanged, converted or delisted before the market priced it stayed in the list, and the reader refused a mark of something not held.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 writes the save and answers StateDecodeError, pending_marks must list held positions. Found by S45-10.
+- **What it costs.** A session stopped after an issuer's exchange was lost.
+- **Who meets it.** Saved runs and sessions that hold anything an issuer exchanges
+- **Solution.** An exchange, a conversion and a delivery that fails take the name away; a save that has one is read, and lets it go.
+- **What must hold.** Saved and restored after every record, three ways of leaving; and a save v4.4.0's own code wrote and could not read goes on to its end.
+- **What was done.** What leaves the book leaves the list, and a save that v4.4 could not read is read.
+- **Held by.** `tests/regression/test_a_run_saved_after_a_holding_left_is_restored.py::test_wherever_it_is_saved_it_goes_on_to_the_same_end`, `tests/regression/test_a_run_saved_after_a_holding_left_is_restored.py::test_what_v4_4_saved_and_could_not_read_is_read`, `tests/regression/test_a_run_saved_after_a_holding_left_is_restored.py::test_marks_out_of_order_or_twice_are_still_refused`

@@ -90,7 +90,9 @@ is constructed, traded or recorded.
 
 A problem that charges costs, or limits turnover, must start from the
 strategy's book: `LinearCosts.current` and `TurnoverLimit.current` are
-`view.weights`, exactly. A turnover limit must also keep every held asset in
+`view.weights`, exactly. `LinearCosts.rates` is what buying a unit of weight costs, and
+`sale_rates` what selling one does where that is another figure: a tax is the buyer's in
+Paris and the seller's in Seoul (v4.5, ADR-0121). A turnover limit must also keep every held asset in
 the universe, since selling one the problem leaves is turnover the limit
 cannot see. Each is refused otherwise.
 
@@ -186,9 +188,10 @@ reconcile to it, while the account holds both
 
 ## How targets are sent: the execution order
 
-A target is sized at the rebalance's prices and fills at later ones. A run's
-account refuses a fill it cannot pay for (`InsufficientFundsError`), and fills
-arrive in the order the assets' next events do. So the order is stated:
+A target is sized at the rebalance's prices and fills at later ones. An order
+whose fill the account cannot pay for ends unfilled, and its strategy is told
+(v4.5, ADR-0118), and fills arrive in the order the assets' next events do. So
+the order is stated:
 
 * **`SIMULTANEOUS`** sends every target at the rebalance's slice. A purchase
   may fill before the sale that pays for it, which a margin account can carry
@@ -204,9 +207,10 @@ exposure below one is the model's to state; the engine chooses no buffer.
 A purchase the run refuses before it is an order -- one its currency's cash
 cannot pay (ACC-017), or one the risk gate refuses, as it does one that covers a
 short and goes on to a long the cash cannot pay for as well (v4.4) -- reaches the
-strategy as an order event, and only if it subscribes to its orders. Its book
-does not hold what was refused, so the next rebalance targets it again. To see a
-refusal when it happens, subscribe to orders, or reconcile the account to the
+strategy as an order event, and only if it subscribes to its orders. So does one
+that was placed and could not be paid for when it would have filled. Its book
+does not hold what was not bought, so the next rebalance targets it again. To see
+a refusal when it happens, subscribe to orders, or reconcile the account to the
 last targets at every rebalance, as S-14's test does
 (`tests/integration/test_hedged_book_end_to_end.py`).
 

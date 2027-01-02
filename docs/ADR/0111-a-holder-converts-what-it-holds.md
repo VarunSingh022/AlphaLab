@@ -3,7 +3,8 @@
 ## Status
 
 **Accepted** (2026-12-30), under the owner's brief for v4.5.0. It extends ledger FUT-021 and
-ADR-0107. It settles findings V45-F32 and V45-F45.
+ADR-0107. It settles findings V45-F32 and V45-F45, and, as amended on 2027-01-02, V45-F55. What it
+said of an issuer's exchange is amended by ADR-0119.
 
 ---
 
@@ -42,8 +43,12 @@ at once and whole, or refused and recorded as a `ConversionRefused`, with nothin
   part.
 - **A part of a unit** the book cannot hold is paid for at the last price.
 - **A short is covered.** Shares received against a short of them close it, and realize what it
-  made. That is what they were converted for. An issuer's exchange still refuses to.
+  made. That is what they were converted for.
 - **What arrives later** is held from the day of the conversion, and is not sold before it arrives.
+- **What is paid to convert is part of the cost** (V45-F55). A right is turned into a share for its
+  subscription price, and a warrant for its strike. `paid_per_unit` states it. Stated as a fee it was a
+  loss on the day, and a gain of as much on the share when it was sold. A holder without the cash is
+  refused.
 
 ## 3. A split restates the terms, or the run stops
 

@@ -35,6 +35,8 @@ from alphalab.runtime._pipeline.common import (
     _ATTRIBUTION_QUANTUM,
     _NO_ROUTING,
     _PACKAGE,
+    _UNPAID,
+    _limits_passed,
     _Routed,
     _with_untold,
 )
@@ -338,12 +340,14 @@ def _order_told(
     ]
 
 
-def _made_way(order: OMSOrder) -> str:
-    """Why ``order`` was withdrawn, when it was for its alternative's sake; else nothing."""
+def _why_ended(order: OMSOrder) -> str:
+    """Why the run itself withdrew ``order``: for its alternative's sake, or for want of cash."""
 
-    if order.is_open or _GAVE_WAY not in order.metadata:
+    if order.is_open:
         return ""
-    return "An alternative to it filled."
+    if _GAVE_WAY in order.metadata:
+        return "An alternative to it filled."
+    return order.metadata.get(_UNPAID, "")
 
 
 def _refusal_told(
@@ -352,6 +356,7 @@ def _refusal_told(
     contributions: tuple[StrategyContribution, ...],
     instant: float,
     reason: str,
+    breached: tuple[tuple[str, Decimal, Decimal], ...] = (),
 ) -> list[tuple[str, StrategyInboundEvent]]:
     """A request that never became an order, to each strategy that made it, and why."""
 
@@ -365,6 +370,7 @@ def _refusal_told(
                 asset_id,
                 OrderStatus.REJECTED.value,
                 reason,
+                breached=breached,
             ),
         )
         for contribution in contributions
@@ -393,7 +399,12 @@ def _news_events(
         if told[0].refused:
             deliveries.extend(
                 _refusal_told(
-                    order_id, told[0].refused, told[0].contributions, instant, told[0].reason
+                    order_id,
+                    told[0].refused,
+                    told[0].contributions,
+                    instant,
+                    told[0].reason,
+                    told[0].breached,
                 )
             )
             continue
@@ -428,6 +439,7 @@ def _heard(
     child_id: str = "",
     reason: str = "",
     refused: str = "",
+    breached: tuple[tuple[str, Decimal, Decimal], ...] = (),
 ) -> ExecutionPipelineState:
     """``state`` with what became of an order kept for the strategies that asked for it.
 
@@ -437,8 +449,14 @@ def _heard(
 
     if not contributions or not _hears(state.strategy):
         return state
-    news = OrderNews(order_id, contributions, execution_id, child_id, reason, refused)
+    news = OrderNews(order_id, contributions, execution_id, child_id, reason, refused, breached)
     return _with_untold(state, (*state.execution.untold, news))
+
+
+def _passed(routed: _Routed) -> dict[str, tuple[tuple[str, Decimal, Decimal], ...]]:
+    """The limits each request risk refused would have passed, by the request."""
+
+    return {each.order_id: _limits_passed(each) for each in routed.decisions if not each.approved}
 
 
 def _answers_heard(
@@ -456,6 +474,7 @@ def _answers_heard(
     current = state
     if answered.refused and _hears(state.strategy):
         current = _with_untold(current, (*current.execution.untold, *answered.refused))
+    passed = _passed(answered)
     for request, reason in answered.dropped:
         current = _heard(
             current,
@@ -463,6 +482,7 @@ def _answers_heard(
             request.contributions,
             reason=reason,
             refused=request.asset_id,
+            breached=passed.get(request.order_id, ()),
         )
     if answered.orders and state.config.routing is ExecutionRouting.EXTERNAL:
         asked = {request.order_id: request.contributions for request in requests}
@@ -566,12 +586,18 @@ def _feedback_events(
                     order, report, fill_contributors.get(report.execution_id) or contributions
                 )
             )
-        deliveries.extend(_order_told(order, contributions, instant, _made_way(order)))
+        deliveries.extend(_order_told(order, contributions, instant, _why_ended(order)))
 
+    passed = _passed(routed)
     for request, reason in routed.dropped:
         deliveries.extend(
             _refusal_told(
-                request.order_id, request.asset_id, request.contributions, instant, reason
+                request.order_id,
+                request.asset_id,
+                request.contributions,
+                instant,
+                reason,
+                passed.get(request.order_id, ()),
             )
         )
     if routed.refused:

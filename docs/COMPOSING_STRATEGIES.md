@@ -117,7 +117,9 @@ while its target stands. Example 107.
 `Intent(me, bond, Decimal(10), kind=IntentKind.CONVERT)` turns ten of the strategy's own
 bonds into their shares, and a target below zero makes units of their basket, where the terms go
 both ways. What is received carries the cost of what was given up, and covers a short of it. A
-convertible, a depositary receipt and a fund's units are the three this is most often for.
+convertible, a depositary receipt and a fund's units are the three this is most often for. A right
+or a warrant is turned for a price, `paid_per_unit`, which is part of what the share cost. An
+issuer's own exchange, which the schedule states, covers a short in the same way (ADR-0119).
 
 **One strategy tells the others** (v4.5, ADR-0109). `Intent(me, "regime", Decimal(1),
 kind=IntentKind.PUBLISH)` reaches every other strategy subscribed to `observations:regime`, in

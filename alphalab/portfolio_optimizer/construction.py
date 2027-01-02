@@ -955,45 +955,69 @@ class LinearCosts:
             universe (zeros included); a missing asset is refused, as for a
             :class:`TurnoverLimit`.
         rates: The cost of trading one unit of weight, per asset, for exactly
-            the universe. Non-negative; zero trades freely.
+            the universe. Non-negative; zero trades freely. Of buying one, where
+            ``sale_rates`` are stated.
+        sale_rates: The cost of selling one unit of weight, where it is not what
+            buying one costs (v4.5, ADR-0121): a stamp duty is paid by the buyer in
+            London and by the seller in Shanghai. For exactly the universe;
+            ``None``, the same as ``rates``.
     """
 
     current: Mapping[str, float]
     rates: Mapping[str, float]
+    sale_rates: Mapping[str, float] | None = None
 
     def __post_init__(self) -> None:
         current = {
             _text(asset, "cost asset"): _number(value, f"current weight of {asset!r}")
             for asset, value in sorted(self.current.items())
         }
+        object.__setattr__(self, "current", MappingProxyType(current))
+        object.__setattr__(self, "rates", MappingProxyType(self._read(self.rates, "")))
+        if self.sale_rates is not None:
+            sales = self._read(self.sale_rates, "sale ")
+            object.__setattr__(self, "sale_rates", MappingProxyType(sales))
+
+    def _read(self, stated: Mapping[str, float], of: str) -> dict[str, float]:
+        """One side's rates, each at least zero, for the assets there are weights of."""
+
         rates: dict[str, float] = {}
-        for asset, value in sorted(self.rates.items()):
+        for asset, value in sorted(stated.items()):
             rate = _number(value, f"cost rate of {asset!r}")
             if rate < 0.0:
                 raise ConstructionInputError(
                     f"The cost rate of {asset!r} is {rate!r}; trading does not pay."
                 )
             rates[_text(asset, "cost asset")] = rate
-        if set(current) != set(rates):
+        if set(self.current) != set(rates):
             raise ConstructionInputError(
-                "LinearCosts must give a current weight and a rate for the same assets: "
-                f"weights only {sorted(set(current) - set(rates))}, rates only "
-                f"{sorted(set(rates) - set(current))}."
+                f"LinearCosts must give a current weight and a {of}rate for the same assets: "
+                f"weights only {sorted(set(self.current) - set(rates))}, {of}rates only "
+                f"{sorted(set(rates) - set(self.current))}."
             )
-        object.__setattr__(self, "current", MappingProxyType(current))
-        object.__setattr__(self, "rates", MappingProxyType(rates))
+        return rates
+
+    def sides(self, asset: str) -> tuple[float, float]:
+        """What buying one unit of ``asset``'s weight costs, and what selling one does."""
+
+        buying = self.rates[asset]
+        return buying, buying if self.sale_rates is None else self.sale_rates[asset]
 
     def rendering(self) -> list[str]:
+        sales = {} if self.sale_rates is None else self.sale_rates
         return [
             *(f"costs.current[{_render(a)}]={_render(v)}" for a, v in self.current.items()),
             *(f"costs.rate[{_render(a)}]={_render(v)}" for a, v in self.rates.items()),
+            *(f"costs.sale_rate[{_render(a)}]={_render(v)}" for a, v in sales.items()),
         ]
 
     def cost(self, weights: Mapping[str, float]) -> float:
-        """``sum_i rates_i * |w_i - current_i|`` for ``weights``."""
+        """What is bought at its rate and what is sold at its own, to reach ``weights``."""
 
         return math.fsum(
-            rate * abs(weights[asset] - self.current[asset]) for asset, rate in self.rates.items()
+            self.sides(asset)[weights[asset] < self.current[asset]]
+            * abs(weights[asset] - self.current[asset])
+            for asset in self.rates
         )
 
 
@@ -3119,31 +3143,37 @@ def _qp_with_costs(
     penalty: str = "Linear costs",
     side: str = "no trade in {asset} (not worth its cost)",
 ) -> _Outcome:
-    """Minimize ``1/2 x'Gx + a'x + sum_i c_i |x_i - w0_i|`` exactly, one orthant at a time.
+    """Minimize ``1/2 x'Gx + a'x + sum_i cost_i(x_i - w0_i)`` exactly, one orthant at a time.
 
-    The cost term is linear on each orthant around the current book: with
-    signs ``s``, the problem is the quadratic program with linear term
-    ``a + c * s`` and every charged asset held to its side of ``w0`` -- which
+    A cost is ``b_i`` a unit bought and ``s_i`` a unit sold, the same unless the costs say
+    otherwise. It is linear on each orthant around the current book: the problem is the
+    quadratic program with linear term ``a_i + b_i`` of each asset bought and ``a_i - s_i``
+    of each sold, every charged asset held to its side of ``w0`` -- which
     the solver solves and certifies like any other. The orthant's optimum is
     the true optimum when the certificate also holds for the true problem: a
     side constraint that binds (``x_i = w0_i``, the asset not traded) with
-    multiplier ``mu_i`` leaves the subgradient ``s_i (c_i - mu_i)``, inside
-    ``[-c_i, c_i]`` exactly when ``mu_i <= 2 c_i``. Where one exceeds that,
+    multiplier ``mu_i`` leaves the subgradient ``b_i - mu_i`` or ``mu_i - s_i``, inside
+    ``[-s_i, b_i]`` exactly when ``mu_i <= b_i + s_i``. Where one exceeds that,
     trading ``i`` the other way pays, and that asset's side is switched. The
     point just found lies on the new orthant too, so the objective never rises;
     no orthant is solved twice, so the method ends. It starts from the orthant
-    of the cost-free optimum, where the answer usually already is. Should every
-    switch a certificate asks for lead back to an orthant already solved -- a
-    degenerate vertex whose multipliers are not unique -- the method says it
-    could not certify rather than returning an uncertified portfolio.
+    of the cost-free optimum, where the answer usually already is.
+
+    At a degenerate vertex -- an asset held at nothing, or at its bound, as most of a
+    book is -- the multipliers are not unique, and every switch those found ask for may
+    lead back to an orthant already solved. The question is then put whole (v4.5,
+    ADR-0121, V45-F57): is there any way to trade from here that lowers the objective
+    (:func:`_way_down`)? None is the certificate, and one names an orthant whose optimum
+    is lower. Until v4.5 the method gave no answer there.
     """
 
     universe = problem.universe
     settings = problem.settings
     size = len(universe)
     current = [costs.current[asset] for asset in universe]
-    rates = [costs.rates[asset] for asset in universe]
-    charged = [index for index in range(size) if rates[index] > 0.0]
+    sides = [costs.sides(asset) for asset in universe]
+    both = [buying + selling for buying, selling in sides]
+    charged = [index for index in range(size) if both[index] > 0.0]
     base = _qp(problem, compiled, scale, linear, iterations)
     if base.status is not ConstructionStatus.OPTIMAL or base.weights is None or not charged:
         # Costs change no constraint: what the cost-free problem cannot
@@ -3160,7 +3190,10 @@ def _qp_with_costs(
         solution = _solve(
             problem,
             scale,
-            tuple(linear[i] + rates[i] * signs.get(i, 0.0) for i in range(size)),
+            tuple(
+                linear[i] + sides[i][signs.get(i, 0.0) < 0.0] * signs.get(i, 0.0)
+                for i in range(size)
+            ),
             (
                 *compiled.linear,
                 *(
@@ -3176,7 +3209,7 @@ def _qp_with_costs(
         used = outcome.iterations
         if outcome.status is not ConstructionStatus.OPTIMAL or outcome.weights is None:
             return outcome
-        value = _costed_objective(problem, scale, outcome.weights, linear, current, rates)
+        value = _costed_objective(problem, scale, outcome.weights, linear, current, sides)
         if value > lowest + settings.convergence_tolerance * max(1.0, abs(lowest)):
             return _Outcome(
                 ConstructionStatus.NUMERICAL_FAILURE,
@@ -3190,10 +3223,10 @@ def _qp_with_costs(
             )
         lowest = min(lowest, value)
         excesses = sorted(
-            (-(solution.multipliers.get(labels[i], 0.0) - 2.0 * rates[i]), i)
+            (-(solution.multipliers.get(labels[i], 0.0) - both[i]), i)
             for i in charged
-            if solution.multipliers.get(labels[i], 0.0) - 2.0 * rates[i]
-            > settings.convergence_tolerance * max(1.0, 2.0 * rates[i])
+            if solution.multipliers.get(labels[i], 0.0) - both[i]
+            > settings.convergence_tolerance * max(1.0, both[i])
         )
         if not excesses:
             return replace(
@@ -3212,17 +3245,34 @@ def _qp_with_costs(
             None,
         )
         if switch is None:
-            return _Outcome(
-                ConstructionStatus.NUMERICAL_FAILURE,
-                None,
-                used,
-                (),
-                (),
-                outcome.stationarity,
-                f"{penalty}: every side switch the optimality certificate asks for leads "
-                "to an orthant already solved -- a degenerate vertex -- so optimality "
-                "could not be certified.",
+            down = _way_down(
+                problem, compiled, scale, linear, tuple(outcome.weights), current, sides
             )
+            if down == ():
+                return replace(
+                    outcome,
+                    detail=(
+                        f"{outcome.detail} {penalty}: at a degenerate vertex, and no way to trade "
+                        "from it lowers the objective (a certified linear program over every "
+                        f"direction the constraints leave), after {len(solved) - 1} side "
+                        "switch(es)."
+                    ),
+                )
+            turned = signs if down is None else signs | {i: down[i] for i in charged if down[i]}
+            if tuple(turned[i] for i in charged) in solved:
+                return _Outcome(
+                    ConstructionStatus.NUMERICAL_FAILURE,
+                    None,
+                    used,
+                    (),
+                    (),
+                    outcome.stationarity,
+                    f"{penalty}: every side switch the optimality certificate asks for leads "
+                    "to an orthant already solved -- a degenerate vertex -- so optimality "
+                    "could not be certified.",
+                )
+            signs = turned
+            continue
         if used >= settings.max_iterations:
             return _Outcome(
                 ConstructionStatus.ITERATION_LIMIT,
@@ -3236,15 +3286,87 @@ def _qp_with_costs(
         signs[switch] = -signs[switch]
 
 
+def _way_down(
+    problem: ConstructionProblem,
+    compiled: _Compiled,
+    scale: float,
+    linear: Sequence[float],
+    x: tuple[float, ...],
+    current: Sequence[float],
+    sides: Sequence[tuple[float, float]],
+) -> tuple[float, ...] | None:
+    """Which way to trade from ``x`` lowers the costed objective: a sign for each asset.
+
+    Empty where no way does, which is what optimal means for a convex problem; ``None`` where
+    the question could not be settled. It is a linear program: over every direction of at most
+    one unit an asset that the constraints met at ``x`` leave, the steepest fall of the
+    objective, where a purchase from the current book costs its rate and a sale its own.
+    """
+
+    settings = problem.settings
+    near = settings.feasibility_tolerance
+    size = len(x)
+    if _factor_structured(problem):
+        curved = list(_curvature(problem, scale).times(x))
+    else:
+        rows = _matrix(problem).values
+        curved = [scale * math.fsum(rows[i][j] * x[j] for j in range(size)) for i in range(size)]
+    up, down = [], []
+    for i, (buying, selling) in enumerate(sides):
+        slope, moved = curved[i] + linear[i], x[i] - current[i]
+        # Bought already, a unit more costs the rate and one less gives it back; and so sold.
+        up.append(slope + (buying if moved >= -near else -selling))
+        down.append(-slope + (selling if moved <= near else -buying))
+    met: list[LinearConstraint] = []
+
+    def leaves(label: str, slopes: Mapping[int, tuple[float, float]], equality: bool) -> None:
+        """A row met at ``x``: what an asset up, and an asset down, adds to it is not below 0."""
+
+        ups = [(i, rise) for i, (rise, _) in slopes.items() if rise]
+        downs = [(size + i, fall) for i, (_, fall) in slopes.items() if fall]
+        if ups or downs:
+            met.append(LinearConstraint(label, tuple(sorted((*ups, *downs))), 0.0, equality))
+
+    for row in compiled.linear:
+        slack = math.fsum(a * x[k] for k, a in row.terms) - row.bound
+        if row.equality or slack <= near * max(1.0, abs(row.bound)):
+            leaves(row.label, {k: (a, -a) for k, a in row.terms}, row.equality)
+    for family in compiled.absolute:
+        apart = [x[k] - c for k, c in zip(family.indices, family.centers, strict=True)]
+        if family.limit - math.fsum(map(abs, apart)) <= near * max(1.0, family.limit):
+            slopes = {
+                k: (-1.0, -1.0) if abs(off) <= near else (-1.0, 1.0) if off > 0 else (1.0, -1.0)
+                for k, off in zip(family.indices, apart, strict=True)
+            }
+            leaves(family.label, slopes, False)
+    for limit in compiled.volatilities:
+        if limit.maximum - limit.volatility(x) <= near * max(1.0, limit.maximum):
+            # Its tangent there: convex, so what the tangent forbids the limit does.
+            rises = dict(zip(limit.indices, limit.gradient(x), strict=True))
+            leaves(limit.label, {k: (-rise, rise) for k, rise in rises.items()}, False)
+    answer = solve_linear_program(
+        LinearProgram((*up, *down), tuple(met), (0.0,) * (2 * size), (1.0,) * (2 * size)),
+        feasibility_tolerance=near,
+        convergence_tolerance=settings.convergence_tolerance,
+        max_iterations=settings.max_iterations,
+    )
+    if answer.status is not SolveStatus.OPTIMAL or answer.x is None or answer.bound is None:
+        return None
+    if answer.bound >= -settings.convergence_tolerance * max(1.0, *map(abs, up), *map(abs, down)):
+        return ()
+    way = [answer.x[i] - answer.x[size + i] for i in range(size)]
+    return tuple(math.copysign(1.0, d) if abs(d) > near else 0.0 for d in way)
+
+
 def _costed_objective(
     problem: ConstructionProblem,
     scale: float,
     x: Sequence[float],
     linear: Sequence[float],
     current: Sequence[float],
-    rates: Sequence[float],
+    sides: Sequence[tuple[float, float]],
 ) -> float:
-    """``1/2 x'Gx + a'x + sum_i c_i |x_i - w0_i|``, ``G = scale * C``, summed exactly-rounded."""
+    """``1/2 x'Gx + a'x`` and what reaching ``x`` costs, ``G = scale * C``, exactly rounded."""
 
     size = len(x)
     if _factor_structured(problem):
@@ -3259,7 +3381,7 @@ def _costed_objective(
         [
             *quadratic,
             *(linear[i] * x[i] for i in range(size)),
-            *(rates[i] * abs(x[i] - current[i]) for i in range(size)),
+            *(sides[i][x[i] < current[i]] * abs(x[i] - current[i]) for i in range(size)),
         ]
     )
 
@@ -4676,14 +4798,14 @@ def _linear(
         add([LinearConstraint(family.label, tuple((k, -1.0) for k in split), -family.limit, False)])
     if costs is not None:
         for index, asset in enumerate(universe):
-            rate = costs.rates[asset]
-            if rate == 0.0:
+            buying, selling = costs.sides(asset)
+            if buying == selling == 0.0:
                 continue
             center = costs.current[asset]
             label = f"costs[{asset}]"
             # The most each side of the trade can be, from the weight's own range.
-            plus = variable(0.0, max(box.upper[index] - center, 0.0), rate, (label, label))
-            minus = variable(0.0, max(center - box.lower[index], 0.0), rate, (label, label))
+            plus = variable(0.0, max(box.upper[index] - center, 0.0), buying, (label, label))
+            minus = variable(0.0, max(center - box.lower[index], 0.0), selling, (label, label))
             add([LinearConstraint(label, ((index, 1.0), (plus, -1.0), (minus, 1.0)), center, True)])
 
     program = LinearProgram(tuple(objective), tuple(rows), tuple(lower), tuple(upper))

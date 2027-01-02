@@ -66,10 +66,12 @@ def _brute_force(
     current: Sequence[float],
     rates: Sequence[float],
     constraints: Sequence[Row],
+    sales: Sequence[float] | None = None,
 ) -> list[float]:
     """The costed optimum: the best exact orthant optimum by the true objective."""
 
     size = len(mu)
+    selling = rates if sales is None else sales
     hessian = [[aversion * value for value in row] for row in rows]
     best: tuple[Fraction, list[float]] | None = None
     for signs in itertools.product((1.0, -1.0), repeat=size):
@@ -77,7 +79,7 @@ def _brute_force(
             ([signs[i] if j == i else 0.0 for j in range(size)], signs[i] * current[i], False)
             for i in range(size)
         ]
-        linear = [-mu[i] + rates[i] * signs[i] for i in range(size)]
+        linear = [-mu[i] + (rates[i] if signs[i] > 0 else -selling[i]) for i in range(size)]
         x = exact_optimum(hessian, linear, [*constraints, *sides])
         if x is None:
             continue
@@ -89,7 +91,11 @@ def _brute_force(
                 for j in range(size)
             )
             - sum(Fraction(mu[i]) * exact[i] for i in range(size))
-            + sum(Fraction(rates[i]) * abs(exact[i] - Fraction(current[i])) for i in range(size))
+            + sum(
+                Fraction(rates[i] if exact[i] > current[i] else selling[i])
+                * abs(exact[i] - Fraction(current[i]))
+                for i in range(size)
+            )
         )
         if best is None or value < best[0]:
             best = (value, x)
@@ -156,6 +162,79 @@ def test_the_costed_optimum_is_the_best_of_every_orthant(seed: int) -> None:
         math.fsum(r * abs(w - c) for r, w, c in zip(rates, _weights(result), current, strict=True)),
         abs=1e-15,
     )
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_a_purchase_and_a_sale_may_cost_differently(seed: int) -> None:
+    """A duty is the buyer's in London, the seller's in Shanghai and neither's in Frankfurt."""
+
+    rng = random.Random(1000 + seed)
+    long_only = seed % 2 == 0
+    mu = [rng.uniform(-0.01, 0.03) for _ in range(3)]
+    current = [rng.choice([0.0, 0.2, 0.6, rng.uniform(0.0, 0.6)]) for _ in range(3)]
+    rates, sales = (
+        [rng.choice([0.0, rng.uniform(0.0, 0.01), rng.uniform(0.0, 0.05)]) for _ in range(3)]
+        for _ in range(2)
+    )
+    aversion = rng.uniform(0.5, 6.0)
+    stated = (dict(zip(ASSETS, side, strict=True)) for side in (current, rates, sales))
+    result = _solve(
+        MeanVariance(
+            ExpectedReturns(dict(zip(ASSETS, mu, strict=True)), "USD", "1M", "unit"),
+            aversion,
+            LinearCosts(*stated),
+        ),
+        ConstraintSet(
+            ExposureRange.exactly(1.0),
+            WeightBounds.long_only(0.6) if long_only else WeightBounds.unbounded(),
+        ),
+    )
+    bounds = _bound_rows(0.0, 0.6) if long_only else []
+    reference = _brute_force(ROWS, aversion, mu, current, rates, [_budget_row(), *bounds], sales)
+    assert result.status is ConstructionStatus.OPTIMAL, result.diagnostics.detail
+    weights = _weights(result)
+    assert weights == pytest.approx(reference, abs=1e-9)
+    paid = math.fsum(
+        (rates[i] if weights[i] > current[i] else sales[i]) * abs(weights[i] - current[i])
+        for i in range(3)
+    )
+    assert result.diagnostics.transaction_cost == pytest.approx(paid, abs=1e-15)
+
+
+def test_a_sale_at_the_rate_of_a_purchase_is_what_one_rate_says() -> None:
+    """To the last bit, and the identity of a problem that states one rate is what it was."""
+
+    current, rates = {"A": 0.5, "B": 0.1, "C": 0.4}, {"A": 0.002, "B": 0.004, "C": 0.0}
+    constraints = ConstraintSet(ExposureRange.exactly(1.0), WeightBounds.long_only(0.8))
+    once = _solve(MeanVariance(MU, 3.0, LinearCosts(current, rates)), constraints)
+    twice = _solve(MeanVariance(MU, 3.0, LinearCosts(current, rates, rates)), constraints)
+    assert twice.weights == once.weights
+    assert twice.diagnostics.transaction_cost == once.diagnostics.transaction_cost
+    assert LinearCosts(current, rates, rates).rendering()[:6] == (
+        LinearCosts(current, rates).rendering()
+    )
+    assert LinearCosts(current, rates, rates).rendering()[6] == "costs.sale_rate['A']=0.002"
+
+
+def test_a_sale_that_is_dear_is_not_made_where_a_purchase_as_dear_to_others_is() -> None:
+    """Half of A for half of B: each way is worth 0.01 a unit, and only one pays a duty."""
+
+    def moved(rates: dict[str, float], sales: dict[str, float]) -> list[float]:
+        costs = LinearCosts({"A": 0.5, "B": 0.5, "C": 0.0}, rates, sales)
+        return _weights(
+            _solve(
+                MeanVariance(MU, 0.0001, costs),
+                ConstraintSet(
+                    ExposureRange.exactly(1.0), WeightBounds.long_only(1.0).with_asset("C", 0, 0)
+                ),
+            )
+        )
+
+    none, duty = dict.fromkeys(ASSETS, 0.0), dict.fromkeys(ASSETS, 0.02)
+    assert moved(none, none) == pytest.approx([0.0, 1.0, 0.0], abs=1e-9)
+    assert moved({**none, "A": 0.02}, {**none, "B": 0.02}) == pytest.approx([0, 1, 0], abs=1e-9)
+    for rates, sales in ((duty, none), (none, duty)):
+        assert moved(rates, sales) == pytest.approx([0.5, 0.5, 0.0], abs=1e-9)
 
 
 def test_costs_high_enough_leave_the_book_where_it_is() -> None:
@@ -283,6 +362,10 @@ def test_linear_costs_refuse_what_they_cannot_mean() -> None:
         LinearCosts({"A": 0.0}, {"A": -0.001})
     with pytest.raises(ConstructionInputError, match="same assets"):
         LinearCosts({"A": 0.0, "B": 0.0}, {"A": 0.001})
+    with pytest.raises(ConstructionInputError, match="trading does not pay"):
+        LinearCosts({"A": 0.0}, {"A": 0.0}, {"A": -0.001})
+    with pytest.raises(ConstructionInputError, match="a sale rate for the same assets"):
+        LinearCosts({"A": 0.0}, {"A": 0.001}, {})
     with pytest.raises(ConstructionInputError):
         LinearCosts({"A": float("nan")}, {"A": 0.001})
     with pytest.raises(ConstructionInputError, match="LinearCosts"):

@@ -82,7 +82,7 @@ from alphalab.portfolio.events import (
     PositionClosed,
     PositionReduced,
 )
-from alphalab.portfolio.exceptions import InvalidTransactionError
+from alphalab.portfolio.exceptions import InsufficientFundsError, InvalidTransactionError
 from alphalab.portfolio.fx import (
     NO_RATES,
     FxConversion,
@@ -184,7 +184,12 @@ from alphalab.runtime._pipeline.instruments import (
 from alphalab.runtime._pipeline.instruments import _sector_for as _sector_for
 from alphalab.runtime._pipeline.instruments import _sector_of as _sector_of
 from alphalab.runtime._pipeline.instruments import held_past_expiry as held_past_expiry
-from alphalab.runtime._pipeline.lifecycle import _deliver, _lifecycle_fill, _require_deliverable
+from alphalab.runtime._pipeline.lifecycle import (
+    _covered,
+    _deliver,
+    _lifecycle_fill,
+    _require_deliverable,
+)
 from alphalab.runtime._pipeline.margin import _strategy_shorts, _venue_blocks
 from alphalab.runtime._pipeline.margin import margin_position as margin_position
 from alphalab.runtime._pipeline.margin_calls import _buy_ins, _margin_call
@@ -1452,22 +1457,29 @@ class ExecutionPipeline:
             if quantity >= parent.remaining_quantity
             else FillStatus.PARTIAL_FILL
         )
-        if book is not None and not passive:
-            current, reports, fills, trades = _fill_taken(
-                state, parent, event.timestamp, book, taken, rates
-            )
-        else:
-            current, reports = _execute_order(
-                state,
-                parent,
-                FillDecision(status, quantity),
-                event,
-                price=price,
-                passive=passive,
-                available=available,
-            )
-            current = _taken_off(current, parent.asset_id, parent.side, _first(taken, quantity))
-            current, fills, trades = _apply_reports(current, parent, reports, rates)
+        try:
+            if book is not None and not passive:
+                current, reports, fills, trades = _fill_taken(
+                    state, parent, event.timestamp, book, taken, rates
+                )
+            else:
+                current, reports = _execute_order(
+                    state,
+                    parent,
+                    FillDecision(status, quantity),
+                    event,
+                    price=price,
+                    passive=passive,
+                    available=available,
+                )
+                current = _taken_off(current, parent.asset_id, parent.side, _first(taken, quantity))
+                current, fills, trades = _apply_reports(current, parent, reports, rates)
+        except InsufficientFundsError:
+            # The account cannot pay for this child: it did not trade, and is withdrawn as one
+            # that found nobody is. Its parent's schedule goes on (ADR-0118). The identifiers
+            # its fill had drawn are spent all the same, here as in a run restored after it.
+            spent = evolve(state, id_position=id_position_after(state.id_position))
+            return ChildTurn(spent, (), (), (), Decimal("0"), OrderStatus.CANCELLED)
         outcome = OrderStatus.FILLED if quantity == working else unfilled
         if current.oms.orders.find(parent_id).is_closed:
             # The parent is done, and its strategies are told so with its last fill (ADR-0098).
@@ -2422,7 +2434,9 @@ class ExecutionPipeline:
         Everything is planned before anything moves, and refused whole:
 
         * each leg's instrument is one the run's registry declares, when it has
-          one, and the book does not hold its opposite side;
+          one. A leg the book holds the other side of closes that much of it, at
+          the cost it carries: a merger's shares cover the short sold against
+          them (v4.5, ADR-0119);
         * each leg's units are the holding's times its ratio -- the whole part
           the book can hold, whole lots or whole units where the run trades them,
           a fraction paid at the leg's declared in-lieu price or refused;
@@ -2503,6 +2517,7 @@ class ExecutionPipeline:
             if not delivers_at
             else {a: (when, leg_parts.get(a, {})) for a, when in delivers_at.items()},
             convention=delivery,
+            covers=True,
         )
         allocation = current.allocation
         closed = {} if exchange.retained else dict(shares)
@@ -2525,8 +2540,14 @@ class ExecutionPipeline:
             )
         if not plan.legs and closed:
             allocation = AllocationEngine.apply_lifecycle(allocation, exchange.asset_id, closed)
-        current = evolve(current, allocation=allocation)
-        return _after_book_change(current, portfolio, timestamp, rates)
+        before = current.portfolio
+        current = evolve(current, allocation=allocation, portfolio=portfolio)
+        for index, (leg, holding) in enumerate(plan.legs):
+            name = f"{holding.asset_id}-{instant_key(timestamp)}-{exchange.reference}-{index}"
+            current = _covered(
+                current, before, holding, leg_parts[leg.asset_id], timestamp, f"EXCHANGE-{name}"
+            )
+        return _after_book_change(current, current.portfolio, timestamp, rates)
 
     @staticmethod
     @in_accounting_context

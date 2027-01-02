@@ -286,6 +286,27 @@ name of each charge, worked out from the run's own record and held to what the b
 A rate that depends on the month's volume, or on what else an account traded that day, is not
 seen from one order. State the rate that applied.
 
+**An order in an auction pays the auction's price**, and no spread. It pays nothing for its size
+either, unless the run says what size costs there (v4.5, ADR-0120):
+
+```python
+from alphalab.execution import AuctionImpact, SquareRootImpact
+
+impact = AuctionImpact(
+    trading=SquareRootImpact(Decimal("0.01")),  # an order that takes the market
+    auction=SquareRootImpact(Decimal("0.004")),  # one in the open or the close
+)
+costs = schedule.costs(spread=NoSpread(), slippage=NoSlippage(), impact=impact)
+```
+
+The second is by the order's part of the bar's volume, which for a daily bar is the day's.
+State its coefficient for that. An order that would move the auction past its own limit does
+not trade.
+
+**An order the account cannot pay for does not fill.** It was judged at the price there was when it
+was placed. Where its fill comes to more than the cash, it ends, and its strategy is told why in
+`on_order` (v4.5, ADR-0118). A package ends whole. What a venue reports is booked whatever the cash.
+
 ---
 
 ## Resting orders wait their turn

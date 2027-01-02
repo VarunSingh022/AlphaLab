@@ -32,7 +32,7 @@ from alphalab.execution.latency import ConstantLatency
 from alphalab.execution.policy import FillTiming, LatencyPricing
 from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.instrument.record import InstrumentRecord
-from alphalab.portfolio.exceptions import InsufficientFundsError
+from alphalab.oms.status import OrderStatus
 from alphalab.portfolio.fx import FxRate, FxRates
 from alphalab.risk import OrderRequest, RiskEngine, RiskState
 from alphalab.runtime.execution_pipeline import (
@@ -529,16 +529,23 @@ def test_at_unchanged_prices_every_accepted_purchase_is_paid_for(
 
 
 def test_a_cover_accepted_after_a_purchase_may_still_take_its_cash() -> None:
-    """The way left: 50,000 are committed, and then a cover, which is owed, fills first."""
+    """The way left: 50,000 are committed, and then a cover, which is owed, fills first.
 
-    with pytest.raises(InsufficientFundsError, match=r"Cannot withdraw 50000\.00 USD"):
-        played(
-            "30000",
-            show(OTHER),
-            show(SHARE, (SHARE, "-200", None)),
-            show(SHARE, (OTHER, "500", None)),
-            show(SHARE, (SHARE, "200", None)),
-            show(SHARE),
-            show(OTHER),
-            timing=FillTiming.NEXT_EVENT,
-        )
+    The purchase ends when it cannot be paid for, and the run goes on. Until v4.5 it stopped there
+    (ADR-0118).
+    """
+
+    run = played(
+        "30000",
+        show(OTHER),
+        show(SHARE, (SHARE, "-200", None)),
+        show(SHARE, (OTHER, "500", None)),
+        show(SHARE, (SHARE, "200", None)),
+        show(SHARE),
+        show(OTHER),
+        timing=FillTiming.NEXT_EVENT,
+    )
+    assert run.fills == [("ACME", D("-200")), ("ACME", D("200"))] and run.cash == 30_000
+    (ended,) = run.state.oms.orders.orders_for_asset(OTHER.asset_id)
+    assert ended.status is OrderStatus.CANCELLED and ended.filled_quantity == 0
+    assert "Cannot withdraw 50000.00 USD. Available: 30000" in ended.metadata["unpaid"]

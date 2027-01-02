@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from alphalab.allocation.engine import AllocationEngine
 from alphalab.backtesting import (
     BacktestEngine,
     BacktestResult,
@@ -446,8 +447,39 @@ def test_a_leg_already_held_on_the_same_side_is_added_to_at_its_basis() -> None:
     assert held.quantity == D("60.000000") and held.basis == D("11000.00")
 
 
-def test_a_leg_the_book_holds_the_other_side_of_is_refused() -> None:
+@pytest.mark.parametrize(
+    ("short", "left", "gain"),
+    [
+        # Fifty NEWCO arrive at the 10,000 that 100 OLDCO cost, 200 each, for so many sold at 100.
+        ("-10", "40", "-1000.00"),
+        ("-50", "0", "-5000.00"),
+        ("-80", "-30", "-5000.00"),
+    ],
+)
+def test_a_leg_the_book_is_short_of_covers_the_short(short: str, left: str, gain: str) -> None:
+    """Long the target and short the bidder is what a merger is traded as (V45-F52)."""
+
     merger = HoldingExchange(OLD.asset_id, (ExchangeLeg(NEW.asset_id, D("0.5"), D("1")),))
-    plan = {(2.0, OLD.asset_id): D("100"), (2.0, NEW.asset_id): D("-10")}
-    with pytest.raises(InvalidTransactionError, match="does not net opposite holdings"):
-        run(merger, plan=plan)
+    plan = {(2.0, OLD.asset_id): D("100"), (2.0, NEW.asset_id): D(short)}
+    result = run(merger, plan=plan)
+    held = position(result, NEW)
+    assert (D(0) if held is None else held.quantity) == D(left)
+    assert result.state.portfolio.realized_pnl.of("USD") == D(gain)
+    # It is a trade as a fill's is, and the strategy holds what the account does.
+    record = result.state.trade_records[-1]
+    assert record.asset_id == NEW.asset_id and record.realized_pnl == D(gain)
+    held_by = AllocationEngine.shares_of
+    assert sum(share for _, share in held_by(result.state.allocation, NEW.asset_id)) == D(left)
+    assert not any(share for _, share in held_by(result.state.allocation, OLD.asset_id))
+
+
+def test_a_short_that_becomes_a_short_of_what_is_held_reduces_it() -> None:
+    """The other way about: short the target, whose shares become a short of the bidder's held."""
+
+    merger = HoldingExchange(OLD.asset_id, (ExchangeLeg(NEW.asset_id, D("0.5"), D("1")),))
+    plan = {(2.0, OLD.asset_id): D("-100"), (2.0, NEW.asset_id): D("80")}
+    result = run(merger, plan=plan)
+    held = position(result, NEW)
+    # Eighty bought at 100, fifty of them given for the 10,000 the short had brought: 200 each.
+    assert held is not None and held.quantity == 30 and held.basis == D("3000.00")
+    assert result.state.portfolio.realized_pnl.of("USD") == D("5000.00")

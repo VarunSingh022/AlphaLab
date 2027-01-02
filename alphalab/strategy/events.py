@@ -30,9 +30,10 @@ check stays where it can be precise, and the static type says what is true.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 from alphalab.common.events import BaseEvent
 from alphalab.common.evolve import slot_init
@@ -558,6 +559,8 @@ class OrderEvent(StrategyRuntimeEvent):
         filled_quantity: How much of it has filled, when there is an order.
         package_id: For a leg of a package, the package it belongs to (v4.3,
             ADR-0062): its legs share it. Empty otherwise.
+        breached: For a request risk refused, each limit it would have passed: the rule's
+            name, what it came to and what is allowed (v4.5). Empty otherwise.
     """
 
     order_id: str
@@ -567,6 +570,15 @@ class OrderEvent(StrategyRuntimeEvent):
     quantity: Decimal | None = None
     filled_quantity: Decimal | None = None
     package_id: str = ""
+    breached: tuple[tuple[str, Decimal, Decimal], ...] = ()
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``breached`` only where there is one: a release before v4.5 knows none."""
+
+        written = {each.name: getattr(self, each.name) for each in fields(self)}
+        if not self.breached:
+            del written["breached"]
+        return written
 
 
 @dataclass(frozen=True, slots=True)

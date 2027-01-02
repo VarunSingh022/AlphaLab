@@ -116,6 +116,10 @@ _REST_TURNS: Final = "remainder_turns"
 
 _REST_UNTIL: Final = "remainder_until"
 
+#: Of an order the account could not pay for when it would have filled, why: in its
+#: metadata, for its strategy to be told (ADR-0118).
+_UNPAID: Final = "unpaid"
+
 #: Where an order kept from the market by its latency records the instant it
 #: may first meet it, in its metadata (ADR-0060).
 _READY_AT: Final = "latency_ready_at"
@@ -166,6 +170,14 @@ _SESSION_UNITS: Final = frozenset({IntervalUnit.DAY, IntervalUnit.WEEK, Interval
 #: The fill timings under which every simulated order is held to its asset's
 #: next event: it has no turn at the event that decided it (EXE-001, ADR-0060).
 _HELD_TIMINGS: Final = frozenset({FillTiming.NEXT_EVENT, FillTiming.NEXT_OPEN})
+
+
+def _limits_passed(decision: RiskDecision) -> tuple[tuple[str, Decimal, Decimal], ...]:
+    """Each limit a refusal found passed: the rule, what it came to and what is allowed (v4.5)."""
+
+    return tuple(
+        (each.rule, each.current_value, each.allowed_value) for each in decision.violations
+    )
 
 
 def _asked_by(*strategy_ids: str) -> tuple[StrategyContribution, ...]:

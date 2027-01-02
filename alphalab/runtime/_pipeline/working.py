@@ -23,8 +23,9 @@ from alphalab.market.events import BarClosed, MarketEvent
 from alphalab.oms.engine import OMSEngine
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderStatus, OrderType
+from alphalab.portfolio.exceptions import InsufficientFundsError
 from alphalab.portfolio.fx import FxRates
-from alphalab.runtime._pipeline.common import _NO_LATENCY, _REST_TURNS, _REST_UNTIL
+from alphalab.runtime._pipeline.common import _NO_LATENCY, _REST_TURNS, _REST_UNTIL, _UNPAID
 from alphalab.runtime._pipeline.displayed import (
     _arrival,
     _Book,
@@ -140,7 +141,10 @@ def _simulate_fill(
         )
         current = _release_if_terminal(current, order.order_id, event.timestamp)
 
-    current, fills, trades = _apply_reports(current, order, reports, rates)
+    try:
+        current, fills, trades = _apply_reports(current, order, reports, rates)
+    except InsufficientFundsError as short:
+        return _unpaid(state, order, event.timestamp, short), (), (), ()
     current = _after_turn(current, order, event.timestamp)
     return current, reports, fills, trades
 
@@ -230,6 +234,21 @@ def _rest_ended(
     return _withdraw_partial_remainder(state, order, timestamp)
 
 
+def _unpaid(
+    state: ExecutionPipelineState, order: OMSOrder, timestamp: float, short: Exception
+) -> ExecutionPipelineState:
+    """``order`` ended because the account has not the cash to pay for it (ADR-0118).
+
+    ``state`` is the run before the fill, which did not happen: it was a model's of this
+    run's, and nobody has bought anything. Until v4.5 the run stopped there. What a venue
+    reports did happen, and is owed whatever the cash.
+    """
+
+    why = f"It came to more than the account can pay when it would have filled. {short}"
+    noted = evolve(state, oms=OMSEngine.annotate(state.oms, order.order_id, {_UNPAID: why}))
+    return _end_unfilled(noted, order, timestamp)
+
+
 def _end_unfilled(
     state: ExecutionPipelineState, order: OMSOrder, timestamp: float
 ) -> ExecutionPipelineState:
@@ -265,6 +284,23 @@ def _taker_price(
         _available_quantity(event, order.side),
     )
     return simulator.costs.fill_price(context, simulator.costs.quote(context))
+
+
+def _auction_price(
+    state: ExecutionPipelineState, order: OMSOrder, event: MarketEvent, price: Decimal
+) -> Decimal:
+    """An auction's ``price`` as ``order`` has it: moved by its size, where the run says so."""
+
+    simulator = _simulator_for(state, order)
+    there = simulator.in_auctions
+    if there is simulator:
+        return price
+    context = there.context(
+        _instruction(order, state), order.remaining_quantity, price, event.timestamp,
+        available_liquidity=_available_quantity(event, order.side), passive=True,
+    )  # fmt: skip
+    costs = there.passive_costs
+    return costs.fill_price(context, costs.quote(context))
 
 
 def _work_resting(
@@ -337,7 +373,10 @@ def _work_resting(
             oms=_close_unfilled_order(current.oms, order, decision.status, event.timestamp),
         )
         current = _release_if_terminal(current, order.order_id, event.timestamp)
-    current, fills, trades = _apply_reports(current, order, reports, rates)
+    try:
+        current, fills, trades = _apply_reports(current, order, reports, rates)
+    except InsufficientFundsError as short:
+        return _unpaid(state, order, event.timestamp, short), (), (), ()
     if one_shot:
         current = _withdraw_partial_remainder(current, order, event.timestamp)
     return current, reports, fills, trades
@@ -433,7 +472,10 @@ def _take(
             state, oms=_close_unfilled_order(state.oms, order, decision.status, timestamp)
         )
         return _release_if_terminal(closed, order.order_id, timestamp), (), (), ()
-    current, reports, fills, trades = _fill_taken(state, order, timestamp, book, taken, rates)
+    try:
+        current, reports, fills, trades = _fill_taken(state, order, timestamp, book, taken, rates)
+    except InsufficientFundsError as short:
+        return _unpaid(state, order, timestamp, short), (), (), ()
     if not limited:
         current = _after_turn(current, order, timestamp)
     elif order.time_in_force in _IMMEDIATE:
@@ -622,7 +664,9 @@ def _work_order(
         if bar is None:
             return state, (), (), ()
         price = bar.open if at_open else bar.close
-        if order.order_type is OrderType.LIMIT and not _within_limit(order, price):
+        if order.order_type is OrderType.LIMIT and not _within_limit(
+            order, _auction_price(state, order, event, price)
+        ):
             return _expire(state, order, timestamp), (), (), ()
         return _work_resting(
             state, order, event, policy, rates, price=price, passive=True, one_shot=True

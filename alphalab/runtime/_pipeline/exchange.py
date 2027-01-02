@@ -187,7 +187,9 @@ def _require_exchange_adjusted(
     refused: futures' terms are not adjusted (FUT-021).
     """
 
-    _require_conversions_restated(state, exchange.asset_id, None, timestamp)
+    _require_conversions_restated(
+        state, exchange.asset_id, None, timestamp, gone=not exchange.retained
+    )
 
     assets = dict.fromkeys(
         (
@@ -227,7 +229,12 @@ def _require_exchange_adjusted(
 
 
 def _require_conversions_restated(
-    state: ExecutionPipelineState, moved: str, ratio: Decimal | None, timestamp: float
+    state: ExecutionPipelineState,
+    moved: str,
+    ratio: Decimal | None,
+    timestamp: float,
+    *,
+    gone: bool = False,
 ) -> None:
     """Refuse a split or an exchange that leaves a held instrument converting on stale terms.
 
@@ -235,7 +242,8 @@ def _require_conversions_restated(
     receipt that itself splits two for one stands for half as much. The record says so by a
     revision effective at the instant (ADR-0107): the terms before, restated by ``ratio``. An
     exchange, whose ``ratio`` is ``None``, is restated as its issuer says, and only that it is
-    can be asked (ADR-0111).
+    can be asked (ADR-0111). ``gone`` says that nobody holds ``moved`` after it: what it was
+    converted into then matters to nobody.
     """
 
     registry = state.config.instruments
@@ -256,7 +264,7 @@ def _require_conversions_restated(
         after = whole.as_of(timestamp).conversion
         assert before is not None and after is not None
         was = {each.asset_id: each.units for each in before.components}
-        if asset_id != moved and moved not in was:
+        if (asset_id == moved and gone) or (asset_id != moved and moved not in was):
             continue
         named = f"{whole.symbol} on {whole.exchange}"
         restated = any(

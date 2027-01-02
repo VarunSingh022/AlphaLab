@@ -168,7 +168,9 @@ class PortfolioState:
     #: price changed, and nothing else (PRF-001).
     pending_marks: tuple[str, ...] = ()
     #: Fills whose cash and units have not settled, in the order traded (v4.2.0,
-    #: ledger FUT-015). Derived from the ledger's settlement metadata and rebuilt
+    #: ledger FUT-015), and dividends earned and not paid (v4.5, ADR-0108). One that has
+    #: settled is let go at the next booking after it: ``pending_at`` says whether it is
+    #: still waiting at an instant. Derived from the ledger's settlement metadata and rebuilt
     #: from it on restore, so it is never persisted on its own; empty for a book
     #: whose instruments declare no settlement rule. See
     #: :mod:`alphalab.portfolio.settlement`.
@@ -1455,10 +1457,12 @@ class PortfolioEngine:
         counted as collateral until delivered. ``effective_at`` is the action's
         effective instant the deliveries are keyed by, ``timestamp`` unless given.
 
-        ``covers`` is a holder's own conversion (v4.5, ADR-0111), which may deliver what the
-        account is short of: a received leg then closes that short at the basis it carries,
-        its gain realized in its own currency and recorded as a fill's is. Of a leg delivered
-        later, only what is left after that is owed. An issuer's exchange covers nothing.
+        ``covers`` lets a received leg meet the other side of itself (v4.5, ADR-0111 and
+        ADR-0119), as the execution pipeline does for a holder's conversion and an issuer's
+        exchange alike: it closes that much of what is held, at the basis it carries, the
+        gain realized in its own currency and recorded as a fill's is. Of a leg delivered
+        later, only what is left after that is owed. Without it such a leg is refused, as
+        every one was before v4.5.
 
         Raises:
             InvalidTransactionError: If the account holds no position in
@@ -1627,6 +1631,7 @@ class PortfolioEngine:
             unsettled=unsettled,
             events=state.events.extend((evt, *met)),
             realized_pnl=gained if gain == 0 else gained.add(gain, held.currency),
+            pending_marks=_held_of(state.pending_marks, positions),
         )
 
     @staticmethod
@@ -1969,6 +1974,7 @@ class PortfolioEngine:
                 unsettled=unsettled,
                 realized_pnl=realized,
                 events=state.events.append(evt),
+                pending_marks=_held_of(state.pending_marks, positions),
             ),
             {sid: part for sid, part in lost_parts.items() if part},
         )
@@ -2140,6 +2146,18 @@ def _without(pending: tuple[str, ...], marked: Container[str]) -> tuple[str, ...
     """``pending``, which a state keeps sorted and unique, without what ``marked`` holds."""
 
     return tuple([asset for asset in pending if asset not in marked])
+
+
+def _held_of(pending: tuple[str, ...], positions: PositionBook) -> tuple[str, ...]:
+    """``pending`` without what the book no longer holds: there is nothing of it to mark (V45-F58).
+
+    What a fill closes is taken out by the fill. What an exchange, a conversion or a delivery that
+    failed takes away stayed until v4.5, and a run saved then could not be read back.
+    """
+
+    if all(asset in positions for asset in pending):
+        return pending
+    return tuple([asset for asset in pending if asset in positions])
 
 
 def _positive_money(state: PortfolioState, amount: Decimal, currency: str, what: str) -> Decimal:

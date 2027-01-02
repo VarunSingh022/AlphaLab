@@ -8,7 +8,9 @@ finds built. This is the fourth (workstream W34). It completes the strategy feed
 ledger EXE-005 and the live driver of ADR-0033, and gives the normalized venue events of
 ADR-0044 a road into the book. It amends ADR-0024, whose terminal outcome told nobody,
 ADR-0061, whose parent was announced and never spoken of again, and the refusals of
-EXE-012 and FUT-029 for an order held at a venue.
+EXE-012 and FUT-029 for an order held at a venue. Since v4.5 (V45-F53, 2027-01-02) a request
+risk refused names the limits it would have passed, `OrderEvent.breached`: each rule, what the
+order came to and what is allowed.
 
 ---
 

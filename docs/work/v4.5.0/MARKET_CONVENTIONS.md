@@ -16,6 +16,7 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 | M03 | Limit = previous close x (1 +/- 10%), to the nearest tick, and at least a tick away (3.3.13, 3.3.17); none for the first five days after listing; STAR 20% (6.6) | Shanghai Stock Exchange, Trading Rules (2026 Revision): <https://english.sse.com.cn/start/sserules/stocks/trading/c/10825757/files/d263e3a87f37436ca2f8e5bcfc4ff001.pdf> | 2026-04-24 | 2026-12-30 | none | V45-F11 |
 | M04 | STAR limit orders of 200 to 100,000 shares, market orders of 200 to 50,000; an odd lot under 200 sold in one order (6.7) | Shanghai Stock Exchange, Trading Rules (2026 Revision): <https://english.sse.com.cn/start/sserules/stocks/trading/c/10825757/files/d263e3a87f37436ca2f8e5bcfc4ff001.pdf> | 2026-04-24 | 2026-12-30 | none | V45-F04 |
 | M05 | Opening call 9:15 to 9:25, continuous 9:30 to 11:30 and 13:00 to 14:57, closing call 14:57 to 15:00 (2.4.2); orders are for the day (3.3.18); A-share tick 0.01 (3.3.11) | Shanghai Stock Exchange, Trading Rules (2026 Revision): <https://english.sse.com.cn/start/sserules/stocks/trading/c/10825757/files/d263e3a87f37436ca2f8e5bcfc4ff001.pdf> | 2026-04-24 | 2026-12-30 | none | experiments on A-shares |
+| M37 | Stamp duty on a sale of shares is 0.05%, halved from 0.1% on 28 August 2023, and a purchase pays none | State Council of the People's Republic of China, policy watch: <https://english.www.gov.cn/policies/policywatch/202308/28/content_WS64ec5513c6d0868f4e8dee23.html> | 2023-08-28 | 2027-01-02 | none | S45-02, S45-03 |
 
 ## Hong Kong
 
@@ -31,6 +32,8 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 | --- | --- | --- | --- | --- | --- | --- |
 | M08 | Daily limits are yen amounts set by the base price: 30 under 100 yen, 400 from 1,500 to under 2,000 | Japan Exchange Group, daily price limits: <https://www.jpx.co.jp/english/equities/trading/domestic/06.html> | undated page | 2026-12-30 | Only the rows quoted here are used | V45-F11 |
 | M09 | A year-end dividend is recorded on 31 March and paid in late June: Nintendo recorded 31 March 2024 and paid 28 June 2024 | Nintendo, investor relations: <https://nintendo.co.jp/ir/en/stock/dividend/index.html> | fiscal 2024 | 2026-12-30 | One issuer's dates stand for the pattern, not for every issuer | V45-F09 |
+| M35 | The Tokyo Stock Exchange's afternoon session closes at 15:30, and not at 15:00, from 5 November 2024 | Japan Exchange Group, news release: <https://www.jpx.co.jp/english/corporate/news/news-releases/1030/20241105-01.html> | 2024-11-05 | 2026-12-31 | none | S45-01, S45-10 |
+| M36 | 15.315% is withheld from a listed share's dividend paid to a holder abroad, 15% with the reconstruction surtax of 2.1% on it, before any treaty | National Tax Agency, income tax guide; PwC Worldwide Tax Summaries: <https://taxsummaries.pwc.com/Japan/Corporate/Withholding-taxes> | 2024 | 2026-12-31 | No treaty is applied | S45-01 |
 
 ## Taiwan
 
@@ -125,3 +128,9 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 |  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
 | --- | --- | --- | --- | --- | --- | --- |
 | M28 | A coin-margined contract is a fixed sum of dollars settled in the coin: a long gains quantity x (1/entry - 1/exit); BitMEX's is 1 dollar, Deribit's 10, Binance's bitcoin contract 100 | Bybit help centre; BitMEX and Deribit contract pages: <https://www.bybit.com/en/help-center/article/Profit-Loss-calculations-Inverse-Contracts> | undated page | 2026-12-30 | none | V45-F12 |
+
+## France
+
+|  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
+| --- | --- | --- | --- | --- | --- | --- |
+| M38 | A tax of 0.4% is paid on a purchase of shares of a French company worth more than a billion euros on 1 December of the year before, 0.3% until 31 March 2025 | Clearstream, tax announcement C25007: <https://www.clearstream.com/clearstream-en/res-library/tax-announcements/c25007-4309120> | 2025 | 2027-01-02 | Each purchase is taxed; the tax is on a day's net purchases | S45-09, V45-F56 |

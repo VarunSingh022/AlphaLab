@@ -527,7 +527,8 @@ def test_news_still_to_tell_is_saved_and_told_after_a_restart() -> None:
     )
     text = serialize(capture_replay(paused))
     pipeline = deserialize(text)["run"]["pipeline"]
-    assert pipeline["schema_version"] == 10 and len(pipeline["execution"]["untold"]) == 1
+    # Version 11, for it names the limit as well (v4.5); news that names none is version 10's.
+    assert pipeline["schema_version"] == 11 and len(pipeline["execution"]["untold"]) == 1
     restored = replay_from_primitives(deserialize(text))
     assert serialize(restored) == text
     resumed = inputs.resumed(restored)
@@ -547,6 +548,7 @@ def test_news_still_to_tell_is_saved_and_told_after_a_restart() -> None:
         ({"execution_id": "X", "refused": ""}, "does not hold order"),
         ({"order_id": "the entry", "execution_id": "X", "refused": ""}, "has not booked"),
         ({"order_id": "the entry"}, "holds order"),
+        ({"refused": "", "breached": [["PositionLimit", "9", "5"]]}, "is of no request refused"),
     ],
 )
 def test_news_of_nothing_the_run_holds_is_refused(entry: dict[str, Any], why: str) -> None:
@@ -555,6 +557,7 @@ def test_news_of_nothing_the_run_holds_is_refused(entry: dict[str, Any], why: st
     pipeline = payload["run"]["pipeline"]
     if entry.get("order_id") == "the entry":
         entry = {**entry, "order_id": pipeline["oms"]["orders"][0]["order_id"]["value"]}
+    del pipeline["execution"]["untold"][0]["breached"]
     pipeline["execution"]["untold"][0].update(entry)
     with pytest.raises(StateDecodeError, match=why):
         inputs.resumed(replay_from_primitives(payload))

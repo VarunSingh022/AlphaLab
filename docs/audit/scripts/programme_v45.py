@@ -274,11 +274,15 @@ def capability_problems(record: Record, findings: Iterable[str]) -> list[str]:
     return found
 
 
-def strategy_problems(record: Record, findings: Iterable[str]) -> list[str]:
+def strategy_problems(
+    record: Record, findings: Iterable[str], *, complete: bool = True
+) -> list[str]:
+    """What is wrong with the register. Until its phase is ``complete`` it may hold fewer."""
+
     found: list[str] = []
     entries = record.get("strategies", ())
     found += _numbered([s.get("id", "") for s in entries], "S45-{:02d}".format, "strategies")
-    if entries and len(entries) != STRATEGIES:
+    if len(entries) > STRATEGIES or (entries and complete and len(entries) != STRATEGIES):
         found.append(f"the register holds {len(entries)} strategies and not {STRATEGIES}")
     known = set(findings)
     for each in entries:
@@ -636,7 +640,10 @@ def problems(home: Path = HOME) -> list[str]:
     found = programme_problems(held["programme"])
     found += finding_problems(held["findings"], future)
     found += capability_problems(held["capabilities"], findings)
-    found += strategy_problems(held["strategies"], findings)
+    done = {phase.get("id"): phase.get("status") for phase in held["programme"].get("phases", ())}
+    found += strategy_problems(
+        held["strategies"], findings, complete=done.get("Phase 2") == PHASE_STATUSES[-1]
+    )
     found += _listed_problems(
         held["conventions"].get("conventions", ()), CONVENTION_KEYS, "conventions"
     )

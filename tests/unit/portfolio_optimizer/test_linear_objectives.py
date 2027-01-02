@@ -364,6 +364,23 @@ def test_costs_leave_a_trade_that_does_not_pay_undone() -> None:
     assert dict(kept.require_weights()) == book and kept.diagnostics.transaction_cost == 0.0
 
 
+def test_a_duty_on_one_side_is_charged_on_that_side() -> None:
+    """Selling A for B gains 0.01 and C for B 0.005; a sale is taxed at 0.007 and a purchase not."""
+
+    book, free = {"A": 0.5, "B": 0.0, "C": 0.5}, dict.fromkeys(ASSETS, 0.0)
+    constraints = ConstraintSet(FULL, WeightBounds(0.0, 1.0))
+    for costs in (LinearCosts(book, free, dict.fromkeys(ASSETS, 0.007)),
+                  LinearCosts(book, dict.fromkeys(ASSETS, 0.007), free)):  # fmt: skip
+        moved = construct(problem(MaximumReturn(MU, costs), constraints))
+        assert dict(moved.require_weights()) == {"A": 0.0, "B": 0.5, "C": 0.5}
+        assert moved.diagnostics.transaction_cost == pytest.approx(0.0035, abs=1e-15)
+    # Taxed on the side nobody is on, it costs nothing and stops nothing.
+    other = LinearCosts(book, {"A": 0.007, "B": 0.0, "C": 0.007}, {"A": 0.0, "B": 0.007, "C": 0.0})
+    moved = construct(problem(MaximumReturn(MU, other), constraints))
+    assert dict(moved.require_weights()) == {"A": 0.0, "B": 1.0, "C": 0.0}
+    assert moved.diagnostics.transaction_cost == 0.0
+
+
 def test_crossed_ranges_are_infeasible_before_any_solve() -> None:
     constraints = ConstraintSet(
         FULL, WeightBounds(0.0, 1.0).with_asset("A", 0.6, 0.6), max_abs_weight=0.5

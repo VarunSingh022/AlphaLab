@@ -35,11 +35,13 @@ from alphalab.common.ids import _new_id_text
 from alphalab.core.enums import Side
 from alphalab.execution.commission import CommissionModel, FixedCommission
 from alphalab.execution.costs import (
+    AuctionImpact,
     BookImpact,
     BookSpread,
     CostContext,
     ExecutionCostModel,
     ExecutionCosts,
+    ImpactModel,
     NoFee,
     NoImpact,
     NoSlippage,
@@ -161,10 +163,34 @@ class ExecutionSimulator:
         return ExecutionCostModel(
             spread_model=NoSpread(),
             slippage_model=NoSlippage(),
-            impact_model=NoImpact(),
+            impact_model=self._resting_impact(),
             commission_model=costs.commission_model if maker is None else maker,
             fee_model=costs.fee_model,
             tax_model=costs.tax_model,
+        )
+
+    def _resting_impact(self) -> ImpactModel:
+        """What a resting fill pays for its size: nothing, but in an auction that says otherwise."""
+
+        return NoImpact()
+
+    @property
+    def in_auctions(self) -> "ExecutionSimulator":
+        """This simulator as an order in an opening or closing auction meets it (ADR-0120).
+
+        Itself, unless its impact model says what size costs there
+        (:class:`~alphalab.execution.costs.AuctionImpact`): a resting fill then pays that as
+        well, beside the commission, fees and tax any resting fill does.
+        """
+
+        if not isinstance(self.costs.impact_model, AuctionImpact):
+            return self
+        return _InAuctions(
+            self.commission_model,
+            self.slippage_model,
+            self.latency_model,
+            self.cost_model,
+            self.maker_commission_model,
         )
 
     @property
@@ -355,6 +381,17 @@ class ExecutionSimulator:
             instruction.currency,
             status,
         )
+
+
+class _InAuctions(ExecutionSimulator):
+    """A simulator whose resting fills are an auction's, and pay for their part of it."""
+
+    __slots__ = ()
+
+    def _resting_impact(self) -> ImpactModel:
+        impact = self.costs.impact_model
+        assert isinstance(impact, AuctionImpact)  # ``in_auctions`` makes one of nothing else
+        return impact.auction
 
 
 def astuple_shallow(costs: ExecutionCostModel) -> tuple[object, ...]:

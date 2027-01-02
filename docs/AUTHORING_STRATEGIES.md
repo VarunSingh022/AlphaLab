@@ -339,19 +339,53 @@ assert fills[:3] == [("buy", 1250), ("buy", 65), ("sell", 719)]
 
 ## 6. State that survives a checkpoint
 
-A strategy that keeps state declares a version, captures its state as plain
-values, and restores from them. A run checkpointed mid-way then resumes as the
-uninterrupted run would have continued (`docs/STATE_MODEL.md`). `Staged`
-captures its signal's state, so a signal's `capture` and `restore` are all a
-composed strategy needs.
+A run stopped mid-way goes on, when it is restored, as the uninterrupted run would
+have (`docs/STATE_MODEL.md`). For that each strategy says what it remembers. A strategy
+of its own writing derives from `KeepsState` and names the attributes that change as it
+runs (v4.5, ADR-0117):
+
+```python
+from collections import deque
+
+from alphalab.persistence import deserialize, serialize
+from alphalab.strategy import KeepsState
+
+
+class Averages(KeepsState):
+    KEEPS = ("closes", "bought_at")
+
+    def __init__(self, window: int) -> None:
+        self.window = window  # a setting: built again by whoever restores it
+        self.closes: deque[Decimal] = deque(maxlen=window)
+        self.bought_at: dict[str, Decimal] = {}
+
+
+kept = Averages(3)
+kept.closes.append(Decimal("10.50"))
+kept.bought_at["ONE"] = Decimal("10.50")
+text = serialize(kept.capture_state())  # what a saved run holds
+again = Averages(3)
+again.restore_state(deserialize(text), kept.strategy_state_version())
+assert again.closes == kept.closes and type(again.bought_at["ONE"]) is Decimal
+```
+
+Each is kept with its type. An enum, a dataclass or a named tuple of the strategy's own goes
+in `KEPT_CLASSES`. What cannot be kept is refused when the run is saved, by its name.
+
+A strategy may write the three methods itself (`strategy_state_version`, `capture_state`,
+`restore_state`). It is then given what JSON makes of what it captured: a `Decimal` is a
+string, a tuple a list, and an integer key text. **Test it through the text**, as above: a
+state handed from one object to another in memory proves nothing. `Staged` captures its
+signal's state, so a signal's `capture` and `restore` are all a composed strategy needs:
 
 ```python
 first = staged(Window(2, Decimal("0.5")))
 for record in DATA.records[:6]:
     first.on_bar(None, type("Event", (), {"bar": record.payload})())
 again = staged(Window(2, Decimal("0.5")))
-again.restore_state(first.capture_state(), first.strategy_state_version())
-assert again.capture_state() == first.capture_state()
+text = serialize(first.capture_state())
+again.restore_state(deserialize(text), first.strategy_state_version())
+assert serialize(again.capture_state()) == text
 ```
 
 ## 7. A new capability: an optional protocol

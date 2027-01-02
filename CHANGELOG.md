@@ -167,6 +167,23 @@ unless an entry below says it was wrong.
   share, as every symbol was.
 - **Weekly contracts beside a month's others** (V45-F37). `FutureContract` takes `series`, which
   its symbol ends with, and `future_contract_from_spec` passes one on.
+- **A strategy's state kept with its types** (ADR-0117, V45-F48). A run is saved as text, and a
+  strategy that kept a price was given back a string: it ran a whole backtest and failed on the
+  first bar after a restart. `KeepsState` keeps the attributes a strategy names in `KEEPS`, each as
+  what it is, and refuses what cannot be kept when the run is saved. The typed form keeps a `deque`.
+- **What an order does to an auction** (ADR-0120, V45-F54). `AuctionImpact` states what size costs
+  in trading and what it costs in the open and the close. Without it an order in an auction pays the
+  auction's price whatever its size, as it did.
+- **Construction that knows a tax on one side** (ADR-0121, V45-F56). `LinearCosts` takes
+  `sale_rates`, where a sale does not cost what a purchase does.
+- **A right used for its price** (ADR-0111, V45-F55). `ConversionTerms` takes `paid_per_unit`, what a
+  holder pays to turn a right into its share or a warrant into what it is for. It is part of what the
+  share cost.
+- **Which limit refused an order** (ADR-0098, V45-F53). `OrderEvent.breached` and
+  `OrderNews.breached` name each limit a refused request would have passed, what it came to and what
+  is allowed, for an order, a package and one asked for in answer to a fill.
+- **Strategy experiments** (`tests/experiments`, `docs/work/v4.5.0/STRATEGIES.md`). Ideas taken
+  through five iterations each, whose every figure is measured by a run and held by the suite.
 
 ## Changed
 
@@ -192,6 +209,26 @@ unless an entry below says it was wrong.
 
 ## Fixed
 
+- **A run stopped when a fill came to more than the cash** (ADR-0118, V45-F49). A million placed at
+  100 that met an open of 101 raised `InsufficientFundsError` and ended the run, a backtest or a paper
+  session alike, with nothing bought. The order ends, its strategy is told why, and the run goes on;
+  a package ends whole, and an algorithm's child by itself. What a venue reports is booked whatever
+  the cash, as it was.
+- **A merger for shares could not be traded to its end** (ADR-0119, V45-F52). Shares an issuer's
+  exchange delivered to an account short of them stopped the run. They cover the short, at the cost
+  they carry. `PortfolioEngine.apply_exchange` takes `covers`.
+- **An account that may not be short could buy a currency and never sell it** (ADR-0118, V45-F50).
+  Such a sale is held to the cash there is of it. `AllocationEngine.allocate` takes `exchanged`.
+- **An execution algorithm whose slices are as long as its bars filled nothing** (V45-F51). Its
+  children expired at the bar's close before the bar was read. Four daily slices over daily bars
+  fill.
+- **One rebalance in ninety had no answer when it charged its costs** (ADR-0121, V45-F57). Where a
+  book holds nothing of an asset, or all it may, more than one set of prices certifies an answer, and
+  construction ended `NUMERICAL_FAILURE`. Such a corner is settled by a certified linear program.
+  Every problem that had an answer has the same one, to the last bit.
+- **A run saved after a holding left by no trade could not be read back** (V45-F58): one exchanged by
+  its issuer or delisted before the market had priced it. It is saved without the mark it waited
+  for, and a save that v4.4 wrote and could not read is read.
 - **No option could settle against a price below zero** (ADR-0112, V45-F46). A put struck at 5 on
   crude oil that settled at -37.63 was worth 42.63, and the value it expired against was refused.
   `Exercise`, `Assignment` and `OptionExpiry` take one, and a run settles by it where the

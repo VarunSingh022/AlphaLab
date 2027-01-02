@@ -30,10 +30,13 @@ from alphalab.instrument.margin import MarginBasis, MarginScenario, MarginTerms,
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.market.quote import Quote
 from alphalab.oms.status import OrderStatus, Side
-from alphalab.portfolio.exceptions import InsufficientFundsError
 from alphalab.portfolio.fx import NO_RATES, FxRate, FxRates
 from alphalab.runtime._pipeline.margin import _lent_on_margin
-from alphalab.runtime.execution_pipeline import ExecutionPipeline, margin_position
+from alphalab.runtime.execution_pipeline import (
+    ExecutionPipeline,
+    ExecutionPipelineState,
+    margin_position,
+)
 from alphalab.runtime.run import RunConfig, RunState
 from tests.integration.families import SID, family, through_every_driver
 from tests.integration.harness import context_factory, equity, quote, running_strategy_state
@@ -85,6 +88,13 @@ def short_of_cash(run: RunState) -> list[tuple[Decimal, Decimal]]:
         for violation in decision.violations
         if violation.rule == "BuyingPowerLimit"
     ]
+
+
+def _unpaid(pipeline: ExecutionPipelineState) -> list[str]:
+    """Why each order the account could not pay for ended, in its order's own words (ADR-0118)."""
+
+    whys = [order.metadata.get("unpaid", "") for order in pipeline.oms.orders.orders()]
+    return [why.partition(" filled. ")[2] for why in whys if why]
 
 
 def held(run: RunState, record: InstrumentRecord) -> int:
@@ -264,7 +274,7 @@ def test_the_cash_there_is_pays_with_what_is_lent() -> None:
     assert run.pipeline.portfolio.cash.balance("USD") == D(10_000 - 8_000 - 5_742)
 
 
-def test_a_fill_past_what_is_lent_still_stops_the_run() -> None:
+def test_a_fill_past_what_is_lent_is_not_made() -> None:
     """The levered share halves before the other is met, and lends 2,500 for a cost of 3,960."""
 
     plan: dict[tuple[float, str], tuple[Asked, ...]] = {
@@ -276,10 +286,8 @@ def test_a_fill_past_what_is_lent_still_stops_the_run() -> None:
         "LEVD": {2.0: 100, 3.0: 100, 3.5: 50},
     }
     inputs = played([PAID, LEVERED], marks, {SID: plan}, account())
-    with pytest.raises(
-        InsufficientFundsError, match=r"Cannot withdraw 3960\.00 USD\. Available: 0"
-    ):
-        inputs.uninterrupted()
+    (why,) = _unpaid(inputs.uninterrupted().run.pipeline)
+    assert why.startswith("Cannot withdraw 3960.00 USD. Available: 0")
 
 
 # --------------------------------------------------------------------------- #
@@ -335,8 +343,8 @@ def test_what_is_lent_is_in_the_accounts_currency_and_the_fill_in_its_own() -> N
     }
     marks = {"PAIE": {2.0: 101, 3.0: 101, 4.0: 99}, "LEVE": {2.0: 100, 3.0: 100}}
     # Dollars idle beside them pay for nothing in euros (ADR-0035).
-    with pytest.raises(InsufficientFundsError, match=r"Cannot withdraw 3960\.00 EUR"):
-        _in_euros(plan, marks)
+    (why,) = _unpaid(_in_euros(plan, marks))
+    assert why.startswith("Cannot withdraw 3960.00 EUR")
 
 
 def test_a_currency_deal_is_paid_with_what_is_lent() -> None:

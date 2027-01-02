@@ -92,6 +92,7 @@ def _strategy(**changes: Any) -> dict[str, Any]:
 def test_a_strategy_is_not_called_run_without_a_result_a_test_and_code() -> None:
     sound = REGISTER.strategy_problems({"strategies": [_strategy()]}, [])
     assert sound == ["the register holds 1 strategies and not 35"]
+    assert REGISTER.strategy_problems({"strategies": [_strategy()]}, [], complete=False) == []
 
     bare = _strategy()
     bare["iterations"][0].update(tests=[], results={})

@@ -134,6 +134,7 @@ from alphalab.strategy.exceptions import (
     StrategyRuntimeError,
     StrategyValidationError,
 )
+from alphalab.strategy.kept import KeepsState
 from alphalab.strategy.protocol import (
     BaseStrategy,
     ChildFillStrategyProtocol,
@@ -213,6 +214,7 @@ __all__ = [
     "IntentKind",
     "InvalidIntentError",
     "InvalidTransitionError",
+    "KeepsState",
     "Leg",
     "LifecycleTransitioned",
     "MarginViewProtocol",

@@ -377,7 +377,8 @@ class ChildTurn:
         filled: What the child filled at this event.
         outcome: ``None`` while the child works on; ``FILLED`` once it has filled
             in full; ``CANCELLED`` for a market child's unfilled remainder, which
-            is withdrawn after its one attempt, as a market order's is;
+            is withdrawn after its one attempt, as a market order's is, and for a
+            child the account could not pay for (v4.5, ADR-0118);
             ``REJECTED`` or ``EXPIRED`` when the fill policy decided so.
         waits: Whether the child has still to take: it had no turn at this event,
             since the run's fill policy walks a book and none stood (v4.4,

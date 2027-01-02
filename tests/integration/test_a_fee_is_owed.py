@@ -25,6 +25,7 @@ from alphalab.execution.commission import FixedCommission
 from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.instrument.margin import MarginBasis, MarginTerms
 from alphalab.instrument.record import InstrumentRecord
+from alphalab.oms.status import OrderStatus
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.exceptions import InsufficientFundsError
@@ -111,8 +112,11 @@ def test_a_purchase_paid_in_cash_pays_its_fee_with_it() -> None:
     plan = {(2.0, PENNY.asset_id): ((100, ""),)}
     marks = {"PENY": {2.0: 100, 3.0: 100}}
     inputs = played([PENNY], marks, {SID: plan}, charged("5"))
-    with pytest.raises(InsufficientFundsError, match=r"Cannot withdraw 10005\.00 USD"):
-        inputs.uninterrupted()
+    run = inputs.uninterrupted().run
+    assert not run.pipeline.fills
+    (order,) = run.pipeline.oms.orders.orders()
+    assert order.status is OrderStatus.CANCELLED
+    assert "Cannot withdraw 10005.00 USD" in order.metadata["unpaid"]
 
 
 # --------------------------------------------------------------------------- #

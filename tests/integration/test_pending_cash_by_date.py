@@ -42,7 +42,6 @@ from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import FxKind, FxLine, FxTerms
 from alphalab.portfolio.engine import PortfolioEngine
-from alphalab.portfolio.exceptions import InsufficientFundsError
 from alphalab.runtime.execution_pipeline import (
     ExecutionPipeline,
     ExecutionPipelineResult,
@@ -375,12 +374,14 @@ def test_a_fill_beyond_what_the_book_can_pay_by_then_is_not_booked_as_owing() ->
     # The dollar line's 1,091,225.00 leave 908,775.00 from October on. 829,920 euros
     # bought at 1.0950 for January cost 908,762.40, which passes, and 25.00 of
     # commission, which does not fit. No line owes anything by then, so the deal
-    # stops the run, as any accepted order the cash cannot pay does.
+    # is not made, as no order the cash cannot pay when it fills is (ADR-0118).
     line = on_a_line(FxLine("USD", D("5000000")))
     plan = {(WED, line.asset_id): D("1000000"), (LATER, SIX_MONTHS.asset_id): D("829920")}
     marks = [(line, WED, "1.0912"), (SIX_MONTHS, LATER, "1.0950")]
-    with pytest.raises(InsufficientFundsError, match=r"Cannot withdraw 908787\.40 USD"):
-        euro_book(plan, marks, "0", line, SIX_MONTHS)
+    result, trader = euro_book(plan, marks, "0", line, SIX_MONTHS)
+    (reason,) = trader.rejections
+    assert "Cannot withdraw 908787.40 USD" in reason
+    assert len(legs(result)) == 2, "the line's alone"
 
 
 def test_a_lines_leg_holds_nothing_back_from_a_deal_paying_before_it() -> None:

@@ -25,7 +25,7 @@
   {
    "id": "Phase 1",
    "title": "Independent engine archaeology",
-   "status": "In progress",
+   "status": "Complete",
    "objective": "Read the engine from its code, trace how its parts work together, compare it with what markets around the world require, and say what is missing or wrong.",
    "deliverables": [
     "ARCHAEOLOGY.md: what was read, what was traced, what the engine is",
@@ -43,7 +43,7 @@
   {
    "id": "Phase 2",
    "title": "Thirty-five strategy experiments",
-   "status": "Not started",
+   "status": "In progress",
    "objective": "Design thirty-five ideas that strain the engine together and separately, and take each through five iterations for a stated reason.",
    "deliverables": [
     "STRATEGIES.md: the register of strategies and iterations",
@@ -148,9 +148,51 @@
    "what": "the full local gate",
    "where": "Apple arm64, CPython 3.12.4",
    "result": "exit 0: 21,882 tests passed, 107 examples, build, distributions, rehearsal"
+  },
+  {
+   "commit": "9ffbe571",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,211 of 22,211 tests passed"
+  },
+  {
+   "commit": "d7acb7be",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,298 of 22,298"
+  },
+  {
+   "commit": "98644f54",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,339 of 22,339"
+  },
+  {
+   "commit": "e782b129",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,410 of 22,410"
+  },
+  {
+   "commit": "710aaed2",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,491 of 22,491"
+  },
+  {
+   "commit": "97fd1abe",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,564 of 22,564"
+  },
+  {
+   "commit": "7e37cc8f",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,618 of 22,618"
   }
  ],
- "state": "Phase 1's findings are recorded and their corrections are being made.",
+ "state": "Phase 1's findings are corrected. Phase 2's experiments are being made, ten of thirty-five, and what they find is corrected as it is found.",
  "log": [
   {
    "date": "2026-12-30",
@@ -159,6 +201,14 @@
   {
    "date": "2026-12-30",
    "entry": "Every package outlined from its syntax tree and its place in a run measured; the order, fill, accounting, corporate action and strategy paths traced and probed; twenty-eight conventions read from their publishers. Thirty-four findings recorded."
+  },
+  {
+   "date": "2026-12-31",
+   "entry": "Phase 1's findings corrected in nine commits, each validated whole before the next. Thirteen more were found on the way and corrected with them, forty-seven in all. ADR-0102 to ADR-0116; examples 108 to 114."
+  },
+  {
+   "date": "2027-01-02",
+   "entry": "Phase 2 began: thirty-five ideas chosen, and the first ten taken through five iterations each. They found eleven defects and omissions, V45-F48 to V45-F58, each shown on v4.4.0's own engine where it can be stated there, and corrected. ADR-0117 to ADR-0121."
   }
  ]
 }

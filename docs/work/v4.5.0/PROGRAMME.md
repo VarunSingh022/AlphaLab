@@ -40,7 +40,7 @@ work to the branch above.
 
 ## Phases
 
-### Phase 1: Independent engine archaeology -- In progress
+### Phase 1: Independent engine archaeology -- Complete
 
 Read the engine from its code, trace how its parts work together, compare it with what markets around the world require, and say what is missing or wrong.
 
@@ -58,7 +58,7 @@ Read the engine from its code, trace how its parts work together, compare it wit
 - Each convention read from the publisher it names, or marked as secondary
 - Each correction held by a test that fails without it
 
-### Phase 2: Thirty-five strategy experiments -- Not started
+### Phase 2: Thirty-five strategy experiments -- In progress
 
 Design thirty-five ideas that strain the engine together and separately, and take each through five iterations for a stated reason.
 
@@ -165,13 +165,24 @@ Each result is of the commit it names and of no other.
 | Commit | What ran | Where | Result |
 | --- | --- | --- | --- |
 | 34f2f5ae (v4.4.0) | the full local gate | Apple arm64, CPython 3.12.4 | exit 0: 21,882 tests passed, 107 examples, build, distributions, rehearsal |
+| 9ffbe571 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,211 of 22,211 tests passed |
+| d7acb7be | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,298 of 22,298 |
+| 98644f54 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,339 of 22,339 |
+| e782b129 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,410 of 22,410 |
+| 710aaed2 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,491 of 22,491 |
+| 97fd1abe | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,564 of 22,564 |
+| 7e37cc8f | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,618 of 22,618 |
 
 ## Where it stands
 
-Phase 1's findings are recorded and their corrections are being made.
+Phase 1's findings are corrected. Phase 2's experiments are being made, ten of thirty-five, and what they find is corrected as it is found.
 
 ## Log
 
 **2026-12-30.** The brief received. v4.4.0 verified merged, tagged and published; the branch created from it; the baseline gate run on the release commit. The package moved to 4.5.0 in its development state (df4cef16).
 
 **2026-12-30.** Every package outlined from its syntax tree and its place in a run measured; the order, fill, accounting, corporate action and strategy paths traced and probed; twenty-eight conventions read from their publishers. Thirty-four findings recorded.
+
+**2026-12-31.** Phase 1's findings corrected in nine commits, each validated whole before the next. Thirteen more were found on the way and corrected with them, forty-seven in all. ADR-0102 to ADR-0116; examples 108 to 114.
+
+**2027-01-02.** Phase 2 began: thirty-five ideas chosen, and the first ten taken through five iterations each. They found eleven defects and omissions, V45-F48 to V45-F58, each shown on v4.4.0's own engine where it can be stated there, and corrected. ADR-0117 to ADR-0121.

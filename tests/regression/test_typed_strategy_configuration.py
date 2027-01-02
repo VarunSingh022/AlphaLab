@@ -36,7 +36,9 @@ from alphalab.common.order_terms import OrderTerms
 from alphalab.conventions.contract_value import ContractValue, InverseValue
 from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
 from alphalab.conventions.lot import LotSpecification
+from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import AssetType
+from alphalab.execution.feedback import OrderNews
 from alphalab.instrument.controls import BandAction, PriceBand, ReferenceBand
 from alphalab.instrument.snapshot import InstrumentRegistryRecord, InstrumentRegistrySnapshot
 from alphalab.lifecycle import digest_run
@@ -64,6 +66,7 @@ from alphalab.strategy import (
     decode_configuration,
     require_configuration,
 )
+from alphalab.strategy.events import OrderEvent
 from alphalab.strategy.runtime import create_runtime, register_strategy
 from alphalab.strategy.supervisor import RuntimeSupervisor
 from tests.integration.harness import ScriptedStrategy, backtest_config, dataset_of_quotes
@@ -573,6 +576,15 @@ OURS: tuple[Any, ...] = (
     ),
     InstrumentRegistrySnapshot(instruments=()),
     LotSpecification(Decimal("100"), Decimal("100"), closes_remainder=True),
+    OrderEvent(
+        "E", 5.0, "1", "X", "rejected", breached=(("PositionLimit", Decimal(9), Decimal(5)),)
+    ),
+    OrderNews(
+        "1",
+        (StrategyContribution("A", Decimal(0)),),
+        refused="X",
+        breached=(("PositionLimit", Decimal(9), Decimal(5)),),
+    ),
     OrderTerms.limit(Decimal("99.5"), one_of="exit"),
     PriceBand("X", 1.0, None, Decimal("9.5"), Decimal("11"), BandAction.CAP, locks=True),
     ReferenceBand(

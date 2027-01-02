@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 from alphalab.core.contribution import StrategyContribution
 
@@ -38,6 +39,8 @@ class OrderNews:
             venue's doing; empty when nothing was said.
         refused: The instrument, or a package's label, for a request refused before it
             became an order; empty for an order's.
+        breached: For a request risk refused, each limit it would have passed: the rule's
+            name, what it came to and what is allowed (v4.5, ADR-0098). Empty otherwise.
     """
 
     order_id: str
@@ -46,6 +49,20 @@ class OrderNews:
     child_id: str = ""
     reason: str = ""
     refused: str = ""
+    breached: tuple[tuple[str, Decimal, Decimal], ...] = ()
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``breached`` only where there is one: a release before v4.5 knows none."""
+
+        written = {
+            "order_id": self.order_id,
+            "contributions": self.contributions,
+            "execution_id": self.execution_id,
+            "child_id": self.child_id,
+            "reason": self.reason,
+            "refused": self.refused,
+        }
+        return {**written, "breached": self.breached} if self.breached else written
 
 
 @dataclass(frozen=True, slots=True)

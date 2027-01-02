@@ -58,6 +58,7 @@ from alphalab.runtime._pipeline.common import (
     _REST_TURNS,
     _REST_UNTIL,
     _asked_by,
+    _limits_passed,
     _Routed,
 )
 from alphalab.runtime._pipeline.displayed import _Book, _book_for, _Taken
@@ -120,6 +121,7 @@ from alphalab.runtime._pipeline.working import (
     _fill_taken,
     _levels_executed,
     _offered,
+    _unpaid,
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.strategy.events import Intent, IntentKind, PackageRefused
@@ -537,7 +539,11 @@ def _package_refusal(state: ExecutionPipelineState, intent: Intent) -> str | Non
 
 
 def _refuse_package(
-    state: ExecutionPipelineState, intent: Intent, timestamp: float, reason: str
+    state: ExecutionPipelineState,
+    intent: Intent,
+    timestamp: float,
+    reason: str,
+    breached: tuple[tuple[str, Decimal, Decimal], ...] = (),
 ) -> tuple[ExecutionPipelineState, _Routed]:
     """Record that ``intent``'s package was refused whole, in the strategy runtime's log.
 
@@ -549,8 +555,9 @@ def _refuse_package(
     )
     strategy = state.strategy
     said = OrderNews(
-        refused.event_id, _asked_by(intent.strategy_id), reason=reason, refused=intent.instrument
-    )
+        refused.event_id, _asked_by(intent.strategy_id), reason=reason, refused=intent.instrument,
+        breached=breached,
+    )  # fmt: skip
     return evolve(
         state, strategy=strategy.evolved(strategy.strategies, (*strategy.events, refused), ())
     ), _Routed(refused=(said,))
@@ -577,10 +584,12 @@ def _place_package(
         return state, _NO_ROUTING  # the strategies' packages net to nothing
     whole = _whole_units(state)
 
-    def refuse(reason: str) -> tuple[ExecutionPipelineState, _Routed]:
+    def refuse(
+        reason: str, breached: tuple[tuple[str, Decimal, Decimal], ...] = ()
+    ) -> tuple[ExecutionPipelineState, _Routed]:
         refused, routed = state, _NO_ROUTING
         for intent in group:
-            refused, said = _refuse_package(refused, intent, timestamp, reason)
+            refused, said = _refuse_package(refused, intent, timestamp, reason, breached)
             routed = routed.then(said)
         return evolve(refused, id_position=id_position_after(refused.id_position)), routed
 
@@ -671,8 +680,10 @@ def _place_package(
         with use_id_source(None):
             _, together = _risk_decision(judged, request, timestamp, rates, beside)
         if not together.approved:
-            why = together.reason if decision.approved else decision.reason
-            return refuse(f"Risk refused leg {request.asset_id}: {why}")
+            judge = together if decision.approved else decision
+            return refuse(
+                f"Risk refused leg {request.asset_id}: {judge.reason}", _limits_passed(judge)
+            )
         if not decision.approved:
             base = judged
             risk, decision = _risk_decision(base, request, timestamp, rates, beside)
@@ -970,22 +981,30 @@ def _package_turn(
     reports: list[ExecutionReport] = []
     fills: list[CoreFill] = []
     trades: list[CoreTrade] = []
-    for leg, leg_event, price, _ in decided:
-        walked = books.get(leg.asset_id)
-        if walked is None:
-            whole = FillDecision(FillStatus.FULL_FILL, leg.remaining_quantity)
-            stamped = _latency_spent(current)
-            current, new_reports = _execute_order(
-                current, leg, whole, leg_event, price=price, stamped_at_event=stamped
-            )
-            current, new_fills, new_trades = _apply_reports(current, leg, new_reports, rates)
-        else:
-            current, new_reports, new_fills, new_trades = _fill_taken(
-                current, leg, at, *walked, rates
-            )
-        reports.extend(new_reports)
-        fills.extend(new_fills)
-        trades.extend(new_trades)
+    unfilled = current
+    try:
+        for leg, leg_event, price, _ in decided:
+            walked = books.get(leg.asset_id)
+            if walked is None:
+                whole = FillDecision(FillStatus.FULL_FILL, leg.remaining_quantity)
+                stamped = _latency_spent(current)
+                current, new_reports = _execute_order(
+                    current, leg, whole, leg_event, price=price, stamped_at_event=stamped
+                )
+                current, new_fills, new_trades = _apply_reports(current, leg, new_reports, rates)
+            else:
+                current, new_reports, new_fills, new_trades = _fill_taken(
+                    current, leg, at, *walked, rates
+                )
+            reports.extend(new_reports)
+            fills.extend(new_fills)
+            trades.extend(new_trades)
+    except InsufficientFundsError as short:
+        # One leg the account cannot pay for is a package it cannot: none of it filled (ADR-0118).
+        current = unfilled
+        for leg in legs:
+            current = _unpaid(current, current.oms.orders.find(leg.order_id), at, short)
+        return current, _Routed(orders=tuple(current.oms.orders.find(leg.order_id) for leg in legs))
     return current, _Routed(
         orders=tuple(current.oms.orders.find(leg.order_id) for leg in legs),
         reports=tuple(reports),

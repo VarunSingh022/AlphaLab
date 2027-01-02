@@ -17,7 +17,7 @@ from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.evolve import evolve
 from alphalab.common.instant import seconds_between
 from alphalab.common.order_terms import TimeInForce
-from alphalab.conventions.economics import InstrumentEconomics
+from alphalab.conventions.economics import CASH_EQUITY, InstrumentEconomics
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.order_request import OrderRequest
 from alphalab.execution.policy import LatencyPricing
@@ -28,6 +28,7 @@ from alphalab.oms.engine import OMSEngine
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
+from alphalab.portfolio.corporate_actions import ExchangedHolding
 from alphalab.portfolio.engine import PortfolioEngine, PortfolioState
 from alphalab.portfolio.events import PositionClosed, PositionReduced
 from alphalab.portfolio.fx import FxRates
@@ -35,7 +36,7 @@ from alphalab.runtime._pipeline.alternatives import _aside, _counting
 from alphalab.runtime._pipeline.calendars import _settles_at
 from alphalab.runtime._pipeline.cash import _spendable
 from alphalab.runtime._pipeline.common import _READY_AT
-from alphalab.runtime._pipeline.economics import _recorded_notional
+from alphalab.runtime._pipeline.economics import _multiplier, _recorded_notional
 from alphalab.runtime._pipeline.exchange import _whole_part
 from alphalab.runtime._pipeline.instruments import (
     _contributions,
@@ -201,6 +202,31 @@ def _recorded(
         contributions=_contributions(parts),
     )
     return evolve(state, portfolio=portfolio, trade_records=state.trade_records.append(record))
+
+
+def _covered(
+    state: ExecutionPipelineState,
+    before: PortfolioState,
+    holding: ExchangedHolding,
+    parts: Mapping[str, Decimal],
+    at: float,
+    trade_id: str,
+) -> ExecutionPipelineState:
+    """``state``, with the trade that ``holding`` was where it met the other side of itself.
+
+    ``before`` is the book before it arrived. Units received at a cost close as many of a holding
+    the other way as if they had been traded at it (ADR-0111, ADR-0119).
+    """
+
+    held = before.positions.get(holding.asset_id)
+    if held is None or held.quantity == 0 or (held.quantity > 0) == (holding.quantity > 0):
+        return state
+    ctx = ACCOUNTING_CONTEXT
+    size = ctx.multiply(holding.quantity.copy_abs(), _multiplier(holding.economics))
+    return _recorded(
+        evolve(state, portfolio=before), state.portfolio, holding.asset_id, holding.quantity,
+        ctx.divide(holding.basis, size), at, holding.economics or CASH_EQUITY, parts, trade_id,
+    )  # fmt: skip
 
 
 def _require_deliverable(

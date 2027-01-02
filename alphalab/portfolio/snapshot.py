@@ -975,7 +975,11 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> PortfolioSn
 
 
 def _pending_marks(payload: Mapping[str, Any], positions: tuple[Position, ...]) -> tuple[str, ...]:
-    """The fill-priced positions awaiting a market mark: held ones, each once, sorted."""
+    """The fill-priced positions awaiting a market mark: held ones, each once, sorted.
+
+    Until v4.5 the name of a holding an exchange had taken away stayed among them, and the book
+    was then written and could not be read (V45-F58). There is nothing of it to mark: it is let go.
+    """
 
     marks = tuple(
         as_str(item, f"pending_marks[{index}]")
@@ -984,9 +988,8 @@ def _pending_marks(payload: Mapping[str, Any], positions: tuple[Position, ...]) 
         )
     )
     held = {position.asset_id for position in positions}
-    if list(marks) != sorted(set(marks)) or not held.issuperset(marks):
+    if list(marks) != sorted(set(marks)):
         raise StateDecodeError(
-            "pending_marks must list held positions, each once and sorted; got "
-            f"{list(marks)} against positions {sorted(held)}."
+            f"pending_marks must list positions, each once and sorted; got {list(marks)}."
         )
-    return marks
+    return tuple(asset for asset in marks if asset in held)

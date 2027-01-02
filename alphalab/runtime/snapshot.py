@@ -418,7 +418,7 @@ __all__ = [
 #: share again. And it is what a run writes whose risk limits bound an instrument on its own, or
 #: that was told during it of a band that locks or of a short sale's price test (ADR-0105), or
 #: whose venue's week changes (ADR-0107), or while a timer a strategy asked for is still to come
-#: (ADR-0109).
+#: (ADR-0109), or a refusal is still to be told whose limits it names (V45-F53).
 PIPELINE_SNAPSHOT_SCHEMA: Final = 11
 
 #: The version of a run that needs something version 10 records and nothing version 11 does.
@@ -1714,8 +1714,9 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when it says what the run took of what an instrument
     last showed (v4.5, V45-F10), bounds one instrument on its own, was delivered a control
-    v4.5 added (ADR-0105), states a venue's week that changes (ADR-0107), or has a timer to
-    give a strategy that asked for it (ADR-0109); version 10 when its account states how its
+    v4.5 added (ADR-0105), states a venue's week that changes (ADR-0107), has a timer to
+    give a strategy that asked for it (ADR-0109), or has still to tell one of the limits its
+    refused request passed (V45-F53); version 10 when its account states how its
     forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
@@ -1738,6 +1739,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or any(map(states_v45_delivery, snapshot.market.controls))
         or snapshot.config.calendars.changes
         or snapshot.execution.wakes
+        or any(each.breached for each in snapshot.execution.untold)
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     config = snapshot.config
@@ -2933,8 +2935,10 @@ def _assets(value: Any, where: str) -> tuple[str, ...]:
 
 #: Event fields added after events carrying them could be written: a payload
 #: from before reads each as its default. ``package_id`` (v4.3, ADR-0062) is a
-#: fill's or an order event's package, empty for an order that is no leg.
-_ADDED_EVENT_FIELDS: Final = frozenset({"package_id"})
+#: fill's or an order event's package, empty for an order that is no leg; ``breached``
+#: (v4.5, V45-F53) the limits a refused request would have passed, and written only where
+#: there are any.
+_ADDED_EVENT_FIELDS: Final = frozenset({"package_id", "breached"})
 
 #: What a strategy is handed with an event and a run does not keep: the depth record that
 #: left a book as the event shows it (ADR-0100).
@@ -2957,6 +2961,7 @@ _STRATEGY_FIELDS: Mapping[str, Any] = {
     "holders": as_decimal_mapping,
     # Phase 5 (FUT-038): a corrected version of an action's terms.
     "version": as_int,
+    "breached": lambda value, where: _sequence_of(value, where, _limit_passed),
 }
 _RISK_FIELDS: Mapping[str, Any] = {
     "timestamp": as_instant,
@@ -3574,6 +3579,9 @@ def _order_news(value: Any, where: str) -> OrderNews:
     )
     if not contributions:
         raise StateDecodeError(f"{where} is news of an order nobody asked for.")
+    breached = _some_of(payload, "breached", where, _limit_passed)
+    if breached and not payload["refused"]:
+        raise StateDecodeError(f"{where} names limits, and is of no request refused.")
     return OrderNews(
         order_id=as_str(require(payload, "order_id"), f"{where}.order_id"),
         contributions=contributions,
@@ -3581,7 +3589,16 @@ def _order_news(value: Any, where: str) -> OrderNews:
         child_id=as_str(require(payload, "child_id"), f"{where}.child_id"),
         reason=as_str(require(payload, "reason"), f"{where}.reason"),
         refused=as_str(require(payload, "refused"), f"{where}.refused"),
+        breached=breached,
     )
+
+
+def _limit_passed(value: Any, where: str) -> tuple[str, Decimal, Decimal]:
+    parts = as_sequence(value, where)
+    if len(parts) != 3:
+        raise StateDecodeError(f"{where} is a rule, what it came to and what is allowed.")
+    rule, came, allowed = parts
+    return as_str(rule, where), as_decimal(came, where), as_decimal(allowed, where)
 
 
 def _wake(value: Any, where: str) -> Wake:

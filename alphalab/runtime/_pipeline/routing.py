@@ -32,6 +32,7 @@ from alphalab.execution.policy import FillPolicy, LatencyPricing
 from alphalab.execution.queue import QueueBook
 from alphalab.execution.report import ExecutionReport
 from alphalab.instrument.registry import InstrumentRegistry
+from alphalab.instrument.terms import FxKind, FxTerms
 from alphalab.market.events import MarketEvent
 from alphalab.oms.ids import OrderId
 from alphalab.oms.order import Order as OMSOrder
@@ -50,7 +51,7 @@ from alphalab.runtime._pipeline.common import (
 )
 from alphalab.runtime._pipeline.displayed import _book_for, _held_from
 from alphalab.runtime._pipeline.economics import _economics_of, _working_shares
-from alphalab.runtime._pipeline.instruments import _currency_of, _fund_record
+from alphalab.runtime._pipeline.instruments import _currency_of, _fund_record, _fx_record
 from alphalab.runtime._pipeline.lifecycle import _await_dealing
 from alphalab.runtime._pipeline.margin import (
     _band_terms,
@@ -601,6 +602,7 @@ def _allocate(
         alternatives=_alternatives_working(state, intents) if names_a_set else _NO_SETS,
         saleable=_most_saleable(state, {intent.instrument for intent in intents}, timestamp),
         unplaceable=partial(_settled_elsewhere, state),
+        exchanged=partial(_pays_a_currency, state),
     )
     if not declined:
         return allocation, requests, ()
@@ -623,6 +625,21 @@ def _settled_elsewhere(state: ExecutionPipelineState, asset_id: str) -> bool:
     registry = state.config.instruments
     currency = None if registry is None else _currency_of(registry, asset_id)
     return currency is not None and currency not in state.config.settlement_currencies
+
+
+def _pays_a_currency(state: ExecutionPipelineState, asset_id: str) -> bool:
+    """Whether a sale of ``asset_id`` is a currency paid out of the account's own cash.
+
+    A deal for both currencies, spot or forward, is: :func:`_currency_cash_refusal` refuses one
+    the account has not the money for by its value date. One dealt on a line, and a
+    non-deliverable, pay nothing they sell, and a sale of one is a short like any other.
+    """
+
+    record = _fx_record(state, asset_id)
+    if record is None:
+        return False
+    assert isinstance(record.terms, FxTerms)  # the registry's fx_pairs says so
+    return record.terms.kind is not FxKind.NDF and record.terms.line is None
 
 
 def _instrument_grid(

@@ -77,10 +77,14 @@ class ConversionTerms:
         settles: When what is received arrives, counted by the instrument's venue's calendar,
             or ``None``: at once.
         both_ways: Whether units may be made of the components too.
+        paid_per_unit: What the holder pays for each unit to turn it, in :attr:`cash_currency`:
+            the subscription price of a right, the strike of a warrant. It is no fee: what is
+            received cost it, beside what the unit did.
 
     Raises:
         InstrumentInputError: If it has no component or one twice, an amount is negative or not
-            finite, the multiple is not above zero, or it closes before it opens.
+            finite, the multiple is not above zero, it closes before it opens, or a price is
+            paid for a unit that also brings cash or may be made.
     """
 
     components: tuple[ConversionComponent, ...]
@@ -93,6 +97,7 @@ class ConversionTerms:
     closes: float | None = None
     settles: SettlementRule | None = None
     both_ways: bool = False
+    paid_per_unit: Decimal = _ZERO
 
     def __post_init__(self) -> None:
         components = tuple(self.components)
@@ -130,6 +135,12 @@ class ConversionTerms:
             )
         if not isinstance(self.both_ways, bool):
             raise InstrumentInputError(f"both_ways is True or False, got {self.both_ways!r}.")
+        _require_amount(self.paid_per_unit, "What a conversion costs per unit")
+        if self.paid_per_unit and (self.cash_per_unit or self.both_ways):
+            raise InstrumentInputError(
+                "A unit its holder pays to turn brings no cash with it, and is not made of what "
+                "it becomes: state its price less the cash, and one way."
+            )
 
     def open_at(self, at: float) -> bool:
         """Whether an instrument may be converted at ``at``."""
@@ -161,6 +172,7 @@ def conversion_to_primitives(terms: ConversionTerms | None) -> dict[str, Any] | 
         if rule is None
         else {"basis": rule.basis.name, "offset_days": rule.offset_days},
         "both_ways": terms.both_ways,
+        "paid_per_unit": str(terms.paid_per_unit),
     }
 
 
@@ -191,6 +203,7 @@ def conversion_from_primitives(value: Any, where: str = "conversion") -> Convers
             if rule is None
             else SettlementRule(SettlementBasis[rule["basis"]], rule["offset_days"]),
             value["both_ways"],
+            Decimal(value["paid_per_unit"]),
         )
     except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} is not a conversion's terms: {exc}.") from exc

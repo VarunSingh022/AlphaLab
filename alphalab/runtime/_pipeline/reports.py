@@ -127,6 +127,8 @@ def _execute_order(
 
     before = len(state.execution.history)
     simulator = _simulator_for(state, order)
+    if passive and order.terms.is_auction:
+        simulator = simulator.in_auctions
     if stamped_at_event:
         simulator = replace(simulator, latency_model=_NO_LATENCY)
     instruction = _instruction(order, state)

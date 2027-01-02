@@ -48,7 +48,8 @@ reaches them. At each one, after the run's own step:
    at its limit. A parent with no assignment, or one the algorithm refuses (a
    quantity not a whole number of increments, a VWAP profile that cannot
    plan), is **rejected**, never filled whole;
-2. children past their slice -- or the window -- **expire**;
+2. children past their slice -- or the window -- **expire**, but for one whose slice
+   is the bar that has just closed, which has its turn first (v4.5, V45-F51);
 3. working children have their **turn** at the event: a child released at an
    earlier instant, or -- under the optimistic
    :attr:`~alphalab.execution.policy.FillTiming.SAME_EVENT` -- at this one;
@@ -719,7 +720,7 @@ def _work_parent(
 
     # Children past their slice, or the window, expire before anything trades.
     for child in algorithm.working_children:
-        if _past_its_slice(algorithm, child, at):
+        if _past_its_slice(algorithm, child, event):
             algorithm = record_child_outcome(algorithm, child.child_id, OrderStatus.EXPIRED, at)
 
     modelled = _met_by_its_model(pipeline, seen)
@@ -772,6 +773,11 @@ def _work_parent(
             if queued and arriving:
                 assert queue is not None and seen is not None  # as queued says
                 queue = _join_child(queue, book, pipeline, algorithm, child, seen.observation)
+
+    # One whose slice was this bar has had its turn, and what is left of it goes with the slice.
+    for child in algorithm.working_children:
+        if _over(algorithm, child, at):
+            algorithm = record_child_outcome(algorithm, child.child_id, OrderStatus.EXPIRED, at)
 
     if not algorithm.is_terminal:
         volumes: tuple[IntervalVolume, ...] = ()
@@ -857,10 +863,35 @@ def _queued_child(child: ChildOrder) -> bool:
     return child.order_type is OrderType.LIMIT and child.limit_price is not None
 
 
-def _past_its_slice(algorithm: AlgorithmState, child: ChildOrder, at: float) -> bool:
-    """Whether ``child`` expires before anything trades at ``at``, its slice or window over."""
+def _over(algorithm: AlgorithmState, child: ChildOrder, at: float) -> bool:
+    """Whether ``child``'s slice, or its parent's window, has ended by ``at``."""
 
     return at >= algorithm.terms.end or (child.expires_at is not None and at >= child.expires_at)
+
+
+def _past_its_slice(algorithm: AlgorithmState, child: ChildOrder, event: MarketEvent) -> bool:
+    """Whether ``child`` expires before anything trades at ``event``, its slice over.
+
+    But for a bar that is the slice: one no shorter than it, which closes as it ends and opened
+    no sooner than the child was there. All of its trades were in the slice, and the child is
+    judged by them before it expires. Until v4.5 it was not, so an algorithm whose slices were
+    as long as its bars filled nothing (V45-F51).
+    """
+
+    at = event.timestamp
+    if not _over(algorithm, child, at):
+        return False
+    if not isinstance(event, BarClosed):
+        return True
+    seconds = event.bar.timeframe.seconds
+    if seconds is None or child.released_at > at - seconds:
+        return True
+    start, end = algorithm.terms.start, algorithm.terms.end
+    if algorithm.schedule is not None:
+        _, current = algorithm.schedule.target_at(child.released_at)
+        if current is not None:
+            start, end = current.start, min(end, current.end)
+    return at != end or end - start > seconds
 
 
 def _children_seen(
@@ -901,7 +932,7 @@ def _children_seen(
             there = child.released_at < at or (same_event and child.released_at == at)
             if limit is None or not there or key in book.arriving or not _queued_child(child):
                 continue
-            if _past_its_slice(algorithm, child, at):
+            if _past_its_slice(algorithm, child, event):
                 continue
             working = algorithm.children[key].working
             shown = _as_met(pipeline, asset_id, limit, observation)

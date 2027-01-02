@@ -112,6 +112,7 @@ _MINOR_UNIT: dict[int, Decimal] = {}
 __all__ = [
     "CONCESSION_DIGITS",
     "FREE",
+    "AuctionImpact",
     "BookImpact",
     "BookSpread",
     "ContextCommissionModel",
@@ -600,6 +601,34 @@ class SquareRootImpact:
         return ctx.multiply(
             ctx.multiply(self.coefficient, participation.sqrt(ctx)), context.reference_price
         )
+
+
+@dataclass(frozen=True, slots=True)
+class AuctionImpact:
+    """What an order's size costs in trading, and what it costs in an auction (v4.5, ADR-0120).
+
+    An order for the opening or the closing auction trades at the auction's price, and crosses no
+    spread. It is still a part of the auction, and a large one moves it. A run whose impact model
+    is any other charges such an order nothing for its size, as every run did before v4.5.
+
+    Attributes:
+        trading: What an order that takes the market pays.
+        auction: What one that trades in an opening or closing auction does, by its part of the
+            bar's volume: a daily bar shows the day's, and not the auction's alone, so its
+            coefficient is stated for that.
+    """
+
+    trading: ImpactModel
+    auction: ImpactModel
+
+    def __post_init__(self) -> None:
+        if isinstance(self.trading, AuctionImpact) or isinstance(self.auction, AuctionImpact):
+            raise ExecutionValidationError(
+                "An AuctionImpact is made of two impact models that say nothing of auctions."
+            )
+
+    def impact(self, context: CostContext) -> Decimal:
+        return self.trading.impact(context)
 
 
 @dataclass(frozen=True, slots=True)

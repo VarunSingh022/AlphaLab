@@ -19,6 +19,7 @@ A value of type                         Is written
 ``timezone``                            ``{"timezone": [offset, name or null]}``
 ``ZoneInfo``                            ``{"zoneinfo": "America/New_York"}``
 ``tuple``                               ``{"tuple": [...]}``
+``deque``                               ``{"deque": [[...], maxlen]}`` (v4.5)
 ``set``, ``frozenset``                  ``{"set": [...]}``, sorted by their texts
 ``dict``, a read-only view of one       ``{"dict": [[key, value], ...]}``, in order
 an ``Enum`` member                      ``{"enum": ["Side", "BUY"]}``
@@ -43,6 +44,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, fields, is_dataclass
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
@@ -78,7 +80,7 @@ _TOO_WIDE: Final = 10**4300
 _KEPT: Final = (
     "None, a bool, int, float, str, Decimal, UUID, Instant, date, time, datetime, timedelta, "
     "timezone or ZoneInfo, an enum member, a dataclass that is nothing else, a named tuple, and "
-    "lists, tuples, sets and dicts of them"
+    "lists, tuples, deques, sets and dicts of them"
 )
 
 
@@ -215,7 +217,7 @@ def _class_name(cls: type) -> str:
 #: What a dataclass may not also be: it would hold more than its fields say.
 _CONTENTS: Final = (
     *(bool, int, float, complex, str, bytes, bytearray, Decimal, UUID),
-    *(date, time, timedelta, tzinfo, list, tuple, set, frozenset, dict),
+    *(date, time, timedelta, tzinfo, list, tuple, deque, set, frozenset, dict),
 )
 
 
@@ -311,6 +313,9 @@ class _Writer:
         if kind is list or kind is tuple:
             items = [self.write(item, f"{where}[{index}]") for index, item in enumerate(value)]
             return items if kind is list else {"tuple": items}
+        if kind is deque:
+            items = [self.write(item, f"{where}[{index}]") for index, item in enumerate(value)]
+            return {"deque": [items, value.maxlen]}
         if kind is set or kind is frozenset:
             members = [self.write(item, f"{where} member") for item in value]
             return {kind.__name__: sorted(members, key=form_text)}
@@ -418,6 +423,8 @@ class _Reader:
                 return self._enum(content, where)
             case "tuple":
                 return tuple(self._items(content, where, depth))
+            case "deque":
+                return self._deque(content, where, depth)
             case "set" | "frozenset":
                 return self._set(tag, content, where, depth)
             case "dict" | "mappingproxy":
@@ -449,6 +456,14 @@ class _Reader:
         return [
             self.read(item, f"{where}[{index}]", depth + 1) for index, item in enumerate(content)
         ]
+
+    def _deque(self, content: Any, where: str, depth: int) -> Any:
+        if type(content) is not list or len(content) != 2:
+            _refuse(where, f"{_shown(content)} is not what a deque holds and the most it may")
+        items, most = self._items(content[0], where, depth), content[1]
+        if most is not None and (type(most) is not int or most < len(items)):
+            _refuse(where, f"holds {len(items)} and may hold {_shown(most)}")
+        return deque(items, most)
 
     def _set(self, tag: str, content: Any, where: str, depth: int) -> Any:
         members = self._items(content, where, depth)

@@ -374,6 +374,50 @@
    "read_on": "2026-12-30",
    "assumption": "none",
    "used_for": "V45-F21, V45-F46"
+  },
+  {
+   "id": "M35",
+   "market": "Japan",
+   "convention": "The Tokyo Stock Exchange's afternoon session closes at 15:30, and not at 15:00, from 5 November 2024",
+   "publisher": "Japan Exchange Group, news release",
+   "source": "https://www.jpx.co.jp/english/corporate/news/news-releases/1030/20241105-01.html",
+   "document_date": "2024-11-05",
+   "read_on": "2026-12-31",
+   "assumption": "none",
+   "used_for": "S45-01, S45-10"
+  },
+  {
+   "id": "M36",
+   "market": "Japan",
+   "convention": "15.315% is withheld from a listed share's dividend paid to a holder abroad, 15% with the reconstruction surtax of 2.1% on it, before any treaty",
+   "publisher": "National Tax Agency, income tax guide; PwC Worldwide Tax Summaries",
+   "source": "https://taxsummaries.pwc.com/Japan/Corporate/Withholding-taxes",
+   "document_date": "2024",
+   "read_on": "2026-12-31",
+   "assumption": "No treaty is applied",
+   "used_for": "S45-01"
+  },
+  {
+   "id": "M37",
+   "market": "Mainland China",
+   "convention": "Stamp duty on a sale of shares is 0.05%, halved from 0.1% on 28 August 2023, and a purchase pays none",
+   "publisher": "State Council of the People's Republic of China, policy watch",
+   "source": "https://english.www.gov.cn/policies/policywatch/202308/28/content_WS64ec5513c6d0868f4e8dee23.html",
+   "document_date": "2023-08-28",
+   "read_on": "2027-01-02",
+   "assumption": "none",
+   "used_for": "S45-02, S45-03"
+  },
+  {
+   "id": "M38",
+   "market": "France",
+   "convention": "A tax of 0.4% is paid on a purchase of shares of a French company worth more than a billion euros on 1 December of the year before, 0.3% until 31 March 2025",
+   "publisher": "Clearstream, tax announcement C25007",
+   "source": "https://www.clearstream.com/clearstream-en/res-library/tax-announcements/c25007-4309120",
+   "document_date": "2025",
+   "read_on": "2027-01-02",
+   "assumption": "Each purchase is taxed; the tax is on a day's net purchases",
+   "used_for": "S45-09, V45-F56"
   }
  ]
 }

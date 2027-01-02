@@ -33,7 +33,13 @@ from alphalab.instrument.conversion import (
     conversion_to_primitives,
 )
 from alphalab.instrument.exceptions import InstrumentInputError
+from alphalab.instrument.membership import (
+    HistoricalUniverse,
+    MembershipChange,
+    MembershipKind,
+)
 from alphalab.instrument.record import InstrumentRecord
+from alphalab.instrument.registry import register_universe
 from alphalab.instrument.revision import TermsRevision
 from alphalab.instrument.snapshot import capture, from_primitives, restore
 from alphalab.lifecycle import digest_run
@@ -471,6 +477,61 @@ def test_no_cost_is_carried_into_a_contract_that_has_none(model: SettlementModel
         inputs.uninterrupted()
 
 
+# --------------------------------------------------------------------------- #
+# A right, which is paid for to be used (V45-F55)
+# --------------------------------------------------------------------------- #
+
+#: One share for twelve dollars.
+RIGHT = replace(_share("RIGHT"), conversion=_into((STOCK, "1"), paid_per_unit=D(12)))
+_RIGHTS: Sequence[Sequence[str]] = [["3.00", "15.00"]] * 2 + [["4.00", "16.00"]] * 3
+
+
+def test_what_a_right_costs_to_use_is_part_of_what_the_share_cost() -> None:
+    """A hundred at three dollars, used at twelve: shares at fifteen, and nothing lost."""
+
+    plan = {1: [_buy(RIGHT, "100")], 3: [_convert(RIGHT, "100")]}
+    run = through_every_driver(_inputs([RIGHT, STOCK], _RIGHTS, plan))
+    assert _why(run) == [] and _book(run) == {"STOCK": ("100", "1500.00")}
+    assert _realized(run) == "0.00"
+    assert run.pipeline.portfolio.cash.balance("USD") == D(1_000_000) - 300 - 1200
+
+
+def test_a_short_is_covered_at_what_the_right_and_its_use_cost() -> None:
+    plan = {1: [_buy(RIGHT, "100"), _buy(STOCK, "-100")], 3: [_convert(RIGHT, "100")]}
+    run = through_every_driver(_inputs([RIGHT, STOCK], _RIGHTS, plan))
+    assert _book(run) == {}
+    # Sold at fifteen, delivered at fifteen: the share has gone to sixteen, and it is nothing here.
+    assert _realized(run) == "0.00"
+    (*_, trade) = run.pipeline.trade_records
+    assert trade.asset_id == STOCK.asset_id and trade.realized_pnl == 0
+
+
+def test_a_right_the_account_cannot_pay_to_use_is_kept() -> None:
+    dear = replace(RIGHT, conversion=_into((STOCK, "1"), paid_per_unit=D(12_000)))
+    plan = {1: [_buy(dear, "100")], 3: [_convert(dear, "100")]}
+    run = through_every_driver(_inputs([dear, STOCK], _RIGHTS, plan))
+    (why,) = _why(run)
+    assert "costs 1200000" in why and "the account has 999700" in why
+    assert _book(run) == {"RIGHT": ("100", "300.00")}
+
+
+def test_a_right_that_leaves_the_list_for_nothing_needs_no_terms_after_it() -> None:
+    changes = [
+        MembershipChange("LIST", RIGHT.asset_id, MembershipKind.ADDITION, 1.0, 1.0),
+        MembershipChange("LIST", RIGHT.asset_id, MembershipKind.DELISTING, 200.0, 1.0, D(0), "USD"),
+    ]
+
+    def listed(config: RunConfig) -> RunConfig:
+        registry = config.pipeline.instruments
+        assert registry is not None
+        held = register_universe(registry, HistoricalUniverse("LIST", tuple(changes)))
+        return replace(config, pipeline=replace(config.pipeline, instruments=held))
+
+    plan = {1: [_buy(RIGHT, "100")]}
+    run = through_every_driver(_inputs([RIGHT, STOCK], _RIGHTS, plan, configure=listed))
+    assert _book(run) == {} and _realized(run) == "-300.00"
+
+
 def test_a_strategy_converts_its_own_and_not_anothers() -> None:
     mine, theirs = {1: [_buy(BOND, "4")], 3: [_convert(BOND, "5")]}, {1: [_buy(BOND, "6")]}
     run = through_every_driver(_inputs((BOND, STOCK), [("102", "42")] * 4, mine, second=theirs))
@@ -490,7 +551,9 @@ def test_the_terms_are_written_only_where_they_are_stated() -> None:
         fee_per_unit=D("0.01"), fee=D(5), multiple=D(100), opens=1.0, closes=9.0,
         settles=SettlementRule(SettlementBasis.TRADING_DAYS, 1), both_ways=True,
     )  # fmt: skip
-    assert conversion_from_primitives(json.loads(serialize(conversion_to_primitives(full)))) == full
+    for terms in (full, RIGHT.conversion):
+        written = json.loads(serialize(conversion_to_primitives(terms)))
+        assert conversion_from_primitives(written) == terms
     record = replace(FUND, conversion=full)
     registry = registry_of(record, ONE, TWO)
     payload = json.loads(serialize(capture(registry)))
@@ -511,6 +574,9 @@ def test_what_is_no_conversion_is_refused() -> None:
         _into((ONE, "1"), opens=5.0, closes=4.0)
     with pytest.raises(InstrumentInputError, match="into other instruments"):
         replace(ONE, conversion=_into((ONE, "1")))
+    for other in ({"cash_per_unit": D(1)}, {"both_ways": True}):
+        with pytest.raises(InstrumentInputError, match="brings no cash with it"):
+            _into((ONE, "1"), paid_per_unit=D(12), **other)
     # A conversion of nothing is no intent at all.
     failed = _inputs((BOND, STOCK), [("102", "42")] * 2, {1: [_convert(BOND, "0")]}).uninterrupted()
     (failure,) = failed.run.strategy_failures

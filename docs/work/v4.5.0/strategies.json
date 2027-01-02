@@ -1,0 +1,1741 @@
+{
+ "introduction": "Each idea is an instrument for testing the engine, and was taken through five iterations for the reason each states. Most prices are simulated, by a rule the entry gives: what an experiment earns then says what the rule was, and nothing of any market. Where prices are recorded, the entry says so and tests/experiments/data names the source. Every figure is written by docs/audit/scripts/experiments_v45.py from a run, and every run of the suite holds the engine to it. All of it is simulation, the paper sessions included: no order was placed at any venue.",
+ "strategies": [
+  {
+   "id": "S45-01",
+   "title": "Own a Tokyo dividend over its ex-day, and sell the market beside it",
+   "hypothesis": "A Japanese share falls on its ex-day by less than its dividend, because whoever sets its price pays tax on the dividend and not on the fall. Whoever is taxed less than that earns the difference for one night of risk.",
+   "rationale": "Year-end dividends are recorded on one day for most of the market, are forecast by their companies months ahead and are paid in June, so many holders want to be rid of them, or to have them, on the same two days.",
+   "markets": [
+    "Japan"
+   ],
+   "instruments": "Four shares in yen, in lots of a hundred, and a future on an index of the market.",
+   "data": "Simulated: a market factor, each share's own noise, and an ex-day fall of four fifths of the forecast dividend. The yen is recorded: the Federal Reserve's weekly rates of 2025.",
+   "conventions": [
+    "M08",
+    "M09",
+    "M35",
+    "M36"
+   ],
+   "modules": [
+    "allocation",
+    "alt_data",
+    "analytics",
+    "api",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "Weights in proportion to the forecast yield, and a future short of the same value.",
+   "execution": "Bought at the open of the last day with the right and sold at the open of the next.",
+   "risk_and_accounting": "Tax withheld, a receivable for three months in a currency that moves, and variation margin on the hedge.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s01_tokyo_dividend.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s01_tokyo_dividend.py::test_1_one_night_with_the_right_to_a_dividend",
+     "tests/experiments/test_s01_tokyo_dividend.py::test_2_the_day_and_the_amounts_are_what_was_known",
+     "tests/experiments/test_s01_tokyo_dividend.py::test_3_a_foreign_holder_hedged_and_paid_in_june",
+     "tests/experiments/test_s01_tokyo_dividend.py::test_4_when_everyone_sells_at_once",
+     "tests/experiments/test_s01_tokyo_dividend.py::test_5_it_stops_working_where_the_tax_says"
+    ],
+    "replay": [
+     "tests/experiments/test_s01_tokyo_dividend.py::test_5_it_stops_working_where_the_tax_says"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s01_tokyo_dividend.py::test_5_it_stops_working_where_the_tax_says"
+    ],
+    "paper session": [
+     "tests/experiments/test_s01_tokyo_dividend.py::test_5_it_stops_working_where_the_tax_says"
+    ],
+    "provenance that cites a file": [
+     "tests/experiments/test_s01_tokyo_dividend.py::test_5_it_stops_working_where_the_tax_says"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "To see whether the engine pays a dividend to whoever holds at the open of the ex-day, and what the idea earns when nothing is in its way.",
+     "changed": "The idea alone: four shares bought at the last open with the right and sold at the first without it, in yen, for nothing.",
+     "ran": "Executed",
+     "results": {
+      "dividends received, yen": "1094725",
+      "lost overnight, yen": "1147190",
+      "kept of the dividend by the price": 1.048,
+      "earned, basis points of what was held": -10.49
+     },
+     "tests": [
+      "tests/experiments/test_s01_tokyo_dividend.py::test_1_one_night_with_the_right_to_a_dividend"
+     ],
+     "found": [],
+     "remains": "It is told the ex-day and what will be paid, both of which a researcher has to find. One night of a whole market's risk is in the answer."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "Iteration 1 was told what nobody knows in March: the day was given to it, and the amounts were the ones decided in May.",
+     "changed": "The ex-day is worked out from the settlement cycle and the record date, and the forecasts arrive as their companies published them, one of them cut in March.",
+     "ran": "Executed",
+     "results": {
+      "ex-days of 2023, 2024 and 2025": [
+       "2023-03-30",
+       "2024-03-28",
+       "2025-03-28"
+      ],
+      "earned with what was known, yen": "-45123",
+      "earned by one who saw May's amounts, yen": "-40878",
+      "earned by one who bought for the record date, yen": "-558006"
+     },
+     "tests": [
+      "tests/experiments/test_s01_tokyo_dividend.py::test_2_the_day_and_the_amounts_are_what_was_known"
+     ],
+     "found": [],
+     "remains": "No lots, no tax, no months of waiting, and the market's own night is still the most of the risk."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "A foreign holder has lots of a hundred, loses 15.315% of the dividend at source, waits until late June for the rest in a currency that moves, and need not own the market to own a dividend.",
+     "changed": "Lots, tax withheld, payment on 27 June, an account in dollars at the recorded yen, and a short future of the shares' value.",
+     "ran": "Executed",
+     "results": {
+      "dividends after tax, yen": "920949",
+      "owed until June, yen": "920949",
+      "lost overnight on the shares, yen": "1131900",
+      "earned by the hedge, yen": "265500",
+      "earned hedged, yen": "54549",
+      "earned unhedged, yen": "-210951"
+     },
+     "tests": [
+      "tests/experiments/test_s01_tokyo_dividend.py::test_3_a_foreign_holder_hedged_and_paid_in_june"
+     ],
+     "found": [],
+     "remains": "Every order fills whole at the price of the open, for nothing."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "Everyone sells at the same open. A tenth of what trades is as much as one account can be, and a share whose company has bad news that morning cannot be sold at all.",
+     "changed": "Two basis points on every trade, a tenth of each day's volume, and one share that opens at its limit down, 400 yen below, and stays there two days.",
+     "ran": "Executed",
+     "results": {
+      "fills": 10,
+      "days until the last share was sold": 4,
+      "commission, yen": "38196",
+      "earned, yen": "-3625647"
+     },
+     "tests": [
+      "tests/experiments/test_s01_tokyo_dividend.py::test_4_when_everyone_sells_at_once"
+     ],
+     "found": [],
+     "remains": "One ex-day, one amount kept by the price."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "One ex-day with one amount kept says nothing of when the idea stops working, and a result is worth what it can be reproduced from.",
+     "changed": "The amount the price keeps is swept, and the point of no gain compared with the tax. The dividends are read from a file the run cites, and the run goes through every driver.",
+     "ran": "Executed",
+     "results": {
+      "earned by what the price keeps, yen": {
+       "0.6": "287213",
+       "1.0": "-135142"
+      },
+      "kept where nothing is earned": 0.872,
+      "what a holder keeps, by hand": 0.8709
+     },
+     "tests": [
+      "tests/experiments/test_s01_tokyo_dividend.py::test_5_it_stops_working_where_the_tax_says"
+     ],
+     "found": [],
+     "remains": "What prices keep of a dividend in Tokyo is not known from here."
+    }
+   ],
+   "limitations": "The fall is one the simulation was given: that prices behave so is what the strategy would have to show of real ex-days, which need prices no public page supplies."
+  },
+  {
+   "id": "S45-02",
+   "title": "Buy what is about to lock at its limit in Shanghai, and sell it tomorrow",
+   "hypothesis": "A share that locks at its upper limit leaves buyers who could not buy. They come back the next morning, so whoever got in before the lock sells to them.",
+   "rationale": "A limit stops the price and not the demand. The rule that shares bought today are sold from tomorrow at the earliest keeps out whoever would sell into it the same day.",
+   "markets": [
+    "Mainland China"
+   ],
+   "instruments": "Six shares in yuan, in lots of a hundred, with a limit of a tenth either side of the last close.",
+   "data": "Simulated in half hours: one day in eight a share runs up. Six times in ten it locks and opens three percent higher the next day; otherwise it falls back.",
+   "conventions": [
+    "M01",
+    "M02",
+    "M03",
+    "M05",
+    "M37"
+   ],
+   "modules": [
+    "allocation",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "A sixth of the account in each share that runs.",
+   "execution": "Bought as it passes eight percent, sold at the next open.",
+   "risk_and_accounting": "What is bought cannot be sold the same day, so a run that fails is held overnight. A bonus issue leaves fewer shares than a lot.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s02_shanghai_limit.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s02_shanghai_limit.py::test_1_what_a_table_of_closes_says",
+     "tests/experiments/test_s02_shanghai_limit.py::test_2_nobody_sells_at_a_locked_limit",
+     "tests/experiments/test_s02_shanghai_limit.py::test_3_what_was_bought_today_stays_until_tomorrow",
+     "tests/experiments/test_s02_shanghai_limit.py::test_4_a_small_part_of_each_half_hour",
+     "tests/experiments/test_s02_shanghai_limit.py::test_5_how_many_runs_must_lock"
+    ],
+    "replay": [
+     "tests/experiments/test_s02_shanghai_limit.py::test_5_how_many_runs_must_lock"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s02_shanghai_limit.py::test_5_how_many_runs_must_lock"
+    ],
+    "paper session": [
+     "tests/experiments/test_s02_shanghai_limit.py::test_5_how_many_runs_must_lock"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "To see what a study of daily closes says: buy whatever closed at its limit, and sell it at the next open.",
+     "changed": "The idea as a table of closes shows it.",
+     "ran": "Executed",
+     "results": {
+      "days that locked": 23,
+      "purchases at the limit": 23,
+      "earned, yuan": "108112",
+      "earned a purchase, basis points": 282.0
+     },
+     "tests": [
+      "tests/experiments/test_s02_shanghai_limit.py::test_1_what_a_table_of_closes_says"
+     ],
+     "found": [],
+     "remains": "It buys at a price at which, by the idea itself, nobody would sell."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "A share locked at its limit has buyers and no sellers. Iteration 1 bought from nobody.",
+     "changed": "The limits are declared, and lock: a purchase at the upper one waits until someone sells below it.",
+     "ran": "Executed",
+     "results": {
+      "purchases asked for at a locked limit, and made": 22,
+      "earned by them, basis points each": 20.49,
+      "purchases before the lock": 39,
+      "of them runs that failed": 16,
+      "earned, yuan": "28593",
+      "earned a purchase, basis points": 43.99
+     },
+     "tests": [
+      "tests/experiments/test_s02_shanghai_limit.py::test_2_nobody_sells_at_a_locked_limit"
+     ],
+     "found": [],
+     "remains": "Buying before the lock is the only way in, and nobody knows before it which run will fail."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "What is bought today is sold from tomorrow, so a run that fails is a night's loss and not a few minutes'. And a bonus issue leaves a holder with part of a lot.",
+     "changed": "The ban on selling what was bought today, lots of a hundred, a remainder sold in one order, and a bonus of three shares for ten while one is held.",
+     "ran": "Executed",
+     "results": {
+      "earned, yuan": "37514",
+      "orders refused to one who would sell what falls the same day": 86,
+      "earned by that one, yuan": "30274",
+      "sold in a remainder": [
+       "13520.000000"
+      ]
+     },
+     "tests": [
+      "tests/experiments/test_s02_shanghai_limit.py::test_3_what_was_bought_today_stays_until_tomorrow"
+     ],
+     "found": [],
+     "remains": "Every order fills whole, and trading is free."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "A run is when everyone wants the same share. One account is a small part of each half hour, and pays stamp duty when it sells.",
+     "changed": "A twentieth of each half hour's volume, what is left waiting until the day ends, a commission of no less than five yuan an order and stamp duty on sales.",
+     "ran": "Executed",
+     "results": {
+      "fills": 309,
+      "bought of what was wanted, of runs that locked": 0.273,
+      "bought of what was wanted, of runs that failed": 0.8445,
+      "charges, yuan": "54967.24",
+      "of them stamp duty, to the cent": "26953.56",
+      "earned, yuan": "-407307.24"
+     },
+     "tests": [
+      "tests/experiments/test_s02_shanghai_limit.py::test_4_a_small_part_of_each_half_hour"
+     ],
+     "found": [
+      "V45-F51"
+     ],
+     "remains": "One path of one market."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "It earns what the simulation gives it when six runs in ten lock. What matters is how many must, and whether a saved run goes on over a night in which it cannot sell.",
+     "changed": "The share of runs that lock is swept on markets not seen before, and compared with the share at which arithmetic says nothing is earned; and the run goes through every driver.",
+     "ran": "Executed",
+     "results": {
+      "earned a purchase by the share that locks, basis points": {
+       "0.3": -252.0,
+       "0.6": 49.54,
+       "0.9": 339.4
+      },
+      "share that must lock": 0.5557,
+      "share that must lock, by hand": 0.5358
+     },
+     "tests": [
+      "tests/experiments/test_s02_shanghai_limit.py::test_5_how_many_runs_must_lock"
+     ],
+     "found": [
+      "V45-F48"
+     ],
+     "remains": "How many runs lock in Shanghai, and what follows, needs the exchange's own tape."
+    }
+   ],
+   "limitations": "Whether locked shares do open higher, and how often a run fails, is the simulation's own statement; the engine shows only what such a market would pay."
+  },
+  {
+   "id": "S45-03",
+   "title": "Hold one company in Shanghai or in Hong Kong, whichever is the cheaper",
+   "hypothesis": "A company listed in both cities has two prices that cannot be turned into each other, and the gap between them wanders about a level. Whoever moves from the dear line to the cheap one, and back, ends with more shares of the same company.",
+   "rationale": "The two lines have the same dividends and different holders. Nothing forces them together, and a holder of the company needs nothing to: it is counted in shares.",
+   "markets": [
+    "Mainland China",
+    "Hong Kong"
+   ],
+   "instruments": "Two lines of one company, one in yuan and one in Hong Kong dollars, and the exchange rate between them.",
+   "data": "Simulated: the company's worth, a premium that returns to 30% by an eighth of the gap each day, a drifting exchange rate, and two weeks in which Shanghai is shut.",
+   "conventions": [
+    "M01",
+    "M02",
+    "M05",
+    "M06",
+    "M07",
+    "M37"
+   ],
+   "modules": [
+    "allocation",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "All of the account in one line. The premium against its last twenty days says which.",
+   "execution": "Next opens; from iteration 3 a sale, a currency deal and a purchase, each waiting for the money of the one before.",
+   "risk_and_accounting": "Two currencies, three settlement cycles, and days between a sale and the purchase it pays for, when the account holds neither line.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s03_one_company_two_prices.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s03_one_company_two_prices.py::test_1_moving_between_the_lines_gathers_shares",
+     "tests/experiments/test_s03_one_company_two_prices.py::test_2_an_old_price_is_no_premium",
+     "tests/experiments/test_s03_one_company_two_prices.py::test_3_the_money_takes_days_to_arrive",
+     "tests/experiments/test_s03_one_company_two_prices.py::test_4_how_far_is_far_enough",
+     "tests/experiments/test_s03_one_company_two_prices.py::test_5_when_the_level_itself_moves"
+    ],
+    "replay": [
+     "tests/experiments/test_s03_one_company_two_prices.py::test_5_when_the_level_itself_moves"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s03_one_company_two_prices.py::test_5_when_the_level_itself_moves"
+    ],
+    "paper session": [
+     "tests/experiments/test_s03_one_company_two_prices.py::test_5_when_the_level_itself_moves"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "To see whether moving between the lines gathers shares at all, on a table that has both in yuan and no day on which only one traded.",
+     "changed": "The idea alone, on both lines as if they were one market.",
+     "ran": "Executed",
+     "results": {
+      "switches": 11,
+      "worth at the end, yuan": "1258926.21",
+      "worth of one who stayed in Shanghai's line, yuan": "1144865.38",
+      "gathered": 0.09963
+     },
+     "tests": [
+      "tests/experiments/test_s03_one_company_two_prices.py::test_1_moving_between_the_lines_gathers_shares"
+     ],
+     "found": [
+      "V45-F49"
+     ],
+     "remains": "A table that leaves out Shanghai's holidays has already looked: on those days Hong Kong traded, and the other price was old."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "Shanghai was shut for two weeks and Hong Kong was not. A premium of an old price is no premium, and nobody can move out of a line that does not trade.",
+     "changed": "Those weeks are in the data. A careful strategy reads the premium only when both have traded that day; a careless one takes the last price it has. Twelve tapes, not one.",
+     "ran": "Executed",
+     "results": {
+      "gathered on average, careful": 0.3394,
+      "gathered on average, careless": 0.3197,
+      "choices the careless one made on an old price": 132
+     },
+     "tests": [
+      "tests/experiments/test_s03_one_company_two_prices.py::test_2_an_old_price_is_no_premium"
+     ],
+     "found": [],
+     "remains": "Both lines are still in yuan, and a sale pays for a purchase the moment it is made."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "Between the lines are an exchange rate, two board lots and three settlement cycles: Shanghai's cash in a day, a currency deal in two, Hong Kong's in two.",
+     "changed": "Each line in its own money and lots, the conversion a deal of its own, and no purchase the account cannot pay for on the day it falls due.",
+     "ran": "Executed",
+     "results": {
+      "switches": 12,
+      "longest wait between a sale and its purchase, days": 6,
+      "gathered on average over the twelve tapes": 0.3566
+     },
+     "tests": [
+      "tests/experiments/test_s03_one_company_two_prices.py::test_3_the_money_takes_days_to_arrive"
+     ],
+     "found": [
+      "V45-F50"
+     ],
+     "remains": "It is all free, and a stamp duty is taken on every one of these trades."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "Hong Kong takes a tenth of a percent of every purchase and every sale and rounds it up to the dollar; Shanghai takes half as much of a sale. How far must the premium go to pay?",
+     "changed": "Each city's duties and fees, a commission in both, and a basis point of the currency. The distance at which it moves is swept.",
+     "ran": "Executed",
+     "results": {
+      "0.5": {
+       "sales and purchases": 73,
+       "paid in Hong Kong, dollars": "43616.6",
+       "gathered on average over four tapes": 0.2305
+      },
+      "1.0": {
+       "sales and purchases": 38,
+       "paid in Hong Kong, dollars": "18450.24",
+       "gathered on average over four tapes": 0.2431
+      },
+      "1.5": {
+       "sales and purchases": 34,
+       "paid in Hong Kong, dollars": "15748.71",
+       "gathered on average over four tapes": 0.2306
+      },
+      "2.0": {
+       "sales and purchases": 32,
+       "paid in Hong Kong, dollars": "16525.95",
+       "gathered on average over four tapes": 0.1168
+      }
+     },
+     "tests": [
+      "tests/experiments/test_s03_one_company_two_prices.py::test_4_how_far_is_far_enough"
+     ],
+     "found": [],
+     "remains": "The premium goes back to where it was, because the simulation says so."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "A premium has moved to another level and stayed there, and a rule that waits for it to come back waits in the line that lost.",
+     "changed": "Tapes not used before, one of them with a level that moves from 30% to 60% half way; and the run goes through every driver.",
+     "ran": "Executed",
+     "results": {
+      "gathered where the level holds": [
+       0.1282,
+       0.2183,
+       0.4942,
+       0.435,
+       0.2913,
+       -0.02371
+      ],
+      "gathered where it moves up": [
+       -0.03623,
+       0.1142,
+       0.2479,
+       0.1947,
+       -0.01337,
+       -0.07864
+      ],
+      "on average, where it holds and where it moves": [
+       0.2572,
+       0.07143
+      ]
+     },
+     "tests": [
+      "tests/experiments/test_s03_one_company_two_prices.py::test_5_when_the_level_itself_moves"
+     ],
+     "found": [],
+     "remains": "Which of these a year will be is not something the tape says while it happens."
+    }
+   ],
+   "limitations": "That the premium returns to a level is what the simulation was given. In 2014 it went from nothing to a third and stayed."
+  },
+  {
+   "id": "S45-04",
+   "title": "Buy what is being bought, and choose what to be paid in",
+   "hypothesis": "A company under offer trades below what is offered, by more than the deals that fail cost. Where the holder may choose cash or shares, the choice is worth something the price does not show.",
+   "rationale": "Holders who will not wait for a regulator sell to whoever will. The offer's two forms are fixed on one day and chosen between on a later one.",
+   "markets": [
+    "United States",
+    "United Kingdom"
+   ],
+   "instruments": "Shares of companies under offer, and of the company that offers its own.",
+   "data": "Simulated: thirty offers over a year, one in six of which fails; then one offer of cash or shares, the shares limited to three fifths of what is asked for.",
+   "conventions": [
+    "M13"
+   ],
+   "modules": [
+    "allocation",
+    "alt_data",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "The same sum in every offer. Against shares to come, a short of the bidder's.",
+   "execution": "Next opens after each announcement; an election before the deadline.",
+   "risk_and_accounting": "A failed offer loses in a day what twenty others earned in months. A short is borrowed for a fee until the shares arrive that it is of.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s04_contested_merger.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s04_contested_merger.py::test_1_a_list_of_mergers_that_happened",
+     "tests/experiments/test_s04_contested_merger.py::test_2_the_offers_that_failed",
+     "tests/experiments/test_s04_contested_merger.py::test_3_the_better_of_two_and_a_ration_of_it",
+     "tests/experiments/test_s04_contested_merger.py::test_4_what_the_short_costs_and_an_offer_withdrawn",
+     "tests/experiments/test_s04_contested_merger.py::test_5_how_many_may_fail"
+    ],
+    "replay": [
+     "tests/experiments/test_s04_contested_merger.py::test_5_how_many_may_fail"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s04_contested_merger.py::test_5_how_many_may_fail"
+    ],
+    "paper session": [
+     "tests/experiments/test_s04_contested_merger.py::test_5_how_many_may_fail"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "Every study of mergers starts from a list of mergers. To see what one says of buying whatever is under offer.",
+     "changed": "The same sum of each target whose offer went through, from the day after it was announced until the cash arrived.",
+     "ran": "Executed",
+     "results": {
+      "offers": 22,
+      "that earned": 22,
+      "earned, dollars": "22277.65",
+      "earned an offer, basis points": 506.3
+     },
+     "tests": [
+      "tests/experiments/test_s04_contested_merger.py::test_1_a_list_of_mergers_that_happened"
+     ],
+     "found": [],
+     "remains": "Nobody has that list on the day an offer is made: the ones that failed are missing."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "An offer is bought before anyone knows whether it will go through. Iteration 1 bought only the ones that did.",
+     "changed": "Every offer is bought as it is announced, and sold when it fails.",
+     "ran": "Executed",
+     "results": {
+      "offers": 30,
+      "that failed": 8,
+      "earned, dollars": "-897.1",
+      "earned by one that goes through, dollars": "1012.62",
+      "lost by one that fails, dollars": "2896.84",
+      "that may fail before nothing is earned": 0.259
+     },
+     "tests": [
+      "tests/experiments/test_s04_contested_merger.py::test_2_the_offers_that_failed"
+     ],
+     "found": [],
+     "remains": "All of them are for cash. The interesting ones give a choice."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "An offer that lets its holder choose is worth the better of two things on the last day. Shares are asked for by everyone when they are the better, and rationed.",
+     "changed": "One offer of cash or five eighths of a share, three fifths of what is asked for given; a short of the bidder's shares, as many as should arrive.",
+     "ran": "Executed",
+     "results": {
+      "bidder's share up": {
+       "shares arrived": "750",
+       "earned by choosing, dollars": "935",
+       "earned by taking the cash, dollars": "-820"
+      },
+      "bidder's share down": {
+       "shares arrived": "0",
+       "earned by choosing, dollars": "2000",
+       "earned by taking the cash, dollars": "2000"
+      }
+     },
+     "tests": [
+      "tests/experiments/test_s04_contested_merger.py::test_3_the_better_of_two_and_a_ration_of_it"
+     ],
+     "found": [
+      "V45-F52"
+     ],
+     "remains": "The short is free, and so is everything else."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "The short is held for months, and the bidder's shares are lent by someone. And what if the offer that looked certain is withdrawn the week before?",
+     "changed": "A lender's fee of two percent a year for each day, commissions, and the same offer withdrawn.",
+     "ran": "Executed",
+     "results": {
+      "lender's fee, dollars": "338.9",
+      "commissions, dollars": "15.47",
+      "earned, dollars": "580.63",
+      "earned where the offer is withdrawn, dollars": "-36636.72"
+     },
+     "tests": [
+      "tests/experiments/test_s04_contested_merger.py::test_4_what_the_short_costs_and_an_offer_withdrawn"
+     ],
+     "found": [],
+     "remains": "One path of one offer."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "Thirty offers one of which failed too many is not a finding. How many may fail, and does a run stopped between the choice and the day it takes effect go on as it would have?",
+     "changed": "The chance of failure is swept over offers not seen before, and set against the one that iteration 2's arithmetic says earns nothing; and both runs go through every driver.",
+     "ran": "Executed",
+     "results": {
+      "earned an offer by the share that fails, basis points": {
+       "0.0": 496.1,
+       "0.1": 320.5,
+       "0.3": -13.51
+      },
+      "that may fail before nothing is earned": 0.292,
+      "the same by hand": 0.2667
+     },
+     "tests": [
+      "tests/experiments/test_s04_contested_merger.py::test_5_how_many_may_fail"
+     ],
+     "found": [],
+     "remains": "How often offers fail in a market is a number to be counted there."
+    }
+   ],
+   "limitations": "How often offers fail, and how far the price falls, are the simulation's; the strategy says what they would have to be."
+  },
+  {
+   "id": "S45-05",
+   "title": "Own what an index will have to buy, and sell it to the index in the closing auction",
+   "hypothesis": "A fund that copies an index buys what joins it at one price: the close of the day it joins. Who the newcomers are is announced two weeks before, and the close of that day is dearer than the days either side of it.",
+   "rationale": "A copy is judged by how closely it follows, not by what it pays. Its orders are known in size, in side and in time, and nobody else has to trade then.",
+   "markets": [
+    "South Korea"
+   ],
+   "instruments": "Shares in won, in single units.",
+   "data": "Simulated: four reviews, two of them after a tax on sales rose. What joins has been rising, which is why it joins; it goes on rising once it is named, is bid up in the closing auction of the day it joins, and gives that back.",
+   "conventions": [
+    "M11"
+   ],
+   "modules": [
+    "allocation",
+    "alt_data",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "The same sum in each newcomer; from iteration 3 no more than a part of what it trades in a day.",
+   "execution": "Next opens after the announcement, and an order for the closing auction of the day.",
+   "risk_and_accounting": "A tax on every sale whose rate changed on 1 January 2026, and a sale that is itself a part of the auction it is made in.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s05_index_change.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s05_index_change.py::test_1_bought_when_named_sold_when_in",
+     "tests/experiments/test_s05_index_change.py::test_2_who_joins_is_known_two_weeks_before",
+     "tests/experiments/test_s05_index_change.py::test_3_a_part_of_what_trades_and_a_tax_that_rose",
+     "tests/experiments/test_s05_index_change.py::test_4_sold_to_the_funds_at_their_own_price",
+     "tests/experiments/test_s05_index_change.py::test_5_what_is_left_when_others_know"
+    ],
+    "replay": [
+     "tests/experiments/test_s05_index_change.py::test_5_what_is_left_when_others_know"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s05_index_change.py::test_5_what_is_left_when_others_know"
+    ],
+    "paper session": [
+     "tests/experiments/test_s05_index_change.py::test_5_what_is_left_when_others_know"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "To see whether what joins an index is worth owning while it waits, the simplest way: bought when it is named, sold once it is in.",
+     "changed": "Each newcomer bought at the open after it is announced, and sold at the open after it has joined.",
+     "ran": "Executed",
+     "results": {
+      "newcomers": 12,
+      "earned, won": "398729850",
+      "earned a newcomer, basis points": 398.7
+     },
+     "tests": [
+      "tests/experiments/test_s05_index_change.py::test_1_bought_when_named_sold_when_in"
+     ],
+     "found": [
+      "V45-F53"
+     ],
+     "remains": "The one price everyone has to pay is the close of that day, and this sells after it."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "A table of when each share joined holds only the day it did. A strategy built on it buys before anyone was told.",
+     "changed": "The history of the index says when each change was announced as well as when it took effect, and the strategy is told on the evening it was. The careless one reads the table.",
+     "ran": "Executed",
+     "results": {
+      "earned with what was announced, won": "398729850",
+      "earned with the table, won": "577605300",
+      "newcomers the table bought before anyone was told": 12
+     },
+     "tests": [
+      "tests/experiments/test_s05_index_change.py::test_2_who_joins_is_known_two_weeks_before"
+     ],
+     "found": [],
+     "remains": "It still sells a day late."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "A sum that is right for a large company is a week's trading of a small one, and Korea takes a tax of every sale, whose rate rose on 1 January 2026 between two of these reviews.",
+     "changed": "No more than a twentieth of a day's volume, and the tax by the date of the sale: fifteen hundredths of a percent until the year ended and twenty after.",
+     "ran": "Executed",
+     "results": {
+      "earned, won": "380570635",
+      "tax paid by its rate, won": {
+       "0.0015": "7914988",
+       "0.002": "10244227"
+      }
+     },
+     "tests": [
+      "tests/experiments/test_s05_index_change.py::test_3_a_part_of_what_trades_and_a_tax_that_rose"
+     ],
+     "found": [],
+     "remains": "Selling a day after the auction."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "The funds buy at one price. Selling to them means being in the auction they are in, with an order placed before anyone knows the price, and being a part of it.",
+     "changed": "The sale goes to the closing auction of the day, as a market order on the close, at most a tenth of what the auction trades, and pays an impact that grows with the root of its part.",
+     "ran": "Executed",
+     "results": {
+      "earned selling the morning after, won": "345979024",
+      "earned selling in the auction, won": "665193463"
+     },
+     "tests": [
+      "tests/experiments/test_s05_index_change.py::test_4_sold_to_the_funds_at_their_own_price"
+     ],
+     "found": [
+      "V45-F54"
+     ],
+     "remains": "One premium, and one size."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "Everyone else has read the same announcement. What is left when more of the premium has gone, and how much money can the idea hold?",
+     "changed": "The auction's premium is swept on reviews not seen before; the capital at which its own impact takes half a percent is worked out; and the run goes through every driver.",
+     "ran": "Executed",
+     "results": {
+      "earned over four reviews by the premium, million won": {
+       "0.0": -0.124,
+       "0.015": 334.8,
+       "0.03": 678.7
+      },
+      "part of the auction and impact at 1, 10 and 100 billion won": [
+       [
+        "0.0028",
+        "0.0005"
+       ],
+       [
+        "0.0278",
+        "0.0017"
+       ],
+       [
+        "0.2778",
+        "0.0053"
+       ]
+      ]
+     },
+     "tests": [
+      "tests/experiments/test_s05_index_change.py::test_5_what_is_left_when_others_know"
+     ],
+     "found": [],
+     "remains": "What an auction pays in Seoul now is known to whoever has its tape."
+    }
+   ],
+   "limitations": "The size of the drift and of the auction's premium are the simulation's."
+  },
+  {
+   "id": "S45-06",
+   "title": "Buy the right to a share for less than it is worth, and sell the share it becomes",
+   "hypothesis": "A company that sells new shares below the market gives its holders the right to them. Holders who will not pay sell the right in the two weeks it trades, all at once, and it goes for less than the share is worth less what it costs to take up.",
+   "rationale": "A right is worth nothing on the day after its last. Whoever holds one has to pay, sell or lose it, and many of them did not ask for it.",
+   "markets": [
+    "United Kingdom"
+   ],
+   "instruments": "A share and the nil-paid rights to it, both quoted in pence.",
+   "data": "Simulated: a share at about 200 pence, two new ones for five at 120, and rights that trade below what they are worth by a part that closes as their last day nears.",
+   "conventions": [
+    "M17",
+    "M18"
+   ],
+   "modules": [
+    "allocation",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "As many shares short as rights bought: each pair is worth what it was bought at.",
+   "execution": "Next opens; from iteration 3 the rights are taken up, and the shares they become delivered against the short.",
+   "risk_and_accounting": "A price in pence and an account in pounds, a tax on what is bought, a holding that turns into a fifth more rights than it had shares, and a loan of shares.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s06_rights_issue.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s06_rights_issue.py::test_1_a_right_and_a_share_short",
+     "tests/experiments/test_s06_rights_issue.py::test_2_the_fall_that_is_no_loss",
+     "tests/experiments/test_s06_rights_issue.py::test_3_taken_up_and_delivered",
+     "tests/experiments/test_s06_rights_issue.py::test_4_what_is_lent_and_a_right_too_late",
+     "tests/experiments/test_s06_rights_issue.py::test_5_how_small_the_gap_may_be"
+    ],
+    "replay": [
+     "tests/experiments/test_s06_rights_issue.py::test_4_what_is_lent_and_a_right_too_late",
+     "tests/experiments/test_s06_rights_issue.py::test_5_how_small_the_gap_may_be"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s06_rights_issue.py::test_4_what_is_lent_and_a_right_too_late",
+     "tests/experiments/test_s06_rights_issue.py::test_5_how_small_the_gap_may_be"
+    ],
+    "paper session": [
+     "tests/experiments/test_s06_rights_issue.py::test_4_what_is_lent_and_a_right_too_late",
+     "tests/experiments/test_s06_rights_issue.py::test_5_how_small_the_gap_may_be"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "To see whether rights that trade below their worth can be had, and what the gap is worth when it closes by itself.",
+     "changed": "Rights bought at the first open after they trade, a share sold short for each, and both closed the day before the last.",
+     "ran": "Executed",
+     "results": {
+      "right bought at, pence": "53.69",
+      "worth then, pence": "60.19",
+      "earned a right, pence": "5.73",
+      "earned, pounds": "5730"
+     },
+     "tests": [
+      "tests/experiments/test_s06_rights_issue.py::test_1_a_right_and_a_share_short"
+     ],
+     "found": [],
+     "remains": "It has traded a gap and has not used a right. And the prices are pence."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "On the day the right leaves it the share falls by a ninth, and nobody has lost anything. Whatever reads the price as it was printed says sell.",
+     "changed": "A holder of the share, who keeps it and is given two rights for five; a trend read from raw closes beside one read from closes adjusted on the day, by what was known then.",
+     "ran": "Executed",
+     "results": {
+      "fall on the ex-day": -0.1141,
+      "worth the evening before, pounds": "199840",
+      "worth the morning after, share and rights, pounds": "199842",
+      "sales by the raw trend": 1,
+      "sales by the adjusted trend": 0
+     },
+     "tests": [
+      "tests/experiments/test_s06_rights_issue.py::test_2_the_fall_that_is_no_loss"
+     ],
+     "found": [],
+     "remains": "Taking up the rights."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "A right is worth more used than sold: on its last day it is 120 pence and a share. The shares it becomes are what the short owes.",
+     "changed": "The rights are taken up on the last day, each paid for, and the new shares cover the short. Nothing is traded at the end.",
+     "ran": "Executed",
+     "results": {
+      "earned a right taken up, pence": "6.5",
+      "earned taken up, pounds": "6500",
+      "earned sold at the market, pounds": "5730"
+     },
+     "tests": [
+      "tests/experiments/test_s06_rights_issue.py::test_3_taken_up_and_delivered"
+     ],
+     "found": [
+      "V45-F55"
+     ],
+     "remains": "A tax on what is bought, and a lender of the shares sold."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "Rights are bought with half a percent of tax on them, and shares are sold only as far as someone lends them. And the last day is the last: a right not used by eleven is gone.",
+     "changed": "The tax and a commission; forty thousand shares to be borrowed and no more; and a right that is taken up too late.",
+     "ran": "Executed",
+     "results": {
+      "rights bought": "40000",
+      "tax and commissions, pounds": "135.44",
+      "earned, pounds": "2464.56",
+      "lost with the rights not used, pounds": "21476"
+     },
+     "tests": [
+      "tests/experiments/test_s06_rights_issue.py::test_4_what_is_lent_and_a_right_too_late"
+     ],
+     "found": [],
+     "remains": "One issue, one gap."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "The gap was a tenth because the simulation said so. How small may it be before the tax takes it, and does a run saved while the rights are held go on?",
+     "changed": "The gap is swept over issues not seen before, set against the gap that pays the tax and nothing else, and the run goes through every driver.",
+     "ran": "Executed",
+     "results": {
+      "earned by how far below their worth they trade, pounds": {
+       "0.0": -352.8,
+       "0.02": 668.5,
+       "0.12": 5788.0
+      },
+      "gap at which nothing is earned": 0.006893,
+      "the same by hand": 0.006922
+     },
+     "tests": [
+      "tests/experiments/test_s06_rights_issue.py::test_5_how_small_the_gap_may_be"
+     ],
+     "found": [],
+     "remains": "What rights really trade at below their worth is in the tape of each issue."
+    }
+   ],
+   "limitations": "How far rights trade below their worth is the simulation's statement."
+  },
+  {
+   "id": "S45-07",
+   "title": "Be short what is dear to borrow, and leave before the lender calls",
+   "hypothesis": "Shares that are dear to borrow fall by more than their fee. What the fee does not say is that the lender may ask for them back, and does so as the price runs.",
+   "rationale": "Whoever lends a share at a third of its value a year does so because many think it will fall. They are right on most days and all leave by one door on the others.",
+   "markets": [
+    "United States"
+   ],
+   "instruments": "Twenty-four shares, each with what may be borrowed of it, for how much, and when the lender wants it back.",
+   "data": "Simulated: 170 sessions. A share falls by one and a half times its fee on average. Of the dearest, some are called back while the price climbs by a tenth a day for five days.",
+   "conventions": [
+    "M14",
+    "M32"
+   ],
+   "modules": [
+    "allocation",
+    "alt_data",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "The same sum short of each of the five dearest to borrow, chosen anew on the first session of each month.",
+   "execution": "Next opens. A lender's deadline is met by the engine, at the market's price and with the lender's premium.",
+   "risk_and_accounting": "The fee accrues each night on the night's price, weekends included. What is bought in is paid for by the strategy whose short it was.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s07_what_is_dear_to_borrow.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_1_the_dearest_on_paper",
+     "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_2_only_what_somebody_lends",
+     "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_3_every_night_is_paid_for",
+     "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_4_when_the_lender_calls",
+     "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_5_how_often_they_may_call"
+    ],
+    "replay": [
+     "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_5_how_often_they_may_call"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_5_how_often_they_may_call"
+    ],
+    "paper session": [
+     "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_5_how_often_they_may_call"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "A table of prices and of borrowing fees is all a study of this needs, it is said.",
+     "changed": "The five dearest to borrow, forty thousand dollars of each sold short every month.",
+     "ran": "Executed",
+     "results": {
+      "shares sold short": 5,
+      "earned, dollars": "104916.25",
+      "earned in shares nobody would lend, dollars": "91367.29"
+     },
+     "tests": [
+      "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_1_the_dearest_on_paper"
+     ],
+     "found": [],
+     "remains": "It sold what nobody would lend it: the dearest are dear because there are none."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "Most of what iteration 1 earned came from shares of which there were none to borrow.",
+     "changed": "Each share has what its lender offers, by the evening it was offered. An order for what cannot be borrowed is refused, and the next dearest is asked for in its place.",
+     "ran": "Executed",
+     "results": {
+      "shares nobody lends": [
+       "S05",
+       "S11",
+       "S17",
+       "S23"
+      ],
+      "shares sold short": 7,
+      "earned, dollars": "44621.17"
+     },
+     "tests": [
+      "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_2_only_what_somebody_lends"
+     ],
+     "found": [],
+     "remains": "What is borrowed is paid for, each night, and nothing here pays."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "A share that costs a third of its value a year to be short of has to fall by more than that. Iteration 2 paid nothing.",
+     "changed": "The lender's fee is taken on every night's price, weekends among them, and paid on the first of the month; the strategy learns no more than it did.",
+     "ran": "Executed",
+     "results": {
+      "earned before the fee, dollars": "44621.17",
+      "the lenders' fee, dollars": "48067.88",
+      "earned, dollars": "-3446.71",
+      "of what was earned, the lenders had": 1.077
+     },
+     "tests": [
+      "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_3_every_night_is_paid_for"
+     ],
+     "found": [],
+     "remains": "The lender has never asked for anything back at a price."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "A lender who wants shares back gives notice, and buys them in two sessions later at whatever they cost by then. Is it better to go when the letter comes?",
+     "changed": "The same book covers a share on the evening its lender calls. And one share that fell by a tenth the day before it is wanted may be sold short only above the bid.",
+     "ran": "Executed",
+     "results": {
+      "called back": 5,
+      "bought in": 2,
+      "the lenders' premium on it, dollars": "1212.21",
+      "earned by staying, dollars": "-4658.92",
+      "earned by leaving at the notice, dollars": "10296.79",
+      "orders refused by the price test": 1,
+      "sold above the bid at": "35.2"
+     },
+     "tests": [
+      "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_4_when_the_lender_calls"
+     ],
+     "found": [],
+     "remains": "One history, with its five calls."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "Five calls in one history say little. How often may lenders call before the whole idea earns nothing, and does a run stopped between a notice and its deadline go on the same?",
+     "changed": "The chance that a dear share is called back is swept over markets not seen before, for a book that stays and one that leaves; and the run goes through every driver.",
+     "ran": "Executed",
+     "results": {
+      "earned by one that stays, by the chance of a call, dollars": {
+       "0.0": "43938",
+       "0.9": "-32980"
+      },
+      "earned by one that leaves, by the chance of a call, dollars": {
+       "0.0": "43938",
+       "0.9": "5636"
+      },
+      "chance at which one that stays earns nothing": 0.5141
+     },
+     "tests": [
+      "tests/experiments/test_s07_what_is_dear_to_borrow.py::test_5_how_often_they_may_call"
+     ],
+     "found": [],
+     "remains": "The chance itself is a number to be had from a lender, and none was asked."
+    }
+   ],
+   "limitations": "How often lenders call, and how far prices run when they do, are the simulation's. No lender's book was read."
+  },
+  {
+   "id": "S45-08",
+   "title": "Learn from what companies reported, and not from what they later said they had",
+   "hypothesis": "Shares of companies whose profits outrun their cash fall behind for months after they report. A model that learns it from past reports can choose between the next ones.",
+   "rationale": "Profit is an opinion and cash is a fact; the opinion is corrected later, in public, and the price follows the correction.",
+   "markets": [
+    "United States"
+   ],
+   "instruments": "Thirty shares and their quarterly accounts: profit beyond cash, growth, and a figure that means nothing.",
+   "data": "Simulated: seven years of months. Three reports in ten flatter, and are corrected two quarters on. The price moves on a report, drifts to the truth, and moves on a correction.",
+   "conventions": [],
+   "modules": [
+    "allocation",
+    "alt_data",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "ml",
+    "model_registry",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "research",
+    "research_assistant",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "A ridge regression on every earlier report whose following quarter is over; the best five bought and the worst five sold short, a tenth of the account each.",
+   "execution": "The open after the month in which the last company reported, at half the spread.",
+   "risk_and_accounting": "Reports carry the day they were filed and the day they were corrected. Every trial of a setting is counted; the last seven quarters are read once.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s08_accounts_corrected_later.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s08_accounts_corrected_later.py::test_1_the_table_as_it_stands",
+     "tests/experiments/test_s08_accounts_corrected_later.py::test_2_each_figure_on_the_day_it_was_filed",
+     "tests/experiments/test_s08_accounts_corrected_later.py::test_3_within_each_sector_and_at_a_cost",
+     "tests/experiments/test_s08_accounts_corrected_later.py::test_5_the_quarters_nobody_looked_at"
+    ],
+    "replay": [
+     "tests/experiments/test_s08_accounts_corrected_later.py::test_5_the_quarters_nobody_looked_at"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s08_accounts_corrected_later.py::test_5_the_quarters_nobody_looked_at"
+    ],
+    "paper session": [
+     "tests/experiments/test_s08_accounts_corrected_later.py::test_5_the_quarters_nobody_looked_at"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "A table of accounts has one figure for each company and quarter, and a model wants just that.",
+     "changed": "Seven years of accounts from the table: each figure as it stands today, dated by the quarter it is of. A ridge regression on earlier quarters chooses the next ones.",
+     "ran": "Executed",
+     "results": {
+      "companies": 30,
+      "quarters traded": 20,
+      "earned, dollars": "934320.12",
+      "yearly Sharpe ratio": 1.93,
+      "weight on profit beyond cash": -0.0262
+     },
+     "tests": [
+      "tests/experiments/test_s08_accounts_corrected_later.py::test_1_the_table_as_it_stands"
+     ],
+     "found": [],
+     "remains": "Nobody had a quarter's figures on its last day, and three in ten were other figures when they came."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "The table says what is known today. A report comes six weeks after its quarter, and a correction half a year after that; the price has moved on both by then.",
+     "changed": "Each figure is told the day it was filed, and its correction the day it was made. What a fit sees of an earlier quarter is what was known when it was traded on.",
+     "ran": "Executed",
+     "results": {
+      "samples fitted on": 810,
+      "of them, corrected since": 255,
+      "earned, dollars": "75923.96",
+      "yearly Sharpe ratio": 0.2635,
+      "earned by the table, dollars": "934320.12",
+      "weight on profit beyond cash": -0.003282
+     },
+     "tests": [
+      "tests/experiments/test_s08_accounts_corrected_later.py::test_2_each_figure_on_the_day_it_was_filed"
+     ],
+     "found": [],
+     "remains": "The book leans on whichever sector happens to look good."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "Ten shares chosen from thirty are as good as a bet on a sector, when one of three has had a good quarter.",
+     "changed": "As many of each sector are bought as sold, by their rank within it, and every share costs half its spread to trade.",
+     "ran": "Executed",
+     "results": {
+      "any": {
+       "earned, dollars": "149949.85",
+       "yearly Sharpe ratio": 0.5552,
+       "yearly volatility": 0.05021,
+       "spread paid, dollars": "40155.9"
+      },
+      "within sectors": {
+       "earned, dollars": "71044.57",
+       "yearly Sharpe ratio": 0.3457,
+       "yearly volatility": 0.04014,
+       "spread paid, dollars": "39363.85"
+      }
+     },
+     "tests": [
+      "tests/experiments/test_s08_accounts_corrected_later.py::test_3_within_each_sector_and_at_a_cost"
+     ],
+     "found": [],
+     "remains": "Six of each side and a penalty of ten were not found; they were typed."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "Try enough settings and one of them is good. How good is the best of six?",
+     "changed": "Six settings, each a recorded trial that never sees the last seven quarters; the best is held to what the best of six worthless ones would show.",
+     "ran": "Executed",
+     "results": {
+      "trials recorded": 6,
+      "yearly Sharpe ratio of each": {
+       "each_side=3,neutral=True,penalty=1.0": 0.7057,
+       "each_side=3,neutral=True,penalty=300.0": 0.7138,
+       "each_side=6,neutral=True,penalty=1.0": 0.3034,
+       "each_side=6,neutral=True,penalty=300.0": 0.0368,
+       "each_side=12,neutral=True,penalty=1.0": 0.771,
+       "each_side=12,neutral=True,penalty=300.0": 0.6236
+      },
+      "the best": "each_side=12,neutral=True,penalty=1.0",
+      "the best of six worthless ones would show": 0.3795,
+      "chance it is better than nothing, looked at alone": 0.9245,
+      "chance it is better than the best of six worthless": 0.767
+     },
+     "tests": [
+      "tests/experiments/test_s08_accounts_corrected_later.py::test_4_the_best_of_six_is_the_best_of_six"
+     ],
+     "found": [],
+     "remains": "The seven quarters nobody has looked at."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "What was chosen has to work where nobody looked, once. And a model that finds something in accounts that say nothing has found itself.",
+     "changed": "The last seven quarters are read once, for the chosen settings; its trial is run again to the same record; the same learner reads accounts that prices do not follow; and the run goes through every driver.",
+     "ran": "Executed",
+     "results": {
+      "settings": "each_side=12,neutral=True,penalty=1.0",
+      "earned in the quarters kept back": 0.008535,
+      "months kept back": 22,
+      "a second reading": "refused",
+      "yearly Sharpe ratio where prices do not follow accounts": [
+       -0.1851,
+       0.3425
+      ]
+     },
+     "tests": [
+      "tests/experiments/test_s08_accounts_corrected_later.py::test_5_the_quarters_nobody_looked_at"
+     ],
+     "found": [],
+     "remains": "Seven quarters of a simulated history: real accounts come with names and dates."
+    }
+   ],
+   "limitations": "The accounts and their errors are drawn, so the size of the drift is the simulation's. What an engine must not do with a correction is the finding."
+  },
+  {
+   "id": "S45-09",
+   "title": "Trade against what a share did alone, where it is worth more than its tax",
+   "hypothesis": "What a share did in a week beyond its market is partly given back in the next. Most of it is not worth having after the cost of two trades, and less of it in Paris.",
+   "rationale": "Whoever had to trade a share this week moved it, and is not there next week. A buyer of a large French company's shares pays four tenths of a percent to the state; nobody in Frankfurt does.",
+   "markets": [
+    "Germany",
+    "France"
+   ],
+   "instruments": "Nine shares in Frankfurt and nine in Paris, in euros.",
+   "data": "Simulated: 110 weeks. A share moves with its country and alone, and gives back an eighth of what it did alone the week after. A hundred million euros of each trade in a week.",
+   "conventions": [
+    "M38"
+   ],
+   "modules": [
+    "allocation",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "portfolio_optimizer",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "A regression on the country's shares says what each did alone. Weights are the best for a given risk, under a factor model of the two countries, of nothing net, and within limits; what a purchase costs and what a sale does are in the objective.",
+   "execution": "Weekly, at the next open, for half the spread and an impact that grows with the square root of what is taken.",
+   "risk_and_accounting": "The tax is the buyer's, on French shares alone. An account of a given size moves prices by its own trades.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s09_what_reverts_after_tax.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s09_what_reverts_after_tax.py::test_1_last_weeks_losers",
+     "tests/experiments/test_s09_what_reverts_after_tax.py::test_2_what_it_did_alone",
+     "tests/experiments/test_s09_what_reverts_after_tax.py::test_3_as_much_of_each_as_it_is_worth",
+     "tests/experiments/test_s09_what_reverts_after_tax.py::test_4_worth_more_than_its_tax",
+     "tests/experiments/test_s09_what_reverts_after_tax.py::test_5_how_large_it_may_be"
+    ],
+    "replay": [
+     "tests/experiments/test_s09_what_reverts_after_tax.py::test_5_how_large_it_may_be"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s09_what_reverts_after_tax.py::test_5_how_large_it_may_be"
+    ],
+    "paper session": [
+     "tests/experiments/test_s09_what_reverts_after_tax.py::test_5_how_large_it_may_be"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "What went up most last week is said to come down. To see it before asking what it is.",
+     "changed": "The four of eighteen that did worst bought every week, and the four that did best sold, an eighth of the account each.",
+     "ran": "Executed",
+     "results": {
+      "earned a year, percent": 41.81,
+      "standard error of that": 7.377,
+      "yearly volatility, percent": 8.498,
+      "traded a week, percent of the account": 166.9
+     },
+     "tests": [
+      "tests/experiments/test_s09_what_reverts_after_tax.py::test_1_last_weeks_losers"
+     ],
+     "found": [],
+     "remains": "A share that fell with its country has not fallen alone: the bet is on the country."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "Iteration 1 bought whichever country had the worse week. Nothing says a country's week is given back.",
+     "changed": "What a regression on the country's shares explains is taken out of each return first, fitted on the forty weeks up to it.",
+     "ran": "Executed",
+     "results": {
+      "earned a year, percent": 36.49,
+      "standard error of that": 6.705,
+      "yearly volatility, percent": 7.724,
+      "traded a week, percent of the account": 167.6,
+      "volatility of iteration 1, percent": 8.498
+     },
+     "tests": [
+      "tests/experiments/test_s09_what_reverts_after_tax.py::test_2_what_it_did_alone"
+     ],
+     "found": [],
+     "remains": "Four shares an eighth each, whether they moved by two percent alone or by nine."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "A share that moved by nine percent alone is worth more of the account than one that moved by two, and one that always jumps is worth less.",
+     "changed": "Weights that are the best for their risk, by a factor model of two countries and what the last forty weeks gave back; nothing net, and next to nothing in either country.",
+     "ran": "Executed",
+     "results": {
+      "earned a year, percent": 36.52,
+      "standard error of that": 7.829,
+      "yearly volatility, percent": 9.019,
+      "traded a week, percent of the account": 173.3
+     },
+     "tests": [
+      "tests/experiments/test_s09_what_reverts_after_tax.py::test_3_as_much_of_each_as_it_is_worth"
+     ],
+     "found": [],
+     "remains": "It turns the account over every week for nothing. Nobody trades for nothing."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "A book that turns over each week pays the spread on all of it, and a tax on every French share it buys. The tax is on one side: an optimiser that charges both alike gets both wrong.",
+     "changed": "Half the spread and the French tax are charged, and then told to the objective: what a purchase costs and what a sale does, each at its own rate.",
+     "ran": "Executed",
+     "results": {
+      "told of costs": {
+       "earned a year, percent": 23.75,
+       "standard error of that": 7.244,
+       "yearly volatility, percent": 8.345,
+       "traded a week, percent of the account": 121.4,
+       "tax paid, euros": "49510.26",
+       "of what it bought, in Paris": 0.2982
+      },
+      "not told": {
+       "earned a year, percent": 18.95,
+       "standard error of that": 7.219,
+       "yearly volatility, percent": 8.316,
+       "traded a week, percent of the account": 157.6,
+       "tax paid, euros": "88146.05",
+       "of what it bought, in Paris": 0.4066
+      }
+     },
+     "tests": [
+      "tests/experiments/test_s09_what_reverts_after_tax.py::test_4_worth_more_than_its_tax"
+     ],
+     "found": [
+      "V45-F56"
+     ],
+     "remains": "An account of a million moves nothing."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "What a million earns a hundred million may not. And is it there in weeks not seen, and gone where nothing is given back?",
+     "changed": "Impact that grows with the square root of what is taken, for accounts of three sizes; another history, and one in which nothing is given back; and every driver.",
+     "ran": "Executed",
+     "results": {
+      "earned a year by millions in the account, percent": {
+       "1": 16.94,
+       "10": 2.605,
+       "30": -14.22
+      },
+      "the same, in millions": [
+       0.1694,
+       0.2605,
+       -4.267
+      ],
+      "earned a year and its standard error, percent": {
+       "another history": [
+        13.69,
+        7.918
+       ],
+       "nothing given back": [
+        6.91,
+        5.83
+       ]
+      }
+     },
+     "tests": [
+      "tests/experiments/test_s09_what_reverts_after_tax.py::test_5_how_large_it_may_be"
+     ],
+     "found": [
+      "V45-F57"
+     ],
+     "remains": "The sizes are right for the impact assumed, and it was assumed. A history of seventy weeks cannot tell seven percent a year from nothing."
+    }
+   ],
+   "limitations": "What reverts, and how much, is the simulation's. Impact has the usual shape and a coefficient nobody measured here."
+  },
+  {
+   "id": "S45-10",
+   "title": "Trade a fund in New York against its shares in Tokyo, which is shut",
+   "hypothesis": "A fund of Tokyo shares trades in New York at a discount to them or a premium. Most of it is neither: Tokyo's prices are from before New York's day. What is left can be had, by turning units into shares or shares into units.",
+   "rationale": "Nobody can trade the shares while New York is open, so the fund is the only price of them there is. Whoever buys it in a hurry pays for that, and an authorized participant can wait for Tokyo.",
+   "markets": [
+    "Japan",
+    "United States"
+   ],
+   "instruments": "A fund's units in dollars, its three shares in yen, a New York index fund, and the dollar in yen.",
+   "data": "Simulated: 130 days. Tokyo opens by six tenths of what New York did after it closed. The fund's premium over that is halved from one day to the next. Tokyo is shut for a week that New York is not.",
+   "conventions": [
+    "M13",
+    "M35"
+   ],
+   "modules": [
+    "allocation",
+    "analytics",
+    "backtesting",
+    "common",
+    "conventions",
+    "core",
+    "data",
+    "execution",
+    "instrument",
+    "lifecycle",
+    "market",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "replay",
+    "risk",
+    "runtime",
+    "strategy"
+   ],
+   "construction": "Fifty thousand units at a time, where they are far enough from what the basket will be worth.",
+   "execution": "Units at New York's close, shares at Tokyo's open, and the yen at that instant. Units are redeemed and made ten thousand at a time.",
+   "risk_and_accounting": "Two currencies. A unit's cost goes to the three shares and the cash it becomes; units made of shares are delivered against units sold short.",
+   "proposed_on": "2026-12-31",
+   "implementation": "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py",
+   "workflows": {
+    "backtest": [
+     "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_1_a_discount_to_last_prices",
+     "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_2_what_new_york_did_since",
+     "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_3_units_into_shares_and_shares_into_units",
+     "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_4_shares_that_arrive_tomorrow",
+     "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_5_how_far_is_far_enough"
+    ],
+    "replay": [
+     "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_5_how_far_is_far_enough"
+    ],
+    "replay paused, saved, restored and finished": [
+     "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_5_how_far_is_far_enough"
+    ],
+    "paper session": [
+     "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_5_how_far_is_far_enough"
+    ]
+   },
+   "iterations": [
+    {
+     "number": 1,
+     "title": "Initial formulation",
+     "why": "A fund two thirds of a percent from what it holds looks like money on the floor.",
+     "changed": "Fifty thousand units bought or sold at New York's close where they are four tenths of a percent from the basket at Tokyo's last prices, and held until they are not.",
+     "ran": "Executed",
+     "results": {
+      "typical gap to last prices": 0.006707,
+      "times": 56,
+      "earned each, dollars": 3134.0,
+      "give or take, dollars": 15180.0,
+      "earned, dollars": "175500"
+     },
+     "tests": [
+      "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_1_a_discount_to_last_prices"
+     ],
+     "found": [],
+     "remains": "Tokyo closed ten hours before. Its last prices are not what its shares are worth."
+    },
+    {
+     "number": 2,
+     "title": "Research correctness",
+     "why": "When New York falls after Tokyo has closed, the fund falls with it and its last prices do not. That is not a discount, and buying it is a bet that Tokyo will not notice.",
+     "changed": "What Tokyo opened by on earlier mornings, against what New York had done, says how much of tonight's move is still to come. Only what is left over is traded.",
+     "ran": "Executed",
+     "results": {
+      "Tokyo opens by this much of New York's move": 0.6427,
+      "of the gap to last prices, explained by New York": 0.6817,
+      "times": 36,
+      "earned each, dollars": 3028.0,
+      "give or take, dollars": 15710.0,
+      "earned, dollars": "109000"
+     },
+     "tests": [
+      "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_2_what_new_york_did_since"
+     ],
+     "found": [],
+     "remains": "The position waits a day or more for the gap to close, in a market that moves."
+    },
+    {
+     "number": 3,
+     "title": "Instrument and portfolio realism",
+     "why": "A holder of fifty thousand units need not wait for anyone to pay more for them: the fund gives the shares for them, and Tokyo opens in four hours.",
+     "changed": "Units bought are redeemed the same evening and the shares sold at Tokyo's open, the yen turned into dollars there; for units sold short the shares are bought and made into units.",
+     "ran": "Executed",
+     "results": {
+      "redeemed": 11,
+      "made": 16,
+      "times": 27,
+      "earned each, dollars": 7947.0,
+      "give or take, dollars": 4159.0,
+      "earned, dollars": "214563.5214089719864718269415",
+      "give or take of a day waited, dollars": 15710.0
+     },
+     "tests": [
+      "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_3_units_into_shares_and_shares_into_units"
+     ],
+     "found": [],
+     "remains": "No spread, no fee, and shares that arrive the moment they are asked for."
+    },
+    {
+     "number": 4,
+     "title": "Execution and risk realism",
+     "why": "Shares redeemed in the evening arrive the next day, when Tokyo has closed again. They are sold a day later than iteration 3 sold them, and two markets move on them until then.",
+     "changed": "Spreads, a commission and the fund's fee; what is redeemed arrives on the next day and is sold on the morning after; and the same with New York's index sold against it until.",
+     "ran": "Executed",
+     "results": {
+      "redeemed, sold before they arrive": {
+       "times": 11,
+       "earned each, dollars": 5640.0,
+       "give or take, dollars": 4299.0
+      },
+      "redeemed, sold when they arrive": {
+       "times": 9,
+       "earned each, dollars": -1990.0,
+       "give or take, dollars": 13720.0
+      },
+      "redeemed, and hedged until": {
+       "times": 9,
+       "earned each, dollars": 2792.0,
+       "give or take, dollars": 9820.0
+      }
+     },
+     "tests": [
+      "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_4_shares_that_arrive_tomorrow"
+     ],
+     "found": [],
+     "remains": "Tokyo's own day, which New York's index knows nothing of."
+    },
+    {
+     "number": 5,
+     "title": "Robustness",
+     "why": "How far is far enough, when each turn costs a fee and two spreads? And what does it do in a week when Tokyo is shut and the fund trades on?",
+     "changed": "The distance is swept over three tapes not seen before; the week is looked at by itself; and the run, stopped between a redemption and the sale of what it gave, goes through every driver.",
+     "ran": "Executed",
+     "results": {
+      "by how far it has to be": {
+       "0.001": {
+        "times": 179,
+        "earned each, dollars": 4508.0,
+        "give or take, dollars": 6345.0,
+        "earned, dollars": 806800.0
+       },
+       "0.003": {
+        "times": 102,
+        "earned each, dollars": 7636.0,
+        "give or take, dollars": 5733.0,
+        "earned, dollars": 778900.0
+       },
+       "0.006": {
+        "times": 39,
+        "earned each, dollars": 11150.0,
+        "give or take, dollars": 5663.0,
+        "earned, dollars": 434800.0
+       }
+      },
+      "turns begun while Tokyo was shut": 0
+     },
+     "tests": [
+      "tests/experiments/test_s10_a_fund_while_its_market_sleeps.py::test_5_how_far_is_far_enough"
+     ],
+     "found": [
+      "V45-F58"
+     ],
+     "remains": "The distance that pays depends on how wide the premium is, which is the tape's."
+    }
+   ],
+   "limitations": "The premium and the speed it goes at are the simulation's. A participant's agreement with a fund, and the hour it takes orders until, were not read."
+  }
+ ]
+}

@@ -99,6 +99,7 @@ class AllocationEngine:
         alternatives: Mapping[SetOfAlternatives, tuple[Alternative, ...]] = MappingProxyType({}),
         saleable: Mapping[str, Decimal] = MappingProxyType({}),
         unplaceable: Callable[[str], bool] | None = None,
+        exchanged: Callable[[str], bool] | None = None,
     ) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
         """
                 Processes a batch of intents, sizes them, applies cross-strategy netting,
@@ -201,6 +202,11 @@ class AllocationEngine:
                 price is no figure of the budget's (v4.5, V45-F47). Asked only of a batch
                 that comes to more than the budget: such an order then commits nothing,
                 and the others are judged without it.
+
+        ``exchanged`` says of an asset that what is sold of it is a currency the account pays
+                out of its own cash: a deal of two currencies opens no position, so long-only
+                has none to judge, and what the account holds of the one it sells is for the
+                caller's cash rules (v4.5, V45-F50). Asked only of a sale long-only would judge.
         """
         started = AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
         if not intents:
@@ -361,7 +367,9 @@ class AllocationEngine:
                     # other strategy's of (ADR-0099).
                     of = (asked[0].strategy_id, asset_id, terms.one_of)
                     held = sets.beside(of, held)
-                if not constraints.allow_shorting:
+                if not constraints.allow_shorting and not (
+                    net_qty < 0 and exchanged is not None and exchanged(asset_id)
+                ):
                     if held is None:
                         validate_net_quantity(net_qty, enforce_long_only=True)
                     else:

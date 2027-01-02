@@ -12,6 +12,7 @@ imports what it needs from here. Nothing here is public API.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from decimal import Decimal
 from typing import Final
 
@@ -34,6 +35,7 @@ from alphalab.portfolio.engine import PortfolioEngine
 from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.fx import FxRates
 from alphalab.portfolio.settlement import DeliveryConvention
+from alphalab.runtime._pipeline.cash import _spendable
 from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
 from alphalab.runtime._pipeline.exchange import _exchange_plan
 from alphalab.runtime._pipeline.instruments import (
@@ -41,7 +43,7 @@ from alphalab.runtime._pipeline.instruments import (
     _require_no_working_orders,
     _strategy_parts,
 )
-from alphalab.runtime._pipeline.lifecycle import _recorded
+from alphalab.runtime._pipeline.lifecycle import _covered, _recorded
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
 from alphalab.runtime._pipeline.records import _after_book_change, _exchanged_part
 from alphalab.runtime._pipeline.values import _in_budget_currency
@@ -255,7 +257,17 @@ def _turned_into(
         terms.cash_currency,
         reference=f"conversion:{who}",
     )
-    return _exchanged_by_a_holder(state, exchange, {who: units}, at, rates, arrives)
+    price = None
+    if terms.paid_per_unit:
+        currency = terms.cash_currency or record.currency
+        price = ACCOUNTING_CONTEXT.multiply(units, terms.paid_per_unit), currency, shares
+        free = _spendable(state, currency, at)
+        if free < price[0]:
+            raise RuntimeValidationError(
+                f"Turning {units} {record.symbol} costs {price[0]} {currency}, and the account "
+                f"has {free}."
+            )
+    return _exchanged_by_a_holder(state, exchange, {who: units}, at, rates, arrives, price)
 
 
 def _exchanged_by_a_holder(
@@ -265,8 +277,13 @@ def _exchanged_by_a_holder(
     at: float,
     rates: FxRates,
     arrives: float | None,
+    price: tuple[Decimal, str, Mapping[str, Decimal]] | None = None,
 ) -> ExecutionPipelineState:
-    """Part of a holding exchanged, in the book and in each strategy's own."""
+    """Part of a holding exchanged, in the book and in each strategy's own.
+
+    ``price`` is what its holder pays besides, in what currency, and the part of it each thing
+    received carries: it cost that as well.
+    """
 
     position = state.portfolio.positions[exchange.asset_id]
     owned = AllocationEngine.shares_of(state.allocation, exchange.asset_id)
@@ -283,8 +300,29 @@ def _exchanged_by_a_holder(
         )
         for leg, holding in plan.legs
     )
+    consideration = plan.consideration
+    if price is not None:
+        paid, currency, parts = price
+        due = ctx.subtract(consideration.get(currency, _ZERO), paid)
+        consideration = {**consideration, currency: due}
+        legs = tuple(
+            (
+                replace(
+                    holding,
+                    basis=ctx.add(
+                        holding.basis,
+                        _at_rate(
+                            state, ctx.multiply(paid, parts[holding.asset_id]), currency,
+                            holding.currency, rates, at,
+                        ),
+                    ),
+                ),
+                given,
+            )
+            for holding, given in legs
+        )  # fmt: skip
     return _booked(
-        state, exchange.asset_id, legs, plan.consideration, plan.realized, kept, dict(shares), at,
+        state, exchange.asset_id, legs, consideration, plan.realized, kept, dict(shares), at,
         rates, arrives, exchange.reference,
     )  # fmt: skip
 
@@ -334,14 +372,8 @@ def _booked(
             ),
         )  # fmt: skip
         closed = {}
-        before = state.portfolio.positions.get(holding.asset_id)
-        if before is None or before.quantity >= 0:
-            continue
-        current = _recorded(
-            evolve(current, portfolio=state.portfolio), portfolio, holding.asset_id,
-            holding.quantity,
-            ctx.divide(holding.basis, ctx.multiply(holding.quantity, size)), at,
-            holding.economics or CASH_EQUITY, parts,
+        current = _covered(
+            current, state.portfolio, holding, parts, at,
             f"CONVERSION-{holding.asset_id}-{instant_key(at)}-{reference}-{given}-{number}",
         )  # fmt: skip
     return evolve(current, allocation=allocation)

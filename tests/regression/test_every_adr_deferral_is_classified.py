@@ -368,6 +368,12 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     # ADR-0116, v4.5: dated tables.
     ("0116", "It checks what a table says of itself"): "LIM-001",
     ("0116", "It reads delimited text and rows in memory"): "LIM-001",
+    # ADR-0117 to ADR-0121, v4.5: what the first experiments found.
+    ("0117", "It keeps values, and not what holds them"): "LIM-001",
+    ("0118", "An order that cannot be paid for is not tried again"): "LIM-001",
+    ("0119", "The cost is by what was given up"): "LIM-001",
+    ("0120", "The auction's own volume is not known from a daily bar"): "LIM-001",
+    ("0121", "A cost is a rate"): "LIM-001",
 }
 
 

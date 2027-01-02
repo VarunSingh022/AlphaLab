@@ -72,6 +72,7 @@ from alphalab.execution.commission import (
 )
 from alphalab.execution.costs import (
     FREE,
+    AuctionImpact,
     BookImpact,
     BookSpread,
     ContextCommissionModel,
@@ -224,6 +225,7 @@ __all__ = [
     "Apportionment",
     "AssetCapacity",
     "AssetLiquidity",
+    "AuctionImpact",
     "AuctionReopening",
     "BookFillPolicy",
     "BookImpact",

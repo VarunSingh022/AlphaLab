@@ -178,6 +178,9 @@ def _same(left: Any, right: Any) -> None:
         for one, other in zip(left.items(), right.items(), strict=True):
             _same(one[0], other[0])
             _same(one[1], other[1])
+    elif isinstance(left, collections.deque):
+        assert left.maxlen == right.maxlen
+        _same(list(left), list(right))
     elif isinstance(left, list | tuple):
         assert len(left) == len(right)
         for one, other in zip(left, right, strict=True):
@@ -252,6 +255,8 @@ WRITTEN: tuple[tuple[Any, Any], ...] = (
     (NEW_YORK, {"zoneinfo": "America/New_York"}),
     ((1, "a"), {"tuple": [1, "a"]}),
     ((), {"tuple": []}),
+    (collections.deque([Decimal(2), "a"]), {"deque": [[{"decimal": "2"}, "a"], None]}),
+    (collections.deque([1, 2, 3], maxlen=2), {"deque": [[2, 3], 2]}),
     ({3, 1, 20}, {"set": [1, 20, 3]}),
     (frozenset({"b", "a"}), {"frozenset": ["a", "b"]}),
     ({}, {"dict": []}),
@@ -357,6 +362,7 @@ class _Values:
             [
                 held,
                 tuple(held),
+                collections.deque(held, maxlen=self.rng.choice([None, count, count + 2])),
                 pairs,
                 MappingProxyType(pairs),
                 set(pairs),
@@ -453,7 +459,6 @@ UNKEPT: tuple[tuple[str, Any, str], ...] = (
     ("bytes", b"x", r"builtins\.bytes is not kept"),
     ("complex", 1j, r"builtins\.complex is not kept"),
     ("range", range(3), r"builtins\.range is not kept"),
-    ("deque", collections.deque([1]), r"collections\.deque is not kept"),
     ("ordered dict", collections.OrderedDict(a=1), r"collections\.OrderedDict is not kept"),
     ("counter", collections.Counter("a"), r"collections\.Counter is not kept"),
     ("text of another type", _Text("x"), "_Text is not kept"),
@@ -509,6 +514,7 @@ def test_a_value_held_twice_is_not_one_that_holds_itself() -> None:
 CONTAINERS: tuple[Callable[[Any], Any], ...] = (
     lambda inner: [inner],
     lambda inner: (inner,),
+    lambda inner: collections.deque([inner], maxlen=3),
     lambda inner: {"k": inner},
     lambda inner: MappingProxyType({"k": inner}),
     lambda inner: frozenset({inner}),
@@ -592,6 +598,15 @@ OTHERWISE: tuple[tuple[str, Any, str], ...] = (
     ("no zone's name", {"zoneinfo": ""}, "is not how a zoneinfo is written"),
     ("a zone's number", {"zoneinfo": 5}, "is not how a zoneinfo is written"),
     ("a tuple of a mapping", {"tuple": {}}, r"expected a list of what it holds, found \{\}"),
+    ("a deque of one part", {"deque": [[1]]}, "is not what a deque holds and the most it may"),
+    (
+        "a deque of a mapping",
+        {"deque": [{}, None]},
+        r"expected a list of what it holds, found \{\}",
+    ),
+    ("a deque past its length", {"deque": [[1, 2], 1]}, "holds 2 and may hold 1"),
+    ("a deque's length below none", {"deque": [[], -1]}, "holds 0 and may hold -1"),
+    ("a deque's length by a bool", {"deque": [[], True]}, "holds 0 and may hold True"),
     ("members out of order", {"set": [2, 1]}, "written once each, sorted by their texts"),
     ("a member twice", {"frozenset": [1, 1]}, "written once each, sorted by their texts"),
     ("two members equal", {"set": [1, 1.0]}, "holds two members that are equal"),

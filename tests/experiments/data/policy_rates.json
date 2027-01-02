@@ -1,0 +1,103 @@
+{
+ "what": "Central banks' policy rates, percent a year, each from the day it took effect.",
+ "read_on": "2026-12-31",
+ "assumed": "That one could lend and borrow at them: an interbank rate would differ by some hundredths. The day of the Bank of Korea's January 2023 decision is the 13th; the press report read says only January.",
+ "rates": {
+  "USD": {
+   "what": "Federal funds target range, its middle",
+   "source": "https://www.federalreserve.gov/monetarypolicy/openmarket.htm",
+   "from": {
+    "2022-12-15": "4.375",
+    "2023-02-02": "4.625",
+    "2023-03-23": "4.875",
+    "2023-05-04": "5.125",
+    "2023-07-27": "5.375",
+    "2024-09-19": "4.875",
+    "2024-11-08": "4.625",
+    "2024-12-19": "4.375",
+    "2025-09-18": "4.125",
+    "2025-10-30": "3.875",
+    "2025-12-11": "3.625"
+   }
+  },
+  "AUD": {
+   "what": "Cash rate target",
+   "source": "https://www.rba.gov.au/statistics/cash-rate/",
+   "from": {
+    "2022-12-07": "3.10",
+    "2023-02-08": "3.35",
+    "2023-03-08": "3.60",
+    "2023-05-03": "3.85",
+    "2023-06-07": "4.10",
+    "2023-11-08": "4.35",
+    "2025-02-19": "4.10",
+    "2025-05-21": "3.85",
+    "2025-08-13": "3.60"
+   }
+  },
+  "EUR": {
+   "what": "Deposit facility rate",
+   "source": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html",
+   "from": {
+    "2022-12-21": "2.00",
+    "2023-02-08": "2.50",
+    "2023-03-22": "3.00",
+    "2023-05-10": "3.25",
+    "2023-06-21": "3.50",
+    "2023-08-02": "3.75",
+    "2023-09-20": "4.00",
+    "2024-06-12": "3.75",
+    "2024-09-18": "3.50",
+    "2024-10-23": "3.25",
+    "2024-12-18": "3.00",
+    "2025-02-05": "2.75",
+    "2025-03-12": "2.50",
+    "2025-04-23": "2.25",
+    "2025-06-11": "2.00"
+   }
+  },
+  "BRL": {
+   "what": "Selic target, from the day after each decision",
+   "source": "https://www.bcb.gov.br/controleinflacao/historicotaxasjuros",
+   "from": {
+    "2023-02-02": "13.75",
+    "2023-08-03": "13.25",
+    "2023-09-21": "12.75",
+    "2023-11-03": "12.25",
+    "2023-12-14": "11.75",
+    "2024-02-01": "11.25",
+    "2024-03-21": "10.75",
+    "2024-05-09": "10.50",
+    "2024-09-19": "10.75",
+    "2024-11-07": "11.25",
+    "2024-12-12": "12.25",
+    "2025-01-30": "13.25",
+    "2025-03-20": "14.25",
+    "2025-05-08": "14.75",
+    "2025-06-20": "15.00"
+   }
+  },
+  "INR": {
+   "what": "Policy repo rate; secondary sources",
+   "source": "https://stableinvestor.com/2021/10/rbi-repo-rate-history-india.html",
+   "from": {
+    "2023-02-08": "6.50",
+    "2025-02-07": "6.25",
+    "2025-04-09": "6.00",
+    "2025-06-06": "5.50",
+    "2025-12-05": "5.25"
+   }
+  },
+  "KRW": {
+   "what": "Base rate; press reports of each decision",
+   "source": "https://www.asiae.co.kr/en/article/2024101108121699458",
+   "from": {
+    "2023-01-13": "3.50",
+    "2024-10-11": "3.25",
+    "2024-11-28": "3.00",
+    "2025-02-25": "2.75",
+    "2025-05-29": "2.50"
+   }
+  }
+ }
+}
