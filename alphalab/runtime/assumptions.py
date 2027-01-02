@@ -36,7 +36,6 @@ from alphalab.runtime.exceptions import RuntimeValidationError
 
 if TYPE_CHECKING:
     from alphalab.instrument.registry import InstrumentRegistry
-    from alphalab.portfolio.account import Account
     from alphalab.runtime.execution_pipeline import ExecutionPipelineConfig, ExecutionRouting
 
 __all__ = ["ExecutionAssumptions", "conservative_execution", "describe", "execution_assumptions"]
@@ -79,9 +78,11 @@ class ExecutionAssumptions:
             them only with ``manifest_for_run(instruments=True)``. The last are
             how the account values its unsettled forwards (v4.4, ADR-0084) and
             each margin agreement it deals them under (ADR-0085), when it states
-            them, since the run's figures rest on both; and what a fill policy
-            that walks the book took its prices from (ADR-0086), when the run's
-            does.
+            them, since the run's figures rest on both; what of its cash in other
+            currencies answered for no margin (v4.5, ADR-0128); that it was marked
+            and judged once an instant was whole, when the run says so (ADR-0127,
+            see :attr:`valuation`); and what a fill policy that walks the book took
+            its prices from (ADR-0086), when the run's does.
     """
 
     routing: ExecutionRouting
@@ -158,6 +159,22 @@ class ExecutionAssumptions:
                 "than one participant's (state a SharedLiquidityCap)"
             )
         return f"the fill policy's own: {self.fill_policy}"
+
+    @property
+    def valuation(self) -> str:
+        """When the account was marked and judged, in a sentence (v4.5, V45-F84, V45-F91).
+
+        Beside :attr:`optimistic`, as :attr:`passive_fills` is: what a run made in all is the
+        same either way, and a day's return, a drawdown and a margin call are not.
+        """
+
+        if _WHOLE_INSTANTS in self.venue_conditions:
+            return _WHOLE_INSTANTS
+        return (
+            "the account was marked and judged after each record: what an order filled at stood "
+            "as its worth until the run's next record, so on bars the move of a day it traded on "
+            "is in the next day's (state JudgedAt.WHOLE_INSTANT)"
+        )
 
     def settings(self) -> Mapping[str, str]:
         """The assumptions as research settings, keyed ``execution.*``.
@@ -242,7 +259,7 @@ def execution_assumptions(
         queue_model=None if queue_model is None else describe(queue_model),
         venue_conditions=(
             *_venue_conditions(pipeline.instruments),
-            *_valuation_conditions(pipeline.account),
+            *_valuation_conditions(pipeline),
             *((_WALKS_THE_BOOK,) if walks else ()),
         ),
     )
@@ -315,18 +332,33 @@ def _count(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
 
-def _valuation_conditions(account: Account) -> tuple[str, ...]:
-    """How ``account`` values its unsettled forwards, and each agreement it margins them under.
+#: When an account was marked and judged, in a run that says it is once an instant is whole.
+_WHOLE_INSTANTS: Final = (
+    "the account was marked at the market's last prices, and held to its margin and its limits, "
+    "once every record of an instant was in (JudgedAt.WHOLE_INSTANT)"
+)
 
-    A sentence each, when it states them (ADR-0084, ADR-0085).
+
+def _valuation_conditions(pipeline: ExecutionPipelineConfig) -> tuple[str, ...]:
+    """How the run's account is valued, where it says: a sentence for each thing it states.
+
+    Its unsettled forwards (ADR-0084), each agreement it margins them under (ADR-0085), what
+    part of its other currencies answers for no margin (ADR-0128), and that it is marked and
+    judged once an instant is whole (ADR-0127).
 
     Beside the venue's conditions rather than in a field of its own: an
     experiment's identity holds the assumptions whole, so a new field would move
     every one, and a sentence only a run that states a policy has moves its own.
     """
 
+    account = pipeline.account
     valued = () if account.forwards is None else (account.forwards.statement,)
-    return (*valued, *(agreement.statement for agreement in account.agreements))
+    held_back = tuple(
+        f"{part.normalize():f} of the account's {currency} answered for no margin"
+        for currency, part in account.haircuts
+    )
+    whole = (_WHOLE_INSTANTS,) if pipeline.judged_at.value == "whole_instant" else ()
+    return (*valued, *(each.statement for each in account.agreements), *held_back, *whole)
 
 
 def _venue_conditions(registry: InstrumentRegistry | None) -> tuple[str, ...]:

@@ -64,6 +64,7 @@
    "objective": "Read every document against the engine, correct what it does not bear out, and test the engine's boundaries, compatibility, performance and packaging.",
    "deliverables": [
     "DOCUMENTATION_AUDIT.md: each statement corrected",
+    "HARDENING.md: what was examined, what it found, and what is not defended against",
     "FUTURE_CAPABILITIES.md: what a later version would need",
     "REPORT.md: the completion report"
    ],
@@ -208,9 +209,15 @@
    "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
    "where": "Apple arm64, CPython 3.12.4",
    "result": "23,384 of 23,384"
+  },
+  {
+   "commit": "0b1c4115",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "23,456 of 23,456"
   }
  ],
- "state": "Phases 1 and 2 are complete: thirty-five experiments of five iterations each, and what they and the scenarios of several strategies found, ninety findings in all, corrected. Phase 3, the documents and the hardening, is in progress.",
+ "state": "Phases 1 and 2 are complete: thirty-five experiments of five iterations each, and what they and the scenarios of several strategies found, ninety findings in all, corrected. Phase 3 is in progress: the five claims of v4.4 and the reference are corrected, and the hardening found eight more, corrected with them.",
  "log": [
   {
    "date": "2026-12-30",

@@ -82,6 +82,7 @@ Read every document against the engine, correct what it does not bear out, and t
 **Deliverables**
 
 - DOCUMENTATION_AUDIT.md: each statement corrected
+- HARDENING.md: what was examined, what it found, and what is not defended against
 - FUTURE_CAPABILITIES.md: what a later version would need
 - REPORT.md: the completion report
 
@@ -175,10 +176,11 @@ Each result is of the commit it names and of no other.
 | e51f48cb | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,788 of 22,788 |
 | 0c880cd5 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,917 of 22,917 |
 | 6546828d | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 23,384 of 23,384 |
+| 0b1c4115 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 23,456 of 23,456 |
 
 ## Where it stands
 
-Phases 1 and 2 are complete: thirty-five experiments of five iterations each, and what they and the scenarios of several strategies found, ninety findings in all, corrected. Phase 3, the documents and the hardening, is in progress.
+Phases 1 and 2 are complete: thirty-five experiments of five iterations each, and what they and the scenarios of several strategies found, ninety findings in all, corrected. Phase 3 is in progress: the five claims of v4.4 and the reference are corrected, and the hardening found eight more, corrected with them.
 
 ## Log
 

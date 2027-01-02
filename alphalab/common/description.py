@@ -41,28 +41,48 @@ def describe(value: Any) -> str:
     a restore compares and a run's identity records (ledger PER-009).
     """
 
-    if is_dataclass(value) and not isinstance(value, type):
-        body = ", ".join(f"{f.name}={describe(getattr(value, f.name))}" for f in fields(value))
-        return f"{type(value).__qualname__}({body})"
+    return _described(value, ())
+
+
+def _described(value: Any, within: tuple[object, ...]) -> str:
+    """:func:`describe`, of a ``value`` held by the objects ``within``, each found by ``is``.
+
+    ``id`` raises an audit event, which a trial's worker and a capture count on not meeting.
+
+    One that holds itself, by however many steps, is written ``...`` where it comes round, as
+    Python writes a list in itself (v4.5, V45-F93). It raised ``RecursionError`` when a run that
+    held one was saved, which said nothing of what or where.
+    """
+
     if isinstance(value, Decimal):
         return str(value)
     if isinstance(value, Enum):
         return f"{type(value).__qualname__}.{value.name}"
     if value is None or isinstance(value, bool | int | float | str):
         return repr(value)
+    if any(value is held for held in within):
+        return "..."
+    inside = (*within, value)
+    if is_dataclass(value) and not isinstance(value, type):
+        body = ", ".join(
+            f"{f.name}={_described(getattr(value, f.name), inside)}" for f in fields(value)
+        )
+        return f"{type(value).__qualname__}({body})"
     if isinstance(value, tuple | list):
-        return "(" + ", ".join(describe(item) for item in value) + ")"
+        return "(" + ", ".join(_described(item, inside) for item in value) + ")"
     if isinstance(value, Mapping):
-        entries = sorted(f"{describe(key)}: {describe(item)}" for key, item in value.items())
+        entries = sorted(
+            f"{_described(key, inside)}: {_described(item, inside)}" for key, item in value.items()
+        )
         return "{" + ", ".join(entries) + "}"
     if isinstance(value, AbstractSet):
-        return "{" + ", ".join(sorted(describe(item) for item in value)) + "}"
+        return "{" + ", ".join(sorted(_described(item, inside) for item in value)) + "}"
     # A plain configuration class -- the commission and slippage models are
     # slotted classes, not dataclasses -- is written by its stored parameters,
     # so ``PercentageCommission(rate=0.001)`` and ``(rate=0.002)`` differ.
     stored = _stored(value)
     if stored:
-        body = ", ".join(f"{name.lstrip('_')}={describe(item)}" for name, item in stored)
+        body = ", ".join(f"{name.lstrip('_')}={_described(item, inside)}" for name, item in stored)
         return f"{type(value).__qualname__}({body})"
     return f"{type(value).__module__}.{type(value).__qualname__}"
 

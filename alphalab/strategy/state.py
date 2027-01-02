@@ -106,6 +106,9 @@ class RuntimeState:
 
     strategies: Mapping[str, StrategyState] = field(default_factory=dict)
     events: tuple[StrategyRuntimeEvent, ...] = field(default_factory=tuple)
+    #: How many refusals ``events`` held and no longer does, under a policy that bounds them
+    #: (:attr:`~alphalab.runtime.retention.RetentionPolicy.refusals`, v4.5).
+    refusals_dropped: int = 0
     #: The routing index, built on first use. Derived: no part of equality.
     _reach: _Reach = field(default_factory=_Reach, init=False, repr=False, compare=False)
 
@@ -137,7 +140,7 @@ class RuntimeState:
         subscriptions as they were. Anything else builds its index afresh.
         """
 
-        state = RuntimeState(strategies=strategies, events=events)
+        state = RuntimeState(strategies, events, self.refusals_dropped)
         index = self._reach.index
         if (
             index is not None

@@ -7,10 +7,10 @@ its real public API. Every one of them runs:
 python examples/01_research.py
 ```
 
-They are **not** part of the automated test suite — the suite covers the same
-paths far more thoroughly under `tests/` — but all one hundred and fourteen are
-executed as a release gate, and a change that breaks one is a change that breaks
-a documented API.
+The automated test suite covers the same paths far more thoroughly under `tests/`,
+and holds many of the later ones to their figures (`docs/EXAMPLES.md` names the
+tests); all one hundred and fourteen are executed as a release gate, and a change
+that breaks one is a change that breaks a documented API.
 
 ---
 

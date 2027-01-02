@@ -84,7 +84,7 @@ And three grow with what a run keeps:
 - **Every order it placed**, since a venue may report on any of them late or twice: a
   few hundred bytes each, once closed, in a run that bounds its histories (ADR-0089).
 - **Every history it does not bound**: 1,700 bytes a record above. A `RetentionPolicy`
-  bounds each.
+  bounds each, what its strategies were refused among them (`refusals`, v4.5).
 - **A checkpoint** is the size of the state it captures.
 
 Construction is its own question, measured beside its solvers

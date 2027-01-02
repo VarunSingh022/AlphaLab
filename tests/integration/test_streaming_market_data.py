@@ -14,6 +14,7 @@ pinned individually around it.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from decimal import Decimal
@@ -33,7 +34,12 @@ from alphalab.market.normalization import NormalizationPolicy
 from alphalab.market.quote import Quote
 from alphalab.market.source import MarketDataSource, OrderingGuarantee
 from alphalab.market.stream import StreamConfig, StreamingSource
-from alphalab.marketdata.websocket import WebSocketError, connect_websocket
+from alphalab.marketdata.websocket import (
+    WebSocketConnection,
+    WebSocketError,
+    WebSocketTransport,
+    connect_websocket,
+)
 from tests.integration.stream_server import (
     StreamScript,
     heartbeat,
@@ -523,6 +529,80 @@ def test_a_silent_venue_is_treated_as_dead_and_reconnected() -> None:
 
     assert source.stats.reconnects == 2, "it gave up after the configured budget"
     assert len(log.connections) >= 2, "each attempt resubscribed"
+
+
+def _quote(n: int) -> dict[str, object]:
+    """The ``n``-th quote of the day, at its second."""
+
+    return quote(_SYMBOL, n, "10.0", "10.1", float(n))
+
+
+class _Restarting(WebSocketTransport):
+    """A venue's address while it restarts: the attempts named are refused."""
+
+    __slots__ = ("attempts", "refuses")
+
+    def __init__(self, refuses: set[int]) -> None:
+        super().__init__()
+        self.attempts, self.refuses = 0, refuses
+
+    def connect(self, url: str) -> WebSocketConnection:
+        self.attempts += 1
+        if self.attempts in self.refuses:
+            raise WebSocketError("The venue is down.")
+        return super().connect(url)
+
+
+@pytest.mark.parametrize(
+    ("budget", "heard", "attempts"),
+    [(None, [1.0, 2.0, 3.0], 5), (4, [1.0, 2.0, 3.0], 5), (3, [1.0], 4)],
+)
+def test_a_venue_that_is_down_for_a_while_is_tried_again(
+    budget: int | None, heard: list[float], attempts: int
+) -> None:
+    """Dropped after one quote, and refused three times before it is back (V45-F97).
+
+    Until v4.5 the first refusal ended the stream, as if the venue had closed for good.
+    """
+
+    quotes = [_quote(n) for n in (1, 2, 3)]
+    script = StreamScript(messages=quotes, drop_after=1, drop_connections=(1,),
+                          per_connection={2: quotes})  # fmt: skip
+    with run_stream(script) as (url, _, _):
+        venue = _Restarting({2, 3, 4})
+        source = StreamingSource("restarts", _config(url, max_reconnects=budget), transport=venue)
+        assert [quote.timestamp for quote in _take(source, 3)] == heard
+    assert venue.attempts == attempts and source.stats.reconnects == attempts - 1
+
+
+def test_stopping_ends_the_attempts() -> None:
+    with run_stream(StreamScript(messages=[_quote(1)], drop_after=1)) as (url, _, _):
+        venue = _Restarting(set(range(2, 10_000)))
+        source = StreamingSource("stopped", _config(url, max_reconnects=None), transport=venue)
+        begun = time.monotonic()
+        assert len(_take(source, 2, timeout=0.3)) == 1
+    assert time.monotonic() - begun < 2.0 and venue.attempts > 2
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        pytest.param("[" * 100_000, id="lists within lists"),
+        pytest.param("7" * 5_000, id="a number of five thousand digits"),
+        pytest.param('{"type": []}', id="a type that is a list"),
+        pytest.param('{"type": {"a": 1}}', id="a type that is an object"),
+        pytest.param(json.dumps({**_quote(1), "ask_size": float("nan")}), id="a size of NaN"),
+        pytest.param(json.dumps({**_quote(1), "bid": 10**400}), id="a price past any float"),
+        pytest.param(json.dumps({**_quote(1), "timestamp": None}), id="no time"),
+    ],
+)
+def test_a_message_that_cannot_be_read_is_counted_and_the_stream_goes_on(message: str) -> None:
+    """One of them ended the session that heard it, positions and all (V45-F97)."""
+
+    source = StreamingSource("malformed", _config("ws://127.0.0.1:9/"))
+    assert source._record_from(message) is None
+    assert source.stats.malformed == 1
+    assert source._record_from(json.dumps(_quote(2))) is not None
 
 
 def test_reconnects_are_bounded_and_the_stream_ends() -> None:

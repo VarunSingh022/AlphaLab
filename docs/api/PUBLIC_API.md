@@ -133,7 +133,8 @@ different keywords and validation (ledger API-001). v3.13 settled each one:
 | `research` and `portfolio_optimizer` `calculate_max_drawdown` | one function, `common.statistics.compounded_max_drawdown`, exported by both | Two copies of one loop |
 | `scheduler` and `strategy` `ClockProtocol` | one protocol, `common.time.ClockProtocol`, exported by both | Two identical protocols |
 
-The 31 names that remain shared are deliberate. Each pair is a different
+The 31 names that remained shared are deliberate, and so are the four that came with
+v4.0's documented modules (above). Each pair is a different
 contract that the name is right for in both places, and `public_api.json`
 records why:
 

@@ -186,6 +186,16 @@ def test_one_that_is_whole_or_nothing_is_not_divided(terms: OrderTerms) -> None:
     assert status == "rejected" and "over the 1755 its venue takes in one" in reason
 
 
+def test_a_quantity_mistyped_is_refused_and_not_a_million_orders() -> None:
+    """Nobody means a thousand of the largest order a venue takes (V45-F92)."""
+
+    most = 1_000 * 1755
+    run = _inputs({"S": {1: (_for(most + 65),)}}, cash=10**12).uninterrupted().run
+    assert not run.pipeline.oms.orders.orders()
+    ((status, reason),) = _told(run)
+    assert status == "rejected" and "1,000 orders at most" in reason
+
+
 def test_what_is_no_whole_number_of_lots_is_refused_whole() -> None:
     run = _inputs({"S": {1: (_for(5851),)}}).uninterrupted().run
     assert not run.pipeline.fills.to_tuple() and "65 lots" in _told(run)[0][1]

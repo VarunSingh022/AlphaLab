@@ -2,7 +2,7 @@
   "release": "4.5.0",
   "build": {
     "engine": "alphalab 4.5.0",
-    "source_digest": "f6cc9a4766c95751ef46e7162cc021a7e8cbd6ef2ef47c4a58f32dfd04ee7d15",
+    "source_digest": "5b664fb5087dcfa7db7ed7d3f2a74f242f97822c7f2d9e27f909597e22fef172",
     "tz_database": "2024a"
   },
   "environment": {
@@ -80,7 +80,7 @@
     },
     {
       "id": "REP-3",
-      "claim": "Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0, v4.2.1, v4.3.0 and v4.4.0 wrote is read by this build, or refused for the reason its upgrade documents.",
+      "claim": "Every payload v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0, v4.2.1, v4.3.0, v4.4.0 and v4.5.0 wrote is read by this build, or refused for the reason its upgrade documents.",
       "passed": true,
       "evidence": {
         "read_v3.9.0": 9,
@@ -91,6 +91,7 @@
         "read_v4.2.1": 31,
         "read_v4.3.0": 46,
         "read_v4.4.0": 74,
+        "read_v4.5.0": 37,
         "refused_as_documented": 1,
         "upgrade_warnings": 6
       }
@@ -136,7 +137,7 @@
       "claim": "The build's public API is the one docs/api/public_api.json records for this release.",
       "passed": true,
       "evidence": {
-        "manifest_digest": "5b4e8e7964ac2a8a37061a980c54da74290efb7ced0901814c17db0566511c52",
+        "manifest_digest": "6ba13a1f8267544430202ede9327ee87ceda31666595eefb1b21be8c661fd31d",
         "packages": 49,
         "documented_modules": 12,
         "exports": 3672,

@@ -27,6 +27,8 @@ smallest order, the one before gives it the difference (`in_orders`).
 - An execution algorithm cuts its children to it (`AlgorithmTerms.largest_child`).
 - One that fills whole or not at all, stands in for others, is a package's leg, or replaces another order is not
   divided. It is refused, and its strategy told.
+- So is one of more than a thousand orders. Each is an order the run keeps, and that many of the largest a venue takes
+  is a quantity mistyped (V45-F92).
 
 ---
 

@@ -462,8 +462,8 @@ the amendments in order, as the run did.
 Since v4.2.0 (ledger FUT-019) the registry snapshot carries `margin_model`, the
 account's declared margin model as `margin_model_to_primitives` writes it
 (`per_position`, or `scenario` with its scenarios, maintenance ratio and floor),
-or `None`; a payload written before reads as none. A host's own model is not
-written and is supplied back with the registry.
+or `None`; a payload written before reads as none. A host's own model is written as its type and what it
+says of itself, since v4.5, and supplied back with the registry (ADR-0129).
 
 Since v4.2.0 (ledger FUT-020) the registry snapshot also carries `controls`,
 the venues' declared price bands and halts as `controls_to_primitives` writes
@@ -523,12 +523,16 @@ serializable projection, `from_primitives(payload)` → typed snapshot,
   version, or the reason no honest upgrade exists. An upgrade supplies a value
   only when it is what the older payload already meant, and a version no
   release wrote is refused, naming the versions this build reads. The payloads
-  v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0, v4.2.1 and 4.3.0 wrote are frozen
+  v3.9.0, v3.11.0, v3.12.0, v3.13.0, v4.1.0, v4.2.1, v4.3.0, v4.4.0 and v4.5.0
+  write are frozen
   under `tests/fixtures/snapshots/` and read by every build -- v4.2.1's are every
   durable kind and envelope above, and byte for byte what v4.2.0 wrote; 4.3.0's
   add the pipeline's version 9, checkpoint 3, run provenance 1 and every term
   4.3.0 writes only when a run uses it, and its copies of v4.2.1's workloads are
-  v4.2.1's bytes but for the tracker's derived run identifiers (DET-007) -- and
+  v4.2.1's bytes but for the tracker's derived run identifiers (DET-007);
+  v4.4.0's are those again and the first of each format it moved or added; and
+  v4.5.0's are only what no release before it could write, for it writes
+  v4.4.0's byte for byte -- and
   the release certificate's REP-3 reads every release frozen there; v4.0 moved
   the pipeline from 7 to 8 and the run from 4 to 5, and reads a payload v3.13
   wrote as one that did not record how its live objects were configured

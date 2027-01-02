@@ -216,6 +216,10 @@ def restore(snapshot: OMSSnapshot) -> OMSState:
 
     The book's asset and strategy indices are rebuilt from the order array, so
     the restored book indexes exactly as the captured one did.
+
+    Raises:
+        SnapshotDecodeError: If an order is said to be working and is none of them (v4.5,
+            V45-F94).
     """
 
     book = OrderBook()
@@ -224,6 +228,10 @@ def restore(snapshot: OMSSnapshot) -> OMSState:
 
     working: dict[str, PersistentSet[OrderId]] = {}
     for order_id in snapshot.active_orders:
+        if not book.contains(order_id):
+            raise SnapshotDecodeError(
+                f"Order {order_id.value} is among active_orders and none of the orders is it."
+            )
         asset_id = book.find(order_id).asset_id
         working[asset_id] = working.get(asset_id, PersistentSet()).add(order_id)
 

@@ -256,6 +256,38 @@
    "true": "KeepsState writes the three since v4.5 (ADR-0117); a book of several instruments on bars should say it is judged once an instant is whole (ADR-0127)",
    "correction": "Both said, and the examples after the seventieth pointed to",
    "status": "Corrected"
+  },
+  {
+   "id": "DOC45-033",
+   "document": "docs/EXECUTION_REALISM.md",
+   "said": "A passage on what refuses a package had come after the one on its price, where its first words, \"So is one\", were of nothing",
+   "true": "It is of the packages refused whole",
+   "correction": "Put back where it belongs; and where a result says how it was valued is given",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-034",
+   "document": "docs/STATE_MODEL.md",
+   "said": "A host's own margin model is not written",
+   "true": "It is, by its type and what it says of itself, since v4.5 (ADR-0129)",
+   "correction": "Said",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-035",
+   "document": "docs/GLOBAL_MARKETS.md",
+   "said": "What a revision may state leaves out when a contract ends",
+   "true": "TermsRevision takes last_trade_at since v4.5 (V45-F61)",
+   "correction": "Said",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-036",
+   "document": "docs/api/PUBLIC_API.md",
+   "said": "31 names remain shared, where the page also counts 35",
+   "true": "31 remained at v3.13, and v4.0's documented modules brought four",
+   "correction": "Both said in one place",
+   "status": "Corrected"
   }
  ]
 }

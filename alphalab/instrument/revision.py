@@ -25,6 +25,7 @@ from typing import Any
 
 from alphalab.common.instant import kept_instant, stated_instant
 from alphalab.conventions.economics import InstrumentEconomics
+from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.conventions.lot import LotSpecification, lot_from_primitives
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
 from alphalab.conventions.tick import TickSchedule, tick_from_primitives, tick_to_primitives
@@ -178,7 +179,9 @@ def revisions_from_primitives(value: Any, where: str = "revisions") -> tuple[Ter
 
     try:
         return tuple(_revision(entry) for entry in value)
-    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
+    except (
+        ArithmeticError, AttributeError, KeyError, TypeError, ValueError, ConventionInputError
+    ) as exc:  # fmt: skip
         raise InstrumentInputError(f"{where} are not an instrument's revisions: {exc}.") from exc
 
 

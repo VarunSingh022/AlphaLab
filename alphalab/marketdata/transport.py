@@ -16,7 +16,7 @@ from urllib import request as urllib_request
 from urllib.parse import urlencode, urljoin, urlsplit
 
 from alphalab.common.tls import tls_context
-from alphalab.marketdata.exceptions import MarketDataError
+from alphalab.marketdata.exceptions import MarketDataError, named
 
 #: The schemes an HTTP transport opens. ``urllib`` opens many more -- given
 #: ``file:///etc/hosts`` it returns the file's bytes as if a provider had sent
@@ -32,11 +32,11 @@ def _require_http(url: str) -> None:
     parts = urlsplit(url)
     if parts.scheme not in _HTTP_SCHEMES:
         raise MarketDataError(
-            f"{url!r} is not an HTTP URL: HttpTransport opens http:// and https:// only, "
+            f"{named(url)!r} is not an HTTP URL: HttpTransport opens http:// and https:// only, "
             f"got {parts.scheme or 'no scheme'!r}."
         )
     if not parts.hostname:
-        raise MarketDataError(f"{url!r} names no host.")
+        raise MarketDataError(f"{named(url)!r} names no host.")
 
 
 class _HttpRedirectsOnly(urllib_request.HTTPRedirectHandler):
@@ -62,7 +62,8 @@ class _HttpRedirectsOnly(urllib_request.HTTPRedirectHandler):
             if urlsplit(target).scheme not in _HTTP_SCHEMES:
                 fp.close()
                 raise MarketDataError(
-                    f"{req.full_url!r} answered with a redirect to {target!r}: HttpTransport "
+                    f"{named(req.full_url)!r} answered with a redirect to {named(target)!r}: "
+                    "HttpTransport "
                     "follows a redirect to http:// or https:// only."
                 )
         return super().http_error_302(req, fp, code, msg, headers)  # type: ignore[arg-type]

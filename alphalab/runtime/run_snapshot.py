@@ -64,6 +64,7 @@ from operator import attrgetter
 from typing import Any, Final
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.exceptions import AlphaLabValidationError
 from alphalab.common.instant import holds_whole_nanoseconds
 from alphalab.execution.policy import FillPolicy
 from alphalab.market.record import MarketRecord
@@ -402,7 +403,8 @@ def restore(
 
     Raises:
         StateDecodeError: If a required live object is missing, of the wrong
-            type, or configured otherwise than the snapshot recorded.
+            type, or configured otherwise than the snapshot recorded, or the
+            record states what no run is configured with.
         RuntimeValidationError: If the restored configuration fails a validation
             ``initialize`` enforces.
     """
@@ -417,23 +419,26 @@ def restore(
         snapshot.fill_policy_description,
     )
 
-    config = RunConfig(
-        pipeline=pipeline.config,
-        mode=snapshot.mode,
-        fill_policy=fill_policy,
-        seed=snapshot.seed,
-        start_timestamp=snapshot.start_timestamp,
-        ordering=snapshot.ordering,
-        max_market_data_age_seconds=snapshot.max_market_data_age_seconds,
-        years_elapsed=snapshot.years_elapsed,
-        risk_free_rate=snapshot.risk_free_rate,
-        periods_per_year=snapshot.periods_per_year,
-        halt_on_strategy_failure=snapshot.halt_on_strategy_failure,
-        compile_analytics=snapshot.compile_analytics,
-        schedule_recording=ScheduleRecording.BESIDE
-        if snapshot.schedule_binding is None
-        else ScheduleRecording.IN_RECORD,
-    )
+    try:
+        config = RunConfig(
+            pipeline=pipeline.config,
+            mode=snapshot.mode,
+            fill_policy=fill_policy,
+            seed=snapshot.seed,
+            start_timestamp=snapshot.start_timestamp,
+            ordering=snapshot.ordering,
+            max_market_data_age_seconds=snapshot.max_market_data_age_seconds,
+            years_elapsed=snapshot.years_elapsed,
+            risk_free_rate=snapshot.risk_free_rate,
+            periods_per_year=snapshot.periods_per_year,
+            halt_on_strategy_failure=snapshot.halt_on_strategy_failure,
+            compile_analytics=snapshot.compile_analytics,
+            schedule_recording=ScheduleRecording.BESIDE
+            if snapshot.schedule_binding is None
+            else ScheduleRecording.IN_RECORD,
+        )
+    except AlphaLabValidationError as refused:
+        raise StateDecodeError(f"The record's configuration is not a run's: {refused}") from refused
     return RunState(
         config=config,
         pipeline=pipeline,

@@ -306,6 +306,7 @@ from alphalab.strategy.events import (
     TimerEvent,
     UnitsElected,
 )
+from alphalab.strategy.exceptions import StrategyValidationError
 from alphalab.strategy.protocol import StrategyProtocol, StrategyStateProtocol
 from alphalab.strategy.state import RuntimeState as StrategyRuntimeState
 from alphalab.strategy.state import StrategyState, StrategyStatus
@@ -525,11 +526,17 @@ _RETAINED: Final[
 #: The names of the pipeline's retained logs, in a fixed order.
 RETAINED_LOGS: Final = tuple(path for path, _, _ in _RETAINED)
 
+#: What a count of the refusals let go of from the strategies' log goes by, whose other events
+#: are read again (v4.5, V45-F98): beside those logs, and no log of its own.
+_REFUSALS: Final = "strategy.refusals"
+
 
 def _dropped_counts(state: ExecutionPipelineState) -> dict[str, int]:
     """Each retained log's non-zero dropped count, by its name."""
 
-    return {path: count for path, read, _ in _RETAINED if (count := read(state).dropped)}
+    counts = {path: count for path, read, _ in _RETAINED if (count := read(state).dropped)}
+    refusals = state.strategy.refusals_dropped
+    return {**counts, _REFUSALS: refusals} if refusals else counts
 
 
 def _with_dropped(
@@ -541,6 +548,9 @@ def _with_dropped(
         count = dropped.get(path, 0)
         if count:
             state = write(state, AppendOnlyLog.restored(read(state), count))
+    refusals = dropped.get(_REFUSALS, 0)
+    if refusals:
+        state = evolve(state, strategy=replace(state.strategy, refusals_dropped=refusals))
     return state
 
 
@@ -1762,8 +1772,8 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     refused request passed (V45-F53), limits what the account may have of a currency
     (ADR-0123), keeps what a strategy called a request (ADR-0125), works an order by the
     algorithm it names (ADR-0126), judges its account once an instant is whole (ADR-0127),
-    lends on part of its cash in another currency (ADR-0128), or closes what a failed strategy
-    holds (ADR-0132);
+    lends on part of its cash in another currency (ADR-0128), closes what a failed strategy
+    holds (ADR-0132), or bounds the refusals it keeps (V45-F98);
     version 10 when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
@@ -1793,6 +1803,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or snapshot.config.judged_at is not JudgedAt.EACH_RECORD
         or snapshot.config.on_failure is not OnFailure.LEAVE
         or snapshot.config.budget.keep_results
+        or snapshot.config.retention.refusals is not None
         or snapshot.config.account.haircuts
         or snapshot.config.routing is ExecutionRouting.NAMED
         or _works_as_named(snapshot)
@@ -2163,17 +2174,23 @@ def _restore_strategies(
         # Reconciled before any state is built, so a refusal returns nothing
         # partial -- the boundary rule every other decoder here keeps.
         _restore_state(record, instance)
-        strategies[record.strategy_id] = StrategyState(
-            strategy_id=record.strategy_id,
-            status=record.status,
-            instance=instance,
-            config=_restore_configuration(
-                record, instance, objects.configuration_types.get(record.strategy_id, ())
-            ),
-            subscriptions=frozenset(record.subscriptions),
-            last_error=record.last_error,
-            started=record.started,
+        config = _restore_configuration(
+            record, instance, objects.configuration_types.get(record.strategy_id, ())
         )
+        try:
+            strategies[record.strategy_id] = StrategyState(
+                strategy_id=record.strategy_id,
+                status=record.status,
+                instance=instance,
+                config=config,
+                subscriptions=frozenset(record.subscriptions),
+                last_error=record.last_error,
+                started=record.started,
+            )
+        except StrategyValidationError as exc:
+            raise StateDecodeError(
+                f"The record of strategy {record.strategy_id!r} is not one: {exc}"
+            ) from exc
     return StrategyRuntimeState(
         strategies=strategies, events=tuple(record.event for record in events)
     )
@@ -2434,37 +2451,40 @@ def _risk_limits(value: Any, where: str) -> RiskLimits:
             **{name: as_decimal(require(inner, name), f"{where}.{key}.{name}") for name in names}
         )
 
-    return RiskLimits(
-        order_size=limit("order_size", OrderSizeLimit, "max_quantity", "max_notional"),
-        position=limit("position", PositionLimit, "max_quantity", "max_notional"),
-        exposure=limit("exposure", ExposureLimit, "max_gross_exposure", "max_net_exposure"),
-        leverage=limit("leverage", LeverageLimit, "max_leverage"),
-        margin=limit("margin", MarginLimit, "max_margin_utilization"),
-        daily_loss=_daily_loss_limit(require(payload, "daily_loss"), f"{where}.daily_loss"),
-        drawdown=limit("drawdown", DrawdownLimit, "max_drawdown_pct"),
-        # Empty in a payload upgraded from version 5 or earlier: nothing before
-        # v3.12 limited a classification bucket (OFE-001).
-        classification=tuple(
-            _classification_limit(item, f"{where}.classification[{index}]")
-            for index, item in enumerate(
-                as_sequence(require(payload, "classification"), f"{where}.classification")
-            )
-        ),
-        # Written since v4.5, and only where an instrument has limits of its own.
-        instruments=tuple(
-            _instrument_limit(item, f"{where}.instruments[{index}]")
-            for index, item in enumerate(
-                as_sequence(payload.get("instruments", ()), f"{where}.instruments")
-            )
-        ),
-        # Written since v4.5, and only where a currency is limited.
-        currencies=tuple(
-            _currency_limit(item, f"{where}.currencies[{index}]")
-            for index, item in enumerate(
-                as_sequence(payload.get("currencies", ()), f"{where}.currencies")
-            )
-        ),
-    )
+    try:
+        return RiskLimits(
+            order_size=limit("order_size", OrderSizeLimit, "max_quantity", "max_notional"),
+            position=limit("position", PositionLimit, "max_quantity", "max_notional"),
+            exposure=limit("exposure", ExposureLimit, "max_gross_exposure", "max_net_exposure"),
+            leverage=limit("leverage", LeverageLimit, "max_leverage"),
+            margin=limit("margin", MarginLimit, "max_margin_utilization"),
+            daily_loss=_daily_loss_limit(require(payload, "daily_loss"), f"{where}.daily_loss"),
+            drawdown=limit("drawdown", DrawdownLimit, "max_drawdown_pct"),
+            # Empty in a payload upgraded from version 5 or earlier: nothing before
+            # v3.12 limited a classification bucket (OFE-001).
+            classification=tuple(
+                _classification_limit(item, f"{where}.classification[{index}]")
+                for index, item in enumerate(
+                    as_sequence(require(payload, "classification"), f"{where}.classification")
+                )
+            ),
+            # Written since v4.5, and only where an instrument has limits of its own.
+            instruments=tuple(
+                _instrument_limit(item, f"{where}.instruments[{index}]")
+                for index, item in enumerate(
+                    as_sequence(payload.get("instruments", ()), f"{where}.instruments")
+                )
+            ),
+            # Written since v4.5, and only where a currency is limited.
+            currencies=tuple(
+                _currency_limit(item, f"{where}.currencies[{index}]")
+                for index, item in enumerate(
+                    as_sequence(payload.get("currencies", ()), f"{where}.currencies")
+                )
+            ),
+        )
+    except RiskError as exc:
+        raise StateDecodeError(f"{where} are not a run's risk limits: {exc}") from exc
 
 
 def _currency_limit(value: Any, where: str) -> CurrencyLimit:
@@ -3246,6 +3266,8 @@ def _retention(value: Any, where: str) -> RetentionPolicy:
     for name in ("market_history", "steps", "audit_events", "results"):
         bound = require(payload, name)
         bounds[name] = None if bound is None else as_int(bound, f"{where}.{name}")
+    if "refusals" in payload:  # written only when it is stated (v4.5, V45-F98)
+        bounds["refusals"] = as_int(payload["refusals"], f"{where}.refusals")
     # Written only when true (v4.3, ADR-0055): absent is every earlier policy's False.
     keep_equity = payload.get("keep_equity", False)
     if not isinstance(keep_equity, bool):
@@ -3262,10 +3284,10 @@ def _dropped(value: Any) -> dict[str, int]:
     payload = as_mapping(value, "dropped")
     counts: dict[str, int] = {}
     for path, count in payload.items():
-        if path not in RETAINED_LOGS:
+        if path not in RETAINED_LOGS and path != _REFUSALS:
             raise StateDecodeError(
                 f"dropped names {path!r}, which is not a log a retention policy trims; it "
-                f"names one of {list(RETAINED_LOGS)}."
+                f"names one of {[*RETAINED_LOGS, _REFUSALS]}."
             )
         number = as_int(count, f"dropped.{path}")
         if number < 1:
@@ -3701,7 +3723,7 @@ def _order_news(value: Any, where: str) -> OrderNews:
     if not contributions:
         raise StateDecodeError(f"{where} is news of an order nobody asked for.")
     breached = _some_of(payload, "breached", where, _limit_passed)
-    if breached and not payload["refused"]:
+    if breached and not require(payload, "refused"):
         raise StateDecodeError(f"{where} names limits, and is of no request refused.")
     crossed: tuple[str, Decimal] | None = None
     if "crossed" in payload:

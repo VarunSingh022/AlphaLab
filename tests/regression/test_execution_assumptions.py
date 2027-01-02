@@ -23,6 +23,7 @@ from alphalab.execution import (
     PercentageCommission,
 )
 from alphalab.lifecycle.fingerprint import research_configuration
+from alphalab.runtime import JudgedAt
 from alphalab.runtime.assumptions import describe
 from alphalab.runtime.run import ExecutionMode
 from tests.integration.harness import (
@@ -95,6 +96,40 @@ def test_the_result_carries_the_assumptions_of_the_run_that_produced_it() -> Non
     )
 
     assert result.execution_assumptions == config.execution_assumptions
+
+
+def test_when_the_account_was_judged_is_stated_and_told_apart() -> None:
+    """Two experiments that differ in it have two identities (V45-F91).
+
+    An experiment's identity holds these assumptions whole. What a captured series is read from
+    is the account's worth at each instant, which is what this decides.
+    """
+
+    config = backtest_config(STRATEGY_ID)
+    plain = config.execution_assumptions
+    judged = replace(config.pipeline, judged_at=JudgedAt.WHOLE_INSTANT)
+    whole = replace(config, pipeline=judged).execution_assumptions
+
+    assert whole != plain and whole.venue_conditions == (whole.valuation,)
+    assert "after each record" in plain.valuation and "next day's" in plain.valuation
+    assert "once every record of an instant was in" in whole.valuation
+    # What no run states moves no identity an earlier release gave.
+    assert plain.venue_conditions == () and plain.settings() == whole.settings()
+
+
+def test_what_answers_for_no_margin_is_stated() -> None:
+    config = backtest_config(STRATEGY_ID)
+    account = replace(
+        config.pipeline.account, haircuts=(("BTC", Decimal("0.10")), ("EUR", Decimal(1)))
+    )
+    stated = replace(
+        config, pipeline=replace(config.pipeline, account=account)
+    ).execution_assumptions
+
+    assert stated.venue_conditions == (
+        "0.1 of the account's BTC answered for no margin",
+        "1 of the account's EUR answered for no margin",
+    )
 
 
 def test_the_assumptions_enter_a_fingerprint_as_settings() -> None:

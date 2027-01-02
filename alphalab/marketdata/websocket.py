@@ -52,6 +52,15 @@ stream hard to stop. The socket carries a read timeout and the loop re-checks
 poll interval rather than never. A stream that cannot be shut down is a process
 that cannot be shut down.
 
+What has arrived and is not yet a frame
+---------------------------------------
+A frame is taken from what has arrived only once the whole of it is there. Until
+v4.5 its header was taken first, so a peer that paused after one lost it, and the
+price that followed was read as the header of another; and a peer that stopped
+inside a frame was waited for without end, past the deadline a stream measures
+silence by. What a server sent in one piece with its answer to the handshake --
+a greeting, the first price -- was dropped (V45-F96).
+
 Not verified against a commercial venue
 ---------------------------------------
 The same statement :class:`~alphalab.marketdata.transport.HttpTransport` makes,
@@ -68,6 +77,7 @@ import hashlib
 import os
 import socket
 import struct
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -82,7 +92,7 @@ from alphalab.common.constants import DEFAULT_ENCODING
 # callers who reach it through this module. Defining a second copy is how two
 # security floors come to disagree.
 from alphalab.common.tls import MINIMUM_TLS_VERSION, tls_context
-from alphalab.marketdata.exceptions import MarketDataError
+from alphalab.marketdata.exceptions import MarketDataError, named
 
 __all__ = [
     "MINIMUM_TLS_VERSION",
@@ -98,8 +108,13 @@ _ACCEPT_GUID: Final = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 #: Frames larger than this are refused rather than allocated. A venue does not
 #: send a 64MB tick, and a length field that says it does is either corruption
-#: or someone trying to exhaust this process's memory.
+#: or someone trying to exhaust this process's memory. A message sent in several
+#: frames is held to it whole (v4.5): a peer that never finishes one would
+#: exhaust it a frame at a time.
 _MAX_FRAME_BYTES: Final = 16 * 1024 * 1024
+
+#: The most a Ping, a Pong or a Close may carry (RFC 6455, section 5.5).
+_MAX_CONTROL_BYTES: Final = 125
 
 #: How long a blocking read waits before returning to check whether the caller
 #: has asked the connection to close.
@@ -166,6 +181,8 @@ class WebSocketConnection:
     #: then returned early, so every reconnect leaked a file descriptor until
     #: garbage collection (ledger REL-001).
     _released: bool = False
+    #: How many bytes the frames of the message in progress come to (v4.5).
+    _held: int = 0
 
     @property
     def closed(self) -> bool:
@@ -184,55 +201,50 @@ class WebSocketConnection:
 
     # -- reading ---------------------------------------------------------
 
-    def _fill(self, count: int) -> bytes:
-        """Read exactly ``count`` bytes, returning to the caller on a poll timeout.
+    def _await(self, count: int) -> None:
+        """Read until ``count`` bytes have arrived and not been taken, and take none.
 
         Raises:
-            WebSocketError: If the peer closed mid-frame. A partial frame cannot
+            WebSocketError: If the peer closed first. A partial frame cannot
                 be interpreted, and guessing at the rest is how a corrupt price
                 reaches a portfolio.
-            TimeoutError: If no byte arrived within the poll interval and no
-                partial frame is outstanding, which is the caller's cue to check
-                whether it has been asked to stop.
+            TimeoutError: If nothing arrived within the poll interval, which is
+                the caller's cue to check whether it has been asked to stop.
+                What has arrived of a frame is where it was for the next call.
         """
 
         while len(self._buffer) < count:
             try:
                 chunk = self._socket.recv(65536)
             except TimeoutError:
-                if self._buffer:
-                    # Mid-frame: the rest is still coming, keep waiting.
-                    continue
                 raise
             except OSError as exc:
                 self._release()
-                raise WebSocketError(f"Reading from {self.url} failed: {exc}") from exc
+                raise WebSocketError(f"Reading from {named(self.url)} failed: {exc}") from exc
             if not chunk:
                 self._release()
                 raise WebSocketError(
-                    f"The peer at {self.url} closed the connection"
+                    f"The peer at {named(self.url)} closed the connection"
                     f"{' mid-frame' if self._buffer else ''}."
                 )
             self._buffer.extend(chunk)
 
-        taken = bytes(self._buffer[:count])
-        del self._buffer[:count]
-        return taken
-
     def _read_frame(self) -> tuple[int, bool, bytes]:
-        """One frame: ``(opcode, fin, payload)``.
+        """One frame: ``(opcode, fin, payload)``, taken once the whole of it has arrived.
 
         Raises:
             WebSocketError: On a masked server frame (the RFC forbids it), a
-                reserved bit, or a length beyond :data:`_MAX_FRAME_BYTES`.
+                reserved bit, a length beyond :data:`_MAX_FRAME_BYTES`, or a
+                control frame that is in parts or carries too much.
+            TimeoutError: If it is not all there yet. None of it is lost.
         """
 
-        header = self._fill(2)
-        first, second = header[0], header[1]
+        self._await(2)
+        first, second = self._buffer[0], self._buffer[1]
 
         if first & 0x70:
             raise WebSocketError(
-                f"The peer at {self.url} set a reserved frame bit. No extension was "
+                f"The peer at {named(self.url)} set a reserved frame bit. No extension was "
                 "negotiated, so nothing may set one."
             )
 
@@ -240,22 +252,33 @@ class WebSocketConnection:
         opcode = first & 0x0F
         masked = bool(second & 0x80)
         length = second & 0x7F
+        start = 2
 
         if length == 126:
-            length = struct.unpack("!H", self._fill(2))[0]
+            self._await(4)
+            (length,), start = struct.unpack("!H", self._buffer[2:4]), 4
         elif length == 127:
-            length = struct.unpack("!Q", self._fill(8))[0]
+            self._await(10)
+            (length,), start = struct.unpack("!Q", self._buffer[2:10]), 10
 
         if length > _MAX_FRAME_BYTES:
             raise WebSocketError(
-                f"The peer at {self.url} announced a {length}-byte frame, beyond the "
+                f"The peer at {named(self.url)} announced a {length}-byte frame, beyond the "
                 f"{_MAX_FRAME_BYTES}-byte limit. It is refused rather than allocated."
             )
+        if opcode & 0x8 and (not fin or length > _MAX_CONTROL_BYTES):
+            raise WebSocketError(
+                f"The peer at {named(self.url)} sent a control frame "
+                f"{'in parts' if not fin else f'of {length} bytes'}. One is whole, and of "
+                f"{_MAX_CONTROL_BYTES} bytes at most."
+            )
 
-        key = self._fill(4) if masked else b""
-        payload = self._fill(length) if length else b""
+        whole = start + (4 if masked else 0) + length
+        self._await(whole)
+        payload = bytes(self._buffer[whole - length : whole])
         if masked:
-            payload = _mask(payload, key)
+            payload = _mask(payload, bytes(self._buffer[start : start + 4]))
+        del self._buffer[:whole]
 
         return opcode, fin, payload
 
@@ -310,20 +333,28 @@ class WebSocketConnection:
             if opcode == _Opcode.CONTINUATION:
                 if not self._fragments:
                     raise WebSocketError(
-                        f"The peer at {self.url} sent a continuation frame with no "
+                        f"The peer at {named(self.url)} sent a continuation frame with no "
                         "message to continue."
                     )
-                self._fragments.append(payload)
+                self._held += len(payload)
+                if self._held > _MAX_FRAME_BYTES:
+                    raise WebSocketError(
+                        f"The peer at {named(self.url)} sent a message of more than "
+                        f"{_MAX_FRAME_BYTES} bytes in parts, and has not finished it. It is "
+                        "refused rather than kept."
+                    )
+                if payload:
+                    self._fragments.append(payload)
             elif opcode in {_Opcode.TEXT, _Opcode.BINARY}:
                 if self._fragments:
                     raise WebSocketError(
-                        f"The peer at {self.url} began a new message before finishing "
+                        f"The peer at {named(self.url)} began a new message before finishing "
                         "the fragmented one in progress."
                     )
                 self._fragment_opcode = _Opcode(opcode)
-                self._fragments = [payload]
+                self._fragments, self._held = [payload], len(payload)
             else:
-                raise WebSocketError(f"The peer at {self.url} sent opcode {opcode:#x}.")
+                raise WebSocketError(f"The peer at {named(self.url)} sent opcode {opcode:#x}.")
 
             if not fin:
                 continue
@@ -336,7 +367,7 @@ class WebSocketConnection:
                 return complete.decode(DEFAULT_ENCODING)
             except UnicodeDecodeError as exc:
                 raise WebSocketError(
-                    f"The peer at {self.url} sent a text frame that is not valid "
+                    f"The peer at {named(self.url)} sent a text frame that is not valid "
                     f"{DEFAULT_ENCODING}: {exc}."
                 ) from exc
 
@@ -381,7 +412,7 @@ class WebSocketConnection:
             self._socket.sendall(bytes(header) + _mask(payload, key))
         except OSError as exc:
             self._release()
-            raise WebSocketError(f"Writing to {self.url} failed: {exc}") from exc
+            raise WebSocketError(f"Writing to {named(self.url)} failed: {exc}") from exc
 
     def send(self, message: str) -> None:
         """Send one text message -- a subscription request, typically.
@@ -392,7 +423,7 @@ class WebSocketConnection:
 
         if self._closed:
             raise WebSocketError(
-                f"The connection to {self.url} is closed; nothing is sent on it. "
+                f"The connection to {named(self.url)} is closed; nothing is sent on it. "
                 "Reconnect and resubscribe."
             )
         self._send_frame(_Opcode.TEXT, message.encode(DEFAULT_ENCODING))
@@ -440,26 +471,36 @@ def connect_websocket(
         url: ``ws://host:port/path`` or ``wss://...``.
         headers: Extra request headers -- an API key, typically. Never logged
             by this module.
-        timeout_seconds: How long to wait for the handshake. Afterwards the
-            socket carries a short poll timeout instead, so that a blocked
-            reader can still notice a close.
+        timeout_seconds: How long to wait for the handshake, all of it however
+            slowly it comes. Afterwards the socket carries a short poll timeout
+            instead, so that a blocked reader can still notice a close.
 
     Raises:
-        WebSocketError: If the URL is not a WebSocket URL, the connection fails,
-            or the handshake is not answered correctly.
+        WebSocketError: If the URL is not a WebSocket URL, a header holds a line
+            break, the connection fails, or the handshake is not answered
+            correctly or in time.
     """
 
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        stated = parts.port
+    except ValueError as exc:
+        raise WebSocketError(f"{named(url)!r} is not a WebSocket URL: {exc}.") from exc
     if parts.scheme not in {"ws", "wss"}:
         raise WebSocketError(
-            f"{url!r} is not a WebSocket URL: expected a ws:// or wss:// scheme, "
+            f"{named(url)!r} is not a WebSocket URL: expected a ws:// or wss:// scheme, "
             f"got {parts.scheme!r}."
         )
     if not parts.hostname:
-        raise WebSocketError(f"{url!r} names no host.")
+        raise WebSocketError(f"{named(url)!r} names no host.")
+    for name, value in (headers or {}).items():
+        # A key read from a file with its line's end would end the header there, and what
+        # followed it would be read as more of the request.
+        if any(mark in f"{name}{value}" for mark in "\r\n\0"):
+            raise WebSocketError(f"The value of the header {name!r} holds a line break.")
 
     secure = parts.scheme == "wss"
-    port = parts.port or (443 if secure else 80)
+    port = stated or (443 if secure else 80)
     resource = parts.path or "/"
     if parts.query:
         resource = f"{resource}?{parts.query}"
@@ -488,13 +529,13 @@ def connect_websocket(
             # protocol floor and why it is stated rather than inherited.
             raw = tls_context().wrap_socket(raw, server_hostname=parts.hostname)
         raw.sendall(payload)
-        response = _read_handshake(raw, url)
+        response, arrived = _read_handshake(raw, named(url), timeout_seconds)
     except WebSocketError:
         raw.close()
         raise
     except OSError as exc:
         raw.close()
-        raise WebSocketError(f"The handshake with {url} failed: {exc}") from exc
+        raise WebSocketError(f"The handshake with {named(url)} failed: {exc}") from exc
 
     # SHA-1 here is RFC 6455 section 4.1, not a security choice: the accept
     # token proves the peer read the key, and the RFC fixes the algorithm.
@@ -505,26 +546,36 @@ def connect_websocket(
     if accepted != expected:
         raw.close()
         raise WebSocketError(
-            f"{url} answered the handshake with Sec-WebSocket-Accept {accepted!r}, "
+            f"{named(url)} answered the handshake with Sec-WebSocket-Accept {accepted!r}, "
             f"and this client sent a key requiring {expected!r}. The peer is not "
             "speaking WebSocket, and nothing it sends will be read as frames."
         )
 
     # Short timeout from here on: `messages()` uses its expiry to notice `close()`.
     raw.settimeout(_POLL_SECONDS)
-    return WebSocketConnection(url, raw)
+    return WebSocketConnection(url, raw, arrived)
 
 
-def _read_handshake(raw: socket.socket, url: str) -> dict[str, str]:
-    """Read the HTTP response to the upgrade request and return its headers.
+def _read_handshake(
+    raw: socket.socket, url: str, timeout_seconds: float
+) -> tuple[dict[str, str], bytearray]:
+    """Read the HTTP response to the upgrade request: its headers, and what came after them.
+
+    A server may send its first frames in one piece with its answer. They are the
+    connection's to read, and not part of the handshake.
 
     Raises:
-        WebSocketError: If the status is not ``101``, or the response ends
-            before its headers do.
+        WebSocketError: If the status is not ``101``, the response ends before
+            its headers do, or it has not come in ``timeout_seconds``.
     """
 
     buffer = bytearray()
+    ends = time.monotonic() + timeout_seconds
     while b"\r\n\r\n" not in buffer:
+        left = ends - time.monotonic()
+        if left <= 0:
+            raise WebSocketError(f"{url} had not answered the handshake in {timeout_seconds}s.")
+        raw.settimeout(left)
         chunk = raw.recv(4096)
         if not chunk:
             raise WebSocketError(f"{url} closed the connection during the handshake.")
@@ -532,7 +583,7 @@ def _read_handshake(raw: socket.socket, url: str) -> dict[str, str]:
         if len(buffer) > 65536:
             raise WebSocketError(f"{url} sent an oversized handshake response.")
 
-    head, _, _ = buffer.partition(b"\r\n\r\n")
+    head, _, arrived = buffer.partition(b"\r\n\r\n")
     lines = head.decode(DEFAULT_ENCODING, errors="replace").split("\r\n")
     status = lines[0]
     if " 101" not in status:
@@ -546,7 +597,7 @@ def _read_handshake(raw: socket.socket, url: str) -> dict[str, str]:
         name, separator, value = line.partition(":")
         if separator:
             headers[name.strip().lower()] = value.strip()
-    return headers
+    return headers, arrived
 
 
 class WebSocketTransport:

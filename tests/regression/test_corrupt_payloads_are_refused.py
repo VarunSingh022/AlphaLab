@@ -30,6 +30,14 @@ registry nine ways and restoring each found 254 of 16,677 that escaped v4.3.0
 as raw errors -- a scenario's moves or a repriced option that is no mapping, a
 settlement lag of infinite days, an instrument an older version's upgrade could
 not read -- and every one is a ``StateDecodeError`` now.
+
+**So is a run** (v4.5, V45-F94). Damaging every field of seventeen replays and eighteen
+registries v4.5 froze twenty ways, and restoring each as well as reading it, found 360 of
+324,620 refused under another name than the restore's own, one of them as a bare
+``KeyError``, and a seventh of v4.4's fields found no other kind: an order said to be working
+that is none of them, a subscription to no topic, an algorithm of no slices, a price at which
+a contract is worth nothing. Each is the restore's ``StateDecodeError`` now. What it says it
+refuses as a ``RuntimeValidationError``, a configuration at odds with itself, still is one.
 """
 
 from __future__ import annotations
@@ -45,10 +53,13 @@ from typing import Any
 
 import pytest
 
+from alphalab.backtesting import replay_snapshot as replays
+from alphalab.broker import snapshot as broker
 from alphalab.broker.snapshot import BrokerSnapshotDecodeError
 from alphalab.instrument import snapshot as registry
 from alphalab.oms.snapshot import SnapshotDecodeError as OMSSnapshotDecodeError
 from alphalab.persistence.exceptions import StateDecodeError
+from alphalab.runtime.exceptions import RuntimeValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures" / "snapshots"
@@ -324,3 +335,83 @@ def test_a_seeded_sample_of_damaged_registries_is_refused_or_restored(release: s
                 except Exception as exc:  # the defect this test exists to find
                     escaped.append(f"{path_to.name} {path} {value}: {type(exc).__name__}: {exc}")
     assert not escaped, escaped[:10]
+
+
+# --------------------------------------------------------------------------- #
+# A run, restored
+# --------------------------------------------------------------------------- #
+
+#: What a restore promises to refuse a payload by: its decoder's own errors, and a
+#: configuration at odds with itself by the one that would refuse to start it.
+PROMISED = (*DECLARED, RuntimeValidationError)
+
+
+def _replay(release: str, name: str) -> tuple[Any, Callable[[Any], None]]:
+    """A frozen paused replay, and what reads and restores one with its workload's objects."""
+
+    workloads = importlib.import_module(
+        f"tests.regression.{release.replace('.', '_')}_workloads"
+    )  # fmt: skip
+    payload = json.loads((FIXTURES / release / name).read_text(encoding="utf-8"))
+    inputs = workloads.BY_FIXTURE[name].inputs()
+    return payload, lambda damaged: inputs.restore(replays.from_primitives(damaged))
+
+
+@pytest.mark.parametrize(
+    ("release", "name", "field", "value"),
+    [
+        ("v4.5.0", "crossed", ("oms", "orders"), []),
+        ("v4.5.0", "timers", ("subscriptions",), []),
+        ("v4.5.0", "timers", ("subscriptions", 0), "news"),
+        ("v4.5.0", "named_plan", ("algorithm", "slices"), 0),
+        ("v4.5.0", "named_plan", ("terms", "largest"), "-1"),
+        ("v4.5.0", "named_limit", ("untold", 0, "refused"), DELETE),
+        ("v4.5.0", "currency_limits", ("currencies", 1, "currency"), None),
+        ("v4.5.0", "quoted_in_yield", ("value", "face"), "1E+40"),
+        ("v4.5.0", "quoted_in_yield", ("positions", 0, "market_price"), "1E+40"),
+        ("v4.4.0", "walked_plan", ("terms", "increment"), "0"),
+    ],
+)
+def test_a_damaged_run_is_refused_by_its_restore(
+    release: str, name: str, field: tuple[Any, ...], value: Any
+) -> None:
+    payload, restored = _replay(release, f"replay_{name}.json")
+    restored(payload)
+    path = _first(payload, lambda each: each[-len(field) :] == field)
+
+    with pytest.raises(DECLARED):
+        restored(_changed(payload, path, value))
+
+
+@pytest.mark.parametrize("release", ["v4.4.0", "v4.5.0"])
+def test_a_seeded_sample_of_damaged_runs_is_refused_or_restored(release: str) -> None:
+    rng = random.Random(20270102)
+    escaped: list[str] = []
+    for path_to in sorted((FIXTURES / release).glob("replay_*.json")):
+        payload, restored = _replay(release, path_to.name)
+        candidates = [path for path, _ in _paths(payload) if path[0] != "schema_version"]
+        for path in rng.sample(candidates, min(12, len(candidates))):
+            for value in (DELETE, "x", [], math.inf, "NaN", -1):
+                try:
+                    restored(_changed(payload, path, value))
+                except PROMISED:
+                    continue
+                except Exception as exc:  # the defect this test exists to find
+                    escaped.append(f"{path_to.name} {path} {value}: {type(exc).__name__}: {exc}")
+    assert not escaped, escaped[:10]
+
+
+def test_a_broker_and_a_run_are_refused_by_their_restores() -> None:
+    from alphalab.runtime import run_snapshot
+    from tests.regression import test_a_branched_run_is_recorded as branch
+
+    folder = FIXTURES / "v4.4.0"
+    payload = json.loads((folder / "broker.json").read_text(encoding="utf-8"))
+    bound = _first(payload, lambda path: len(path) == 2 and path[0] == "order_bindings")
+    with pytest.raises(BrokerSnapshotDecodeError, match="order_bindings"):
+        broker.restore(broker.from_primitives(_changed(payload, bound, "")))
+
+    payload = json.loads((folder / "run_branch.json").read_text(encoding="utf-8"))
+    damaged = run_snapshot.from_primitives(_changed(payload, ("seed",), -1))
+    with pytest.raises(StateDecodeError, match="seed"):
+        run_snapshot.restore(damaged, branch._objects())

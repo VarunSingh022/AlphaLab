@@ -8,7 +8,9 @@ imports what it needs from here. Nothing here is public API.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
+from typing import Final
 
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.evolve import evolve
@@ -21,6 +23,16 @@ from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.packing import packed
 from alphalab.runtime._pipeline.resale import _still_held_back
 from alphalab.runtime.retention import slack, trimmed
+from alphalab.strategy.events import (
+    AmendRefused,
+    CancelRefused,
+    CapitalRefused,
+    ConversionRefused,
+    ExerciseRefused,
+    PackageRefused,
+    PublishRefused,
+)
+from alphalab.strategy.state import RuntimeState
 
 
 def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
@@ -72,7 +84,41 @@ def retained(state: ExecutionPipelineState) -> ExecutionPipelineState:
         kept = trimmed(log, bound)
         if kept is not log:
             changes[name] = kept
+
+    strategy = _fewer_refusals(state.strategy, policy.refusals)
+    if strategy is not state.strategy:
+        changes["strategy"] = strategy
     return packed(evolve(state, **changes) if changes else state)
+
+
+#: What is recorded of a request the run did not carry out, and nothing reads again.
+_REFUSED: Final = (
+    AmendRefused, CancelRefused, CapitalRefused, ConversionRefused, ExerciseRefused,
+    PackageRefused, PublishRefused,
+)  # fmt: skip
+
+
+def _fewer_refusals(strategy: RuntimeState, bound: int | None) -> RuntimeState:
+    """``strategy`` with its log's oldest refusals let go of, once ``bound`` is well passed.
+
+    Its elections and its failures stay, whatever their number: later steps read them
+    (v4.5, V45-F98). They are few, so the log is read whole only once in a while.
+    """
+
+    events = strategy.events
+    if bound is None or len(events) <= bound + slack(bound):
+        return strategy
+    over = sum(isinstance(event, _REFUSED) for event in events) - bound
+    if over <= slack(bound):
+        return strategy
+    kept, left = [], over
+    for event in events:
+        if left and isinstance(event, _REFUSED):
+            left -= 1
+        else:
+            kept.append(event)
+    dropped = strategy.refusals_dropped + over
+    return replace(strategy.evolved(strategy.strategies, tuple(kept), ()), refusals_dropped=dropped)
 
 
 def _in_the_open_instant(events: AppendOnlyLog[MarketEvent], bound: int | None) -> bool:

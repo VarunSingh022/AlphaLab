@@ -1,0 +1,173 @@
+{
+  "written_by": "docs/audit/scripts/generate_v4_5_0_snapshot_fixtures.py",
+  "replays": {
+    "replay_whole_instant.json": {
+      "workload": "tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py",
+      "paused_after": 3,
+      "records": 14,
+      "uninterrupted_result_id": "17dd8e3ef96b6de9993ea97c53aee92e31d650e0bb584ee6e369701197371943"
+    },
+    "replay_haircut.json": {
+      "workload": "tests/integration/test_what_other_currencies_answer_for.py",
+      "paused_after": 3,
+      "records": 5,
+      "uninterrupted_result_id": "b3a4536e20cadbe7406563d7d18dd2d015f63ed2f0074fd2d05d5bf2b493dd32"
+    },
+    "replay_own_terms.json": {
+      "workload": "tests/integration/test_a_researchers_own_terms_are_saved.py",
+      "paused_after": 5,
+      "records": 10,
+      "uninterrupted_result_id": "2996214b5bf725b06939393eb7124381bdb0ddf76937ed9deb62489ca3f83f5c"
+    },
+    "replay_crossed.json": {
+      "workload": "tests/integration/test_what_strategies_sell_each_other.py",
+      "paused_after": 6,
+      "records": 8,
+      "uninterrupted_result_id": "0172881cfd1611f477f64d3eeb5321d6f7fb509fba4ad18f819b09ee5eeb0a0d"
+    },
+    "replay_failed_strategy.json": {
+      "workload": "tests/integration/test_a_failed_strategy_is_closed_out.py",
+      "paused_after": 7,
+      "records": 16,
+      "uninterrupted_result_id": "0b1b880184f1581b3186bddb58631945d38b74c9a2cb37786545ddccd2eae049"
+    },
+    "replay_answers.json": {
+      "workload": "tests/integration/test_what_strategies_tell_each_other.py",
+      "paused_after": 2,
+      "records": 4,
+      "uninterrupted_result_id": "cae5de98d42c30f6388e3f30272370a8cf060360411eebd10a255b90888f6679"
+    },
+    "replay_timers.json": {
+      "workload": "tests/integration/test_a_strategy_asks_to_be_woken.py",
+      "paused_after": 2,
+      "records": 4,
+      "uninterrupted_result_id": "37d44f8b18207b31281e4adca7b1f2626df84b51650e33dbad9aa7d9c465f4b2"
+    },
+    "replay_named_requests.json": {
+      "workload": "tests/integration/test_a_request_is_known_by_its_name.py",
+      "paused_after": 6,
+      "records": 14,
+      "uninterrupted_result_id": "c4b8481587b66b027c77ab7e9cd6e8f57edf053355250e2e3e4f6e79de3f2881"
+    },
+    "replay_named_plan.json": {
+      "workload": "tests/integration/test_a_venues_largest_order.py",
+      "paused_after": 3,
+      "records": 12,
+      "uninterrupted_result_id": "3fe146ad6f08b66c16578337caf17e389c3ddb7d7bc0479b924ae02b58052433"
+    },
+    "replay_named_limit.json": {
+      "workload": "tests/regression/test_a_refusal_says_which_limit.py",
+      "paused_after": 3,
+      "records": 16,
+      "uninterrupted_result_id": "398e53a300cd4511fb81007746f4cc89ab2d8adb0fe42987fc467ef9eda2274f"
+    },
+    "replay_refusals.json": {
+      "workload": "tests/regression/test_refusals_are_let_go_of.py",
+      "paused_after": 40,
+      "records": 60,
+      "uninterrupted_result_id": "242478e88ac3e5f6546a0ca3170bfdc85325f72362a5e8f9363dee4d9b717727"
+    },
+    "replay_conversion.json": {
+      "workload": "tests/integration/test_a_holder_converts_what_it_holds.py",
+      "paused_after": 7,
+      "records": 10,
+      "uninterrupted_result_id": "f88a8d8173e3a048a46ca9d826ac2752c806c66ad4aa8fc29eb2f1fde847b762"
+    },
+    "replay_share_taken.json": {
+      "workload": "tests/integration/test_a_liquidity_cap_is_the_runs.py",
+      "paused_after": 4,
+      "records": 10,
+      "uninterrupted_result_id": "60430f56a635709230f1954aa73f580b5c7dfc7df0b1032cb5cccaeedd93cc05"
+    },
+    "replay_currency_limits.json": {
+      "workload": "tests/integration/test_what_currency_deals_leave_open.py",
+      "paused_after": 6,
+      "records": 40,
+      "uninterrupted_result_id": "ae7ce8532c334dd26df91c75dfb58d4356070c3b669c2de1df4d6adff3c3bb7b"
+    },
+    "replay_delivered_rules.json": {
+      "workload": "tests/integration/test_a_locked_limit_and_a_short_sales_price.py",
+      "paused_after": 4,
+      "records": 6,
+      "uninterrupted_result_id": "0f68ce83f0f192d91f175579d7c1071951358a62202ddeed802289cf53def33a"
+    },
+    "replay_changing_terms.json": {
+      "workload": "tests/integration/test_terms_that_change_during_a_run.py",
+      "paused_after": 3,
+      "records": 7,
+      "uninterrupted_result_id": "3c4dd0f8ded20f7c98f2e5c3a3a841c14bbcc7cdb694cd2f9430d9513dcccf24"
+    },
+    "replay_payable_dividend.json": {
+      "workload": "tests/integration/test_a_dividend_is_earned_and_then_paid.py",
+      "paused_after": 4,
+      "records": 7,
+      "uninterrupted_result_id": "63b6dd57621beca4fdb22d7cf78ec940dc3cf2f586c34e9c94f37cbd6651a0c4"
+    },
+    "replay_quoted_in_yield.json": {
+      "workload": "tests/integration/test_what_a_contract_is_worth.py",
+      "paused_after": 3,
+      "records": 5,
+      "uninterrupted_result_id": "bfd5883b5beafe8e4c8e79e0a875e33e85a3e150e5b45dea2ee5d6e1b0ee7bd2"
+    }
+  },
+  "registries": {
+    "instrument_whole_instant.json": "53e738eefd48404b947dd739703d1e07a3419662193c5d2fa213faa1e203b628",
+    "instrument_haircut.json": "53bc340fbb9d30d82a044d763ee94c709e01d0cabadb02c85a02f89e7645d0e3",
+    "instrument_own_terms.json": "b0246a9e716f5dfbaad7d4c3f8b5edcce6d90284e4a028e1c02dd2d06a058975",
+    "instrument_crossed.json": "68b90442ba7ac31e85d707925ecd8f5eda1193fe77f3757f018873afecf9e685",
+    "instrument_failed_strategy.json": "d298f20ceb369a05ce13e8e90cc518db795162b91145a9f1d8f05adfa0106ca5",
+    "instrument_answers.json": "9aa633a61a56b6f07e95966e0d10c65c2579d62d75325f416a7adda2d776df0e",
+    "instrument_timers.json": "a77d796801e5b1c687c7a6164582ca5a4917a5e27139525eb84e01502a89a0f4",
+    "instrument_named_requests.json": "6762919dd6fe5eb71715748b1164ffebc9af9a588fa550667c6acad6598101af",
+    "instrument_named_plan.json": "d1a22ca0aa99ba11f10cb69284722336c8809e62628186f286144c4166198e5f",
+    "instrument_named_limit.json": "24204d193fb958092bd1b110060b49337833e668210fa6a8306a395c1e78128d",
+    "instrument_refusals.json": "b3f5e484512f00df070098b6af4defa5f60e1129e366c8074f7c64fd4c1c0880",
+    "instrument_conversion.json": "6814ac3e3ff975a484c78cf4fef6d3a9c587955e654c663294082baf95ff6c23",
+    "instrument_share_taken.json": "f9ecaf2a535ce49a8e30838571f07b07bc9db7d617bf6c993840999e9293fce2",
+    "instrument_currency_limits.json": "0baacbc095d673a6789870461078c85e3df360923d12c6c52ede826d4a28a442",
+    "instrument_delivered_rules.json": "faaa257027ddcb3f28c93726e12c8d69e894eebf1d6864d863d8f2576df524b1",
+    "instrument_changing_terms.json": "8d6cab08b4e22f54d474216b7bdc9f31fb2cd8c217cdb382281a0712cc9bb52f",
+    "instrument_payable_dividend.json": "19ed0863bd23c20cd332b0272d53c10f17d357c81b7fd93af3881309949906ee",
+    "instrument_quoted_in_yield.json": "aa839988aeebdb64498f477d1ac63f23e60e5fedc072bcef108acd0aad9f748a",
+    "instrument_every_contract.json": "32925400a5c367af85e9bdc6c9014ab389e8526e320c4831ae7186361a9d183a"
+  },
+  "files": {
+    "instrument_answers.json": "180159354114544516fc40c8efeb8ba96c9bc5952b4eca6d17910a468365a12c",
+    "instrument_changing_terms.json": "d1380063cb5ba95017f0d9430076d63fe8208df0d1b3030d727d8e694ced3a94",
+    "instrument_conversion.json": "a2e240499875cd7113d1f722883744f8094bbe85e41559f71280f05b2810635e",
+    "instrument_crossed.json": "6b76e0fce94b5523bec2b3dc494d9225293871c8345c0208d61b807f2dc81a35",
+    "instrument_currency_limits.json": "b9d6d35bae130c6284717dcf5fb9ec2a41226cde661476adc3f198c01c35ae4f",
+    "instrument_delivered_rules.json": "e259a983db2c1deddeae1b9728aadef43c2fb9c3fce0b68c0f2e88ad08f269bb",
+    "instrument_every_contract.json": "270844230c9e836c2cd6ea7025d6a5e8f1a4bf6898710877dfc9afe0f47d31b1",
+    "instrument_failed_strategy.json": "8cf7625e8f65b3a63a99adaccd5b472f21156f922d6f0f24dc112b27ae291808",
+    "instrument_haircut.json": "34f282c21c40f43105a490173c56f19f1222b30fb9e3571625046199f9f25cac",
+    "instrument_named_limit.json": "cc07d1e5a4f775c2f8fa039cba88a218f8abbc30f4406dff15f3776260967e70",
+    "instrument_named_plan.json": "ae24d6bad9ebbc7ea1238b74019502d64780304ae761bcdfae5a93a67f912699",
+    "instrument_named_requests.json": "ead5f999115e135b0141ebfabf9798c65588216c84d26e32f7a6b5ea452ce402",
+    "instrument_own_terms.json": "c7658a9ac5279b303399a5097aa037b8f1b9cc929b01cbac0a862cb95f2da753",
+    "instrument_payable_dividend.json": "db15771cd06904d6f73fb505c9bcdcf1b97220c12df4cf4cc4c4432d80f6b628",
+    "instrument_quoted_in_yield.json": "4be697d17cbfb4066b4481bd1f4b4cf6424a9c6f18557c9288d7b8eb19bfaebd",
+    "instrument_refusals.json": "432b47aee87484f572648d9771679b0c408bfc499ca6d1c2f6708b6a10478d5a",
+    "instrument_share_taken.json": "093a1c070794f1303434e04f962e5ab965f4f39e65533a2a7cbfe0e58b1b3e72",
+    "instrument_timers.json": "8bf446523795937cce2ea63299b79348639f443fcf5ecc15dd3e32745bdb689f",
+    "instrument_whole_instant.json": "efed79e28a3ae610d5e5f80bcbe91948cf1b293aba72e28fe653e411026a20f6",
+    "replay_answers.json": "2b5bbc72b78edc5a5325833f9725cf3f1960419e2551b9fe8768e641a8953fa7",
+    "replay_changing_terms.json": "d95c974d0e3a19d40ce8ae6b3877bf56a78e9d9ced4a0e45143bb03c22a04dcc",
+    "replay_conversion.json": "84797b6eee4c4cdec0da7f88481fbe0642335da7b206efd6c974c96665f7b51b",
+    "replay_crossed.json": "8cf50b821139ff0578201871814151f703b599ac277d508e1c072cedad5c7f04",
+    "replay_currency_limits.json": "3b933fb0dedde1376178ef5b84bd70ed702f7d1afac255be9cd49cadbb362360",
+    "replay_delivered_rules.json": "5b03b4e71afbe46cb98e4022b95484e1d67349ca5dab3dab856477271f26b3b1",
+    "replay_failed_strategy.json": "867842898ef06b6d6cf0c06a30fcb1ff19bbffb5ecf7f527dfeef2beac4a183f",
+    "replay_haircut.json": "5766bedae6f55f41d2e1f22e374d1c2d6e9fd7d51ee8909d250a87765adfd5c5",
+    "replay_named_limit.json": "87e95035323fc0d6545e0c8ed62bbd4b11550f46fe1453b2cd6cde56d0c218a5",
+    "replay_named_plan.json": "ea1c06010f1e3c857adac5e6350004b5428291978e43a8220bb0fcac7e0d4857",
+    "replay_named_requests.json": "068c0880c451d3e504dff29a2672b5df271ca0d8b6e9494a0ed428582161bdc2",
+    "replay_own_terms.json": "c93265e63e0fc96de8f9c2a2e4f299da993dc06c7eff2426f2cdb1102a4c5bfe",
+    "replay_payable_dividend.json": "242c89f3c5cfc3038aefba4183255e491e98cc8d18fb54a90fd99783f66aba2f",
+    "replay_quoted_in_yield.json": "e1548fc055a75f4b0fbcfbc39b1eb8f3b143f3a0d9a48046795ba6d7472b4b99",
+    "replay_refusals.json": "fd921bb6a1f94a84201a33a1558155fb4988881d355da2f88e42536fcc1917b9",
+    "replay_share_taken.json": "a6f8a77d3ca9eba3107cd9f62813618785c219e0390e77a4396b7837f69fdda8",
+    "replay_timers.json": "db6209127fbc5264635666e7cd74c4d01df6480e0ec6caee4db85c1d05e92a66",
+    "replay_whole_instant.json": "5757543d3af16180730b36e63002be6a8d03a51012ee1e551bd583e062bcc46f"
+  }
+}

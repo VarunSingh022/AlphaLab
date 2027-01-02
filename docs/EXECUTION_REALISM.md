@@ -138,7 +138,7 @@ still worth the open in that day's `portfolio_snapshots`, and the day's move is 
 made in all is the same. What a day made, and a drawdown, are not. State
 `ExecutionPipelineConfig(judged_at=JudgedAt.WHOLE_INSTANT)` and the account is marked at the market once
 each instant is whole. It is not the default because the record of every released run on bars would
-change.
+change. `result.execution_assumptions.valuation` says which a result was measured by.
 
 An order placed on another instrument's event -- a pair's second leg, a hedge --
 meets its own instrument's market whatever the timing. Under `SAME_EVENT` that is
@@ -382,19 +382,17 @@ strategies, never with an order for one leg; risk approves the package whole;
 its legs are linked orders, worked only together, at the close of an instant
 that priced every leg, every leg filled in full or none. A package that cannot
 be traded -- one leg, a leg twice, a zero ratio, an unpriced leg, a stop -- is
-refused whole and recorded as a `PackageRefused`.
+refused whole and recorded as a `PackageRefused`. So is one with a leg that would be refused as
+an order of its own: a short with nothing to borrow for it, or units bought too recently to be
+sold. Each leg is judged on the book the legs before it would leave, so the cash of a sale pays
+for the purchase named after it, and a limit on the book is a limit on the whole
+package (v4.5, [ADR-0106](ADR/0106-a-package-is-approved-whole.md)).
 
 **It may have a price** (v4.5, [ADR-0110](ADR/0110-a-package-may-have-a-price.md)). With
 `terms=OrderTerms.limit(price)` it is filled when one package, what is paid less what is
 received, comes to the limit or better, and rests until then: 0.03 for a butterfly, or -0.40
 for one that is paid to be taken. What it comes to is what its legs would really fill at, spread,
 slippage and impact included, and its commission not. Its legs are priced in one currency.
-
-So is one with a leg that would be refused as an order of its own: a short with
-nothing to borrow for it, or units bought too recently to be sold. Each leg is
-judged on the book the legs before it would leave, so the cash of a sale pays
-for the purchase named after it, and a limit on the book is a limit on the whole
-package (v4.5, [ADR-0106](ADR/0106-a-package-is-approved-whole.md)).
 
 ---
 
@@ -411,7 +409,7 @@ the rule is ([ADR-0105](ADR/0105-what-a-venue-lets-an-order-do-is-stated.md)):
 | A daily price limit | `PriceBand`, or `ReferenceBand` around a published reference | Trades nothing beyond it, and refuses or caps an order priced there |
 | Nobody sells at the limit up | `locks=True` on either | Leaves a purchase waiting until the market trades below it |
 | Where a short sale may be offered | `ShortSaleTest` | Refuses one at the bid, and leaves one resting until it is reached |
-| The largest order it takes | `LotSpecification(lot, minimum, maximum_quantity=...)` | Places what is beyond it as several orders, each charged as one (v4.5, [ADR-0130](ADR/0130-a-venue-takes-no-order-over-its-largest.md)) |
+| The largest order it takes | `LotSpecification(lot, minimum, maximum_quantity=...)` | Places what is beyond it as several orders, a thousand at most, each charged as one (v4.5, [ADR-0130](ADR/0130-a-venue-takes-no-order-over-its-largest.md)) |
 | A halt, and how it ends | `TradingHalt` | Trades nothing until it ends, by the auction it states |
 | The largest order and position you allow | `RiskLimits.instruments` | Refuses what is beyond either, beside the account's own limits |
 

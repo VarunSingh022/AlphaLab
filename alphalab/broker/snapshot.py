@@ -274,6 +274,10 @@ def restore(snapshot: BrokerSnapshot) -> tuple[BrokerState, ExternalOrderMap, Re
     quietly rewriting it would make a resumed run's first health check read
     "connected" or "disconnected" for a reason that came from this function
     rather than from the venue. A caller reconnects, and the adapter reports.
+
+    Raises:
+        BrokerSnapshotDecodeError: If an order is bound to none, or one to two (v4.5,
+            V45-F94).
     """
 
     positions: PersistentMap[str, BrokerPosition] = PersistentMap()
@@ -290,7 +294,10 @@ def restore(snapshot: BrokerSnapshot) -> tuple[BrokerState, ExternalOrderMap, Re
 
     mapping = ExternalOrderMap()
     for oms_order_id, broker_order_id in snapshot.order_bindings.items():
-        mapping = mapping.bind(oms_order_id, broker_order_id)
+        try:
+            mapping = mapping.bind(oms_order_id, broker_order_id)
+        except BrokerError as refused:
+            raise BrokerSnapshotDecodeError(f"order_bindings: {refused}") from refused
 
     sequences: PersistentMap[str, int] = PersistentMap()
     for key, number in snapshot.venue_sequences.items():

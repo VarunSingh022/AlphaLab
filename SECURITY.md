@@ -78,6 +78,16 @@ taking a dependency:
   two (since v4.3, SEC-002: until then a `file://` URL returned the local
   file's bytes as a provider's response). The WebSocket client has always
   refused anything but `ws://` and `wss://`.
+- **What a peer may send.** The WebSocket client refuses a frame of more than
+  sixteen megabytes, a message in parts that comes to more, a control frame
+  larger than RFC 6455 allows, and a handshake longer than 64 KB or than its
+  time limit (the message and the time limit since v4.5). A peer that stops
+  inside a frame holds nobody: the read returns to its caller within a quarter
+  of a second. The HTTP transport reads the whole of what a server answers and
+  sets no limit on it, as it cannot know how much data was asked for.
+- **Addresses in errors.** What either client says of an address leaves out its
+  user and its query, where a venue's key may travel (since v4.5). A header's
+  value is never in a message, and one that holds a line break is refused.
 
 Venue request signing is not in the library. The HMAC-signed venue transport
 and its credentials (`HttpVenueTransport`, `VenueCredentials`) left
@@ -144,6 +154,21 @@ in interpreters it starts as AlphaLab's own worker module.
 * **In process.** `SequentialExecutor` runs trials in the caller's process,
   with no hook.
 
+**Strategies in one run share one process.** Since v4.5 the engine holds each
+to its own name: a strategy cannot place, cancel or amend an order, move
+capital or publish as another, and one that tries is stopped as one that failed
+(ADR-0135). That guards against a mistake. It is not isolation: a strategy is
+Python code in the caller's process, and can reach whatever that process can,
+the other strategies' objects included. Run only strategies you would run
+yourself, or give each a process the host isolates.
+
+**An artifact is code where its framework says so.** The core never unpickles.
+The optional `alphalab-models` distribution's scikit-learn adapter does, when it
+is asked to restore a model, because scikit-learn keeps its models no other way:
+its digest shows that an artifact is the one that was filed, and not that it is
+safe. Restore only artifacts you trust. The adapters for XGBoost, LightGBM and
+PyTorch read data and run nothing.
+
 ---
 
 # Third-Party Dependencies
@@ -179,6 +204,8 @@ Users are encouraged to:
   which held secret *references*, moved out with it in v3.11, ADR-0046).
 - Never build a `cloud_research` job's `task_path` or `kwargs` from untrusted
   input (*Trust Boundaries*, above).
+- Restore a scikit-learn artifact only from a source you trust, and run only
+  strategies you would run yourself.
 
 ---
 

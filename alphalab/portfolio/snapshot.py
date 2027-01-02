@@ -441,12 +441,15 @@ def restore(snapshot: PortfolioSnapshot) -> PortfolioState:
 
     Raises:
         StateDecodeError: If the record holds a position or a payment no book can: a
-            quantity too large to be valued, say (V44-F67).
+            quantity too large to be valued, say (V44-F67), or a price at which its contract is
+            worth nothing it can state (V45-F94).
     """
 
     try:
         return _rebuilt(snapshot)
-    except (ArithmeticError, LookupError, TypeError, ValueError, PortfolioError) as refused:
+    except (
+        ArithmeticError, LookupError, TypeError, ValueError, ConventionError, PortfolioError
+    ) as refused:  # fmt: skip
         raise StateDecodeError(
             f"The portfolio cannot be rebuilt from its record: {refused or repr(refused)}"
         ) from refused

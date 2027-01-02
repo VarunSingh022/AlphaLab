@@ -139,6 +139,59 @@ def test_an_empty_file_is_refused() -> None:
 # --------------------------------------------------------------------------- #
 
 
+_DAYS = [f"A,2025-01-{day:02d},{100 + day},\n" for day in range(1, 29)]
+
+
+@pytest.mark.parametrize("column", [1, 2, 3])
+def test_a_quotation_mark_that_never_closes_is_refused_by_its_line(column: int) -> None:
+    """Every row after it was read as one cell: twenty-four days of twenty-eight (V45-F95).
+
+    Where the cell was a price's, one row was reported unreadable and the rest were not
+    mentioned. Where it was a note's, nothing was.
+    """
+
+    rows = list(_DAYS)
+    cells = rows[4].split(",")
+    cells[column] = '"' + cells[column]
+    rows[4] = ",".join(cells)
+    for ends in ("", "\n", "\n\n"):
+        with pytest.raises(DataValidationError, match=r"begins on line 6 opens a cell with '\"'"):
+            read_delimited("symbol,date,close,note\n" + "".join(rows).rstrip("\n") + ends,
+                           CsvDialect(","))  # fmt: skip
+    # Under the quote character the file does use, the mark is text like any other.
+    table = read_delimited("symbol,date,close,note\n" + "".join(rows), CsvDialect(",", "'"))
+    assert len(table.rows) == 28
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ('"', "line 1 opens"),
+        ('a,b\n1,"', "line 2 opens"),
+        ('a,b\n"1"x,"2', "line 2 opens"),
+        ("a,b\n1,2\r3,4\n", "line 2 cannot be read"),
+        ("a,b\n1," + "9" * 200_000 + "\n", "line 2 cannot be read: field larger"),
+    ],
+)
+def test_what_cannot_be_read_as_rows_is_refused_as_data(text: str, said: str) -> None:
+    with pytest.raises(DataValidationError, match=said):
+        read_delimited(text, CsvDialect(","))
+
+
+def test_a_row_is_at_its_line_of_the_file_whatever_a_cell_before_it_runs_over() -> None:
+    table = read_delimited('a,b\n\n1,"two\nlines"\n\n2,x\n3\n', CsvDialect(","))
+    assert [(row.line_number, row.values) for row in table.rows] == [
+        (3, ("1", "two\nlines")), (6, ("2", "x")),
+    ]  # fmt: skip
+    assert [row.line_number for row in table.malformed] == [7]
+
+
+def test_any_character_may_separate_the_cells() -> None:
+    for mark in "\x03\x04\t":
+        table = read_delimited(f"a{mark}b\n1{mark}2\n", CsvDialect(mark))
+        assert table.rows[0].values == ("1", "2")
+
+
 @pytest.mark.parametrize(
     ("spelling", "canonical"),
     [

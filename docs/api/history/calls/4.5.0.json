@@ -6742,7 +6742,7 @@
 "get": "method (self, url, params)"
 },
 "alphalab.marketdata.WebSocketConnection": {
-"__init__": "method (self, url, _socket, _buffer=..., _closed=..., last_pong=..., _fragments=..., _fragment_opcode=..., _released=...)",
+"__init__": "method (self, url, _socket, _buffer=..., _closed=..., last_pong=..., _fragments=..., _fragment_opcode=..., _released=..., _held=...)",
 "close": "method (self, code=...)",
 "closed": "property",
 "messages": "method (self)",
@@ -10024,7 +10024,8 @@
 "optimistic": "property",
 "passive_fills": "property",
 "settings": "method (self)",
-"simulated": "property"
+"simulated": "property",
+"valuation": "property"
 },
 "alphalab.runtime.ExecutionPipeline": {
 "amend_delivery": "static (state, holding, effective_at, asset_id, change, timestamp, rates=..., *, delivers_at=..., units=..., reference=...)",
@@ -10149,7 +10150,7 @@
 "lent": "property"
 },
 "alphalab.runtime.RetentionPolicy": {
-"__init__": "method (self, market_history=..., steps=..., audit_events=..., results=..., keep_equity=...)",
+"__init__": "method (self, market_history=..., steps=..., audit_events=..., results=..., keep_equity=..., refusals=...)",
 "equity_bound": "property",
 "keeps_everything": "property"
 },
@@ -10960,7 +10961,7 @@
 "volatility_surface": "method (self, underlying, source=...)"
 },
 "alphalab.strategy.RuntimeState": {
-"__init__": "method (self, strategies=..., events=...)",
+"__init__": "method (self, strategies=..., events=..., refusals_dropped=...)",
 "evolved": "method (self, strategies, events, changed)",
 "reach": "property"
 },

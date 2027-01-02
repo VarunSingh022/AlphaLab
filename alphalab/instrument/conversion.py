@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import Any
 
 from alphalab.common.instant import kept_instant, stated_instant
+from alphalab.conventions.exceptions import ConventionInputError
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
 from alphalab.instrument.exceptions import InstrumentInputError
 
@@ -205,5 +206,7 @@ def conversion_from_primitives(value: Any, where: str = "conversion") -> Convers
             value["both_ways"],
             Decimal(value["paid_per_unit"]),
         )
-    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
+    except (
+        ArithmeticError, AttributeError, KeyError, TypeError, ValueError, ConventionInputError
+    ) as exc:  # fmt: skip
         raise InstrumentInputError(f"{where} is not a conversion's terms: {exc}.") from exc

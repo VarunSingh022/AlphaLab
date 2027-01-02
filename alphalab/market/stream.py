@@ -77,6 +77,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any, Final
 
@@ -145,9 +146,9 @@ class StreamConfig:
             heartbeats precisely so that silence is distinguishable from
             calm, and a feed that has quietly died looks exactly like a market
             that has stopped moving. ``None`` disables the check.
-        max_reconnects: How many times the source reopens a dropped connection
-            before giving up and raising. ``None`` reconnects indefinitely,
-            which is what a long-running session wants.
+        max_reconnects: How many times the source tries to reopen a dropped
+            connection, over its life, before the stream ends. ``None`` tries
+            until it is stopped, which is what a long-running session wants.
         reconnect_backoff_seconds: How long to wait before reopening. Applied
             between attempts so that a venue refusing connections is not
             hammered.
@@ -334,30 +335,29 @@ class StreamingSource:
         return connection
 
     def _reconnect(self) -> WebSocketConnection | None:
-        """Reopen after a drop, or give up.
+        """Reopen after a drop, trying until it is open, or give up.
 
-        Returns ``None`` when the attempt budget is spent, which ends the
-        iteration. Raising here instead would make an expected end-of-stream
-        indistinguishable from a defect.
+        Returns ``None`` when the attempt budget is spent or the stream is
+        stopped, which ends the iteration. Raising here instead would make an
+        expected end-of-stream indistinguishable from a defect.
+
+        A venue that refuses an attempt is still down, and the next comes after
+        the same wait. Until v4.5 the first refusal ended the stream, whatever
+        the budget: a venue down for longer than one wait was never read again
+        (V45-F97).
         """
 
         limit = self._config.max_reconnects
-        if limit is not None and self._stats.reconnects >= limit:
-            return None
-
-        self._stats = replace(self._stats, reconnects=self._stats.reconnects + 1)
-        if self._config.reconnect_backoff_seconds > 0:
-            time.sleep(self._config.reconnect_backoff_seconds)
-        if self._stopped:
-            return None
-
-        try:
-            return self._connect()
-        except WebSocketError:
-            # A venue that refuses the reopen is still down. The next iteration
-            # tries again if the budget allows, and stops if it does not.
+        while limit is None or self._stats.reconnects < limit:
+            self._stats = replace(self._stats, reconnects=self._stats.reconnects + 1)
+            if self._config.reconnect_backoff_seconds > 0:
+                time.sleep(self._config.reconnect_backoff_seconds)
+            if self._stopped:
+                break
             self._connection = None
-            return None
+            with suppress(WebSocketError):
+                return self._connect()
+        return None
 
     # ------------------------------------------------------------------
     # Reading
@@ -461,7 +461,9 @@ class StreamingSource:
 
         try:
             payload = json.loads(message)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
+            # No JSON, a number of more digits than Python reads, or lists within
+            # lists beyond its stack (v4.5, V45-F97).
             self._stats = replace(self._stats, malformed=self._stats.malformed + 1)
             return None
 
@@ -478,7 +480,7 @@ class StreamingSource:
         if kind == _ERROR:
             self._stats = replace(self._stats, errors=self._stats.errors + 1)
             return None
-        if kind not in {_QUOTE, _TRADE, _BAR}:
+        if not isinstance(kind, str) or kind not in {_QUOTE, _TRADE, _BAR}:
             self._stats = replace(self._stats, malformed=self._stats.malformed + 1)
             return None
 
@@ -495,12 +497,14 @@ class StreamingSource:
         except (
             MarketValidationError,
             InstrumentResolutionError,
+            ArithmeticError,
             KeyError,
             TypeError,
             ValueError,
         ):
             # An unregistered symbol, an invalid price, a field the venue simply
-            # omitted (`KeyError`). All of them are this one message being
+            # omitted (`KeyError`), a size of NaN, which no quantity is made of
+            # (`ArithmeticError`, v4.5). All of them are this one message being
             # unusable, not the stream being broken -- and an unregistered
             # symbol in particular is a configuration fact that should be
             # visible as a count rather than as a killed session holding

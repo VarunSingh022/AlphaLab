@@ -562,8 +562,9 @@ Before creating a release, verify
   entry left open is **accepted future work** listed in ROADMAP's *Future work*
   (since v4.0, ADR-0049)
 - The release's own stress and mutation programs run when the engine changed --
-  for 4.4, `docs/audit/scripts/stress_v4_4.py` and the catalogue of
-  `mutation_v4_4.py`, every earlier release's mutations in it, run by
+  since v4.5, `docs/audit/scripts/stress_v4_5.py` and the catalogue of
+  `mutation_v4_5.py`, every earlier release's mutations in it beside a seeded
+  sample of every change its own new lines allow, run by
   `mutation_covering.py`: `map` asks once which tests run each line a mutation
   changes, and `run` holds each mutation to those (minutes, where the whole
   suite for each is days) -- each surviving mutation explained or caught by a new

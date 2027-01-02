@@ -50,7 +50,6 @@ from typing import Any, Final
 
 from alphalab.backtesting.algorithmic import (
     ExecutionPlan,
-    ExecutionPlanError,
     book_from_primitives,
     capture_book,
 )
@@ -60,6 +59,7 @@ from alphalab.backtesting.replay import PausedReplay, _frozen, _thawed, cursor_s
 from alphalab.backtesting.schedule import EMPTY_SCHEDULE, RunSchedule
 from alphalab.common.append_log import AppendOnlyLog
 from alphalab.common.constants import DEFAULT_ENCODING
+from alphalab.common.exceptions import AlphaLabError
 from alphalab.common.ids import IdStreamPosition
 from alphalab.common.instant import holds_whole_nanoseconds, restated
 from alphalab.execution.queue import QueueBook, QueueModel
@@ -561,7 +561,7 @@ def restore(
             )
         try:
             book = book_from_primitives(snapshot.algorithms, execution)
-        except (ExecutionPlanError, KeyError, TypeError, ValueError, ArithmeticError) as refused:
+        except (AlphaLabError, KeyError, TypeError, ValueError, ArithmeticError) as refused:
             raise _refuse(f"its algorithm book cannot be continued: {refused}") from refused
     queued = _queue_book(snapshot, queue)
     records = dataset.records

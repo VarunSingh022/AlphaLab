@@ -393,8 +393,9 @@ class AllocationEngine:
                 if largest is not None and abs(net_qty) > largest and not _is_worked(terms, worked):
                     raise AllocationValidationError(
                         f"An order for {net_qty} of {asset_id} is over the {largest} its venue "
-                        "takes in one; and one that fills whole or not at all, stands in for "
-                        "others, is a package's leg or replaces another is not divided."
+                        f"takes in one. What is beyond it goes in {_MOST_ORDERS:,} orders at most; "
+                        "and one that fills whole or not at all, stands in for others, is a "
+                        "package's leg or replaces another is not divided."
                     )
                 _require_least_value(
                     asset_id, net_qty, terms, unit_prices, multipliers, minimum_notionals
@@ -1121,6 +1122,11 @@ def _is_worked(terms: OrderTerms, worked: Callable[[OrderTerms], bool] | None) -
     return worked is not None and worked(terms)
 
 
+#: Into how many orders one request is divided, at most. Each is an order the run keeps, and a
+#: thousand of the largest a venue takes is a quantity mistyped and not one meant (v4.5, V45-F92).
+_MOST_ORDERS: Final = 1_000
+
+
 def _as_the_venues_take_them(
     netted: Iterable[tuple[str, OrderTerms, Decimal, tuple[StrategyContribution, ...]]],
     lots: Mapping[str, LotSpecification],
@@ -1131,8 +1137,9 @@ def _as_the_venues_take_them(
 
     What each strategy asked for is divided with it, so its shares of the parts add up to its
     share of the whole. An order an execution plan works is the plan's to divide. One that
-    fills whole or not at all, or stands in for others, is left as it is, and so is one the
-    lots do not admit: each is refused after this, whole.
+    fills whole or not at all, or stands in for others, is left as it is, and so are one the
+    lots do not admit and one of more orders than :data:`_MOST_ORDERS`: each is refused after
+    this, whole.
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -1146,6 +1153,7 @@ def _as_the_venues_take_them(
             and terms.time_in_force is not TimeInForce.FOK
             and terms.one_of is None
             and (lot.admits(whole) or (whole < 0 and lot.closes_remainder))
+            and abs(whole) <= _MOST_ORDERS * (lot.maximum_quantity or abs(whole))
             and not _is_worked(terms, worked)
         )
         parts = lot.in_orders(whole) if lot is not None and divides else (whole,)

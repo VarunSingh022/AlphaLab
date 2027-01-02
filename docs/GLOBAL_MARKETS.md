@@ -232,7 +232,8 @@ spy = InstrumentRecord(
 ```
 
 A `TermsRevision` may state the tick, the lot, the least order, the settlement,
-the margin and the resale; what it does not name is as it was. A run takes each
+the margin, the resale and an earlier end, as a protection has in the week of a default; what it
+does not name is as it was. A run takes each
 up at the first thing it does at or after its instant. A trade keeps the cycle
 of the day it was made, a margin raised overnight is called for at the next
 price, and `context.universe.instrument(asset_id)` shows a strategy the terms in

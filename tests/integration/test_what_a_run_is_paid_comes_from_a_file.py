@@ -116,6 +116,32 @@ def test_each_row_is_a_dividend_or_is_refused_by_its_line(tmp_path: Path) -> Non
     assert "before it" in read.rejected[3].findings[0].detail
 
 
+def test_rows_between_two_stray_quotation_marks_are_not_a_note(tmp_path: Path) -> None:
+    """Read as one cell of one row, they were that dividend's reference (V45-F95)."""
+
+    rows = [
+        f"US0000000001,2025-{month:02d}-10,2025-{month:02d}-28,0.50,USD,,Q{month}\n"
+        for month in range(1, 7)
+    ]
+    rows[1] = rows[1].replace("Q2", '"Q2')
+    rows[3] = rows[3].replace("Q4", '"Q4')
+    read = _dividends(tmp_path, DIVIDENDS.splitlines(keepends=True)[0] + "".join(rows))
+    assert [record.reference for record in read.records] == ["Q1", "Q5", "Q6"]
+    (lost,) = read.rejected
+    assert (lost.line_number, lost.findings[0].kind) == (3, FindingKind.MALFORMED_ROW)
+    assert "several lines" in lost.findings[0].detail
+
+
+def test_figures_that_overflow_are_a_row_refused(tmp_path: Path) -> None:
+    rows = ("isin,on,after,before", "US0000000001,2025-02-10,1E+999999,0.001",
+            "US0000000002,2025-02-10,2,1")  # fmt: skip
+    table, source = _file(tmp_path, "splits.csv", "\n".join(rows))
+    read = read_dated(table, "splits", source, SplitColumns("isin", "on", "after", "before"),
+                      DATES, assets=ASSETS)  # fmt: skip
+    assert [record.split.ratio for record in read.records] == [2]
+    assert read.rejected[0].findings[0].detail == "its figures overflow"
+
+
 def test_a_table_read_twice_is_one_version_and_read_otherwise_another(tmp_path: Path) -> None:
     read = _dividends(tmp_path)
     assert read.version == _dividends(tmp_path).version

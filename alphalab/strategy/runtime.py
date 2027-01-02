@@ -26,7 +26,7 @@ def register_strategy(
         status=StrategyStatus.CREATED,
         instance=instance,
     )
-    return RuntimeState(strategies=new_strategies, events=state.events)
+    return RuntimeState(new_strategies, state.events, state.refusals_dropped)
 
 
 def start_strategy(

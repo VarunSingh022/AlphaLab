@@ -112,6 +112,9 @@ class _Row:
         cell = self.cells[column].strip()
         if not cell:
             raise _Refused(FindingKind.MISSING_VALUE, column, f"{column!r} is empty")
+        if len(cell.splitlines()) > 1:
+            # Between two stray quotation marks there may be rows, read as one cell (V45-F95).
+            raise _Refused(FindingKind.MALFORMED_ROW, column, f"{column!r} runs over several lines")
         return cell
 
     def number(self, column: str) -> Decimal:
@@ -463,8 +466,9 @@ def read_dated[T](
         try:
             try:
                 record = columns.build(_Row(held.as_mapping(raw), reading, mapped))
-            except AlphaLabError as error:
-                raise _Refused(FindingKind.INCONSISTENT_RECORD, None, str(error)) from None
+            except (AlphaLabError, ArithmeticError) as error:
+                said = str(error) if isinstance(error, AlphaLabError) else "its figures overflow"
+                raise _Refused(FindingKind.INCONSISTENT_RECORD, None, said) from None
             matter = columns.settles(record)
             if matter in known:
                 before, line = known[matter]

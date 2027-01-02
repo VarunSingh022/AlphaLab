@@ -30,6 +30,7 @@ import csv
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from io import StringIO
+from itertools import chain
 from typing import Final
 
 from alphalab.data.exceptions import DataValidationError
@@ -310,7 +311,8 @@ def read_delimited(text: str, dialect: CsvDialect | None) -> RawTable:
 
     Raises:
         DataValidationError: If the content is empty, or if ``dialect`` is
-            ``None`` and the delimiter cannot be determined unambiguously.
+            ``None`` and the delimiter cannot be determined unambiguously. Or
+            if it cannot be read as rows at all: see :func:`_records`.
     """
 
     if not text.strip():
@@ -323,8 +325,7 @@ def read_delimited(text: str, dialect: CsvDialect | None) -> RawTable:
             raise DataValidationError(f"Could not determine the delimiter: {rationale}.")
         resolved = CsvDialect(delimiter=delimiter)
 
-    reader = csv.reader(StringIO(text), delimiter=resolved.delimiter, quotechar=resolved.quote_char)
-    lines = [(number, values) for number, values in enumerate(reader, start=1) if values]
+    lines = _records(text, resolved)
     if not lines:
         raise DataValidationError("The content contains no readable rows.")
 
@@ -357,6 +358,46 @@ def read_delimited(text: str, dialect: CsvDialect | None) -> RawTable:
         rows.append(RawRow(line_number=number, values=tuple(values)))
 
     return RawTable(columns=columns, rows=tuple(rows), malformed=tuple(malformed), dialect=resolved)
+
+
+def _records(text: str, dialect: CsvDialect) -> list[tuple[int, list[str]]]:
+    """Each row of ``text`` that is not blank, and the line of the file it begins on.
+
+    A cell in quotes may run over several lines, so a row is at the line it begins on and not at
+    its place among the rows.
+
+    Raises:
+        DataValidationError: If a cell is opened by a quotation mark that never closes. All of the
+            file after it would be read as that one cell, and until v4.5 was: a price file with
+            one stray mark lost every day after it, and said nothing of them where the cell was
+            a note's (V45-F95). Or if a row cannot be read: a carriage return in the middle
+            of one, or a cell longer than :func:`csv.field_size_limit`.
+    """
+
+    # One line more than the file has. It is a row of its own unless a cell is still open there.
+    marks = (dialect.delimiter, dialect.quote_char)
+    after = next(mark for mark in "\x03\x04\x05" if mark not in marks)
+    reader = csv.reader(
+        chain(StringIO(text), (after,)), delimiter=dialect.delimiter, quotechar=dialect.quote_char
+    )
+    found: list[tuple[int, list[str]]] = []
+    begins = 1
+    try:
+        for values in reader:
+            found.append((begins, values))
+            begins = reader.line_num + 1
+    except csv.Error as error:
+        raise DataValidationError(
+            f"The row that begins on line {begins} cannot be read: {error}."
+        ) from error
+    begins, values = found.pop()
+    if begins != reader.line_num or values != [after]:
+        raise DataValidationError(
+            f"The row that begins on line {begins} opens a cell with {dialect.quote_char!r} and "
+            "nothing closes it, so every line after it would be read as part of that cell. Close "
+            "it, or state the quote character the file does use."
+        )
+    return [(line, values) for line, values in found if values]
 
 
 def _normalize_header(values: Sequence[str], line_number: int) -> tuple[str, ...]:

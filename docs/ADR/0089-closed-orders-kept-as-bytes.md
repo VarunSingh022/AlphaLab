@@ -156,6 +156,19 @@ that does not bound its histories pays nothing.
 
 ---
 
+# Amended in v4.5: what strategies were refused (V45-F98)
+
+One log of a long run had no bound under any policy. The strategies' own records each request the run did not carry
+out, and a strategy whose cancels are refused at every quote grows it by one each: 294 bytes of every checkpoint for
+each. It is not history alone, since later steps read back the elections and the failures in it, so it cannot be cut
+by age.
+
+`RetentionPolicy.refusals` bounds the refusals in it and nothing else. The oldest go, each strategy has been told of
+every one, and how many went is counted beside what the other logs dropped. It is a bound of its own rather than part
+of `audit_events`, which every run that states one was recorded under: none of them is written otherwise than it was.
+
+---
+
 # Known limitations
 
 - **Memory still grows with the orders a run places**, by about 430 bytes each and in

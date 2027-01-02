@@ -30,7 +30,16 @@ what the policy may change, and all it may change:
 ``results``         what the run produced: fills, trades, trade records, the
                     equity curve and the transaction ledger -- the inputs of
                     compiled analytics, which then describe the entries kept
+``refusals``        what the strategies asked for and were refused (v4.5): the
+                    cancels, amends, exercises, conversions, packages, capital and
+                    publications in ``RuntimeState.events``
 =================== =============================================================
+
+The strategies' log is the one that is not history alone: a later step reads back the
+elections and the failures in it. So ``audit_events`` does not reach it, and
+``refusals`` lets go of the refusals and of nothing else. Until v4.5 nothing did: a
+strategy whose cancels were refused at every quote grew the log, and every checkpoint
+of it, by one each, under any policy (V45-F98).
 
 ``keep_equity`` (v4.3, ADR-0055) exempts the equity curve from ``results``: a
 run that bounds its fills and ledger keeps every equity point, so its compiled
@@ -100,6 +109,8 @@ class RetentionPolicy:
             transactions kept, each.
         keep_equity: Whether the equity points are kept whole whatever
             ``results`` bounds (v4.3, ADR-0055).
+        refusals: Refusals kept in the strategies' log (v4.5). Each strategy is
+            told of every one as it happens, whatever is kept.
 
     Raises:
         RuntimeValidationError: If a bound is not a positive integer or ``None``,
@@ -111,9 +122,10 @@ class RetentionPolicy:
     audit_events: int | None = None
     results: int | None = None
     keep_equity: bool = False
+    refusals: int | None = None
 
     def __post_init__(self) -> None:
-        for name in ("market_history", "steps", "audit_events", "results"):
+        for name in ("market_history", "steps", "audit_events", "results", "refusals"):
             value = getattr(self, name)
             if value is None:
                 continue
@@ -128,10 +140,10 @@ class RetentionPolicy:
             )
 
     def __serializable__(self) -> dict[str, int | bool | None]:
-        """The bounds, and ``keep_equity`` only when it is true.
+        """The bounds, ``keep_equity`` only when it is true and ``refusals`` only when stated.
 
         Every policy written before v4.3 is stored, and so digested, exactly as
-        it was (ADR-0055 section 5).
+        it was (ADR-0055 section 5), and every one before v4.5.
         """
 
         stored: dict[str, int | bool | None] = {
@@ -142,6 +154,8 @@ class RetentionPolicy:
         }
         if self.keep_equity:
             stored["keep_equity"] = True
+        if self.refusals is not None:
+            stored["refusals"] = self.refusals
         return stored
 
     @property
@@ -159,6 +173,7 @@ class RetentionPolicy:
             and self.steps is None
             and self.audit_events is None
             and self.results is None
+            and self.refusals is None
         )
 
 

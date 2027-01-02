@@ -9,11 +9,11 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Fixed | 90 |
+| Fixed | 98 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 41 |
+| bug | 49 |
 | missing functionality | 43 |
 | architectural limitation | 4 |
 | documentation issue | 2 |
@@ -21,9 +21,9 @@ researcher, and what became of it.
 | Severity | How many |
 | --- | --- |
 | critical | 8 |
-| major | 56 |
+| major | 61 |
 | moderate | 18 |
-| minor | 8 |
+| minor | 11 |
 
 ## All of them
 
@@ -119,6 +119,14 @@ researcher, and what became of it.
 | V45-F88 Two strategies' schedules could not be one run's | missing functionality | minor | 2 | Fixed |
 | V45-F89 A run that ended owing more than it had was lost | bug | major | 2 | Fixed |
 | V45-F90 A run taken up again had another name | bug | major | 2 | Fixed |
+| V45-F91 What a run says it assumed left out how its account was valued | bug | major | 3 | Fixed |
+| V45-F92 A mistyped quantity became as many orders as it took | bug | major | 3 | Fixed |
+| V45-F93 An object that holds itself could not be saved, and did not say so | bug | minor | 3 | Fixed |
+| V45-F94 A damaged save was refused under another name than the restore's | bug | minor | 3 | Fixed |
+| V45-F95 A stray quotation mark in a file swallowed every row after it | bug | major | 3 | Fixed |
+| V45-F96 A stream lost prices to a pause, and waited on a silent peer without end | bug | major | 3 | Fixed |
+| V45-F97 A venue down for a moment, or one malformed message, ended a live stream | bug | major | 3 | Fixed |
+| V45-F98 A long session kept every refusal it ever made | bug | minor | 3 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -1559,3 +1567,131 @@ researcher, and what became of it.
 - **What must hold.** Random accounts stopped at their records and taken up again, each to the same result.
 - **What was done.** Strategies are written in the order of their names.
 - **Held by.** `tests/integration/test_strategies_together_at_random.py::test_whatever_they_do_it_adds_up`, `tests/integration/test_strategies_together_at_random.py::test_every_driver_does_the_same`, `tests/integration/test_strategies_together_at_random.py::test_a_replay_stopped_anywhere_ends_the_same`
+
+## V45-F91: What a run says it assumed left out how its account was valued
+
+*bug, major; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/assumptions.py
+- **What it is for.** State what a result rests on, and tell two experiments apart by it.
+- **Expected.** Two experiments that judge their accounts at different times have different identities.
+- **Observed.** ExecutionAssumptions, which an experiment's identity holds whole, said nothing of JudgedAt or of an account's haircuts, which decide the returns a trial captures.
+- **To see it.** Two RunConfigs that differ only in judged_at gave equal execution_assumptions. Found in phase 3, reading what each document says a run states. Of v4.5's own making: no earlier release had either setting.
+- **What it costs.** A ledger would take a trial of one experiment for a trial of the other, and refuse it as not repeating itself.
+- **Who meets it.** Every experiment that states either
+- **Solution.** A sentence among the conditions where it is stated, as forwards and agreements have, and a property that says in words which a result was measured by.
+- **What must hold.** The two are told apart; what states neither is equal to what v4.4 wrote.
+- **What was done.** ExecutionAssumptions states both where a run does, and valuation says which was used.
+- **Held by.** `tests/regression/test_execution_assumptions.py::test_when_the_account_was_judged_is_stated_and_told_apart`, `tests/regression/test_execution_assumptions.py::test_what_answers_for_no_margin_is_stated`
+
+## V45-F92: A mistyped quantity became as many orders as it took
+
+*bug, major; phase 3; **Fixed***
+
+- **Where.** alphalab/allocation/engine.py
+- **What it is for.** Divide a request by the largest order its venue takes.
+- **Expected.** A quantity nobody could mean is refused.
+- **Observed.** It was divided into however many orders it came to, each kept by the run: a billion units at 1,755 an order is 570,000 orders.
+- **To see it.** LotSpecification.in_orders of ten million units whose largest order is one made ten million. Of v4.5's own making (V45-F75). Found by asking what a wrong number costs a run.
+- **What it costs.** One strategy's slip takes a shared run's memory and time.
+- **Who meets it.** Every instrument that states a largest order
+- **Solution.** A thousand orders at most; what is beyond is refused and its strategy told.
+- **What must hold.** A thousand and one are refused with nothing placed.
+- **What was done.** One request is a thousand orders at most (ADR-0130).
+- **Held by.** `tests/integration/test_a_venues_largest_order.py::test_a_quantity_mistyped_is_refused_and_not_a_million_orders`
+
+## V45-F93: An object that holds itself could not be saved, and did not say so
+
+*bug, minor; phase 3; **Fixed***
+
+- **Where.** alphalab/common/description.py
+- **What it is for.** Say what an object a run is configured with is.
+- **Expected.** A margin model that knows its book, which knows its model, is described.
+- **Observed.** RecursionError from inside the save, naming neither.
+- **To see it.** describe() of an object with an attribute that is itself, on v4.4.0 and here. Found by the same question.
+- **What it costs.** A run under such an object ran to its end and was lost when it was saved or given an identity.
+- **Who meets it.** A researcher's own models, costs and policies
+- **Solution.** Write ... where an object comes round to itself, as Python does.
+- **What must hold.** By one step and by two; what is held twice and not within itself is written twice, as it was.
+- **What was done.** describe writes what comes round as an ellipsis; what holds no such thing is written as it was.
+- **Held by.** `tests/unit/common/test_description.py::test_an_object_that_holds_itself_is_written_where_it_comes_round`, `tests/unit/common/test_description.py::test_what_is_held_twice_and_not_within_itself_is_written_twice`
+
+## V45-F94: A damaged save was refused under another name than the restore's
+
+*bug, minor; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/snapshot.py, run_snapshot.py; oms/snapshot.py; broker/snapshot.py; portfolio/snapshot.py; instrument/revision.py, conversion.py; backtesting/replay_snapshot.py
+- **What it is for.** Refuse a payload no state could have written, by the decoder's own error.
+- **Expected.** StateDecodeError, or the OMS's or the broker's own decode error, whatever field is damaged, as each restore says.
+- **Observed.** UnknownOrderError, StrategyValidationError, ExecutionValidationError, RiskValidationError, ConventionInputError and a bare KeyError.
+- **To see it.** Each field of the first seventeen runs and eighteen registries v4.5 froze, damaged twenty ways, then read and restored: 360 of 324,620 got an error the restore does not name, in 58 ways. v4.4's sweep read its replays and did not restore them; a seventh of their fields found the same kinds.
+- **What it costs.** A host that handles the error a restore promises did not handle these, and one of them named no field.
+- **Who meets it.** Every host that restores a run from a file
+- **Solution.** Each place turns the domain's refusal into the decoder's, with the field. A configuration at odds with itself stays the RuntimeValidationError the restore says it is.
+- **What must hold.** One case of each, and a seeded sample of every frozen replay through its restore.
+- **What was done.** Nothing escapes in the whole sweep of v4.5's payloads, nor in a seventh of v4.4's.
+- **Held by.** `tests/regression/test_corrupt_payloads_are_refused.py::test_a_damaged_run_is_refused_by_its_restore`, `tests/regression/test_corrupt_payloads_are_refused.py::test_a_seeded_sample_of_damaged_runs_is_refused_or_restored`, `tests/regression/test_corrupt_payloads_are_refused.py::test_a_broker_and_a_run_are_refused_by_their_restores`
+
+## V45-F95: A stray quotation mark in a file swallowed every row after it
+
+*bug, major; phase 3; **Fixed***
+
+- **Where.** alphalab/data/csv_source.py, read_delimited
+- **What it is for.** Read a delimited file's rows, and say which did not fit.
+- **Expected.** A file with a cell that never closes is refused, by its line.
+- **Observed.** The rest of the file was read as that one cell. In a price's column one row was reported unreadable and 23 days were not mentioned; in a note's, the last, nothing was. A bare carriage return, or a cell of more than 131,072 characters, raised the csv module's own error. And a row after a cell of several lines was reported at the wrong line.
+- **To see it.** 28 days with one mark before the fifth day's close, on v4.4.0 and here: 5 rows. Found by damaging tables at random.
+- **What it costs.** Prices, dividends or rates lost in silence, from one mistyped character.
+- **Who meets it.** Every file of prices, depth, observations and dated inputs
+- **Solution.** A line is read after the file's last: unless it is a row of its own, a cell is still open, and the file is refused. The module's error becomes a DataValidationError with the line, and each row is at the line it begins on. A dated table refuses a cell of several lines.
+- **What must hold.** In each column, with and without an end of line; a mark that is text under another quote character; the line numbers.
+- **What was done.** The file is refused by the line its open cell begins on.
+- **Held by.** `tests/unit/data/test_csv_and_schema.py::test_a_quotation_mark_that_never_closes_is_refused_by_its_line`, `tests/unit/data/test_csv_and_schema.py::test_what_cannot_be_read_as_rows_is_refused_as_data`, `tests/unit/data/test_csv_and_schema.py::test_a_row_is_at_its_line_of_the_file_whatever_a_cell_before_it_runs_over`, `tests/integration/test_what_a_run_is_paid_comes_from_a_file.py::test_rows_between_two_stray_quotation_marks_are_not_a_note`
+
+## V45-F96: A stream lost prices to a pause, and waited on a silent peer without end
+
+*bug, major; phase 3; **Fixed***
+
+- **Where.** alphalab/marketdata/websocket.py
+- **What it is for.** Read what a venue streams, whole and in order, and stay within reach of its caller.
+- **Expected.** A frame is a frame however its bytes arrive; poll returns within its interval; nothing a peer sends is kept without limit.
+- **Observed.** A pause between a frame's header and its payload lost the header, and the payload was read as another's. A peer that stopped inside a frame was waited for without end, past the liveness deadline and past close. What came in one piece with the answer to the handshake was dropped. A message in parts grew without limit. And each error said the whole address, with the key a venue's query carries.
+- **To see it.** A local server that greets with its handshake, pauses, stops, or never finishes a message: each on v4.4.0 and here.
+- **What it costs.** The first prices of a session were lost in silence, a slow network broke the stream, and a stalled one hung the process that should have reconnected.
+- **Who meets it.** Every live or recorded stream over a WebSocket
+- **Solution.** A frame is taken once the whole of it has arrived, and what has not stays for the next call. What follows the handshake is the connection's. A message in parts is held to what one frame may be, a control frame to RFC 6455's 125 bytes, the handshake to its limit as a whole, and a header to one line. Messages name an address without its user or its query.
+- **What must hold.** A frame of each size cut after every byte of its header, plain and masked; a peer that stops; a message in parts; a greeting with the handshake; an answer that trickles; a key that is said nowhere.
+- **What was done.** Each is read, or refused, as it should be.
+- **Held by.** `tests/regression/test_a_peer_that_is_slow_or_endless.py::test_a_frame_that_arrives_in_any_two_pieces_is_one_frame`, `tests/regression/test_a_peer_that_is_slow_or_endless.py::test_a_peer_that_stops_inside_a_frame_leaves_the_caller_its_turn`, `tests/regression/test_a_peer_that_is_slow_or_endless.py::test_a_message_in_parts_is_held_to_what_one_frame_may_be`, `tests/regression/test_a_peer_that_is_slow_or_endless.py::test_what_comes_with_the_answer_to_the_handshake_is_read`, `tests/regression/test_a_peer_that_is_slow_or_endless.py::test_an_address_is_named_without_what_may_be_a_key`
+
+## V45-F97: A venue down for a moment, or one malformed message, ended a live stream
+
+*bug, major; phase 3; **Fixed***
+
+- **Where.** alphalab/market/stream.py, StreamingSource
+- **What it is for.** Keep a session fed through drops and bad messages, as its configuration says.
+- **Expected.** max_reconnects attempts to reopen, or attempts until it is stopped; and a message that is none counted and passed over.
+- **Observed.** The first refused attempt ended the stream, whatever the budget, as if the venue had closed for good. And seven kinds of message raised out of the iteration: a size of NaN, a price past any float, a number of five thousand digits, lists within lists, a type that is a list or an object.
+- **To see it.** A server that drops after one quote and refuses the next two connections, with no limit on attempts: one record of three. And a fuzz of 675,000 messages. Each on v4.4.0 and here.
+- **What it costs.** A long-running session stopped being fed, positions and all, by half a second of a venue's restart or by one NaN.
+- **Who meets it.** Every live session fed by a StreamingSource
+- **Solution.** Attempts go on until one is answered, the budget is spent or the stream is stopped. What JSON cannot hold, and a figure no record is made of, are counted as malformed.
+- **What must hold.** Refused three times within and beyond the budget; stopped while it tries; each kind of message, and the stream going on after it.
+- **What was done.** The stream goes on through both.
+- **Held by.** `tests/integration/test_streaming_market_data.py::test_a_venue_that_is_down_for_a_while_is_tried_again`, `tests/integration/test_streaming_market_data.py::test_stopping_ends_the_attempts`, `tests/integration/test_streaming_market_data.py::test_a_message_that_cannot_be_read_is_counted_and_the_stream_goes_on`
+
+## V45-F98: A long session kept every refusal it ever made
+
+*bug, minor; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/retention.py, _pipeline/retention.py; strategy/state.py
+- **What it is for.** Hold what a months-long session keeps to what its policy says.
+- **Expected.** Under a policy that bounds its histories a session grows with its orders and nothing else.
+- **Observed.** The strategies' log of refused cancels, amends and the rest grew by one each, and every checkpoint by 294 bytes for each; the documentation said a policy bounds each history.
+- **To see it.** Two strategies that ask at each of 8,000 quotes for an order nobody placed to be withdrawn, under a policy that bounds everything there was to bound: 4.7 MB of 4.8 saved were refusals. On v4.4.0 and here. Found by a soak of three lengths.
+- **What it costs.** A quoting strategy's session slowed and its checkpoints grew for as long as it ran.
+- **Who meets it.** Long live and paper sessions
+- **Solution.** RetentionPolicy.refusals, a bound of its own, lets the oldest refusals go and counts them. Elections and failures in the same log are read again, and stay.
+- **What must hold.** The newest kept and the rest counted, the failure before them kept, everything traded the same; resumed from five places; a policy without it as it was.
+- **What was done.** A session of 16,000 refusals under a bound of fifty saves 0.09 MB, and is the same run otherwise (ADR-0089, amended).
+- **Held by.** `tests/regression/test_refusals_are_let_go_of.py::test_the_newest_are_kept_and_the_rest_counted`, `tests/regression/test_refusals_are_let_go_of.py::test_it_is_the_same_wherever_the_run_was_stopped`, `tests/regression/test_refusals_are_let_go_of.py::test_no_other_policy_reaches_them_and_none_is_written_otherwise_than_it_was`

@@ -263,6 +263,32 @@ unless an entry below says it was wrong.
   session alike, with nothing bought. The order ends, its strategy is told why, and the run goes on;
   a package ends whole, and an algorithm's child by itself. What a venue reports is booked whatever
   the cash, as it was.
+- **What a run says it assumed left out how its account was valued** (V45-F91). `ExecutionAssumptions` states that the
+  account was judged once an instant was whole, and what of its currencies answered for no margin, where a run says so:
+  two experiments that differed in it had one identity. `valuation` says in words which a result was measured by.
+- **A run under an object that holds itself could not be saved** (V45-F93). `describe` raised `RecursionError` of a
+  margin model that knew the book it was of. It writes `...` where one comes round.
+- **A long session kept every refusal it ever made** (V45-F98). `RetentionPolicy.refusals` bounds what the strategies'
+  log keeps of the requests the run did not carry out, which no bound reached: a strategy whose cancels are refused at
+  every quote grew it, and every checkpoint, without end. `RuntimeState.refusals_dropped` counts those let go. A policy
+  that does not state it keeps them, as it did.
+- **A venue down for a moment ended a live stream, and so did one bad message** (V45-F97). `StreamingSource` gave up at
+  the first refused reconnection, whatever `max_reconnects` said; it now tries until the budget is spent or it is
+  stopped. A quote with a size of `NaN`, or a message no JSON reader can hold, is counted in `stats.malformed` and the
+  stream goes on, where it raised.
+- **A stream lost prices to a pause, and waited on a silent peer without end** (V45-F96). `WebSocketConnection` took
+  a frame's header before its payload had come, so a pause between them lost it; it waited inside a frame past every
+  deadline; and it dropped what a server sent with its answer to the handshake. A frame is taken once the whole of it
+  is there. A message in parts is held to sixteen megabytes, as one frame is, and the handshake to its limit as a
+  whole. What the client says of an address leaves out its user and its query, where a key travels.
+- **A stray quotation mark in a file swallowed every row after it** (V45-F95). The rest of the file was read as one
+  cell, and where that cell was a note nothing said so. Such a file is refused by the line the cell begins on; a row
+  the `csv` module cannot read is refused the same way, where its own error escaped; and a row is now reported at its
+  line of the file when a cell before it ran over several.
+- **A damaged save was refused under another name than the restore's** (V45-F94): an order said to be working that is
+  none of them, a subscription to no topic, an algorithm of no slices, news of an order without its `refused`, which
+  was a bare `KeyError`. Each is a `StateDecodeError`, or the OMS's or the broker's own decode error, as `restore`
+  says. Every field of the eighteen runs v4.5 froze is damaged twenty ways and read and restored.
 - **What one strategy sold another, neither had** (ADR-0133, V45-F80). Two that asked for the same amount against each
   other came to no order, and neither's own position changed: one that trades to a target asked again at every
   record. Each has what it asked for now, at the account's last price, and is told (`StrategiesCrossed`). A run in which

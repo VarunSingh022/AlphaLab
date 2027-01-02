@@ -20,9 +20,9 @@ Examples are intended to be read sequentially by new users and used as reference
 > in one. `05_broker_connection.py` was rewritten in v2.17 against the canonical
 > broker boundary, having used `alphalab.integrations` until that package was
 > removed. `70_build_a_strategy.py` (v4.0) builds a strategy from data to a
-> reproduced result and is checked line by line by an end-to-end test. None of
-> the others are part of the automated test suite, though every one of them runs as
-> a release gate.
+> reproduced result and is checked line by line by an end-to-end test. Many of
+> those since v4.1 are held to their figures by a test, named beside each below;
+> every one of them runs as a release gate.
 > For the integrated market-to-analytics path see
 > `alphalab.backtesting`, `alphalab.runtime.ExecutionPipeline`, and their tests
 > under `tests/integration/` and `tests/regression/`.

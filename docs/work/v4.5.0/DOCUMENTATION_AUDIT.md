@@ -10,7 +10,7 @@ is made, by the project's own rule (`docs/ENGINEERING_GUIDELINES.md`), and are m
 
 | Status | How many |
 | --- | --- |
-| Corrected | 32 |
+| Corrected | 36 |
 
 |  | Document | It said | What is true | Correction | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -46,3 +46,7 @@ is made, by the project's own rule (`docs/ENGINEERING_GUIDELINES.md`), and are m
 | DOC45-030 | docs/COMPOSING_STRATEGIES.md | A backtest simulates one venue and one cost model, and a route is chosen only live | Since v4.3 a run declares venues, each with its own costs, fills and book, and a router (ADR-0061) | The boundary says what is the researcher's to state | Corrected |
 | DOC45-031 | docs/FUTURES.md | The guide's first example gives September's contract June's month | Both contracts had one symbol and one set of bars, which v4.4 took without a word and v4.5 refuses (V45-F37) | September's month; every guide's code is now run, or its calls held to the signatures there are, by a test | Corrected |
 | DOC45-032 | docs/GETTING_STARTED.md | A strategy's memory is declared by three members, and nothing of when an account is marked | KeepsState writes the three since v4.5 (ADR-0117); a book of several instruments on bars should say it is judged once an instant is whole (ADR-0127) | Both said, and the examples after the seventieth pointed to | Corrected |
+| DOC45-033 | docs/EXECUTION_REALISM.md | A passage on what refuses a package had come after the one on its price, where its first words, "So is one", were of nothing | It is of the packages refused whole | Put back where it belongs; and where a result says how it was valued is given | Corrected |
+| DOC45-034 | docs/STATE_MODEL.md | A host's own margin model is not written | It is, by its type and what it says of itself, since v4.5 (ADR-0129) | Said | Corrected |
+| DOC45-035 | docs/GLOBAL_MARKETS.md | What a revision may state leaves out when a contract ends | TermsRevision takes last_trade_at since v4.5 (V45-F61) | Said | Corrected |
+| DOC45-036 | docs/api/PUBLIC_API.md | 31 names remain shared, where the page also counts 35 | 31 remained at v3.13, and v4.0's documented modules brought four | Both said in one place | Corrected |

@@ -1,6 +1,6 @@
 """Each mutation of the catalogue, against the tests that run the line it changes (v4.4).
 
-``mutation_v4_4.py --workers`` runs the whole suite for every mutation, which for the whole
+``mutation_v4_5.py --workers`` runs the whole suite for every mutation, which for the whole
 catalogue is days. Only a test that runs a line can catch what is changed there, so this asks
 once which tests run each::
 
@@ -51,7 +51,7 @@ CARRIED: Final = (
 )
 OPTIONS: Final = ("-x", "-q", "-p", "no:cacheprovider", "--tb=no", "-rfE")
 #: What changes nothing anybody can see, and why: it survives, as it must.
-EQUIVALENT: Final = {
+EQUIVALENT: Final[dict[str, str]] = {
     "X17": "ShareCountChange refuses to be known after it took effect, so the clause it removes "
     "is implied by the one before it (TST-013, docs/audit/V4_RELEASE_AUDIT.md)",
 }
@@ -61,12 +61,13 @@ FIRST, ALL = 12.0, 240.0
 
 def _catalogue() -> list[Any]:
     spec = importlib.util.spec_from_file_location(
-        "mutation_v4_4", Path(__file__).with_name("mutation_v4_4.py")
+        "mutation_v4_5", Path(__file__).with_name("mutation_v4_5.py")
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
+    EQUIVALENT.update(module.EQUIVALENT)
     return list(module.MUTATIONS)
 
 
