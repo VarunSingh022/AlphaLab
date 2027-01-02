@@ -71,7 +71,7 @@
       "workload": "tests/integration/test_a_package_has_a_price.py",
       "paused_after": 5,
       "records": 10,
-      "uninterrupted_result_id": "49ed6b4005581dc1a405e97301e0cfdcf2a3cf42784b025dc49b0285eb192c45"
+      "uninterrupted_result_id": "e1c786e0b42870384d0efc051f7c284379fcacaaadfccdff58fcfedf967fc96c"
     },
     "replay_conversion.json": {
       "workload": "tests/integration/test_a_holder_converts_what_it_holds.py",
@@ -138,6 +138,9 @@
     "instrument_quoted_in_yield.json": "aa839988aeebdb64498f477d1ac63f23e60e5fedc072bcef108acd0aad9f748a",
     "instrument_every_contract.json": "32925400a5c367af85e9bdc6c9014ab389e8526e320c4831ae7186361a9d183a"
   },
+  "sessions": {
+    "live_told.json": "dd2898634ce9eca5483b1b536b5114e9956dbb9922297044d9bd5764a196a551"
+  },
   "files": {
     "instrument_answers.json": "180159354114544516fc40c8efeb8ba96c9bc5952b4eca6d17910a468365a12c",
     "instrument_changing_terms.json": "d1380063cb5ba95017f0d9430076d63fe8208df0d1b3030d727d8e694ced3a94",
@@ -159,6 +162,7 @@
     "instrument_share_taken.json": "093a1c070794f1303434e04f962e5ab965f4f39e65533a2a7cbfe0e58b1b3e72",
     "instrument_timers.json": "8bf446523795937cce2ea63299b79348639f443fcf5ecc15dd3e32745bdb689f",
     "instrument_whole_instant.json": "efed79e28a3ae610d5e5f80bcbe91948cf1b293aba72e28fe653e411026a20f6",
+    "live_told.json": "ad5eaaabc0b8f47922ad15aaad9d9c09db25708f366e8f91093eb5af7cda0021",
     "replay_answers.json": "2b5bbc72b78edc5a5325833f9725cf3f1960419e2551b9fe8768e641a8953fa7",
     "replay_changing_terms.json": "d95c974d0e3a19d40ce8ae6b3877bf56a78e9d9ced4a0e45143bb03c22a04dcc",
     "replay_conversion.json": "84797b6eee4c4cdec0da7f88481fbe0642335da7b206efd6c974c96665f7b51b",
@@ -172,7 +176,7 @@
     "replay_named_requests.json": "068c0880c451d3e504dff29a2672b5df271ca0d8b6e9494a0ed428582161bdc2",
     "replay_own_terms.json": "c93265e63e0fc96de8f9c2a2e4f299da993dc06c7eff2426f2cdb1102a4c5bfe",
     "replay_payable_dividend.json": "242c89f3c5cfc3038aefba4183255e491e98cc8d18fb54a90fd99783f66aba2f",
-    "replay_priced_package.json": "742778cb6a9c4e0755a5b19c6d7f8707d61264f4f03235588b047950e1841a53",
+    "replay_priced_package.json": "296b1940af80c8f9afba8a75964aa79d1729af9309b9976954b5207e8d2ef19a",
     "replay_quoted_in_yield.json": "e1548fc055a75f4b0fbcfbc39b1eb8f3b143f3a0d9a48046795ba6d7472b4b99",
     "replay_refusals.json": "fd921bb6a1f94a84201a33a1558155fb4988881d355da2f88e42536fcc1917b9",
     "replay_share_taken.json": "a6f8a77d3ca9eba3107cd9f62813618785c219e0390e77a4396b7837f69fdda8",

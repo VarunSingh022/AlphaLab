@@ -105,7 +105,7 @@ def _converted(
     if state.config.routing is ExecutionRouting.EXTERNAL:
         raise RuntimeValidationError(
             f"{named} is converted by whoever holds it for the account, and not by this run: "
-            "instruct them, and book it when it is done (RunEngine.apply_exchange)."
+            "instruct them, and book it when it is done (LiveSession.apply_exchange)."
         )
     if not terms.open_at(at):
         raise RuntimeValidationError(

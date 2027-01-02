@@ -419,7 +419,7 @@ def test_a_refused_fill_is_kept_at_the_instant_the_venue_stated() -> None:
         )
         log = log.record(ExecutionDecision(outcome, execution, "refused"))
     snapshot = broker.capture(state, None, log)
-    assert snapshot.schema_version == broker.BROKER_SNAPSHOT_SCHEMA
+    assert snapshot.schema_version == 3
     text = serialize(snapshot)
     _, _, read = broker.restore(broker.from_primitives(json.loads(text)))
     for name, kinds in (("breaks", [Instant, float]), ("duplicates", [float, Instant])):
@@ -428,4 +428,4 @@ def test_a_refused_fill_is_kept_at_the_instant_the_venue_stated() -> None:
         assert [type(each.execution.timestamp) for each in kept] == kinds
     # And of floats alone, it is the payload it always was.
     old = broker.capture(state, None, ReconciliationLog(AppendOnlyLog(log.breaks.to_tuple()[1:])))
-    assert old.schema_version == broker.BROKER_SNAPSHOT_SCHEMA - 1
+    assert old.schema_version == 2

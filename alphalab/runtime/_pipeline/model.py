@@ -297,6 +297,13 @@ class ExecutionPipelineConfig:
             default, sent as one order, or sent as its legs (:class:`PackagesAtVenue`, v4.5,
             ADR-0138). Ignored under every other. Carried by the pipeline snapshot, and only
             when it is not refused.
+        host_algorithms: The execution algorithms whoever runs a session works orders by, as
+            an order's terms name them (v4.5, ADR-0140). Under ``EXTERNAL`` routing an order
+            that names one is accepted and never sent whole: it goes as the children
+            :meth:`~alphalab.runtime.live.LiveSession.route_child` sends. One that names
+            another is refused, as every one is where none is given. Ignored under every other
+            routing, whose driver has a plan. Carried by the pipeline snapshot, and only when
+            there is one.
     """
 
     account: Account
@@ -321,6 +328,7 @@ class ExecutionPipelineConfig:
     judged_at: JudgedAt = JudgedAt.EACH_RECORD
     on_failure: OnFailure = OnFailure.LEAVE
     packages_at_venue: PackagesAtVenue = PackagesAtVenue.REFUSED
+    host_algorithms: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if not isinstance(self.judged_at, JudgedAt):
@@ -330,6 +338,12 @@ class ExecutionPipelineConfig:
         if not isinstance(self.packages_at_venue, PackagesAtVenue):
             raise RuntimeValidationError(
                 f"packages_at_venue is a PackagesAtVenue, got {self.packages_at_venue!r}."
+            )
+        if not isinstance(self.host_algorithms, frozenset) or not all(
+            isinstance(name, str) and name.strip() for name in self.host_algorithms
+        ):
+            raise RuntimeValidationError(
+                f"host_algorithms is a frozenset of names, got {self.host_algorithms!r}."
             )
         if not self.currency:
             # The account names the currency; the config does not name a second.

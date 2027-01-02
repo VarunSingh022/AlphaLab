@@ -68,6 +68,9 @@ Version   Release  What changed
                    (ADR-0092), and an order's ``one_of``, what it is one of several
                    alternatives for (ADR-0099). Written only for a mirror that holds
                    either: every other is written at version 2, byte for byte.
+4         v4.5     An order's ``expire_at``, when it ends, and ``venue``, where it is to
+                   be executed (ADR-0140). Written only for a mirror of an order that
+                   states either, and every other as it was.
 ========  =======  ==============================================================
 """
 
@@ -133,8 +136,12 @@ class BrokerSnapshotDecodeError(BrokerError):
 #: Schema version this module reads and writes. New in v2.16; see ADR-0033.
 #: Version 2 (v3.11) carries the venue sequences. Version 3 (v4.4) may state an instant
 #: as a count of whole nanoseconds (ADR-0092) and what an order is one of several
-#: alternatives for (ADR-0099), and is written only then.
-BROKER_SNAPSHOT_SCHEMA: Final = 3
+#: alternatives for (ADR-0099), and is written only then. Version 4 (v4.5) when an order ends
+#: and where it is to be executed (ADR-0140), and is written only then.
+BROKER_SNAPSHOT_SCHEMA: Final = 4
+
+#: The version that first held an order's alternatives, and instants in whole nanoseconds.
+_NEEDS_V44: Final = 3
 
 #: The version a mirror whose every instant is decimal seconds is written at.
 _DECIMAL_SECONDS: Final = 2
@@ -256,8 +263,10 @@ def capture(
 def _written_version(snapshot: BrokerSnapshot, counted: bool) -> int:
     """The earliest version that can say what ``snapshot`` does; see the module docstring."""
 
-    if counted or any(order.one_of for order in snapshot.orders):
+    if any(order.expire_at is not None or order.venue for order in snapshot.orders):
         return BROKER_SNAPSHOT_SCHEMA
+    if counted or any(order.one_of for order in snapshot.orders):
+        return _NEEDS_V44
     return _DECIMAL_SECONDS
 
 
@@ -492,17 +501,25 @@ def _order(payload: Any) -> BrokerOrder:
         tif=_enum(TimeInForce, data.get("tif", "DAY"), "order.tif"),
         stop_price=_decimal(data.get("stop_price", "0"), "order.stop_price"),
         one_of=_alternatives(data),
+        expire_at=_instant(data["expire_at"], "order.expire_at") if "expire_at" in data else None,
+        venue=_named(data, "venue"),
     )
 
 
 def _alternatives(order: Mapping[str, Any]) -> str:
     """What ``order`` is one of, written only for one that is an alternative to others."""
 
-    if "one_of" not in order:
+    return _named(order, "one_of")
+
+
+def _named(order: Mapping[str, Any], field: str) -> str:
+    """The name ``order`` has in ``field``, which is written only where there is one."""
+
+    if field not in order:
         return ""
-    name = order["one_of"]
+    name = order[field]
     if not isinstance(name, str) or not name:
-        raise BrokerSnapshotDecodeError(f"order.one_of is written with a name, got {name!r}")
+        raise BrokerSnapshotDecodeError(f"order.{field} is written with a name, got {name!r}")
     return name
 
 
@@ -574,6 +591,12 @@ def _v1_to_v2(payload: dict[str, Any]) -> dict[str, Any]:
     return {**payload, "venue_sequences": {}}
 
 
+def _as_it_was(payload: dict[str, Any]) -> dict[str, Any]:
+    """Version 4 adds what an order may state, and a version-3 order states neither."""
+
+    return {**payload}
+
+
 #: How every broker payload a release has written is read by this one. See
 #: :mod:`alphalab.persistence.upgrade`.
 BROKER_SCHEMA_HISTORY = SchemaHistory(
@@ -588,6 +611,15 @@ BROKER_SCHEMA_HISTORY = SchemaHistory(
             adds=("venue_sequences",),
         ),
         whole_nanoseconds_step(2),
+        SchemaStep(
+            3,
+            "version 4 records when an order ends and where it is to be executed, as its strategy "
+            "said; no earlier venue was told either, and an earlier version is still written for "
+            "a mirror of no order that states one",
+            upgrade=_as_it_was,
+            in_place=False,
+            adds=("orders[].expire_at", "orders[].venue"),
+        ),
     ),
 )
 
@@ -637,5 +669,6 @@ def from_primitives(payload: Mapping[str, Any]) -> BrokerSnapshot:
         current=BROKER_SNAPSHOT_SCHEMA,
         earliest=_DECIMAL_SECONDS,
         counted=counted,
+        counts_from=_NEEDS_V44,
     )
     return replace(snapshot, schema_version=written)

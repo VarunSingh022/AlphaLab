@@ -7,7 +7,7 @@ Usage, from the repository root::
     python docs/audit/scripts/mutation_covering.py run /tmp/covering.json --log /tmp/log.jsonl
 
 **The earlier series.** v4.4's catalogue (``mutation_v4_4.py``) carries every one since v3.12. v4.5
-rewrote the lines 84 of them were anchored on, and each is re-targeted here as the same defect in
+rewrote the lines 88 of them were anchored on, and each is re-targeted here as the same defect in
 today's code (:data:`RETARGETED`), as v4.4 did for v4.3's, with one more, VF1676's, that named the
 release the release commit moves. One has no line of its own left:
 VF604's, an index read from another registry's answer, is VF603's since an answer is kept with
@@ -495,6 +495,28 @@ _MOVED: Final[Mapping[str, tuple[str, str, str]]] = {
         _PIPE + "amendments.py",
         "        if not asked and not packages and _NAMED in intent.metadata:\n",
         "        if False:\n",
+    ),
+    "W29": (
+        "alphalab/runtime/live.py",
+        "            if not self._at_venue(order) and not self._for_an_algorithm(order)\n",
+        "            if not self._at_venue(order)\n",
+    ),
+    "VF1352": (
+        _PIPE + "amendments.py",
+        "        if held_there and (terms.stop_price != order.stop_price or not same_end):\n",
+        "        if held_there and not same_end:\n",
+    ),
+    "VF1358": (
+        "alphalab/runtime/live.py",
+        "        if handle is None and current._worked_in_children(order):\n",
+        "        if False:\n",
+    ),
+    "VF1507": (
+        "alphalab/broker/snapshot.py",
+        "    if not isinstance(name, str) or not name:\n"
+        '        raise BrokerSnapshotDecodeError(f"order.{field}',
+        "    if not isinstance(name, str):\n"
+        '        raise BrokerSnapshotDecodeError(f"order.{field}',
     ),
     "VF1676": (
         "distributions/alphalab-models/README.md",

@@ -109,9 +109,10 @@ ADR-0094); ``RunConfig.seed`` left ``None``, its default, has no such question.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
 
@@ -174,9 +175,10 @@ from alphalab.instrument.controls import (
 )
 from alphalab.market.record import MarketRecord
 from alphalab.oms.ids import OrderId, order_text
+from alphalab.oms.order import _ALGORITHM
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderStatus, OrderType
-from alphalab.portfolio.corporate_actions import CashFlow, Split
+from alphalab.portfolio.corporate_actions import CashFlow, Exercise, HoldingExchange, Split
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime._pipeline.common import _PACKAGE, _PACKAGE_LEGS, _with_unsent
@@ -379,8 +381,15 @@ class LiveRunState:
             self.children.children_of(order_id)
         )
 
-    def _worked_in_children(self, oms_order_id: str) -> bool:
-        return oms_order_id in self.held or bool(self.children.children_of(oms_order_id))
+    def _for_an_algorithm(self, order: OMSOrder) -> bool:
+        """Whether ``order`` goes as children alone: it is held, or names how it is worked."""
+
+        return order_text(order.order_id) in self.held or _ALGORITHM in order.metadata
+
+    def _worked_in_children(self, order: OMSOrder) -> bool:
+        return self._for_an_algorithm(order) or bool(
+            self.children.children_of(order_text(order.order_id))
+        )
 
     @property
     def unrouted_orders(self) -> tuple[OMSOrder, ...]:
@@ -393,22 +402,24 @@ class LiveRunState:
         this property could not see them, and :meth:`LiveSession.advance` would
         have sent the whole parent as well. A parent :attr:`held` for an
         algorithm is not to be sent whole at all, children or none (ledger
-        LIV-001).
+        LIV-001), nor is one whose strategy named its algorithm (v4.5, ADR-0140).
         """
 
         return tuple(
             order
             for order in self.run.working_orders
-            if not self._at_venue(order) and str(order.order_id.value) not in self.held
+            if not self._at_venue(order) and not self._for_an_algorithm(order)
         )
 
     @property
     def held_orders(self) -> tuple[OMSOrder, ...]:
-        """Working orders held for an execution algorithm, whether or not a child is out yet."""
+        """Working orders an execution algorithm is to work, whether or not a child is out yet.
 
-        return tuple(
-            order for order in self.run.working_orders if str(order.order_id.value) in self.held
-        )
+        Those its host held (:meth:`LiveSession.hold`), and those whose strategy named the
+        algorithm: ``order.metadata["algorithm"]`` says which (v4.5, ADR-0140).
+        """
+
+        return tuple(order for order in self.run.working_orders if self._for_an_algorithm(order))
 
     @property
     def orders_at_venue(self) -> tuple[OMSOrder, ...]:
@@ -664,7 +675,7 @@ def _asks_sent(
             continue
         refused = ""
         pipeline = current.run.pipeline
-        if handle is None and current._worked_in_children(ask.order_id):
+        if handle is None and current._worked_in_children(order):
             refused = (
                 "The order is worked in children, by an execution algorithm its caller runs: "
                 "what is left of it is the algorithm's to withdraw or change."
@@ -1572,6 +1583,49 @@ class LiveSession:
         """
 
         return evolve(state, run=RunEngine.apply_split(state.run, split, timestamp, rates))
+
+    @staticmethod
+    @in_accounting_context
+    def exercise(
+        state: LiveRunState,
+        exercise: Exercise,
+        timestamp: float,
+        rates: FxRates = NO_RATES,
+        *,
+        part: Mapping[str, Decimal] | None = None,
+    ) -> LiveRunState:
+        """Book an exercise that whoever holds the account has made (v4.5, ADR-0139).
+
+        No run exercises what a broker holds, so a strategy that asks for one in a session is
+        refused, with an :class:`~alphalab.strategy.events.ExerciseRefused` that says whose, of
+        what and how many. The host instructs the holder, and books it here when it is done:
+        ``part`` says whose contracts they were, and without it they are every holder's in
+        proportion. :meth:`~alphalab.runtime.run.RunEngine.exercise` on the run.
+        """
+
+        run = RunEngine.exercise(state.run, exercise, timestamp, rates, part=part)
+        return evolve(state, run=run)
+
+    @staticmethod
+    @in_accounting_context
+    def apply_exchange(
+        state: LiveRunState,
+        exchange: HoldingExchange,
+        timestamp: float,
+        rates: FxRates = NO_RATES,
+        *,
+        part: Mapping[str, Decimal] | None = None,
+    ) -> LiveRunState:
+        """Book a holding turned into another, as a conversion made elsewhere is (v4.5, ADR-0139).
+
+        What :meth:`exercise` is of an option this is of whatever its holder may convert
+        (:class:`~alphalab.strategy.events.ConversionRefused`), and of an issuer's exchange that
+        no schedule foretold. :meth:`~alphalab.runtime.run.RunEngine.apply_exchange` on the run,
+        which takes more: what is paid or delivered later.
+        """
+
+        run = RunEngine.apply_exchange(state.run, exchange, timestamp, rates, part=part)
+        return evolve(state, run=run)
 
     @staticmethod
     @in_accounting_context

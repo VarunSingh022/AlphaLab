@@ -121,6 +121,10 @@ _PACKAGE_MOST: Final = "package_most"
 _PACKAGE_UNITS: Final = "package_units"
 _PACKAGE_LIMIT: Final = "package_limit"
 
+#: The venue an order's terms name, where whoever it is sent to chooses one: what it is told
+#: (ADR-0140). Among venues a run declares, the routing is recorded instead (ADR-0061).
+_VENUE_ASKED: Final = "venue_asked"
+
 _NO_LOTS: Mapping[str, LotSpecification] = MappingProxyType({})
 
 _NO_MINIMUMS: Mapping[str, Decimal] = MappingProxyType({})

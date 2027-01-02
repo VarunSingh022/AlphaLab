@@ -40,7 +40,7 @@ from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.runtime._pipeline.alternatives import _ONE_OF_BY, _set_asked
 from alphalab.runtime._pipeline.calendars import _settles_at
 from alphalab.runtime._pipeline.cash import _purchase_cost, _spends_owed_cash
-from alphalab.runtime._pipeline.common import _NO_LATENCY, BUY_IN
+from alphalab.runtime._pipeline.common import _NO_LATENCY, _VENUE_ASKED, BUY_IN
 from alphalab.runtime._pipeline.displayed import _shown_book
 from alphalab.runtime._pipeline.economics import _economics_of, _sized
 from alphalab.runtime._pipeline.instruments import _fx_record, _opened_at, _sector_for
@@ -93,13 +93,13 @@ def _accepted(
     the configuration and the OMS, and nothing else of the state.
     """
 
-    expire_at = request.terms.expire_at
-    if state.config.routing is not ExecutionRouting.EXTERNAL and _needs_session_close(
-        request.terms
-    ):
+    expire_at, asked = request.terms.expire_at, None
+    if state.config.routing is ExecutionRouting.EXTERNAL:
+        asked = request.terms.venue  # for whoever it is sent to, who is told (ADR-0140)
+    elif _needs_session_close(request.terms):
         # _terms_refusal already refused the order when this has no answer.
         expire_at, _ = _day_order_close(state, request.asset_id, timestamp)
-    return OMSEngine.submit_and_accept(state.oms, _oms_order(request, expire_at), timestamp)
+    return OMSEngine.submit_and_accept(state.oms, _oms_order(request, expire_at, asked), timestamp)
 
 
 def _execute_order(
@@ -596,13 +596,16 @@ def _terminate_order(
     return OMSEngine.reject(oms, order.order_id, reason, timestamp)
 
 
-def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
+def _oms_order(
+    request: OrderRequest, expire_at: float | None, asked: str | None = None
+) -> OMSOrder:
     """The OMS order a request becomes, on the terms it was asked with (EXE-003).
 
     Until v3.11 every order was built ``MARKET`` here whatever was asked; the
     request had nowhere to say anything else. ``expire_at`` is the terms' own,
     or -- for a simulated day order that stated none -- its session close by the
-    declared calendar (EXE-010), so the order records when it will expire.
+    declared calendar (EXE-010), so the order records when it will expire. ``asked`` is the
+    venue its terms name, of an order a session sends (ADR-0140).
     """
 
     terms = request.terms
@@ -612,6 +615,8 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
         metadata[_ONE_OF_BY], _, metadata[_ONE_OF] = of
     if terms.algorithm is not None:
         metadata[_ALGORITHM] = terms.algorithm
+    if asked is not None:
+        metadata[_VENUE_ASKED] = asked
     return OMSOrder(
         OrderId(UUID(request.order_id)),
         request.strategy_id,

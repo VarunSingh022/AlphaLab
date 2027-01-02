@@ -152,6 +152,11 @@ class BrokerOrder:
             the run's has (v4.4, ADR-0099); empty for an order that is no alternative
             to another. A venue that links orders itself may be told so by its adapter;
             for any other the session asks for what a fill takes from the rest.
+        expire_at: When the order ends, in Unix seconds, where its strategy said: every
+            good-till-date order, and a day's whose close was stated (v4.5, ADR-0140). A venue
+            that takes no such order is its adapter's to ask, by then, to withdraw it.
+        venue: Where the order is to be executed, where its strategy named a venue (v4.5,
+            ADR-0140): for an adapter whose broker routes to more than one. Empty otherwise.
     """
 
     broker_order_id: str
@@ -171,13 +176,19 @@ class BrokerOrder:
     tif: CoreTimeInForce = CoreTimeInForce.DAY
     stop_price: Decimal = field(default=Decimal("0"))
     one_of: str = ""
+    expire_at: float | None = None
+    venue: str = ""
 
     def __serializable__(self) -> dict[str, Any]:
-        """The order's fields, ``one_of`` only for one that is an alternative to others."""
+        """The order's fields, those few orders state only for an order that states them."""
 
         written = {each.name: getattr(self, each.name) for each in fields(self)}
         if not self.one_of:
             del written["one_of"]
+        if self.expire_at is None:
+            del written["expire_at"]
+        if not self.venue:
+            del written["venue"]
         return written
 
     @property

@@ -9,20 +9,20 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Fixed | 106 |
+| Fixed | 111 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 52 |
-| missing functionality | 46 |
+| bug | 56 |
+| missing functionality | 47 |
 | architectural limitation | 4 |
 | documentation issue | 4 |
 
 | Severity | How many |
 | --- | --- |
-| critical | 8 |
-| major | 65 |
-| moderate | 20 |
+| critical | 9 |
+| major | 67 |
+| moderate | 22 |
 | minor | 13 |
 
 ## All of them
@@ -135,6 +135,11 @@ researcher, and what became of it.
 | V45-F104 A guide promised word of every order's end, and one is not given | documentation issue | minor | 3 | Fixed |
 | V45-F105 A search was refused at its end for a reason that was not its own | documentation issue | minor | 3 | Fixed |
 | V45-F106 A hedged pair was refused by a limit on net exposure it keeps to | bug | major | 3 | Fixed |
+| V45-F107 A session exercised options its broker was never asked to | bug | critical | 3 | Fixed |
+| V45-F108 An order good until an instant reached its venue without the instant | bug | major | 3 | Fixed |
+| V45-F109 An amendment that moved an order's end was passed over | bug | moderate | 3 | Fixed |
+| V45-F110 An order that named a venue did not say so to the one it was sent to | bug | moderate | 3 | Fixed |
+| V45-F111 A strategy that names its algorithm stopped trading at a venue | missing functionality | major | 3 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -1831,3 +1836,83 @@ researcher, and what became of it.
 - **What must hold.** Each way round, two for one, three legs, a leg in another currency, each at its edge, and a book already past its limit.
 - **What was done.** A limit on net exposure reads what the package comes to; one on gross reads each leg, as it did (ADR-0106, amended).
 - **Held by.** `tests/integration/test_a_package_is_approved_whole.py::test_a_limit_on_net_exposure_reads_what_the_legs_come_to`, `tests/integration/test_a_package_is_approved_whole.py::test_a_leg_abroad_counts_at_what_it_is_worth_here`, `tests/integration/test_a_package_is_approved_whole.py::test_a_pair_is_no_way_round_a_limit_the_book_is_past`
+
+## V45-F107: A session exercised options its broker was never asked to
+
+*bug, critical; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/exercises.py
+- **What it is for.** Keep a session's book what its account holds.
+- **Expected.** What only the account's holder can do is asked of them, and booked when it is done.
+- **Observed.** A strategy's EXERCISE was carried out in the book of a live session as it is in a backtest: two calls gone, two hundred shares come, twenty thousand paid. Nothing was sent to anybody, and nothing said so.
+- **To see it.** An American call held in a LiveSession whose strategy exercises it, on v4.4.0 and here. Found by asking of every instruction what it does where a venue holds the account, after V45-F100.
+- **What it costs.** The book was wrong from then on. The strategy traded shares the account did not have, and a sale of them was a short nobody meant.
+- **Who meets it.** Every live session that holds options
+- **Solution.** Refused under external routing, with whose, of what and how many, as a conversion already was. LiveSession.exercise and apply_exchange book what the holder did, and part says for whom.
+- **What must hold.** Nothing moves; once booked, the book is the backtest's; of two strategies that hold the same, the one that asked; a part that is not of its holding; what no holder could make is refused for that; a conversion too.
+- **What was done.** A session moves nothing and says who is to be asked; the host books it (ADR-0139).
+- **Held by.** `tests/integration/test_what_only_the_accounts_holder_can_do.py::test_a_session_moves_nothing_and_says_who_is_to_be_asked_for_what`, `tests/integration/test_what_only_the_accounts_holder_can_do.py::test_once_its_holder_has_made_it_the_book_is_the_backtests`, `tests/integration/test_what_only_the_accounts_holder_can_do.py::test_of_two_that_hold_the_same_it_is_booked_to_the_one_that_asked`, `tests/integration/test_what_only_the_accounts_holder_can_do.py::test_a_conversion_is_its_holders_too`
+
+## V45-F108: An order good until an instant reached its venue without the instant
+
+*bug, major; phase 3; **Fixed***
+
+- **Where.** alphalab/broker/order.py, broker/adapter.py, runtime/broker_routing.py
+- **What it is for.** Send a venue the order its strategy asked for.
+- **Expected.** A bid good until three o'clock is over at three o'clock.
+- **Observed.** The venue was sent a lifetime of 'good till a date' and no date, and a day whose close its strategy had stated as an ordinary day. The order worked on.
+- **To see it.** A bid with expire_at of 5.0 in a LiveSession, still working at 7.0; in the backtest it ended at 5.0. On v4.4.0 and here. Found by sending each thing an order's terms may say to a stand-in venue, after V45-F100 and V45-F107.
+- **What it costs.** An order filled at a price its strategy had stopped wanting, hours after it was to be gone.
+- **Who meets it.** Every live strategy that says when an order ends
+- **Solution.** BrokerOrder.expire_at, given to the adapter and kept in the mirror, whose format says so at version 4.
+- **What must hold.** Each lifetime and end; the order ends at its venue when its backtest ended it; saved, restored, refused under every older version; one that says neither is written as it was.
+- **What was done.** The venue is told when an order ends (ADR-0140).
+- **Held by.** `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_it_is_told_when_an_order_ends_and_where_it_goes`, `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_an_order_ends_at_its_venue_when_its_backtest_ended_it`, `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_a_session_saved_with_one_keeps_what_its_venue_was_told`
+
+## V45-F109: An amendment that moved an order's end was passed over
+
+*bug, moderate; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/amendments.py _amends_requested
+- **What it is for.** Change what an amendment changes.
+- **Expected.** An order amended to end later ends later.
+- **Observed.** Only the prices and the quantity were compared, so one that changed the end alone asked for nothing and nothing was said. Beside a smaller quantity, the quantity moved and the end did not.
+- **To see it.** A bid good until 5.0, amended at 3.0 to 9.0: it expired at 5.0, with no refusal, on v4.4.0 and here. Found by sending each thing an order's terms may say to a stand-in venue, after V45-F100 and V45-F107.
+- **What it costs.** A strategy believed an order was still working, or gone, when it was not.
+- **Who meets it.** Strategies that amend orders with an end
+- **Solution.** The end is read as the prices are. Another end is another order, at the back of its queue; a venue is not asked for one, and the strategy is told.
+- **What must hold.** Later, earlier, with a smaller quantity, and the same; a day's order amended without a word of its end; at a venue, refused and told.
+- **What was done.** An amendment reads every term an order may change (ADR-0140).
+- **Held by.** `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_an_amendment_moves_an_orders_end`, `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_a_day_order_amended_without_a_word_of_its_end_keeps_it`, `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_a_venue_is_not_asked_for_another_end_and_the_strategy_is_told`
+
+## V45-F110: An order that named a venue did not say so to the one it was sent to
+
+*bug, moderate; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/reports.py, broker/order.py
+- **What it is for.** Send a venue the order its strategy asked for.
+- **Expected.** A broker that routes to several venues is told which was asked for.
+- **Observed.** The name was dropped without a word.
+- **To see it.** A bid naming XNYS in a LiveSession: nothing in the order its adapter is given says so. On v4.4.0 and here. Found by sending each thing an order's terms may say to a stand-in venue, after V45-F100 and V45-F107.
+- **What it costs.** A strategy backtested on one venue's costs was routed wherever its broker chose.
+- **Who meets it.** Strategies that choose their venue, through a broker that routes
+- **Solution.** BrokerOrder.venue, from the order's terms, across a restart too.
+- **What must hold.** Told by name, and after a restart with the order not yet sent.
+- **What was done.** The adapter is told which venue was named (ADR-0140).
+- **Held by.** `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_it_is_told_when_an_order_ends_and_where_it_goes`, `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_an_order_named_for_a_venue_is_sent_by_name_after_a_restart`
+
+## V45-F111: A strategy that names its algorithm stopped trading at a venue
+
+*missing functionality, major; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/settlement.py, runtime/live.py
+- **What it is for.** Carry what a strategy asks for to wherever its orders execute.
+- **Expected.** A session whose host runs the algorithm works the order by it.
+- **Observed.** Every order that named one was refused under external routing, and nothing could be said to have it accepted.
+- **To see it.** An order naming TWAP in a LiveSession: 'the run has no execution plan to say how', and a session takes none. Of v4.5's own making (V45-F67), as far as naming goes. Found by sending each thing an order's terms may say to a stand-in venue, after V45-F100 and V45-F107.
+- **What it costs.** A strategy whose orders were worked by name in its backtest placed none of them live.
+- **Who meets it.** Every strategy that says how its orders are worked
+- **Solution.** ExecutionPipelineConfig.host_algorithms says which the host works. Such an order is held for it, never sent whole, and goes as the children it routes.
+- **What must hold.** A session whose host uses AlphaLab's own algorithms ends with its backtest's book, in one go and restarted at every quote; never sent whole; one the host does not work, a stop and an immediate order are refused and told.
+- **What was done.** A session's host works an order by the algorithm it names (ADR-0140).
+- **Held by.** `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_a_session_works_an_order_by_the_algorithm_it_names_as_its_backtest_did`, `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_one_that_names_an_algorithm_is_never_sent_whole`, `tests/integration/test_a_venue_is_told_what_an_order_says.py::test_one_its_host_does_not_work_is_refused_and_told`

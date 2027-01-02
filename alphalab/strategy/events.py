@@ -108,7 +108,8 @@ class IntentKind(StrEnum):
     #: contract's window, the strategy's own contracts, no working orders, the
     #: delivery the book can take -- and a cash-settled contract settles
     #: against the last price the run observed for its underlying, never a value
-    #: the strategy supplies. Refused, it is recorded as an
+    #: the strategy supplies. In a live session whoever holds the account makes
+    #: it, so it is refused and says so (v4.5, ADR-0139). Refused, it is recorded as an
     #: :class:`ExerciseRefused` and nothing moves. ``strength`` must be one and
     #: ``terms`` the default.
     EXERCISE = "exercise"

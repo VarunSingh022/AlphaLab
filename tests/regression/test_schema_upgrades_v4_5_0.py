@@ -2,8 +2,9 @@
 
 The fixtures, in ``tests/fixtures/snapshots/v4.5.0``, were produced by
 ``docs/audit/scripts/generate_v4_5_0_snapshot_fixtures.py`` against the release's own source
-(see the README there). They are the first frozen payloads of the four formats 4.5.0 moved, one
-for each reason a run has to write the newer version, and a registry of every kind of contract.
+(see the README there). They are the first frozen payloads of the five formats 4.5.0 moved, one
+for each reason a run has to write the newer version, a live session whose venue was told more
+than it had been, and a registry of every kind of contract.
 
 The oracles are the ones the sets before it are held to: a payload is written back byte for
 byte, a paused replay finishes with the ``result_id`` of the run that never stopped, this build
@@ -78,7 +79,7 @@ def _read(name: str, payload: Any) -> Any:
 # --------------------------------------------------------------------------- #
 
 
-def test_the_four_formats_it_moved_are_frozen_at_their_newest_version() -> None:
+def test_the_five_formats_it_moved_are_frozen_at_their_newest_version() -> None:
     frozen: dict[str, int] = {}
     for name in PAYLOADS:
         payload = deserialize(_text(name))
@@ -171,6 +172,7 @@ def test_each_reason_to_write_the_newest_pipeline_has_a_payload() -> None:
         "ExecutionRouting.NAMED": "named_plan", "_names_a_request": "named_requests",
         "_works_as_v45_works_one": "priced_package", "breached": "named_limit",
         "retention.refusals": "refusals", "packages_at_venue": "priced_package",
+        "host_algorithms": "priced_package",
     }  # fmt: skip
     from alphalab.runtime import snapshot
 
@@ -200,6 +202,15 @@ def test_a_paused_replay_resumes_to_the_result_4_5_0_computed(fixture: str) -> N
     assert (recorded["workload"], recorded["paused_after"]) == (frozen.origin, frozen.paused_after)
     resumed = frozen.inputs().resumed(from_primitives(json.loads(_text(fixture))))
     assert digest_run(resumed).result_id == recorded["uninterrupted_result_id"]
+
+
+def test_a_session_goes_on_to_its_end_and_keeps_what_its_venue_was_told() -> None:
+    payload = _text("live_told.json")
+    reached = digest_run(workloads.live_continued(payload)).result_id
+    assert reached == IDENTITIES["sessions"]["live_told.json"]
+    (bid,) = deserialize(payload)["broker"]["orders"]
+    assert (bid["expire_at"], bid["venue"]) == (9.0, "XNYS")
+    assert deserialize(payload)["run"]["pipeline"]["config"]["host_algorithms"] == ["patient"]
 
 
 _ELSEWHERE = textwrap.dedent(
@@ -262,6 +273,7 @@ OLDER = [
         "haircut", "own_terms", "named_plan", "payable_dividend", "quoted_in_yield",
     )),
     *((f"replay_{name}.json", "allocation", 4) for name in ("crossed", "named_requests")),
+    ("live_told.json", "pipeline", 10), ("live_told.json", "broker", 3),
     *((f"instrument_{name}.json", "instrument", 5) for name in (
         "changing_terms", "conversion", "every_contract", "named_plan", "own_terms",
         "quoted_in_yield",

@@ -263,13 +263,20 @@ def _terms_refusal(
     if undealt is not None:
         return undealt
     routing = state.config.routing
+    if routing is ExecutionRouting.EXTERNAL:
+        if terms.algorithm is None:
+            return None
+        if terms.algorithm in state.config.host_algorithms:
+            return _algorithmic_terms_refusal(terms)
+        return (
+            f"The order asks to be worked by {terms.algorithm!r}, which whoever runs this session "
+            "has not said that they work orders by (ExecutionPipelineConfig.host_algorithms)."
+        )
     if terms.algorithm is not None and not routing.works(terms.algorithm):
         return (
             f"The order asks to be worked by {terms.algorithm!r}, and the run has no execution "
             "plan to say how: give its driver one (ExecutionPlan)."
         )
-    if routing is ExecutionRouting.EXTERNAL:
-        return None
     if routing.works(terms.algorithm):
         unworkable = _algorithmic_terms_refusal(terms)
         if unworkable is not None:

@@ -92,6 +92,26 @@ booked. `BrokerOrder.one_of` names the set, for an adapter whose venue links ord
 it withdraws the other sooner than anybody can ask, and says so as it says anything else. It
 may say so before it tells of the fill: what it has taken is not asked for a second time.
 
+**What an order says, its venue is told** (v4.5,
+[ADR-0140](ADR/0140-a-venue-is-told-what-an-order-says.md)). `BrokerOrder` carries its kind, its prices,
+how long it lasts (`tif`) and until when (`expire_at`), the venue its strategy named (`venue`), and the
+set it is one of (`one_of`). An adapter whose venue takes no order with an end withdraws it by then.
+
+**An order that names its algorithm is yours to work.** Say by which you do, in the configuration:
+
+```text
+config = replace(config, pipeline=replace(
+    config.pipeline, host_algorithms=frozenset({"patient"})
+))
+...
+for parent in state.held_orders:                       # never sent whole
+    by = parent.metadata["algorithm"]                  # "patient"
+    state, sent = LiveSession.route_child(state, adapter, parent, child, now, capability=None)
+```
+
+`release_children` says what is due, as it does in a backtest, and the strategy hears of each child's
+fill. One that names an algorithm you do not work is refused, and its strategy told.
+
 **A package at a venue** (v4.5, [ADR-0138](ADR/0138-a-package-goes-to-its-venue.md)). A
 strategy that trades spreads asks for a `PACKAGE`, its legs together or not at all. What a venue
 does with one is the venue's, so the configuration says: `packages_at_venue`.
@@ -107,6 +127,24 @@ does with one is the venue's, so the configuration says: `packages_at_venue`.
 
 A cancel naming the package's label asks for each leg to be withdrawn: an adapter that holds them
 as one order withdraws it at the first and answers the rest as done.
+
+**What only the holder of the account can do** (v4.5,
+[ADR-0139](ADR/0139-a-session-exercises-nothing-itself.md)) is not an order, and a session does not
+do it. A strategy's `EXERCISE` or `CONVERT` moves nothing. It is recorded as an `ExerciseRefused` or a
+`ConversionRefused` that says whose, of what and how many: instruct the broker, and book it when it is
+done, for the strategy that asked:
+
+```text
+for asked in state.run.pipeline.strategy.events:          # the ones since the last step
+    if isinstance(asked, ExerciseRefused): ...            # tell the broker
+state = LiveSession.exercise(
+    state, Exercise(asked.asset_id, asked.contracts), now, part={asked.strategy_id: asked.contracts}
+)
+```
+
+`LiveSession.apply_exchange` books a conversion. Until v4.5 a session booked an exercise itself, and
+nobody had asked the broker for it. An `ELECT` has never moved a book: pass it to the custodian, by the
+date the action's notice gives.
 
 An order worked in children is told of by `on_child_fill`. When its algorithm is done with
 less than all of it, end the parent with `ExecutionPipeline.apply_terminal_outcome`: its

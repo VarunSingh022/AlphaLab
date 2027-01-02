@@ -58,13 +58,13 @@ cancel, an amendment or a package so refused is told to its strategy too, in `on
 
 | Kind | Asks for | Refused as |
 | --- | --- | --- |
-| `EXERCISE` | an exercise of the strategy's own option contracts (FUT-014) | `ExerciseRefused` |
+| `EXERCISE` | an exercise of the strategy's own option contracts (FUT-014); in a session, asked of whoever holds the account (ADR-0139) | `ExerciseRefused` |
 | `CANCEL` | what the strategy alone has working in an instrument, or under a package's label, or one order it names, withdrawn | `CancelRefused` |
 | `AMEND` | one order the strategy alone has working in an instrument, changed | `AmendRefused` |
 | `PACKAGE` | several instruments traded together, all or none (ADR-0062) | `PackageRefused` |
 | `ELECT` | an alternative a corporate action offers (FUT-024) | the action counts it or does not |
 | `CAPITAL` | what one strategy of the run has as its capital, below | `CapitalRefused` |
-| `CONVERT` | a holding turned into what it stands for, or made of it (ADR-0111) | `ConversionRefused` |
+| `CONVERT` | a holding turned into what it stands for, or made of it (ADR-0111); in a session, as an exercise | `ConversionRefused` |
 | `PUBLISH` | the other strategies told something (ADR-0109) | `PublishRefused` |
 | `WAKE` | a timer of the strategy's own (ADR-0109) | never: one it cannot mean is a malformed intent |
 
@@ -78,7 +78,8 @@ sends the cancel, and the order works, and may fill, until the venue has confirm
 cancel, a new target counts a resting order as held: a target of zero beside a
 resting buy sells against it. `AMEND` (phase 3) changes the one order the strategy alone has
 working in an instrument: its target the quantity to leave working, its terms
-the order's own type and time in force. A reduction at the same price keeps
+the order's own type and time in force. Its prices may change, and when it ends (v4.5, ADR-0140; not at
+a venue, which is asked for a quantity and a limit). A reduction at the same price keeps
 the order's queue priority; any other amend prepares a replacement, judged by
 allocation, risk and routing as a new order is, and commits it only if it is
 placed. If any of them refuses it, the original keeps working with its

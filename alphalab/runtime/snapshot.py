@@ -257,6 +257,7 @@ from alphalab.runtime._pipeline.alternatives import (
 from alphalab.runtime._pipeline.common import (
     _DUE,
     _PACKAGE_MOST,
+    _VENUE_ASKED,
     COUNT_ANNOTATIONS,
     DUE_ANNOTATIONS,
     INSTANT_ANNOTATIONS,
@@ -1170,6 +1171,9 @@ class ConfigRecord:
     judged_at: JudgedAt = JudgedAt.EACH_RECORD
     on_failure: OnFailure = OnFailure.LEAVE
     packages_at_venue: PackagesAtVenue = PackagesAtVenue.REFUSED
+    #: The algorithms its host works orders by, in order (v4.5, ADR-0140). Written only when
+    #: there is one.
+    host_algorithms: tuple[str, ...] = ()
 
     def __serializable__(self) -> dict[str, Any]:
         """The record's fields, those of an option only when it is declared."""
@@ -1211,6 +1215,7 @@ class ConfigRecord:
                 if self.packages_at_venue is not PackagesAtVenue.REFUSED
                 else {}
             ),
+            **({"host_algorithms": self.host_algorithms} if self.host_algorithms else {}),
         }
 
 
@@ -1556,6 +1561,7 @@ def _capture_config(config: ExecutionPipelineConfig) -> ConfigRecord:
         judged_at=config.judged_at,
         on_failure=config.on_failure,
         packages_at_venue=config.packages_at_venue,
+        host_algorithms=tuple(sorted(config.host_algorithms)),
         venues=tuple(
             VenueRecord(code, _type_name(venue.simulator), describe(venue.simulator))
             for code, venue in config.venues.items()
@@ -1746,17 +1752,21 @@ def _any_alternative_works(oms: OMSSnapshot) -> bool:
     )
 
 
+#: What an order's metadata may hold it to that only v4.5 does.
+_HELD_TO_BY_V45: Final = frozenset({_ALGORITHM, _PACKAGE_MOST, _VENUE_ASKED})
+
+
 def _works_as_v45_works_one(snapshot: PipelineSnapshot) -> bool:
     """Whether an order still working is held to what no release before v4.5 would hold it to.
 
-    To an algorithm it names (ADR-0126), or, with the other legs of its package, to a price
-    (ADR-0110): v4.4 read that order, and would have filled the package at any.
+    To an algorithm it names (ADR-0126), with the other legs of its package to a price
+    (ADR-0110), or to the venue it is to be executed at (ADR-0140): v4.4 read each of those
+    orders, and would have done without.
     """
 
     oms = snapshot.oms
     return bool(oms.active_orders) and any(
-        (_ALGORITHM in order.metadata or _PACKAGE_MOST in order.metadata) and order.is_open
-        for order in oms.orders
+        order.is_open and not _HELD_TO_BY_V45.isdisjoint(order.metadata) for order in oms.orders
     )
 
 
@@ -1785,9 +1795,12 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     give a strategy that asked for it (ADR-0109), has still to tell one of the limits its
     refused request passed (V45-F53), limits what the account may have of a currency
     (ADR-0123), keeps what a strategy called a request (ADR-0125), works an order by the
-    algorithm it names (ADR-0126), judges its account once an instant is whole (ADR-0127),
-    lends on part of its cash in another currency (ADR-0128), closes what a failed strategy
-    holds (ADR-0132), or bounds the refusals it keeps (V45-F98);
+    algorithm it names (ADR-0126), in a package held to a price (ADR-0110) or for a venue
+    to be named to whoever it is sent to (ADR-0140), judges its account once an instant is
+    whole (ADR-0127), lends on part of its cash in another currency (ADR-0128), closes what a
+    failed strategy holds (ADR-0132), bounds the refusals it keeps (V45-F98), or says what its
+    venue does with a package (ADR-0138) or its host with an order that names an algorithm
+    (ADR-0140);
     version 10 when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
@@ -1817,6 +1830,7 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or snapshot.config.judged_at is not JudgedAt.EACH_RECORD
         or snapshot.config.on_failure is not OnFailure.LEAVE
         or snapshot.config.packages_at_venue is not PackagesAtVenue.REFUSED
+        or snapshot.config.host_algorithms
         or snapshot.config.budget.keep_results
         or snapshot.config.retention.refusals is not None
         or snapshot.config.account.haircuts
@@ -2012,6 +2026,7 @@ def _restore_config(record: ConfigRecord, objects: RuntimeObjects) -> ExecutionP
         judged_at=record.judged_at,
         on_failure=record.on_failure,
         packages_at_venue=record.packages_at_venue,
+        host_algorithms=frozenset(record.host_algorithms),
         venues=_restore_venues(record, objects),
         router=_restore_router(record, objects),
     )
@@ -3214,6 +3229,7 @@ def _config(value: Any) -> ConfigRecord:
         else as_value_enum(
             PackagesAtVenue, payload["packages_at_venue"], f"{where}.packages_at_venue"
         ),
+        host_algorithms=_host_algorithms(payload, where),
         # And the venues and router (ADR-0061).
         venues=_venue_records(payload.get("venues"), f"{where}.venues"),
         router_type=_optional_text(payload.get("router_type"), f"{where}.router_type"),
@@ -3248,6 +3264,18 @@ def _venue_records(value: Any, where: str) -> tuple[VenueRecord, ...]:
 
 def _optional_text(value: Any, where: str) -> str | None:
     return None if value is None else as_str(value, where)
+
+
+def _host_algorithms(payload: Mapping[str, Any], where: str) -> tuple[str, ...]:
+    """The algorithms a session's host works orders by, written only where there is one."""
+
+    if "host_algorithms" not in payload:
+        return ()
+    at = f"{where}.host_algorithms"
+    names = tuple(as_str(name, at) for name in as_sequence(payload["host_algorithms"], at))
+    if not names or names != tuple(sorted(set(names))) or not all(name.strip() for name in names):
+        raise StateDecodeError(f"{at} is written in order, each name once, got {names!r}.")
+    return names
 
 
 def _rest_remainder(value: Any, where: str) -> RestRemainder | None:

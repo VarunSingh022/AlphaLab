@@ -8,7 +8,7 @@ payload back to the same workload, resumes it with this build and holds the resu
 
 The set holds what 4.5.0 writes that no release before it did, and nothing else: what 4.4.0
 froze is written again byte for byte by this release, which ``test_schema_upgrades_v4_4_0.py``
-holds it to. There is one workload for each reason a run has to write one of the four formats
+holds it to. There is one workload for each reason a run has to write one of the five formats
 this release moved:
 
 * the pipeline's version 11, whose reasons ``runtime.snapshot`` lists;
@@ -18,7 +18,9 @@ this release moved:
 * the allocation's version 5: what a strategy called its requests (ADR-0125), what one sold
   another (ADR-0133), and what each has made (ADR-0134);
 * the registry's version 6: every kind of contract and every convention an instrument may
-  state only since v4.5, in the registry the replays hold and in one of its own.
+  state only since v4.5, in the registry the replays hold and in one of its own;
+* the venue's mirror's version 4: when an order ends and where it goes (ADR-0140), in a live
+  session's envelope.
 
 As in the sets before it, every workload is one the repository already runs, named in its
 ``origin``, and the rule is theirs: a change to one of them is answered by keeping the v4.5.0
@@ -41,6 +43,7 @@ from tests.regression.v4_2_1_workloads import FrozenReplay, Inputs
 from tests.regression.v4_3_0_workloads import Holds
 
 if TYPE_CHECKING:
+    from alphalab.backtesting import BacktestResult
     from alphalab.instrument.registry import InstrumentRegistry
 
 D = Decimal
@@ -189,7 +192,10 @@ def _waits_for_its_price() -> Inputs:
     from tests.integration import test_a_package_has_a_price as priced
 
     def told(config: Any) -> Any:
-        pipeline = replace(config.pipeline, packages_at_venue=PackagesAtVenue.WHOLE)
+        pipeline = replace(
+            config.pipeline,
+            packages_at_venue=PackagesAtVenue.WHOLE, host_algorithms=frozenset({"patient"}),
+        )  # fmt: skip
         return replace(config, pipeline=pipeline)
 
     return priced._inputs({1: [priced._spread("1.50")]}, priced.FALLING, configure=told)
@@ -398,6 +404,112 @@ HOLDS: Mapping[str, Holds] = {
     "replay_payable_dividend.json": Holds(('"settlement_cash":"40.00"',), 9),
     "replay_quoted_in_yield.json": Holds(('"kind":"yield_quoted_bond"',), 9),
 }
+
+
+# --------------------------------------------------------------------------- #
+# A session whose venue was told all an order says (ADR-0140)
+# --------------------------------------------------------------------------- #
+
+LIVE_SEED = 61
+_WORKED = "patient"
+
+
+def _says() -> Any:
+    """A bid at a venue by name, good until nine, and five more worked by an algorithm."""
+
+    from alphalab.strategy.events import Intent
+    from tests.integration import test_a_venue_is_told_what_an_order_says as told
+    from tests.integration.test_a_session_hears_its_venue import SHARE
+
+    bid = told.bid(4, "98", 9.0, venue="XNYS")
+    worked = Intent("S", SHARE.asset_id, D(5), terms=OrderTerms(algorithm=_WORKED))
+    return told.Says({2.0: (bid,), 3.0: (worked,)})
+
+
+def _told() -> Any:
+    from alphalab.runtime.execution_pipeline import ExecutionRouting
+    from tests.integration import test_a_session_hears_its_venue as hears
+
+    config = hears.config(["S"], ExecutionRouting.EXTERNAL)
+    pipeline = replace(config.pipeline, host_algorithms=frozenset({_WORKED}))
+    return replace(config, pipeline=pipeline)
+
+
+def live_session() -> tuple[str, BacktestResult]:
+    """Saved with its line down; and the same session, which was not stopped.
+
+    ``test_a_venue_is_told_what_an_order_says``. The venue holds the bid, and knows when it ends
+    and where it goes. The order its host is to work has sent no child.
+    """
+
+    from alphalab.common.ids import id_scope
+    from alphalab.persistence import serialize
+    from alphalab.runtime.live import LiveSession
+    from alphalab.runtime.live_snapshot import capture
+    from tests.integration import test_a_session_hears_its_venue as hears
+
+    venue = hears.Street()
+    with id_scope(LIVE_SEED):
+        state = hears.opened((_says(),), venue, settings=_told())
+        state, _ = hears.seen(state, venue, 2.0, "100")
+        state, _ = LiveSession.disconnect(state, venue, "line dropped", 2.5)
+        state, _ = hears.seen(state, venue, 3.0, "100")
+        return serialize(capture(state)), _live_ended(state)
+
+
+def live_continued(payload: str) -> BacktestResult:
+    """The session read back, its strategy built afresh, and taken to its end."""
+
+    from alphalab.persistence import deserialize
+    from alphalab.runtime.live import LiveSession
+    from alphalab.runtime.live_snapshot import from_primitives, restore
+    from alphalab.runtime.run_snapshot import RunObjects
+    from alphalab.runtime.snapshot import RuntimeObjects
+
+    config = _told()
+    pipeline = config.pipeline
+    held = RuntimeObjects(
+        pipeline.sizing_model, pipeline.simulator, {"S": _says()}, pipeline.instruments
+    )
+    state = restore(from_primitives(deserialize(payload)), RunObjects(held, config.fill_policy))
+    with LiveSession.resume(state):
+        return _live_ended(state)
+
+
+def _live_ended(state: Any) -> BacktestResult:
+    """The line is up. Its host sends the order as one child, and the bid ends at nine."""
+
+    from alphalab.backtesting import BacktestResult
+    from alphalab.broker.execution import BrokerExecution
+    from alphalab.broker.lifecycle import VenueEvent
+    from alphalab.core.lifecycle import ExecutionEventKind as Kind
+    from alphalab.execution.algorithms import ChildOrder
+    from alphalab.oms.status import OrderType
+    from alphalab.runtime.broker_routing import child_broker_order_id
+    from alphalab.runtime.live import LiveSession
+    from tests.integration import test_a_session_hears_its_venue as hears
+
+    venue = hears.Street()
+    state, _ = LiveSession.connect(state, venue, 3.5)
+    (parent,) = state.held_orders
+    assert parent.metadata["algorithm"] == _WORKED
+    name = str(parent.order_id.value)
+    child = ChildOrder(
+        f"{name}/1", name, 1, parent.asset_id, parent.side, D(5), OrderType.MARKET, None, 3.6,
+        None, "S", (), "TWAP",
+    )  # fmt: skip
+    state, sent = LiveSession.route_child(state, venue, parent, child, 3.6, capability=None)
+    assert sent.decision.routed
+    handle = child_broker_order_id(parent, 1)
+    fill = BrokerExecution("C-1", handle, parent.asset_id, D(5), D(100), D(0), 4.0)
+    filled = VenueEvent(Kind.ORDER_FILLED, 4.0, handle, execution=fill)
+    state, _ = hears.seen(state, venue, 4.0, "100", [filled])
+    (bid,) = [o for o in state.broker.orders.values() if o.expire_at is not None]
+    assert (bid.expire_at, bid.venue) == (9.0, "XNYS")
+    over = VenueEvent(Kind.ORDER_EXPIRED, 9.0, bid.broker_order_id)
+    state, _ = hears.seen(state, venue, 9.0, "100", [over])
+    assert not state.run.working_orders
+    return BacktestResult(LiveSession.finalize(state).run)
 
 
 # --------------------------------------------------------------------------- #

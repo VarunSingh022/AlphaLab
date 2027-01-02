@@ -240,6 +240,9 @@ unless an entry below says it was wrong.
 - **A package withdrawn by its label** (ADR-0138, V45-F101). One waiting for its price (ADR-0110) could not be
   taken back. A `CANCEL` whose `instrument` is its label withdraws every leg of every package the strategy alone
   has under it, and `metadata["order"]` names one by its `package_id`.
+- **An order worked in a session by the algorithm it names** (ADR-0140, V45-F111). A strategy that named its algorithm
+  (ADR-0126) was refused by every live session. `ExecutionPipelineConfig.host_algorithms` names those its host works
+  orders by: one that names it is held for the host and never sent whole, and `LiveRunState.held_orders` has it.
 - **What a lab run may commit** (V45-F99). `lab.run_config` lets a run's orders commit its cash and no more.
   `lab.with_capital` says how much, for an account that trades contracts on margin.
 - **A filter that reads what there is** (ADR-0136, V45-F86). `kalman_filter` takes `None` for a value not observed.
@@ -279,6 +282,17 @@ unless an entry below says it was wrong.
 - **What a run says it assumed left out how its account was valued** (V45-F91). `ExecutionAssumptions` states that the
   account was judged once an instant was whole, and what of its currencies answered for no margin, where a run says so:
   two experiments that differed in it had one identity. `valuation` says in words which a result was measured by.
+- **An order good until an instant reached its venue without the instant** (ADR-0140, V45-F108), and worked on after it.
+  `BrokerOrder` has `expire_at`, which an adapter gives to its venue, and `venue`, which an order's strategy may have
+  named and whoever it was sent to was not told (V45-F110). A mirror of an order with either is written at version 4 of
+  the broker's format.
+- **An amendment that moved an order's end was passed over** (ADR-0140, V45-F109), in a backtest as at a venue. It moves
+  it; a venue is not asked for another end, and the strategy is told so.
+- **A session exercised options its broker was never asked to** (ADR-0139, V45-F107). A strategy's `EXERCISE` in a live
+  session turned its calls into shares in AlphaLab's book, and paid for them, while the account still held the calls. It
+  is refused there, as a `CONVERT` is, with whose, of what and how many. The host instructs the broker and books what was
+  done by `LiveSession.exercise` or `LiveSession.apply_exchange`. `RunEngine.exercise` and `ExecutionPipeline.exercise`
+  take `part`, whose contracts they were. **A session that let its run book an exercise now books it itself.**
 - **A hedged pair was refused by a limit on net exposure it keeps to** (ADR-0106, V45-F106). The first leg of a package
   was judged without the legs after it, so 10,000 bought beside 10,000 sold was refused under any net limit below
   10,000. The limit reads what the whole package comes to. `RiskEngine.evaluate` and `project` take `beside`.

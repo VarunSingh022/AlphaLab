@@ -113,6 +113,7 @@ from alphalab.runtime._pipeline.common import (
     _PACKAGE_LABEL,
     _PACKAGE_LIMIT,
     _PACKAGE_UNITS,
+    _VENUE_ASKED,
 )
 from alphalab.runtime._pipeline.values import _traded_currency
 from alphalab.runtime.execution_pipeline import ExecutionPipeline, ExecutionPipelineState
@@ -386,6 +387,8 @@ def _at_the_venue(oms_order: OMSOrder, routing: RoutingConfig, timestamp: float)
         stop_price=oms_order.stop_price,
         time_in_force=oms_order.time_in_force,
         one_of="/".join(_set_of(oms_order) or ()),
+        expire_at=oms_order.expire_at,
+        venue=oms_order.metadata.get(_VENUE_ASKED, ""),
     )
 
 

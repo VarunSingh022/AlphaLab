@@ -18,6 +18,8 @@ finds every byte as it was. Every file is the exact text ``alphalab.persistence`
   with the registry it held, ``instrument_*.json``;
 * ``instrument_every_contract.json``: a registry of one instrument of each kind of contract,
   and of each convention an instrument may state only since v4.5;
+* ``live_told.json``: a live session stopped with its line down, whose venue was told when an
+  order ends and where it goes;
 * ``expected/identities.json``: the ``result_id`` each workload reaches when nothing stops it,
   each registry's digest, and the SHA-256 of every other file written.
 
@@ -53,6 +55,7 @@ def main(root: Path, release: str) -> None:
     import alphalab
     from alphalab.common.ids import id_scope
     from alphalab.instrument.snapshot import capture, from_primitives, registry_digest, restore
+    from alphalab.lifecycle import digest_run
     from alphalab.persistence import deserialize, serialize
 
     source = Path(alphalab.__file__).resolve().parents[1]
@@ -73,6 +76,11 @@ def main(root: Path, release: str) -> None:
         assert restore(from_primitives(deserialize(written))) == every
         first._write(root, "instrument_every_contract.json", written)
         registries["instrument_every_contract.json"] = registry_digest(every)
+    payload, whole = workloads.live_session()
+    reached = digest_run(whole).result_id
+    again = digest_run(workloads.live_continued(payload)).result_id
+    assert again == reached, f"live_told.json: continued to {again}, not {reached}"
+    first._write(root, "live_told.json", payload)
     files = {
         path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(root.rglob("*"))
@@ -82,6 +90,7 @@ def main(root: Path, release: str) -> None:
         "written_by": "docs/audit/scripts/generate_v4_5_0_snapshot_fixtures.py",
         "replays": replays,
         "registries": registries,
+        "sessions": {"live_told.json": reached},
         "files": files,
     }
     first._write(

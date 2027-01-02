@@ -33,7 +33,7 @@ from alphalab.runtime._pipeline.instruments import (
 )
 from alphalab.runtime._pipeline.lifecycle import _deliver, _lifecycle_fill, _require_deliverable
 from alphalab.runtime._pipeline.margin import margin_position
-from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
 from alphalab.runtime._pipeline.packages import _book_package, _package_plan
 from alphalab.runtime._pipeline.records import _after_book_change
 from alphalab.runtime._pipeline.wakes import _wakes_asked
@@ -154,6 +154,11 @@ def _strategy_exercise(
             f"{strategy_id} asked to exercise {contracts} contracts of {named} and holds "
             f"{own}: a strategy exercises its own long position, and only that."
         )
+    if state.config.routing is ExecutionRouting.EXTERNAL:
+        raise RuntimeValidationError(
+            f"{named} is exercised by whoever holds it for the account, and not by this run: "
+            "instruct them, and book it when it is done (LiveSession.exercise)."
+        )
     value: Decimal | None = None
     if terms.settlement is SettlementStyle.CASH and (terms.basket or terms.cash_per_contract):
         pass  # a package is valued at its components' observed prices (FUT-016)
@@ -179,6 +184,30 @@ def _strategy_exercise(
         parts={strategy_id: contracts},
         instructed=True,
     )
+
+
+def _parts_exercised(
+    state: ExecutionPipelineState,
+    asset_id: str,
+    contracts: Decimal,
+    part: Mapping[str, Decimal],
+    named: str,
+) -> dict[str, Decimal]:
+    """Whose contracts an exercise made elsewhere was of, held to what each strategy has."""
+
+    own = dict(AllocationEngine.shares_of(state.allocation, asset_id))
+    for strategy_id, units in part.items():
+        held = own.get(strategy_id, Decimal(0))
+        if not 0 <= units <= held:
+            raise RuntimeValidationError(
+                f"{strategy_id}'s part of an exercise of {named}, {units}, is not of its {held}."
+            )
+    if sum(part.values(), Decimal(0)) != contracts:
+        raise RuntimeValidationError(
+            f"The parts of an exercise of {contracts} of {named} come to "
+            f"{sum(part.values(), Decimal(0))}: together they say whose every contract was."
+        )
+    return {strategy_id: units for strategy_id, units in sorted(part.items()) if units}
 
 
 def _refuse_exercise(

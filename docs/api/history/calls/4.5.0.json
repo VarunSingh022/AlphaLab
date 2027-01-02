@@ -2183,7 +2183,7 @@
 "__init__": "method (self, account_id, cash, equity, buying_power, margin, available_funds, currency, broker_id=..., metadata=...)"
 },
 "alphalab.broker.BrokerAdapter": {
-"to_broker_order": "static (oms_order, broker_order_id, order_type, timestamp, *, stop_price=..., time_in_force=..., one_of=...)"
+"to_broker_order": "static (oms_order, broker_order_id, order_type, timestamp, *, stop_price=..., time_in_force=..., one_of=..., expire_at=..., venue=...)"
 },
 "alphalab.broker.BrokerConnected": {
 "__init__": "method (self, event_id, timestamp, broker_name)"
@@ -2201,7 +2201,7 @@
 "__init__": "method (self, execution_id, broker_order_id, symbol, fill_quantity, fill_price, commission, timestamp, account_id=..., external_id=...)"
 },
 "alphalab.broker.BrokerOrder": {
-"__init__": "method (self, broker_order_id, oms_order_id, symbol, side, order_type, quantity, price, filled_quantity, average_fill_price, status, created_at, updated_at, account_id=..., tif=..., stop_price=..., one_of=...)",
+"__init__": "method (self, broker_order_id, oms_order_id, symbol, side, order_type, quantity, price, filled_quantity, average_fill_price, status, created_at, updated_at, account_id=..., tif=..., stop_price=..., one_of=..., expire_at=..., venue=...)",
 "is_terminal": "property",
 "remaining_quantity": "property"
 },
@@ -10099,7 +10099,7 @@
 "deliver_control": "static (state, delivered)",
 "deliver_order_news": "static (state, context_factory, timestamp, rates=...)",
 "deliver_surface": "static (state, observed)",
-"exercise": "static (state, exercise, timestamp, rates=...)",
+"exercise": "static (state, exercise, timestamp, rates=..., *, part=...)",
 "expire_option": "static (state, expiry, timestamp, rates=...)",
 "fix_ndf": "static (state, asset_id, fixing, timestamp, rates=..., *, needed=...)",
 "fund": "static (state, amount, currency, timestamp, rates=...)",
@@ -10122,7 +10122,7 @@
 "work_child": "static (state, child, working, event, policy, rates=..., *, arriving, late=..., opening=..., queue_turn=...)"
 },
 "alphalab.runtime.ExecutionPipelineConfig": {
-"__init__": "method (self, account, starting_cash, budget, allocation_constraints, risk_limits, sizing_model=..., simulator=..., venue=..., currency=..., also_settles=..., routing=..., instruments=..., fill_timing=..., calendars=..., retention=..., remainder=..., latency_pricing=..., venues=..., router=..., judged_at=..., on_failure=..., packages_at_venue=...)",
+"__init__": "method (self, account, starting_cash, budget, allocation_constraints, risk_limits, sizing_model=..., simulator=..., venue=..., currency=..., also_settles=..., routing=..., instruments=..., fill_timing=..., calendars=..., retention=..., remainder=..., latency_pricing=..., venues=..., router=..., judged_at=..., on_failure=..., packages_at_venue=..., host_algorithms=...)",
 "is_multi_currency": "property",
 "settlement_currencies": "property"
 },
@@ -10161,6 +10161,7 @@
 "advance": "static (state, record, context_factory, broker, now=..., executions=..., rates=..., *, route=..., inputs=..., reports=...)",
 "amend": "static (state, broker, request)",
 "apply_cash_flow": "static (state, flow, timestamp, rates=...)",
+"apply_exchange": "static (state, exchange, timestamp, rates=..., *, part=...)",
 "apply_split": "static (state, split, timestamp, rates=...)",
 "apply_venue_events": "static (state, events, rates=...)",
 "cancel": "static (state, broker, request)",
@@ -10175,6 +10176,7 @@
 "deliver_reference": "static (state, delivered, now)",
 "deliver_surface": "static (state, observed, now)",
 "disconnect": "static (state, broker, reason, timestamp)",
+"exercise": "static (state, exercise, timestamp, rates=..., *, part=...)",
 "finalize": "static (state)",
 "hold": "static (state, order_ids)",
 "initialize": "static (config, strategy_state, broker_state, routing)",
@@ -10235,7 +10237,7 @@
 "deliver_observation": "static (state, delivery, context_factory, rates=..., *, now=...)",
 "deliver_order_news": "static (state, context_factory, now, rates=...)",
 "deliver_surface": "static (state, observed)",
-"exercise": "static (state, exercise, timestamp=..., rates=...)",
+"exercise": "static (state, exercise, timestamp=..., rates=..., *, part=...)",
 "expire_option": "static (state, expiry, timestamp=..., rates=...)",
 "finalize": "static (state)",
 "fire_timer": "static (state, timer, context_factory, rates=...)",

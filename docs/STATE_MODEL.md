@@ -194,7 +194,7 @@ and a typed decoder that refuses what it does not understand. Eleven do (v4.1):
 | `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 11 |
 | `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 6 |
 | `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 6 |
-| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 3 |
+| `BrokerState` | `broker.snapshot` | `BROKER_SNAPSHOT_SCHEMA` | 4 |
 | `LiveRunState` | `runtime.live_snapshot` | `LIVE_SNAPSHOT_SCHEMA` | 4 |
 | `FxFeedState` | `portfolio.fx_feed` | `FX_FEED_SNAPSHOT_SCHEMA` | 2 |
 | `PausedReplay` | `backtesting.replay_snapshot` | `REPLAY_SNAPSHOT_SCHEMA` | 4 |
@@ -253,7 +253,9 @@ has made it, `taken_there`, and how far its set's fills have moved the position 
 holds was judged, `set_filled`. An earlier release would leave the
 stop working beside the target that filled, so it is not given one to read. Once none of
 them works the run is written at version 8 or 9, as it was. A broker mirror that holds one
-is written at version 3 of its own.
+is written at version 3 of its own. One of an order that says when it ends, or at which venue it
+is to be executed, is written at version 4 (v4.5, ADR-0140), and its session's run at version 11
+where the venue still has to be told.
 
 The pipeline's version 11 (v4.5, ADR-0104) says what a run under a `SharedLiquidityCap` has
 taken of what each instrument last showed, `execution.taken`. It is written only where the
@@ -283,7 +285,9 @@ The same two versions say what one strategy took from another, a `StrategiesCros
 allocation's events (ADR-0133), and what each has made, `strategy_results`, where `config.budget` has
 `keep_results` (ADR-0134). And version 11 of the pipeline is that of a run that states
 `judged_at` (ADR-0127) or `on_failure` (ADR-0132); one saved part way through an instant says so, as
-`instant_open`. A run that does none of these is at the versions it was, byte for byte.
+`instant_open`. So is one that states `packages_at_venue` (ADR-0138) or `host_algorithms` (ADR-0140), and
+one with a package waiting for its price, `package_most` in its orders' metadata (ADR-0110). A run that
+does none of these is at the versions it was, byte for byte.
 
 The portfolio's version 7 (v4.5) is written by a book that holds a contract worth no multiple of its
 price (ADR-0102), a payment earned and not yet paid (ADR-0108), or an account that states what part of another

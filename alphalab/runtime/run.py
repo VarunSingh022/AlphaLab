@@ -1294,15 +1294,18 @@ class RunEngine:
         exercise: Exercise,
         timestamp: float | None = None,
         rates: FxRates = NO_RATES,
+        *,
+        part: Mapping[str, Decimal] | None = None,
     ) -> RunState:
         """Exercise contracts of a long option, by its declared terms (FUT-013).
 
-        ``timestamp`` defaults to the run's current instant. See
+        ``timestamp`` defaults to the run's current instant, and ``part`` says whose contracts
+        they were (v4.5). See
         :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.exercise`.
         """
 
         clock = state.current_timestamp if timestamp is None else timestamp
-        pipeline = ExecutionPipeline.exercise(state.pipeline, exercise, clock, rates)
+        pipeline = ExecutionPipeline.exercise(state.pipeline, exercise, clock, rates, part=part)
         return evolve(
             state, pipeline=pipeline, current_timestamp=max(state.current_timestamp, clock)
         )

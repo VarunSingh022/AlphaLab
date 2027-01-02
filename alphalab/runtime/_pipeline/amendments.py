@@ -367,18 +367,20 @@ def _amends_requested(
         same_prices = (
             terms.limit_price == order.limit_price and terms.stop_price == order.stop_price
         )
-        if same_prices and intent.target == order.remaining_quantity:
+        # A day's end its strategy does not state is the one the order has (ADR-0140).
+        same_end = terms.expire_at is None or terms.expire_at == order.expire_at
+        if same_prices and same_end and intent.target == order.remaining_quantity:
             continue  # nothing to change
         held_there = current.config.routing is ExecutionRouting.EXTERNAL
-        if held_there and terms.stop_price != order.stop_price:
+        if held_there and (terms.stop_price != order.stop_price or not same_end):
             current, said = _refuse_amend(
                 current, intent, timestamp,
                 "The order is held at the venue, which is asked for a quantity and a limit and "
-                "not for another stop; cancel it and place one.",
+                "not for another stop or another end; cancel it and place one.",
             )  # fmt: skip
             routed = routed.then(said)
             continue
-        if same_prices and reduced:
+        if same_prices and same_end and reduced:
             if held_there:
                 current = _asked(current, _amendment(order, intent, intent.target, timestamp))
             else:

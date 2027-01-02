@@ -86,7 +86,7 @@ exchange that would is refused.
 # Known limitations
 
 1. **A conversion is carried out by the run or not at all.** Under external routing the custodian
-   does it, and the run is told by `RunEngine.apply_exchange`.
+   does it, and the run is told by `LiveSession.apply_exchange`.
 2. **Units made for cash in another currency are not.** The cash is converted first, by a trade.
 3. **An issuer's own choice is the schedule's.** A bond it may call, or convert, is stated there.
 

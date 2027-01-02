@@ -2049,6 +2049,37 @@
     "V45-F104",
     "V45-F105"
    ]
+  },
+  {
+   "id": "C148",
+   "area": "Running, saving and going live",
+   "capability": "Every term of an order acted on at a venue as in a backtest, or refused aloud",
+   "was": "Partially implemented",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_a_venue_is_told_what_an_order_says.py"
+   ],
+   "notes": "When it ends, where it goes, what it is an alternative to, and the algorithm it is worked by (ADR-0140)",
+   "findings": [
+    "V45-F108",
+    "V45-F109",
+    "V45-F110",
+    "V45-F111"
+   ]
+  },
+  {
+   "id": "C149",
+   "area": "Running, saving and going live",
+   "capability": "A session's book holds what its account holds, whatever its strategies instruct",
+   "was": "Partially implemented",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_what_only_the_accounts_holder_can_do.py"
+   ],
+   "notes": "An exercise and a conversion are asked of whoever holds the account, and booked when done (ADR-0139)",
+   "findings": [
+    "V45-F107"
+   ]
   }
  ]
 }

@@ -153,6 +153,7 @@ from alphalab.runtime._pipeline.exchange import (
 )
 from alphalab.runtime._pipeline.exercises import (
     _instructed_at_the_end,
+    _parts_exercised,
     _resolve_option,
 )
 from alphalab.runtime._pipeline.failures import _closing_what_failed
@@ -2884,6 +2885,8 @@ class ExecutionPipeline:
         exercise: Exercise,
         timestamp: float,
         rates: FxRates = NO_RATES,
+        *,
+        part: Mapping[str, Decimal] | None = None,
     ) -> ExecutionPipelineState:
         """Exercise ``exercise.contracts`` of a long option at ``timestamp`` (v4.1.1, FUT-013).
 
@@ -2899,6 +2902,9 @@ class ExecutionPipeline:
         and each strategy's share of the position closes and receives its share
         of the delivery. The engine carries out the instruction; whether
         exercising was wise is the holder's question.
+
+        ``part`` says whose contracts they were, when it is known (v4.5, ADR-0139): each
+        strategy's, no more than it holds, and all of them together the whole.
 
         Raises:
             RuntimeValidationError: If ``timestamp`` is before the last event;
@@ -2930,6 +2936,9 @@ class ExecutionPipeline:
             timestamp,
             rates,
             f"EXERCISE-{exercise.asset_id}-{instant_key(timestamp)}-{exercise.reference}",
+            None
+            if part is None
+            else _parts_exercised(state, exercise.asset_id, exercise.contracts, part, named),
             instructed=True,
         )
 

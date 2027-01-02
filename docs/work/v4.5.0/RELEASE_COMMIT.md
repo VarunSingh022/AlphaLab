@@ -34,7 +34,7 @@ Read the change (`git diff`), run the suite, and commit it.
 
 > **The engine examined from its code, and corrected. What a researcher anywhere would need
 > of it was asked of the code and not of a list, thirty-five strategy experiments were taken
-> through five iterations each, and the 106 faults and omissions both showed are corrected.
+> through five iterations each, and the 111 faults and omissions both showed are corrected.
 > Additive on the v4.4 contract: new behaviour starts when a caller asks for it.**
 >
 > - **What a market states.** Contracts quoted in yield or paid in a coin, charges by date,

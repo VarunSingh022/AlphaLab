@@ -391,6 +391,10 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0138", "No amendment"): "LIM-020",
     ("0138", "What a venue quotes for the package itself is not modelled"): "EXE-002",
     ("0138", "Nothing undoes a leg that filled alone"): "LIM-020",
+    # ADR-0139, v4.5: what only the holder of the account can do.
+    ("0139", "An election is recorded and not sent"): "LIM-020",
+    # ADR-0140, v4.5: what a venue is told.
+    ("0140", "Another end is not asked of a venue"): "LIM-020",
 }
 
 

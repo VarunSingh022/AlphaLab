@@ -10,7 +10,7 @@ each region is only as supported as the rows it needs.
 
 | Status | How many |
 | --- | --- |
-| Implemented and verified | 128 |
+| Implemented and verified | 130 |
 | External data or configuration | 13 |
 | External provider or venue | 2 |
 | Intentionally excluded | 1 |
@@ -187,6 +187,8 @@ each region is only as supported as the rows it needs.
 | C109 | Several accounts in one run | Future architecture | Future architecture | -- | FC-02 |
 | C146 | A spread traded at a venue, as one order or as its legs | Missing | Implemented and verified | `tests/integration/test_a_package_goes_to_its_venue.py`, `tests/experiments/test_one_idea_all_the_way.py` | By an adapter that is a `PackageBroker`; what a commercial venue does with one is its adapter's to say (ADR-0138) (V45-F100) |
 | C147 | One strategy and one configuration, from a search to a session at a venue, through approval and deployment | Implemented, insufficiently tested | Implemented and verified | `tests/experiments/test_one_idea_all_the_way.py` | At a stand-in venue on this machine, over a socket, with the line dropped and the process restarted (V45-F99, V45-F104, V45-F105) |
+| C148 | Every term of an order acted on at a venue as in a backtest, or refused aloud | Partially implemented | Implemented and verified | `tests/integration/test_a_venue_is_told_what_an_order_says.py` | When it ends, where it goes, what it is an alternative to, and the algorithm it is worked by (ADR-0140) (V45-F108, V45-F109, V45-F110, V45-F111) |
+| C149 | A session's book holds what its account holds, whatever its strategies instruct | Partially implemented | Implemented and verified | `tests/integration/test_what_only_the_accounts_holder_can_do.py` | An exercise and a conversion are asked of whoever holds the account, and booked when done (ADR-0139) (V45-F107) |
 
 ## Regions
 
