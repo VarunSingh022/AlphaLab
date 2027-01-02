@@ -1,0 +1,586 @@
+{
+ "distributions/alphalab-models/tests/test_s07.py::test_the_adapters_model_trades_by_its_artifact_and_restores_identically": {
+  "runs": 140,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 1578
+ },
+ "tests/integration/test_algorithms_on_the_historical_path.py::test_a_twap_parent_trades_as_four_children_that_reconcile_to_it": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 4
+ },
+ "tests/integration/test_algorithms_on_the_historical_path.py::test_each_schedule_and_slicing_algorithm_works_its_parent_through_the_backtest": {
+  "runs": 4,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 17
+ },
+ "tests/integration/test_an_order_feed_is_read_by_a_strategy.py::test_order_flow_is_told_apart_order_by_order": {
+  "runs": 21,
+  "replay": 9,
+  "resumed": 3,
+  "paper": 3,
+  "episode": 0,
+  "booked": 490
+ },
+ "tests/integration/test_bonds_on_the_path.py::test_coupons_and_redemption_reach_the_holder_and_the_books_balance": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 2
+ },
+ "tests/integration/test_capital_divided_during_a_run.py::test_a_member_is_sized_against_what_the_allocator_last_set": {
+  "runs": 12,
+  "replay": 4,
+  "resumed": 2,
+  "paper": 2,
+  "episode": 0,
+  "booked": 72
+ },
+ "tests/integration/test_event_driven_alt_data.py::test_a_late_revision_changes_no_earlier_decision": {
+  "runs": 54,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 245
+ },
+ "tests/integration/test_event_driven_alt_data.py::test_each_vintage_reaches_the_strategy_when_it_was_published_and_never_before": {
+  "runs": 27,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 129
+ },
+ "tests/integration/test_execution_research_end_to_end.py::test_gr4_a_two_venue_run_reconciles_venue_by_venue": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 2
+ },
+ "tests/integration/test_execution_research_end_to_end.py::test_the_router_prices_taking_the_market_and_routes_a_passive_order_to_beta": {
+  "runs": 3,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 12
+ },
+ "tests/integration/test_external_information.py::test_a_subscription_can_name_one_subject": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 0
+ },
+ "tests/integration/test_external_information.py::test_an_order_decided_on_an_observation_fills_at_a_later_price": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 1
+ },
+ "tests/integration/test_futures_trend_end_to_end.py::test_each_currencys_cash_is_its_variation_margin_by_hand": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 32
+ },
+ "tests/integration/test_futures_trend_end_to_end.py::test_the_book_holds_only_front_contracts_and_moves_them_at_the_rolls": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 32
+ },
+ "tests/integration/test_fx_carry_end_to_end.py::test_what_the_book_earned_adds_up": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 90
+ },
+ "tests/integration/test_hedged_book_end_to_end.py::test_each_foreign_price_is_converted_at_the_slices_spot_by_the_pairs_quotation": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 157
+ },
+ "tests/integration/test_hedged_book_end_to_end.py::test_what_was_certified_holds_every_constraint_evaluated_directly": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 157
+ },
+ "tests/integration/test_incremental_features_on_the_execution_path.py::test_the_run_trades_as_the_recomputing_one_does": {
+  "runs": 2,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 14
+ },
+ "tests/integration/test_lab_session_end_to_end.py::test_every_guarantee_holds_when_the_session_runs": {
+  "runs": 5,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 4119
+ },
+ "tests/integration/test_market_making_end_to_end.py::test_every_fill_is_passive_at_a_best_price_the_book_showed": {
+  "runs": 5,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 1694
+ },
+ "tests/integration/test_market_making_end_to_end.py::test_the_inventory_stays_inside_its_limit": {
+  "runs": 5,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 1694
+ },
+ "tests/integration/test_multi_asset_composition.py::test_both_instruments_are_traded_on_the_combined_signal": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 50
+ },
+ "tests/integration/test_multi_asset_composition.py::test_changing_late_values_changes_nothing_before_they_were_known": {
+  "runs": 2,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 107
+ },
+ "tests/integration/test_multi_asset_composition.py::test_every_decision_used_the_cpi_vintage_published_by_then": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 50
+ },
+ "tests/integration/test_multi_asset_composition.py::test_every_observation_knowable_inside_the_data_is_delivered_and_seen": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 50
+ },
+ "tests/integration/test_multi_asset_composition.py::test_the_future_is_held_in_whole_contracts_and_its_notional_is_never_paid": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 50
+ },
+ "tests/integration/test_multi_asset_composition.py::test_the_late_post_reaches_the_strategy_when_it_was_collected_not_when_written": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 50
+ },
+ "tests/integration/test_option_lifecycle.py::test_an_exercised_put_delivers_shares_held_and_receives_the_strike": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 4
+ },
+ "tests/integration/test_options_book_end_to_end.py::test_the_cash_is_the_premiums_the_hedge_and_the_deliveries_by_hand": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 72
+ },
+ "tests/integration/test_orders_queue_among_recorded_ones.py::test_a_chance_of_a_fill_goes_with_the_exact_place": {
+  "runs": 2,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 4
+ },
+ "tests/integration/test_pairs_screen_through_the_ledger.py::test_each_trial_fits_its_pair_on_its_own_window_as_the_screen_does": {
+  "runs": 0,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 0
+ },
+ "tests/integration/test_queue_model.py::test_a_resting_buy_fills_only_what_trades_beyond_the_queue_ahead_of_it": {
+  "runs": 2,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 4
+ },
+ "tests/integration/test_rates_end_to_end.py::test_every_payment_is_booked_and_the_duration_books_cash_reconciles": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 2
+ },
+ "tests/integration/test_rates_end_to_end.py::test_the_duration_book_is_unmoved_by_a_parallel_basis_point_and_the_notional_book_is_not": {
+  "runs": 0,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 0
+ },
+ "tests/integration/test_rebalancing_backtest.py::test_each_rebalance_is_the_book_by_the_next_and_the_account_holds_it_at_the_end": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 36
+ },
+ "tests/integration/test_rebalancing_end_to_end.py::test_at_every_rebalance_the_book_is_the_last_certified_targets_and_the_accounts": {
+  "runs": 2,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 1223
+ },
+ "tests/integration/test_rebalancing_end_to_end.py::test_what_was_certified_holds_every_constraint_evaluated_directly": {
+  "runs": 2,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 1223
+ },
+ "tests/integration/test_reinforcement_research_end_to_end.py::test_candidates_are_scored_on_2021_and_the_selection_reported_on_december": {
+  "runs": 190,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 7200,
+  "booked": 9413
+ },
+ "tests/integration/test_s01_end_to_end.py::test_a_book_holding_the_acquired_name_is_paid_for_it_and_rebalances_without_it": {
+  "runs": 28,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 400
+ },
+ "tests/integration/test_s01_end_to_end.py::test_each_rank_the_model_read_is_the_one_its_slice_could_know": {
+  "runs": 28,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 400
+ },
+ "tests/integration/test_s10_end_to_end.py::test_each_strategy_s_book_is_its_own_and_the_two_are_the_account": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 2540
+ },
+ "tests/integration/test_s10_end_to_end.py::test_the_strategies_risk_is_measured_across_them": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 2540
+ },
+ "tests/integration/test_scheduled_inputs.py::test_a_two_currency_book_is_funded_and_traded_through_the_driver": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 1
+ },
+ "tests/integration/test_scheduled_inputs.py::test_the_driver_equals_a_loop_that_states_every_rate_by_hand": {
+  "runs": 2,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 2
+ },
+ "tests/integration/test_strategy_building_end_to_end.py::test_the_crossover_trades_what_the_hand_computation_says": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 2
+ },
+ "tests/integration/test_strategy_ensembles.py::test_an_ensembles_netted_order_is_attributed_to_each_member_by_its_share": {
+  "runs": 1,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 1
+ },
+ "tests/integration/test_strategy_families.py::test_a_book_trades_what_the_first_principal_component_leaves": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 1446
+ },
+ "tests/integration/test_strategy_families.py::test_a_fund_is_traded_against_the_basket_its_residual_is_measured_from": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 618
+ },
+ "tests/integration/test_strategy_families.py::test_a_leaders_session_is_traded_in_the_followers_next_one": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 354
+ },
+ "tests/integration/test_strategy_families.py::test_a_pair_is_hedged_at_the_ratio_a_kalman_filter_holds": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 420
+ },
+ "tests/integration/test_strategy_families.py::test_a_position_is_scaled_to_the_volatility_its_prices_have_had": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 594
+ },
+ "tests/integration/test_strategy_families.py::test_a_seasonal_rule_trades_the_calendar_its_market_declares": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 48
+ },
+ "tests/integration/test_strategy_families.py::test_an_ensemble_of_models_trades_the_features_a_corrected_test_kept": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 1170
+ },
+ "tests/integration/test_strategy_families.py::test_momentum_is_ranked_across_names_and_held_to_each_ones_own_past": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 228
+ },
+ "tests/integration/test_strategy_families_in_books.py::test_a_constructed_book_holds_the_condition_that_makes_it_the_best_one": {
+  "runs": 18,
+  "replay": 6,
+  "resumed": 3,
+  "paper": 3,
+  "episode": 0,
+  "booked": 180
+ },
+ "tests/integration/test_strategy_families_in_books.py::test_a_view_tilts_the_markets_book_along_the_view_and_nowhere_else": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 30
+ },
+ "tests/integration/test_strategy_families_in_books.py::test_capital_follows_a_published_regime_and_never_the_day_it_is_for": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 522
+ },
+ "tests/integration/test_strategy_families_in_books.py::test_capital_is_divided_by_the_risk_each_member_has_been_running": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 1008
+ },
+ "tests/integration/test_strategy_families_in_markets.py::test_a_calendar_spread_is_traded_whole_and_rolled_before_its_near_month_ends": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 420
+ },
+ "tests/integration/test_strategy_families_in_markets.py::test_a_perpetual_is_carried_against_its_coin_and_paid_its_funding": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 96
+ },
+ "tests/integration/test_strategy_families_in_markets.py::test_a_race_is_won_or_lost_by_the_nanosecond_the_order_arrives_in": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 360
+ },
+ "tests/integration/test_strategy_families_in_markets.py::test_index_volatility_is_sold_against_its_members_when_correlation_is_dear": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 96
+ },
+ "tests/integration/test_strategy_families_in_markets.py::test_one_coin_on_two_venues_is_traded_past_what_each_venue_takes": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 276
+ },
+ "tests/integration/test_strategy_families_in_markets.py::test_order_flow_is_read_from_the_book_and_pays_the_side_it_takes": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 570
+ },
+ "tests/integration/test_strategy_families_in_markets.py::test_share_classes_are_arbitraged_within_what_is_lent_and_what_it_costs": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 72
+ },
+ "tests/integration/test_strategy_families_on_events.py::test_a_reading_from_orbit_is_traded_when_it_is_released_and_never_when_it_was_taken": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 12
+ },
+ "tests/integration/test_strategy_families_on_events.py::test_a_surprise_is_held_for_its_drift_from_the_first_open_after_it": {
+  "runs": 6,
+  "replay": 2,
+  "resumed": 1,
+  "paper": 1,
+  "episode": 0,
+  "booked": 60
+ },
+ "tests/integration/test_stress_families_end_to_end.py::test_the_book_is_read_regime_by_regime_under_estimated_regimes": {
+  "runs": 12,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 30643
+ },
+ "tests/integration/test_supervised_research_end_to_end.py::test_the_model_trades_by_its_artifact_and_a_rerun_reproduces_it": {
+  "runs": 35,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 393
+ },
+ "tests/integration/test_v37_capabilities.py::test_backtest_and_replay_agree_for_an_adaptive_strategy": {
+  "runs": 3,
+  "replay": 1,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 96
+ },
+ "tests/integration/test_v37_capabilities.py::test_fundamentals_are_read_as_knowable_and_restated_only_once_published": {
+  "runs": 0,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 0
+ },
+ "tests/integration/test_v37_capabilities.py::test_the_run_and_the_research_replay_learn_the_same_thing": {
+  "runs": 2,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 64
+ },
+ "tests/regression/test_latency_pricing.py::test_at_quotes_the_first_quote_after_the_latency_trades": {
+  "runs": 0,
+  "replay": 0,
+  "resumed": 0,
+  "paper": 0,
+  "episode": 0,
+  "booked": 2
+ }
+}

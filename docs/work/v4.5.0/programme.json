@@ -202,6 +202,12 @@
    "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
    "where": "Apple arm64, CPython 3.12.4",
    "result": "22,917 of 22,917"
+  },
+  {
+   "commit": "6546828d",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "23,384 of 23,384"
   }
  ],
  "state": "Phases 1 and 2 are complete: thirty-five experiments of five iterations each, and what they and the scenarios of several strategies found, ninety findings in all, corrected. Phase 3, the documents and the hardening, is in progress.",

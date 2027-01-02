@@ -84,7 +84,7 @@ identifier scope a stopped run continues in; `ExecutionPipeline` keeps the
 execution step and nothing else. `TradingSession`, `BacktestEngine`,
 `ReplayBacktest` and `LiveSession` are **drivers** — each decides only which
 record comes next and what clock reading judges it, and holds no state of its own
-(ADR-0030).
+(ADR-0030). `EpisodeEnvironment` is a fifth, for an agent that learns (v4.3, ADR-0069).
 
 Two further paths are wired, and neither runs through `ExecutionPipeline`:
 `alphalab.lifecycle` composes experiment tracking, the model registry, the
@@ -96,9 +96,10 @@ or a live socket into a `MarketDataSource` the run can read (v2.5, v2.15).
 `lifecycle.execution.authorize_run` and `strategy.registry` — a query with a
 refusal and a mapping with a refusal, not a second runtime (v2.16, v2.17).
 
-Every other engine described in this document (the learning and asset-class
-engines, `reporting`, `portfolio_optimizer`, …) is standalone and is
-not invoked by either path. `alphalab/production`, which earlier revisions of this
+The asset-class engines (`futures`, `crypto`, `macro`), `reporting`, `portfolio_optimizer` and
+the schedulers are standalone, and neither path invokes them. The learning engines and
+`options` are read by one or the other since v4.3: `ARCHITECTURE.md` says by which edge, and a test
+measures it. `alphalab/production`, which earlier revisions of this
 document named here, was removed in v2.17.
 
 ---
@@ -146,9 +147,12 @@ Engine classes do not own mutable state.
 Example
 
 ```python
-new_state = ResearchEngine.run(
+new_state = ResearchEngine.run_full_research(
     previous_state,
     payload,
+    policy,
+    timestamp,
+    seed,
 )
 ```
 

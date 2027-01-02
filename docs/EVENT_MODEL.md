@@ -73,14 +73,14 @@ Events represent completed actions.
 
 Examples:
 
-- DatasetLoaded
+- DatasetIngested
 - ResearchCompleted
-- PortfolioOptimized
+- WeightsCalculated
 - OrderSubmitted
 - OrderFilled
 - BrokerConnected
-- PipelineExecuted
-- BacktestCompleted
+- StrategiesCrossed
+- ReplayCompleted
 
 Avoid imperative names such as `LoadDataset` or `ExecutePipeline`.
 
@@ -92,9 +92,10 @@ Each subsystem owns its own event types.
 
 | Package | Examples |
 | --- | --- |
-| `market` | `QuoteReceived`, `TradeReceived`, `BarClosed`, `BookUpdated` |
-| `strategy` | `LifecycleTransitioned`, `Intent`, `FillEvent`, `OrderEvent`, `TimerEvent` |
-| `allocation` | `AllocationReservationReleased` |
+| `market` | `QuoteReceived`, `TradeReceived`, `BarClosed`, `DepthReceived`, `BookUpdated` |
+| `strategy` | `LifecycleTransitioned`, `Intent`, `FillEvent`, `OrderEvent`, `TimerEvent`, `SliceClosed`, `ObservationReceived`, `Publication` |
+| `allocation` | `AllocationCompleted`, `AllocationReservationReleased`, `StrategyCapitalSet`, `StrategiesCrossed` |
+| `risk` | `RiskApproved`, `RiskRejected`, `MarginCall`, `BuyIn` |
 | `oms` | `OrderSubmitted`, `OrderAccepted`, `OrderFilled`, `OrderCancelled`, `OrderRejected` |
 | `portfolio` | `PositionOpened`, `PositionReduced`, `PositionClosed`, `MarketValueUpdated`, `CashConverted` |
 | `broker` | `BrokerConnected`, `BrokerDisconnected`, `ExecutionReceived`, `Heartbeat` |

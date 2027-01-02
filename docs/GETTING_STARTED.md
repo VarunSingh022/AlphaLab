@@ -209,7 +209,8 @@ deciding at.
 
 If the strategy keeps memory -- a window of closes, a counter -- declare it with
 the three `StrategyStateProtocol` members (`strategy_state_version`,
-`capture_state`, `restore_state`) so a run snapshot carries it.
+`capture_state`, `restore_state`) so a run snapshot carries it. `KeepsState` writes the three for you: name
+the attributes in `KEEPS`, and each is kept as what it is (v4.5, ADR-0117).
 
 ## 3. Start it, and state the run
 
@@ -245,6 +246,10 @@ filled in full. The costs, the participation rate and the latency are yours to
 state -- a cost model that charges nothing is refused -- and
 `result.execution_assumptions` reports each choice, its `optimistic` list empty.
 A run that keeps a generous default says so in that same report.
+
+**With several instruments on bars**, state `judged_at=JudgedAt.WHOLE_INSTANT` on the pipeline too (v4.5,
+ADR-0127). The bars of one close arrive one at a time, and an account read between them is marked partly at this
+close and partly at the one before.
 
 ## 4. Run it and read what it did
 
@@ -467,6 +472,7 @@ Examples include
   and cron timers (examples 66–69)
 - Building, checking and reproducing a strategy through the public API
   (example 70)
+- What each release since has added (examples 71 on): [`EXAMPLES.md`](EXAMPLES.md) lists them
 
 ---
 

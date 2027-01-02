@@ -23,10 +23,11 @@ what it cannot margin. AlphaLab places each as an order of the strategies it bel
 through allocation, risk and the OMS, so that it is recorded, attributed and filled like
 any other.
 
-**Each of those refuses orders, and refused these.** The review traded each strategy
-family through its bad day, and the call was recorded with nothing placed, or was not
-recorded, at every record until the account was worth less than nothing. In v4.2.1 and
-v4.3.0:
+**Each of those refuses orders, and refused these.** The review took accounts that can be called,
+on margin, short, in contracts and in currency forwards, through a day that called them. The call was
+recorded with nothing placed, or was not recorded, at every record until the account was worth less than
+nothing. (Until v4.5 this said that each strategy family had been taken through such a day. Nothing shows that
+of each.) In v4.2.1 and v4.3.0:
 
 | What stood in the way | What became of the call |
 | --- | --- |

@@ -16,12 +16,12 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 | Disposition | Items |
 | --- | ---: |
-| 1. Completed and verified | 641 |
+| 1. Completed and verified | 642 |
 | 2. Implemented, further validation required | 0 |
 | 3. Partially implemented | 0 |
 | 4. To be implemented in v4.4 | 0 |
 | 5. Superseded or reclassified | 48 |
-| 6. Deliberately excluded | 128 |
+| 6. Deliberately excluded | 127 |
 | 7. Closed by the owner's decision, not achieved | 2 |
 
 ## Found by the v4.4 audit
@@ -60,7 +60,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 
 ## The completion ledger (v3.9 to v4.3)
 
-388 items: completed and verified 355, superseded or reclassified 1, deliberately excluded 31, closed by the owner's decision, not achieved 1.
+388 items: completed and verified 356, superseded or reclassified 1, deliberately excluded 30, closed by the owner's decision, not achieved 1.
 
 | ID | What | Target | Status recorded | Evidence | Disposition | v4.4 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -345,7 +345,7 @@ behavioural evidence. An item this programme takes up names its workstream in
 | ACC-016 | A margin call deferred to any working order reducing the position, so a strategy's bid resting far from the market kept a squeezed short from ever being liquidated; and a forced trade -- a liquidation as a target, whi... | v4.2.0 | implemented (phase 3, on the v4.2.0 candidate branch after its validation at 350f3f7) | tests/integration/test_margin_and_liquidation.py; tests/integration/test_borrow_recall.py; tests/integration/test_a_forced_trade_is_placed.py; tests/integrat... | 1. Completed and verified |  |
 | ACC-017 | In a book settling several currencies, buying power is the base currency's sum of them all, so a purchase in a currency the book held too little of passed the pre-trade gate and stopped the run at the fill (Insufficie... | v4.2.0 | implemented (phase 3, on the v4.2.0 candidate branch after its validation at 350f3f7) | tests/integration/test_paid_exchanges.py; tests/integration/test_paid_exchanges.py | 1. Completed and verified |  |
 | ACC-018 | An elective action's legs delivered later (ElectiveExchange.deliveries, FUT-038) could not be amended: a schedule's validation counted only a DeliveredExchange's deliveries as declared, so the issuer's DeliveryAmendme... | v4.2.0 | implemented (phase 5, on the development branch after the phase 4 checkpoint at cde89f6; assigned to v4.2.0 by the ma... | tests/integration/test_corrected_elective_terms.py; tests/integration/test_phase5_interactions.py | 1. Completed and verified |  |
-| LIM-008 | A run whose net asset value falls below zero -- now reachable on purpose, through a financed delivery or a short bought back past its cash (FUT-017) -- raises AnalyticsValidationError when its analytics compile, at th... | v4.2.0 | kept as a stated limitation (v4.2.0) | tests/integration/test_margin_and_liquidation.py | 6. Deliberately excluded |  |
+| LIM-008 | A run whose net asset value falls below zero -- now reachable on purpose, through a financed delivery or a short bought back past its cash (FUT-017) -- raises AnalyticsValidationError when its analytics compile, at th... | v4.2.0 | implemented (v4.5.0) | tests/unit/analytics/test_analytics.py; tests/integration/test_margin_and_liquidation.py | 1. Completed and verified |  |
 | FUT-020 | A venue's price limits (daily up and down limits, static and dynamic collars) and trading halts are not declared conventions: a simulated order fills at whatever price an event shows, and a halt is only the absence of... | v4.2.0 | implemented (v4.2.0) | tests/integration/test_trading_controls.py; tests/integration/test_trading_controls.py | 1. Completed and verified |  |
 | FUT-021 | A corporate action that exchanges a holding for others -- a stock-for-stock merger, a spin-off, a rights issue, a mandatory exchange -- cannot be booked as one event on a held position: the portfolio books splits and ... | v4.2.0 | implemented (v4.2.0) | tests/integration/test_holding_exchanges.py; tests/integration/test_holding_exchanges.py | 1. Completed and verified |  |
 | FUT-022 | A lender's recall is not modelled: when a declared borrow entry makes less available than the book is short, new shorts are refused and the short already held stays, paying its fee; nothing is bought in. | v4.2.0 | implemented (phase 3, on the v4.2.0 candidate branch after its validation at 350f3f7; assigned to v4.2.0 by the maint... | tests/integration/test_borrow_recall.py; tests/integration/test_borrow_recall.py | 1. Completed and verified |  |

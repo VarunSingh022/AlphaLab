@@ -2,19 +2,26 @@
 
 The repository names fifty-two families of quantitative strategy
 ([`STRATEGY_RESEARCH_TO_PRODUCTION_GAPS.md`](STRATEGY_RESEARCH_TO_PRODUCTION_GAPS.md),
-which said at v4.2 what stood between each and a run). This is what holds each of them
-now. A family is here because a test **trades** a strategy of it, and not because a part,
-a protocol or an example exists.
+which said at v4.2 what stood between each and a run). This is what holds each of them.
+Fifty-one are here because a test **trades** a strategy of them, and not because a part, a
+protocol or an example exists. The fifty-second, DeFi and automated market makers, is not traded
+and is not in scope.
 
-A row's tests do three things between them:
+It is a record of v4.4's review, and no list of what the engine is for: v4.5 examined the engine
+without it (`docs/work/v4.5.0/ARCHAEOLOGY.md`).
+
+What a row's tests show between them:
 
 - a strategy of the family trades through the engine's own path, from market records to
   booked cash;
-- what it held and earned is worked out again outside the engine, from the prices, the
-  terms and the published figures: the *Held to* column says from what;
-- it does the same as a backtest, as a replay stopped, written to a file and finished from
-  it, and as a paper session. The families in
-  [`families.py`](../../tests/integration/families.py)'s tests do so in the same call.
+- what it did is held to something outside that path, and the *Held to* column says to what.
+  For most it is the money and the positions, worked out from the prices and the terms. For some it
+  is each decision, against what could be known when it was made. Rows 42 to 45 are held to something
+  else: a rerun that gives the same, a count of every trial and a year nobody trained on, the
+  engine's own research replay, and the guarantees of a session.
+
+**Which drivers each goes through is measured**, in the section below. Until v4.5 this page said that
+every row's tests go through a backtest, a replay and a paper session. That was so of twenty-seven.
 
 The prices are synthetic. That a family can be traded and accounted for says nothing of
 whether it would earn anything.
@@ -25,7 +32,7 @@ the contract is tested against a paper broker and a reference adapter over HTTP,
 vendor's adapter is shipped.
 
 `tests/regression/test_every_strategy_family_is_traded.py` holds this page to the list of
-families and to tests that exist.
+families, to tests that exist and to what was measured of them.
 
 ---
 
@@ -120,6 +127,80 @@ families and to tests that exist.
 | 50 | Strategy ensembles, regime-conditioned allocation | `tests/integration/test_strategy_families_in_books.py::test_capital_follows_a_published_regime_and_never_the_day_it_is_for`<br>`tests/integration/test_strategy_ensembles.py::test_an_ensembles_netted_order_is_attributed_to_each_member_by_its_share` | each member's units from the regime in force; one order divided by who asked |  |
 | 51 | Cross-strategy exposure, concentration, attribution | `tests/integration/test_s10_end_to_end.py::test_each_strategy_s_book_is_its_own_and_the_two_are_the_account`<br>`tests/integration/test_s10_end_to_end.py::test_the_strategies_risk_is_measured_across_them` | each strategy's book summed to the account's, and their correlation by hand |  |
 | 52 | Tail-risk protection, hedging | `tests/integration/test_option_lifecycle.py::test_an_exercised_put_delivers_shares_held_and_receives_the_strike`<br>`tests/integration/test_multi_asset_composition.py::test_the_future_is_held_in_whole_contracts_and_its_notional_is_never_paid` | what a put paid and delivered at its strike; a hedge in whole contracts |  |
+
+---
+
+## What each family's tests go through, as measured
+
+`docs/audit/scripts/family_runs.py` runs each cited test in a process of its own, and counts the
+drivers it calls and the fills and currency deals booked while it runs.
+
+<!-- measured: begin -->
+
+**27 of the 51 families that trade** have a test that goes through a backtest, a replay stopped and resumed, and a paper session. The others go through what is marked.
+
+| # | Family | Backtest | Replay | Resumed | Paper | Episodes | Fills and deals booked |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Trend following, breakout | yes |  |  |  |  | 34 |
+| 2 | Time-series and cross-sectional momentum | yes | yes | yes | yes |  | 228 |
+| 3 | Mean reversion, statistical reversal | yes | yes | yes | yes |  | 1,542 |
+| 4 | Calendar and seasonal effects | yes | yes | yes | yes |  | 48 |
+| 5 | Technical indicators, custom transformations | yes | yes | yes | yes |  | 608 |
+| 6 | Volatility-scaled, regime-conditioned | yes | yes | yes | yes |  | 1,116 |
+| 7 | Equity factor models; value, quality, growth, profitability, low volatility | yes |  |  |  |  | 800 |
+| 8 | Statistical arbitrage, pairs, cointegration | yes | yes | yes | yes |  | 420 |
+| 9 | Residual, basket, cross-asset relative value | yes | yes | yes | yes |  | 618 |
+| 10 | Lead-lag, spread signals | yes | yes | yes | yes |  | 354 |
+| 11 | Market-neutral, factor-neutral construction | yes |  |  |  |  | 2,446 |
+| 12 | Global macro, systematic asset allocation | yes |  |  |  |  | 159 |
+| 13 | Economic releases, surprises, revisions, vintages | yes |  |  |  |  | 295 |
+| 14 | Inflation, growth, policy, yield-curve signals | yes |  |  |  |  | 50 |
+| 15 | FX, futures, commodity and rates carry | yes |  |  |  |  | 122 |
+| 16 | Financial statements, valuation | yes |  |  |  |  | 400 |
+| 17 | Earnings drift, analyst revisions, corporate actions | yes | yes | yes | yes |  | 60 |
+| 18 | News, event studies, event-driven | yes | yes | yes | yes |  | 189 |
+| 19 | Regime identification, changing regimes | yes | yes | yes | yes |  | 31,165 |
+| 20 | Social-media sentiment | yes |  |  |  |  | 100 |
+| 21 | News and textual sentiment | yes |  |  |  |  | 179 |
+| 22 | Entity-level sentiment and attention | yes | yes | yes | yes |  | 60 |
+| 23 | Fundamentals, web activity, alternative datasets | yes |  |  |  |  | 401 |
+| 24 | Satellite, weather, shipping, supply chain | yes | yes | yes | yes |  | 12 |
+| 25 | Several external modalities combined | yes |  |  |  |  | 157 |
+| 26 | Options volatility, skew, dispersion, Greeks | yes | yes | yes | yes |  | 168 |
+| 27 | Futures spreads, curve models, rolls, transitions | yes | yes | yes | yes |  | 452 |
+| 28 | Fixed income, rates, credit, duration | yes |  |  |  |  | 4 |
+| 29 | Cross-currency strategies | yes |  |  |  |  | 158 |
+| 30 | Crypto spot, perpetual funding, basis, cross-venue relative value | yes | yes | yes | yes |  | 372 |
+| 32 | Market making, inventory control | yes |  |  |  |  | 3,388 |
+| 33 | Order-flow imbalance, liquidity, spread signals | yes | yes | yes | yes |  | 1,060 |
+| 34 | Queue-aware execution, fill probability | yes |  |  |  |  | 8 |
+| 35 | Slicing: TWAP, VWAP, participation, slicing, iceberg | yes |  |  |  |  | 21 |
+| 36 | Smart order routing across venues | yes |  |  |  |  | 14 |
+| 37 | Latency-sensitive strategies | yes | yes | yes | yes |  | 362 |
+| 38 | Arbitrage constrained by fees, borrow, settlement, capital, liquidity | yes | yes | yes | yes |  | 72 |
+| 39 | Classical statistical models | yes | yes | yes | yes |  | 420 |
+| 40 | Supervised and unsupervised learning | yes | yes | yes | yes |  | 1,839 |
+| 41 | Feature selection, ensembles | yes | yes | yes | yes |  | 1,170 |
+| 42 | Deep learning, sequence models | yes |  |  |  |  | 1,578 |
+| 43 | Reinforcement learning | yes |  |  |  | yes | 9,413 |
+| 44 | Online learning, adaptive strategies | yes | yes |  |  |  | 160 |
+| 45 | Researcher-defined algorithms and combinations | yes |  |  |  |  | 4,169 |
+| 46 | Risk parity, robust optimisation | yes | yes | yes | yes |  | 180 |
+| 47 | Minimum variance, maximum diversification | yes | yes | yes | yes |  | 216 |
+| 48 | Black-Litterman, constrained optimisation | yes | yes | yes | yes |  | 30 |
+| 49 | Dynamic risk and capital allocation | yes | yes | yes | yes |  | 1,080 |
+| 50 | Strategy ensembles, regime-conditioned allocation | yes | yes | yes | yes |  | 523 |
+| 51 | Cross-strategy exposure, concentration, attribution | yes |  |  |  |  | 5,080 |
+| 52 | Tail-risk protection, hedging | yes |  |  |  |  | 54 |
+
+4 of the 73 tests cited trade nothing themselves. Each stands beside one that does, and shows something else of its family:
+
+- `tests/integration/test_external_information.py::test_a_subscription_can_name_one_subject`: runs a strategy
+- `tests/integration/test_pairs_screen_through_the_ledger.py::test_each_trial_fits_its_pair_on_its_own_window_as_the_screen_does`: runs no strategy
+- `tests/integration/test_rates_end_to_end.py::test_the_duration_book_is_unmoved_by_a_parallel_basis_point_and_the_notional_book_is_not`: runs no strategy
+- `tests/integration/test_v37_capabilities.py::test_fundamentals_are_read_as_knowable_and_restated_only_once_published`: runs no strategy
+
+<!-- measured: end -->
 
 ---
 

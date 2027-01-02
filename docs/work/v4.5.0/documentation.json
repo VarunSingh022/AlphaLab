@@ -1,0 +1,261 @@
+{
+ "introduction": "Each document was read against the engine, from its first line to its last, and what its code calls and names was held\nto the source by machine. Each row is a statement the engine did not bear out: what the document said, what is true, and\nwhat was done. The README and the installation guide describe the newest release that can be installed until the next one\nis made, by the project's own rule (`docs/ENGINEERING_GUIDELINES.md`), and are moved by the release commit.",
+ "corrections": [
+  {
+   "id": "DOC45-001",
+   "document": "nowandfuture.md",
+   "said": "RunState has 8 fields",
+   "true": "It has 12: observations, slices and the schedule's binding came with v3.11 to v4.3",
+   "correction": "The count, in the table of tiers",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-002",
+   "document": "nowandfuture.md",
+   "said": "All 43 packages, and which path reaches each",
+   "true": "There are 47. econometrics, lab, rates and rebalancing, which v4.3 added, were in no table",
+   "correction": "The count, and a row for each; a test now holds both",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-003",
+   "document": "nowandfuture.md",
+   "said": "ExecutionPipeline mints a new order per event and never re-works an existing one, and a partial fill is cancelled",
+   "true": "True until v3.11. An order with a limit, a stop or a time in force works on over later events; a remainder rests where the run says so; an order is amended",
+   "correction": "An order lives as long as its terms say",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-004",
+   "document": "nowandfuture.md",
+   "said": "The schema values are v4.0's, pipeline 8 and run 5",
+   "true": "The table above it says 11 and 6, which is what the build writes",
+   "correction": "They are this build's, each payload written at the lowest version that can say what it holds",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-005",
+   "document": "nowandfuture.md",
+   "said": "StrategyContext has nine fields",
+   "true": "It has twelve: holdings came with v4.3, capital with v4.4 and results with v4.5",
+   "correction": "All twelve are named",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-006",
+   "document": "nowandfuture.md",
+   "said": "BookUpdated reaches no hook at all",
+   "true": "It and DepthReceived reach on_depth since v4.3 (ADR-0070)",
+   "correction": "Said, with the four optional hooks",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-007",
+   "document": "nowandfuture.md",
+   "said": "9,672 tests at v4.1.0, given as the present count",
+   "true": "v4.4.0 had 21,882",
+   "correction": "The present count is the README's to state",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-008",
+   "document": "nowandfuture.md",
+   "said": "No estimated regime model, no fitted half-life and no per-strategy ledger, among what is deliberate",
+   "true": "econometrics estimates both since v4.3 (ADR-0074, ADR-0075), and a budget may keep what each strategy has made since v4.5 (ADR-0134)",
+   "correction": "Taken from the list, and said to have been reopened",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-009",
+   "document": "ROADMAP.md",
+   "said": "An insolvent run compiles no analytics (LIM-008)",
+   "true": "It is reported on since v4.5 (V45-F89), with a total return below -1 and nothing invented",
+   "correction": "Taken from the known limitations; the ledger's entry says what changed",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-010",
+   "document": "ROADMAP.md",
+   "said": "Exotics beyond vanillas and barriers, and exotic rates options, stay out",
+   "true": "Any payoff of one path is priced (ADR-0112), and caps, floors, swaptions, variance and volatility swaps are valued (ADR-0113, ADR-0114)",
+   "correction": "Each boundary says what came in and what stays out",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-011",
+   "document": "ROADMAP.md",
+   "said": "Nothing said of v4.5.0",
+   "true": "It is in development",
+   "correction": "A section of what it has done, marked as not released, and the register of what it left out",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-012",
+   "document": "CHANGELOG.md",
+   "said": "v4.4.0: every strategy family traded, and held to outside arithmetic",
+   "true": "51 of 52 are traded, DeFi and automated market makers are not; rows 42 to 45 are held to reruns, trials, the engine's own replay and a session's guarantees; 27 go through a backtest, a replay and a paper session",
+   "correction": "A correction inside the v4.4.0 entry, marked as one; the published release is untouched",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-013",
+   "document": "docs/work/v4.4.0/PROGRAMME.md",
+   "said": "Each of the 52 strategy families held to a test that trades it, and each traded through its bad day",
+   "true": "51 are held to one; accounts that can be called were taken through such a day, and nothing shows it of each family",
+   "correction": "Both log entries corrected, each saying what it had said",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-014",
+   "document": "docs/ADR/0097-an-account-on-margin.md",
+   "said": "The review traded each strategy family through its bad day",
+   "true": "It took accounts on margin, short, in contracts and in forwards through one",
+   "correction": "The sentence says so, and that it had said otherwise",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-015",
+   "document": "docs/audit/STRATEGY_FAMILY_COVERAGE.md",
+   "said": "A row's tests go through a backtest, a replay stopped and resumed, and a paper session",
+   "true": "True of 27 of the 51 families that trade, by measurement: each cited test run alone, its drivers and its booked fills counted",
+   "correction": "The claim replaced by a table of what was measured, and by what each row is really held to",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-016",
+   "document": "tests/regression/test_every_strategy_family_is_traded.py",
+   "said": "Each cited test runs a strategy",
+   "true": "Three run none: a valuation, a fit and a reading of accounts. A fourth runs one that trades nothing. The check looked for a driver's name anywhere in the file",
+   "correction": "The docstring says so; each family is held to a test measured to book trades, and the page to the measurement",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-017",
+   "document": "docs/ARCHITECTURE.md",
+   "said": "ExecutionPipeline mints a fresh order per market event and never re-works an existing one, in three places",
+   "true": "False since v3.11: an order lives as long as its terms say, and a remainder rests where the run says so",
+   "correction": "Each place says since when, and the boundary is struck out",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-018",
+   "document": "docs/ARCHITECTURE.md",
+   "said": "Events named DatasetLoaded, DatasetValidated, PortfolioOptimized, BootstrapCompleted, StrategyPromoted and eight more",
+   "true": "None has ever been defined. The data layer's are DatasetIngested and DatasetCleaned, the optimizer's WeightsCalculated and Rebalanced; the lifecycle keeps records and no events",
+   "correction": "The names there are; a test now holds every event and method these documents name",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-019",
+   "document": "docs/ARCHITECTURE.md",
+   "said": "ResearchEngine.run(state, payload), PortfolioEngine.execute(previous_state, order), PortfolioOptimizationError, BrokerConnectionError",
+   "true": "run_full_research and apply_fill; OptimizationError and BrokerValidationError",
+   "correction": "The calls and the exceptions there are",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-020",
+   "document": "docs/ARCHITECTURE.md",
+   "said": "Planned additions include a feature store, a factor library and machine learning; future versions introduce experiment management; future releases introduce derivatives",
+   "true": "All were built between v1.34.0 and v4.3.0",
+   "correction": "Each says it is built, and where; what is the application's is said to be",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-021",
+   "document": "docs/ARCHITECTURE.md",
+   "said": "Nothing of v4.5, and ten packages on the execution path",
+   "true": "The path also reads instrument, conventions, options, data and alt_data",
+   "correction": "A paragraph on v4.5, marked as not released, and the five packages",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-022",
+   "document": "docs/ARCHITECTURE.md",
+   "said": "marketdata holds the Timeframe a provider is asked for; the rest of machine learning is standalone; an agent's environment is the replay",
+   "true": "Timeframe left in v3.11; models and policies reach a run through strategies; episodes run over declared datasets since v4.3",
+   "correction": "Each corrected",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-023",
+   "document": "docs/EVENT_MODEL.md",
+   "said": "Events such as DatasetLoaded, PortfolioOptimized, PipelineExecuted and BacktestCompleted",
+   "true": "None exists",
+   "correction": "Events that do, and what v4.3 to v4.5 added to each package's",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-024",
+   "document": "docs/ENGINEERING_GUIDELINES.md",
+   "said": "DatasetLoaded and PortfolioOptimized as examples of a name",
+   "true": "Neither exists",
+   "correction": "DatasetIngested and WeightsCalculated",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-025",
+   "document": "docs/SYSTEM_DESIGN.md",
+   "said": "ResearchEngine.run(previous_state, payload); four drivers; the learning engines are invoked by neither path",
+   "true": "run_full_research takes a policy, a time and a seed; an episode is a fifth driver; both paths read learning engines since v4.3",
+   "correction": "Each corrected",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-026",
+   "document": "docs/README.md",
+   "said": "None of the engine libraries is wired into the execution path; feature_store remains standalone; nothing chains a research workflow",
+   "true": "The path reads options; the lifecycle reads five of them since v4.3; alphalab.lab is the way in since v4.3",
+   "correction": "Which are reached and by what, and the lab as the entry",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-027",
+   "document": "docs/FUTURES.md",
+   "said": "A spread is not traded as one, and each leg trades as its own contract",
+   "true": "Packages trade legs together since v4.3, and at a net price since v4.5",
+   "correction": "Only a spread listed as an instrument is left out",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-028",
+   "document": "docs/GLOBAL_MARKETS.md",
+   "said": "An ETF's creation and redemption is not here",
+   "true": "ConversionTerms does both ways since v4.5 (ADR-0111)",
+   "correction": "What is left out is who may do it",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-029",
+   "document": "docs/FX.md",
+   "said": "A sale in a pair a strategy has not bought is a short under its constraints",
+   "true": "Since v4.5 an account that may not be short sells what currency it has (ADR-0118)",
+   "correction": "Said",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-030",
+   "document": "docs/COMPOSING_STRATEGIES.md",
+   "said": "A backtest simulates one venue and one cost model, and a route is chosen only live",
+   "true": "Since v4.3 a run declares venues, each with its own costs, fills and book, and a router (ADR-0061)",
+   "correction": "The boundary says what is the researcher's to state",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-031",
+   "document": "docs/FUTURES.md",
+   "said": "The guide's first example gives September's contract June's month",
+   "true": "Both contracts had one symbol and one set of bars, which v4.4 took without a word and v4.5 refuses (V45-F37)",
+   "correction": "September's month; every guide's code is now run, or its calls held to the signatures there are, by a test",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-032",
+   "document": "docs/GETTING_STARTED.md",
+   "said": "A strategy's memory is declared by three members, and nothing of when an account is marked",
+   "true": "KeepsState writes the three since v4.5 (ADR-0117); a book of several instruments on bars should say it is judged once an instant is whole (ADR-0127)",
+   "correction": "Both said, and the examples after the seventieth pointed to",
+   "status": "Corrected"
+  }
+ ]
+}

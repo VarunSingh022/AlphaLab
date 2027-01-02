@@ -359,4 +359,6 @@ and may ask nothing.
   the example pack is synthetic.
 - **Tax beyond lot relief.** Lot relief states which acquisitions a sale
   relieves. It computes no tax.
-- **An ETF's creation and redemption** by authorized participants.
+- **Who may create or redeem an ETF.** A record that states `ConversionTerms` both ways makes units of
+  their basket and breaks them into it, for a fee and with a delay (v4.5, ADR-0111). That a strategy is an
+  authorized participant is for you to know.

@@ -284,7 +284,8 @@ unless an entry below says it was wrong.
   `currency_units`.
 - **A target sold what had not arrived** (ADR-0105, V45-F87). `context.portfolio.sellable` counted units an exchange
   owed, and the sale was refused whole. It sells what has been delivered.
-- **A run that ended owing more than it had was lost** (V45-F89). Its report raised on a total return below -1.
+- **A run that ended owing more than it had was lost** (V45-F89). Its report raised on a total return below -1, a
+  limitation stated since v4.2 (LIM-008): whoever did not turn analytics off beforehand lost the run.
 - **A run taken up again could have another name** (V45-F90). Strategies were written in the order each first traded, which
   a saved run does not keep. They are written by name. A run of several strategies in which a contract they held was settled
   may have another `result_id` than v4.4 gave it, with the same figures.
@@ -522,7 +523,11 @@ The record: `docs/work/v4.4.0/REPORT.md`, `docs/work/v4.4.0/PROGRAMME.md` and th
   on the day after it opened, and a run beyond the dates a calendar states is refused.
   ADR-0055 had left this until calendars could be had from a pack. Every other series, and
   its identity, is unchanged.
-- **Every strategy family traded, and held to outside arithmetic** (W34).
+- **Every strategy family traded, and held to outside arithmetic** (W34). *(Corrected in v4.5's
+  audit. Fifty-one of the fifty-two are traded: DeFi and automated market makers are not. Rows 42 to 45, deep,
+  reinforcement and online learning and a researcher's own idea, are held to reruns, counted trials, the
+  engine's research replay and a session's guarantees, and not to arithmetic done outside it. And twenty-seven
+  families go through a backtest, a replay and a paper session, not all.)*
   `docs/audit/STRATEGY_FAMILY_COVERAGE.md` names, for each of the repository's fifty-two
   families, the tests that trade it. Twenty-one strategies were written where a family, or
   part of one, rested on parts or on an example: each runs as a backtest, a replay stopped and finished from its

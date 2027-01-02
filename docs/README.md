@@ -144,6 +144,7 @@ the execution step        (alphalab.runtime.ExecutionPipeline)
 
 the run                   (alphalab.runtime.run.RunEngine, v2.14)
   driven by TradingSession | BacktestEngine | ReplayBacktest | LiveSession
+         or, for an agent that learns, EpisodeEnvironment (v4.3)
 
 market data in            (alphalab.market.provider v2.5, alphalab.market.stream v2.15)
   host provider → wire records → normalization (BarStamp, v3.10) → MarketDataSource → the run
@@ -251,14 +252,17 @@ rather than redefining them.
 Additional standalone, individually tested engines added after v1.0.0:
 `feature_store`, `factor_library`, `alt_data`, `options`, `futures`, `crypto`,
 `macro`, `ml`, `deep_learning`, `reinforcement_learning`, `cloud_research`,
-`cluster_scheduler`. None is wired into `ExecutionPipeline`.
+`cluster_scheduler`. Each is a library of its own, and none is a second way to run a strategy. What
+reaches them has grown. The execution path reads `options`. Since v4.3 the lifecycle path reads
+`cloud_research`, `ml`, `feature_store`, `deep_learning` and `reinforcement_learning`. `futures`, `crypto`,
+`macro` and `cluster_scheduler` are reached by neither. `ARCHITECTURE.md` says by which edge, and a
+test measures it.
 
 **As of v3.2, `factor_library` is no longer standalone**: `alphalab.research`
 imports it and `alphalab.lifecycle` imports `research`, so it is reached by the
 lifecycle path, and `alphalab.api` reaches it directly.
 `tests/regression/test_one_research_authority_per_concept.py` measures that
-rather than leaving it to a sentence here. `feature_store` remains standalone,
-which is the compute/registry seam working: it computes nothing, so the
+rather than leaving it to a sentence here. `feature_store` computes nothing, so the
 computation engine writes through `FeatureValueProtocol` without either package
 importing the other.
 
@@ -286,8 +290,9 @@ into the canonical `StrategyDefinition` the lifecycle takes.
 
 # Development Workflow
 
-A typical research workflow composes the standalone engines by hand — you pass
-each engine's immutable output into the next:
+`alphalab.lab` is the way in since v4.3 (`RESEARCH_WITH_ALPHALAB.md`): an idea, a run stated whole, an
+experiment whose every candidate is counted, and its report. Underneath, or without it, the engines are
+composed by hand, each one's immutable output passed into the next:
 
 ```
 Market Data

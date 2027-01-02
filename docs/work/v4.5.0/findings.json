@@ -2257,7 +2257,7 @@
    "where": "alphalab/analytics/engine.py",
    "responsibility": "Report a finished run.",
    "expected": "A total return below -1.",
-   "observed": "AnalyticsValidationError at the end of the run, and no result at all.",
+   "observed": "AnalyticsValidationError at the end of the run, and no result at all. It was a stated limitation (LIM-008): a caller had to know beforehand and turn analytics off.",
    "reproduction": "the same scenario on v4.4.0's engine and on this one: nine hundred shares short at 100 and bought back at 100,000. v4.4.0 raises \"Negative capital detected\"; here the run ends at -88,910,000. Found by the random accounts of several strategies.",
    "impact": "The runs a risk manager most needs to see are the ones that cannot be seen.",
    "affects": "Every leveraged or short book",

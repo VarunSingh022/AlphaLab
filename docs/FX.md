@@ -464,5 +464,5 @@ rules, the synthetic prices and the interest rates that set the forwards.
   with a forward's tenor (ADR-0085's known limitations).
 * **FX options** beyond the `options` engine, and vendor rate feeds.
 * **A strategy book in currencies.** The allocation records what each strategy
-  dealt in each pair, so a sale in a pair a strategy has not bought is a short
-  under its allocation constraints.
+  dealt in each pair, so a sale in a pair a strategy has not bought is a short of the pair. In an
+  account that may not be short it is held to the cash there is of what it sells (v4.5, ADR-0118).

@@ -226,9 +226,9 @@ Events should represent completed actions.
 Examples
 
 ```
-DatasetLoaded
+DatasetIngested
 
-PortfolioOptimized
+WeightsCalculated
 
 OrderFilled
 ```
@@ -325,7 +325,7 @@ OrderFilled
 
 ResearchCompleted
 
-PortfolioOptimized
+WeightsCalculated
 ```
 
 ---

@@ -33,6 +33,16 @@ its target-architecture half — see the v3.0.0 entry in `CHANGELOG.md` for the
 full list. The release checklist now has to touch `README.md`, this section and
 `docs/README.md` together.)*
 
+**v4.5** adds no package and moves no ownership boundary. What a contract
+is worth is stated once, by its economics, and its costs, margin, limits and reports read it (ADR-0102). An
+instrument's terms change on the day they changed, and a run holds its registry as the terms stand
+(ADR-0107). A venue's rules on an order are stated on the instrument (ADR-0105, ADR-0130), a holder converts
+what it holds (ADR-0111), and a charge has dates, minimums and roundings of its own (ADR-0103). Several strategies in
+one account hear each other (ADR-0109), take from each other what comes to nothing between them (ADR-0133), and
+have results of their own (ADR-0134); what each asks for is held to its own name (ADR-0135). A run may judge its
+account once an instant is whole (ADR-0127). A saved format moves only where a run uses what is new: pipeline
+11, portfolio 7, allocation 5, instrument 6. Otherwise every payload is 4.4.0's.
+
 **v4.4** (v4.4.0) added no package and moved no ownership boundary:
 `ExecutionPipeline` is the one step and `RunEngine` the one owner of a run. Every driver
 takes what a run is told between its records from one schedule (ADR-0095). A run may
@@ -294,7 +304,9 @@ market event (Quote / Bar / Tick)
 ```
 
 Packages on this path: `core`, `runtime`, `strategy`, `allocation`, `risk`,
-`oms`, `execution`, `portfolio`, `analytics`, `market`.
+`oms`, `execution`, `portfolio`, `analytics`, `market`. It reads what an instrument is from
+`instrument`, what a unit of it is worth from `conventions`, an exercise from `options`, a
+calendar from `data` and an observation from `alt_data`.
 
 `ExecutionPipeline.process_record` is the canonical step (v2.3): publish one
 `MarketRecord`, then process the event it produced. Every environment takes it.
@@ -348,6 +360,8 @@ and the size the event showed — and returns a `FillDecision`:
 | `ImmediateFill` | fills the whole request; liquidity assumed unlimited (default) |
 | `StaticFill(status, quantity)` | always the same outcome; expresses the pre-v2.2 fixed `fill_status` argument |
 | `LiquidityCappedFill(participation_rate)` | fills up to a share of the size the event showed; partial when capped, no fill when the event showed none |
+| `BookWalkFill` (v4.4, ADR-0086) | takes one displayed price after another, and nothing twice |
+| `SharedLiquidityCap` (v4.5, ADR-0104) | the run's share of what an event showed, divided among its orders and not given to each |
 
 Available size comes from the market event: a quote's `ask_size` / `bid_size` on
 the side being crossed, a bar's `volume`, a tick's `quantity`. An event carrying
@@ -928,12 +942,14 @@ reordered.
 
 ## Partial fills terminate (v2.5)
 
-The pipeline mints a fresh order per market event and never re-works an existing
+Until v3.11 the pipeline minted a fresh order per market event and never re-worked an existing
 one. Every non-trading outcome was withdrawn under that rule; a *partial* fill
 was the branch that skipped it, so the order stayed `PARTIALLY_FILLED` forever
 and held the reservation for a quantity nothing would execute.
 
-A partially filled order is now cancelled and its residual reservation released.
+A partially filled order at the market is cancelled and its residual reservation released. (Since v3.11
+an order with a limit, a stop or a time in force works on, ADR-0046, and since v4.3 a run may
+say that a remainder rests, ADR-0060.)
 `Order.cancel` preserves `filled_quantity` and `average_fill_price`. **This
 changes bookkeeping, not economics**: no fill is created or destroyed, so cash,
 positions, P&L and the equity curve are unchanged.
@@ -1359,8 +1375,8 @@ Two notes on that reach:
   releases after ADR-0026 made it false and two sections away from the text that
   already said so. See *The strategy boundary* below.
 - **Allocation does not see the portfolio at all**, and that is unchanged.
-  `AllocationEngine.allocate` sizes from market prices and its `CapitalBudget`,
-  neither of which the mark changes.
+  `AllocationEngine.allocate` sizes from market prices, its `CapitalBudget` and, for a target, each
+  strategy's own position, which it keeps itself (v3.11, ADR-0046). The mark changes none of them.
 
 `PortfolioValuation.snapshot(state, timestamp, currency)` is the read model:
 cash, long/short/positions value, unrealized and realized P&L, commissions and
@@ -1373,7 +1389,8 @@ sign: a short's `market_value` is negative, and its unrealized P&L is
 ## Execution guarantees (v2.1, extended in v2.2)
 
 - **One portfolio snapshot per market event**, recorded after every fill that
-  event produced (plus one at funding time). v2.0.0 recorded a snapshot per fill
+  event produced (plus one at funding time, and, in a run judged once an instant is whole, one
+  at the end of an instant whose last orders filled: v4.5, ADR-0127). v2.0.0 recorded a snapshot per fill
   and none for events that did not trade, so the equity curve had no points
   where the portfolio was only marked.
 - **A request for an asset with no known market price never reaches the OMS.**
@@ -1381,8 +1398,8 @@ sign: a short's `market_value` is negative, and its unrealized P&L is
   before risk and reports them on `ExecutionPipelineResult.unpriced_requests`.
   Previously the order was submitted and the execution leg raised `KeyError`.
   The condition is per-event: a later quote for the asset makes it tradeable.
-- **Every non-trading execution outcome is terminal for the order.** An
-  execution that produces no report moves its OMS order to `REJECTED`
+- **Every non-trading execution outcome is terminal for an order that may not wait.** (One whose
+  terms let it rest stays working, v3.11.) An execution that produces no report moves its OMS order to `REJECTED`
   (venue rejection), `EXPIRED` (timeout) or `CANCELLED` (`NO_FILL`); the order
   leaves `active_orders`, and the reserved allocation notional is released
   exactly once. Before v2.1 the order stayed `ACCEPTED` and open forever, so
@@ -1416,7 +1433,7 @@ released anything and the total over-reported for the rest of the run.
 | --- | --- |
 | allocation emits a request | reserve `quantity * price` under the request's order id |
 | a fill executes | consume up to the executed notional; drop the entry when exhausted |
-| a partial fill | consume what executed, leave the residual reserved — the order is still working. The pipeline then cancels the remainder and releases it (v2.5) |
+| a partial fill | consume what executed, leave the residual reserved — the order is still working. The pipeline then cancels the remainder and releases it (v2.5), unless it rests (v3.11, v4.3) |
 | the order reaches a terminal status | release whatever it still holds (v2.6) |
 | risk rejects, or no market price | release the whole reservation |
 | the venue rejects / expires / does not fill | release the whole reservation |
@@ -1689,8 +1706,8 @@ fixed, and each has a regression test pinning it:
   `tests/regression/test_market_model_convergence.py` asserts the identity.
   `data.feed.Bar` and `market.bar.Bar` remain separate *deliberately* — one is a
   `float`/`symbol` wire record, the other the canonical `Decimal`/`asset_id`
-  domain record `market.normalization` lifts it into. A backtest still reads
-  `alphalab.market` inputs only.
+  domain record `market.normalization` lifts it into. A backtest's records are
+  `alphalab.market`'s, beside the observations and the schedule it is given (v3.12, v4.2).
 - **`broker` / `brokers` overlap was closed in v2.3, and this entry described
   the state before it** (corrected in v2.16). `brokers` routes the canonical
   types: `BrokerAccount`, `BrokerPosition`, `BrokerExecution`, `BrokerOrder` and
@@ -1714,11 +1731,11 @@ fixed, and each has a regression test pinning it:
   gave all six protocols real members. Allocation still sizes from market prices
   and its capital budget, not from the portfolio, and that is deliberate
   (ADR-0015).
-- **`ExecutionPipeline` mints a fresh order per market event and never re-works
-  an existing one.** A partially filled order is cancelled at the end of its
-  execution opportunity (v2.5) and its residual reservation released; it is not
-  topped up on a later event. A participation-capped strategy that wants to
-  finish a large order must keep expressing the intent.
+- ~~**`ExecutionPipeline` mints a fresh order per market event and never re-works
+  an existing one.**~~ **False since v3.11** (ADR-0046), and corrected in v4.5. An order lives as long as
+  its terms say. What an order at the market leaves is cancelled at the end of its execution
+  opportunity (v2.5), unless the run states a `RestRemainder` (v4.3, ADR-0060). Under it a strategy capped
+  by what the market showed finishes a large order by itself.
 - **Multi-currency valuation arrived in v2.16 and settlement in v2.17.**
   `alphalab.portfolio.fx` holds supplied rates with provenance, and
   `PortfolioValuation.snapshot`, `portfolio_value` and `NAVCalculator.calculate`
@@ -1804,7 +1821,7 @@ Examples include:
 - Portfolio events
 - Runtime events
 - Broker events
-- Production events
+- Lifecycle records
 
 This decouples components while preserving deterministic execution.
 
@@ -1819,13 +1836,13 @@ Functions receive explicit inputs and return explicit outputs.
 Example:
 
 ```python
-new_state = ResearchEngine.run(state, payload)
+new_state = ResearchEngine.run_full_research(state, payload, policy, timestamp, seed)
 ```
 
 instead of
 
 ```python
-ResearchEngine.run()
+research.run()
 ```
 
 where global state is modified implicitly.
@@ -2334,8 +2351,8 @@ alphalab/marketdata
 ### Responsibility
 
 The transports a provider uses — request/response HTTP and an RFC 6455
-WebSocket client — the wire records a provider produces, and the `Timeframe` a
-provider is asked for.
+WebSocket client — and the wire records a provider produces. (The interval a provider is asked for is
+`market.bar.TimeFrame`, since v3.11.)
 
 AlphaLab fetches from no vendor. Reaching Yahoo Finance, Polygon, Databento,
 Binance, NSE or any other source is the host application's work; it hands
@@ -3022,7 +3039,7 @@ Every subsystem emits events describing **what happened**, not **what should hap
 For example
 
 ```
-DatasetLoaded
+DatasetIngested
 
 ↓
 
@@ -3034,7 +3051,7 @@ ResearchCompleted
 
 ↓
 
-PortfolioOptimized
+WeightsCalculated
 
 ↓
 
@@ -3111,10 +3128,7 @@ New State
 Example
 
 ```python
-new_state = PortfolioEngine.execute(
-    previous_state,
-    order,
-)
+new_state = PortfolioEngine.apply_fill(previous_state, fill, ...)
 ```
 
 The previous state continues to exist unchanged.
@@ -3166,12 +3180,12 @@ Examples include
 | Package | Events |
 |----------|--------|
 | Research | ResearchStarted, ResearchCompleted |
-| Data | DatasetLoaded, DatasetValidated |
-| Portfolio Optimizer | PortfolioOptimized, AllocationChanged |
+| Data | DatasetIngested, QualityReportGenerated |
+| Portfolio Optimizer | WeightsCalculated, AllocationChanged |
 | Replay | ReplayStarted, ReplayCompleted |
 | OMS | OrderAccepted, OrderFilled, OrderCancelled |
 | Portfolio | PositionOpened, PositionClosed, CashConverted |
-| Lifecycle | StrategyPromoted, DeploymentRecorded |
+| Lifecycle | none: it keeps records, `StrategyPromotionRecord`, `DeploymentRecord`, `ApprovalRecord` |
 | Broker | BrokerConnected, ExecutionReceived |
 
 This separation prevents coupling between unrelated domains.
@@ -3189,13 +3203,13 @@ Represent movement of datasets through the platform.
 Examples
 
 ```
-DatasetLoaded
+DatasetIngested
 
-DatasetValidated
+DatasetCleaned
 
-DatasetNormalized
+DatasetResampled
 
-DatasetTransformed
+QualityReportGenerated
 ```
 
 ---
@@ -3209,11 +3223,11 @@ Examples
 ```
 ResearchStarted
 
+AnalysisCompleted
+
+DiagnosticsGenerated
+
 ResearchCompleted
-
-BootstrapCompleted
-
-MonteCarloCompleted
 ```
 
 ---
@@ -3227,11 +3241,11 @@ Examples
 ```
 WeightsCalculated
 
-PortfolioOptimized
+ExposureUpdated
 
 ConstraintViolated
 
-PortfolioRebalanced
+Rebalanced
 ```
 
 ---
@@ -3282,20 +3296,16 @@ the caller's to keep (ADR-0044).
 
 ---
 
-## Lifecycle Events
+## Lifecycle Records
 
-Represent a change to what an environment should be running.
-
-Examples
+What changes what an environment should be running is kept as a record, and not as an event.
 
 ```
-StrategyVersionRegistered
+StrategyPromotionRecord
 
-StrategyPromoted
+ApprovalRecord
 
-DeploymentRecorded
-
-EnvironmentRolledBack
+DeploymentRecord
 ```
 
 Every one of them names the principal that caused it (ADR-0018).
@@ -3444,7 +3454,7 @@ The output is deterministic.
 Event ordering is deterministic.
 
 ```
-DatasetLoaded
+DatasetIngested
 
 ↓
 
@@ -3456,7 +3466,7 @@ ResearchCompleted
 
 ↓
 
-PortfolioOptimized
+WeightsCalculated
 
 ↓
 
@@ -3889,7 +3899,7 @@ The engine coordinates package functionality while remaining stateless.
 Typical usage
 
 ```python
-new_state = ResearchEngine.run(state, payload)
+new_state = ResearchEngine.run_full_research(state, payload, policy, timestamp, seed)
 ```
 
 ---
@@ -3911,9 +3921,9 @@ Examples
 ```
 ResearchValidationError
 
-PortfolioOptimizationError
+OptimizationError
 
-BrokerConnectionError
+BrokerValidationError
 ```
 
 Exceptions should remain local to the package whenever possible.
@@ -4481,6 +4491,12 @@ by passing an object that satisfies one:
   `execution.slippage`, `execution.latency`, `execution.commission`,
   `execution.policy`)
 - a session calendar (`alt_data.sessions.SessionCalendar`)
+- what an account or a contract is: a margin model (`instrument.margin.MarginModel`), and what a unit is
+  worth (`conventions.contract_value.ContractValue`), each saved with a run by name (v4.5, ADR-0129)
+- a place in the queue (`execution.queue.QueueModel`), and a venue's own plan of orders
+- an objective, or a limit, of a construction (`portfolio_optimizer.construction.Objective`, `LinearLimit`)
+- a payoff of a path (`options.models`, v4.5, ADR-0112)
+- a trained model (`ml.protocol`), and a rule that adapts (`strategy.adaptive.AdaptiveRule`)
 
 Each integrates through a stated interface rather than by modifying core.
 
@@ -4653,8 +4669,9 @@ Workbench left the library in v3.11.)*
 - **Machine learning** -- `alphalab.feature_store`, `alphalab.ml`,
   `alphalab.deep_learning` and `alphalab.reinforcement_learning` -- consume
   canonical datasets and features and return immutable models and predictions.
-  The reinforcement-learning environment drives the real execution pipeline;
-  the rest is standalone (ADR-0009).
+  Each reaches a run through a strategy: a model by its predictions (`ml.ModelSignal`, ADR-0064), the
+  core's own networks among them since v4.5 (ADR-0115), and a policy by what it chose
+  (`PolicyStrategy`, ADR-0069).
 - **Cloud research** -- `alphalab.cloud_research` over `alphalab.distributed`
   and `alphalab.cluster_scheduler` -- runs research tasks in a process pool and
   records their outcomes in submission order. Supervising workers on real
@@ -4843,7 +4860,7 @@ Factors remain provider-independent.
 
 # Derivatives Engines
 
-Future releases introduce specialized engines.
+Built in v1.34.0 to v1.46.0, and deepened in each release since.
 
 ```
 Options Engine
@@ -4873,7 +4890,7 @@ The Portfolio Optimizer remains unchanged.
 
 # Macro Engine
 
-The Macro Engine introduces economic data processing.
+**Built.** `alphalab.macro` holds economic series and what a fixed-rate bond admits exactly.
 
 Examples
 
@@ -5009,7 +5026,7 @@ Predictions
 Research
 ```
 
-Deep Learning models remain independent from execution.
+A network reaches a run as any model does, by its predictions (v4.5, ADR-0115).
 
 ---
 
@@ -5033,9 +5050,8 @@ Policy
 Research
 ```
 
-Replay becomes the simulation environment.
-
-The execution path remains unchanged.
+An agent learns over episodes of declared runs (`EpisodeEnvironment`, v4.3, ADR-0069): it decides at each
+slice, and the run's own path fills and accounts.
 
 ---
 
@@ -5078,7 +5094,8 @@ The scheduler does not execute research directly.
 
 # Experiment Tracking
 
-Future versions introduce experiment management.
+**Built.** `alphalab.experiment_tracking` keeps runs, and since v4.3 `alphalab.lifecycle`'s trial ledger counts
+every one of them (ADR-0072).
 
 Each experiment stores
 
@@ -5426,19 +5443,10 @@ These standards ensure a consistent developer experience across the entire platf
 
 # Scalability
 
-The current architecture is intentionally designed to accommodate future capabilities without structural redesign.
-
-Planned additions include
-
-- Feature Store
-- Factor Library
-- Derivatives Engines
-- Machine Learning
-- Cloud Research
-- AI Research Assistant
-- Enterprise Deployment
-
-These capabilities extend the existing architecture rather than replacing it.
+What this section called planned at v1.0.0 -- a feature store, a factor library, engines for derivatives, machine
+learning, cloud research and a research assistant -- was built without a redesign. Deployment to an
+enterprise's own systems is the application's (ADR-0046). How far one run has been measured is in
+`docs/SCALE.md`.
 
 ---
 

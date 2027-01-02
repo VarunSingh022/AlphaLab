@@ -64,7 +64,7 @@ def close(month: int, day: int) -> float:
 
 
 june = FutureContract("ES", close(6, 1), close(6, 20), 50, Decimal("0.25"), "USD")
-september = FutureContract("ES", close(6, 1), close(9, 19), 50, Decimal("0.25"), "USD")
+september = FutureContract("ES", close(9, 1), close(9, 19), 50, Decimal("0.25"), "USD")
 
 
 def bars(contract: FutureContract, price: Decimal) -> list[Bar]:
@@ -304,8 +304,8 @@ currency's cash to its variation margin by hand, to the unit.
 
 ## Not here
 
-- A spread or a strip traded as one instrument: calendar spreads are analytics
-  (`CalendarSpread`), and each leg trades as its own contract.
+- A spread or a strip listed as an instrument of its own. Its months are traded together as a package,
+  all or none, and since v4.5 at a net price (ADR-0062, ADR-0110); `CalendarSpread` is its analytics.
 - A roll rule beyond the four triggers.
 - A forward's netting, novation or collateral agreement, beyond the
   `futures_variation` settlement a collateralized forward declares.

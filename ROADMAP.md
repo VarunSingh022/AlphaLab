@@ -37,6 +37,10 @@ lacked over fifty-two families of strategy, and what it changes is held to
 v4.3.0's own calls, payloads, results and tests (ADR-0101). Nothing is left on
 this page as accepted for later.
 
+**v4.5.0** examines the engine from its code and not from a list of strategies. It asks what a researcher
+anywhere would need of it, takes thirty-five strategy experiments through five iterations each, and corrects
+what both find (`docs/work/v4.5.0/FINDINGS.md`). Its heading in `CHANGELOG.md` says when it is published.
+
 | Class | Meaning |
 | --- | --- |
 | **Delivered** | Built, tested, and described by the documentation |
@@ -537,6 +541,32 @@ workstream's evidence and hosted results.
   everything above in the library. The objective was twice; it was not reached and is retired by the
   owner's decision (D-17).
 
+## v4.5.0
+
+The engine examined from its code, and corrected. `CHANGELOG.md` is the record, and
+`docs/work/v4.5.0/` holds the findings, the capability matrix, the market conventions it rests on with
+their sources, the thirty-five experiments, and what is left for a later version.
+
+- **What a contract is worth, and what it costs** (ADR-0102, ADR-0103, ADR-0120): contracts worth no
+  multiple of their price, every charge of the fill's own size, charges by date, minimum and rounding, and
+  what size costs in an auction.
+- **What a venue lets an order do** (ADR-0104 to ADR-0107, ADR-0110, ADR-0130): locked limits, same-day sales,
+  odd remainders, short-sale tests, one day's liquidity shared, packages at a net price, terms that change on
+  a date, and a largest order.
+- **What a holder is owed and may do** (ADR-0108, ADR-0111, ADR-0119): dividends paid later and taxed,
+  conversion both ways, and an issuer's exchange that covers a short.
+- **Instruments** (ADR-0112 to ADR-0114, ADR-0128): options where prices go below nothing, any payoff of a path,
+  swaps of any two legs, caps, floors and swaptions, variance and volatility swaps, and commodities held.
+- **Several strategies in one account** (ADR-0109, ADR-0117, ADR-0125, ADR-0132 to ADR-0135, ADR-0137): what one
+  tells and sells another, what each has made, news that says what it answers, a failed one closed out, and none
+  asking in another's name.
+- **Margin and limits** (ADR-0118, ADR-0122 to ADR-0124, ADR-0127 to ADR-0129): an account judged once its instant is
+  whole, shorts on margin, what answers for margin, limits on currencies, lines both ways, and a researcher's
+  own margin model saved.
+- **Research** (ADR-0115, ADR-0116, ADR-0121, ADR-0131, ADR-0136): networks as models, what a run is paid read from
+  files, costs by side, episodes that begin where they are told, and a filter over series published at
+  different times.
+
 # Deliberate boundaries
 
 Not built, on purpose. Each has a reason, and each stands until its own ADR
@@ -671,8 +701,9 @@ have a regression test that a future "simplification" would have to break first 
     periods for an irregular coupon stay the schedule's own.
 
   `alphalab.macro.bond` is unchanged: it covers what a fixed-rate bond with known
-  coupon dates admits exactly. What stays out: a bond's embedded calls and puts,
-  exotic rates options, CVA and XVA, and default simulation.
+  coupon dates admits exactly. Caps, floors and European swaptions are in since v4.5, under a model
+  the researcher states (ADR-0113). What stays out: a bond's embedded calls and puts,
+  other options on rates, CVA and XVA, and default simulation.
 - **No volatility-surface fit; between expiries, only by name — since v3.13.**
   A `VolatilitySurface` interpolates along strikes at a matching expiry. Between
   two quoted expiries it interpolates only when asked to by name
@@ -688,8 +719,9 @@ have a regression test that a future "simplification" would have to break first 
   calendar arbitrage are refused by name on a stated grid, local volatility is
   read only from a checked surface, Heston is priced in semi-closed form and
   fitted across expiries, and a seeded Monte Carlo pricer gives the same bits
-  on every host (TD-96, TD-97; `docs/VOLATILITY.md`). Exotics beyond the
-  vanillas and barriers it prices stay out. **Since v4.4 structured notes are
+  on every host (TD-96, TD-97; `docs/VOLATILITY.md`). Since v4.5 it prices any payoff
+  of one path that the researcher writes (ADR-0112), and variance and volatility swaps are valued
+  (ADR-0114). **Since v4.4 structured notes are
   in** (ADR-0079, ADR-0083, FUT-055, LIM-014): a note on one underlying or
   several, with conditional coupons, early redemptions, a piecewise-linear
   redemption and a barrier watched on closes or continuously, books by its
@@ -971,11 +1003,6 @@ Built, with a stated limit. Each has a ledger entry that gives its reason.
   digest match shows the schedule supplied is the one bound, not that it is
   authentic; a consistent forgery by someone who can run code is detected only
   by a rerun, and the vocabulary never claims more (ADR-0053).
-- **An insolvent run compiles no analytics** (LIM-008): a run whose net asset
-  value falls below zero -- reachable through a financed delivery or a short
-  bought back past its cash -- is refused by analytics, whose returns on negative
-  capital are undefined; such a run sets `RunConfig.compile_analytics=False` and
-  keeps its books, fills, margin calls and equity, which state the insolvency.
 - **Transcendental functions in the standalone engines** (LIM-005): since v4.1 a
   run's record -- and so its `result_id` -- is host-independent: money is
   `Decimal`, and every float a run records comes from `+ - * /`, `sqrt`, `fsum`
@@ -1036,7 +1063,9 @@ phase 6 engine integration audit (`docs/audit/ENGINE_INTEGRATION_AUDIT_PHASE6.md
 proposed three more.
 Every horizon is a proposal for the maintainer to confirm.
 
-Nothing is accepted for later now. v4.4.0 delivered the last of it, a manifest that names a run's
+Nothing is accepted for later now. What v4.5.0 examined and did not build is a register of its own,
+`docs/work/v4.5.0/FUTURE_CAPABILITIES.md`, with what each would take and why it is not there; none of it is
+accepted work. v4.4.0 delivered the last of it, a manifest that names a run's
 registry without being asked to (`manifest_with_provenance`, ADR-0052), and moved no identity to
 do it. What is proposed next is listed here again, by ledger id.
 

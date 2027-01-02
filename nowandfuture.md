@@ -2,6 +2,8 @@
 
 **A long-term project reference, written at v3.0.0 and updated at v4.4.0.**
 
+What v4.5 changes of it is said where it does.
+
 This document exists so that a future engineer — including a future version of
 the person who wrote AlphaLab — can answer these questions without reconstructing
 the whole history:
@@ -789,7 +791,7 @@ important thing to understand about it, and it is ADR-0009.
 | Tier | Owner | State | Owns |
 | --- | --- | --- | --- |
 | The **step** | `runtime.execution_pipeline.ExecutionPipeline` | `ExecutionPipelineState` (16 fields) | what happens to one market event |
-| The **run** | `runtime.run.RunEngine` | `RunState` (8 fields) | how far it has read, what it skipped, what each record produced, the identifier scope a stopped run continues in |
+| The **run** | `runtime.run.RunEngine` | `RunState` (12 fields) | how far it has read, what it skipped, what each record produced, the identifier scope a stopped run continues in |
 
 **Drivers hold no state.** `TradingSession`, `BacktestEngine`, `ReplayBacktest`
 and `LiveSession` decide only which record comes next and what clock reading
@@ -797,15 +799,18 @@ judges it. None is a dataclass; none defines `__init__`. This is what makes
 backtest, replay, paper and live *one* loop rather than four, and it is why
 backtest/replay parity is structural rather than a coincidence the tests observe.
 
-Verified at v3.0: none of the four drivers holds a field.
+Verified at v3.0: none of the four drivers holds a field. Since v4.3 `EpisodeEnvironment` steps the
+same run for an agent that learns (ADR-0069). It holds the episode it is in, as an environment has to, and
+nothing of the run.
 
 ---
 
 # 4. Package ownership
 
-All 43 packages, and which path reaches each, with the `api` module above them
+All 47 packages, and which path reaches each, with the `api` module above them
 all. (v3.10 removed `feed` and `live`; v3.11 `studio`, `workbench` and
-`enterprise`; v3.12 `plugins` and `optimizer`.)
+`enterprise`; v3.12 `plugins` and `optimizer`. v4.3 added `econometrics`, `lab`,
+`rates` and `rebalancing`.)
 
 ## The execution spine
 
@@ -847,7 +852,16 @@ all. (v3.10 removed `feed` and `live`; v3.11 `studio`, `workbench` and
 
 | Package | Owns |
 | --- | --- |
+| `econometrics` | Estimation with an identity (v4.3, ADR-0074, ADR-0075): unit roots, cointegration, mean reversion, ARMA, VAR, GARCH, state space, hidden Markov and Markov-switching regimes, Fama-MacBeth. Since v4.5 a filter reads what of an observation there is. Its only outward edge is `common` |
+| `rates` | Curves, and terms and values of fixed income, credit, loans and structured notes (v4.3, v4.4); since v4.5 swaps of any two legs, broken periods, caps, floors and swaptions. Its outward edges are `common` and `conventions`; `backtesting` books what its terms pay |
 | `conventions` | Market conventions (v3.4): the settlement rule and its basis, the tick schedule and tick value, the lot specification, the contract multiplier and `contract_notional`, day counts and compounding. Its only outward edge is `common`, which is what lets both sides of the `data → options → portfolio` chain use it. A calendar reaches it through a one-method structural protocol, never an import |
+
+## The researcher's own packages — above both paths (v4.3)
+
+| Package | Owns |
+| --- | --- |
+| `lab` | The entry for a researcher (ADR-0068): a run stated whole by `run_config`, experiments, campaigns and their reports, each a call to the package that owns it |
+| `rebalancing` | A certified construction run as a strategy (ADR-0063): its schedule, its book and the intents that move one to the other |
 
 ## Standalone engines — reached by neither path
 
@@ -982,21 +996,21 @@ market record
   → analytics                      on demand
 ```
 
-Two rules that are easy to break and expensive to re-derive:
+Three rules that are easy to break and expensive to re-derive:
 
 - **Mark before decide.** The portfolio is marked and risk resynced *before* the
   strategy is dispatched and before risk evaluates. Otherwise a strategy reads a
   book priced at the previous event and risk evaluates the resulting order
   against a different one.
-- **A fresh order per market event.** `ExecutionPipeline` mints a new order per
-  event and never re-works an existing one. A partially filled order is cancelled
-  and its residual reservation released (v2.5). A strategy wanting to finish a
-  large order keeps expressing the intent.
+- **An order lives as long as its terms say** (v3.11, ADR-0046). One at the market trades in
+  the turn its fill timing gives it, and what it leaves is cancelled and its reservation released, unless
+  the run states a `RestRemainder` (v4.3, ADR-0060). One with a limit, a stop or a time in force works on
+  over later events, until it fills, expires, is withdrawn or is amended. (Until v3.11 every order
+  lived for one event.)
 - **With `EXTERNAL` routing the order stays working**, and since v3.9 an
   execution algorithm may work it in children *outside* the step: children go
   out through `route_child_order` and their fills come back through
-  `apply_broker_execution`. The step itself still mints a fresh order per event
-  and never re-works one.
+  `apply_broker_execution`.
 
 ---
 
@@ -1175,9 +1189,9 @@ payload that states an instant in whole nanoseconds is written at the version th
 may, and any other at the version it always was (v4.4, ADR-0092), and a strategy's
 typed settings version their own form
 (`strategy.configuration.TYPED_CONFIGURATION_SCHEMA = 1`, v4.4, ADR-0093). The
-values are v4.0's -- pipeline 8 and run 5 since v4.0 record how each live object
-was configured (PER-008) -- and `tests/regression/test_documented_schemas_are_current.py`
-keeps them so.
+values are this build's, and `tests/regression/test_documented_schemas_are_current.py`
+keeps them so. A payload is written at the lowest version that can say what it holds (v4.4,
+ADR-0101), so a run that uses nothing of a later release is written as an earlier one wrote it.
 
 The contract is `restore(capture(s)) == s` — semantic equality, not container
 lineage.
@@ -1295,7 +1309,9 @@ its source and its effective date.
 
 `StrategyProtocol` — a `runtime_checkable` Protocol declaring ten hooks.
 `BaseStrategy` is an optional convenience ABC. A strategy may implement the
-Protocol directly.
+Protocol directly. Four more hooks are protocols of their own, called only on a strategy that
+defines one and subscribes to its topic: `on_slice` (v3.11), `on_observation` (v3.12), `on_child_fill` and
+`on_depth` (v4.3).
 
 **All ten hooks are delivered** (since v3.11, ledger EXE-005). `Dispatcher`
 routes `on_tick` / `on_quote` / `on_trade` / `on_bar` by **module and name
@@ -1308,8 +1324,11 @@ schedule. `on_start` is delivered once, before a strategy's first event, and
 (`RunEngine.stop_strategies`); a hook that raises fails its strategy, as an
 event hook does.
 
-`BookUpdated` and `SnapshotCreated` reach no hook at all. NON-GOAL, stated and
-pinned.
+`DepthReceived` and `BookUpdated` reach `on_depth` (v4.3, ADR-0070). `SnapshotCreated` reaches
+no hook. NON-GOAL, stated and pinned.
+
+What a hook returns is its own strategy's: an intent in another's name stops the strategy that returned
+it (v4.5, ADR-0135).
 
 ## Three registries, three different questions
 
@@ -1334,9 +1353,10 @@ construction rather than at its first market event.
 
 ## What a strategy may see
 
-`StrategyContext`, nine fields, all populated: `portfolio` (the **marked** book),
+`StrategyContext`, twelve fields, all populated: `portfolio` (the **marked** book),
 `market`, `clock`, `logger`, `risk_view`, `config`, `orders`, `history`,
-`universe`. `history` is bounded at the dispatched event's timestamp, taken from
+`universe`, `holdings` (the strategy's own, v4.3), `capital` (v4.4) and `results` (what it
+has made, v4.5). `history` is bounded at the dispatched event's timestamp, taken from
 the **event** and never a wall clock, enforced at construction — that is the
 look-ahead guard.
 
@@ -1439,8 +1459,7 @@ CI runs every gate on CPython 3.12, 3.13 and 3.14, on Linux and macOS -- and
 since v4.3 on Windows -- and verifies the built artifacts with the command
 release validation runs.
 
-**9,672 tests** at v4.1.0 — 4,858 unit, 658 integration, 4,156 regression (9,325 at
-v4.0.0). The
+The README states how many tests the release has: 21,882 at v4.4.0, 9,672 at v4.1.0. The
 regression suite is nearly as large as the unit suite, deliberately: most of its
 files pin a *decision* rather than a behaviour, so a future "simplification" has
 to break an assertion and read a reason first.
@@ -1924,13 +1943,16 @@ Also deliberate: **no CLI, no server, no daemon, no event bus, no composition
 root, no `SettlementPolicy` object, no per-environment promotion policy, no
 supervised live process, no authentication, no marketplace logic, no overall
 certification score, no dependency resolver or environment snapshot, no regime
-taxonomy and no estimated regime model, no fitted half-life, no derived
-alignment, no per-strategy sub-ledger, no p-value in an event study, no default
+taxonomy, no derived alignment, no second book of record for a strategy, no p-value in an event study, no default
 availability rule, no silent scaling of capital, no enforcement in a risk
 budget, no broker adapter in capital allocation, no capability discovery, no
 vendor message structure, no retry of a venue's refusal, no conversion inside a
 routing decision, no best-execution claim.** Each is a NON-GOAL with a recorded
 reason.
+
+Two it carried until v4.3 were reopened then, each by its own decision: regime models are estimated,
+and a half-life fitted, by `econometrics` (ADR-0074, ADR-0075). What each strategy of an account has made is
+kept since v4.5 where a budget says so (ADR-0134); the account's book is still the one book.
 
 Two items this list carried until v3.10 are corrected rather than kept: **"no
 migration framework"** was replaced by versioned schema upgrades (ADR-0045), and
@@ -1990,8 +2012,9 @@ delivered by v3.13 or is kept, with its reason**; what is planned now is in
   (OFE-024, OFE-025); and, from the ledger's v4.0 column, the shared names,
   the public API manifest, the persisted-name contract and release
   certification (API-001, API-002, PER-004, FEA-006).
-- **Kept as boundaries**: statistical regime models (OFE-010); a fitted
-  half-life and derived alignment (OFE-007, OFE-018); per-strategy sub-ledgers
+- **Reopened and delivered in v4.3**: statistical regime models (OFE-010) and a fitted half-life
+  (OFE-007).
+- **Kept as boundaries**: derived alignment (OFE-018); a book of record for each strategy
   (OFE-015); hook timeouts, plugin analysis, hot reload and a threading model
   (OFE-026) — see section 15.
 - **External**: a vendor adapter package (OFE-008).

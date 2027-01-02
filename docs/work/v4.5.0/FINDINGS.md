@@ -1535,7 +1535,7 @@ researcher, and what became of it.
 - **Where.** alphalab/analytics/engine.py
 - **What it is for.** Report a finished run.
 - **Expected.** A total return below -1.
-- **Observed.** AnalyticsValidationError at the end of the run, and no result at all.
+- **Observed.** AnalyticsValidationError at the end of the run, and no result at all. It was a stated limitation (LIM-008): a caller had to know beforehand and turn analytics off.
 - **To see it.** the same scenario on v4.4.0's engine and on this one: nine hundred shares short at 100 and bought back at 100,000. v4.4.0 raises "Negative capital detected"; here the run ends at -88,910,000. Found by the random accounts of several strategies.
 - **What it costs.** The runs a risk manager most needs to see are the ones that cannot be seen.
 - **Who meets it.** Every leveraged or short book
