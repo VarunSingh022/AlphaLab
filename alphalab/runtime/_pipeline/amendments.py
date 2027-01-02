@@ -40,8 +40,9 @@ from alphalab.runtime._pipeline.common import (
     _NO_ROUTING,
     _NOT_ORDERS,
     _PACKAGE,
-    _asked_by,
+    _is_parent,
     _Routed,
+    _whose,
     _with_unsent,
 )
 from alphalab.runtime._pipeline.margin import _forced_target
@@ -92,13 +93,13 @@ def _cancels_requested(
             )
             refused.append(said)
         for order_id, alone in asked:
-            why = ""
+            why, order = "", current.oms.orders.find(order_id)
             if not alone:
                 why = (
                     "The order is netted with another strategy's, and withdrawing it would "
                     "withdraw theirs."
                 )
-            elif _PACKAGE in current.oms.orders.find(order_id).metadata:
+            elif _PACKAGE in order.metadata:
                 why = (
                     "The order is a leg of a package, whose legs are worked and withdrawn only "
                     "together (ADR-0062)."
@@ -107,7 +108,7 @@ def _cancels_requested(
                 ask = VenueAsk(order_text(order_id), intent.strategy_id, timestamp)
                 current = _asked(current, ask)
                 continue
-            elif current.config.routing is ExecutionRouting.ALGORITHMIC:
+            elif _is_parent(current.config, order):
                 why = (
                     "The order is a parent an execution plan works; withdrawing it is not modelled."
                 )
@@ -117,7 +118,7 @@ def _cancels_requested(
                 )
                 refused.append(kept)
                 continue
-            current = _end_unfilled(current, current.oms.orders.find(order_id), timestamp)
+            current = _end_unfilled(current, order, timestamp)
     return current, _Routed(refused=tuple(refused)) if refused else _NO_ROUTING
 
 
@@ -462,8 +463,9 @@ def _amendment(order: OMSOrder, intent: Intent, remaining: Decimal, timestamp: f
 def _amendable(state: ExecutionPipelineState, intent: Intent) -> tuple[str | None, OMSOrder | None]:
     """The one order ``intent`` amends, or why it cannot be amended."""
 
+    worked = "The order is a parent an execution plan works; amending it is not modelled."
     if state.config.routing is ExecutionRouting.ALGORITHMIC:
-        return "The order is a parent an execution plan works; amending it is not modelled.", None
+        return worked, None
     own: list[OMSOrder] = []
     for order_id, alone in _asked_for(state, intent):
         if not alone:
@@ -477,6 +479,8 @@ def _amendable(state: ExecutionPipelineState, intent: Intent) -> tuple[str | Non
                 "together (ADR-0062).",
                 None,
             )
+        if _is_parent(state.config, state.oms.orders.find(order_id)):
+            return worked, None
         own.append(state.oms.orders.find(order_id))
     if not own and _NAMED in intent.metadata:
         return _NO_SUCH_ORDER, None
@@ -542,9 +546,7 @@ def _refuse_amend(
 
     refused = AmendRefused(str(new_id()), timestamp, intent.strategy_id, intent.instrument, reason)
     strategy = state.strategy
-    said = OrderNews(
-        refused.event_id, _asked_by(intent.strategy_id), reason=reason, refused=intent.instrument
-    )
+    said = OrderNews(refused.event_id, _whose(intent), reason=reason, refused=intent.instrument)
     return evolve(
         state, strategy=strategy.evolved(strategy.strategies, (*strategy.events, refused), ())
     ), _Routed(refused=(said,))
@@ -570,9 +572,9 @@ def _refuse_cancel(
     refused = CancelRefused(str(new_id()), timestamp, sid, asset_id, named, reason)
     strategy = state.strategy
     said = (
-        OrderNews(named, _asked_by(sid), reason=reason)
+        OrderNews(named, _whose(intent), reason=reason)
         if works
-        else OrderNews(refused.event_id, _asked_by(sid), reason=reason, refused=asset_id)
+        else OrderNews(refused.event_id, _whose(intent), reason=reason, refused=asset_id)
     )
     return evolve(
         state, strategy=strategy.evolved(strategy.strategies, (*strategy.events, refused), ())

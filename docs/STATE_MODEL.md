@@ -190,7 +190,7 @@ and a typed decoder that refuses what it does not understand. Eleven do (v4.1):
 | `OMSState` | `oms.snapshot` | `OMS_SNAPSHOT_SCHEMA` | 3 |
 | `PortfolioState` | `portfolio.snapshot` | `PORTFOLIO_SNAPSHOT_SCHEMA` | 7 |
 | `LifecycleState` | `lifecycle.snapshot` | `LIFECYCLE_SNAPSHOT_SCHEMA` | 3 |
-| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 4 |
+| `AllocationState` | `allocation.snapshot` | `ALLOCATION_SNAPSHOT_SCHEMA` | 5 |
 | `ExecutionPipelineState` | `runtime.snapshot` | `PIPELINE_SNAPSHOT_SCHEMA` | 11 |
 | `RunState` | `runtime.run_snapshot` | `RUN_SNAPSHOT_SCHEMA` | 6 |
 | `InstrumentRegistry` | `instrument.snapshot` | `INSTRUMENT_SNAPSHOT_SCHEMA` | 6 |
@@ -273,6 +273,13 @@ started with. The allocation's own payload, at version 4, holds the amounts in f
 when it was captured, and each move as a `StrategyCapitalSet`. A run nobody divides
 writes neither, and is at the versions it was.
 
+It is also what a run writes whose strategy names a request (v4.5, ADR-0125). An order's
+contributions, and news still to tell, then hold the `tags` beside each strategy's share, and the
+allocation's own payload is at version 5. So it is for a run with an order working that names its
+algorithm, or that is routed by name (ADR-0126): the name is in the order's metadata, as
+`algorithm`. And for one that limits a currency (ADR-0123), in `risk_limits.currencies`. A run
+that does none of these is at the versions it was, byte for byte.
+
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
 `FutureTerms`, enum members by name and amounts as text -- read back through
@@ -289,6 +296,11 @@ field is written only when stated. The version is written only for a registry
 holding such terms; every other is written at version 4, byte for byte as v4.3
 wrote it, so its digest is unchanged, and a payload whose version contradicts its
 terms is refused.
+
+`InstrumentRegistry` schema 6 (v4.5) carries what v4.5 lets a record state: a contract's own
+value, revisions of its terms and when it ends, its resale and its conversion, a short sold on
+margin (ADR-0122), a pair's second line (ADR-0124), and the terms ADR-0112 to ADR-0114 added. It is
+written only for a registry that states one.
 
 `PausedReplay` schema 3 and `LiveRunState` schema 3 (phase 6, ledger FUT-041)
 record `instruments_digest`, the digest of the instrument registry the run held
@@ -360,7 +372,7 @@ from the positions and never written.)
 Since v4.2.0 (ledger FUT-018) a record may declare `borrow` (`BorrowTerms`,
 written by `borrow_to_primitives`: the day count by name, each entry's instant,
 availability and fee), and `MarginTerms` writes `purchase_on_margin` only when
-it is declared. Interest and borrow fees are ordinary `INTEREST` and `FEE`
+it is declared, as it does `sale_on_margin` (v4.5, ADR-0122). Interest and borrow fees are ordinary `INTEREST` and `FEE`
 ledger transactions; the schedule entries that charge them are identified by
 the schedule's digest, whose encoder writes a calendar date as ISO 8601. A
 recall (phase 3, ledger FUT-022) writes an entry's `buy_in_at` only when it is

@@ -172,10 +172,11 @@ Each result is of the commit it names and of no other.
 | 710aaed2 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,491 of 22,491 |
 | 97fd1abe | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,564 of 22,564 |
 | 7e37cc8f | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,618 of 22,618 |
+| e51f48cb | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,788 of 22,788 |
 
 ## Where it stands
 
-Phase 1's findings are corrected. Phase 2's experiments are being made, ten of thirty-five, and what they find is corrected as it is found.
+Phase 1's findings are corrected. Phase 2's experiments are being made, twenty of thirty-five, and what they find is corrected as it is found.
 
 ## Log
 
@@ -186,3 +187,5 @@ Phase 1's findings are corrected. Phase 2's experiments are being made, ten of t
 **2026-12-31.** Phase 1's findings corrected in nine commits, each validated whole before the next. Thirteen more were found on the way and corrected with them, forty-seven in all. ADR-0102 to ADR-0116; examples 108 to 114.
 
 **2027-01-02.** Phase 2 began: thirty-five ideas chosen, and the first ten taken through five iterations each. They found eleven defects and omissions, V45-F48 to V45-F58, each shown on v4.4.0's own engine where it can be stated there, and corrected. ADR-0117 to ADR-0121.
+
+**2027-01-02.** Experiments 11 to 20: rates, inflation, credit, securities lending and currencies, a hundred iterations in all. They found nine more, V45-F59 to V45-F67, five of them things a researcher could not state. ADR-0122 to ADR-0126.

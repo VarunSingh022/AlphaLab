@@ -86,7 +86,7 @@ from typing import Any, Final
 from alphalab.allocation.alternatives import _ONE_OF
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.constraints import AllocationConstraints
-from alphalab.allocation.snapshot import AllocationSnapshot
+from alphalab.allocation.snapshot import AllocationSnapshot, _tags
 from alphalab.allocation.snapshot import _decoded as allocation_decoded
 from alphalab.allocation.snapshot import capture as capture_allocation
 from alphalab.allocation.snapshot import restore as restore_allocation
@@ -169,6 +169,7 @@ from alphalab.market.snapshot import OrderBookSnapshot
 from alphalab.market.state import MarketState
 from alphalab.market.tick import Tick
 from alphalab.oms.ids import OrderId
+from alphalab.oms.order import _ALGORITHM
 from alphalab.oms.snapshot import OMSSnapshot
 from alphalab.oms.snapshot import _decoded as oms_decoded
 from alphalab.oms.snapshot import capture as capture_oms
@@ -226,6 +227,7 @@ from alphalab.risk.exceptions import RiskError
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.limits import (
     ClassificationLimit,
+    CurrencyLimit,
     DailyLossLimit,
     DrawdownLimit,
     ExposureLimit,
@@ -1709,15 +1711,41 @@ def _any_alternative_works(oms: OMSSnapshot) -> bool:
     )
 
 
+def _works_as_named(snapshot: PipelineSnapshot) -> bool:
+    """Whether an order still working is to be worked by an algorithm it names (ADR-0126)."""
+
+    oms = snapshot.oms
+    return bool(oms.active_orders) and any(
+        _ALGORITHM in order.metadata and order.is_open for order in oms.orders
+    )
+
+
+def _names_a_request(snapshot: PipelineSnapshot) -> bool:
+    """Whether what a strategy called a request is among what the run keeps (ADR-0125)."""
+
+    asked = [each.contributions for each in snapshot.execution.untold]
+    asked += [each.contributions for each in snapshot.trade_records]
+    asked += [
+        each.event.request.contributions
+        for each in snapshot.risk.events
+        if isinstance(each.event, RiskCheckStarted)
+    ]
+    return any(each.tags for contributions in asked for each in contributions) or any(
+        isinstance(each.event, FillEvent | OrderEvent) and bool(each.event.tags)
+        for each in snapshot.strategy_events
+    )
+
+
 def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     """The schema version ``snapshot`` is written at (ADR-0060).
 
     :data:`PIPELINE_SNAPSHOT_SCHEMA` when it says what the run took of what an instrument
     last showed (v4.5, V45-F10), bounds one instrument on its own, was delivered a control
     v4.5 added (ADR-0105), states a venue's week that changes (ADR-0107), has a timer to
-    give a strategy that asked for it (ADR-0109), or has still to tell one of the limits its
-    refused request passed (V45-F53); version 10 when its account states how its
-    forwards are
+    give a strategy that asked for it (ADR-0109), has still to tell one of the limits its
+    refused request passed (V45-F53), limits what the account may have of a currency
+    (ADR-0123), keeps what a strategy called a request (ADR-0125), or works an order by the
+    algorithm it names (ADR-0126); version 10 when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
     strategy's settings are kept with their types (ADR-0093), its identifiers are
@@ -1735,11 +1763,16 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     if (
         snapshot.execution.taken is not None
         or snapshot.config.risk_limits.instruments
+        or snapshot.config.risk_limits.currencies
         or snapshot.risk.active_limits.instruments
+        or snapshot.risk.active_limits.currencies
         or any(map(states_v45_delivery, snapshot.market.controls))
         or snapshot.config.calendars.changes
         or snapshot.execution.wakes
         or any(each.breached for each in snapshot.execution.untold)
+        or _names_a_request(snapshot)
+        or snapshot.config.routing is ExecutionRouting.NAMED
+        or _works_as_named(snapshot)
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     config = snapshot.config
@@ -2364,7 +2397,26 @@ def _risk_limits(value: Any, where: str) -> RiskLimits:
                 as_sequence(payload.get("instruments", ()), f"{where}.instruments")
             )
         ),
+        # Written since v4.5, and only where a currency is limited.
+        currencies=tuple(
+            _currency_limit(item, f"{where}.currencies[{index}]")
+            for index, item in enumerate(
+                as_sequence(payload.get("currencies", ()), f"{where}.currencies")
+            )
+        ),
     )
+
+
+def _currency_limit(value: Any, where: str) -> CurrencyLimit:
+    payload = as_mapping(value, where)
+    try:
+        return CurrencyLimit(
+            as_optional_str(require(payload, "currency"), f"{where}.currency"),
+            as_optional_decimal(require(payload, "max_net"), f"{where}.max_net"),
+            as_optional_decimal(require(payload, "max_share"), f"{where}.max_share"),
+        )
+    except AlphaLabError as exc:
+        raise StateDecodeError(f"{where} is not a valid currency limit: {exc}") from exc
 
 
 def _instrument_limit(value: Any, where: str) -> InstrumentLimit:
@@ -2547,6 +2599,7 @@ def _contribution(value: Any, where: str) -> StrategyContribution:
     return StrategyContribution(
         strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
         quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
+        tags=_tags(payload, where),
     )
 
 
@@ -2936,9 +2989,9 @@ def _assets(value: Any, where: str) -> tuple[str, ...]:
 #: Event fields added after events carrying them could be written: a payload
 #: from before reads each as its default. ``package_id`` (v4.3, ADR-0062) is a
 #: fill's or an order event's package, empty for an order that is no leg; ``breached``
-#: (v4.5, V45-F53) the limits a refused request would have passed, and written only where
-#: there are any.
-_ADDED_EVENT_FIELDS: Final = frozenset({"package_id", "breached"})
+#: (v4.5, V45-F53) the limits a refused request would have passed, and ``tags`` (ADR-0125)
+#: what its strategy called a request, each written only where there is one.
+_ADDED_EVENT_FIELDS: Final = frozenset({"package_id", "breached", "tags"})
 
 #: What a strategy is handed with an event and a run does not keep: the depth record that
 #: left a book as the event shows it (ADR-0100).
@@ -2962,6 +3015,7 @@ _STRATEGY_FIELDS: Mapping[str, Any] = {
     # Phase 5 (FUT-038): a corrected version of an action's terms.
     "version": as_int,
     "breached": lambda value, where: _sequence_of(value, where, _limit_passed),
+    "tags": _assets,
 }
 _RISK_FIELDS: Mapping[str, Any] = {
     "timestamp": as_instant,

@@ -355,11 +355,14 @@ class OrderShare:
         remaining: Its share of what the order has left to trade, signed, divided as the
             order's fills are (v4.4): what allocation counts toward its targets.
             ``None`` for a share built without it.
+        tags: What this strategy called each of its requests the order is for (v4.5,
+            ADR-0125).
     """
 
     order: OMSOrder
     quantity: Decimal
     remaining: Decimal | None = None
+    tags: tuple[str, ...] = ()
 
     @property
     def asset_id(self) -> str:
@@ -557,7 +560,12 @@ def _shares_of(
             for contribution in asked:
                 yield (
                     contribution.strategy_id,
-                    OrderShare(order, contribution.quantity, parts[contribution.strategy_id]),
+                    OrderShare(
+                        order,
+                        contribution.quantity,
+                        parts[contribution.strategy_id],
+                        contribution.tags,
+                    ),
                 )
 
 

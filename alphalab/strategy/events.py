@@ -235,6 +235,11 @@ class Intent:
             quantity or a target weight. See :class:`IntentKind`.
         legs: A ``PACKAGE`` intent's legs, in the order given (v4.3,
             ADR-0062); empty for every other kind.
+        correlation_id: A name for the strategy's own records. Nothing reads it, and it is not
+            given back: :attr:`tag` is.
+        tag: What the strategy calls the request (v4.5, ADR-0125). Every piece of news of it
+            says it back, in ``tags``, and so does ``context.orders``: two orders in one
+            instrument are told apart by it. Requests netted into one order keep each its own.
     """
 
     strategy_id: str
@@ -248,6 +253,17 @@ class Intent:
     metadata: Mapping[str, str] = field(default_factory=dict)
     kind: IntentKind = IntentKind.DELTA
     legs: tuple[Leg, ...] = ()
+    tag: str = ""
+
+
+def _told[Event: BaseEvent](event: Event, *stated: str) -> dict[str, Any]:
+    """An event's fields, those ``stated`` only where they say something: each came after v4.4."""
+
+    return {
+        each.name: value
+        for each in fields(event)
+        if (value := getattr(event, each.name)) or each.name not in stated
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -561,6 +577,8 @@ class OrderEvent(StrategyRuntimeEvent):
             ADR-0062): its legs share it. Empty otherwise.
         breached: For a request risk refused, each limit it would have passed: the rule's
             name, what it came to and what is allowed (v4.5). Empty otherwise.
+        tags: What the strategy called each of its requests the order is for, or the one that
+            was refused (v4.5, ADR-0125): :attr:`Intent.tag`. Empty where it named none.
     """
 
     order_id: str
@@ -571,14 +589,10 @@ class OrderEvent(StrategyRuntimeEvent):
     filled_quantity: Decimal | None = None
     package_id: str = ""
     breached: tuple[tuple[str, Decimal, Decimal], ...] = ()
+    tags: tuple[str, ...] = ()
 
     def __serializable__(self) -> dict[str, Any]:
-        """The fields, ``breached`` only where there is one: a release before v4.5 knows none."""
-
-        written = {each.name: getattr(self, each.name) for each in fields(self)}
-        if not self.breached:
-            del written["breached"]
-        return written
+        return _told(self, "breached", "tags")
 
 
 @dataclass(frozen=True, slots=True)
@@ -603,6 +617,8 @@ class FillEvent(StrategyRuntimeEvent):
         execution_id: The fill's identity. A fill is delivered once.
         package_id: For a leg of a package, the package it belongs to (v4.3,
             ADR-0062). Empty otherwise.
+        tags: What the strategy called each of its requests the order is for (v4.5,
+            ADR-0125). Empty where it named none.
     """
 
     order_id: str
@@ -613,6 +629,10 @@ class FillEvent(StrategyRuntimeEvent):
     attributed_quantity: Decimal | None = None
     execution_id: str = ""
     package_id: str = ""
+    tags: tuple[str, ...] = ()
+
+    def __serializable__(self) -> dict[str, Any]:
+        return _told(self, "tags")
 
 
 @dataclass(frozen=True, slots=True)
@@ -639,6 +659,8 @@ class ChildFillReceived(StrategyRuntimeEvent):
             contributions, as a :class:`FillEvent`'s is.
         execution_id: The fill's identity, as the parent's execution report
             records it. A fill is delivered once.
+        tags: What the strategy called each of its requests the parent is for (v4.5,
+            ADR-0125). Empty where it named none.
     """
 
     child_id: str
@@ -649,6 +671,10 @@ class ChildFillReceived(StrategyRuntimeEvent):
     side: str = ""
     attributed_quantity: Decimal | None = None
     execution_id: str = ""
+    tags: tuple[str, ...] = ()
+
+    def __serializable__(self) -> dict[str, Any]:
+        return _told(self, "tags")
 
 
 @dataclass(frozen=True, slots=True)

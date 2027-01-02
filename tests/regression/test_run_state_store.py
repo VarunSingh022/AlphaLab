@@ -831,7 +831,9 @@ def test_no_existing_snapshot_schema_moved() -> None:
     counted in nanoseconds, written only for a state that holds one (ADR-0092), and v4.5
     ``PORTFOLIO_SNAPSHOT_SCHEMA`` to 7 for a contract of a stated value, written only for a
     book that holds one, and ``PIPELINE_SNAPSHOT_SCHEMA`` to 11 for what a run under a shared
-    liquidity cap took, written only where its reports do not say (ADR-0104). What
+    liquidity cap took, written only where its reports do not say (ADR-0104), and
+    ``ALLOCATION_SNAPSHOT_SCHEMA`` to 5 for what a strategy called a request, written only
+    where one is named (ADR-0125). What
     ADR-0029 promised is that *its* change moved nothing, and that is what
     remains asserted -- against the values those constants hold now, not the
     values they held then.
@@ -851,7 +853,7 @@ def test_no_existing_snapshot_schema_moved() -> None:
         OMS_SNAPSHOT_SCHEMA,
         PORTFOLIO_SNAPSHOT_SCHEMA,
         DEFAULT_SCHEMA_VERSION,
-    ) == (11, 6, 4, 3, 7, 1)
+    ) == (11, 6, 5, 3, 7, 1)
 
 
 def test_a_v212_payload_is_unchanged_by_being_stored(tmp_path: Path) -> None:

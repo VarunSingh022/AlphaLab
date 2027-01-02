@@ -103,6 +103,19 @@ lots, or short in a long-only book. One asked for from `on_fill` or `on_order` i
 the end of the next step. Only what comes to nothing goes unsaid: a target held already, or
 a size less than a unit.
 
+**News says which request it answers** (v4.5,
+[ADR-0125](ADR/0125-news-says-which-request-it-answers.md)). Give an intent a `tag`, and every
+piece of news of it has the tag in `event.tags`, as does the order in `context.orders`:
+
+```python
+def on_order(self, context, event):
+    if "round 7" in event.tags and event.status == "filled":
+        ...
+```
+
+A strategy with two orders in one instrument has no other way to tell them apart. Requests on the
+same terms are one order, and its news has the tags of each.
+
 **A bracket's two exits are one decision** (v4.4, ADR-0099). Give both one name,
 `OrderTerms.limit(target, one_of="exit")` and `OrderTerms.stop(guard, one_of="exit")`, and
 what either fills is taken from the other, in a backtest and at a venue. They count once
@@ -349,7 +362,10 @@ parent, so attribution, the reservation and the books see one order. Under
 `FillTiming.NEXT_EVENT` a child trades only at a later instant than it was
 released, and never after its slice or window; a parent no algorithm can work --
 a stop, an auction, a quantity off the increment, an asset with no assignment --
-is refused or rejected, never filled whole. The result is an
+is refused or rejected, never filled whole. **To work some orders and not others**, name the
+assignments (`ExecutionPlan(by_name=...)`) and have an order name one
+(`OrderTerms(algorithm=...)`): every other is filled as in a run with no plan (v4.5, ADR-0126). The
+result is an
 `AlgorithmicResult`, whose `algorithms` holds every
 parent, child and fill; `alphalab.execution.quality.implementation_shortfall`
 measures them (example 74). A `VenueCheck` on the plan checks every child against
@@ -364,7 +380,8 @@ an `AlgorithmicQueuedResult`, holding both books (v4.3, ADR-0061).
 
 **An account on margin.** An instrument that declares `MarginTerms` ties up its initial
 requirement, and one whose terms say `purchase_on_margin` is bought on it, the rest being
-borrowed. What the holdings lend is there for the next such order, so a leveraged book
+borrowed. One whose terms say `sale_on_margin` is sold short on it too: without that a short
+commits its whole value, as in a cash account (v4.5, ADR-0122). What the holdings lend is there for the next such order, so a leveraged book
 can be built in steps, and for a fill whose cash a purchase on margin has spent (v4.4,
 ADR-0097). `context.risk_view.account_margin` is what the run calls margin on, read at the
 hook:

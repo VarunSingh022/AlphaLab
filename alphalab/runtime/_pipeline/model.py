@@ -89,6 +89,28 @@ class ExecutionRouting(Enum):
     #: :mod:`alphalab.backtesting.algorithmic`.
     ALGORITHMIC = auto()
 
+    #: An order that names an execution algorithm
+    #: (:attr:`~alphalab.common.order_terms.OrderTerms.algorithm`) is a parent, as under
+    #: ``ALGORITHMIC``; every other executes against the simulator, as under ``SIMULATED``
+    #: (v4.5, ADR-0126). So one strategy's orders are worked over an afternoon while
+    #: another's stop, auction order or package is filled as it always was. Backtest and
+    #: replay only.
+    NAMED = auto()
+
+    def simulates(self, algorithm: str | None) -> bool:
+        """Whether the pipeline itself fills an order that names ``algorithm``, or names none."""
+
+        return self is ExecutionRouting.SIMULATED or (
+            self is ExecutionRouting.NAMED and algorithm is None
+        )
+
+    def works(self, algorithm: str | None) -> bool:
+        """Whether an order that names ``algorithm``, or names none, is a plan's to work."""
+
+        return self is ExecutionRouting.ALGORITHMIC or (
+            self is ExecutionRouting.NAMED and algorithm is not None
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class ExecutionPipelineConfig:

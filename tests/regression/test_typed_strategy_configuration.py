@@ -66,7 +66,7 @@ from alphalab.strategy import (
     decode_configuration,
     require_configuration,
 )
-from alphalab.strategy.events import OrderEvent
+from alphalab.strategy.events import ChildFillReceived, FillEvent, OrderEvent
 from alphalab.strategy.runtime import create_runtime, register_strategy
 from alphalab.strategy.supervisor import RuntimeSupervisor
 from tests.integration.harness import ScriptedStrategy, backtest_config, dataset_of_quotes
@@ -558,7 +558,11 @@ OURS: tuple[Any, ...] = (
         Decimal("1000"), Decimal("500"), strategy_budgets=MappingProxyType({"A": Decimal("5")})
     ),
     CurrencyAmounts({"USD": Decimal("1.50")}),
+    ChildFillReceived(
+        "C", 5.0, "1/0", "1", "X", Decimal(5), Decimal("9.5"), side="buy", tags=("round 7",)
+    ),
     DailyLossLimit(Decimal("250"), "America/New_York", time(9, 30)),
+    FillEvent("F", 5.0, "1", "X", Decimal(5), Decimal("9.5"), side="buy", tags=("round 7",)),
     IdStreamPosition(seed=7, draws=3),
     InstrumentRegistryRecord(
         "600000",
@@ -579,6 +583,7 @@ OURS: tuple[Any, ...] = (
     OrderEvent(
         "E", 5.0, "1", "X", "rejected", breached=(("PositionLimit", Decimal(9), Decimal(5)),)
     ),
+    StrategyContribution("A", Decimal(5), ("round 7",)),
     OrderNews(
         "1",
         (StrategyContribution("A", Decimal(0)),),

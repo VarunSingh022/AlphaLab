@@ -28,7 +28,7 @@ allocation is what produces it.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal
-from typing import Final
+from typing import Any, Final
 
 from alphalab.common.evolve import slot_init
 
@@ -46,10 +46,19 @@ class StrategyContribution:
         quantity: Signed quantity in the asset's own units, positive to buy and
             negative to sell, as the sizing model produced it and *before*
             netting. It is not the quantity that executed.
+        tags: What it called each request the order is for, in the order it made them (v4.5,
+            ADR-0125); empty where it named none.
     """
 
     strategy_id: str
     quantity: Decimal
+    tags: tuple[str, ...] = ()
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The fields, ``tags`` only where there is one: a release before v4.5 knows none."""
+
+        written = {"strategy_id": self.strategy_id, "quantity": self.quantity}
+        return {**written, "tags": self.tags} if self.tags else written
 
 
 def contributions_from(

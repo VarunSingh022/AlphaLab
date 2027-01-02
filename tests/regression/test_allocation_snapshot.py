@@ -178,13 +178,14 @@ def test_the_state_under_test_is_realistically_populated() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_the_schema_constant_is_four() -> None:
+def test_the_schema_constant_is_five() -> None:
     """Version 2 (v3.11) records each allocated request's order terms; version 3
     (v3.12) per-strategy ceilings (OFE-003), and reads the budget's currency back
     (PER-006); version 4 (v4.4) may state an instant as a count of nanoseconds
-    (ADR-0092), and is written only for an allocation holding one."""
+    (ADR-0092), and is written only for an allocation holding one; version 5 (v4.5)
+    records what a strategy called a request, and only where one is named (ADR-0125)."""
 
-    assert ALLOCATION_SNAPSHOT_SCHEMA == 4
+    assert ALLOCATION_SNAPSHOT_SCHEMA == 5
 
 
 def test_a_version_one_request_is_a_market_order_good_for_the_day() -> None:
@@ -219,7 +220,7 @@ def test_the_constant_is_not_an_alias_of_the_shared_default() -> None:
     source = inspect.getsource(allocation_snapshot)
 
     assert not hasattr(allocation_snapshot, "DEFAULT_SCHEMA_VERSION")
-    assert "ALLOCATION_SNAPSHOT_SCHEMA: Final = 4" in source
+    assert "ALLOCATION_SNAPSHOT_SCHEMA: Final = 5" in source
     assert "= DEFAULT_SCHEMA_VERSION" not in source
 
 
@@ -227,7 +228,7 @@ def test_capture_declares_the_version() -> None:
     state = _netted_state()
 
     # Every instant of it is decimal seconds, so it is version 3's, as v4.3 wrote it.
-    assert capture(state).schema_version == ALLOCATION_SNAPSHOT_SCHEMA - 1
+    assert capture(state).schema_version == ALLOCATION_SNAPSHOT_SCHEMA - 2
     assert _payload(state)["schema_version"] == 3
 
 

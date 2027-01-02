@@ -44,6 +44,7 @@ from alphalab.runtime._pipeline.commitments import (
 )
 from alphalab.runtime._pipeline.common import _HELD_TIMINGS
 from alphalab.runtime._pipeline.economics import _unit_in_base
+from alphalab.runtime._pipeline.instruments import _fx_record
 from alphalab.runtime._pipeline.margin import (
     _buying_power_charge,
     _lent_on_margin,
@@ -52,10 +53,10 @@ from alphalab.runtime._pipeline.margin import (
 from alphalab.runtime._pipeline.model import (
     ExecutionPipelineConfig,
     ExecutionPipelineState,
-    ExecutionRouting,
     UnpricedAsset,
     UnpricedReason,
 )
+from alphalab.runtime._pipeline.open_deals import _currency_exposures, _dealt
 from alphalab.runtime._pipeline.risk_sync import _ValuesInBase
 from alphalab.runtime._pipeline.values import _EXACT_SUM, _committed_value
 from alphalab.strategy.events import Intent
@@ -177,7 +178,7 @@ def _risk_decision(
     ``timestamp`` and *not* rounded to a minor unit, because it is a price --
     and every asset's working orders, read from the OMS's active orders. ``beside`` are the
     legs of its package that fill with it and are not in ``state``, whose margin a declared
-    model reads together (ADR-0106).
+    model reads together (ADR-0106), as a limit on a currency does what they leave of it.
     """
 
     position = state.portfolio.positions.get(request.asset_id)
@@ -213,6 +214,16 @@ def _risk_decision(
             # An order in a margined instrument may commit what the holdings lend once the
             # cash falls short: all but a purchase its terms have paid from cash (ADR-0097).
             lent = _lent_on_margin(state, rates, timestamp)
+    # Of a currency pair, what its own limits count, and what the account has of each currency.
+    limits, dealt = state.risk.active_limits, _ZERO
+    if limits.instruments and limits.limit_of(request.asset_id) is not None:
+        pair = _fx_record(state, request.asset_id)
+        dealt = _ZERO if pair is None else _dealt(state, pair, timestamp)
+    currencies = (
+        _currency_exposures(state, request, price, working, beside, rates, timestamp)
+        if limits.currencies
+        else ()
+    )
     return RiskEngine.evaluate(
         state.risk,
         request,
@@ -230,6 +241,8 @@ def _risk_decision(
         if buying and (held < 0 or active)
         else None,
         lent=lent,
+        dealt=dealt,
+        currencies=currencies,
     )
 
 
@@ -290,7 +303,7 @@ def _fills_at_once(state: ExecutionPipelineState, request: OrderRequest) -> bool
 
     config = state.config
     return (
-        config.routing is ExecutionRouting.SIMULATED
+        config.routing.simulates(request.terms.algorithm)
         and config.fill_timing not in _HELD_TIMINGS
         and config.latency_pricing is not LatencyPricing.POST_LATENCY_EVENT
         and not request.terms.rests

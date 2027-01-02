@@ -58,18 +58,18 @@ from tests.experiments.lab import (
 E = Experiment(
     10,
     "Trade a fund in New York against its shares in Tokyo, which is shut",
-    hypothesis="A fund of Tokyo shares trades in New York at a discount to them or a premium. Most "
-    "of it is neither: Tokyo's prices are from before New York's day. What is left can be had, by "
-    "turning units into shares or shares into units.",
+    hypothesis="A fund of Tokyo shares trades in New York at a discount to them or a premium. "
+    "Most of it is neither: Tokyo's prices are from before New York's day. What is left can be "
+    "had, by turning units into shares or shares into units.",
     rationale="Nobody can trade the shares while New York is open, so the fund is the only price "
-    "of them there is. Whoever buys it in a hurry pays for that, and an authorized participant can "
-    "wait for Tokyo.",
+    "of them there is. Whoever buys it in a hurry pays for that, and an authorized participant "
+    "can wait for Tokyo.",
     markets=("Japan", "United States"),
     instruments="A fund's units in dollars, its three shares in yen, a New York index fund, and "
     "the dollar in yen.",
-    data="Simulated: 130 days. Tokyo opens by six tenths of what New York did after it closed. The "
-    "fund's premium over that is halved from one day to the next. Tokyo is shut for a week that "
-    "New York is not.",
+    data="Simulated: 130 days. Tokyo opens by six tenths of what New York did after it closed. "
+    "The fund's premium over that is halved from one day to the next. Tokyo is shut for a week "
+    "that New York is not.",
     conventions=("M13", "M35"),
     construction="Fifty thousand units at a time, where they are far enough from what the basket "
     "will be worth.",
@@ -340,8 +340,8 @@ def told(values: Sequence[float]) -> dict[str, float]:
 
 @E.iteration(
     why="A fund two thirds of a percent from what it holds looks like money on the floor.",
-    changed="Fifty thousand units bought or sold at New York's close where they are four tenths of "
-    "a percent from the basket at Tokyo's last prices, and held until they are not.",
+    changed="Fifty thousand units bought or sold at New York's close where they are four tenths "
+    "of a percent from the basket at Tokyo's last prices, and held until they are not.",
     remains="Tokyo closed ten hours before. Its last prices are not what its shares are worth.",
 )
 def test_1_a_discount_to_last_prices() -> Results:
@@ -357,8 +357,8 @@ def test_1_a_discount_to_last_prices() -> Results:
 
 
 @E.iteration(
-    why="When New York falls after Tokyo has closed, the fund falls with it and its last prices do "
-    "not. That is not a discount, and buying it is a bet that Tokyo will not notice.",
+    why="When New York falls after Tokyo has closed, the fund falls with it and its last prices "
+    "do not. That is not a discount, and buying it is a bet that Tokyo will not notice.",
     changed="What Tokyo opened by on earlier mornings, against what New York had done, says how "
     "much of tonight's move is still to come. Only what is left over is traded.",
     remains="The position waits a day or more for the gap to close, in a market that moves.",
@@ -420,8 +420,8 @@ SLOW = replace(
 
 
 @E.iteration(
-    why="Shares redeemed in the evening arrive the next day, when Tokyo has closed again. They are "
-    "sold a day later than iteration 3 sold them, and two markets move on them until then.",
+    why="Shares redeemed in the evening arrive the next day, when Tokyo has closed again. They "
+    "are sold a day later than iteration 3 sold them, and two markets move on them until then.",
     changed="Spreads, a commission and the fund's fee; what is redeemed arrives on the next day "
     "and is sold on the morning after; and the same with New York's index sold against it until.",
     remains="Tokyo's own day, which New York's index knows nothing of.",
@@ -442,8 +442,8 @@ def test_4_shares_that_arrive_tomorrow() -> Results:
 
 
 @E.iteration(
-    why="How far is far enough, when each turn costs a fee and two spreads? And what does it do in "
-    "a week when Tokyo is shut and the fund trades on?",
+    why="How far is far enough, when each turn costs a fee and two spreads? And what does it do "
+    "in a week when Tokyo is shut and the fund trades on?",
     changed="The distance is swept over three tapes not seen before; the week is looked at by "
     "itself; and the run, stopped between a redemption and the sale of what it gave, goes through "
     "every driver.",

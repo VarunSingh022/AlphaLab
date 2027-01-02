@@ -336,6 +336,18 @@ model and settled on its parent. The fill timings and latency pricing govern
 the run's own simulated orders; a plan's children are worked at the events
 their algorithm schedules, and stamped by their venue's latency.
 
+**An order may say how it is worked** (v4.5,
+[ADR-0126](ADR/0126-an-order-may-say-how-it-is-worked.md)). A plan gives assignments names, and
+`OrderTerms(algorithm="patient")` names one:
+
+```python
+plan = ExecutionPlan(by_name=(("patient", AlgorithmAssignment(TWAP(12, neutral), 3600.0, lot)),))
+```
+
+A plan that only names works the orders that name one. Every other meets the market itself, so the
+same run may hold stops, auction orders and packages. One with a `default`, or assignments
+`by_asset`, works every order, and a name chooses among its algorithms.
+
 A strategy learns of its children's fills through its book, and -- defining
 `on_child_fill` and subscribing to `child_fills` -- at the event each happened,
 its share signed (`ChildFillReceived`). What it answers is an intent like any
@@ -506,5 +518,7 @@ reaches a fingerprint through the description it extends.
 - **Live best execution.** A router chooses among declared models (BDY-026).
 - **A plan's children under fill timing or latency pricing.** They trade at the
   events their algorithm schedules.
+- **A queue model beside a plan that only names.** It keeps places for a run's own resting
+  orders or for a plan's children, and there both rest.
 - **Latency longer than the break between sessions.** A daily bar is met from
   its open.

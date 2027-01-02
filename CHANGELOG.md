@@ -182,6 +182,29 @@ unless an entry below says it was wrong.
 - **Which limit refused an order** (ADR-0098, V45-F53). `OrderEvent.breached` and
   `OrderNews.breached` name each limit a refused request would have passed, what it came to and what
   is allowed, for an order, a package and one asked for in answer to a fill.
+- **News that says which request it answers** (ADR-0125, V45-F65). `Intent` takes a `tag`, what the
+  strategy calls the request, and every piece of news of it has the tag in `tags`: `OrderEvent`,
+  `FillEvent`, `ChildFillReceived`, and the order's `OrderShare` in `context.orders`. A strategy with
+  two orders in an instrument could not tell which had filled. An `OrderRequest`'s
+  `StrategyContribution`s and a `DeclinedIntent` carry them, and an allocation that holds one is
+  written at its version 5.
+- **An order that says how it is worked** (ADR-0126, V45-F67). `ExecutionPlan` takes `by_name`, and
+  `OrderTerms` an `algorithm`, one of its names. A plan that only names works the orders that name
+  one, and every other meets the market (`ExecutionRouting.NAMED`): under any plan, no strategy of
+  the run could place a stop, an order for an auction, one good at once, or a package.
+- **Limits that count currency deals** (ADR-0123, V45-F63). `RiskLimits` takes `currencies`, a
+  `CurrencyLimit` each: the most an account may have of a currency or owe of it, its balance, its
+  holdings and its open deals together. `check_currencies` asks it, of a `CurrencyExposure`.
+  `RiskProjection` and `project` take `dealt`, a pair's open deals, which an instrument's own limit
+  counts.
+- **Credit in both of a pair's currencies** (ADR-0124, V45-F64). `FxTerms` takes `other_line`, and
+  `line_in` says what either is. A book that trades a pair both ways could state a line for one side.
+- **A short sold on margin** (ADR-0122, V45-F59). `MarginTerms` takes `sale_on_margin`. A short committed
+  its whole value whatever its terms, so a spread of two notes on margin could hold its long leg
+  and not its short one.
+- **A contract that ends before its day** (ADR-0107, V45-F61). `TermsRevision` takes `last_trade_at`: a
+  protection that ends with a default, a note redeemed early. The record had to say so from the start,
+  where a strategy reads it.
 - **Strategy experiments** (`tests/experiments`, `docs/work/v4.5.0/STRATEGIES.md`). Ideas taken
   through five iterations each, whose every figure is measured by a run and held by the suite.
 
@@ -214,6 +237,18 @@ unless an entry below says it was wrong.
   session alike, with nothing bought. The order ends, its strategy is told why, and the run goes on;
   a package ends whole, and an algorithm's child by itself. What a venue reports is booked whatever
   the cash, as it was.
+- **A limit on a pair did not count the pair's open deals** (ADR-0123, V45-F63). `InstrumentLimit` read
+  positions, and a deal leaves none: under a limit of four million, ten forwards of three million were
+  dealt, four of them open at once.
+- **A published rate that no deal needed stopped the run** (V45-F62). A schedule's fixing for a day on which
+  no open forward fixed was refused, so whoever supplied a source's rates had to know which months a
+  strategy would deal in. It does nothing now. `ExecutionPipeline.fix_ndf` and `RunEngine.fix_ndf` take
+  `needed`, which a host's call still says it is.
+- **An indexed note was asked for its final index whenever it was held** (V45-F60). `rates_payments` refused a
+  window that ended years before the note did for want of the print it is redeemed by.
+- **A book of trades abroad slowed with every trade that waited to settle** (V45-F66). Each was converted again at
+  every record. With four hundred shares dealt in yen each day a record took 0.83 ms, and takes 0.35, as
+  it does with a hundred. Thousands of currency deals waiting at once cost the square of their number.
 - **A merger for shares could not be traded to its end** (ADR-0119, V45-F52). Shares an issuer's
   exchange delivered to an account short of them stopped the run. They cover the short, at the cost
   they carry. `PortfolioEngine.apply_exchange` takes `covers`.

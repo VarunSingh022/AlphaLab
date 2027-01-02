@@ -193,6 +193,7 @@ NAMED: dict[str, tuple[str, ...]] = {
         "SIMULATED",
         "EXTERNAL",
         "ALGORITHMIC",
+        "NAMED",
     ),
     "alphalab.runtime.execution_pipeline.UnpricedReason": (
         "NO_PRICE_OBSERVED",

@@ -23,7 +23,12 @@ from alphalab.risk.engine import RiskEngine
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.margin import MarginStatus
 from alphalab.risk.state import RiskState
-from alphalab.runtime._pipeline.cash import _is_owed, _pending_moves, _pending_path
+from alphalab.runtime._pipeline.cash import (
+    _is_owed,
+    _pending_in,
+    _pending_moves,
+    _pending_path,
+)
 from alphalab.runtime._pipeline.instruments import _sector_of
 
 #: No money, at the cent: one value, not a literal parsed on every resync (v4.3, WS-15).
@@ -117,22 +122,29 @@ def _cash_to_spend(
     owed = Decimal("0")
     paying: set[str] = set()
     debiting: set[str] = set()
+    units = portfolio.account.currency_units
     moves = _pending_moves(portfolio.unsettled, instruments)
-    summed = moves is not None and moves.keys() <= {base}
-    if moves is not None and summed:
-        # Every entry in the base currency: read by the dates they settle on (v4.4).
-        funded = Decimal("0")
-        for (settles, unfixed), each in moves[base].moves.items() if moves else ():
+    # Read by the dates they settle on (v4.4); each of another currency is converted, and
+    # rounded, on its own, and the sum of them kept while its rate stands (v4.5, V45-F66).
+    for currency, dated in () if moves is None else moves.items():
+        received = owes = funded = Decimal("0")
+        for (settles, unfixed), each in dated.moves.items():
             if unfixed or settles > as_of:
-                credits += each.received
-                owed += each.owed
+                received += each.received
+                owes += each.owed
                 funded += each.paid
-        if credits:
-            paying.add(base)
+        if received:
+            paying.add(currency)
         if funded:
-            debiting.add(base)
-    # Otherwise one by one, since each is converted, and rounded, on its own.
-    for entry in () if summed else portfolio.unsettled:
+            debiting.add(currency)
+        if currency != base and (received or owes):
+            received, owes = _pending_in(
+                portfolio.unsettled, instruments, currency, base, rates, as_of, units
+            )
+        credits += received
+        owed += owes
+    # One by one where a sum could drop a digit.
+    for entry in portfolio.unsettled if moves is None else ():
         if not entry.pending_at(as_of):
             continue
         if entry.cash > 0:
@@ -140,17 +152,13 @@ def _cash_to_spend(
             credits += (
                 entry.cash
                 if entry.currency == base
-                else rates.convert(
-                    entry.cash, entry.currency, base, as_of, units=portfolio.account.currency_units
-                ).converted
+                else rates.convert(entry.cash, entry.currency, base, as_of, units=units).converted
             )
         elif entry.cash < 0 and _is_owed(instruments, entry):
             owed += (
                 -entry.cash
                 if entry.currency == base
-                else rates.convert(
-                    -entry.cash, entry.currency, base, as_of, units=portfolio.account.currency_units
-                ).converted
+                else rates.convert(-entry.cash, entry.currency, base, as_of, units=units).converted
             )
         elif entry.cash < 0:
             debiting.add(entry.currency)
@@ -160,9 +168,7 @@ def _cash_to_spend(
             owed -= (
                 held
                 if agreement.currency == base
-                else rates.convert(
-                    held, agreement.currency, base, as_of, units=portfolio.account.currency_units
-                ).converted
+                else rates.convert(held, agreement.currency, base, as_of, units=units).converted
             )
     if not credits and not owed:
         return cash
@@ -173,9 +179,7 @@ def _cash_to_spend(
             owed += (
                 paid
                 if currency == base
-                else rates.convert(
-                    paid, currency, base, as_of, units=portfolio.account.currency_units
-                ).converted
+                else rates.convert(paid, currency, base, as_of, units=units).converted
             )
     return cash - credits + owed
 

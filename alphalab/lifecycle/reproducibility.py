@@ -1125,7 +1125,8 @@ def _registry_digest(result: BacktestResult) -> str | None:
 def _require_plan_of(result: BacktestResult, execution: ExecutionPlan | None) -> None:
     """The plan a manifest names must be the one the run's orders were worked by."""
 
-    algorithmic = result.config.pipeline.routing is ExecutionRouting.ALGORITHMIC
+    planned = (ExecutionRouting.ALGORITHMIC, ExecutionRouting.NAMED)
+    algorithmic = result.config.pipeline.routing in planned
     if execution is None:
         if algorithmic:
             raise LifecycleInputError(

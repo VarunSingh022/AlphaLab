@@ -498,8 +498,9 @@ def _buying_power_charge(
     its record declares, not the notional, which the gate charged until v4.2.0.
     A fully paid instrument whose terms allow a purchase on margin
     (``MarginTerms.purchase_on_margin``, FUT-018) spends its initial requirement
-    when ``buying``: what the cash does not cover is financed. ``None`` --
-    charge the notional, as always -- otherwise: a short sale, a fully paid
+    when ``buying``: what the cash does not cover is financed. So does a short sale of
+    one whose terms allow that (``MarginTerms.sale_on_margin``, v4.5, ADR-0122). ``None`` --
+    charge the notional, as always -- otherwise: any other short sale, a fully paid
     purchase, an instrument declaring no margin terms; a registry declaring none
     costs one emptiness check.
 
@@ -519,7 +520,8 @@ def _buying_power_charge(
         return None
     economics = _economics_of(state, asset_id)
     pays = economics is None or economics.settlement.pays_notional
-    if pays and not (buying and record.margin.purchase_on_margin):
+    terms = record.margin
+    if pays and not (terms.purchase_on_margin if buying else terms.sale_on_margin):
         return None
     if registry.margin_model is not None:
         # Under a declared margin model what such an order commits is the

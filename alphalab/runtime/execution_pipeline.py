@@ -364,13 +364,19 @@ def _require_classifiable(config: ExecutionPipelineConfig) -> None:
 
 
 def _require_instruments_limited(config: ExecutionPipelineConfig) -> None:
-    """Refuse an instrument's own limit that would bind nothing (v4.5, ADR-0105).
+    """Refuse a limit that would bind nothing (v4.5, ADR-0105, ADR-0123).
 
     A limit on an identifier the registry holds no instrument under is a mistyped name, and
     the instrument it was meant for would trade past it with nothing said. A run that
-    declares no registry cannot say, and is not asked.
+    declares no registry cannot say, and is not asked. Nor is an account's own currency limited.
     """
 
+    own = config.account.base_currency
+    if any(each.currency == own for each in config.risk_limits.currencies):
+        raise RuntimeValidationError(
+            f"The risk limits bound what the account may have of {own}, which is its own "
+            "currency: what it has of the others is measured in it."
+        )
     limited, registry = config.risk_limits.instruments, config.instruments
     if not limited or registry is None:
         return
@@ -889,7 +895,7 @@ class ExecutionPipeline:
         earlier = _NO_ROUTING
         if (
             update is not None
-            and state.config.routing is ExecutionRouting.SIMULATED
+            and state.config.routing.simulates(None)
             and (current.oms.working_orders_for(update[0]) or _auctions_declared(current))
         ):
             # With auctions declared, every first event after one is recorded,
@@ -1316,10 +1322,10 @@ class ExecutionPipeline:
 
         if state.config.instruments is not None:
             state = _in_effect(state, event.timestamp)
-        if state.config.routing is not ExecutionRouting.ALGORITHMIC:
+        if state.config.routing not in (ExecutionRouting.ALGORITHMIC, ExecutionRouting.NAMED):
             raise RuntimeValidationError(
-                f"Children are worked by the pipeline only under ALGORITHMIC routing; this run "
-                f"routes {state.config.routing.name}."
+                f"Children are worked by the pipeline only under ALGORITHMIC or NAMED routing; "
+                f"this run routes {state.config.routing.name}."
             )
         state = _sharing(state, policy)
         met = None if queue_turn is None else queue_turn.reach
@@ -2853,6 +2859,8 @@ class ExecutionPipeline:
         fixing: FxRate,
         timestamp: float,
         rates: FxRates = NO_RATES,
+        *,
+        needed: bool = True,
     ) -> ExecutionPipelineState:
         """Fix every open NDF in ``asset_id`` that fixes on ``fixing``'s day (v4.3.0, ADR-0067).
 
@@ -2864,12 +2872,16 @@ class ExecutionPipeline:
         currency, pending to its value date
         (:meth:`~alphalab.portfolio.engine.PortfolioEngine.fix_ndf`).
 
+        A caller that supplies every rate a source publishes, and does not know which a
+        strategy's deals are waiting for, says a rate is not ``needed``: one that no open deal
+        fixes on then leaves the state as it was (v4.5, V45-F62).
+
         Raises:
             RuntimeValidationError: If ``timestamp`` is before the last event;
                 ``asset_id`` is not a declared NDF; the rate is of another pair,
                 from another source, or true after ``timestamp``; no open deal
-                fixes on its day; or a deal it would fix has reached its value
-                date.
+                fixes on its day, and one was ``needed``; or a deal it would fix has
+                reached its value date.
         """
 
         _require_not_before_last_event(state, timestamp, "An NDF's fixing")
@@ -2906,6 +2918,8 @@ class ExecutionPipeline:
         day = venue.trading_day_of(fixing.as_of) or venue.local_datetime(fixing.as_of).date()
         portfolio = state.portfolio
         due = [e for e in portfolio.unsettled if e.asset_id == asset_id and e.fixes_on == day]
+        if not due and not needed:
+            return state
         if not due:
             raise RuntimeValidationError(
                 f"No open NDF in {named} fixes on {day.isoformat()}, the day the rate supplied "

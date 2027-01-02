@@ -896,6 +896,9 @@ class FxTerms:
         line: A dealer's line in one of the pair's currencies (v4.3,
             ADR-0077), or ``None``: every deal funded, as ADR-0067 settled.
             Refused for an NDF, which exchanges nothing.
+        other_line: His line in the pair's other currency, beside :attr:`line` (v4.5,
+            ADR-0124): a dealer who lets a book be either way round in the pair. ``None`` for a
+            line in one of them, or in neither.
     """
 
     base: str
@@ -904,6 +907,7 @@ class FxTerms:
     value_dates: FxValueDateRule
     fixing: NdfFixing | None = None
     line: FxLine | None = None
+    other_line: FxLine | None = None
 
     def __post_init__(self) -> None:
         _currency(self.base, "base")
@@ -954,6 +958,27 @@ class FxTerms:
                     f"A line on {self.base}/{self.quote} is in one of them, not "
                     f"{self.line.currency}."
                 )
+        if self.other_line is None:
+            return
+        if not isinstance(self.other_line, FxLine):
+            raise InstrumentInputError(f"other_line is an FxLine, got {self.other_line!r}.")
+        if self.line is None or {self.line.currency, self.other_line.currency} != {
+            self.base,
+            self.quote,
+        }:
+            raise InstrumentInputError(
+                f"other_line is a second line on {self.base}/{self.quote}, in the currency that "
+                f"line is not: got one in {self.other_line.currency} beside "
+                f"{'none' if self.line is None else f'one in {self.line.currency}'}."
+            )
+
+    def line_in(self, currency: str) -> Decimal | None:
+        """What the pair's deals may owe of ``currency``, or ``None`` where no line is in it."""
+
+        for line in (self.line, self.other_line):
+            if line is not None and line.currency == currency:
+                return line.amount
+        return None
 
 
 type ContractTerms = (
@@ -1020,11 +1045,11 @@ def terms_to_primitives(terms: ContractTerms | None) -> dict[str, Any] | None:
             },
             # Written only when declared (ADR-0077), so a pair declaring none is
             # written exactly as before.
-            **(
-                {}
-                if terms.line is None
-                else {"line": {"currency": terms.line.currency, "amount": str(terms.line.amount)}}
-            ),
+            **{
+                name: {"currency": line.currency, "amount": str(line.amount)}
+                for name, line in (("line", terms.line), ("other_line", terms.other_line))
+                if line is not None
+            },
         }
     if isinstance(terms, FutureTerms):
         return {
@@ -1124,7 +1149,10 @@ def _fx_terms_in(value: Mapping[str, Any]) -> FxTerms:
     rule = value["value_dates"]
     convention = rule["convention"]
     fixing = value["fixing"]
-    line = value.get("line")
+    line, other_line = (
+        None if stated is None else FxLine(str(stated["currency"]), Decimal(stated["amount"]))
+        for stated in (value.get("line"), value.get("other_line"))
+    )
     try:
         tenor = None if rule["tenor"] is None else Tenor.parse(str(rule["tenor"]))
     except ConventionInputError as exc:
@@ -1149,7 +1177,8 @@ def _fx_terms_in(value: Mapping[str, Any]) -> FxTerms:
             fixing_lag=int(fixing["fixing_lag"]),
             source=str(fixing["source"]),
         ),
-        line=None if line is None else FxLine(str(line["currency"]), Decimal(line["amount"])),
+        line=line,
+        other_line=other_line,
     )
 
 
@@ -1158,6 +1187,8 @@ def states_v45_terms(terms: object) -> bool:
 
     if isinstance(terms, OptionTerms):
         return terms.allows_negative_prices
+    if isinstance(terms, FxTerms):
+        return terms.other_line is not None
     return states_v45_rates_terms(terms)
 
 

@@ -110,6 +110,10 @@ class MarginTerms:
             not cover is booked as a financed debit, which a
             :class:`~alphalab.backtesting.schedule.ScheduledInterest` charges for.
             ``False`` by default: a purchase is paid from cash, as in FUT-017.
+        sale_on_margin: Whether a short sale of a fully paid instrument spends its initial
+            requirement of buying power, not its value (v4.5, ADR-0122). What the sale
+            brings is collateral for it. ``False`` by default: a short is charged its
+            whole value, as every one was before v4.5.
     """
 
     basis: MarginBasis
@@ -118,6 +122,7 @@ class MarginTerms:
     haircut: Decimal = _ZERO
     priority: int = 0
     purchase_on_margin: bool = False
+    sale_on_margin: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.basis, MarginBasis):
@@ -134,10 +139,9 @@ class MarginTerms:
             raise InstrumentInputError(f"A haircut is in [0, 1), got {haircut}.")
         if isinstance(self.priority, bool) or not isinstance(self.priority, int):
             raise InstrumentInputError(f"priority is an integer, got {self.priority!r}.")
-        if not isinstance(self.purchase_on_margin, bool):
-            raise InstrumentInputError(
-                f"purchase_on_margin is a bool, got {self.purchase_on_margin!r}."
-            )
+        for name in ("purchase_on_margin", "sale_on_margin"):
+            if not isinstance(getattr(self, name), bool):
+                raise InstrumentInputError(f"{name} is a bool, got {getattr(self, name)!r}.")
 
     def requirement(self, quantity: Decimal, value: Decimal, initial: bool) -> Decimal:
         """What ``quantity`` worth ``value`` (absolute, base currency) requires.
@@ -169,7 +173,19 @@ def margin_to_primitives(terms: MarginTerms | None) -> dict[str, Any] | None:
         # Written only when declared, so terms declaring no margin purchase
         # write exactly what FUT-017's did (FUT-018).
         written["purchase_on_margin"] = True
+    if terms.sale_on_margin:
+        written["sale_on_margin"] = True
     return written
+
+
+def states_v45_margin(terms: MarginTerms | Mapping[str, Any] | None) -> bool:
+    """Whether ``terms``, or what they were written as, say something v4.5 added."""
+
+    if terms is None:
+        return False
+    if isinstance(terms, MarginTerms):
+        return terms.sale_on_margin
+    return bool(terms.get("sale_on_margin", False))
 
 
 def margin_from_primitives(value: Any, where: str = "margin") -> MarginTerms | None:
@@ -189,6 +205,7 @@ def margin_from_primitives(value: Any, where: str = "margin") -> MarginTerms | N
             finite_decimal(value["haircut"], "haircut"),
             int(value["priority"]),
             bool(value.get("purchase_on_margin", False)),
+            bool(value.get("sale_on_margin", False)),
         )
     except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise InstrumentInputError(f"{where} is not margin terms: {exc}.") from exc

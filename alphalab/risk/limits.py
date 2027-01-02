@@ -38,6 +38,14 @@ One instrument's own limits (v4.5)
 exchange's position limit and its largest order, a desk's cap on one name, a
 name that may only be reduced. It is asked beside the account's
 :class:`OrderSizeLimit` and :class:`PositionLimit`, so the tighter refuses.
+
+Currency deals (v4.5)
+---------------------
+An FX deal leaves no position (ADR-0067), so the account's position and exposure
+limits judge an order in a pair by its own size, and see nothing of the deals
+already open. Two limits do: :class:`InstrumentLimit` counts the pair's open deals
+as what is held of it, and :class:`CurrencyLimit` bounds what the account has net of
+a currency, however it came by it.
 """
 
 from bisect import bisect_left
@@ -305,7 +313,7 @@ class InstrumentLimit:
         max_order_quantity: The largest single order, in units.
         max_order_notional: The largest single order's value, in the base currency.
         max_quantity: The largest absolute signed position after the order and every working
-            order, in units.
+            order, in units. Of a currency pair, what its open deals net to, in its base.
         max_notional: The largest absolute value of that position, in the base currency.
 
     Raises:
@@ -346,6 +354,56 @@ class InstrumentLimit:
 
 
 @dataclass(frozen=True, slots=True)
+class CurrencyLimit:
+    """The most an account may have, or owe, of one currency, net (v4.5, ADR-0123).
+
+    Net is everything it has in the currency less everything it owes in it, whenever either is
+    due: its balance, what its holdings in the currency are worth, both legs of every open deal,
+    and a non-deliverable deal's until it is fixed. Working orders count. Reduce-only, and asked
+    of an order in a currency pair: a share bought with a currency leaves as much of it.
+
+    Attributes:
+        currency: The currency, or ``None`` for each that has no limit of its own. Not the
+            account's own, which is what the rest is measured in.
+        max_net: The largest absolute net amount, in the base currency. ``None``: no amount.
+        max_share: The largest share of net asset value it may be -- ``Decimal("0.05")`` for a
+            twentieth. ``None``: no share. With no positive net asset value, every order that
+            grows it is refused.
+
+    Raises:
+        RiskValidationError: If it names no currency by an empty text, states neither ceiling,
+            or states one that is negative or not finite.
+    """
+
+    currency: str | None
+    max_net: Decimal | None = None
+    max_share: Decimal | None = None
+
+    def __post_init__(self) -> None:
+        if self.currency is not None and (
+            not isinstance(self.currency, str) or not self.currency.strip()
+        ):
+            raise RiskValidationError(
+                f"A currency's limit names the currency, or None for the rest, got "
+                f"{self.currency!r}."
+            )
+        named = "other currencies" if self.currency is None else self.currency
+        if self.max_net is None and self.max_share is None:
+            raise RiskValidationError(f"The limit on {named} states nothing.")
+        for name, limit in (("max_net", self.max_net), ("max_share", self.max_share)):
+            if limit is not None and (
+                not isinstance(limit, Decimal) or not limit.is_finite() or limit < 0
+            ):
+                raise RiskValidationError(
+                    f"{name} must be a finite, non-negative Decimal, got {limit!r}."
+                )
+
+
+def _of_currency(limit: CurrencyLimit) -> str:
+    return limit.currency or ""
+
+
+@dataclass(frozen=True, slots=True)
 class RiskLimits:
     """Aggregated risk limits configuration for an account or strategy.
 
@@ -366,6 +424,9 @@ class RiskLimits:
     #: One instrument's own limits, beside the account's, one entry to each and in the order
     #: of their identifiers (v4.5). Empty by default.
     instruments: tuple[InstrumentLimit, ...] = ()
+    #: What the account may have net of a currency, one entry to each, the rest's first and then
+    #: in the order of their codes (v4.5, ADR-0123). Empty by default.
+    currencies: tuple[CurrencyLimit, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.classification, tuple):
@@ -375,6 +436,8 @@ class RiskLimits:
                 raise RiskValidationError(
                     f"classification holds ClassificationLimit values, got {limit!r}."
                 )
+        if self.currencies or type(self.currencies) is not tuple:
+            self._order_currencies()
         if not self.instruments and type(self.instruments) is tuple:
             return
         own = tuple(self.instruments)
@@ -389,8 +452,21 @@ class RiskLimits:
                 raise RiskValidationError(f"{after.asset_id} is limited twice.")
         object.__setattr__(self, "instruments", ordered)
 
+    def _order_currencies(self) -> None:
+        named = tuple(self.currencies)
+        for each in named:
+            if not isinstance(each, CurrencyLimit):
+                raise RiskValidationError(f"currencies holds CurrencyLimit values, got {each!r}.")
+        ordered = tuple(sorted(named, key=_of_currency))
+        for before, after in pairwise(ordered):
+            if before.currency == after.currency:
+                raise RiskValidationError(
+                    f"{after.currency or 'The rest of the currencies'} is limited twice."
+                )
+        object.__setattr__(self, "currencies", ordered)
+
     def __serializable__(self) -> dict[str, Any]:
-        """The limits' fields, ``instruments`` only where one has limits of its own.
+        """The limits' fields, ``instruments`` and ``currencies`` only where one is limited.
 
         So limits that state none are written, and a run or a specification under them is
         identified, as before one could.
@@ -406,6 +482,7 @@ class RiskLimits:
             "drawdown": self.drawdown,
             "classification": self.classification,
             **({"instruments": self.instruments} if self.instruments else {}),
+            **({"currencies": self.currencies} if self.currencies else {}),
         }
 
     def limit_of(self, asset_id: str) -> InstrumentLimit | None:
@@ -414,6 +491,12 @@ class RiskLimits:
         own = self.instruments
         at = bisect_left(own, asset_id, key=_named)
         return own[at] if at < len(own) and own[at].asset_id == asset_id else None
+
+    def currency_limits(self, currency: str) -> tuple[CurrencyLimit, ...]:
+        """The limits on ``currency``: its own, else the rest's; none where neither is stated."""
+
+        own = tuple(limit for limit in self.currencies if limit.currency == currency)
+        return own or tuple(limit for limit in self.currencies if limit.currency is None)
 
     def bucket_limits(self, dimension: str, label: str | None) -> tuple[ClassificationLimit, ...]:
         """The limits binding the bucket ``label`` of ``dimension``.

@@ -1175,7 +1175,9 @@ class ScheduledFixing:
     ``fixing`` is the rate with its provenance: quoted base to quote, from the
     source the deals name, true on their fixing date. Every open deal in
     ``asset_id`` that fixes that day is fixed by it
-    (:meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.fix_ndf`).
+    (:meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.fix_ndf`). One that no open
+    deal fixes on is a rate nobody needed, and does nothing: a source publishes every day, and
+    which days matter is what the strategy dealt (v4.5, V45-F62; it stopped the run before).
     """
 
     asset_id: str
@@ -2041,7 +2043,10 @@ def _apply(
     if kind is ScheduleKind.EXPIRY:
         return rates, RunEngine.expire_option(state, item.expiry, item.at, rates)
     if kind is ScheduleKind.FIXING:
-        return rates, RunEngine.fix_ndf(state, item.asset_id, item.fixing, item.at, rates)
+        # Published whether or not a deal of this run's was waiting for it.
+        return rates, RunEngine.fix_ndf(
+            state, item.asset_id, item.fixing, item.at, rates, needed=False
+        )
     if kind is ScheduleKind.ACCRUAL:
         return rates, _accrue_day(state, item, entry.at)
     if kind is ScheduleKind.INTEREST and isinstance(item, DailyInterest):

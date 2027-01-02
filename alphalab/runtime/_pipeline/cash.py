@@ -8,12 +8,13 @@ imports what it needs from here. Nothing here is public API.
 from __future__ import annotations
 
 import decimal
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.currency_units import CurrencyUnits
 from alphalab.conventions.economics import InstrumentEconomics
 from alphalab.core.enums import Side as CoreSide
 from alphalab.core.order_request import OrderRequest
@@ -26,6 +27,7 @@ from alphalab.portfolio.engine import PortfolioState
 from alphalab.portfolio.exceptions import PortfolioError
 from alphalab.portfolio.fx import FxRates
 from alphalab.portfolio.fx_margin import NettedPair, collateral_transfer, fx_margin_position
+from alphalab.portfolio.money import to_money
 from alphalab.portfolio.settlement import PendingSettlement, _Unsettled
 from alphalab.runtime._pipeline.alternatives import _ALL, _aside
 from alphalab.runtime._pipeline.calendars import _fx_value_date
@@ -347,16 +349,7 @@ def _owed_on_line(
 ) -> Decimal:
     """What the pair ``asset_id``'s deals owe in ``currency``, pending at ``at`` (ADR-0077)."""
 
-    owed = Decimal("0")
-    for entry in state.portfolio.unsettled:
-        if (
-            entry.asset_id == asset_id
-            and entry.currency == currency
-            and entry.cash < 0
-            and entry.pending_at(at)
-        ):
-            owed = ACCOUNTING_CONTEXT.subtract(owed, entry.cash)
-    return owed
+    return _moved_by(state.portfolio.unsettled, asset_id, currency, at)[1]
 
 
 def _financed_debits(
@@ -372,12 +365,18 @@ def _financed_debits(
     """
 
     total = Decimal("0")
-    for entry in state.portfolio.unsettled:
+    unsettled, registry = state.portfolio.unsettled, state.config.instruments
+    dated = _pending_moves(unsettled, registry)
+    if dated is not None:
+        for (settles, unfixed), each in dated.get(currency, _NOTHING_PENDING).moves.items():
+            # What settles by the payment is gone by the time it is made.
+            if settles > paid_at and (unfixed or settles > at):
+                total = ACCOUNTING_CONTEXT.add(total, each.owed)
+        return total
+    for entry in unsettled:
         if entry.currency != currency or entry.cash >= 0 or not entry.pending_at(at):
             continue
-        if entry.settles_at <= paid_at:
-            continue  # gone by the time the payment is made
-        if _is_owed(state.config.instruments, entry):
+        if entry.settles_at > paid_at and _is_owed(registry, entry):
             total = ACCOUNTING_CONTEXT.subtract(total, entry.cash)
     return total
 
@@ -466,25 +465,39 @@ def _pending_moves(
     taken in: the entries are then read one by one, as they always were.
     """
 
+    def more(
+        found: tuple[Mapping[str, _Dated] | None] | None, entries: Iterable[PendingSettlement]
+    ) -> tuple[Mapping[str, _Dated] | None]:
+        dated = {} if found is None else found[0]
+        return (None if dated is None else _summed(dated, entries, registry),)
+
     if not isinstance(unsettled, _Unsettled):
-        return _summed({}, unsettled, registry)
-    kept = unsettled.answers.get(_MOVES)
-    if kept is not None and kept[0] is registry:
-        dated: Mapping[str, _Dated] | None = kept[1]
-        return dated
-    shorter = None if unsettled.before is None else unsettled.before[0].get(_MOVES)
-    if unsettled.before is None or shorter is None or shorter[0] is not registry:
-        dated = _summed({}, unsettled, registry)
-    elif shorter[1] is None:
-        dated = None
-    else:
-        dated = _summed(shorter[1], (unsettled.before[1],), registry)
-    unsettled.answers[_MOVES] = (registry, dated)
-    return dated
+        return more(None, unsettled)[0]
+    return unsettled.read("moves", _WorkedOutBy(registry), more)[0]
 
 
-#: What :func:`_pending_moves` keeps its answer under.
-_MOVES: Final = "moves"
+class _WorkedOutBy:
+    """What a kept answer holds for: one registry and, where it converts, a rate and its units."""
+
+    __slots__ = ("rate", "registry", "units")
+
+    def __init__(
+        self,
+        registry: InstrumentRegistry | None,
+        rate: Decimal | None = None,
+        units: CurrencyUnits | None = None,
+    ) -> None:
+        self.registry, self.rate, self.units = registry, rate, units
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, _WorkedOutBy)
+            and self.registry is other.registry
+            and self.units is other.units
+            and self.rate == other.rate
+        )
+
+    __hash__ = None  # type: ignore[assignment]  # compared, and never a key
 
 
 def _summed(
@@ -512,6 +525,105 @@ def _summed(
 
 _NO_MOVES: Final = _Moves()
 _NOTHING_PENDING: Final = _Dated({})
+
+
+def _kept_sums[Key: Hashable](
+    unsettled: tuple[PendingSettlement, ...],
+    name: str,
+    by: object,
+    amounts: Callable[[PendingSettlement], Iterable[tuple[Key, Decimal]]],
+) -> Mapping[Key, Decimal]:
+    """The sums of ``amounts`` of every pending entry, by key, kept with the entries (V45-F66).
+
+    A reader that adds up all of them at every order, or on every record, costs a run with
+    thousands of trades to settle the square of them.
+    """
+
+    def more(
+        found: Mapping[Key, Decimal] | None, entries: Iterable[PendingSettlement]
+    ) -> Mapping[Key, Decimal]:
+        total = dict(found or {})
+        for entry in entries:
+            for key, amount in amounts(entry):
+                total[key] = ACCOUNTING_CONTEXT.add(total.get(key, _ZERO), amount)
+        return total
+
+    if not isinstance(unsettled, _Unsettled):
+        return more(None, unsettled)
+    return unsettled.read(name, by, more)
+
+
+#: An instrument, a currency, when it settles and whether it waits for a fixing instead.
+type _Moved = tuple[str, str, float, bool]
+
+
+def _received_by_asset(entry: PendingSettlement) -> Iterable[tuple[_Moved, Decimal]]:
+    if entry.cash > 0:
+        yield _moved(entry), entry.cash
+
+
+def _paid_by_asset(entry: PendingSettlement) -> Iterable[tuple[_Moved, Decimal]]:
+    if entry.cash < 0:
+        yield _moved(entry), -entry.cash
+
+
+def _moved(entry: PendingSettlement) -> _Moved:
+    return entry.asset_id, entry.currency, entry.settles_at, entry.fixes_on is not None
+
+
+def _moved_by(
+    unsettled: tuple[PendingSettlement, ...], asset_id: str, currency: str, at: float
+) -> tuple[Decimal, Decimal]:
+    """What an instrument's entries pending at ``at`` bring of ``currency``, and what they take."""
+
+    found = []
+    for name, amounts in (("received", _received_by_asset), ("paid", _paid_by_asset)):
+        total = _ZERO
+        for (moved, in_, settles, unfixed), amount in _kept_sums(
+            unsettled, f"{name} by asset", None, amounts
+        ).items():
+            if moved == asset_id and in_ == currency and (unfixed or settles > at):
+                total = ACCOUNTING_CONTEXT.add(total, amount)
+        found.append(total)
+    return found[0], found[1]
+
+
+def _pending_in(
+    unsettled: tuple[PendingSettlement, ...],
+    registry: InstrumentRegistry | None,
+    currency: str,
+    base: str,
+    rates: FxRates,
+    as_of: float,
+    units: CurrencyUnits,
+) -> tuple[Decimal, Decimal]:
+    """What the entries pending at ``as_of`` bring of ``currency``, and owe of it, in ``base``.
+
+    Each is converted, and rounded, on its own: what two trades bring is two amounts. The sums
+    are kept while the rate stands (v4.5, V45-F66).
+    """
+
+    rate = rates.rate_at(currency, base, as_of)
+
+    def turned(entry: PendingSettlement) -> Iterable[tuple[tuple[bool, float, bool], Decimal]]:
+        owed = entry.cash < 0
+        if entry.currency != currency or not entry.cash or (owed and not _is_owed(registry, entry)):
+            return
+        amount = ACCOUNTING_CONTEXT.multiply(abs(entry.cash), rate.rate)
+        yield (owed, entry.settles_at, entry.fixes_on is not None), to_money(amount, base, units)
+
+    received = owes = _ZERO
+    by = _WorkedOutBy(registry, rate.rate, units)
+    for (owed, settles, unfixed), amount in _kept_sums(
+        unsettled, f"{currency} in {base}", by, turned
+    ).items():
+        if not unfixed and settles <= as_of:
+            continue
+        if owed:
+            owes = ACCOUNTING_CONTEXT.add(owes, amount)
+        else:
+            received = ACCOUNTING_CONTEXT.add(received, amount)
+    return received, owes
 
 
 def _pending_path(
@@ -651,18 +763,17 @@ def _fx_financed(
 ) -> str | None:
     """The currency an FX fill may leave owing, or ``None``: every leg paid from cash (ADR-0077).
 
-    The currency the pair's own line is in, or the one the deal pays when that
+    The currency one of the pair's own lines is in, or the one the deal pays when that
     currency's cash covers it only with what is still owed at the deal's value
     date, on another line or on margin. Such a deal is booked as the obligation
     it leaves, as a purchase is (v4.4, V44-F21).
     """
 
     pays, cost = _fx_cost(terms, report, quantity)
-    line = None if terms.line is None else terms.line.currency
-    if line == pays:
-        return line
+    if terms.line_in(pays) is not None:
+        return pays
     short = _spends_what_is_owed(state, pays, cost, report.timestamp, settles_at)
-    return pays if short else line
+    return pays if short else None if terms.line is None else terms.line.currency
 
 
 def _fx_cost(terms: FxTerms, report: ExecutionReport, quantity: Decimal) -> tuple[str, Decimal]:

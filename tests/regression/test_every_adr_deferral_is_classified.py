@@ -374,6 +374,13 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0119", "The cost is by what was given up"): "LIM-001",
     ("0120", "The auction's own volume is not known from a daily bar"): "LIM-001",
     ("0121", "A cost is a rate"): "LIM-001",
+    # ADR-0122 to ADR-0126, v4.5: what experiments 11 to 20 found.
+    ("0122", "The proceeds of a short are cash the account may spend"): "LIM-001",
+    ("0123", "A future on a currency is not counted in it"): "LIM-001",
+    ("0123", "Margin on forwards is netted by pair"): "LIM-001",
+    ("0124", "Lines are not shared between pairs"): "LIM-001",
+    ("0126", "A queue model is refused under `NAMED`"): "LIM-001",
+    ("0126", "A parent is not withdrawn or amended by its strategy"): "LIM-001",
 }
 
 

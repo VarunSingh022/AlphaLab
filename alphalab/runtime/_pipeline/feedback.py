@@ -252,12 +252,19 @@ def _contributors(
     return request.contributions if request is not None else ()
 
 
+def _tags_by(contributions: tuple[StrategyContribution, ...]) -> Mapping[str, tuple[str, ...]]:
+    """What each strategy called its requests for an order, those that named one (ADR-0125)."""
+
+    return {each.strategy_id: each.tags for each in contributions if each.tags}
+
+
 def _fill_told(
     order: OMSOrder, report: ExecutionReport, contributions: tuple[StrategyContribution, ...]
 ) -> list[tuple[str, StrategyInboundEvent]]:
     """``report``, a fill of ``order``, to each strategy that asked for it, with its share."""
 
     signed = report.fill_quantity if order.side is OMSSide.BUY else -report.fill_quantity
+    tags = _tags_by(contributions)
     return [
         (
             strategy_id,
@@ -272,6 +279,7 @@ def _fill_told(
                 attributed_quantity=share,
                 execution_id=report.execution_id,
                 package_id=order.metadata.get(_PACKAGE, ""),
+                tags=tags.get(strategy_id, ()),
             ),
         )
         for strategy_id, share in split_by_contribution(signed, contributions, _ATTRIBUTION_QUANTUM)
@@ -287,6 +295,7 @@ def _child_fill_told(
     """``report``, a fill of ``parent``'s child, to each strategy that asked for the parent."""
 
     signed = report.fill_quantity if parent.side is OMSSide.BUY else -report.fill_quantity
+    tags = _tags_by(contributions)
     return [
         (
             strategy_id,
@@ -301,6 +310,7 @@ def _child_fill_told(
                 side=parent.side.value,
                 attributed_quantity=share,
                 execution_id=report.execution_id,
+                tags=tags.get(strategy_id, ()),
             ),
         )
         for strategy_id, share in split_by_contribution(signed, contributions, _ATTRIBUTION_QUANTUM)
@@ -334,6 +344,7 @@ def _order_told(
                 quantity=order.quantity,
                 filled_quantity=order.filled_quantity,
                 package_id=order.metadata.get(_PACKAGE, ""),
+                tags=contribution.tags,
             ),
         )
         for contribution in contributions
@@ -371,6 +382,7 @@ def _refusal_told(
                 OrderStatus.REJECTED.value,
                 reason,
                 breached=breached,
+                tags=contribution.tags,
             ),
         )
         for contribution in contributions

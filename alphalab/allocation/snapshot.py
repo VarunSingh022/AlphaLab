@@ -138,7 +138,14 @@ __all__ = [
 #: (ADR-0096), whose amounts are the ones in force when it was captured. It is
 #: written only for an allocation that holds either: every other is written at
 #: version 3, byte for byte (:data:`_DECIMAL_SECONDS`).
-ALLOCATION_SNAPSHOT_SCHEMA: Final = 4
+#:
+#: Version 5 (v4.5, ADR-0125) records what a strategy called the requests an order is for,
+#: and is written only for an allocation that holds one: every other is written at the
+#: version it always was.
+ALLOCATION_SNAPSHOT_SCHEMA: Final = 5
+
+#: The first version that may state an instant as a count, or name who divides the budget.
+_COUNTS_NANOSECONDS: Final = 4
 
 #: The version an allocation is written at that nobody divides and whose every
 #: instant is decimal seconds.
@@ -221,9 +228,10 @@ def _counted(snapshot: AllocationSnapshot) -> bool:
 def _written_version(snapshot: AllocationSnapshot, counted: bool) -> int:
     """The earliest version that can say what ``snapshot`` holds."""
 
-    if counted or snapshot.budget.allocator:
+    asked = (*snapshot.contributions.values(), *(each.contributions for each in snapshot.history))
+    if any(each.tags for contributions in asked for each in contributions):
         return ALLOCATION_SNAPSHOT_SCHEMA
-    return _DECIMAL_SECONDS
+    return _COUNTS_NANOSECONDS if counted or snapshot.budget.allocator else _DECIMAL_SECONDS
 
 
 def capture(state: AllocationState) -> AllocationSnapshot:
@@ -331,7 +339,22 @@ def _contribution(value: Any, where: str) -> StrategyContribution:
     return StrategyContribution(
         strategy_id=as_str(require(payload, "strategy_id"), f"{where}.strategy_id"),
         quantity=as_decimal(require(payload, "quantity"), f"{where}.quantity"),
+        tags=_tags(payload, where),
     )
+
+
+def _tags(payload: Mapping[str, Any], where: str) -> tuple[str, ...]:
+    """What a strategy called its requests, written only where it named one (ADR-0125)."""
+
+    if "tags" not in payload:
+        return ()
+    tags = tuple(
+        as_str(tag, f"{where}.tags[{index}]")
+        for index, tag in enumerate(as_sequence(payload["tags"], f"{where}.tags"))
+    )
+    if not tags or not all(tags):
+        raise StateDecodeError(f"{where}.tags names requests, each by some text, and has none.")
+    return tags
 
 
 def _contributions(value: Any, where: str) -> tuple[StrategyContribution, ...]:
@@ -456,6 +479,13 @@ ALLOCATION_SCHEMA_HISTORY = SchemaHistory(
             adds=("strategy_capital", "budget.enforce_strategy_budgets"),
         ),
         whole_nanoseconds_step(3),
+        SchemaStep(
+            4,
+            "version 5 records what a strategy called the requests an order is for, written only "
+            "when it holds one; no earlier release kept a name",
+            upgrade=lambda payload: payload,
+            in_place=False,
+        ),
     ),
 )
 
@@ -500,5 +530,6 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> AllocationS
         earliest=_DECIMAL_SECONDS,
         counted=counted,
         merged=merged,
+        counts_from=_COUNTS_NANOSECONDS,
     )
     return replace(snapshot, schema_version=written)

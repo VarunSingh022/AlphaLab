@@ -4,6 +4,7 @@ from alphalab.core.order_request import OrderRequest
 from alphalab.risk.checks import (
     check_buying_power,
     check_classification,
+    check_currencies,
     check_daily_loss,
     check_drawdown,
     check_exposure,
@@ -34,6 +35,7 @@ from alphalab.risk.exceptions import RiskConfigurationError, RiskError, RiskVali
 from alphalab.risk.exposure import ExposureStatus
 from alphalab.risk.limits import (
     ClassificationLimit,
+    CurrencyLimit,
     DailyLossLimit,
     DrawdownLimit,
     ExposureLimit,
@@ -49,6 +51,7 @@ from alphalab.risk.models import RiskSeverity, RiskViolation
 from alphalab.risk.projection import (
     NO_WORKING_ORDERS,
     BucketExposure,
+    CurrencyExposure,
     RiskProjection,
     WorkingExposure,
     project,
@@ -71,6 +74,8 @@ __all__ = [
     "BuyIn",
     "BuyingPowerUpdated",
     "ClassificationLimit",
+    "CurrencyExposure",
+    "CurrencyLimit",
     "DailyLossLimit",
     "DrawdownLimit",
     "DrawdownTriggered",
@@ -106,6 +111,7 @@ __all__ = [
     "active_limits",
     "check_buying_power",
     "check_classification",
+    "check_currencies",
     "check_daily_loss",
     "check_drawdown",
     "check_exposure",

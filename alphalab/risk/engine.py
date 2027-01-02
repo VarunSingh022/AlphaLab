@@ -11,6 +11,7 @@ from alphalab.core.order_request import OrderRequest
 from alphalab.risk.checks import (
     check_buying_power,
     check_classification,
+    check_currencies,
     check_daily_loss,
     check_drawdown,
     check_exposure,
@@ -38,6 +39,7 @@ from alphalab.risk.models import RiskViolation
 from alphalab.risk.projection import (
     NO_WORKING_ORDERS,
     BucketExposure,
+    CurrencyExposure,
     RiskProjection,
     WorkingExposure,
     project,
@@ -81,6 +83,8 @@ class RiskEngine:
         margin: tuple[Decimal, Decimal] | None = None,
         payment: tuple[Decimal, Decimal] | None = None,
         lent: Decimal | None = None,
+        dealt: Decimal = Decimal("0"),
+        currencies: tuple[CurrencyExposure, ...] = (),
     ) -> tuple[RiskState, RiskDecision]:
         """Judge ``request`` against every limit, on the book it would leave.
 
@@ -110,6 +114,10 @@ class RiskEngine:
             lent: What the account's holdings let it commit to margin beyond its
                 cash, for an order charged its margin (v4.4, V44-F55): drawn on
                 only when the cash is not enough. ``None`` is nothing.
+            dealt: What a currency pair's open deals net to, in its base, which no position
+                holds: what the instrument's own limits count with it (v4.5, ADR-0123).
+            currencies: What the account has net of each limited currency the order deals in,
+                before and after it. Empty when none is limited.
         """
 
         validate_order_request(request)
@@ -126,6 +134,7 @@ class RiskEngine:
             margin=margin,
             payment=payment,
             lent=lent,
+            dealt=dealt,
         )
 
         limits = state.active_limits
@@ -142,6 +151,7 @@ class RiskEngine:
             check_leverage(request, state, projection),
             check_classification(state, projection, buckets) if buckets else None,
             *(() if own is None else check_instrument_limit(request, own, projection)),
+            *(check_currencies(state, projection, currencies) if currencies else ()),
         )
         violations = tuple([result for result in checks if result is not None])
         breaches = RiskEngine.breaches(state)

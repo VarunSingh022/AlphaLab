@@ -59,12 +59,15 @@ class DeclinedIntent:
         asset_id: The instrument.
         strategy_ids: Who asked for it.
         reason: Why, in the event's words.
+        tags: What each of them called what it asked for, beside ``strategy_ids`` (v4.5,
+            ADR-0125); empty where none named a request.
     """
 
     refusal_id: str
     asset_id: str
     strategy_ids: tuple[str, ...]
     reason: str
+    tags: tuple[tuple[str, ...], ...] = ()
 
 
 class AllocationEngine:
@@ -229,7 +232,7 @@ class AllocationEngine:
             except InvalidIntentError as refusal:
                 _decline(
                     events, declined, timestamp, str(refusal),
-                    intent.instrument, (intent.strategy_id,),
+                    intent.instrument, (intent.strategy_id,), _named(intent),
                 )  # fmt: skip
                 continue
             if intent.kind not in _ORDERS:
@@ -264,6 +267,7 @@ class AllocationEngine:
         unit_prices = _per_unit(market_prices, multipliers, valid_intents)
         unit_budget_prices = _per_unit(budget_prices, multipliers, valid_intents)
         sized_deltas: list[tuple[str, str, OrderTerms, Decimal]] = []
+        named: list[str] = []  # what its strategy called each (ADR-0125)
         for intent in valid_intents:
             try:
                 if intent.kind is IntentKind.DELTA:
@@ -289,25 +293,36 @@ class AllocationEngine:
             except SizingRefusedError as refusal:
                 _decline(
                     events, declined, timestamp, str(refusal),
-                    intent.instrument, (intent.strategy_id,),
+                    intent.instrument, (intent.strategy_id,), _named(intent),
                 )  # fmt: skip
                 continue
             if intent.kind is not IntentKind.DELTA and quantity == 0:
                 # The strategy already holds its target, to the nearest lot.
                 continue
             sized_deltas.append((intent.strategy_id, intent.instrument, intent.terms, quantity))
+            named.append(intent.tag)
 
         # 2b. Each strategy's own ceiling, before netting can hide whose
         # exposure an order adds (OFE-003).
         strategy_commitments: Mapping[tuple[str, str, OrderTerms], Decimal] = _NO_COMMITMENTS
         if state.budget.enforce_strategy_budgets and sized_deltas:
-            sized_deltas, strategy_commitments = _within_ceilings(
+            sized_deltas, named, strategy_commitments = _within_ceilings(
                 state, sized_deltas, unit_prices, unit_budget_prices, working, timestamp, events,
-                declined, _Sets(alternatives),
+                declined, _Sets(alternatives), named,
             )  # fmt: skip
 
         # 3. Netting, per asset and terms: only equal terms net (EXE-003).
         netted = _netted(sized_deltas)
+        if any(named):
+            tags: dict[tuple[str, str, OrderTerms], tuple[str, ...]] = {}
+            for (strategy_id, asset_id, terms, _), tag in zip(sized_deltas, named, strict=True):
+                if tag:
+                    key = (strategy_id, asset_id, terms)
+                    tags[key] = (*tags.get(key, ()), tag)
+            netted = [
+                (asset_id, terms, net_qty, _tagged(asked, asset_id, terms, tags))
+                for asset_id, terms, net_qty, asked in netted
+            ]
         # What a target asks for may be brought to what a venue's lots take of the holding; a
         # stated delta is placed as it is stated, or refused.
         stated = {
@@ -375,7 +390,10 @@ class AllocationEngine:
                     else:
                         validate_long_only(asset_id, net_qty, held)
             except AllocationValidationError as e:
-                _decline(events, declined, timestamp, str(e), asset_id, _askers(asked))
+                _decline(
+                    events, declined, timestamp, str(e), asset_id, _askers(asked),
+                    _tags_of(asked),
+                )  # fmt: skip
                 continue
             if most is not None and net_qty < 0:
                 left_to_sell[asset_id] = max(_ZERO, most + net_qty)
@@ -497,8 +515,10 @@ class AllocationEngine:
             # rejected allocation changes no prior reservation.
             if declined is not None:
                 for order in orders:
-                    askers = _askers(order.contributions)
-                    declined.append(DeclinedIntent(order.order_id, order.asset_id, askers, reason))
+                    asked = order.contributions
+                    declined.append(DeclinedIntent(
+                        order.order_id, order.asset_id, _askers(asked), reason, _tags_of(asked)
+                    ))  # fmt: skip
             return evolve(state, events=state.events.extend(events)), ()
 
         # 6. Finalization
@@ -1020,6 +1040,35 @@ def _askers(contributions: tuple[StrategyContribution, ...]) -> tuple[str, ...]:
     return tuple(contribution.strategy_id for contribution in contributions)
 
 
+def _named(intent: Intent) -> tuple[tuple[str, ...], ...]:
+    """What the one strategy that asked for ``intent`` called it."""
+
+    return ((intent.tag,),) if intent.tag else ()
+
+
+def _tags_of(contributions: tuple[StrategyContribution, ...]) -> tuple[tuple[str, ...], ...]:
+    """What each strategy called the requests an order nets; empty where none named one."""
+
+    found = tuple(contribution.tags for contribution in contributions)
+    return found if any(found) else ()
+
+
+def _tagged(
+    asked: tuple[StrategyContribution, ...],
+    asset_id: str,
+    terms: OrderTerms,
+    tags: Mapping[tuple[str, str, OrderTerms], tuple[str, ...]],
+) -> tuple[StrategyContribution, ...]:
+    """``asked``, each with what its strategy called the requests it makes up."""
+
+    return tuple(
+        StrategyContribution(
+            each.strategy_id, each.quantity, tags.get((each.strategy_id, asset_id, terms), ())
+        )
+        for each in asked
+    )
+
+
 def _decline(
     events: list[AllocationEvent],
     declined: list[DeclinedIntent] | None,
@@ -1027,13 +1076,14 @@ def _decline(
     reason: str,
     asset_id: str,
     strategy_ids: tuple[str, ...],
+    tags: tuple[tuple[str, ...], ...] = (),
 ) -> None:
     """Record a refusal in the batch's events, and address it for a caller that tells of it."""
 
     refusal_id = AllocationEngine._create_id()
     events.append(AllocationRejected(refusal_id, timestamp, reason))
     if declined is not None:
-        declined.append(DeclinedIntent(refusal_id, asset_id, strategy_ids, reason))
+        declined.append(DeclinedIntent(refusal_id, asset_id, strategy_ids, reason, tags))
 
 
 def _within_ceilings(
@@ -1046,13 +1096,16 @@ def _within_ceilings(
     events: list[AllocationEvent],
     declined: list[DeclinedIntent] | None = None,
     sets: _Sets | None = None,
+    named: Sequence[str] = (),
 ) -> tuple[
     list[tuple[str, str, OrderTerms, Decimal]],
+    list[str],
     Mapping[tuple[str, str, OrderTerms], Decimal],
 ]:
-    """The sized deltas each strategy's ceiling admits and what each commits.
+    """The sized deltas each strategy's ceiling admits, their tags, and what each commits.
 
-    Each refusal is appended to ``events``, the batch's own.
+    Each refusal is appended to ``events``, the batch's own. ``named`` is what each delta's
+    strategy called it, beside them (ADR-0125).
 
     Judged in batch order, one delta at a time, against the strategy's committed
     capital plus what its earlier admitted deltas commit; a refused delta is not
@@ -1068,10 +1121,13 @@ def _within_ceilings(
     commitments: dict[tuple[str, str, OrderTerms], Decimal] = {}
     projected: dict[tuple[str, str], Decimal] = {}
     running: dict[str, Decimal] = {}
-    for strategy_id, asset_id, terms, quantity in sized_deltas:
+    kept: list[str] = []
+    names = named or [""] * len(sized_deltas)
+    for (strategy_id, asset_id, terms, quantity), tag in zip(sized_deltas, names, strict=True):
         ceiling = budget.strategy_ceiling(strategy_id)
         if ceiling is None:
             admitted.append((strategy_id, asset_id, terms, quantity))
+            kept.append(tag)
             continue
         key = (strategy_id, asset_id)
         held = projected.get(key)
@@ -1103,7 +1159,10 @@ def _within_ceilings(
                     "orders that reduce what it holds are not."
                 )
             if refusal is not None:
-                _decline(events, declined, timestamp, refusal, asset_id, (strategy_id,))
+                _decline(
+                    events, declined, timestamp, refusal, asset_id, (strategy_id,),
+                    ((tag,),) if tag else (),
+                )  # fmt: skip
                 continue
             running[strategy_id] = ctx.add(running.get(strategy_id, Decimal("0")), commitment)
         projected[key] = (
@@ -1115,7 +1174,8 @@ def _within_ceilings(
             commitments.get((strategy_id, asset_id, terms), Decimal("0")), commitment
         )
         admitted.append((strategy_id, asset_id, terms, quantity))
-    return admitted, commitments
+        kept.append(tag)
+    return admitted, kept, commitments
 
 
 def _plain(amount: Decimal) -> str:
@@ -1290,4 +1350,5 @@ def _intent_key(intent: Intent) -> tuple[object, ...]:
         intent.timestamp,
         tuple(sorted(intent.metadata.items())) if intent.metadata else (),
         intent.kind,
+        intent.tag,
     )

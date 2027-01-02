@@ -507,7 +507,14 @@ class InstrumentRecord:
                 break
             changed.update(
                 (name, value)
-                for name in ("tick", "settlement", "margin", "resale", "conversion")
+                for name in (
+                    "tick",
+                    "settlement",
+                    "margin",
+                    "resale",
+                    "conversion",
+                    "last_trade_at",
+                )
                 if (value := getattr(revision, name)) is not None
             )
             if revision.of_economics:
@@ -541,6 +548,9 @@ def _require_revisions(record: InstrumentRecord) -> None:
                 "revision, holding all that changed then."
             )
     for each in revisions:
+        if each.last_trade_at is not None:
+            # Whatever a record asks of its last trading instant it asks of this one, now.
+            replace(record, revisions=(), last_trade_at=each.last_trade_at)
         if each.of_economics and record.economics is None:
             raise InstrumentInputError(
                 f"{named} revises its lot or its least order at {each.effective_at!r} and "

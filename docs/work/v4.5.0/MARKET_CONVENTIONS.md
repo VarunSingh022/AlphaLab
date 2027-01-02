@@ -66,6 +66,8 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 | M31 | The Dow Jones Industrial Average closed at 260.64 on 28 October 1929, down 38.33, at 230.07 on the 29th, down 30.57, and at 258.47 on the 30th | Wikipedia, Wall Street crash of 1929; Federal Reserve History for the two falls: <https://en.wikipedia.org/wiki/Wall_Street_crash_of_1929> | read 30 December 2026 | 2026-12-30 | An encyclopedia's figures, which agree with the Federal Reserve's percentages | V45-F24 |
 | M32 | A short sale is not executed or displayed at or below the national best bid while the rule is in force; one displayed above the bid when it was first displayed may be executed later (rule 201(b)(1)) | 17 CFR 242.201, Cornell Legal Information Institute: <https://www.law.cornell.edu/cfr/text/17/242.201> | last amendment cited 2024-04-15 | 2026-12-30 | none | V45-F26 |
 | M34 | The May 2020 crude oil contract fell from 17.73 to settle at -37.63 dollars a barrel on 20 April 2020, the day before it expired: the first price below zero in the 37 years it had been listed | Commodity Futures Trading Commission, release 8315-20, on its staff's interim report: <https://www.cftc.gov/PressRoom/PressReleases/8315-20> | 2020-11-23 | 2026-12-30 | none | V45-F21, V45-F46 |
+| M39 | The reference index for a day of a Treasury inflation-indexed security is read between the consumer price indexes of the third and the second month before, by the day of the month; it and the index ratio are cut to six decimals and rounded to five | Department of the Treasury, 31 CFR Part 356, Appendix B, section I.B: <https://www.law.cornell.edu/cfr/text/31/appendix-B_to_part_356> | in force | 2027-01-02 | The sentence on precision was read in a copy of the regulation | S45-14, V45-F60 |
+| M40 | No consumer price index was published for October 2025. The Treasury uses 325.604 for it, worked out from September's by its own rule | Department of the Treasury, press release sb0324: <https://home.treasury.gov/news/press-releases/sb0324> | 2025 | 2027-01-02 | none | S45-14 |
 
 ## United Kingdom
 
@@ -73,12 +75,14 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 | --- | --- | --- | --- | --- | --- | --- |
 | M17 | Stamp duty reserve tax 0.5% of consideration on a purchase, to the nearest penny, a half up: 13.4547 is 13.45 and 13.4550 is 13.46 | HM Revenue and Customs, STSM031070 and STSM014030: <https://www.gov.uk/hmrc-internal-manuals/stamp-taxes-shares-manual/stsm014030> | undated page | 2026-12-30 | none | V45-F01, V45-F07 |
 | M18 | Shares in London, Johannesburg and Tel Aviv are quoted in pence, cents and agorot: hundredths of the currency | Refinitiv developer community: <https://community.developers.refinitiv.com/discussion/25823/how-to-tell-that-a-quote-is-in-pennies> | undated page | 2026-12-30 | A vendor's statement, not the exchanges' | V45-F01 |
+| M42 | The closing spot rate most funds are measured by is fixed at 4 p.m. in London: the median of what is seen in the five minutes around it, from two and a half before to two and a half after | FTSE Russell, WMR FX Benchmarks methodology, version 32, section 4.4: <https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/wmr-fx-methodology.pdf> | 2026-11 | 2027-01-02 | The experiment samples every 30 seconds and not each second | S45-20 |
 
 ## European Union
 
 |  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
 | --- | --- | --- | --- | --- | --- | --- |
 | M19 | The tick is set by the price range and by a liquidity band recalculated each year (RTS 11) | European Securities and Markets Authority: <https://www.esma.europa.eu/sites/default/files/library/2015/11/2015-1468_trading_venue_briefing.pdf> | 2015 | 2026-12-30 | That a share's tick table can change yearly; the table's figures are not used | V45-F08 |
+| M41 | A currency-hedged share class of a UCITS is not hedged beyond 105% of its net asset value, nor short of 95% of the part of it that is to be hedged, and neither is carried from month to month | European Securities and Markets Authority, Opinion on UCITS share classes, ESMA34-43-296, paragraph 26: <https://www.esma.europa.eu/sites/default/files/library/opinion_on_ucits_share_classes.pdf> | 2017-01-30 | 2027-01-02 | none | S45-20, V45-F63 |
 
 ## Israel
 
@@ -134,3 +138,9 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 |  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
 | --- | --- | --- | --- | --- | --- | --- |
 | M38 | A tax of 0.4% is paid on a purchase of shares of a French company worth more than a billion euros on 1 December of the year before, 0.3% until 31 March 2025 | Clearstream, tax announcement C25007: <https://www.clearstream.com/clearstream-en/res-library/tax-announcements/c25007-4309120> | 2025 | 2027-01-02 | Each purchase is taxed; the tax is on a day's net purchases | S45-09, V45-F56 |
+
+## Several
+
+|  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
+| --- | --- | --- | --- | --- | --- | --- |
+| M43 | The days New York, the euro's payment system and Tokyo do not settle money | Federal Reserve, K.8; European Central Bank; Cabinet Office of Japan: <https://www.federalreserve.gov/aboutthefed/k8.htm> | 2026-12-31 | 2027-01-02 | The pages give 2026 and later. The days of 2023 to 2025 are worked out from the same holidays, and Tokyo's banks are taken to close from 31 December to 3 January | S45-12, S45-19 |

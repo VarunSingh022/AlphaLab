@@ -32,7 +32,7 @@ from alphalab.portfolio.settlement import PendingSettlement
 from alphalab.risk.events import FxMarginCall
 from alphalab.runtime._pipeline.calendars import _fx_value_date
 from alphalab.runtime._pipeline.cash import _payable
-from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, _Routed
+from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, _Routed, _works_slowly
 from alphalab.runtime._pipeline.forced import (
     _at_once,
     _Forced,
@@ -145,7 +145,7 @@ def _offset_working(
     nets = {(e.base, e.quote, e.value_date): e.notional for e in position.exposures}
     for order_id in state.oms.active_orders:
         order = state.oms.orders.find(order_id)
-        if order.order_type is not OrderType.MARKET:
+        if order.order_type is not OrderType.MARKET or _works_slowly(state.config, order):
             continue
         covered = _margined_forward(state, order.asset_id)
         if covered is None or covered[2] is not position.agreement:

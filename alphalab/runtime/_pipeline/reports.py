@@ -30,6 +30,7 @@ from alphalab.instrument.terms import FxTerms
 from alphalab.market.events import MarketEvent
 from alphalab.oms.engine import OMSEngine
 from alphalab.oms.ids import OrderId, order_text
+from alphalab.oms.order import _ALGORITHM
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.state import OMSState
 from alphalab.oms.status import OrderStatus
@@ -599,6 +600,8 @@ def _oms_order(request: OrderRequest, expire_at: float | None) -> OMSOrder:
     if terms.one_of is not None and (of := _set_asked(request)) is not None:
         # One of a set of alternatives: the set is its strategy's (ADR-0099).
         metadata[_ONE_OF_BY], _, metadata[_ONE_OF] = of
+    if terms.algorithm is not None:
+        metadata[_ALGORITHM] = terms.algorithm
     return OMSOrder(
         OrderId(UUID(request.order_id)),
         request.strategy_id,

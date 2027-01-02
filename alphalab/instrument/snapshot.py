@@ -102,6 +102,7 @@ from alphalab.instrument.margin import (
     margin_model_from_primitives,
     margin_model_to_primitives,
     margin_to_primitives,
+    states_v45_margin,
 )
 from alphalab.instrument.membership import (
     HistoricalUniverse,
@@ -361,6 +362,7 @@ def _states_v45(record: InstrumentRecord | InstrumentRegistryRecord) -> bool:
         or bool(record.revisions)
         or record.conversion is not None
         or states_v45_terms(record.terms)
+        or states_v45_margin(record.margin)
     )
 
 

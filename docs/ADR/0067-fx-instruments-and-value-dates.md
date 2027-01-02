@@ -301,7 +301,8 @@ date are all wrong, or absent.
      base-currency sum of the book's cash, and it cannot see a credit that
      arrives by the deal's value date. What a deal pays is held by the
      per-currency rule instead, which can. The gate's other limits still
-     judge the order's notional.
+     judge the order's notional. (Amended in v4.5, V45-F63: an instrument's own
+     limit counts the pair's open deals, and a currency may have a limit. ADR-0123.)
    - **Tests.** In `tests/integration/test_fx_booking.py`, GR-3's rollover:
      - a forward bought on 2 July is rolled on 3 October, its near leg at
        spot for 7 October and its far leg for 7 January;
@@ -336,7 +337,10 @@ date are all wrong, or absent.
      - no later than the instant it is booked.
 
      Every open deal in the record that fixes that day is fixed by it. A
-     rate of another day is refused.
+     rate of another day is refused. (Amended in v4.5, V45-F62: one a schedule
+     supplies is passed by. A source publishes every day, and which days matter is
+     what the strategy dealt. A deal no rate fixed stops the run at its value date,
+     as it did.)
    - **The amount.** It is `notional x (fixing - rate)` in the quote. Paid in
      the base, it is divided by the fixing: the market's
      `notional x (1 - rate / fixing)`. Section 4's formula is the quote's

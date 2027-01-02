@@ -168,6 +168,7 @@ from alphalab.market.events import (
 )
 from alphalab.market.state import MarketState
 from alphalab.oms.ids import OrderId
+from alphalab.oms.order import _ALGORITHM
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.portfolio.fx import NO_RATES, FxRates
 
@@ -324,20 +325,29 @@ class VenueCheck:
 class ExecutionPlan:
     """Which algorithm works which parents, in a historical run.
 
+    A plan with a ``default``, or one ``by_asset``, works every order of the run. One with
+    neither, and assignments ``by_name`` alone, works the orders that name one
+    (:attr:`~alphalab.common.order_terms.OrderTerms.algorithm`), and every other meets the
+    market as in a run with no plan: a stop, an auction order, a package (v4.5, ADR-0126).
+
     Attributes:
         default: The assignment for every asset ``by_asset`` does not name, or
             ``None`` -- a parent in an asset with no assignment is rejected.
         by_asset: ``(asset_id, assignment)`` pairs, one per asset; held sorted.
         capabilities: The venue declaration each child is checked against, or
             ``None`` for no check.
+        by_name: ``(name, assignment)`` pairs, one per name; held sorted. An order that names
+            one is worked by it whatever its asset, and one that names another is rejected.
 
     Raises:
-        ExecutionPlanError: If the plan assigns nothing, or names an asset twice.
+        ExecutionPlanError: If the plan assigns nothing, or names an asset or an assignment
+            twice, or one by a blank.
     """
 
     default: AlgorithmAssignment | None = None
     by_asset: tuple[tuple[str, AlgorithmAssignment], ...] = ()
     capabilities: VenueCheck | None = None
+    by_name: tuple[tuple[str, AlgorithmAssignment], ...] = ()
     _assignments: Mapping[str, AlgorithmAssignment] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -345,17 +355,33 @@ class ExecutionPlan:
         assets = [asset for asset, _ in pairs]
         if len(set(assets)) != len(assets):
             raise ExecutionPlanError(f"An execution plan names {assets} with repeats.")
-        if self.default is None and not pairs:
+        named = tuple(sorted(self.by_name, key=lambda pair: pair[0]))
+        names = [name for name, _ in named]
+        if len(set(names)) != len(names) or not all(name.strip() for name in names):
+            raise ExecutionPlanError(
+                f"An execution plan names each assignment once, and by something, got {names}."
+            )
+        if self.default is None and not pairs and not named:
             raise ExecutionPlanError(
                 "An execution plan assigns no algorithm, so it would work no parent."
             )
         object.__setattr__(self, "by_asset", pairs)
+        object.__setattr__(self, "by_name", named)
         object.__setattr__(self, "_assignments", dict(pairs))
 
-    def assignment_for(self, asset_id: str) -> AlgorithmAssignment | None:
-        """The assignment working ``asset_id``'s parents, or ``None``."""
+    def assignment_for(self, asset_id: str, name: str | None = None) -> AlgorithmAssignment | None:
+        """The assignment working a parent in ``asset_id`` that names ``name``, or ``None``."""
 
+        if name is not None:
+            return dict(self.by_name).get(name)
         return self._assignments.get(asset_id, self.default)
+
+    @property
+    def routing(self) -> ExecutionRouting:
+        """How a run under the plan routes: every order to it, or those that name one alone."""
+
+        whole = self.default is not None or self.by_asset
+        return ExecutionRouting.ALGORITHMIC if whole else ExecutionRouting.NAMED
 
     @property
     def plan_id(self) -> str:
@@ -366,6 +392,8 @@ class ExecutionPlan:
             lines.extend(f"default.{line}" for line in self.default._render())
         for asset, assignment in self.by_asset:
             lines.extend(f"asset.{asset!r}.{line}" for line in assignment._render())
+        for name, assignment in self.by_name:
+            lines.extend(f"name.{name!r}.{line}" for line in assignment._render())
         check = self.capabilities
         if check is not None:
             lines.append(f"capabilities={check.declaration.declaration_id}")
@@ -551,7 +579,22 @@ def _adopt(
         if order_id in book.working or order_id in book.finished:
             continue
         parent = pipeline.oms.orders.find(oms_id)
-        assignment = book.plan.assignment_for(asset_id)
+        named = parent.metadata.get(_ALGORITHM)
+        if not pipeline.config.routing.works(named):
+            continue  # the run's own to fill (ADR-0126)
+        assignment = book.plan.assignment_for(asset_id, named)
+        if assignment is None and named is not None:
+            book, pipeline = _end(
+                book,
+                pipeline,
+                parent,
+                OrderStatus.REJECTED,
+                at,
+                f"The order asks to be worked by {named!r}, and the run's execution plan names "
+                "no such assignment.",
+                None,
+            )
+            continue
         if assignment is None:
             book, pipeline = _end(
                 book,
@@ -1055,28 +1098,33 @@ def _cancel_working(algorithm: AlgorithmState, at: float, reason: str) -> Algori
     return algorithm
 
 
+#: How a run with an execution plan routes.
+_PLANNED: Final = (ExecutionRouting.ALGORITHMIC, ExecutionRouting.NAMED)
+
+
 def algorithmic_run(
     config: RunConfig, plan: ExecutionPlan | None, mode: ExecutionMode
 ) -> tuple[RunConfig, AlgorithmBook | None]:
     """The configuration a driver runs in ``mode`` under a plan, and the book it starts with.
 
-    A plan routes the run ``ALGORITHMIC``; no plan leaves the routing to the
-    mode. A configuration that routes ``ALGORITHMIC`` with no plan is refused: every
+    A plan routes the run ``ALGORITHMIC``, or ``NAMED`` when it works only the orders that
+    name an assignment (:attr:`ExecutionPlan.routing`); no plan leaves the routing to the
+    mode. A configuration that routes either with no plan is refused: an
     order would be held, and none worked.
 
     Raises:
-        ExecutionPlanError: If the configuration routes ``ALGORITHMIC`` and no
+        ExecutionPlanError: If the configuration routes ``ALGORITHMIC`` or ``NAMED`` and no
             plan is given.
     """
 
     if plan is None:
-        if config.pipeline.routing is ExecutionRouting.ALGORITHMIC:
+        if config.pipeline.routing in _PLANNED:
             raise ExecutionPlanError(
-                "The run routes ALGORITHMIC and no execution plan was given, so every order "
-                "would be held and none worked. Pass execution=ExecutionPlan(...)."
+                f"The run routes {config.pipeline.routing.name} and no execution plan was given, "
+                "so its orders would be held and none worked. Pass execution=ExecutionPlan(...)."
             )
         return replace(config, mode=mode), None
-    pipeline = replace(config.pipeline, routing=ExecutionRouting.ALGORITHMIC)
+    pipeline = replace(config.pipeline, routing=plan.routing)
     return replace(config, mode=mode, pipeline=pipeline), AlgorithmBook(plan)
 
 
@@ -1110,7 +1158,7 @@ def work(
     its interval.
 
     Raises:
-        ExecutionPlanError: If the run does not route ``ALGORITHMIC``.
+        ExecutionPlanError: If the run routes neither ``ALGORITHMIC`` nor ``NAMED``.
     """
 
     book, state, _ = _work(book, state, event, rates, None, context_factory, before)
@@ -1152,10 +1200,10 @@ def _work(
     """
 
     pipeline = state.pipeline
-    if pipeline.config.routing is not ExecutionRouting.ALGORITHMIC:
+    if pipeline.config.routing is not book.plan.routing:
         raise ExecutionPlanError(
-            f"An execution plan works a run that routes ALGORITHMIC; this one routes "
-            f"{pipeline.config.routing.name}."
+            f"The execution plan works a run that routes {book.plan.routing.name}; this one "
+            f"routes {pipeline.config.routing.name}."
         )
     change = payload if isinstance(payload, DepthOrderEvent) else None
     asset_id = _event_asset(event)

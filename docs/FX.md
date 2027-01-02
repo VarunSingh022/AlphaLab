@@ -188,6 +188,38 @@ funded as before: its debit is held back from the cash it is paid with, less
 what credits arriving by its date pay. A line is a limit, not a margin: nothing
 is required against it, and no interest is charged unless the run declares it.
 
+**Credit both ways** (v4.5, [ADR-0124](ADR/0124-a-dealer-may-give-credit-in-both-currencies.md)).
+Who trades a pair both ways owes the base when short and the quote when long.
+`other_line` is a second line, in the currency `line` is not in, and each bounds its own:
+
+```python
+spot = FxTerms(
+    "EUR",
+    "USD",
+    FxKind.SPOT,
+    FxValueDateRule(2, ("TARGET",), ("TARGET", "USNY")),
+    line=FxLine("EUR", Decimal("5000000")),
+    other_line=FxLine("USD", Decimal("5500000")),
+)
+```
+
+## Limits
+
+A deal leaves no position, so the account's own position and exposure limits judge it by its
+size and see nothing of the deals already open. Two limits do (v4.5,
+[ADR-0123](ADR/0123-limits-count-currency-deals.md)):
+
+| To bound | State |
+| --- | --- |
+| What is open in one pair | `InstrumentLimit(pair, max_quantity=...)`: its open deals, netted, in its base |
+| What the account has of a currency, or owes | `CurrencyLimit("EUR", max_net=..., max_share=...)` in `RiskLimits.currencies` |
+
+A currency's net is the account's balance in it, what its holdings in it are worth, and both legs
+of every open deal, a non-deliverable one's until it is fixed. `CurrencyLimit(None, ...)` binds each
+currency that has no limit of its own. Both are asked of an order in a pair, judge a swap whole, and
+never refuse a deal that brings the net nearer nothing. A strategy refused by one reads in
+`OrderEvent.breached` what its deal came to and what is allowed, and can ask again for that much.
+
 ## On margin
 
 Most forwards are neither paid for at their deal nor owed on a line. The dealer
@@ -232,8 +264,8 @@ rates, deliverable or not; a spot deal stays funded.
   the dealer calls when what it holds is below the maintenance requirement, for
   enough to restore the initial one, and returns what is beyond the initial one.
   Returns are made first, so what one dealer returns may pay another. A call may
-  also take the cash a working order was to pay with, and that order's fill then
-  stops the run.
+  also take the cash a working order was to pay with. The order is then withdrawn
+  and its strategy told (v4.5, ADR-0118).
 * **Posting is not spending.** Collateral leaves no balance and no equity. It is
   reserved: it cannot be spent, and buying power is less by it.
 * **A covered deal is owed, not paid for.** Its currencies move at its value
@@ -395,6 +427,9 @@ business days before the value date, and the name of its fixing source.
   * from the source the deal names;
   * true on its fixing date;
   * known by the instant it is booked.
+
+  A schedule may hold every rate a source publishes. One that no open deal fixes on does
+  nothing (v4.5), so a strategy may stay out of a month.
 * **The amount** is `notional x (fixing - rate)` in the quote. Paid in the
   base, it is that divided by the fixing. It is rounded once, realized, and
   pending to the value date.

@@ -44,7 +44,13 @@ from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.runtime._pipeline.alternatives import _counted, _working_in
-from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, _PACKAGE_LEGS, _Routed
+from alphalab.runtime._pipeline.common import (
+    _NO_ROUTING,
+    _PACKAGE,
+    _PACKAGE_LEGS,
+    _Routed,
+    _works_slowly,
+)
 from alphalab.runtime._pipeline.economics import _economics_of
 from alphalab.runtime._pipeline.instruments import _strategy_parts
 from alphalab.runtime._pipeline.margin import (
@@ -52,7 +58,7 @@ from alphalab.runtime._pipeline.margin import (
     _trading_step,
     _value_of_one,
 )
-from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
+from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.resale import _sellable
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
 from alphalab.runtime._pipeline.values import _whole_units
@@ -231,11 +237,14 @@ def _puts_off(
     halted position's order kept every other from being reduced. And a package trades
     only at an instant that prices every leg and fills each whole, which need not come.
     So its leg puts a trade off for one instant, the first it might have traded at, and is
-    marked as having. After that the package is in the way.
+    marked as having. After that the package is in the way. Nor one a plan works over a
+    window, which it takes its time to (ADR-0126).
     """
 
     price = state.market_prices.get(order.asset_id)
     if price is None or _stopped(state, order.asset_id, order.side, at, price):
+        return state, False
+    if _works_slowly(state.config, order):
         return state, False
     if _PACKAGE not in order.metadata:
         return state, True
@@ -265,12 +274,13 @@ def _made_way(
     of them is a market order about to trade, which a forced trade waits for
     (:func:`_puts_off`).
 
-    Only an order the run works is the run's to withdraw. One held at a venue is its
-    host's (:meth:`~alphalab.runtime.live.LiveSession.cancel`), and one an execution plan
-    works the plan's: until it is gone, a call records that it placed nothing.
+    Only an order the run works is the run's to withdraw, and the orders a plan works beside
+    it, whose algorithms end with them (ADR-0126). One held at a venue is its
+    host's (:meth:`~alphalab.runtime.live.LiveSession.cancel`), and where a plan works every
+    order each is the plan's: until it is gone, a call records that it placed nothing.
     """
 
-    if state.config.routing is not ExecutionRouting.SIMULATED:
+    if not state.config.routing.simulates(None):
         return state, ()
     ctx = ACCOUNTING_CONTEXT
     side = OMSSide.SELL if trade < 0 else OMSSide.BUY

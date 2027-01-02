@@ -406,10 +406,13 @@ def _payments(
             ratio = index_ratio(terms, period.end, _prints(prints, terms.index, at))
             real = ctx.multiply(ctx.multiply(terms.leg.notional, terms.leg.rate), _tau(period))
             add(period.pays, "indexed", ctx.multiply(real, ratio))
-        final = periods[-1].pays
-        final_price = linker_principal(
-            terms, _prints(prints, terms.index, paid.instant(final)), calendars
-        )
+        final, final_price = periods[-1].pays, Decimal(0)
+        # What it is repaid at is read from prints no one has until it is: asked for only where
+        # the window reaches it (V45-F60).
+        if start <= paid.instant(final) <= end:
+            final_price = linker_principal(
+                terms, _prints(prints, terms.index, paid.instant(final)), calendars
+            )
     elif isinstance(terms, CapFloorTerms):
         periods = leg_periods(terms.leg, terms.start, terms.length, calendars)
         published = _fixing_index(fixings) if terms.leg.compounding is not None else {}
@@ -458,14 +461,11 @@ def _payments(
     settlements = []
     closes = paid.instant(final)
     if start <= closes <= end:
-        if record.last_trade_at is None or record.last_trade_at > closes:
+        last = record.as_of(closes).last_trade_at
+        if last is None or last > closes:
             raise ScheduleValidationError(
                 f"{named} pays its last on {final}, at {closes!r}, and "
-                + (
-                    "declares no last trading instant"
-                    if record.last_trade_at is None
-                    else f"trades until {record.last_trade_at!r}"
-                )
+                + ("declares no last trading instant" if last is None else f"trades until {last!r}")
                 + ": its settlement closes every position, so it stops trading by then. "
                 "Declare InstrumentRecord.last_trade_at at or before it."
             )

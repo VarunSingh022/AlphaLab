@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted** (2026-12-30), under the owner's brief for v4.5.0. It extends ADR-0059. It settles
-findings V45-F08 and V45-F43.
+findings V45-F08 and V45-F43, and, as amended on 2027-01-02, V45-F61.
 
 ---
 
@@ -65,6 +65,11 @@ is refused.
 A multiplier, a settlement style and a contract's value are not among the terms a revision states.
 A position is booked by one set of economics for its life. A lot and a least order say what may be
 traded and nothing of what is held, so either may change while a position is open.
+
+**When it ends may change** (amended 2027-01-02, V45-F61). A company defaults and its protection ends that
+week; a note is redeemed early. The record had to say so from the start, where a strategy reads it. A
+revision now states `last_trade_at`, the contract trades and is paid until then, and a strategy is shown the
+end that stood before. It can be brought forward and not put off.
 
 ## 6. The least order is asked of every order
 

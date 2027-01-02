@@ -37,6 +37,11 @@ from alphalab.oms.ids import OrderId
 _ZERO: Final = Decimal("0")
 
 
+#: On an order that names one: which of its run's execution algorithms works it (v4.5,
+#: ADR-0126), as its terms named it.
+_ALGORITHM: Final = "algorithm"
+
+
 @slot_init
 @dataclass(frozen=True, slots=True)
 class Order:

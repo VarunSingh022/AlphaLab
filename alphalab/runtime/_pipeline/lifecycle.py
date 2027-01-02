@@ -47,7 +47,7 @@ from alphalab.runtime._pipeline.instruments import (
     _opened_at,
     _sector_for,
 )
-from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
+from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.values import _in_budget_currency
 from alphalab.runtime._pipeline.venues import _simulator_for
 from alphalab.runtime.exceptions import RuntimeValidationError
@@ -78,7 +78,7 @@ def _fund_refusal(
             f"till cancelled, not {terms.order_type.name} {terms.time_in_force.name}. A day order "
             "would expire at the close it is dealt after."
         )
-    if state.config.routing is ExecutionRouting.ALGORITHMIC:
+    if state.config.routing.works(terms.algorithm):
         return f"{named} is an open-ended fund, dealt once at its NAV: no algorithm works it."
     calendar = state.config.calendars.calendar_for(fund.exchange)
     if calendar is None:

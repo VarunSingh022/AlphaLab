@@ -132,6 +132,25 @@ class BucketExposure:
     projected_gross: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class CurrencyExposure:
+    """What an account has net of one currency an order deals in, before and after it.
+
+    What a :class:`~alphalab.risk.limits.CurrencyLimit` reads (v4.5, ADR-0123). The gate does
+    not read the book: the caller adds up what the account has of the currency and owes in it.
+
+    Attributes:
+        currency: The currency: not the account's own.
+        committed_net: Its balance, what is held in it and what its open deals bring and take,
+            counting working orders, before the order. In the base currency, signed.
+        projected_net: The same, after it.
+    """
+
+    currency: str
+    committed_net: Decimal
+    projected_net: Decimal
+
+
 @slot_init
 @dataclass(frozen=True, slots=True)
 class RiskProjection:
@@ -162,6 +181,8 @@ class RiskProjection:
             states it (v4.4, V44-F23): a purchase past a short is charged for the
             long it opens, and pays for the cover with it. ``None`` otherwise.
         payable: The cash there is to pay it.
+        dealt: What the instrument's deals still open come to, signed, which no position
+            holds: a currency pair's, in units of its base (v4.5, ADR-0123).
     """
 
     asset_id: str
@@ -180,6 +201,7 @@ class RiskProjection:
     margin_equity: Decimal | None = None
     payment: Decimal | None = None
     payable: Decimal | None = None
+    dealt: Decimal = _ZERO
 
     @property
     def increases_exposure(self) -> bool:
@@ -199,6 +221,20 @@ class RiskProjection:
 
         return ACCOUNTING_CONTEXT.multiply(abs(self.projected_position), self.price)
 
+    @property
+    def grown_to(self) -> Decimal | None:
+        """The size of what is held once the order fills, :attr:`dealt` with it, where it grows.
+
+        What an instrument's own position limits read. ``None`` for an order that makes it no
+        larger, and opens nothing on the other side.
+        """
+
+        if not self.dealt:
+            return abs(self.projected_position) if self.increases_exposure else None
+        before = ACCOUNTING_CONTEXT.add(self.committed_position, self.dealt)
+        after = ACCOUNTING_CONTEXT.add(self.projected_position, self.dealt)
+        return abs(after) if _grows(before, after) else None
+
 
 def project(
     state: RiskState,
@@ -211,6 +247,7 @@ def project(
     margin: tuple[Decimal, Decimal] | None = None,
     payment: tuple[Decimal, Decimal] | None = None,
     lent: Decimal | None = None,
+    dealt: Decimal = _ZERO,
 ) -> RiskProjection:
     """Project the book after ``request``, counting ``working`` orders.
 
@@ -232,6 +269,8 @@ def project(
             (v4.4, V44-F55). Added to what is available only when the order's growth
             is charged more than the cash there is, so an order the cash covers is
             judged, and recorded, on the cash.
+        dealt: What a currency pair's open deals come to, which ``position`` does not hold
+            (v4.5, ADR-0123). Read by the instrument's own limits alone.
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -301,6 +340,7 @@ def project(
         None if margin is None else margin[1],  # margin_equity
         None if payment is None else payment[0],  # payment
         None if payment is None else payment[1],  # payable
+        dealt,
     )
 
 

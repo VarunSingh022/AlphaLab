@@ -72,7 +72,7 @@ is the margin posted against it, which :attr:`CashPosition.posted` counts.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -381,24 +381,24 @@ class _Unsettled(tuple[PendingSettlement, ...]):
     A tuple of them, equal to any other and used as one. A run asks the same few
     questions of every entry on every record -- whether one has settled, what they
     move and when -- and a book with thousands of trades to settle answered each by
-    reading them all again. The answers stay with the entries instead, and an index
-    one entry longer is answered from the shorter one's answer and that entry.
+    reading them all again. The answers stay with the entries instead, and a longer
+    index is answered from the shorter one's answer and the entries since
+    (:meth:`read`).
 
     Attributes:
         settles: The first instant one of them settles at; infinity for none.
         oldest: The first one traded, or ``None`` for none.
         delivers: Whether one is an exchange's units, delivered later (FUT-037).
         fixes_by: The first value date of an NDF not yet fixed (ADR-0067); infinity for none.
-        answers: What a reader elsewhere worked out from them, by its name.
-        before: What was worked out from every entry but the last, and the last.
+        answers: What a reader elsewhere worked out from the first of them, by its name: from
+            how many, by what, and the answer.
     """
 
     settles: float
     oldest: PendingSettlement | None
     delivers: bool
     fixes_by: float
-    answers: dict[str, Any]
-    before: tuple[dict[str, Any], PendingSettlement] | None
+    answers: dict[str, tuple[int, object, Any]]
 
     @classmethod
     def of(cls, entries: Iterable[PendingSettlement]) -> _Unsettled:
@@ -410,7 +410,6 @@ class _Unsettled(tuple[PendingSettlement, ...]):
         index.delivers = any(entry.delivery is not None for entry in index)
         index.fixes_by = min(map(_fixes_by, index), default=math.inf)
         index.answers = {}
-        index.before = None
         return index
 
     def grown(self, new: PendingSettlement) -> _Unsettled:
@@ -423,9 +422,33 @@ class _Unsettled(tuple[PendingSettlement, ...]):
         index.oldest = new if self.oldest is None else min(self.oldest, new, key=_traded)
         index.delivers = self.delivers or new.delivery is not None
         index.fixes_by = min(self.fixes_by, _fixes_by(new))
-        index.answers = {}
-        index.before = (self.answers, new)
+        # Each says how many entries it is of, so what is added since is what it lacks. A deal in
+        # two currencies adds two, and no reader asks between them (v4.5, V45-F66).
+        index.answers = self.answers.copy()
         return index
+
+    def read[Answer](
+        self,
+        name: str,
+        by: object,
+        more: Callable[[Answer | None, Iterable[PendingSettlement]], Answer],
+    ) -> Answer:
+        """What ``more`` makes of all the entries, kept under ``name`` while ``by`` is the same.
+
+        ``more`` takes what it made of the first of them, or ``None`` for none yet, and the
+        entries since.
+        """
+
+        kept = self.answers.get(name)
+        if kept is None or kept[1] != by:
+            found = more(None, self)
+        elif kept[0] == len(self):
+            answer: Answer = kept[2]
+            return answer
+        else:
+            found = more(kept[2], self[kept[0] :])
+        self.answers[name] = (len(self), by, found)
+        return found
 
     def __reduce__(self) -> tuple[Any, ...]:
         """Copied and pickled as its entries, which are all it says."""

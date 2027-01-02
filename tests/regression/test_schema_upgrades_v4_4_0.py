@@ -76,7 +76,7 @@ NEWEST = {
 
 
 #: The formats v4.5 has moved on from the ones frozen here, and to which version.
-SINCE = {"instrument": 6, "pipeline": 11, "portfolio": 7}
+SINCE = {"allocation": 5, "instrument": 6, "pipeline": 11, "portfolio": 7}
 
 
 def _text(name: str) -> str:

@@ -461,7 +461,7 @@ def test_a_divided_run_is_written_at_the_versions_that_say_so() -> None:
     payload = json.loads(serialize(capture_replay(divided.paused(10))))
     pipeline = payload["run"]["pipeline"]
     assert pipeline["schema_version"] == PIPELINE_SNAPSHOT_SCHEMA - 1
-    assert pipeline["allocation"]["schema_version"] == ALLOCATION_SNAPSHOT_SCHEMA
+    assert pipeline["allocation"]["schema_version"] == ALLOCATION_SNAPSHOT_SCHEMA - 1
     for part, older in ((pipeline, 9), (pipeline["allocation"], 3)):
         was, part["schema_version"] = part["schema_version"], older
         with pytest.raises(StateDecodeError, match="declares schema version"):

@@ -171,7 +171,8 @@ def test_an_ndf_is_dealt_fixed_and_settled_by_hand() -> None:
     ("fixing", "reason"),
     [
         (replace(THE_FIXING, source="another source"), "from the source the deal names"),
-        (replace(THE_FIXING, as_of=utc(4, 8, 12)), "fixes on 2025-08-04"),
+        # A rate no deal needs is passed by (v4.5, V45-F62), and the deal is then not fixed.
+        (replace(THE_FIXING, as_of=utc(4, 8, 12)), "fixes on 2025-08-05 and reached its value"),
         (FxRate("INR", "USD", D("0.0119"), FIXING_AT, SOURCE), "never inverted"),
         (replace(THE_FIXING, as_of=utc(5, 8, 13)), "not known before it is made"),
     ],

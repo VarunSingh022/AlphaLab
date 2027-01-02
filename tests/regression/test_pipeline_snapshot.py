@@ -469,7 +469,7 @@ def test_the_nested_snapshots_declare_their_own_versions() -> None:
     payload = _payload(state)
 
     # Every instant is decimal seconds: the versions v4.3 wrote (ADR-0092).
-    assert payload["allocation"]["schema_version"] == 3 == ALLOCATION_SNAPSHOT_SCHEMA - 1
+    assert payload["allocation"]["schema_version"] == 3 == ALLOCATION_SNAPSHOT_SCHEMA - 2
     assert payload["oms"]["schema_version"] == 2 == OMS_SNAPSHOT_SCHEMA - 1
     # Version 5: the account states nothing about its forwards (ADR-0084).
     assert payload["portfolio"]["schema_version"] == 5 == PORTFOLIO_SNAPSHOT_SCHEMA - 2

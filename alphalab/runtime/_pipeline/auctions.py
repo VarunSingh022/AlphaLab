@@ -49,6 +49,7 @@ from alphalab.runtime._pipeline.common import (
     _MISSED_OPEN,
     _NO_ROUTING,
     _PACKAGE,
+    _is_parent,
     _Routed,
 )
 from alphalab.runtime._pipeline.displayed import (
@@ -99,6 +100,8 @@ def _expire_due(
     expired: list[OMSOrder] = []
     for order_id in state.oms.working_orders_for(asset_id):
         order = current.oms.orders.find(order_id)
+        if _is_parent(state.config, order):
+            continue  # its plan's to end
         if order.expire_at is not None and timestamp >= order.expire_at:
             current = _expire(current, order, timestamp)
             expired.append(current.oms.orders.find(order_id))
@@ -430,9 +433,9 @@ def _uncross(
     trades: list[CoreTrade] = []
     for order_id in state.oms.working_orders_for(asset_id):
         order = current.oms.orders.find(order_id)
-        if _PACKAGE in order.metadata or order.is_closed:
-            # A leg trades with its package, never in an auction alone (ADR-0062), and one
-            # that has made way for its alternative not at all (ADR-0099).
+        if _PACKAGE in order.metadata or order.is_closed or _is_parent(state.config, order):
+            # A leg trades with its package, never in an auction alone (ADR-0062), one that has
+            # made way for its alternative not at all (ADR-0099), and a parent by its children.
             continue
         if not _ready(order, event.timestamp) or _decided_at_close(state, order, event):
             # Still on its way to the market (ADR-0060), or decided as this bar
@@ -573,9 +576,10 @@ def _fill_working_orders(
     trades: list[CoreTrade] = []
     for order_id in _in_turn(state, event, asset_id, before):
         order = current.oms.orders.find(order_id)
-        if _PACKAGE in order.metadata or order.is_closed:
-            # A leg is worked with its package, at a slice close (ADR-0062), and one that
-            # has made way for its alternative above has no turn left (ADR-0099).
+        if _PACKAGE in order.metadata or order.is_closed or _is_parent(state.config, order):
+            # A leg is worked with its package, at a slice close (ADR-0062), one that has made
+            # way for its alternative above has no turn left (ADR-0099), and a parent is its
+            # plan's (ADR-0126).
             continue
         if not _ready(order, event.timestamp) or _decided_at_close(state, order, event):
             # Still on its way to the market (ADR-0060), or decided as this bar

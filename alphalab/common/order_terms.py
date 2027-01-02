@@ -127,12 +127,16 @@ class OrderTerms:
             fills is taken from the others, and one left with nothing is withdrawn.
             ``None`` for an order that is no alternative to another. Written only
             when set.
+        algorithm: Which of the run's execution algorithms works it in children, by the name
+            its plan gives one (v4.5, ADR-0126). ``None`` for what the plan does with an order
+            that names none: work it as it works every order in the instrument, or leave it to
+            meet the market whole. Written only when set.
 
     Raises:
         AlphaLabValidationError: If a price is missing for the type or given
             for a type that has none, a price is not finite, ``expire_at`` is
             missing for ``GTD`` or given for a lifetime that has none, an
-            auction order is a stop, or a venue or a name is blank.
+            auction order is a stop, or a venue, an algorithm or a name is blank.
     """
 
     order_type: OrderType = OrderType.MARKET
@@ -142,9 +146,10 @@ class OrderTerms:
     expire_at: float | None = None
     venue: str | None = None
     one_of: str | None = None
+    algorithm: str | None = None
 
     def __serializable__(self) -> dict[str, Any]:
-        """The terms' fields, ``venue`` and ``one_of`` only when the order names them."""
+        """The terms' fields, the last three only when the order names them."""
 
         return {
             "order_type": self.order_type,
@@ -154,6 +159,7 @@ class OrderTerms:
             "expire_at": self.expire_at,
             **({"venue": self.venue} if self.venue is not None else {}),
             **({"one_of": self.one_of} if self.one_of is not None else {}),
+            **({"algorithm": self.algorithm} if self.algorithm is not None else {}),
         }
 
     def __post_init__(self) -> None:
@@ -162,6 +168,13 @@ class OrderTerms:
         if self.one_of is not None and not (isinstance(self.one_of, str) and self.one_of.strip()):
             raise AlphaLabValidationError(
                 f"Orders that are alternatives share a name, got {self.one_of!r}."
+            )
+        if self.algorithm is not None and not (
+            isinstance(self.algorithm, str) and self.algorithm.strip()
+        ):
+            raise AlphaLabValidationError(
+                f"An execution algorithm is named as the run's plan names it, got "
+                f"{self.algorithm!r}."
             )
         _price(self.limit_price, "limit price")
         _price(self.stop_price, "stop price")

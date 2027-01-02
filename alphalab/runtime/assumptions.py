@@ -156,7 +156,7 @@ class ExecutionAssumptions:
     def simulated(self) -> bool:
         """Whether a simulator executed the run's orders, whole or in children."""
 
-        return self.routing.name in ("SIMULATED", "ALGORITHMIC")
+        return self.routing.name in ("SIMULATED", "ALGORITHMIC", "NAMED")
 
     @property
     def optimistic(self) -> tuple[str, ...]:

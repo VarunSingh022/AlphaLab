@@ -229,10 +229,10 @@ def test_an_ndfs_fixing_and_an_amended_payment_leave_an_index_too() -> None:
 
 def test_open_ndfs_are_not_read_until_one_is_due() -> None:
     class Watched(_Unsettled):
-        read = 0
+        walks = 0
 
         def __iter__(self) -> Iterator[PendingSettlement]:
-            type(self).read += 1
+            type(self).walks += 1
             return super().__iter__()
 
     fixes = date(2026, 1, 5)
@@ -246,9 +246,9 @@ def test_open_ndfs_are_not_read_until_one_is_due() -> None:
     state: Any = SimpleNamespace(
         config=SimpleNamespace(instruments=pairs), portfolio=SimpleNamespace(unsettled=index)
     )
-    Watched.read = 0
+    Watched.walks = 0
     _require_ndfs_fixed(state, 4.9)
-    assert Watched.read == 0
+    assert Watched.walks == 0
     with pytest.raises(RuntimeValidationError, match="T-4 fixes on 2026-01-05 and reached its"):
         _require_ndfs_fixed(state, 5.0)
 
@@ -259,6 +259,70 @@ def test_an_index_is_copied_and_pickled_as_its_entries() -> None:
     for made in (copy.copy(index), copy.deepcopy(index), pickle.loads(pickle.dumps(index))):
         assert made == index and isinstance(made, _Unsettled)
         assert made.settles == 3.0 and made.answers == {}
+
+
+def test_an_answer_is_carried_past_every_entry_since_it_was_given() -> None:
+    """A deal in two currencies adds two entries, and nobody asks between them (v4.5, V45-F66)."""
+
+    read: list[int] = []
+
+    def counted(found: int | None, entries: Iterable[PendingSettlement]) -> int:
+        held = len(tuple(entries))
+        read.append(held)
+        return (found or 0) + held
+
+    index: tuple[PendingSettlement, ...] = ()
+    for step in range(6):
+        index = settle_pending(
+            index, 1.0, PendingSettlement(f"T-{step}", "A", "USD", D(5), D(1), 1.0, 3.0 + step)
+        )
+    assert isinstance(index, _Unsettled)
+    assert [index.read("all", "us", counted) for _ in range(3)] == [6, 6, 6]
+    one = settle_pending(index, 1.0, PendingSettlement("T-6", "A", "USD", D(5), D(1), 1.0, 9.0))
+    two = settle_pending(one, 1.0, PendingSettlement("T-7", "A", "USD", D(5), D(1), 1.0, 9.0))
+    assert isinstance(two, _Unsettled) and isinstance(one, _Unsettled)
+    assert two.read("all", "us", counted) == 8
+    assert read == [6, 2]
+    # The one between them answers for itself, as does another asked by something else.
+    assert one.read("all", "us", counted) == 7 and two.read("all", "them", counted) == 8
+    assert read == [6, 2, 1, 8]
+    # What has settled leaves an index that has answered nothing.
+    left = settle_pending(two, 3.5)
+    assert isinstance(left, _Unsettled) and left.answers == {}
+    assert left.read("all", "us", counted) == 7
+
+
+def test_what_awaits_settlement_abroad_is_converted_once() -> None:
+    """Each trade abroad is turned into the account's currency when it is booked, and again only
+    when the rate moves: until v4.5 all of them were, on every record (V45-F66)."""
+
+    turned: list[Decimal] = []
+
+    class Counted(FxRates):
+        def convert(self, amount: Decimal, *args: Any, **kwargs: Any) -> Any:
+            turned.append(amount)
+            return super().convert(amount, *args, **kwargs)
+
+    state = ExecutionPipeline.initialize(
+        backtest_config("S", starting_cash=D(10**9)).pipeline,
+        running_strategy_state("S", Turns()),
+        1.0,
+    )
+    index: tuple[PendingSettlement, ...] = ()
+    multiplied: list[int] = []
+    for step in range(200):
+        index = settle_pending(
+            index, 1.0, PendingSettlement(f"T-{step}", "A", "JPY", D(1000 + step), D(1), 1.0, 9.0)
+        )
+        rate = D("0.0067") if step < 150 else D("0.0068")
+        rates = Counted({("JPY", "USD"): FxRate("JPY", "USD", rate, 1.0, "test")})
+        portfolio = evolve(state.portfolio, unsettled=index)
+        risk = risk_sync._sync_risk_from_portfolio(state.risk, portfolio, None, rates, as_of=2.0)
+        by_hand = sum(((D(1000 + n) * rate).quantize(D("0.01")) for n in range(step + 1)), D(0))
+        assert risk.buying_power == D(10**9) - by_hand
+        answer = index.answers["JPY in USD"]  # type: ignore[attr-defined]
+        multiplied.append(answer[0])
+    assert multiplied == list(range(1, 201)) and turned == []
 
 
 # --------------------------------------------------------------------------- #

@@ -24,10 +24,15 @@ from alphalab.execution.latency import ConstantLatency
 from alphalab.execution.policy import FillTiming, ImmediateFill
 from alphalab.execution.report import ExecutionReport
 from alphalab.market.bar import IntervalUnit
+from alphalab.oms.order import _ALGORITHM
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.risk.decision import RiskDecision
-from alphalab.runtime._pipeline.model import ExecutionPipelineState, SettlementRefusal
-from alphalab.strategy.events import IntentKind
+from alphalab.runtime._pipeline.model import (
+    ExecutionPipelineConfig,
+    ExecutionPipelineState,
+    SettlementRefusal,
+)
+from alphalab.strategy.events import Intent, IntentKind
 
 
 @slot_init
@@ -172,6 +177,23 @@ _SESSION_UNITS: Final = frozenset({IntervalUnit.DAY, IntervalUnit.WEEK, Interval
 _HELD_TIMINGS: Final = frozenset({FillTiming.NEXT_EVENT, FillTiming.NEXT_OPEN})
 
 
+def _is_parent(config: ExecutionPipelineConfig, order: OMSOrder) -> bool:
+    """Whether the run's execution plan works ``order`` in children, and the run does not."""
+
+    return config.routing.works(order.metadata.get(_ALGORITHM))
+
+
+def _works_slowly(config: ExecutionPipelineConfig, order: OMSOrder) -> bool:
+    """Whether ``order`` is a plan's parent in a run that fills its other orders itself.
+
+    A market order that is not about to trade, whatever its terms say: what would wait for one
+    does not wait for it (ADR-0126). Where a plan works every order, what would wait is its
+    parent too, and waits as it did.
+    """
+
+    return config.routing.simulates(None) and _is_parent(config, order)
+
+
 def _limits_passed(decision: RiskDecision) -> tuple[tuple[str, Decimal, Decimal], ...]:
     """Each limit a refusal found passed: the rule, what it came to and what is allowed (v4.5)."""
 
@@ -180,10 +202,25 @@ def _limits_passed(decision: RiskDecision) -> tuple[tuple[str, Decimal, Decimal]
     )
 
 
-def _asked_by(*strategy_ids: str) -> tuple[StrategyContribution, ...]:
-    """Who asked for what became no part of an order: each with a share of nothing."""
+def _asked_by(
+    *strategy_ids: str, tags: tuple[tuple[str, ...], ...] = ()
+) -> tuple[StrategyContribution, ...]:
+    """Who asked for what became no part of an order: each with a share of nothing.
 
-    return tuple(StrategyContribution(strategy_id, Decimal("0")) for strategy_id in strategy_ids)
+    ``tags`` is what each called what it asked for, where one named it (ADR-0125).
+    """
+
+    named = tags or ((),) * len(strategy_ids)
+    return tuple(
+        StrategyContribution(strategy_id, Decimal("0"), called)
+        for strategy_id, called in zip(strategy_ids, named, strict=True)
+    )
+
+
+def _whose(intent: Intent) -> tuple[StrategyContribution, ...]:
+    """The strategy of ``intent``, an instruction or a package that came to nothing."""
+
+    return _asked_by(intent.strategy_id, tags=((intent.tag,),) if intent.tag else ())
 
 
 def _with_untold(

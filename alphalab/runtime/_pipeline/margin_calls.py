@@ -26,7 +26,13 @@ from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.risk.events import BuyIn, MarginCall
-from alphalab.runtime._pipeline.common import _NO_ROUTING, _PACKAGE, BUY_IN, _Routed
+from alphalab.runtime._pipeline.common import (
+    _NO_ROUTING,
+    _PACKAGE,
+    BUY_IN,
+    _Routed,
+    _works_slowly,
+)
 from alphalab.runtime._pipeline.forced import (
     _at_once,
     _Forced,
@@ -85,7 +91,7 @@ def _to_reduce(
                 current, stands = _puts_off(current, order, at)
                 if stands:
                     return current, None
-                if _PACKAGE not in order.metadata:
+                if _PACKAGE not in order.metadata and not _works_slowly(current.config, order):
                     waiting.add(holding.asset_id)
     prices = current.market_prices
     trading: list[MarginHolding] = []
@@ -363,6 +369,8 @@ def _covering_order_working(
     for order_id in state.oms.working_orders_for(asset_id):
         order = state.oms.orders.find(order_id)
         if order.side is OMSSide.BUY and order.order_type is OrderType.MARKET:
+            if _works_slowly(state.config, order):
+                continue
             if _PACKAGE not in order.metadata:
                 return state, True
             state, stands = _puts_off(state, order, at)

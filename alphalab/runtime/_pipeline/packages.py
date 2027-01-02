@@ -57,9 +57,9 @@ from alphalab.runtime._pipeline.common import (
     _PACKAGE_LEGS,
     _REST_TURNS,
     _REST_UNTIL,
-    _asked_by,
     _limits_passed,
     _Routed,
+    _whose,
 )
 from alphalab.runtime._pipeline.displayed import _Book, _book_for, _Taken
 from alphalab.runtime._pipeline.economics import _economics_of
@@ -79,7 +79,7 @@ from alphalab.runtime._pipeline.margin import (
     _package_margin_refusal,
     _venue_blocks,
 )
-from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
+from alphalab.runtime._pipeline.model import ExecutionPipelineState
 from alphalab.runtime._pipeline.records import (
     _market_price,
     _settlement_refusal,
@@ -507,7 +507,12 @@ def _packages_requested(
 def _package_refusal(state: ExecutionPipelineState, intent: Intent) -> str | None:
     """Why ``intent`` cannot be a package at all, or ``None`` (ADR-0062 section 1)."""
 
-    if state.config.routing is not ExecutionRouting.SIMULATED:
+    if intent.terms.algorithm is not None:
+        return (
+            f"A package's legs trade together at one instant, and {intent.terms.algorithm!r} "
+            "works an order over a window."
+        )
+    if not state.config.routing.simulates(None):
         return (
             f"A package's legs are worked together by the simulator, and this run routes "
             f"{state.config.routing.name}."
@@ -555,7 +560,7 @@ def _refuse_package(
     )
     strategy = state.strategy
     said = OrderNews(
-        refused.event_id, _asked_by(intent.strategy_id), reason=reason, refused=intent.instrument,
+        refused.event_id, _whose(intent), reason=reason, refused=intent.instrument,
         breached=breached,
     )  # fmt: skip
     return evolve(
@@ -618,6 +623,7 @@ def _place_package(
             correlation_id=intent.correlation_id,
             timestamp=intent.timestamp,
             metadata=intent.metadata,
+            tag=intent.tag,
         )
         for leg in legs
         for intent in group

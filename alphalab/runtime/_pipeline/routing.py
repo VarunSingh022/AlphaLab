@@ -265,8 +265,11 @@ def _route_requests(
 
     breached: MarginPosition | _Standing | bool | None = False  # not yet asked
     shown_in = _about(event) if requests else None
-    simulated = state.config.routing is ExecutionRouting.SIMULATED
+    routing = state.config.routing
+    simulated = routing is ExecutionRouting.SIMULATED
     for request in requests:
+        if routing is ExecutionRouting.NAMED:
+            simulated = request.terms.algorithm is None
         # An order that would increase a position while the account is below
         # its maintenance margin is refused: only reductions trade while a
         # margin call is open (FUT-017). Asked once, and only when one would.
@@ -608,7 +611,7 @@ def _allocate(
         return allocation, requests, ()
     return allocation, requests, tuple(
         OrderNews(
-            each.refusal_id, _asked_by(*each.strategy_ids), reason=each.reason,
+            each.refusal_id, _asked_by(*each.strategy_ids, tags=each.tags), reason=each.reason,
             refused=each.asset_id,
         )
         for each in declined
@@ -631,15 +634,16 @@ def _pays_a_currency(state: ExecutionPipelineState, asset_id: str) -> bool:
     """Whether a sale of ``asset_id`` is a currency paid out of the account's own cash.
 
     A deal for both currencies, spot or forward, is: :func:`_currency_cash_refusal` refuses one
-    the account has not the money for by its value date. One dealt on a line, and a
-    non-deliverable, pay nothing they sell, and a sale of one is a short like any other.
+    the account has not the money for by its value date. One whose line lets the base be owed,
+    and a non-deliverable, pay nothing they sell, and a sale of one is a short like any other.
     """
 
     record = _fx_record(state, asset_id)
     if record is None:
         return False
     assert isinstance(record.terms, FxTerms)  # the registry's fx_pairs says so
-    return record.terms.kind is not FxKind.NDF and record.terms.line is None
+    terms = record.terms
+    return terms.kind is not FxKind.NDF and terms.line_in(terms.base) is None
 
 
 def _instrument_grid(

@@ -53,10 +53,13 @@ class TermsRevision:
         margin: What holding it requires, of every position from then on.
         resale: When what was bought may be sold.
         conversion: What it may be converted into: a ratio a split of the share restates.
+        last_trade_at: The last instant it trades, at ``effective_at`` or after it: a contract
+            that ends before its day -- at a credit event, an early redemption, a takeover --
+            stops trading when that is known, and its record says so from then on and not before.
 
     Raises:
-        InstrumentInputError: If ``effective_at`` is no instant, nothing is stated, or something
-            stated is not what it should be.
+        InstrumentInputError: If ``effective_at`` is no instant, nothing is stated, something
+            stated is not what it should be, or it stops trading before it is said to.
     """
 
     effective_at: float
@@ -67,6 +70,7 @@ class TermsRevision:
     margin: MarginTerms | None = None
     resale: SettlementRule | None = None
     conversion: ConversionTerms | None = None
+    last_trade_at: float | None = None
 
     def __post_init__(self) -> None:
         at = self.effective_at
@@ -94,6 +98,20 @@ class TermsRevision:
                 raise InstrumentInputError(
                     f"A revision's {name} is a {kind.__name__} or None, got {value!r}."
                 )
+        last = self.last_trade_at
+        if last is not None:
+            stated += 1
+            if (
+                isinstance(last, bool)
+                or not isinstance(last, int | float)
+                or not math.isfinite(last)
+                or last < self.effective_at
+            ):
+                raise InstrumentInputError(
+                    f"A revision's last trading instant is one at {self.effective_at!r}, when it "
+                    f"takes effect, or after it, got {last!r}."
+                )
+            object.__setattr__(self, "last_trade_at", kept_instant(last))
         if not stated:
             raise InstrumentInputError(
                 f"The revision at {self.effective_at!r} states nothing that changed."
@@ -145,6 +163,8 @@ def revisions_to_primitives(revisions: tuple[TermsRevision, ...]) -> list[dict[s
             entry["resale"] = _rule_to_primitives(revision.resale)
         if revision.conversion is not None:
             entry["conversion"] = conversion_to_primitives(revision.conversion)
+        if revision.last_trade_at is not None:
+            entry["last_trade_at"] = revision.last_trade_at
         written.append(entry)
     return written
 
@@ -165,7 +185,7 @@ def revisions_from_primitives(value: Any, where: str = "revisions") -> tuple[Ter
 def _revision(entry: Mapping[str, Any]) -> TermsRevision:
     held = set(entry) - {
         "effective_at", "tick", "lot", "minimum_notional", "settlement", "margin", "resale",
-        "conversion",
+        "conversion", "last_trade_at",
     }  # fmt: skip
     if held:
         raise ValueError(f"a revision states no {', '.join(sorted(held))}")
@@ -181,4 +201,5 @@ def _revision(entry: Mapping[str, Any]) -> TermsRevision:
         margin_from_primitives(entry.get("margin")),
         None if resale is None else _rule_from_primitives(resale),
         conversion_from_primitives(entry.get("conversion")),
+        None if entry.get("last_trade_at") is None else stated_instant(entry["last_trade_at"]),
     )

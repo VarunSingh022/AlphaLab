@@ -310,17 +310,15 @@ def _netted(
 def _settlement(
     record: InstrumentRecord, per_unit: Decimal, closes: float, label: str, named: str
 ) -> ScheduledSettlement:
-    if record.last_trade_at is None or record.last_trade_at > closes:
+    last = record.as_of(closes).last_trade_at
+    if last is None or last > closes:
         raise ScheduleValidationError(
             f"{named} settles at {closes!r} ({label}), and "
-            + (
-                "declares no last trading instant"
-                if record.last_trade_at is None
-                else f"trades until {record.last_trade_at!r}"
-            )
+            + ("declares no last trading instant" if last is None else f"trades until {last!r}")
             + ": its settlement closes every position, so it stops trading by then. Declare "
-            "InstrumentRecord.last_trade_at at or before it -- a contract that ends early, at a "
-            "credit event or an early redemption, stops trading then."
+            "InstrumentRecord.last_trade_at at or before it -- and for a contract that ends early, "
+            "at a credit event or an early redemption, a TermsRevision.last_trade_at effective "
+            "when that is published: the record says so from then on, and not before."
         )
     price = _settlement_price(record, per_unit, named)
     return ScheduledSettlement(

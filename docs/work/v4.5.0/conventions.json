@@ -418,6 +418,61 @@
    "read_on": "2027-01-02",
    "assumption": "Each purchase is taxed; the tax is on a day's net purchases",
    "used_for": "S45-09, V45-F56"
+  },
+  {
+   "id": "M39",
+   "market": "United States",
+   "convention": "The reference index for a day of a Treasury inflation-indexed security is read between the consumer price indexes of the third and the second month before, by the day of the month; it and the index ratio are cut to six decimals and rounded to five",
+   "publisher": "Department of the Treasury, 31 CFR Part 356, Appendix B, section I.B",
+   "source": "https://www.law.cornell.edu/cfr/text/31/appendix-B_to_part_356",
+   "document_date": "in force",
+   "read_on": "2027-01-02",
+   "assumption": "The sentence on precision was read in a copy of the regulation",
+   "used_for": "S45-14, V45-F60"
+  },
+  {
+   "id": "M40",
+   "market": "United States",
+   "convention": "No consumer price index was published for October 2025. The Treasury uses 325.604 for it, worked out from September's by its own rule",
+   "publisher": "Department of the Treasury, press release sb0324",
+   "source": "https://home.treasury.gov/news/press-releases/sb0324",
+   "document_date": "2025",
+   "read_on": "2027-01-02",
+   "assumption": "none",
+   "used_for": "S45-14"
+  },
+  {
+   "id": "M41",
+   "market": "European Union",
+   "convention": "A currency-hedged share class of a UCITS is not hedged beyond 105% of its net asset value, nor short of 95% of the part of it that is to be hedged, and neither is carried from month to month",
+   "publisher": "European Securities and Markets Authority, Opinion on UCITS share classes, ESMA34-43-296, paragraph 26",
+   "source": "https://www.esma.europa.eu/sites/default/files/library/opinion_on_ucits_share_classes.pdf",
+   "document_date": "2017-01-30",
+   "read_on": "2027-01-02",
+   "assumption": "none",
+   "used_for": "S45-20, V45-F63"
+  },
+  {
+   "id": "M42",
+   "market": "United Kingdom",
+   "convention": "The closing spot rate most funds are measured by is fixed at 4 p.m. in London: the median of what is seen in the five minutes around it, from two and a half before to two and a half after",
+   "publisher": "FTSE Russell, WMR FX Benchmarks methodology, version 32, section 4.4",
+   "source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/wmr-fx-methodology.pdf",
+   "document_date": "2026-11",
+   "read_on": "2027-01-02",
+   "assumption": "The experiment samples every 30 seconds and not each second",
+   "used_for": "S45-20"
+  },
+  {
+   "id": "M43",
+   "market": "Several",
+   "convention": "The days New York, the euro's payment system and Tokyo do not settle money",
+   "publisher": "Federal Reserve, K.8; European Central Bank; Cabinet Office of Japan",
+   "source": "https://www.federalreserve.gov/aboutthefed/k8.htm",
+   "document_date": "2026-12-31",
+   "read_on": "2027-01-02",
+   "assumption": "The pages give 2026 and later. The days of 2023 to 2025 are worked out from the same holidays, and Tokyo's banks are taken to close from 31 December to 3 January",
+   "used_for": "S45-12, S45-19"
   }
  ]
 }

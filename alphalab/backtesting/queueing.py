@@ -133,6 +133,12 @@ def queued_run(config: RunConfig, model: QueueModel | None) -> QueueBook | None:
             "A queue model governs simulated resting orders, and this run routes EXTERNAL: "
             "its orders are its venue's to fill."
         )
+    if routing is ExecutionRouting.NAMED:
+        raise QueueModelError(
+            "A queue model governs a run's own resting orders or its plan's children, and under a "
+            "plan that works only the orders that name an algorithm there are both: name how "
+            "every order is worked (ExecutionPlan.default), or give no queue model."
+        )
     return QueueBook(model)
 
 

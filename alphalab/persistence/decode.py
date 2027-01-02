@@ -321,6 +321,10 @@ def as_order_terms(value: Any, field: str) -> OrderTerms:
             one_of=None
             if payload.get("one_of") is None
             else as_str(payload["one_of"], f"{field}.one_of"),
+            # Written only when an order names how it is worked (v4.5, ADR-0126).
+            algorithm=None
+            if payload.get("algorithm") is None
+            else as_str(payload["algorithm"], f"{field}.algorithm"),
         )
     except AlphaLabValidationError as exc:
         raise StateDecodeError(f"{field} are not valid order terms: {exc}") from exc

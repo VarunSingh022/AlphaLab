@@ -19,7 +19,7 @@ from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.core.order_request import OrderRequest
 from alphalab.risk.limits import InstrumentLimit
 from alphalab.risk.models import RiskSeverity, RiskViolation
-from alphalab.risk.projection import BucketExposure, RiskProjection
+from alphalab.risk.projection import BucketExposure, CurrencyExposure, RiskProjection
 from alphalab.risk.state import RiskState
 
 _ZERO = Decimal("0")
@@ -110,16 +110,17 @@ def check_instrument_limit(
     """The order against its instrument's own limits (v4.5, ADR-0105), each it is beyond.
 
     Measured as :func:`check_order_size` and :func:`check_position_limit` measure the
-    account's, and beside them.
+    account's, and beside them. Of a currency pair what is held is its open deals (ADR-0123).
     """
 
     measured = {
         "max_order_quantity": request.quantity,
         "max_order_notional": ACCOUNTING_CONTEXT.multiply(request.quantity, projection.price),
     }
-    if projection.increases_exposure:
-        measured["max_quantity"] = abs(projection.projected_position)
-        measured["max_notional"] = projection.projected_position_value
+    held = projection.grown_to
+    if held is not None:
+        measured["max_quantity"] = held
+        measured["max_notional"] = ACCOUNTING_CONTEXT.multiply(held, projection.price)
     return tuple(
         RiskViolation(
             rule=_INSTRUMENT_RULES[name][0],
@@ -303,6 +304,54 @@ def check_classification(
                         allowed_value=limit.max_share,
                     )
     return None
+
+
+def check_currencies(
+    state: RiskState, projection: RiskProjection, currencies: tuple[CurrencyExposure, ...]
+) -> tuple[RiskViolation, ...]:
+    """Each currency the order deals in, against the limits that bind it (v4.5, ADR-0123).
+
+    Reduce-only: an order that leaves the account with no more of a currency, and owing no more
+    of it, than it found is not refused.
+    """
+
+    found = []
+    for each in currencies:
+        net = abs(each.projected_net)
+        if net <= abs(each.committed_net):
+            continue
+        for limit in state.active_limits.currency_limits(each.currency):
+            if limit.max_net is not None and net > limit.max_net:
+                found.append(
+                    RiskViolation(
+                        rule="CurrencyLimit",
+                        description=f"Projected net amount of {each.currency} exceeds its limit.",
+                        severity=RiskSeverity.HIGH,
+                        current_value=net,
+                        allowed_value=limit.max_net,
+                    )
+                )
+            if limit.max_share is None:
+                continue
+            if projection.nav <= _ZERO:
+                share, allowed = net, _ZERO  # of nothing, any amount is too much
+            else:
+                share = ACCOUNTING_CONTEXT.divide(net, projection.nav)
+                allowed = limit.max_share
+            if share > allowed:
+                found.append(
+                    RiskViolation(
+                        rule="CurrencyShareLimit",
+                        description=(
+                            f"Projected net amount of {each.currency} exceeds its share of net "
+                            "asset value."
+                        ),
+                        severity=RiskSeverity.HIGH,
+                        current_value=share,
+                        allowed_value=allowed,
+                    )
+                )
+    return tuple(found)
 
 
 def check_drawdown(state: RiskState, projection: RiskProjection) -> RiskViolation | None:

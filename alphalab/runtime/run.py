@@ -142,7 +142,7 @@ class ExecutionMode(Enum):
 
         A historical run may instead route
         :attr:`~alphalab.runtime.execution_pipeline.ExecutionRouting.ALGORITHMIC`
-        (v4.1.1): see :attr:`works_children`.
+        (v4.1.1), or ``NAMED`` (v4.5): see :attr:`works_children`.
         """
 
         return (
@@ -284,10 +284,11 @@ class RunConfig:
         # would execute one way and describe itself another. A historical run
         # may work its orders in children instead (FUT-009); any other run asked
         # to is refused, not quietly routed some other way.
-        if self.pipeline.routing is ExecutionRouting.ALGORITHMIC:
+        planned = self.pipeline.routing
+        if planned in (ExecutionRouting.ALGORITHMIC, ExecutionRouting.NAMED):
             if not self.mode.works_children:
                 raise RuntimeValidationError(
-                    f"A {self.mode.name} run cannot route ALGORITHMIC: its children are its "
+                    f"A {self.mode.name} run cannot route {planned.name}: its children are its "
                     "venue's to fill. Route them with route_child_order."
                 )
         elif self.pipeline.routing is not self.mode.routing:
@@ -1320,15 +1321,20 @@ class RunEngine:
         fixing: FxRate,
         timestamp: float | None = None,
         rates: FxRates = NO_RATES,
+        *,
+        needed: bool = True,
     ) -> RunState:
         """Fix every open NDF in ``asset_id`` that fixes on ``fixing``'s day (v4.3.0, ADR-0067).
 
-        ``timestamp`` defaults to the run's current instant. See
+        ``timestamp`` defaults to the run's current instant, and a rate that no deal fixes on
+        is refused unless it is not ``needed`` (v4.5). See
         :meth:`~alphalab.runtime.execution_pipeline.ExecutionPipeline.fix_ndf`.
         """
 
         clock = state.current_timestamp if timestamp is None else timestamp
-        pipeline = ExecutionPipeline.fix_ndf(state.pipeline, asset_id, fixing, clock, rates)
+        pipeline = ExecutionPipeline.fix_ndf(
+            state.pipeline, asset_id, fixing, clock, rates, needed=needed
+        )
         return evolve(
             state, pipeline=pipeline, current_timestamp=max(state.current_timestamp, clock)
         )

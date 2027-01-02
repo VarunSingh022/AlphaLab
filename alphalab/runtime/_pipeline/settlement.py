@@ -262,9 +262,15 @@ def _terms_refusal(
     undealt = _fund_refusal(state, request, instant)
     if undealt is not None:
         return undealt
-    if state.config.routing is ExecutionRouting.EXTERNAL:
+    routing = state.config.routing
+    if terms.algorithm is not None and not routing.works(terms.algorithm):
+        return (
+            f"The order asks to be worked by {terms.algorithm!r}, and the run has no execution "
+            "plan to say how: give its driver one (ExecutionPlan)."
+        )
+    if routing is ExecutionRouting.EXTERNAL:
         return None
-    if state.config.routing is ExecutionRouting.ALGORITHMIC:
+    if routing.works(terms.algorithm):
         unworkable = _algorithmic_terms_refusal(terms)
         if unworkable is not None:
             return unworkable

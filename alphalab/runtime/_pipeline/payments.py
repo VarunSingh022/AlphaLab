@@ -60,8 +60,7 @@ def _fx_line(record: InstrumentRecord, currency: str) -> Decimal | None:
     """The line ``record``'s pair declares in ``currency``, or ``None`` (ADR-0077)."""
 
     terms = record.terms
-    line = terms.line if isinstance(terms, FxTerms) else None
-    return line.amount if line is not None and line.currency == currency else None
+    return terms.line_in(currency) if isinstance(terms, FxTerms) else None
 
 
 def _purchased_on_margin(state: ExecutionPipelineState, asset_id: str, quantity: Decimal) -> bool:

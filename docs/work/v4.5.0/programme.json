@@ -190,9 +190,15 @@
    "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
    "where": "Apple arm64, CPython 3.12.4",
    "result": "22,618 of 22,618"
+  },
+  {
+   "commit": "e51f48cb",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,788 of 22,788"
   }
  ],
- "state": "Phase 1's findings are corrected. Phase 2's experiments are being made, ten of thirty-five, and what they find is corrected as it is found.",
+ "state": "Phase 1's findings are corrected. Phase 2's experiments are being made, twenty of thirty-five, and what they find is corrected as it is found.",
  "log": [
   {
    "date": "2026-12-30",
@@ -209,6 +215,10 @@
   {
    "date": "2027-01-02",
    "entry": "Phase 2 began: thirty-five ideas chosen, and the first ten taken through five iterations each. They found eleven defects and omissions, V45-F48 to V45-F58, each shown on v4.4.0's own engine where it can be stated there, and corrected. ADR-0117 to ADR-0121."
+  },
+  {
+   "date": "2027-01-02",
+   "entry": "Experiments 11 to 20: rates, inflation, credit, securities lending and currencies, a hundred iterations in all. They found nine more, V45-F59 to V45-F67, five of them things a researcher could not state. ADR-0122 to ADR-0126."
   }
  ]
 }

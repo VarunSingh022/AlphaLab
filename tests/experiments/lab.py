@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final
 from zoneinfo import ZoneInfo
@@ -28,21 +29,32 @@ from alphalab.alt_data import build_observation_set, delivery_schedule
 from alphalab.backtesting import (
     BacktestEngine,
     BacktestResult,
+    DailyAccrual,
+    DailyInterest,
     ExecutionPlan,
     MarketDataset,
+    RateChange,
     RunSchedule,
 )
 from alphalab.backtesting.replay_snapshot import capture as capture_replay
 from alphalab.backtesting.replay_snapshot import from_primitives
-from alphalab.backtesting.schedule import EMPTY_SCHEDULE
+from alphalab.backtesting.schedule import EMPTY_SCHEDULE, ScheduledInterest
 from alphalab.common.point_in_time import VisibilityRule
+from alphalab.conventions.daycount import DayCount
 from alphalab.core.enums import AssetType
 from alphalab.data.calendar import MarketCalendar, SessionWindow
 from alphalab.execution.costs import (
     FREE,
     ExecutionCostModel,
 )
-from alphalab.execution.policy import FillPolicy, FillTiming, ImmediateFill, RestRemainder
+from alphalab.execution.latency import LatencyModel
+from alphalab.execution.policy import (
+    FillPolicy,
+    FillTiming,
+    ImmediateFill,
+    LatencyPricing,
+    RestRemainder,
+)
 from alphalab.execution.simulator import ExecutionSimulator
 from alphalab.instrument.controls import TradingControls
 from alphalab.instrument.margin import MarginModel
@@ -61,7 +73,9 @@ from alphalab.market.bar import Bar, TimeFrame
 from alphalab.market.quote import Quote
 from alphalab.market.source import SequenceSource
 from alphalab.persistence import deserialize, serialize
+from alphalab.portfolio import BalanceBasis, FinancingTier
 from alphalab.portfolio.account import Account
+from alphalab.rates import BondQuote, DiscountCurve, Interpolation, bootstrap_curve
 from alphalab.risk.limits import (
     DailyLossLimit,
     DrawdownLimit,
@@ -194,6 +208,33 @@ def share(
 FX_VENUE: Final = hours("XFXV", "UTC", ("00:00", "23:59"))
 
 
+def _days(text: str) -> frozenset[date]:
+    return frozenset(date.fromisoformat(day) for day in text.split())
+
+
+#: The days each place's banks settle money, but for weekends: New York's and the euro's from 2023
+#: to January 2026, and Tokyo's for 2025 and January 2026. Worked out from the holidays the Federal
+#: Reserve, the European Central Bank and Japan's Cabinet Office list: their pages, read in January
+#: 2027, give the days of later years. Tokyo's banks also close from 31 December to 3 January.
+USNY: Final = hours("USNY", "America/New_York", ("00:00", "23:00"), holidays=_days(
+    "2023-01-02 2023-01-16 2023-02-20 2023-05-29 2023-06-19 2023-07-04 2023-09-04 2023-10-09 "
+    "2023-11-23 2023-12-25 2024-01-01 2024-01-15 2024-02-19 2024-05-27 2024-06-19 2024-07-04 "
+    "2024-09-02 2024-10-14 2024-11-11 2024-11-28 2024-12-25 2025-01-01 2025-01-20 2025-02-17 "
+    "2025-05-26 2025-06-19 2025-07-04 2025-09-01 2025-10-13 2025-11-11 2025-11-27 2025-12-25 "
+    "2026-01-01 2026-01-19"
+))  # fmt: skip
+TARGET: Final = hours("TARGET", "Europe/Brussels", ("00:00", "23:00"), holidays=_days(
+    "2023-04-07 2023-04-10 2023-05-01 2023-12-25 2023-12-26 2024-01-01 2024-03-29 2024-04-01 "
+    "2024-05-01 2024-12-25 2024-12-26 2025-01-01 2025-04-18 2025-04-21 2025-05-01 2025-12-25 "
+    "2025-12-26 2026-01-01"
+))  # fmt: skip
+JPTO: Final = hours("JPTO", "Asia/Tokyo", ("00:00", "23:00"), holidays=_days(
+    "2025-01-01 2025-01-02 2025-01-03 2025-01-13 2025-02-11 2025-02-24 2025-03-20 2025-04-29 "
+    "2025-05-05 2025-05-06 2025-07-21 2025-08-11 2025-09-15 2025-09-23 2025-10-13 2025-11-03 "
+    "2025-11-24 2025-12-31 2026-01-01 2026-01-02 2026-01-12"
+))  # fmt: skip
+
+
 def money(currency: str) -> MarketCalendar:
     """A currency's calendar: every weekday."""
 
@@ -283,6 +324,7 @@ class Book:
         controls, margin: What the venues declare, and how the account is margined.
         universes: Who was in what, when, and what became of what left.
         capital: What each strategy is given; the whole of the cash each, unless stated.
+        latency: How long an order is on its way; it meets the market no sooner.
         pipeline: Anything else of the pipeline's configuration.
         run: Anything else of the run's.
     """
@@ -307,6 +349,7 @@ class Book:
     universes: Sequence[HistoricalUniverse] = ()
     margin: MarginModel | None = None
     capital: Mapping[str, Decimal] | None = None
+    latency: LatencyModel | None = None
     account: Mapping[str, Any] = field(default_factory=dict)
     pipeline: Mapping[str, Any] = field(default_factory=dict)
     run: Mapping[str, Any] = field(default_factory=dict)
@@ -343,6 +386,9 @@ class Book:
             registry = declare_margin_model(registry, self.margin)
         for universe in self.universes:
             registry = register_universe(registry, universe)
+        late: dict[str, Any] = {} if self.latency is None else {"latency_model": self.latency}
+        if late:
+            more["latency_pricing"] = LatencyPricing.POST_LATENCY_EVENT
         config = RunConfig(
             pipeline=ExecutionPipelineConfig(
                 account=Account("EXPERIMENT", self.currency, "Experiment", start, **self.account),
@@ -352,7 +398,7 @@ class Book:
                     allow_shorting=self.shorts, enforce_integer_quantities=self.whole
                 ),
                 risk_limits=self.limits or WIDE,
-                simulator=ExecutionSimulator(cost_model=self.costs),
+                simulator=ExecutionSimulator(cost_model=self.costs, **late),
                 currency=self.currency,
                 also_settles=self.settles,
                 instruments=registry,
@@ -580,12 +626,58 @@ def recorded_rates(currency: str) -> list[tuple[date, Decimal]]:
     return [(_day(day), D(v)) for day, v in zip(file["dates"].split(), values, strict=True)]
 
 
+def policy_steps(currency: str) -> list[tuple[date, Decimal]]:
+    """A central bank's rate, a fraction a year, from each day it took effect."""
+
+    steps = _recorded("policy_rates")["rates"][currency]["from"]
+    return [(date.fromisoformat(start), D(value) / 100) for start, value in steps.items()]
+
+
+#: When a day's balance is read, for interest in dollars.
+NIGHT: Final = DailyAccrual("America/New_York", time(18, 0))
+
+
+def overnight_interest(
+    currency: str, periods: Iterable[tuple[date, date]], night: DailyAccrual,
+    paid: Callable[[date], float], *, over: str = "0", under: str = "0",
+    basis: BalanceBasis = BalanceBasis.TRADE_DATE,
+) -> list[DailyInterest]:  # fmt: skip
+    """What a balance owes and earns each ``night`` at the central bank's recorded rate.
+
+    ``over`` is what is owed above it, and ``under`` what is earned below it, a fraction a year.
+    Each of the ``periods`` is paid when ``paid`` says, of its last day.
+    """
+
+    steps, made = policy_steps(currency), []
+
+    def rates(rate: Decimal) -> tuple[tuple[FinancingTier, ...], Decimal]:
+        return (FinancingTier(None, rate + D(over)),), rate - D(under)
+
+    for start, end in periods:
+        begun = [rate for on, rate in steps if on <= start][-1]
+        changes = tuple(RateChange(on, *rates(rate)) for on, rate in steps if start < on < end)
+        made.append(DailyInterest(
+            ScheduledInterest(currency, start, end, paid(end), DayCount.ACT_360, *rates(begun),
+                              basis=basis, reference="overnight"),
+            night, changes,
+        ))  # fmt: skip
+    return made
+
+
+def months_of(first: date, last: date) -> list[tuple[date, date]]:
+    """The days between two, by calendar months: each from the first of one to that of the next."""
+
+    starts, day = [first], first
+    while day < last:
+        day = date(day.year + day.month // 12, day.month % 12 + 1, 1)
+        starts.append(min(day, last))
+    return list(pairwise(starts))
+
+
 def policy_rate(currency: str, on: date) -> Decimal:
     """A central bank's rate in force on a day, percent a year."""
 
-    steps = _recorded("policy_rates")["rates"][currency]["from"]
-    in_force = [value for start, value in steps.items() if date.fromisoformat(start) <= on]
-    return D(in_force[-1])
+    return [rate for start, rate in policy_steps(currency) if start <= on][-1] * 100
 
 
 def recorded_yields(kind: str) -> list[tuple[date, dict[str, Decimal]]]:
@@ -597,6 +689,25 @@ def recorded_yields(kind: str) -> list[tuple[date, dict[str, Decimal]]]:
         (_day(day), {t: D(v) / 100 for t, v in zip(tenors, row.split(), strict=True) if v != "-"})
         for day, row in file[kind].items()
     ]
+
+
+@functools.cache
+def treasury_curve(kind: str, week: int) -> DiscountCurve:
+    """The curve that prices at par a note of each recorded maturity, on one week's par yields."""
+
+    day, yields = recorded_yields(kind)[week]
+    notes = [
+        BondQuote(
+            day, day.replace(year=day.year + years, day=min(day.day, 28)),
+            float(yields[tenor]) / 100, 2, DayCount.ACT_ACT_ICMA, 100.0,
+        )
+        for tenor, years in (("1Y", 1), ("2Y", 2), ("3Y", 3), ("5Y", 5), ("7Y", 7), ("10Y", 10))
+        if tenor in yields
+    ]  # fmt: skip
+    return bootstrap_curve(
+        f"USD-{kind}", "USD", day, DayCount.ACT_365_FIXED, Interpolation.LOG_LINEAR_DISCOUNT,
+        notes, tolerance=1e-13, max_iterations=100,
+    ).curve  # fmt: skip
 
 
 def recorded_crude() -> list[tuple[date, Decimal, Decimal, Decimal]]:

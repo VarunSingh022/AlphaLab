@@ -363,7 +363,7 @@ class InstrumentRegistry:
                     since = max(since, revision.effective_at)
                 else:
                     until = min(until, revision.effective_at)
-        made = replace(whole, instruments=instruments, margined=None, resold=None)
+        made = replace(whole, instruments=instruments, margined=None, resold=None, expiring=None)
         object.__setattr__(made, "_declared", whole)
         object.__setattr__(made, "_since", since)
         object.__setattr__(made, "_until", until)
