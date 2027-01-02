@@ -67,6 +67,7 @@ from alphalab.broker.events import (
 from alphalab.broker.exceptions import BrokerValidationError
 from alphalab.broker.execution import BrokerExecution
 from alphalab.broker.order import BrokerOrder
+from alphalab.broker.package import BrokerPackage
 from alphalab.broker.position import BrokerPosition
 from alphalab.broker.reconciliation import (
     ExecutionDecision,
@@ -456,3 +457,38 @@ class PaperBroker:
         """Current connectivity."""
 
         return state.connection_status
+
+
+class PaperPackageBroker(PaperBroker):
+    """A paper venue that trades packages too (v4.5, ADR-0138).
+
+    The reference :class:`~alphalab.broker.protocol.PackageBroker`. A package at the market
+    fills every leg as it is submitted, each at its reference price under the cost model; one
+    with a limit rests until a caller reports its legs' executions, as any order here does. A
+    class of its own, so that an adapter built on :class:`PaperBroker` is not taken for one
+    that trades packages because its base does.
+    """
+
+    def submit_package(
+        self, state: BrokerState, package: BrokerPackage, timestamp: float
+    ) -> tuple[BrokerState, tuple[BrokerEvent, ...]]:
+        for leg in package.legs:
+            validate_order_submission(state, leg)  # all of them, before any is taken
+        said: list[BrokerEvent] = []
+        for leg in package.legs:
+            if package.limit is None:
+                state, events = self.submit_order(state, leg, timestamp)
+            else:
+                handle = leg.broker_order_id
+                events = (
+                    OrderSubmitted(self._generate_id(), timestamp, handle, leg.oms_order_id),
+                    OrderAccepted(self._generate_id(), timestamp, handle),
+                )
+                resting = replace(leg, status=CoreOrderStatus.ACCEPTED, updated_at=timestamp)
+                state = replace(
+                    state,
+                    orders=state.orders.set(handle, resting),
+                    events=state.events.extend(events),
+                )
+            said.extend(events)
+        return state, tuple(said)

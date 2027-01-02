@@ -171,6 +171,20 @@ def test_a_configuration_names_the_strategy_that_may_divide_its_capital() -> Non
             lab.with_allocator(built, nobody)  # type: ignore[arg-type]
 
 
+def test_a_configuration_says_how_much_its_orders_may_commit() -> None:
+    """Contracts on margin are worth more than the cash behind them (V45-F99)."""
+
+    built = lab.run_config(**_arguments())
+    assert built.pipeline.budget.global_capital == CASH
+    more = lab.with_capital(built, CASH * 10)
+    assert more.pipeline.budget.global_capital == CASH * 10
+    undone = replace(more.pipeline.budget, global_capital=CASH)
+    assert replace(more, pipeline=replace(more.pipeline, budget=undone)) == built
+    for nothing in (D(0), D(-1), D("NaN"), 5):
+        with pytest.raises(lab.LabError, match="What a run may commit"):
+            lab.with_capital(built, nothing)  # type: ignore[arg-type]
+
+
 def test_a_session_is_named_by_its_name_and_hypothesis_wherever_it_is_stored(
     tmp_path: Path,
 ) -> None:

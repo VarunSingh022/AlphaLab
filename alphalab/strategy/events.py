@@ -123,7 +123,9 @@ class IntentKind(StrEnum):
     #: ``target`` must be zero, ``strength`` one and ``terms`` the default.
     #: ``metadata["order"]`` names one order, by the id ``on_order`` and
     #: ``context.orders`` give it, and the rest work on (v4.4, ADR-0099); one that is
-    #: not working is recorded as a :class:`CancelRefused`.
+    #: not working is recorded as a :class:`CancelRefused`. With a package's label for
+    #: ``instrument`` it withdraws the packages working under it, every leg, and
+    #: ``metadata["order"]`` names one of them by its ``package_id`` (v4.5, ADR-0138).
     CANCEL = "cancel"
     #: A holder's election in a corporate action offering alternatives
     #: (phase 3, ledger FUT-024): ``target`` is the alternative's index, and
@@ -562,6 +564,10 @@ class OrderEvent(StrategyRuntimeEvent):
     asks for: an order its venue ended or changed, one a split or a settlement
     withdrew, a parent an execution plan is done with, a request allocation declined,
     and an amendment, a cancel or a package that could not be made.
+
+    It does not tell a strategy of its own cancel in a run that fills its own orders, which
+    withdraws the order there and then. A venue does so when it can, and is then told of:
+    ``context.orders`` says whether an order still works, in both.
 
     Attributes:
         order_id: The order, or the refused request, by id. A request allocation

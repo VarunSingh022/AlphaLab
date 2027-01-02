@@ -14,7 +14,7 @@ It writes what 4.5.0 writes and no release before it did. What 4.4.0 froze is no
 second time: ``test_schema_upgrades_v4_4_0.py`` runs that set's own generator on this build and
 finds every byte as it was. Every file is the exact text ``alphalab.persistence`` wrote:
 
-* ``replay_*.json``: the eighteen paused replays of ``v4_5_0_workloads.FROZEN_REPLAYS``, each
+* ``replay_*.json``: the nineteen paused replays of ``v4_5_0_workloads.FROZEN_REPLAYS``, each
   with the registry it held, ``instrument_*.json``;
 * ``instrument_every_contract.json``: a registry of one instrument of each kind of contract,
   and of each convention an instrument may state only since v4.5;

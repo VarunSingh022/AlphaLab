@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from alphalab.allocation.budget import CapitalBudget
-from alphalab.backtesting import BacktestEngine
+from alphalab.backtesting import BacktestEngine, RunSchedule
 from alphalab.conventions.daycount import DayCount
 from alphalab.conventions.economics import InstrumentEconomics, SettlementModel
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
@@ -28,6 +28,7 @@ from alphalab.instrument.borrow import BorrowAvailability, BorrowTerms
 from alphalab.instrument.margin import MarginBasis, MarginTerms
 from alphalab.instrument.record import InstrumentRecord
 from alphalab.market.bar import Bar, TimeFrame
+from alphalab.portfolio.fx import FxRate
 from alphalab.risk.limits import ExposureLimit, MarginLimit
 from alphalab.runtime import VenueCalendars
 from alphalab.runtime.run import RunConfig, RunState
@@ -153,6 +154,68 @@ def test_a_limit_on_the_book_reads_every_leg(limit: int, placed: bool) -> None:
     # As two orders one after the other are.
     apart = _run((A, B), {1: _orders(6000, (A, 1), (B, -1))}, gross)
     assert len(_bought(apart)) == (2 if placed else 1)
+
+
+PAIR, OTHER_WAY = ((A, 1), (B, -1)), ((A, -1), (B, 1))
+TWO_FOR_ONE, THREE = ((A, 2), (B, -1)), ((A, 1), (B, 1), (C, -1))
+
+
+@pytest.mark.parametrize(
+    ("legs", "limit", "placed"),
+    [
+        (PAIR, 1, True), (OTHER_WAY, 1, True),  # whichever is named first
+        (TWO_FOR_ONE, 9_999, False), (TWO_FOR_ONE, 10_000, True),
+        (THREE, 9_999, False), (THREE, 10_000, True),
+    ],
+)  # fmt: skip
+def test_a_limit_on_net_exposure_reads_what_the_legs_come_to(
+    legs: tuple[tuple[InstrumentRecord, int], ...], limit: int, placed: bool
+) -> None:
+    """Ten thousand a leg. A book that is to be neutral was refused every pair (V45-F106)."""
+
+    neutral = _account(1_000_000, exposure=ExposureLimit(D(10**9), D(limit)))
+    run = _run((A, B, C), {1: _package(1000, *legs)}, neutral)
+    assert _bought(run) == ({r.symbol: 1000 * ratio for r, ratio in legs} if placed else {})
+    assert all("Risk refused leg" in reason for reason in _why(run)) and bool(_why(run)) != placed
+
+
+def test_a_leg_abroad_counts_at_what_it_is_worth_here() -> None:
+    """A thousand at 10 dollars bought, and at 10 euros of 1.10 sold: a thousand dollars net."""
+
+    abroad = InstrumentRecord("E", AssetType.EQUITY, "XSYN", "EUR", economics=CASH)
+
+    def account(limit: int) -> Callable[[RunConfig], RunConfig]:
+        def change(config: RunConfig) -> RunConfig:
+            held = _account(1_000_000, exposure=ExposureLimit(D(10**9), D(limit)))(config)
+            budget = held.pipeline.budget.in_currency("USD")
+            both = replace(held.pipeline, also_settles=frozenset({"EUR"}), budget=budget)
+            return replace(held, pipeline=both)
+
+        return change
+
+    for limit, placed in ((999, False), (1_000, True)):
+        data = [
+            Bar(r.asset_id, 60.0 * n, *(D(10),) * 4, D(10**7), None, None, TimeFrame.parse("1m"))
+            for n in range(1, 5)
+            for r in (A, abroad)
+        ]
+        inputs = family(
+            (A, abroad), data, lambda: _Says({1: _package(1000, (A, 1), (abroad, -1))}),
+            subscriptions=("slices",), timing=FillTiming.NEXT_EVENT, configure=account(limit),
+            schedule=RunSchedule.of(rates=[FxRate("EUR", "USD", D("1.10"), 1.0, "stated")]),
+        )  # fmt: skip
+        run = inputs.uninterrupted().run
+        assert len(run.pipeline.fills) == (2 if placed else 0)
+
+
+def test_a_pair_is_no_way_round_a_limit_the_book_is_past() -> None:
+    """Twenty thousand net under a limit of ten: what leaves it there or nearer is placed."""
+
+    held = {1: _orders(1000, (A, 2))}
+    wide = _account(1_000_000, exposure=ExposureLimit(D(10**9), D(20_000)))
+    for package, placed in ((PAIR, True), (((B, -1), (C, -1)), True), (((B, 1), (C, 1)), False)):
+        run = _run((A, B, C), {**held, 3: _package(1000, *package)}, wide)
+        assert bool(_why(run)) != placed
 
 
 def test_a_fully_invested_book_goes_from_one_holding_to_another() -> None:

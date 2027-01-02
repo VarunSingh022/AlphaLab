@@ -7,8 +7,9 @@ once which tests run each::
     python docs/audit/scripts/mutation_covering.py map /tmp/covering.json
     python docs/audit/scripts/mutation_covering.py run /tmp/covering.json [--only VF01,VF02]
 
-``map`` runs the unit, integration and regression suites once, in parts, and notes for each
-line a mutation changes the tests that ran it (``sys.monitoring``, which costs a run little).
+``map`` runs the unit, integration and regression suites and the experiments once, in parts, and
+notes for each line a mutation changes the tests that ran it (``sys.monitoring``, which costs a
+run little).
 ``run`` makes each mutation in a copy of the tree and runs those tests, the quickest first,
 until one fails; with ``--after`` an earlier run's log, what caught it then is tried before
 them. Where none fails, or none runs the line -- a constant's, read when a module loads -- the
@@ -44,7 +45,7 @@ from pathlib import Path
 from typing import Any, Final
 
 ROOT: Final = Path(__file__).resolve().parents[3]
-SUITES: Final = ("tests/unit", "tests/integration", "tests/regression")
+SUITES: Final = ("tests/unit", "tests/integration", "tests/regression", "tests/experiments")
 CARRIED: Final = (
     *("alphalab", "tests", "examples", "benchmarks", "docs", "distributions", "configs"),
     ".github",

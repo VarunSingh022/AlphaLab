@@ -1,6 +1,6 @@
-"""One command makes the 4.4.0 release commit's changes, on the documents as they are (v4.4).
+"""One command makes the 4.5.0 release commit's changes, on the documents as they are (v4.5).
 
-The commit moves some seventy passages of seven documents from the release a reader can
+The commit moves some eighty passages of eleven documents from the release a reader can
 install to this one. It was a list to follow by hand, and rehearsing it found that the list
 had left out ``docs/ARCHITECTURE.md``, which four version markers read. The command is
 held to the documents here, on a copy, since they go on changing until it is run.
@@ -21,8 +21,8 @@ import pytest
 from tests.regression.test_version_markers_agree import MARKERS, SERIES_MARKERS
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = "docs/audit/scripts/release_commit_v4_4.py"
-HEADING = re.compile(r"^# \[4\.4\.0\] - (.*)$", re.MULTILINE)
+SCRIPT = "docs/audit/scripts/release_commit_v4_5.py"
+HEADING = re.compile(r"^# \[4\.5\.0\] - (.*)$", re.MULTILINE)
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ def _to_make() -> bool:
 
 def _made(copy: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(copy / SCRIPT), "2027-01-04", "--tests", "21000"],
+        [sys.executable, str(copy / SCRIPT), "2027-02-01", "--tests", "23000"],
         cwd=copy,
         capture_output=True,
         text=True,
@@ -67,16 +67,17 @@ def test_the_command_moves_every_document_to_this_release_or_has_done_so(copy: P
     if _to_make():
         done = _made(copy)
         assert done.returncode == 0, done.stdout + done.stderr
-        assert "release identity: 4.4.0, the package's version, everywhere" in done.stdout
+        assert "release identity: 4.5.0, the package's version, everywhere" in done.stdout
         readme = (copy / "README.md").read_text(encoding="utf-8")
-        assert "**21,000 passing" in readme and "on Windows 20,999 passing" in readme
+        assert "**23,000 passing" in readme and "on Windows 22,999 passing" in readme
         changelog = (copy / "CHANGELOG.md").read_text(encoding="utf-8")
-        assert "# [4.4.0] - 2027-01-04\n\n**The engine completed." in changelog
+        opening = "# [4.5.0] - 2027-02-01\n\n**The engine examined from its code, and corrected."
+        assert opening in changelog
         assert "In development on" not in changelog.split("\n## Added\n", 1)[0]
 
     # Made already, by it or by the owner before this ran, it is not made twice.
-    for (document, pattern), version in [(m, "4.4.0") for m in MARKERS] + [
-        (m, "4.4") for m in SERIES_MARKERS
+    for (document, pattern), version in [(m, "4.5.0") for m in MARKERS] + [
+        (m, "4.5") for m in SERIES_MARKERS
     ]:
         text = (copy / document).read_text(encoding="utf-8")
         assert set(re.findall(pattern, text, re.MULTILINE)) == {version}, document
@@ -90,8 +91,8 @@ def test_the_mutations_of_the_documents_it_moves_apply_after_it_as_before(copy: 
 
     if _to_make():
         assert _made(copy).returncode == 0
-    script = ROOT / "docs" / "audit" / "scripts" / "mutation_v4_4.py"
-    spec = importlib.util.spec_from_file_location("mutation_v4_4_of_the_release", script)
+    script = ROOT / "docs" / "audit" / "scripts" / "mutation_v4_5.py"
+    spec = importlib.util.spec_from_file_location("mutation_v4_5_of_the_release", script)
     assert spec is not None and spec.loader is not None
     catalogue = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(catalogue)
@@ -107,10 +108,11 @@ def test_what_a_reader_installs_is_this_release_and_history_keeps_its_own(copy: 
         assert _made(copy).returncode == 0
     guide = (copy / "docs" / "INTEGRATION.md").read_text(encoding="utf-8")
 
-    assert guide.startswith("# Depending on AlphaLab 4.4 from an application\n")
-    assert sorted(set(re.findall(r"alphalab-(\d+\.\d+\.\d+)", guide))) == ["4.4.0"]
-    assert "v4.2.1 and v4.3.0 wrote" in guide.replace("\n", " ")
-    assert "examples `11` and `70` to `107` run" in guide
+    assert guide.startswith("# Depending on AlphaLab 4.5 from an application\n")
+    assert sorted(set(re.findall(r"alphalab-(\d+\.\d+\.\d+)", guide))) == ["4.5.0"]
+    assert "v4.2.1, v4.3.0 and v4.4.0 wrote" in guide.replace("\n", " ")
+    assert "CHANGELOG's [4.4.0] entry -- needs 4.4." in guide.replace("\n", " ")
+    assert "examples `11` and `70` to `114` run" in guide
 
 
 #: A release a document tells its reader to install: its tag, its page or a file of it.
@@ -123,7 +125,7 @@ HISTORY = ("CHANGELOG.md", "docs/ADR/", "docs/audit/", "docs/work/", "docs/api/h
 
 
 def test_no_document_tells_its_reader_to_install_another_release(copy: Path) -> None:
-    """The optional distributions' READMEs had the reader of 4.4.0 install 4.3.0's core."""
+    """The optional distributions' READMEs had 4.4.0's reader install 4.3.0's core (V44-F81)."""
 
     if _to_make():
         assert _made(copy).returncode == 0
@@ -136,7 +138,7 @@ def test_no_document_tells_its_reader_to_install_another_release(copy: Path) -> 
     assert "docs/INTEGRATION.md" in said
     assert sum(document.startswith("distributions/") for document in said) == 3
     assert {
-        document: versions for document, versions in said.items() if versions != {"4.4.0"}
+        document: versions for document, versions in said.items() if versions != {"4.5.0"}
     } == {}
 
 
@@ -151,3 +153,12 @@ def test_what_the_documents_count_and_leave_for_later_is_this_releases(copy: Pat
     status = (copy / "nowandfuture.md").read_text(encoding="utf-8")
     assert "are accepted future work" not in status
     assert "None is accepted for later now" in status
+
+
+def test_the_summary_counts_what_was_found(copy: Path) -> None:
+    """It is written by hand, and the register goes on growing until the commit is made."""
+
+    register = copy / "docs" / "work" / "v4.5.0" / "findings.json"
+    found = len(json.loads(register.read_text(encoding="utf-8"))["findings"])
+    prepared = (copy / "docs" / "work" / "v4.5.0" / "RELEASE_COMMIT.md").read_text(encoding="utf-8")
+    assert f"the {found} faults and omissions" in prepared.replace("\n> ", " ")

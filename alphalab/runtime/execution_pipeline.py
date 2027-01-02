@@ -213,6 +213,7 @@ from alphalab.runtime._pipeline.model import JudgedAt as JudgedAt
 from alphalab.runtime._pipeline.model import MarginHolding as MarginHolding
 from alphalab.runtime._pipeline.model import MarginPosition as MarginPosition
 from alphalab.runtime._pipeline.model import OnFailure as OnFailure
+from alphalab.runtime._pipeline.model import PackagesAtVenue as PackagesAtVenue
 from alphalab.runtime._pipeline.model import SettlementRefusal as SettlementRefusal
 from alphalab.runtime._pipeline.model import UnpricedAsset as UnpricedAsset
 from alphalab.runtime._pipeline.model import UnpricedReason as UnpricedReason

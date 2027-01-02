@@ -215,6 +215,12 @@
    "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
    "where": "Apple arm64, CPython 3.12.4",
    "result": "23,456 of 23,456"
+  },
+  {
+   "commit": "2f032a19",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "23,637 of 23,637"
   }
  ],
  "state": "Phases 1 and 2 are complete: thirty-five experiments of five iterations each, and what they and the scenarios of several strategies found, ninety findings in all, corrected. Phase 3 is in progress: the five claims of v4.4 and the reference are corrected, and the hardening found eight more, corrected with them.",

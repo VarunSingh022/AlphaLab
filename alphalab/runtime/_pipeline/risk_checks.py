@@ -178,7 +178,8 @@ def _risk_decision(
     ``timestamp`` and *not* rounded to a minor unit, because it is a price --
     and every asset's working orders, read from the OMS's active orders. ``beside`` are the
     legs of its package that fill with it and are not in ``state``, whose margin a declared
-    model reads together (ADR-0106), as a limit on a currency does what they leave of it.
+    model reads together (ADR-0106), as a limit on a currency does what they leave of it, and
+    one on net exposure what they are worth.
     """
 
     position = state.portfolio.positions.get(request.asset_id)
@@ -243,7 +244,21 @@ def _risk_decision(
         lent=lent,
         dealt=dealt,
         currencies=currencies,
+        beside=_worth_beside(state, beside, rates, timestamp) if beside else _ZERO,
     )
+
+
+def _worth_beside(
+    state: ExecutionPipelineState, beside: Sequence[OrderRequest], rates: FxRates, at: float
+) -> Decimal:
+    """What the legs that fill with an order add to the account's net exposure, signed."""
+
+    ctx = ACCOUNTING_CONTEXT
+    total = _ZERO
+    for leg in beside:
+        worth = ctx.multiply(leg.quantity, _unit_in_base(state, leg.asset_id, leg.price, rates, at))
+        total = ctx.add(total, worth if leg.side is CoreSide.BUY else ctx.minus(worth))
+    return total
 
 
 def _payment(

@@ -119,7 +119,8 @@ def together() -> list[dict[str, Any]]:
 
     warnings.simplefilter("error")
     sys.path.insert(0, str(ROOT))
-    importlib.import_module("tests.experiments.test_together")
+    for name in ("test_together", "test_one_idea_all_the_way"):
+        importlib.import_module(f"tests.experiments.{name}")
     from tests.experiments.experiment import TOGETHER, said
 
     entries = []

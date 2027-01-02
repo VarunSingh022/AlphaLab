@@ -248,6 +248,7 @@ def project(
     payment: tuple[Decimal, Decimal] | None = None,
     lent: Decimal | None = None,
     dealt: Decimal = _ZERO,
+    beside: Decimal = _ZERO,
 ) -> RiskProjection:
     """Project the book after ``request``, counting ``working`` orders.
 
@@ -271,6 +272,9 @@ def project(
             judged, and recorded, on the cash.
         dealt: What a currency pair's open deals come to, which ``position`` does not hold
             (v4.5, ADR-0123). Read by the instrument's own limits alone.
+        beside: What fills with the order or not at all, signed and in the base currency: the
+            other legs of its package (v4.5, ADR-0106). Read by the net exposure alone, which
+            what is sold against a purchase takes from.
     """
 
     ctx = ACCOUNTING_CONTEXT
@@ -314,6 +318,8 @@ def project(
         ctx.subtract(committed_gross, abs(committed_value)), abs(projected_value)
     )
     projected_net = ctx.add(committed_net, order_value)
+    if beside:
+        projected_net = ctx.add(projected_net, beside)
 
     increasing = ctx.multiply(
         _growth(committed_position, projected_position), price if charge is None else charge

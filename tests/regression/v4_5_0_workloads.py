@@ -182,6 +182,19 @@ def _refusals_let_go() -> Inputs:
     return refused._inputs(RetentionPolicy(refusals=16))
 
 
+def _waits_for_its_price() -> Inputs:
+    """A spread at a net price, waiting, in a run whose venue is said to trade packages."""
+
+    from alphalab.runtime import PackagesAtVenue
+    from tests.integration import test_a_package_has_a_price as priced
+
+    def told(config: Any) -> Any:
+        pipeline = replace(config.pipeline, packages_at_venue=PackagesAtVenue.WHOLE)
+        return replace(config, pipeline=pipeline)
+
+    return priced._inputs({1: [priced._spread("1.50")]}, priced.FALLING, configure=told)
+
+
 def _converted() -> Inputs:
     """A bond converted, its shares on their way; and one it did not hold, refused."""
 
@@ -327,6 +340,9 @@ FROZEN_REPLAYS: tuple[FrozenReplay, ...] = (
             "limits (V45-F53, ADR-0105)"),
     _frozen("refusals", "regression/test_refusals_are_let_go_of", 40, _refusals_let_go,
             "the newest of what strategies were refused, and how many went before (V45-F98)"),
+    _frozen("priced_package", "integration/test_a_package_has_a_price", 5, _waits_for_its_price,
+            "a package waiting for its price, and what its venue does with one (ADR-0110, "
+            "ADR-0138)"),
     _frozen("conversion", "integration/test_a_holder_converts_what_it_holds", 7, _converted,
             "a bond converted, its shares on their way, and a conversion refused (ADR-0111)"),
     _frozen("share_taken", "integration/test_a_liquidity_cap_is_the_runs", 4, _share_taken,
@@ -369,6 +385,9 @@ HOLDS: Mapping[str, Holds] = {
         ('"breached":[["OrderSizeQuantity"', '"instruments":[{"asset_id":'), 11
     ),
     "replay_refusals.json": Holds(('"refusals":16', '"dropped":{"strategy.refusals":'), 11),
+    "replay_priced_package.json": Holds(
+        ('"package_most":"150.000"', '"packages_at_venue":"whole"'), 11
+    ),
     "replay_conversion.json": Holds(
         ('"event_type":"ConversionRefused"',), 8, registry=('"conversion":{',)
     ),

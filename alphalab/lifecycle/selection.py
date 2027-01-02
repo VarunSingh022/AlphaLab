@@ -79,7 +79,9 @@ def trial_matrix_from_captures(
                 f"Trial {name!r} was read over {len(record.instants)} grid instants and "
                 f"{names[0]!r} over {len(first.instants)}, or over other ones: a trial matrix "
                 "is over one common set of instants. A series ended at insolvency is shorter "
-                "than its peers."
+                "than its peers, and EVERY_INSTANT reads a run wherever its own book moved, its "
+                "funding and its dividends included: FixedInterval and CalendarSessions read "
+                "every trial at the same instants."
             )
     try:
         return TrialMatrix(

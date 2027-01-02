@@ -125,7 +125,9 @@ def _dispatch_instant(
         rates=rates,
         rest=True,
     )
-    if (not ordered and not amended.refused) or last is None:
+    # An amendment or a package placed here is told of as any order is, and until v4.5 was not
+    # where nothing else was asked for (V45-F103).
+    if last is None or not (ordered or amended.orders or amended.dropped or amended.refused):
         current = _instructed_at_the_end(current, intents, at, rates)
         return (
             evolve(current, id_position=id_position_after(current.id_position)),

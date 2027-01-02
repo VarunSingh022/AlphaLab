@@ -516,7 +516,8 @@ See ADR-0011.
 every adapter speaks (`BrokerOrder`, `BrokerExecution`, `BrokerAccount`,
 `BrokerPosition`, `ConnectionStatus`) and the contract it implements
 (`BrokerProtocol`: submit, cancel, replace, order status, execution reception,
-account, positions, connectivity). `alphalab.brokers` is the multi-broker
+account, positions, connectivity; and `PackageBroker`, for a venue that trades
+several orders as one, v4.5, ADR-0138). `alphalab.brokers` is the multi-broker
 router *above* that boundary and routes those types rather than redefining
 them.
 

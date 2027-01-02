@@ -394,6 +394,23 @@ received, comes to the limit or better, and rests until then: 0.03 for a butterf
 for one that is paid to be taken. What it comes to is what its legs would really fill at, spread,
 slippage and impact included, and its commission not. Its legs are priced in one currency.
 
+**It is withdrawn by its label** (v4.5, [ADR-0138](ADR/0138-a-package-goes-to-its-venue.md)):
+`Intent(strategy_id, "PAIR", Decimal("0"), kind=IntentKind.CANCEL)` takes back every package of
+the strategy's own working under it, every leg, and `metadata={"order": package_id}` one of them.
+A new one beside it in the same return takes its place.
+
+**At a venue it is what the run says it is.** Under `ExecutionRouting.EXTERNAL` a package is
+refused, as it always was, unless the configuration states `packages_at_venue`:
+
+| `PackagesAtVenue` | What reaches the venue | What holds the legs together |
+| --- | --- | --- |
+| `REFUSED` | nothing; the strategy is told | |
+| `WHOLE` | one order, through an adapter that is a `PackageBroker` | the venue |
+| `AS_LEGS` | each leg as an order of its own, if every one may be sent alone | nothing |
+
+The setting is read nowhere else, so one configuration serves the backtest and the session. See
+[LIVE_SESSIONS.md](LIVE_SESSIONS.md).
+
 ---
 
 ## What its venue lets an order do

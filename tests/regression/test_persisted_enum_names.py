@@ -312,6 +312,8 @@ VALUES: dict[str, tuple[str, ...]] = {
     "alphalab.runtime.execution_pipeline.JudgedAt": ("each_record", "whole_instant"),
     # v4.5 (ADR-0132): what becomes of what a failed strategy has.
     "alphalab.runtime.execution_pipeline.OnFailure": ("leave", "close"),
+    # v4.5 (ADR-0138): what becomes of a package whose run's orders go to a venue.
+    "alphalab.runtime.execution_pipeline.PackagesAtVenue": ("refused", "whole", "as_legs"),
     "alphalab.core.enums.OrderStatus": (
         "new",
         "pending",

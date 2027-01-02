@@ -7582,6 +7582,105 @@
    ],
    "found": [],
    "limitations": "All three are worth the same to whoever divides the money."
+  },
+  {
+   "id": "T45-05",
+   "title": "One idea, from a hypothesis to a live session",
+   "strategies": [
+    "one that holds a coin's perpetual and is short its dated future"
+   ],
+   "shares": "No account but its own. What is shared is one strategy and one configuration, by a search, a stress, a paper session and a session at a venue.",
+   "question": "An idea is written down, searched on a cluster, stressed, read once on what was kept back, approved by somebody else and deployed. Does what then runs at a venue, over a socket, with the line dropping and the process restarted, do what the backtest did?",
+   "data": "Made up: a coin every eight hours for ninety days, three months of it, the funding, and a venue that trades the two legs as one order.",
+   "modules": [
+    "allocation",
+    "analytics",
+    "backtesting",
+    "broker",
+    "cloud_research",
+    "cluster_scheduler",
+    "common",
+    "conventions",
+    "core",
+    "crypto",
+    "data",
+    "deployment_manager",
+    "distributed",
+    "execution",
+    "experiment_tracking",
+    "feature_store",
+    "futures",
+    "instrument",
+    "lab",
+    "lifecycle",
+    "market",
+    "marketdata",
+    "model_registry",
+    "oms",
+    "persistence",
+    "portfolio",
+    "rates",
+    "reporting",
+    "research",
+    "risk",
+    "runtime",
+    "scenario",
+    "scheduler",
+    "strategy"
+   ],
+   "ran": "Executed",
+   "results": {
+    "the search": {
+     "made by each, %": {
+      "worth=0.02": -0.2851,
+      "worth=0.05": -0.2851,
+      "worth=0.08": -0.02057,
+      "worth=0.11": 0.9312,
+      "worth=0.14": 1.609,
+      "worth=0.5": 0.0
+     },
+     "one record, on two machines of a cluster or here": 6,
+     "chosen": "worth=0.14",
+     "probability that it is overfitted": 0.1,
+     "reality check": 0.1625
+    },
+    "the chosen one in markets it never saw, %": {
+     "as it was": 1.609,
+     "the coin falls a fifth": 1.648,
+     "the months rise a tenth, and the coin does not": -9.507,
+     "a fortnight of spreads forty times as wide": 0.4387
+    },
+    "readings on file as of when they were read": 90,
+    "the thirty days kept back, from what was deployed": {
+     "fills": {
+      "tested": 8,
+      "on paper": 8,
+      "at the venue": 8
+     },
+     "cash at the end": {
+      "tested": "202552.12",
+      "on paper": "202552.12",
+      "at the venue": "202552.12"
+     },
+     "the venue's tickets and the funding, by hand": "202552.12",
+     "packages sent": 20,
+     "the line dropped": 31,
+     "restarted": 46
+    }
+   },
+   "tests": [
+    "tests/experiments/test_one_idea_all_the_way.py::test_5_one_idea_all_the_way"
+   ],
+   "found": [
+    "V45-F99",
+    "V45-F100",
+    "V45-F101",
+    "V45-F102",
+    "V45-F103",
+    "V45-F104",
+    "V45-F105"
+   ],
+   "limitations": "The venue is a stand-in on this machine: it matches by its own arithmetic and says what it did in AlphaLab's terms. No commercial venue was reached, and a real one fills when it will, not at the next quotes."
   }
  ]
 }

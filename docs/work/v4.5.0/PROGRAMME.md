@@ -177,6 +177,7 @@ Each result is of the commit it names and of no other.
 | 0c880cd5 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,917 of 22,917 |
 | 6546828d | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 23,384 of 23,384 |
 | 0b1c4115 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 23,456 of 23,456 |
+| 2f032a19 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 23,637 of 23,637 |
 
 ## Where it stands
 

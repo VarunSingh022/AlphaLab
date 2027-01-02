@@ -830,12 +830,20 @@
    "was": "Partially implemented",
    "status": "Implemented and verified",
    "evidence": [
-    "tests/integration/test_package_intents.py",
-    "tests/integration/test_a_package_has_a_price.py"
+    "tests/integration/test_a_package_has_a_price.py",
+    "tests/integration/test_a_package_is_approved_whole.py",
+    "tests/integration/test_a_package_is_withdrawn.py",
+    "tests/integration/test_package_intents.py"
    ],
-   "notes": "At a net price, or better, all legs or none (ADR-0110)",
+   "notes": "At a net price, or better, all legs or none (ADR-0110), and withdrawn by its label (ADR-0138)",
    "findings": [
-    "V45-F25"
+    "V45-F25",
+    "V45-F40",
+    "V45-F41",
+    "V45-F101",
+    "V45-F102",
+    "V45-F103",
+    "V45-F106"
    ]
   },
   {
@@ -2009,6 +2017,37 @@
    "notes": "--",
    "findings": [
     "V45-F66"
+   ]
+  },
+  {
+   "id": "C146",
+   "area": "Running, saving and going live",
+   "capability": "A spread traded at a venue, as one order or as its legs",
+   "was": "Missing",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/integration/test_a_package_goes_to_its_venue.py",
+    "tests/experiments/test_one_idea_all_the_way.py"
+   ],
+   "notes": "By an adapter that is a `PackageBroker`; what a commercial venue does with one is its adapter's to say (ADR-0138)",
+   "findings": [
+    "V45-F100"
+   ]
+  },
+  {
+   "id": "C147",
+   "area": "Running, saving and going live",
+   "capability": "One strategy and one configuration, from a search to a session at a venue, through approval and deployment",
+   "was": "Implemented, insufficiently tested",
+   "status": "Implemented and verified",
+   "evidence": [
+    "tests/experiments/test_one_idea_all_the_way.py"
+   ],
+   "notes": "At a stand-in venue on this machine, over a socket, with the line dropped and the process restarted",
+   "findings": [
+    "V45-F99",
+    "V45-F104",
+    "V45-F105"
    ]
   }
  ]

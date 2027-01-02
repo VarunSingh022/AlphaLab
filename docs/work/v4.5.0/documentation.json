@@ -288,6 +288,70 @@
    "true": "31 remained at v3.13, and v4.0's documented modules brought four",
    "correction": "Both said in one place",
    "status": "Corrected"
+  },
+  {
+   "id": "DOC45-037",
+   "document": "SECURITY.md",
+   "said": "Nothing of strategies that share a process, of an optional adapter that unpickles, or of what either client bounds",
+   "true": "Strategies in one process are not isolated from each other; restoring a scikit-learn artifact runs code; the WebSocket client has limits, and the HTTP one has none",
+   "correction": "Each said, with what the engine holds a strategy to and what it does not",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-038",
+   "document": "docs/EXAMPLES.md",
+   "said": "None of the examples but `70` is part of the automated test suite",
+   "true": "47 of the 114 are run or read by a test, which the same page names beside many of them",
+   "correction": "Said of them, and of the release gate that runs them all",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-039",
+   "document": "examples/README.md",
+   "said": "The examples are not part of the automated test suite",
+   "true": "The suite runs many of the later ones and holds their figures",
+   "correction": "Said so",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-040",
+   "document": "docs/SCALE.md",
+   "said": "A RetentionPolicy bounds each history a run keeps",
+   "true": "None bounded what strategies were refused, until `RetentionPolicy.refusals` did (V45-F98)",
+   "correction": "True since the bound, and the bound named",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-041",
+   "document": "docs/STATE_MODEL.md",
+   "said": "The payloads of v3.9.0 to v4.3.0 are frozen and read by every build",
+   "true": "v4.4.0's were too, and v4.5.0's are now",
+   "correction": "Both named, with what each set holds",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-042",
+   "document": "docs/ENGINEERING_GUIDELINES.md",
+   "said": "The release's stress and mutation programs are v4.4's",
+   "true": "v4.5 has its own, with every earlier mutation and a seeded sample of its own lines",
+   "correction": "Both named",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-043",
+   "document": "alphalab/market/stream.py",
+   "said": "`max_reconnects` is how many times a dropped connection is reopened before giving up and raising, and `None` reconnects indefinitely",
+   "true": "The stream ended at the first refused attempt, and ends rather than raises",
+   "correction": "The behaviour made what the document said of the budget, and the document what it does at its end (V45-F97)",
+   "status": "Corrected"
+  },
+  {
+   "id": "DOC45-044",
+   "document": "alphalab/marketdata/websocket.py",
+   "said": "A close from another thread is observed within one poll interval",
+   "true": "Not while a peer had stopped inside a frame",
+   "correction": "True since V45-F96",
+   "status": "Corrected"
   }
  ]
 }

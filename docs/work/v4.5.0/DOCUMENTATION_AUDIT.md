@@ -10,7 +10,7 @@ is made, by the project's own rule (`docs/ENGINEERING_GUIDELINES.md`), and are m
 
 | Status | How many |
 | --- | --- |
-| Corrected | 36 |
+| Corrected | 44 |
 
 |  | Document | It said | What is true | Correction | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -50,3 +50,11 @@ is made, by the project's own rule (`docs/ENGINEERING_GUIDELINES.md`), and are m
 | DOC45-034 | docs/STATE_MODEL.md | A host's own margin model is not written | It is, by its type and what it says of itself, since v4.5 (ADR-0129) | Said | Corrected |
 | DOC45-035 | docs/GLOBAL_MARKETS.md | What a revision may state leaves out when a contract ends | TermsRevision takes last_trade_at since v4.5 (V45-F61) | Said | Corrected |
 | DOC45-036 | docs/api/PUBLIC_API.md | 31 names remain shared, where the page also counts 35 | 31 remained at v3.13, and v4.0's documented modules brought four | Both said in one place | Corrected |
+| DOC45-037 | SECURITY.md | Nothing of strategies that share a process, of an optional adapter that unpickles, or of what either client bounds | Strategies in one process are not isolated from each other; restoring a scikit-learn artifact runs code; the WebSocket client has limits, and the HTTP one has none | Each said, with what the engine holds a strategy to and what it does not | Corrected |
+| DOC45-038 | docs/EXAMPLES.md | None of the examples but `70` is part of the automated test suite | 47 of the 114 are run or read by a test, which the same page names beside many of them | Said of them, and of the release gate that runs them all | Corrected |
+| DOC45-039 | examples/README.md | The examples are not part of the automated test suite | The suite runs many of the later ones and holds their figures | Said so | Corrected |
+| DOC45-040 | docs/SCALE.md | A RetentionPolicy bounds each history a run keeps | None bounded what strategies were refused, until `RetentionPolicy.refusals` did (V45-F98) | True since the bound, and the bound named | Corrected |
+| DOC45-041 | docs/STATE_MODEL.md | The payloads of v3.9.0 to v4.3.0 are frozen and read by every build | v4.4.0's were too, and v4.5.0's are now | Both named, with what each set holds | Corrected |
+| DOC45-042 | docs/ENGINEERING_GUIDELINES.md | The release's stress and mutation programs are v4.4's | v4.5 has its own, with every earlier mutation and a seeded sample of its own lines | Both named | Corrected |
+| DOC45-043 | alphalab/market/stream.py | `max_reconnects` is how many times a dropped connection is reopened before giving up and raising, and `None` reconnects indefinitely | The stream ended at the first refused attempt, and ends rather than raises | The behaviour made what the document said of the budget, and the document what it does at its end (V45-F97) | Corrected |
+| DOC45-044 | alphalab/marketdata/websocket.py | A close from another thread is observed within one poll interval | Not while a peer had stopped inside a frame | True since V45-F96 | Corrected |

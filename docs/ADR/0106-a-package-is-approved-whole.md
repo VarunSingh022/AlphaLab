@@ -42,6 +42,12 @@ have spent refuses the package when it is asked, and not at the fill.
 A declared margin model is asked for the whole package, whichever leg is being judged, so the two
 legs of a spread offset each other before either is held.
 
+**A limit on net exposure reads what the package comes to** (V45-F106). The legs still to come are
+counted beside the one being judged, each at what it is worth, signed. Judged on the legs before it
+alone, the first leg of a neutral pair is the whole of its own value net, and a book that has to be
+neutral was refused the trades that keep it so. Gross exposure only grows from leg to leg, and is
+read at each.
+
 ## 3. A package is held to the initial margin once
 
 It is refused when it raises the account's initial requirement past its equity, once every leg has

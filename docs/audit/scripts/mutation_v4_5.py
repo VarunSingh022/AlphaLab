@@ -7,8 +7,9 @@ Usage, from the repository root::
     python docs/audit/scripts/mutation_covering.py run /tmp/covering.json --log /tmp/log.jsonl
 
 **The earlier series.** v4.4's catalogue (``mutation_v4_4.py``) carries every one since v3.12. v4.5
-rewrote the lines 81 of them were anchored on, and each is re-targeted here as the same defect in
-today's code (:data:`RETARGETED`), as v4.4 did for v4.3's. One has no line of its own left:
+rewrote the lines 84 of them were anchored on, and each is re-targeted here as the same defect in
+today's code (:data:`RETARGETED`), as v4.4 did for v4.3's, with one more, VF1676's, that named the
+release the release commit moves. One has no line of its own left:
 VF604's, an index read from another registry's answer, is VF603's since an answer is kept with
 what it was worked out by, and it stands now for the rate kept beside that registry.
 
@@ -474,6 +475,31 @@ _MOVED: Final[Mapping[str, tuple[str, str, str]]] = {
         _PIPE + "routing.py",
         "    if not declined and not crossed:\n",
         "    if True:\n",
+    ),
+    "VF1297": (
+        _PIPE + "feedback.py",
+        "    if last is None or not (ordered or amended.orders or amended.dropped "
+        "or amended.refused):\n",
+        "    if last is None or not (ordered or amended.orders or amended.dropped):\n",
+    ),
+    "VF1304": (
+        _PIPE + "amendments.py",
+        "                    current, intent, order_text(order_id), timestamp, why\n"
+        "                )\n"
+        "                refused.append(kept)\n",
+        "                    current, intent, order_text(order_id), timestamp, why\n"
+        "                )\n"
+        "                pass\n",
+    ),
+    "VF1481": (
+        _PIPE + "amendments.py",
+        "        if not asked and not packages and _NAMED in intent.metadata:\n",
+        "        if False:\n",
+    ),
+    "VF1676": (
+        "distributions/alphalab-models/README.md",
+        "AlphaLab/releases/download/v4.",
+        "AlphaLab/releases/download/v3.",
     ),
     "VF1660": (
         _PIPE + "risk_checks.py",

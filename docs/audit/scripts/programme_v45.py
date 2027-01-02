@@ -625,13 +625,15 @@ def render_strategies(record: Record) -> str:
         )
     if record.get("together"):
         out += [
-            "## Several in one account",
+            "## Several in one account, and one all the way",
             "",
             "What none of the thirty-five asks by itself: strategies of different kinds in "
             "one account, and one thing that touches all of them at once. Beside these, "
             "`tests/integration/test_strategies_together_at_random.py` draws strategies, "
             "instruments and events at random, and holds every account it draws to arithmetic "
-            "that is true of any. It found V45-F89 and V45-F90.",
+            "that is true of any. It found V45-F89 and V45-F90. The last is of one strategy and "
+            "not of several: what the thirty-five do not ask either is whether an idea gets from "
+            "a notebook to a venue, through every package between.",
             "",
         ]
     for each in record.get("together", ()):
@@ -664,6 +666,61 @@ def render_documentation(record: Record) -> str:
         ],
     )
     return "\n".join(out).rstrip() + "\n"
+
+
+#: The completion report, written by hand but for what it says of each experiment.
+REPORT: Final = "REPORT.md"
+#: Where that part begins and ends in it.
+WRITTEN_HERE: Final = (
+    "<!-- From strategies.json and findings.json, by docs/audit/scripts/programme_v45.py. -->",
+    "<!-- End of what that script writes. -->",
+)
+
+
+def _shown(results: Mapping[str, Any], most: int = 3) -> str:
+    """The first of an iteration's results, each by its name."""
+
+    told = [f"{name}: {_cell(value)}" for name, value in list(results.items())[:most]]
+    more = len(results) - len(told)
+    return "; ".join(told) + (f"; and {more} more" if more > 0 else "")
+
+
+def render_experiments(strategies: Record, findings: Record) -> str:
+    """Each experiment in short: what was asked, done and seen, and what it found."""
+
+    titles = {each["id"]: each["title"] for each in findings["findings"]}
+    out: list[str] = []
+    for each in strategies["strategies"]:
+        found = [name for step in each["iterations"] for name in step.get("found", ())]
+        ways = ", ".join(each.get("workflows", {}))
+        out += [
+            f"#### {each['id']}: {each['title']}",
+            "",
+            f"- **Hypothesis.** {_cell(each['hypothesis'])}",
+            f"- **Market and instruments.** {_cell(each['markets'])}. {_cell(each['instruments'])}",
+            f"- **Exercised.** {_cell(each['modules'])}. Validated through: {ways}.",
+        ]
+        out += [
+            f"- **{step['number']}. {step['title']}** ({step['ran'].lower()}). "
+            f"{_cell(step['changed'])} *{_shown(step['results'])}.*"
+            for step in each["iterations"]
+        ]
+        told = "; ".join(f"{name}, {titles[name][0].lower()}{titles[name][1:]}"
+                         for name in dict.fromkeys(found))  # fmt: skip
+        out += [
+            f"- **Faults it showed, each corrected.** {told or 'None'}.",
+            f"- **What remains.** {_cell(each['limitations'])}",
+            "",
+        ]
+    return "\n".join(out).rstrip()
+
+
+def report_with(text: str, experiments: str) -> str:
+    """The report with what the records say of the experiments in its place."""
+
+    begins, ends = WRITTEN_HERE
+    first, last = text.index(begins) + len(begins), text.index(ends)
+    return f"{text[:first]}\n\n{experiments}\n\n{text[last:]}"
 
 
 #: Each record, the document it renders to, and how.
@@ -706,6 +763,13 @@ def problems(home: Path = HOME) -> list[str]:
             not path.exists() or path.read_text(encoding="utf-8") != render(held[name])
         ):
             found.append(f"{document} is not what {name}.json renders to; run this script")
+    report = home / REPORT
+    if report.exists():
+        text = report.read_text(encoding="utf-8")
+        if text != report_with(text, render_experiments(held["strategies"], held["findings"])):
+            found.append(
+                f"{REPORT} is not what the records say of the experiments; run this script"
+            )
     return found
 
 
@@ -714,6 +778,11 @@ def write(home: Path = HOME) -> None:
         record = load(name, home)
         if record:
             (home / document).write_text(render(record), encoding="utf-8", newline="\n")
+    report = home / REPORT
+    if report.exists():
+        experiments = render_experiments(load("strategies", home), load("findings", home))
+        text = report_with(report.read_text(encoding="utf-8"), experiments)
+        report.write_text(text, encoding="utf-8", newline="\n")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

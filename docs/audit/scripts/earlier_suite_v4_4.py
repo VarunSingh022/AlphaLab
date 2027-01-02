@@ -464,7 +464,8 @@ def _begun(where: Path, files: Collection[str], said: Path, *more: str) -> subpr
     return subprocess.Popen(
         [sys.executable, "-m", "pytest", *OPTIONS, *more, *files],
         cwd=where,
-        env={**os.environ, "PYTHONPATH": path, "SAID": str(said)},
+        # Under one hash seed, or a case named by a set is asked of each library by another name.
+        env={**os.environ, "PYTHONPATH": path, "PYTHONHASHSEED": "0", "SAID": str(said)},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )

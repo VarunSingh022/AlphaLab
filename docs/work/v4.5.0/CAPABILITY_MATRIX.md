@@ -10,7 +10,7 @@ each region is only as supported as the rows it needs.
 
 | Status | How many |
 | --- | --- |
-| Implemented and verified | 126 |
+| Implemented and verified | 128 |
 | External data or configuration | 13 |
 | External provider or venue | 2 |
 | Intentionally excluded | 1 |
@@ -99,7 +99,7 @@ each region is only as supported as the rows it needs.
 | C059 | Securities loans marked daily | Implemented and verified | Implemented and verified | `tests/integration/test_index_reset_and_barrier_booking.py` | -- |
 | C060 | Spot currency, forwards, swaps and non-deliverable forwards, on a line or on margin | Implemented and verified | Implemented and verified | `tests/integration/test_fx_carry_end_to_end.py`, `tests/integration/test_ndf_settlement.py`, `tests/integration/test_fx_margin_in_a_run.py` | -- |
 | C061 | Commodity and other forwards by declared terms | Implemented and verified | Implemented and verified | `tests/integration/test_forward_delivery.py` | -- |
-| C062 | Spreads traded as one order | Partially implemented | Implemented and verified | `tests/integration/test_package_intents.py`, `tests/integration/test_a_package_has_a_price.py` | At a net price, or better, all legs or none (ADR-0110) (V45-F25) |
+| C062 | Spreads traded as one order | Partially implemented | Implemented and verified | `tests/integration/test_a_package_has_a_price.py`, `tests/integration/test_a_package_is_approved_whole.py`, `tests/integration/test_a_package_is_withdrawn.py`, `tests/integration/test_package_intents.py` | At a net price, or better, all legs or none (ADR-0110), and withdrawn by its label (ADR-0138) (V45-F25, V45-F40, V45-F41, V45-F101, V45-F102, V45-F103, V45-F106) |
 | C063 | Spot crypto and linear perpetuals with funding | Partially implemented | Implemented and verified | `tests/integration/test_strategy_families_in_markets.py`, `tests/integration/test_quantities_as_fine_as_the_lot.py` | As finely as its lot is written (V45-F23) |
 | C064 | Coin-margined futures and perpetuals | Missing | Implemented and verified | `tests/unit/conventions/test_contract_value.py`, `tests/integration/test_what_a_contract_is_worth.py` | `InverseValue`, paid and margined in the coin (ADR-0102) (V45-F12) |
 | C065 | Pools and automated market makers | Intentionally excluded | Intentionally excluded | -- | FC-01 |
@@ -185,6 +185,8 @@ each region is only as supported as the rows it needs.
 | C107 | A paper venue whose own books agree with the portfolio's | Partially implemented | Implemented and verified | `tests/integration/test_paper_and_live_sessions.py`, `tests/integration/test_what_a_contract_is_worth.py` | The venue is told each symbol's economics (V45-F30) (V45-F30) |
 | C108 | A broker's connection and credentials | External provider or venue | External provider or venue | -- | The host's adapter implements BrokerProtocol (ADR-0046) |
 | C109 | Several accounts in one run | Future architecture | Future architecture | -- | FC-02 |
+| C146 | A spread traded at a venue, as one order or as its legs | Missing | Implemented and verified | `tests/integration/test_a_package_goes_to_its_venue.py`, `tests/experiments/test_one_idea_all_the_way.py` | By an adapter that is a `PackageBroker`; what a commercial venue does with one is its adapter's to say (ADR-0138) (V45-F100) |
+| C147 | One strategy and one configuration, from a search to a session at a venue, through approval and deployment | Implemented, insufficiently tested | Implemented and verified | `tests/experiments/test_one_idea_all_the_way.py` | At a stand-in venue on this machine, over a socket, with the line dropped and the process restarted (V45-F99, V45-F104, V45-F105) |
 
 ## Regions
 

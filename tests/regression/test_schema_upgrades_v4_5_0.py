@@ -169,8 +169,8 @@ def test_each_reason_to_write_the_newest_pipeline_has_a_payload() -> None:
         "controls": "delivered_rules", "judged_at": "whole_instant",
         "on_failure": "failed_strategy", "keep_results": "crossed", "haircuts": "haircut",
         "ExecutionRouting.NAMED": "named_plan", "_names_a_request": "named_requests",
-        "_works_as_named": "named_plan", "breached": "named_limit",
-        "retention.refusals": "refusals",
+        "_works_as_v45_works_one": "priced_package", "breached": "named_limit",
+        "retention.refusals": "refusals", "packages_at_venue": "priced_package",
     }  # fmt: skip
     from alphalab.runtime import snapshot
 
@@ -255,8 +255,8 @@ def test_each_registry_is_the_one_its_replay_held() -> None:
 OLDER = [
     *((f"replay_{name}.json", "pipeline", 10) for name in (
         "changing_terms", "crossed", "currency_limits", "delivered_rules", "failed_strategy",
-        "haircut", "named_limit", "named_plan", "named_requests", "refusals", "share_taken",
-        "timers", "whole_instant",
+        "haircut", "named_limit", "named_plan", "named_requests", "priced_package", "refusals",
+        "share_taken", "timers", "whole_instant",
     )),
     *((f"replay_{name}.json", "portfolio", 6) for name in (
         "haircut", "own_terms", "named_plan", "payable_dividend", "quoted_in_yield",

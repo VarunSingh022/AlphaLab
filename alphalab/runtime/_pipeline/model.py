@@ -145,6 +145,28 @@ class OnFailure(StrEnum):
     CLOSE = "close"
 
 
+class PackagesAtVenue(StrEnum):
+    """What becomes of a package when the run's orders go to a venue (v4.5, ADR-0138).
+
+    The simulator trades a package's legs together or not at all (ADR-0062). A venue does so
+    only where it takes such an order, and a run cannot tell, so it is told. Read under
+    ``EXTERNAL`` routing and nowhere else: one configuration serves a backtest and the session
+    after it.
+    """
+
+    #: It is refused whole and its strategy told, as every one was before v4.5, and the
+    #: default.
+    REFUSED = "refused"
+    #: It goes as one order, by an adapter that is a
+    #: :class:`~alphalab.broker.protocol.PackageBroker`: its venue trades the legs in step, at
+    #: the package's own limit if it has one.
+    WHOLE = "whole"
+    #: Each leg goes as an order of its own, all at one instant and none unless every one may
+    #: be sent alone. Nothing holds them to each other after that: one may fill, or be refused,
+    #: without the rest, and what the strategy is then left with is its own to deal with.
+    AS_LEGS = "as_legs"
+
+
 @dataclass(frozen=True, slots=True)
 class ExecutionPipelineConfig:
     """Configuration required to connect the production execution path.
@@ -271,6 +293,10 @@ class ExecutionPipelineConfig:
         on_failure: What becomes of a failed strategy's orders and holdings: left, the
             default, or withdrawn and closed (:class:`OnFailure`, v4.5, ADR-0132). Carried
             by the pipeline snapshot, and only when it is the second.
+        packages_at_venue: What becomes of a package under ``EXTERNAL`` routing: refused, the
+            default, sent as one order, or sent as its legs (:class:`PackagesAtVenue`, v4.5,
+            ADR-0138). Ignored under every other. Carried by the pipeline snapshot, and only
+            when it is not refused.
     """
 
     account: Account
@@ -294,12 +320,17 @@ class ExecutionPipelineConfig:
     router: VenueRouter | None = None
     judged_at: JudgedAt = JudgedAt.EACH_RECORD
     on_failure: OnFailure = OnFailure.LEAVE
+    packages_at_venue: PackagesAtVenue = PackagesAtVenue.REFUSED
 
     def __post_init__(self) -> None:
         if not isinstance(self.judged_at, JudgedAt):
             raise RuntimeValidationError(f"judged_at is a JudgedAt, got {self.judged_at!r}.")
         if not isinstance(self.on_failure, OnFailure):
             raise RuntimeValidationError(f"on_failure is an OnFailure, got {self.on_failure!r}.")
+        if not isinstance(self.packages_at_venue, PackagesAtVenue):
+            raise RuntimeValidationError(
+                f"packages_at_venue is a PackagesAtVenue, got {self.packages_at_venue!r}."
+            )
         if not self.currency:
             # The account names the currency; the config does not name a second.
             object.__setattr__(self, "currency", self.account.base_currency)
@@ -723,6 +754,7 @@ class BorrowClaim:
 ExecutionRouting.__module__ = "alphalab.runtime.execution_pipeline"
 JudgedAt.__module__ = "alphalab.runtime.execution_pipeline"
 OnFailure.__module__ = "alphalab.runtime.execution_pipeline"
+PackagesAtVenue.__module__ = "alphalab.runtime.execution_pipeline"
 ExecutionPipelineConfig.__module__ = "alphalab.runtime.execution_pipeline"
 UnpricedReason.__module__ = "alphalab.runtime.execution_pipeline"
 UnpricedAsset.__module__ = "alphalab.runtime.execution_pipeline"

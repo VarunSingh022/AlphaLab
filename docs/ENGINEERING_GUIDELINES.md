@@ -570,9 +570,9 @@ Before creating a release, verify
   suite for each is days) -- each surviving mutation explained or caught by a new
   test
 - The last release's own tests hold on this release's library, but for those
-  `docs/audit/scripts/earlier_suite_v4_4.py` names with a reason (since v4.4,
+  `docs/audit/scripts/earlier_suite_v4_5.py` names with a reason (since v4.4,
   ADR-0101): they say what that release promised. Its record,
-  `docs/audit/earlier_suite_v4_4.json`, is of the library released, and a document
+  `docs/audit/earlier_suite_v4_5.json`, is of the library released, and a document
   gives a figure of them only as the script writes it from there (V44-F80)
 - The release certificate is regenerated **last**
   (`python -W error docs/audit/scripts/certify_release.py`), and `--check`

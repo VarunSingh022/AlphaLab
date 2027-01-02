@@ -59,7 +59,7 @@ cancel, an amendment or a package so refused is told to its strategy too, in `on
 | Kind | Asks for | Refused as |
 | --- | --- | --- |
 | `EXERCISE` | an exercise of the strategy's own option contracts (FUT-014) | `ExerciseRefused` |
-| `CANCEL` | what the strategy alone has working in an instrument, or one order it names, withdrawn | `CancelRefused` |
+| `CANCEL` | what the strategy alone has working in an instrument, or under a package's label, or one order it names, withdrawn | `CancelRefused` |
 | `AMEND` | one order the strategy alone has working in an instrument, changed | `AmendRefused` |
 | `PACKAGE` | several instruments traded together, all or none (ADR-0062) | `PackageRefused` |
 | `ELECT` | an alternative a corporate action offers (FUT-024) | the action counts it or does not |
@@ -95,9 +95,19 @@ maker moves one rung of a ladder, and an entry is given up without the stop unde
 - a name that is not working, or is another strategy's, is refused and told, and nothing else is
   withdrawn in its place.
 
-**What became of a request is always said** (v4.4, ADR-0098). An order's end reaches
-`on_order` whoever ended it: `"filled"`, `"cancelled"`, `"expired"`, or `"rejected"` with the
-reason, which may be the venue's own words. A request refused before it was an order is
+**A package is withdrawn by its label** (v4.5,
+[ADR-0138](ADR/0138-a-package-goes-to-its-venue.md)): `Intent("S", "PAIR", Decimal(0),
+kind=IntentKind.CANCEL)` takes back every leg of every package the strategy alone has working
+under it, and `metadata={"order": event.package_id}` one of several. Give a package a label that is
+no instrument's name: one that is means the strategy's orders in the instrument.
+
+**What became of a request is said** (v4.4, ADR-0098). An order's end reaches
+`on_order`: `"filled"`, `"cancelled"`, `"expired"`, or `"rejected"` with the
+reason, which may be the venue's own words. One end is not said: of an order the strategy itself
+withdrew, in a run that fills its own orders. That takes effect at once, and a venue takes its time
+and says `"cancelled"` when it has. So do not wait for the word before asking again, which a
+backtest never gives: ask `context.orders` whether anything is still working. It answers alike in
+both. A request refused before it was an order is
 `"rejected"` too, whether risk refused it or allocation did, for want of budget, off its
 lots, or short in a long-only book. One asked for from `on_fill` or `on_order` is told of at
 the end of the next step. Only what comes to nothing goes unsaid: a target held already, or

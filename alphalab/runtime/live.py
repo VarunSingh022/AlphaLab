@@ -135,7 +135,7 @@ from alphalab.broker.lifecycle import (
     classify_venue_event,
 )
 from alphalab.broker.order import BrokerOrder, canonical_status
-from alphalab.broker.protocol import BrokerProtocol
+from alphalab.broker.protocol import BrokerProtocol, PackageBroker
 from alphalab.broker.reconciliation import (
     ExecutionDecision,
     ExecutionOutcome,
@@ -179,7 +179,7 @@ from alphalab.oms.status import OrderStatus, OrderType
 from alphalab.portfolio.corporate_actions import CashFlow, Split
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.risk.surfaces import ObservedSurface
-from alphalab.runtime._pipeline.common import _with_unsent
+from alphalab.runtime._pipeline.common import _PACKAGE, _PACKAGE_LEGS, _with_unsent
 from alphalab.runtime._pipeline.packing import packed_so_far
 from alphalab.runtime.broker_routing import (
     ChildOrderBindings,
@@ -191,6 +191,7 @@ from alphalab.runtime.broker_routing import (
     child_id_of,
     route_child_order,
     route_order,
+    route_package,
 )
 from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.execution_pipeline import (
@@ -198,6 +199,7 @@ from alphalab.runtime.execution_pipeline import (
     ExecutionPipeline,
     ExecutionPipelineConfig,
     ExecutionPipelineResult,
+    PackagesAtVenue,
 )
 from alphalab.runtime.inputs import InputCursor, InputsReached, TimedInputs
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
@@ -753,6 +755,57 @@ def _require_settled_account(config: ExecutionPipelineConfig, broker: BrokerStat
         )
 
 
+def _require_packages_sent(config: ExecutionPipelineConfig, broker: BrokerProtocol) -> None:
+    """Refuse a session that sends its packages whole an adapter that cannot (ADR-0138)."""
+
+    if config.packages_at_venue is PackagesAtVenue.WHOLE and not isinstance(broker, PackageBroker):
+        raise RuntimeValidationError(
+            f"This run sends its venue each package as one order, and {type(broker).__name__} "
+            "takes one order at a time: it has no submit_package. Give the session an adapter "
+            "that is a PackageBroker, or state PackagesAtVenue.AS_LEGS and have each leg sent "
+            "as an order of its own."
+        )
+
+
+def _package_sent(
+    state: LiveRunState, broker: BrokerProtocol, leg: OMSOrder, timestamp: float
+) -> tuple[LiveRunState, tuple[RoutedOrder, ...], tuple[BrokerEvent, ...]]:
+    """The package ``leg`` is one of sent whole, or what is left of it ended (ADR-0138).
+
+    One that lost a leg before it could be sent -- its host ended an order of its own book while
+    the connection was down -- is no longer what its strategy asked for: the rest ends with it.
+    """
+
+    named = [_order_named(state, each) for each in leg.metadata[_PACKAGE_LEGS].split(",")]
+    legs = [each for each in named if each is not None and each.is_open]
+    if len(legs) < len(named):
+        pipeline = state.run.pipeline
+        why = "Another leg of its package ended before the package was sent."
+        for each in legs:
+            pipeline = ExecutionPipeline.apply_terminal_outcome(
+                pipeline, each, OrderStatus.CANCELLED, timestamp, why
+            )
+        return evolve(state, run=evolve(state.run, pipeline=pipeline)), (), ()
+    result = route_package(
+        state.broker, broker, legs, timestamp, state.mapping, config=state.routing
+    )
+    at_venue: tuple[BrokerOrder | None, ...] = (
+        (None,) * len(legs) if result.package is None else result.package.legs
+    )
+    return (
+        evolve(state, broker=result.broker_state, mapping=result.mapping),
+        tuple(
+            RoutedOrder(
+                str(each.order_id.value),
+                None if sent is None else sent.broker_order_id,
+                result.decision,
+            )
+            for each, sent in zip(legs, at_venue, strict=True)
+        ),
+        result.events,
+    )
+
+
 def _furthest(state: LiveRunState, at: float, through: bool) -> InputsReached:
     """How far the session has been told its inputs once it is told them to ``at``."""
 
@@ -845,10 +898,13 @@ class LiveSession:
 
         Raises:
             RuntimeValidationError: If the run does not settle the currency
-                ``state.routing`` denominates fills in (v4.4).
+                ``state.routing`` denominates fills in (v4.4), or sends its packages
+                whole and ``broker`` is no
+                :class:`~alphalab.broker.protocol.PackageBroker` (v4.5).
         """
 
         _require_settled_routing(state.run.pipeline.config, state.routing)
+        _require_packages_sent(state.run.pipeline.config, broker)
         broker_state, events = broker.connect(state.broker, timestamp)
         return _with_names_drawn(evolve(state, broker=broker_state)), events
 
@@ -1069,12 +1125,25 @@ class LiveSession:
         carried out here, and nothing is sent. One of an order held for an execution
         algorithm is refused: working it is the algorithm's. While the connection is down
         each waits, as an order does. ``rates`` value what an amended order commits.
+
+        The legs of a package that is sent whole go together, in one call of the adapter's
+        ``submit_package`` (v4.5, ADR-0138): a :class:`RoutedOrder` of each leg, and one
+        decision for them all.
         """
 
         current, events = _asks_sent(state, broker, timestamp, rates)
         attempts: list[RoutedOrder] = []
+        packages: set[str] = set()
 
         for order in current.unrouted_orders:
+            package = order.metadata.get(_PACKAGE)
+            if package is not None:
+                if package not in packages:
+                    packages.add(package)
+                    current, sent, said = _package_sent(current, broker, order, timestamp)
+                    attempts.extend(sent)
+                    events.extend(said)
+                continue
             result = route_order(
                 current.broker,
                 broker,
@@ -1518,7 +1587,7 @@ class LiveSession:
         Raises:
             RuntimeValidationError: If an id names no working order of this run,
                 or an order the venue already holds whole -- a hold cannot
-                recall what has been sent.
+                recall what has been sent -- or a leg of a package that is sent whole.
         """
 
         working = {str(order.order_id.value): order for order in state.run.working_orders}
@@ -1535,6 +1604,11 @@ class LiveSession:
                     f"Order {order_id!r} is already at the venue whole; holding it now "
                     "would not recall it, and working it in children as well would "
                     "double it."
+                )
+            if _PACKAGE in order.metadata:
+                raise RuntimeValidationError(
+                    f"Order {order_id!r} is a leg of a package its venue trades as one, so it "
+                    "is not worked apart from the others."
                 )
             held.add(order_id)
         return evolve(state, held=frozenset(held))

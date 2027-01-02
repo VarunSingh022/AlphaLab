@@ -83,6 +83,7 @@ already routed directly takes no children.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from enum import Enum, auto
@@ -92,7 +93,8 @@ from alphalab.broker.events import BrokerEvent
 from alphalab.broker.exceptions import BrokerValidationError
 from alphalab.broker.execution import BrokerExecution
 from alphalab.broker.order import BrokerOrder
-from alphalab.broker.protocol import BrokerProtocol
+from alphalab.broker.package import BrokerPackage
+from alphalab.broker.protocol import BrokerProtocol, PackageBroker
 from alphalab.broker.reconciliation import ExternalOrderMap
 from alphalab.broker.state import BrokerState
 from alphalab.common.persistent_map import PersistentMap
@@ -106,12 +108,19 @@ from alphalab.execution.report import ExecutionReport
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.portfolio.fx import NO_RATES, FxRates
 from alphalab.runtime._pipeline.alternatives import _set_of
+from alphalab.runtime._pipeline.common import (
+    _PACKAGE,
+    _PACKAGE_LABEL,
+    _PACKAGE_LIMIT,
+    _PACKAGE_UNITS,
+)
 from alphalab.runtime._pipeline.values import _traded_currency
 from alphalab.runtime.execution_pipeline import ExecutionPipeline, ExecutionPipelineState
 
 __all__ = [
     "ChildOrderBindings",
     "ChildRoutingResult",
+    "PackageRoutingResult",
     "RoutingConfig",
     "RoutingDecision",
     "RoutingRefusal",
@@ -123,6 +132,7 @@ __all__ = [
     "routable",
     "route_child_order",
     "route_order",
+    "route_package",
 ]
 
 
@@ -147,6 +157,10 @@ class RoutingRefusal(Enum):
     #: The parent is already at the venue as one order; it is not also worked
     #: in children. (v3.9)
     PARENT_ROUTED_DIRECTLY = auto()
+
+    #: The order is a leg of a package its venue is to trade as one, and goes only with the
+    #: others (:func:`route_package`). (v4.5)
+    LEG_OF_A_PACKAGE = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,47 +316,16 @@ def route_order(
 
     routing = config
     identities = mapping if mapping is not None else ExternalOrderMap()
-    oms_order_id = str(oms_order.order_id.value)
 
-    if not broker.status(broker_state).can_trade:
-        return RoutingResult(
-            broker_state,
-            identities,
-            None,
-            RoutingDecision(
-                False,
-                RoutingRefusal.DISCONNECTED,
-                f"Connection is {broker.status(broker_state).name}; orders are not sent "
-                f"until it is CONNECTED.",
-            ),
-        )
-
-    already = identities.broker_id_for(oms_order_id)
-    if already is not None:
-        return RoutingResult(
-            broker_state,
-            identities,
-            None,
-            RoutingDecision(
-                False,
-                RoutingRefusal.DUPLICATE_SUBMISSION,
-                f"OMS order {oms_order_id} is already at the venue as {already}.",
-            ),
-        )
-
-    refused = _capability_refusal(capability)
+    refused = (
+        _not_sent(broker_state, broker, identities, (oms_order,))
+        or _leg_refusal(oms_order)
+        or _capability_refusal(capability)
+    )
     if refused is not None:
         return RoutingResult(broker_state, identities, None, refused)
 
-    broker_order = BrokerAdapter.to_broker_order(
-        routable(oms_order),
-        broker_order_id_for(oms_order),
-        venue_order_type(oms_order, routing),
-        timestamp,
-        stop_price=oms_order.stop_price,
-        time_in_force=oms_order.time_in_force,
-        one_of="/".join(_set_of(oms_order) or ()),
-    )
+    broker_order = _at_the_venue(oms_order, routing, timestamp)
     new_state, events = broker.submit_order(broker_state, broker_order, timestamp)
 
     return RoutingResult(
@@ -352,6 +335,131 @@ def route_order(
         RoutingDecision(True),
         events,
     )
+
+
+def _not_sent(
+    state: BrokerState,
+    broker: BrokerProtocol,
+    identities: ExternalOrderMap,
+    orders: Sequence[OMSOrder],
+) -> RoutingDecision | None:
+    """Why none of ``orders`` may be sent: no connection, or one is at the venue already."""
+
+    connection = broker.status(state)
+    if not connection.can_trade:
+        return RoutingDecision(
+            False,
+            RoutingRefusal.DISCONNECTED,
+            f"Connection is {connection.name}; orders are not sent until it is CONNECTED.",
+        )
+    for order in orders:
+        already = identities.broker_id_for(str(order.order_id.value))
+        if already is not None:
+            return RoutingDecision(
+                False,
+                RoutingRefusal.DUPLICATE_SUBMISSION,
+                f"OMS order {order.order_id.value} is already at the venue as {already}.",
+            )
+    return None
+
+
+def _leg_refusal(oms_order: OMSOrder) -> RoutingDecision | None:
+    package = oms_order.metadata.get(_PACKAGE)
+    if package is None:
+        return None
+    return RoutingDecision(
+        False,
+        RoutingRefusal.LEG_OF_A_PACKAGE,
+        f"OMS order {oms_order.order_id.value} is a leg of package {package}, which its venue "
+        "trades as one order: it is sent with the other legs or not at all.",
+    )
+
+
+def _at_the_venue(oms_order: OMSOrder, routing: RoutingConfig, timestamp: float) -> BrokerOrder:
+    """The order as its venue is sent it, under the handle it is addressed by there."""
+
+    return BrokerAdapter.to_broker_order(
+        routable(oms_order),
+        broker_order_id_for(oms_order),
+        venue_order_type(oms_order, routing),
+        timestamp,
+        stop_price=oms_order.stop_price,
+        time_in_force=oms_order.time_in_force,
+        one_of="/".join(_set_of(oms_order) or ()),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# v4.5: packages (ADR-0138)
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True, slots=True)
+class PackageRoutingResult:
+    """Everything one attempt to route a package produced (v4.5, ADR-0138)."""
+
+    broker_state: BrokerState
+    mapping: ExternalOrderMap
+    package: BrokerPackage | None
+    decision: RoutingDecision
+    events: tuple[BrokerEvent, ...] = ()
+
+
+def route_package(
+    broker_state: BrokerState,
+    broker: BrokerProtocol,
+    legs: Sequence[OMSOrder],
+    timestamp: float,
+    mapping: ExternalOrderMap | None = None,
+    *,
+    config: RoutingConfig,
+    capability: CompatibilityReport | None = None,
+) -> PackageRoutingResult:
+    """Send a package's ``legs`` to the venue as one order, or refuse to send any.
+
+    ``legs`` are all of them, in the package's order, as a run that sends its packages whole
+    left them (:attr:`~alphalab.runtime.execution_pipeline.PackagesAtVenue.WHOLE`). Every gate
+    is :func:`route_order`'s, asked of each leg, and one is its own: an adapter that is no
+    :class:`~alphalab.broker.protocol.PackageBroker` is refused as a capability it lacks.
+    Refusing leaves ``broker_state`` and ``mapping`` untouched.
+
+    Raises:
+        BrokerValidationError: If the orders are not the legs of one such package.
+    """
+
+    identities = mapping if mapping is not None else ExternalOrderMap()
+    named = {leg.metadata.get(_PACKAGE) for leg in legs}
+    first = legs[0].metadata if legs else {}
+    if len(named) != 1 or _PACKAGE_UNITS not in first:
+        raise BrokerValidationError(
+            "These orders are not the legs of one package to be sent whole: they are of "
+            f"{sorted(map(str, named))}."
+        )
+
+    refused = _not_sent(broker_state, broker, identities, legs) or _capability_refusal(capability)
+    if refused is None and not isinstance(broker, PackageBroker):
+        refused = RoutingDecision(
+            False,
+            RoutingRefusal.CAPABILITY_MISMATCH,
+            f"{type(broker).__name__} takes one order at a time and has no submit_package: it "
+            "cannot trade a package as one.",
+        )
+    if refused is not None:
+        return PackageRoutingResult(broker_state, identities, None, refused)
+    assert isinstance(broker, PackageBroker)
+
+    limit = first.get(_PACKAGE_LIMIT)
+    package = BrokerPackage(
+        package_id=first[_PACKAGE],
+        label=first[_PACKAGE_LABEL],
+        units=Decimal(first[_PACKAGE_UNITS]),
+        legs=tuple(_at_the_venue(leg, config, timestamp) for leg in legs),
+        limit=None if limit is None else Decimal(limit),
+    )
+    new_state, events = broker.submit_package(broker_state, package, timestamp)
+    for leg in package.legs:
+        identities = identities.bind_order(leg)
+    return PackageRoutingResult(new_state, identities, package, RoutingDecision(True), events)
 
 
 # --------------------------------------------------------------------------- #

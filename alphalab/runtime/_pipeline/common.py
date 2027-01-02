@@ -109,6 +109,18 @@ _NOT_ORDERS: Final = (
 _PACKAGE: Final = "package_id"
 _PACKAGE_LEGS: Final = "package_legs"
 
+#: The package's label, its intent's ``instrument``: never resolved, and what a cancel names it
+#: by (ADR-0138).
+_PACKAGE_LABEL: Final = "package_label"
+
+#: The most a package with a limit may come to, signed: what is paid (ADR-0110).
+_PACKAGE_MOST: Final = "package_most"
+
+#: Of a package a venue trades as one order: how many of it, signed, and the limit one is held
+#: to, if it has one (ADR-0138).
+_PACKAGE_UNITS: Final = "package_units"
+_PACKAGE_LIMIT: Final = "package_limit"
+
 _NO_LOTS: Mapping[str, LotSpecification] = MappingProxyType({})
 
 _NO_MINIMUMS: Mapping[str, Decimal] = MappingProxyType({})

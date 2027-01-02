@@ -132,7 +132,9 @@ assert len(session.session_id) == 64
 Nothing is defaulted: you state the account, the cash, each strategy's
 capital, the limits, the costs and how orders fill. `cash_account_limits`
 states a cash account's limits from the capital and a size in units: nothing
-larger than the capital, nothing borrowed.
+larger than the capital, nothing borrowed. An account that trades contracts on
+margin commits more than its cash, and says how much: `lab.with_capital(config,
+amount)` (v4.5), under limits of its own.
 
 ```python
 from alphalab.execution.commission import PerShareCommission
@@ -235,8 +237,11 @@ assert in_euros.currency == "EUR"
 assert in_euros.conversion.base == "USD"
 ```
 
-`EVERY_INSTANT` reads a return for each instant the run valued itself at. For a daily
-return on a market that shuts, read the series at its sessions' closes (v4.4): a weekend
+`EVERY_INSTANT` reads a return for each instant the run valued itself at, and a run values
+itself whenever its own book moves. So two trials that hold a perpetual, or a share, on different
+days are paid its funding or its dividend at different instants, and cannot be compared: give a
+search a grid of its own, `FixedInterval` or `CalendarSessions`, which every trial is read at
+(v4.5). For a daily return on a market that shuts, read the series at its sessions' closes (v4.4): a weekend
 or a holiday is then no period, where a reading every twenty-four hours would add a
 return of zero for each, and a half day closes when it closes. The calendar is yours or
 a reference pack's, and part of the series' identity.

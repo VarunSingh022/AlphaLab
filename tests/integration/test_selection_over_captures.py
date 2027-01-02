@@ -24,6 +24,8 @@ from alphalab.backtesting.capture import (
     CaptureSpec,
     CashFlows,
     Costs,
+    EveryInstant,
+    FixedInterval,
     Insolvency,
     ReturnExtractor,
     run_captured,
@@ -171,6 +173,40 @@ def test_captures_over_two_grids_are_refused(captures: list[CaptureRecord]) -> N
 
     with pytest.raises(LifecycleInputError, match="one common set of instants"):
         trial_matrix_from_captures([captures[0], shorter], labels=["whole", "shorter"])
+
+
+def test_two_that_are_paid_at_different_times_are_compared_on_a_grid_of_their_own() -> None:
+    """One holds a perpetual and is paid its funding between quotes; the other never does.
+
+    Until v4.5 the refusal spoke of insolvency alone, when every trial had been run (V45-F105).
+    """
+
+    from tests.experiments import one_idea as idea
+
+    search = idea.experiment(idea.opened())
+    build = search.registry.runner(search.runner)
+
+    def read(at: EveryInstant | FixedInterval) -> list[CaptureRecord]:
+        spec = CaptureSpec(
+            ReturnExtractor(at, Costs.NET, CashFlows.INCLUDED, "USD", Insolvency.TRUNCATE),
+            trace=False,
+        )
+        kept = []
+        for trial in (search.spec.trials()[0], search.spec.trials()[-1]):
+            given = build(trial)
+            kept.append(
+                run_captured(
+                    given.config, given.dataset, given.strategy_state, given.context_factory,
+                    capture=spec, schedule=given.schedule,
+                ).record
+            )  # fmt: skip
+        return kept
+
+    names = ["holds", "never does"]
+    with pytest.raises(LifecycleInputError, match="FixedInterval and CalendarSessions"):
+        trial_matrix_from_captures(read(EVERY_INSTANT), labels=names)
+    eight = FixedInterval(seconds=8 * idea.HOUR, origin=idea.START + 60.0)
+    assert trial_matrix_from_captures(read(eight), labels=names).labels == tuple(names)
 
 
 @pytest.mark.parametrize(

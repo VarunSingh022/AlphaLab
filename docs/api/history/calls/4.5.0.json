@@ -91,6 +91,20 @@
 "quantity",
 "side"
 ],
+"alphalab.broker.PackageBroker": [
+"account",
+"apply_execution",
+"cancel_order",
+"connect",
+"disconnect",
+"heartbeat",
+"order_status",
+"positions",
+"replace_order",
+"status",
+"submit_order",
+"submit_package"
+],
 "alphalab.brokers.BrokerConnectorProtocol": [
 "cancel_order",
 "connect",
@@ -2191,6 +2205,10 @@
 "is_terminal": "property",
 "remaining_quantity": "property"
 },
+"alphalab.broker.BrokerPackage": {
+"__init__": "method (self, package_id, label, units, legs, limit=...)",
+"ratios": "property"
+},
 "alphalab.broker.BrokerPosition": {
 "__init__": "method (self, symbol, quantity, average_price, market_value, unrealized_pnl, realized_pnl, account_id=..., asset_class=..., market_price=...)"
 },
@@ -2294,6 +2312,21 @@
 "alphalab.broker.OrderSubmitted": {
 "__init__": "method (self, event_id, timestamp, broker_order_id, oms_order_id)"
 },
+"alphalab.broker.PackageBroker": {
+"__init__": "method (self, *args, **kwargs)",
+"account": "method (self, state)",
+"apply_execution": "method (self, state, execution, timestamp)",
+"cancel_order": "method (self, state, broker_order_id, timestamp)",
+"connect": "method (self, state, timestamp)",
+"disconnect": "method (self, state, reason, timestamp)",
+"heartbeat": "method (self, state, timestamp)",
+"order_status": "method (self, state, broker_order_id)",
+"positions": "method (self, state)",
+"replace_order": "method (self, state, broker_order_id, new_quantity, new_price, timestamp)",
+"status": "method (self, state)",
+"submit_order": "method (self, state, order, timestamp)",
+"submit_package": "method (self, state, package, timestamp)"
+},
 "alphalab.broker.PaperBroker": {
 "__init__": "method (self, cost_model, economics=...)",
 "account": "method (self, state)",
@@ -2310,6 +2343,24 @@
 "replace_order": "method (self, state, broker_order_id, new_quantity, new_price, timestamp)",
 "status": "method (self, state)",
 "submit_order": "method (self, state, order, timestamp)"
+},
+"alphalab.broker.PaperPackageBroker": {
+"__init__": "method (self, cost_model, economics=...)",
+"account": "method (self, state)",
+"apply_execution": "method (self, state, execution, timestamp)",
+"apply_execution_logged": "method (self, state, execution, log, timestamp)",
+"cancel_order": "method (self, state, broker_order_id, timestamp)",
+"classify_execution": "method (self, state, execution)",
+"connect": "method (self, state, timestamp)",
+"cost_model": "property",
+"disconnect": "method (self, state, reason, timestamp)",
+"heartbeat": "method (self, state, timestamp)",
+"order_status": "method (self, state, broker_order_id)",
+"positions": "method (self, state)",
+"replace_order": "method (self, state, broker_order_id, new_quantity, new_price, timestamp)",
+"status": "method (self, state)",
+"submit_order": "method (self, state, order, timestamp)",
+"submit_package": "method (self, state, package, timestamp)"
 },
 "alphalab.broker.PositionDivergence": {
 "__init__": "method (self, symbol, local_quantity, remote_quantity)"
@@ -5609,6 +5660,9 @@
 },
 "alphalab.lab.with_allocator": {
 "()": "function (config, strategy_id)"
+},
+"alphalab.lab.with_capital": {
+"()": "function (config, capital)"
 },
 "alphalab.lifecycle.AccountMirror": {
 "__init__": "method (self, broker, mapping, symbols, children=...)"
@@ -9902,7 +9956,7 @@
 "alphalab.risk.RiskEngine": {
 "approve": "static (decision_id, request, timestamp, state, projection=..., breaches=...)",
 "breaches": "static (state)",
-"evaluate": "static (state, request, timestamp, *, position=..., price=..., working=..., buckets=..., charge=..., margin=..., payment=..., lent=..., dealt=..., currencies=...)",
+"evaluate": "static (state, request, timestamp, *, position=..., price=..., working=..., buckets=..., charge=..., margin=..., payment=..., lent=..., dealt=..., currencies=..., beside=...)",
 "mark": "static (state, *, nav, cash, timestamp)",
 "refresh": "static (state, *, exposure, margin, nav, cash, timestamp)",
 "reject": "static (decision_id, request, timestamp, violations, state, breaches=...)",
@@ -9991,7 +10045,7 @@
 "()": "function (state)"
 },
 "alphalab.risk.project": {
-"()": "function (state, request, *, position, price, working=..., charge=..., margin=..., payment=..., lent=..., dealt=...)"
+"()": "function (state, request, *, position, price, working=..., charge=..., margin=..., payment=..., lent=..., dealt=..., beside=...)"
 },
 "alphalab.risk.risk_history": {
 "()": "function (state)"
@@ -10068,7 +10122,7 @@
 "work_child": "static (state, child, working, event, policy, rates=..., *, arriving, late=..., opening=..., queue_turn=...)"
 },
 "alphalab.runtime.ExecutionPipelineConfig": {
-"__init__": "method (self, account, starting_cash, budget, allocation_constraints, risk_limits, sizing_model=..., simulator=..., venue=..., currency=..., also_settles=..., routing=..., instruments=..., fill_timing=..., calendars=..., retention=..., remainder=..., latency_pricing=..., venues=..., router=..., judged_at=..., on_failure=...)",
+"__init__": "method (self, account, starting_cash, budget, allocation_constraints, risk_limits, sizing_model=..., simulator=..., venue=..., currency=..., also_settles=..., routing=..., instruments=..., fill_timing=..., calendars=..., retention=..., remainder=..., latency_pricing=..., venues=..., router=..., judged_at=..., on_failure=..., packages_at_venue=...)",
 "is_multi_currency": "property",
 "settlement_currencies": "property"
 },

@@ -27,7 +27,7 @@ from alphalab.risk.limits import (
 from alphalab.runtime.execution_pipeline import ExecutionPipelineConfig
 from alphalab.runtime.run import ExecutionMode, RunConfig
 
-__all__ = ["cash_account_limits", "run_config", "with_allocator"]
+__all__ = ["cash_account_limits", "run_config", "with_allocator", "with_capital"]
 
 
 def _amount(value: object, where: str) -> Decimal:
@@ -96,6 +96,9 @@ def run_config(
     ``start`` precedes its first record. Each strategy's amount stands for the run
     unless :func:`with_allocator` names the one that may move them.
 
+    Its orders may commit the cash and no more, at what they are worth, unless
+    :func:`with_capital` says otherwise.
+
     Raises:
         LabError: If the cash is not a positive Decimal, no strategy is given
             capital, or the buffer is negative.
@@ -146,4 +149,20 @@ def with_allocator(config: RunConfig, strategy_id: str) -> RunConfig:
     if not isinstance(strategy_id, str) or not strategy_id:
         raise LabError(f"An allocator is named by its strategy id, got {strategy_id!r}.")
     budget = replace(config.pipeline.budget, allocator=strategy_id)
+    return replace(config, pipeline=replace(config.pipeline, budget=budget))
+
+
+def with_capital(config: RunConfig, capital: Decimal) -> RunConfig:
+    """``config``, whose orders may commit ``capital`` in all, at what they are worth (v4.5).
+
+    An account that trades contracts on margin holds more than its cash is, and
+    :func:`run_config` lets one commit its cash. This says how much. Its risk limits, and the
+    margin its instruments ask, hold it as they did, and each strategy's amount is its own.
+
+    Raises:
+        LabError: If ``capital`` is not a positive Decimal.
+    """
+
+    whole = _amount(capital, "What a run may commit")
+    budget = replace(config.pipeline.budget, global_capital=whole)
     return replace(config, pipeline=replace(config.pipeline, budget=budget))

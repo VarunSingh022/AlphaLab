@@ -229,6 +229,19 @@ unless an entry below says it was wrong.
   holds it, as `strategy_results`, and `AllocationSnapshot` with it. The report's `pnl_by_strategy` states what the account realized and by whose orders, and says
   so now.
 - **Two schedules as one run's** (ADR-0137, V45-F88). `RunSchedule.with_schedule`.
+- **A package at a venue** (ADR-0138, V45-F100). A run whose orders a venue fills refused every package, so a
+  strategy that trades spreads stopped trading the day it went live. `ExecutionPipelineConfig` takes
+  `packages_at_venue`, a `PackagesAtVenue`. `WHOLE` sends one as one order, a `BrokerPackage`, by an adapter that
+  is a `PackageBroker`: a `BrokerProtocol` with `submit_package` beside the rest. `AS_LEGS` sends each leg as an
+  order of its own, if each may be sent alone. `REFUSED`, the default, is what it was. A `LiveSession` refuses an
+  adapter that cannot trade one; `route_package` and its `PackageRoutingResult` are the routing by itself, and
+  `RoutingRefusal.LEG_OF_A_PACKAGE` keeps a leg from going alone. `PaperPackageBroker` is the reference, a class of
+  its own, so an adapter built on `PaperBroker` is not taken for one that trades packages.
+- **A package withdrawn by its label** (ADR-0138, V45-F101). One waiting for its price (ADR-0110) could not be
+  taken back. A `CANCEL` whose `instrument` is its label withdraws every leg of every package the strategy alone
+  has under it, and `metadata["order"]` names one by its `package_id`.
+- **What a lab run may commit** (V45-F99). `lab.run_config` lets a run's orders commit its cash and no more.
+  `lab.with_capital` says how much, for an account that trades contracts on margin.
 - **A filter that reads what there is** (ADR-0136, V45-F86). `kalman_filter` takes `None` for a value not observed.
 - **A swap on a function of variance** (ADR-0114, V45-F74). `capped_variance_value` and `volatility_swap_value`.
 - **Strategy experiments** (`tests/experiments`, `docs/work/v4.5.0/STRATEGIES.md`). Ideas taken
@@ -266,6 +279,21 @@ unless an entry below says it was wrong.
 - **What a run says it assumed left out how its account was valued** (V45-F91). `ExecutionAssumptions` states that the
   account was judged once an instant was whole, and what of its currencies answered for no margin, where a run says so:
   two experiments that differed in it had one identity. `valuation` says in words which a result was measured by.
+- **A hedged pair was refused by a limit on net exposure it keeps to** (ADR-0106, V45-F106). The first leg of a package
+  was judged without the legs after it, so 10,000 bought beside 10,000 sold was refused under any net limit below
+  10,000. The limit reads what the whole package comes to. `RiskEngine.evaluate` and `project` take `beside`.
+- **What a strategy placed at the close of an instant it was not told of** (ADR-0138, V45-F103). A package or an
+  amendment from `on_slice`, `on_timer` or `on_observation` was placed in silence unless an ordinary order was asked
+  for beside it, so its strategy never learned its name. It is told of in `on_order`, as from any other hook. A
+  strategy that defines `on_order` and asks for either there hears once more than it did.
+- **A run saved with a priced package waiting told v4.4 it could go on with it** (ADR-0138, V45-F102), which would have
+  filled it at any price. It is written at pipeline version 11.
+- **A search was refused at its end for a reason that was not its own** (V45-F105). Trials that hold a perpetual on
+  different days are read at different instants under `EVERY_INSTANT`. The refusal says so, and names the grids that
+  are the same for every trial.
+- **A guide promised word of every order's end** (V45-F104). A strategy's own cancel, in a run that fills its own
+  orders, takes effect at once and is not told of; at a venue it is. The guide and `OrderEvent` say so, and to read
+  `context.orders`, which answers alike in both.
 - **A run under an object that holds itself could not be saved** (V45-F93). `describe` raised `RecursionError` of a
   margin model that knew the book it was of. It writes `...` where one comes round.
 - **A long session kept every refusal it ever made** (V45-F98). `RetentionPolicy.refusals` bounds what the strategies'

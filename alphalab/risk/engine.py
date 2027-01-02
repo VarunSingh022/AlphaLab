@@ -85,6 +85,7 @@ class RiskEngine:
         lent: Decimal | None = None,
         dealt: Decimal = Decimal("0"),
         currencies: tuple[CurrencyExposure, ...] = (),
+        beside: Decimal = Decimal("0"),
     ) -> tuple[RiskState, RiskDecision]:
         """Judge ``request`` against every limit, on the book it would leave.
 
@@ -118,6 +119,8 @@ class RiskEngine:
                 holds: what the instrument's own limits count with it (v4.5, ADR-0123).
             currencies: What the account has net of each limited currency the order deals in,
                 before and after it. Empty when none is limited.
+            beside: What the other legs of its package are worth, signed, which fill with it or
+                not at all: a limit on net exposure counts them (v4.5, ADR-0106).
         """
 
         validate_order_request(request)
@@ -135,6 +138,7 @@ class RiskEngine:
             payment=payment,
             lent=lent,
             dealt=dealt,
+            beside=beside,
         )
 
         limits = state.active_limits

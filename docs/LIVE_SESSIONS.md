@@ -92,6 +92,22 @@ booked. `BrokerOrder.one_of` names the set, for an adapter whose venue links ord
 it withdraws the other sooner than anybody can ask, and says so as it says anything else. It
 may say so before it tells of the fill: what it has taken is not asked for a second time.
 
+**A package at a venue** (v4.5, [ADR-0138](ADR/0138-a-package-goes-to-its-venue.md)). A
+strategy that trades spreads asks for a `PACKAGE`, its legs together or not at all. What a venue
+does with one is the venue's, so the configuration says: `packages_at_venue`.
+
+- `PackagesAtVenue.WHOLE` sends it as one order, through an adapter that is a `PackageBroker`: a
+  `BrokerProtocol` with `submit_package(state, package, timestamp)` beside the rest. `package` says
+  how many, at what price for one if it has a price, and holds each leg as an order under a handle
+  of its own. The adapter puts every leg in the state it returns; the venue's fills and endings are
+  reported by leg, as any order's are. `connect` refuses an adapter that has no such method.
+- `PackagesAtVenue.AS_LEGS` sends each leg as an order of its own, all at once, if each may be sent
+  alone. One may then fill without the other. The strategy is told and deals with it.
+- `PackagesAtVenue.REFUSED`, the default, refuses it and tells the strategy.
+
+A cancel naming the package's label asks for each leg to be withdrawn: an adapter that holds them
+as one order withdraws it at the first and answers the rest as done.
+
 An order worked in children is told of by `on_child_fill`. When its algorithm is done with
 less than all of it, end the parent with `ExecutionPipeline.apply_terminal_outcome`: its
 strategy is told at the next step.
@@ -259,6 +275,7 @@ and checks that every decision is the same.
 ## What is the host's
 
 - **The venue adapter and its credentials.** A `BrokerProtocol` the host
-  writes; AlphaLab names no vendor.
+  writes, and a `PackageBroker` where its venue trades several orders as one; AlphaLab names no
+  vendor.
 - **Supervision.** When to stop, and who is told.
 - **Isolating untrusted strategy code.** A separate process is not a sandbox.

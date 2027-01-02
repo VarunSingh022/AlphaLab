@@ -47,7 +47,11 @@ from alphalab.runtime._pipeline.common import (
 )
 from alphalab.runtime._pipeline.margin import _forced_target
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
-from alphalab.runtime._pipeline.packages import _for_orders, _packages_requested
+from alphalab.runtime._pipeline.packages import (
+    _for_orders,
+    _packages_labelled,
+    _packages_requested,
+)
 from alphalab.runtime._pipeline.resized import _resized, _signed
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
 from alphalab.runtime._pipeline.working import _end_unfilled
@@ -56,6 +60,9 @@ from alphalab.strategy.events import AmendRefused, CancelRefused, Intent, Intent
 #: Where a cancel or an amend names the one order it is for, in its metadata (ADR-0099).
 _NAMED: Final = "order"
 _NO_SUCH_ORDER: Final = "The strategy has no order of that name working in the instrument."
+_THEIRS_TOO: Final = (
+    "The order is netted with another strategy's, and withdrawing it would withdraw theirs."
+)
 
 
 def _cancels_requested(
@@ -71,7 +78,8 @@ def _cancels_requested(
     each recorded as a :class:`~alphalab.strategy.events.CancelRefused` and told to
     the strategy that asked. One held at a venue is asked for (v4.4, ADR-0098): the
     session sends the cancel, and the order works on, and holds what it holds, until
-    the venue says it is withdrawn. A run whose strategies ask for no cancel takes one
+    the venue says it is withdrawn. One that names a package's label withdraws the package,
+    every leg of it (v4.5, ADR-0138). A run whose strategies ask for no cancel takes one
     test per intent.
     """
 
@@ -87,7 +95,21 @@ def _cancels_requested(
         if intent.kind is not IntentKind.CANCEL:
             continue
         asked = _asked_for(current, intent)
-        if not asked and _NAMED in intent.metadata:
+        packages = () if asked else _packages_named(current, intent)
+        for legs, alone in packages:
+            if not alone:
+                current, kept = _refuse_cancel(
+                    current, intent, order_text(legs[0].order_id), timestamp, _THEIRS_TOO
+                )
+                refused.append(kept)
+                continue
+            for leg in legs:
+                if current.config.routing is ExecutionRouting.EXTERNAL:
+                    ask = VenueAsk(order_text(leg.order_id), intent.strategy_id, timestamp)
+                    current = _asked(current, ask)
+                else:
+                    current = _end_unfilled(current, leg, timestamp)
+        if not asked and not packages and _NAMED in intent.metadata:
             current, said = _refuse_cancel(
                 current, intent, intent.metadata[_NAMED], timestamp, _NO_SUCH_ORDER, works=False
             )
@@ -95,10 +117,7 @@ def _cancels_requested(
         for order_id, alone in asked:
             why, order = "", current.oms.orders.find(order_id)
             if not alone:
-                why = (
-                    "The order is netted with another strategy's, and withdrawing it would "
-                    "withdraw theirs."
-                )
+                why = _THEIRS_TOO
             elif _PACKAGE in order.metadata:
                 why = (
                     "The order is a leg of a package, whose legs are worked and withdrawn only "
@@ -138,6 +157,31 @@ def _asked_for(state: ExecutionPipelineState, intent: Intent) -> list[tuple[Orde
         if any(c.strategy_id == sid for c in contributions):
             found.append((order_id, all(c.strategy_id == sid for c in contributions)))
     return found
+
+
+def _packages_named(
+    state: ExecutionPipelineState, intent: Intent
+) -> list[tuple[tuple[OMSOrder, ...], bool]]:
+    """The packages working under the label ``intent`` names that its strategy asked for.
+
+    Each as its open legs, and whether the strategy asked for it alone. Of several of one label
+    only the one whose id it names, when it names one (ADR-0138).
+    """
+
+    sid, named = intent.strategy_id, intent.metadata.get(_NAMED)
+    return [
+        (
+            legs,
+            all(
+                part.strategy_id == sid
+                for leg in legs
+                for part in AllocationEngine.contributions_for(
+                    state.allocation, order_text(leg.order_id)
+                )
+            ),
+        )
+        for legs in _packages_labelled(state, intent.instrument, sid, named)
+    ]
 
 
 def _asked(state: ExecutionPipelineState, ask: VenueAsk) -> ExecutionPipelineState:

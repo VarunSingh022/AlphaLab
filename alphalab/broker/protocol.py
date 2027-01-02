@@ -23,6 +23,9 @@ Positions                ``positions``
 Connectivity             ``connect``, ``disconnect``, ``heartbeat``, ``status``
 ======================== ==================================================
 
+An adapter whose venue takes several orders as one says so by being a
+:class:`PackageBroker`, which adds ``submit_package`` (v4.5, ADR-0138).
+
 Reconciliation is deliberately *not* an adapter method. It compares what
 AlphaLab believes against what a venue reports, so it is a function over two
 snapshots rather than a call an adapter answers --- see
@@ -37,10 +40,11 @@ from alphalab.broker.account import BrokerAccount
 from alphalab.broker.events import BrokerEvent
 from alphalab.broker.execution import BrokerExecution
 from alphalab.broker.order import BrokerOrder
+from alphalab.broker.package import BrokerPackage
 from alphalab.broker.position import BrokerPosition
 from alphalab.broker.state import BrokerState, ConnectionStatus
 
-__all__ = ["BrokerProtocol"]
+__all__ = ["BrokerProtocol", "PackageBroker"]
 
 
 @runtime_checkable
@@ -113,4 +117,25 @@ class BrokerProtocol(Protocol):
 
     def status(self, state: BrokerState) -> ConnectionStatus:
         """Current connectivity."""
+        ...
+
+
+@runtime_checkable
+class PackageBroker(BrokerProtocol, Protocol):
+    """An adapter whose venue trades packages: several orders as one (v4.5, ADR-0138).
+
+    A listed strategy, a broker's combination order, a spread in a book of its own. Only an
+    adapter that is one is sent a package whole.
+    """
+
+    def submit_package(
+        self, state: BrokerState, package: BrokerPackage, timestamp: float
+    ) -> tuple[BrokerState, tuple[BrokerEvent, ...]]:
+        """Send ``package`` to the venue as one order, or none of it.
+
+        Every leg is in the state returned, under its own handle, and is reported there as any
+        order is: its fills, in step with the other legs', and its end. A cancel is asked of
+        every leg, one call after another; the venue withdraws the package at the first, and
+        the adapter answers the rest as done.
+        """
         ...

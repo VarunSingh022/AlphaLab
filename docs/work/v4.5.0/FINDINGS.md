@@ -9,21 +9,21 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Fixed | 98 |
+| Fixed | 106 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 49 |
-| missing functionality | 43 |
+| bug | 52 |
+| missing functionality | 46 |
 | architectural limitation | 4 |
-| documentation issue | 2 |
+| documentation issue | 4 |
 
 | Severity | How many |
 | --- | --- |
 | critical | 8 |
-| major | 61 |
-| moderate | 18 |
-| minor | 11 |
+| major | 65 |
+| moderate | 20 |
+| minor | 13 |
 
 ## All of them
 
@@ -127,6 +127,14 @@ researcher, and what became of it.
 | V45-F96 A stream lost prices to a pause, and waited on a silent peer without end | bug | major | 3 | Fixed |
 | V45-F97 A venue down for a moment, or one malformed message, ended a live stream | bug | major | 3 | Fixed |
 | V45-F98 A long session kept every refusal it ever made | bug | minor | 3 | Fixed |
+| V45-F99 A run built by the lab could commit no more than its cash | missing functionality | moderate | 3 | Fixed |
+| V45-F100 A strategy that trades packages stopped trading at a venue | missing functionality | major | 3 | Fixed |
+| V45-F101 A package waiting for its price could not be withdrawn | missing functionality | major | 3 | Fixed |
+| V45-F102 A run saved with a priced package waiting told v4.4 it could go on with it | bug | major | 3 | Fixed |
+| V45-F103 What a strategy placed at the close of an instant it was not told of | bug | moderate | 3 | Fixed |
+| V45-F104 A guide promised word of every order's end, and one is not given | documentation issue | minor | 3 | Fixed |
+| V45-F105 A search was refused at its end for a reason that was not its own | documentation issue | minor | 3 | Fixed |
+| V45-F106 A hedged pair was refused by a limit on net exposure it keeps to | bug | major | 3 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -1695,3 +1703,131 @@ researcher, and what became of it.
 - **What must hold.** The newest kept and the rest counted, the failure before them kept, everything traded the same; resumed from five places; a policy without it as it was.
 - **What was done.** A session of 16,000 refusals under a bound of fifty saves 0.09 MB, and is the same run otherwise (ADR-0089, amended).
 - **Held by.** `tests/regression/test_refusals_are_let_go_of.py::test_the_newest_are_kept_and_the_rest_counted`, `tests/regression/test_refusals_are_let_go_of.py::test_it_is_the_same_wherever_the_run_was_stopped`, `tests/regression/test_refusals_are_let_go_of.py::test_no_other_policy_reaches_them_and_none_is_written_otherwise_than_it_was`
+
+## V45-F99: A run built by the lab could commit no more than its cash
+
+*missing functionality, moderate; phase 3; **Fixed***
+
+- **Where.** alphalab/lab/_configure.py
+- **What it is for.** Build a run with every choice stated by its author.
+- **Expected.** An account that trades contracts on margin says how much its orders may commit.
+- **Observed.** run_config gives allocation the cash as its whole capital, with nothing to say otherwise: 40 perpetuals and 40 futures worth 200,000 each way were refused whole on an account of 200,000.
+- **To see it.** A spread of two futures, each leg worth the account, through lab.run_config: 'Requested notional plus outstanding commitment exceeds global capital'. Found by taking one idea from a hypothesis to a live session (T45-05).
+- **What it costs.** Research on futures, perpetuals or spreads had to leave the lab, or reach into what it had built.
+- **Who meets it.** Futures, options sold, perpetuals, forwards and spreads, everywhere
+- **Solution.** with_capital(config, amount), beside with_allocator. A default argument would break the lab's rule that it defaults nothing, and a required one every released call.
+- **What must hold.** Everything else of the configuration is as it was; nothing, less than nothing and no number are refused.
+- **What was done.** lab.with_capital says what a run's orders may commit in all; its limits and margins hold it as before.
+- **Held by.** `tests/unit/lab/test_lab.py::test_a_configuration_says_how_much_its_orders_may_commit`, `tests/experiments/test_one_idea_all_the_way.py::test_5_one_idea_all_the_way`
+
+## V45-F100: A strategy that trades packages stopped trading at a venue
+
+*missing functionality, major; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/packages.py, runtime/live.py, runtime/broker_routing.py, broker/protocol.py
+- **What it is for.** Carry what a strategy asks for to wherever its orders execute.
+- **Expected.** A spread backtested as one order goes to a venue that trades it as one, or as its legs where its author accepts that.
+- **Observed.** Every package was refused under EXTERNAL routing, whatever its venue can do: 'A package's legs are worked together by the simulator'. No adapter could be given one.
+- **To see it.** Any strategy that returns an IntentKind.PACKAGE, in a LiveSession. Found by taking one idea from a hypothesis to a live session (T45-05).
+- **What it costs.** A strategy validated in a backtest, a replay and a paper session did nothing on its first day live, and its author had to write another that trades the legs apart.
+- **Who meets it.** Spreads, rolls, hedged pairs, butterflies and carry trades at every venue
+- **Solution.** The configuration says what the venue does with a package (PackagesAtVenue). WHOLE sends it by an adapter that is a PackageBroker; AS_LEGS sends each leg as an order of its own, if each may be sent alone.
+- **What must hold.** Twelve random sessions end with their backtest's book. Partial fills, a limit, a dropped line, a restart before and after it is sent, a leg lost before it, an adapter that cannot, a leg sent alone, and the margin of a leg by itself.
+- **What was done.** A package goes to its venue as the run says; what states nothing is refused as before (ADR-0138).
+- **Held by.** `tests/integration/test_a_package_goes_to_its_venue.py::test_a_session_ends_with_the_book_its_backtest_made`, `tests/integration/test_a_package_goes_to_its_venue.py::test_a_venue_is_sent_one_order_for_all_its_legs_and_each_fills_on_its_own`, `tests/integration/test_a_package_goes_to_its_venue.py::test_its_legs_go_as_orders_of_their_own_which_nothing_holds_together`, `tests/integration/test_a_package_goes_to_its_venue.py::test_an_account_has_to_carry_each_leg_alone_where_it_may_be_all_there_is`, `tests/integration/test_a_package_goes_to_its_venue.py::test_an_adapter_that_takes_one_order_at_a_time_is_refused_before_anything_is_sent`, `tests/experiments/test_one_idea_all_the_way.py::test_5_one_idea_all_the_way`
+
+## V45-F101: A package waiting for its price could not be withdrawn
+
+*missing functionality, major; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/amendments.py
+- **What it is for.** Let a strategy take back what it asked for.
+- **Expected.** A package good until cancelled can be cancelled.
+- **Observed.** A cancel naming a leg is refused, since the legs go together, and a cancel naming the package's label was ignored without a word.
+- **To see it.** A spread with a limit, then a CANCEL of its label: it rests, and fills when the market comes to it. Of v4.5's own making (V45-F25), which gave a package a price to wait for. Found by taking one idea from a hypothesis to a live session (T45-05).
+- **What it costs.** A strategy that changed its mind was filled on the old one, at any later time.
+- **Who meets it.** Every package with a limit, and one resting after a turn at which it did not fill
+- **Solution.** A cancel whose instrument is a package's label withdraws every package the strategy alone has under it, and metadata['order'] names one by its package_id.
+- **What must hold.** What was held is free; one at another price takes its place in the same return; of two the one named goes; one netted with another strategy's stays and its strategy is told; a label that is an instrument means the instrument, as it did; at a venue it works on until the venue says otherwise.
+- **What was done.** A cancel names a package by its label (ADR-0138).
+- **Held by.** `tests/integration/test_a_package_is_withdrawn.py::test_it_is_withdrawn_whole_by_its_label_and_what_it_held_is_free`, `tests/integration/test_a_package_is_withdrawn.py::test_of_two_under_one_label_the_one_it_names_goes`, `tests/integration/test_a_package_is_withdrawn.py::test_what_another_strategy_is_in_as_well_is_not_withdrawn`, `tests/integration/test_a_package_goes_to_its_venue.py::test_it_is_withdrawn_by_its_label_and_works_until_its_venue_says_so`
+
+## V45-F102: A run saved with a priced package waiting told v4.4 it could go on with it
+
+*bug, major; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/snapshot.py _written_version
+- **What it is for.** Write a run at the earliest version that can say what it says.
+- **Expected.** A release that knows nothing of a package's price refuses the save.
+- **Observed.** It was written at pipeline version 8. v4.4.0's engine read it without complaint, and holds the package as one at the market.
+- **To see it.** A replay paused with a spread waiting at 1.50, saved here and decoded by v4.4.0's source. Of v4.5's own making (V45-F25). Found by taking one idea from a hypothesis to a live session (T45-05).
+- **What it costs.** Going back a release, or a fleet half way through an upgrade, would fill the package at any price.
+- **Who meets it.** Saved runs with a package waiting for its price
+- **Solution.** A package held to a price is a reason to write version 11, beside an order worked by an algorithm it names.
+- **What must hold.** Version 11 exactly while one waits and 8 before and after; one at the market is written as it was; a frozen payload of one.
+- **What was done.** Written at version 11 while one waits, which v4.4 refuses.
+- **Held by.** `tests/integration/test_a_package_is_withdrawn.py::test_a_run_saved_while_one_waits_says_that_only_v45_can_go_on_with_it`, `tests/regression/test_schema_upgrades_v4_5_0.py::test_each_reason_to_write_the_newest_pipeline_has_a_payload`
+
+## V45-F103: What a strategy placed at the close of an instant it was not told of
+
+*bug, moderate; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/feedback.py _dispatch_instant
+- **What it is for.** Tell a strategy what became of what it asked for.
+- **Expected.** An amendment or a package placed from on_slice, on_timer or on_observation is told of as one placed from on_bar is.
+- **Observed.** Nothing was said unless an ordinary order was asked for beside it. The amended order had a new name its strategy never learned.
+- **To see it.** A bid amended at a slice, alone and beside another order: told of in the second and not in the first, on v4.4.0 and here. Found by taking one idea from a hypothesis to a live session (T45-05).
+- **What it costs.** A strategy that decides at slices could not name its own package or amended order, to withdraw or to follow it. At a venue, where nothing is said again, it never would.
+- **Who meets it.** Every strategy that amends or trades packages from a slice, a timer or an observation
+- **Solution.** The step that places them says so, whatever else was asked for.
+- **What must hold.** With and without an order beside it. Every recorded result in the repository is what it was.
+- **What was done.** An instant tells of everything it placed.
+- **Held by.** `tests/integration/test_a_package_is_withdrawn.py::test_an_amendment_asked_for_at_an_instant_is_told_of_with_nothing_beside_it`, `tests/integration/test_a_package_is_withdrawn.py::test_it_is_told_of_as_it_is_placed_with_the_name_to_withdraw_it_by`
+
+## V45-F104: A guide promised word of every order's end, and one is not given
+
+*documentation issue, minor; phase 3; **Fixed***
+
+- **Where.** docs/COMPOSING_STRATEGIES.md; alphalab/strategy/events.py OrderEvent
+- **What it is for.** Say what a strategy hears, and what it does not.
+- **Expected.** A strategy written from the guide runs the same in a backtest and at a venue.
+- **Observed.** 'An order's end reaches on_order whoever ended it.' In a run that fills its own orders, a strategy's own cancel takes effect at once and nothing is said; a venue says 'cancelled'.
+- **To see it.** A bid withdrawn by its strategy in a backtest, with on_order kept: no word. The test that holds the two alike set it aside since v4.4. Found by taking one idea from a hypothesis to a live session (T45-05).
+- **What it costs.** A strategy that waits for 'cancelled' before it asks again trades at a venue and stops for ever in its backtest.
+- **Who meets it.** Strategies that replace their own orders
+- **Solution.** The guide and the event say so, and what to ask instead: context.orders, which answers alike in both. Saying it in a backtest would change what every released strategy hears, and some would trade on it.
+- **What must hold.** The order is gone from context.orders at the next event, for an order and for a package, and nothing is said.
+- **What was done.** The guide says what is not told and how to know; the engine is as it was.
+- **Held by.** `tests/integration/test_a_package_is_withdrawn.py::test_ones_own_withdrawal_is_seen_in_ones_orders_and_not_said`
+
+## V45-F105: A search was refused at its end for a reason that was not its own
+
+*documentation issue, minor; phase 3; **Fixed***
+
+- **Where.** alphalab/lifecycle/selection.py trial_matrix_from_captures
+- **What it is for.** Say why trials cannot be compared.
+- **Expected.** The reason, and what to state instead.
+- **Observed.** Trials that hold a perpetual on different days are paid its funding at different instants, and EVERY_INSTANT reads each run at its own. The refusal spoke of insolvency alone.
+- **To see it.** Six answers to when to hold a perpetual, read at EVERY_INSTANT: 342 instants and 355. Found by taking one idea from a hypothesis to a live session (T45-05).
+- **What it costs.** A researcher looked for an insolvency there was none of, after every trial had been run.
+- **Who meets it.** Searches over anything paid between records: funding, dividends, coupons, interest
+- **Solution.** The refusal names the cause and the two grids that are the same for every trial, and the guide says it where the grid is chosen.
+- **What must hold.** Refused by that message at EVERY_INSTANT, and compared at FixedInterval.
+- **What was done.** The refusal and the guide say to read a search on a grid of its own.
+- **Held by.** `tests/integration/test_selection_over_captures.py::test_two_that_are_paid_at_different_times_are_compared_on_a_grid_of_their_own`
+
+## V45-F106: A hedged pair was refused by a limit on net exposure it keeps to
+
+*bug, major; phase 3; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/risk_checks.py, risk/projection.py
+- **What it is for.** Judge a package as it will fill: every leg or none.
+- **Expected.** A purchase and a sale of as much are nothing net, and a limit on net exposure passes them.
+- **Observed.** Each leg was judged on the book the legs before it leave, so the first stood for the whole: 10,000 bought beside 10,000 sold was refused under any limit below 10,000, whichever was named first.
+- **To see it.** A pair of 1,000 and 500 under a net limit of 900, on v4.4.0 and here. V45-F41 had corrected what the legs cost and left this. Found by testing what a session may send leg by leg.
+- **What it costs.** A book that has to be neutral, which is who sets a net limit, could trade no pair larger than it.
+- **Who meets it.** Market-neutral books, pairs, spreads, rolls and hedges
+- **Solution.** The net exposure a leg is judged at counts what the legs still to come are worth, signed and in the base currency, as the margin and the limits on currencies already did.
+- **What must hold.** Each way round, two for one, three legs, a leg in another currency, each at its edge, and a book already past its limit.
+- **What was done.** A limit on net exposure reads what the package comes to; one on gross reads each leg, as it did (ADR-0106, amended).
+- **Held by.** `tests/integration/test_a_package_is_approved_whole.py::test_a_limit_on_net_exposure_reads_what_the_legs_come_to`, `tests/integration/test_a_package_is_approved_whole.py::test_a_leg_abroad_counts_at_what_it_is_worth_here`, `tests/integration/test_a_package_is_approved_whole.py::test_a_pair_is_no_way_round_a_limit_the_book_is_past`

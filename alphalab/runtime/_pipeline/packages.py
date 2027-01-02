@@ -35,7 +35,7 @@ from alphalab.instrument.record import InstrumentRecord
 from alphalab.instrument.terms import Deliverable, OptionTerms
 from alphalab.market.events import MarketEvent
 from alphalab.oms.engine import OMSEngine
-from alphalab.oms.ids import OrderId
+from alphalab.oms.ids import OrderId, order_text
 from alphalab.oms.order import Order as OMSOrder
 from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
@@ -54,7 +54,11 @@ from alphalab.runtime._pipeline.common import (
     _PACKAGE,
     _PACKAGE_AFTER,
     _PACKAGE_FROM,
+    _PACKAGE_LABEL,
     _PACKAGE_LEGS,
+    _PACKAGE_LIMIT,
+    _PACKAGE_MOST,
+    _PACKAGE_UNITS,
     _REST_TURNS,
     _REST_UNTIL,
     _limits_passed,
@@ -75,11 +79,16 @@ from alphalab.runtime._pipeline.lifecycle import _lifecycle_fill
 from alphalab.runtime._pipeline.margin import (
     _borrow_refusal,
     _increases,
+    _initial_margin_refusal,
     _margin_standing,
     _package_margin_refusal,
     _venue_blocks,
 )
-from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.model import (
+    ExecutionPipelineState,
+    ExecutionRouting,
+    PackagesAtVenue,
+)
 from alphalab.runtime._pipeline.records import (
     _market_price,
     _settlement_refusal,
@@ -445,18 +454,12 @@ def _book_package(
 
 _ZERO: Final = Decimal("0")
 
-#: The package's label, its intent's ``instrument``: recorded, never resolved.
-_PACKAGE_LABEL: Final = "package_label"
-
 #: The times in force a market package may have: it works until it fills, or
 #: its day ends.
 _PACKAGE_TIMES: Final = frozenset({TimeInForce.DAY, TimeInForce.GTC})
 
 #: What a package may be: taken as the market is, or at a net price or better (ADR-0110).
 _PACKAGE_TYPES: Final = frozenset({OrderType.MARKET, OrderType.LIMIT})
-
-#: The metadata key of the most a package with a limit may come to, signed: what is paid.
-_PACKAGE_MOST: Final = "package_most"
 
 
 def _packages_requested(
@@ -515,10 +518,15 @@ def _package_refusal(state: ExecutionPipelineState, intent: Intent) -> str | Non
             f"A package's legs trade together at one instant, and {intent.terms.algorithm!r} "
             "works an order over a window."
         )
-    if not state.config.routing.simulates(None):
+    if not (state.config.routing.simulates(None) or _goes_to_venue(state)):
         return (
             f"A package's legs are worked together by the simulator, and this run routes "
             f"{state.config.routing.name}."
+        )
+    if intent.terms.limit_price is not None and _goes_as_legs(state):
+        return (
+            "A package's limit is a price for all of it, and this run sends its venue each leg as "
+            "an order of its own: nothing there would hold them to it together."
         )
     legs = intent.legs
     if len(legs) < 2:
@@ -544,6 +552,22 @@ def _package_refusal(state: ExecutionPipelineState, intent: Intent) -> str | Non
             f"this one names {terms.one_of!r}."
         )
     return None
+
+
+def _goes_to_venue(state: ExecutionPipelineState) -> bool:
+    """Whether a package's orders are left for a venue, whole or as its legs (ADR-0138)."""
+
+    config = state.config
+    return (
+        config.routing is ExecutionRouting.EXTERNAL
+        and config.packages_at_venue is not PackagesAtVenue.REFUSED
+    )
+
+
+def _goes_as_legs(state: ExecutionPipelineState) -> bool:
+    """Whether each leg of a package is an order of its own at the venue (ADR-0138)."""
+
+    return _goes_to_venue(state) and state.config.packages_at_venue is PackagesAtVenue.AS_LEGS
 
 
 def _refuse_package(
@@ -589,6 +613,7 @@ def _place_package(
     legs = group[0].legs
     net = sum((intent.target * intent.strength for intent in group), Decimal("0"))
     whole = _whole_units(state)
+    at_venue, apart = _goes_to_venue(state), _goes_as_legs(state)
 
     def refuse(
         reason: str, breached: tuple[tuple[str, Decimal, Decimal], ...] = ()
@@ -680,6 +705,9 @@ def _place_package(
         unbookable = _fx_leg_refusal(current, request, timestamp, requests, rates) or _leg_refusal(
             current, request, event, timestamp
         )
+        if unbookable is None and apart and _increases(current, request, timestamp):
+            # It may be all there is for a time: the account is to carry it alone (ADR-0138).
+            unbookable = _initial_margin_refusal(current, request, rates, timestamp)
         if unbookable is not None:
             return refuse(f"Leg {request.asset_id}: {unbookable}")
     if current.config.instruments is not None and any(
@@ -716,6 +744,12 @@ def _place_package(
                 f"Risk refused leg {request.asset_id}: {judge.reason}", _limits_passed(judge)
             )
         if not decision.approved:
+            if apart:
+                return refuse(
+                    f"Risk refused leg {request.asset_id} as an order of its own, which this run "
+                    f"sends it as: {decision.reason}",
+                    _limits_passed(decision),
+                )
             base = judged
             risk, decision = _risk_decision(base, request, timestamp, rates, beside)
         said = risk.events[len(base.risk.events) :]
@@ -734,25 +768,31 @@ def _place_package(
     for request in requests:
         current, order = _submit_and_accept_order(current, request, timestamp)
         orders.append(order)
-    package_id = str(orders[0].order_id.value)
-    entries = {
-        _PACKAGE: package_id,
-        _PACKAGE_LEGS: ",".join(str(order.order_id.value) for order in orders),
-        _PACKAGE_LABEL: group[0].instrument,
-        (
-            _PACKAGE_FROM
-            if current.config.fill_timing is FillTiming.SAME_EVENT and not rest
-            else _PACKAGE_AFTER
-        ): repr(timestamp),
-        **({} if limit is None else {_PACKAGE_MOST: str(ACCOUNTING_CONTEXT.multiply(net, limit))}),
-    }
+    entries = {_PACKAGE_LABEL: group[0].instrument}
+    if not apart:
+        entries = {
+            _PACKAGE: str(orders[0].order_id.value),
+            _PACKAGE_LEGS: ",".join(str(order.order_id.value) for order in orders),
+            **entries,
+        }
+    if at_venue and not apart:
+        # What its venue is asked for: so many of the package, at its limit (ADR-0138).
+        entries[_PACKAGE_UNITS] = str(net)
+        if limit is not None:
+            entries[_PACKAGE_LIMIT] = str(limit)
+    elif not at_venue:
+        same = current.config.fill_timing is FillTiming.SAME_EVENT and not rest
+        entries[_PACKAGE_FROM if same else _PACKAGE_AFTER] = repr(timestamp)
+        if limit is not None:
+            entries[_PACKAGE_MOST] = str(ACCOUNTING_CONTEXT.multiply(net, limit))
     for order, venue in zip(orders, routes, strict=True):
         current = evolve(current, oms=OMSEngine.annotate(current.oms, order.order_id, entries))
         if venue is not None:
             current, _ = _record_venue(current, order, venue, timestamp)
-        current, _ = _await_latency(
-            current, current.oms.orders.find(order.order_id), timestamp, timestamp
-        )
+        if not at_venue:
+            current, _ = _await_latency(
+                current, current.oms.orders.find(order.order_id), timestamp, timestamp
+            )
     held = tuple(current.oms.orders.find(order.order_id) for order in orders)
     return evolve(current, id_position=id_position_after(current.id_position)), _Routed(
         decisions=tuple(decisions), orders=held
@@ -774,7 +814,11 @@ def _priced_legs(state: ExecutionPipelineState, intent: Intent, at: float) -> Or
             "package comes to is not converted to hold it to one."
         )
     terms = replace(intent.terms, order_type=OrderType.MARKET, limit_price=None)
-    if terms.time_in_force is not TimeInForce.DAY or terms.expire_at is not None:
+    if (
+        terms.time_in_force is not TimeInForce.DAY
+        or terms.expire_at is not None
+        or _goes_to_venue(state)  # whose day it is
+    ):
         return terms
     closes: list[float] = []
     for leg in intent.legs:
@@ -888,8 +932,13 @@ def _in_settlement_order(
 
 
 def _packages_working(state: ExecutionPipelineState, assets: Iterable[str]) -> bool:
-    """Whether a package has a leg working in one of ``assets`` (ADR-0062)."""
+    """Whether a package has a leg working in one of ``assets`` (ADR-0062).
 
+    None that a venue works: what it fills of one is the venue's to say.
+    """
+
+    if not state.config.routing.simulates(None):
+        return False
     oms = state.oms
     return any(
         _PACKAGE in oms.orders.find(order_id).metadata
@@ -1119,6 +1168,28 @@ def _end_package(
     for leg in legs:
         current = _end_unfilled(current, current.oms.orders.find(leg.order_id), at)
     return current, _Routed(orders=tuple(current.oms.orders.find(leg.order_id) for leg in legs))
+
+
+def _packages_labelled(
+    state: ExecutionPipelineState, label: str, strategy_id: str, named: str | None
+) -> tuple[tuple[OMSOrder, ...], ...]:
+    """The open legs of each package working under ``label`` that ``strategy_id`` has a part in.
+
+    In the order they were placed; of them only the one ``named`` by its id, when one is.
+    """
+
+    found: dict[str, list[OMSOrder]] = {}
+    for order_id in state.oms.active_orders:
+        order = state.oms.orders.find(order_id)
+        package = order.metadata.get(_PACKAGE)
+        if package is None or order.metadata.get(_PACKAGE_LABEL) != label:
+            continue
+        if named is not None and package != named:
+            continue
+        parts = AllocationEngine.contributions_for(state.allocation, order_text(order_id))
+        if any(part.strategy_id == strategy_id for part in parts):
+            found.setdefault(package, []).append(order)
+    return tuple(tuple(legs) for legs in found.values())
 
 
 def _instant_events(events: AppendOnlyLog[MarketEvent], at: float) -> dict[str, MarketEvent]:

@@ -67,6 +67,12 @@
       "records": 60,
       "uninterrupted_result_id": "242478e88ac3e5f6546a0ca3170bfdc85325f72362a5e8f9363dee4d9b717727"
     },
+    "replay_priced_package.json": {
+      "workload": "tests/integration/test_a_package_has_a_price.py",
+      "paused_after": 5,
+      "records": 10,
+      "uninterrupted_result_id": "49ed6b4005581dc1a405e97301e0cfdcf2a3cf42784b025dc49b0285eb192c45"
+    },
     "replay_conversion.json": {
       "workload": "tests/integration/test_a_holder_converts_what_it_holds.py",
       "paused_after": 7,
@@ -122,6 +128,7 @@
     "instrument_named_plan.json": "d1a22ca0aa99ba11f10cb69284722336c8809e62628186f286144c4166198e5f",
     "instrument_named_limit.json": "24204d193fb958092bd1b110060b49337833e668210fa6a8306a395c1e78128d",
     "instrument_refusals.json": "b3f5e484512f00df070098b6af4defa5f60e1129e366c8074f7c64fd4c1c0880",
+    "instrument_priced_package.json": "7e104717893b60c8108ffe671797263cbfb27a51ea2f6229d23ca8d0a417992f",
     "instrument_conversion.json": "6814ac3e3ff975a484c78cf4fef6d3a9c587955e654c663294082baf95ff6c23",
     "instrument_share_taken.json": "f9ecaf2a535ce49a8e30838571f07b07bc9db7d617bf6c993840999e9293fce2",
     "instrument_currency_limits.json": "0baacbc095d673a6789870461078c85e3df360923d12c6c52ede826d4a28a442",
@@ -146,6 +153,7 @@
     "instrument_named_requests.json": "ead5f999115e135b0141ebfabf9798c65588216c84d26e32f7a6b5ea452ce402",
     "instrument_own_terms.json": "c7658a9ac5279b303399a5097aa037b8f1b9cc929b01cbac0a862cb95f2da753",
     "instrument_payable_dividend.json": "db15771cd06904d6f73fb505c9bcdcf1b97220c12df4cf4cc4c4432d80f6b628",
+    "instrument_priced_package.json": "15c42114d97e6111d43315df2ad19318ac4e99bcbfd926c293d86b5f941ec364",
     "instrument_quoted_in_yield.json": "4be697d17cbfb4066b4481bd1f4b4cf6424a9c6f18557c9288d7b8eb19bfaebd",
     "instrument_refusals.json": "432b47aee87484f572648d9771679b0c408bfc499ca6d1c2f6708b6a10478d5a",
     "instrument_share_taken.json": "093a1c070794f1303434e04f962e5ab965f4f39e65533a2a7cbfe0e58b1b3e72",
@@ -164,6 +172,7 @@
     "replay_named_requests.json": "068c0880c451d3e504dff29a2672b5df271ca0d8b6e9494a0ed428582161bdc2",
     "replay_own_terms.json": "c93265e63e0fc96de8f9c2a2e4f299da993dc06c7eff2426f2cdb1102a4c5bfe",
     "replay_payable_dividend.json": "242c89f3c5cfc3038aefba4183255e491e98cc8d18fb54a90fd99783f66aba2f",
+    "replay_priced_package.json": "742778cb6a9c4e0755a5b19c6d7f8707d61264f4f03235588b047950e1841a53",
     "replay_quoted_in_yield.json": "e1548fc055a75f4b0fbcfbc39b1eb8f3b143f3a0d9a48046795ba6d7472b4b99",
     "replay_refusals.json": "fd921bb6a1f94a84201a33a1558155fb4988881d355da2f88e42536fcc1917b9",
     "replay_share_taken.json": "a6f8a77d3ca9eba3107cd9f62813618785c219e0390e77a4396b7837f69fdda8",

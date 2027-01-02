@@ -14,7 +14,7 @@ Each idea is an instrument for testing the engine, and was taken through five it
 | Strategies with all five iterations executed | 35 |
 | Strategies validated through more than a backtest | 35 |
 | Strategies with limitations stated | 35 |
-| Scenarios of several in one account | 4 |
+| Scenarios of several in one account | 5 |
 
 ## S45-01: Own a Tokyo dividend over its ex-day, and sell the market beside it
 
@@ -997,9 +997,9 @@ Each idea is an instrument for testing the engine, and was taken through five it
 | 4. Execution and risk realism | The company is a quarter dearer in Lagos than in London. Buy it in one and sell it in the other, and what is made is naira, which the central bank changes one day in sixty. | A million dollars of receipts bought when the two are fifteen hundredths apart, turned into shares for five cents each, there in three days, and sold a quarter of a million a day; the naira kept until the next day the bank sells dollars; and the same with dollars bought four weeks on for what is kept. | Executed | the naira kept: [{'made': 597634, 'times it bought': 5, 'of it, on dollars forward': 0}, {'made': 916602, 'times it bought': 5, 'of it, on dollars forward': 0}, {'made': 1955809, 'times it bought': 8, 'of it, on dollars forward': 0}]; and covered: [{'made': 818713, 'times it bought': 5, 'of it, on dollars forward': 221079}, {'made': 1139234, 'times it bought': 5, 'of it, on dollars forward': 222632}, {'made': 1787663, 'times it bought': 8, 'of it, on dollars forward': -168146}] | `tests/experiments/test_s35_two_prices_of_one_company.py::test_4_naira_that_must_wait` | V45-F87 | The bank has as many dollars as it is asked for, on the day it has any. |
 | 5. Robustness | Three histories are three, and in all of them the naira is let go. A bank may hold, for eighteen months and longer, what it says it will. | Three more histories; two of the first with a naira that is never let go, however far it is; and all of it through every driver, stopped with shares on their way to Lagos. | Executed | three more: {'dollars bought forward': [-27102, -7952, -51053], 'the company turned, and covered': [821494, 890958, 1798361]}; never let go: {'dollars bought forward': [-190327, -235284], 'the company turned, and covered': [1929238, 3876717]}; through every driver: 1139234 | `tests/experiments/test_s35_two_prices_of_one_company.py::test_5_if_it_never_lets_go` | nothing | A bank that lets the naira go and shuts the door on whoever holds it. |
 
-## Several in one account
+## Several in one account, and one all the way
 
-What none of the thirty-five asks by itself: strategies of different kinds in one account, and one thing that touches all of them at once. Beside these, `tests/integration/test_strategies_together_at_random.py` draws strategies, instruments and events at random, and holds every account it draws to arithmetic that is true of any. It found V45-F89 and V45-F90.
+What none of the thirty-five asks by itself: strategies of different kinds in one account, and one thing that touches all of them at once. Beside these, `tests/integration/test_strategies_together_at_random.py` draws strategies, instruments and events at random, and holds every account it draws to arithmetic that is true of any. It found V45-F89 and V45-F90. The last is of one strategy and not of several: what the thirty-five do not ask either is whether an idea gets from a notebook to a venue, through every package between.
 
 ### T45-01: A takeover of what three strategies hold
 
@@ -1048,3 +1048,15 @@ What none of the thirty-five asks by itself: strategies of different kinds in on
 - **Found.** Nothing.
 - **What remains.** All three are worth the same to whoever divides the money.
 - **Held by.** `tests/experiments/test_together.py::test_4_a_limit_that_is_everyones`
+
+### T45-05: One idea, from a hypothesis to a live session
+
+- **The strategies.** one that holds a coin's perpetual and is short its dated future
+- **What they share.** No account but its own. What is shared is one strategy and one configuration, by a search, a stress, a paper session and a session at a venue.
+- **What was asked.** An idea is written down, searched on a cluster, stressed, read once on what was kept back, approved by somebody else and deployed. Does what then runs at a venue, over a socket, with the line dropping and the process restarted, do what the backtest did?
+- **Data.** Made up: a coin every eight hours for ninety days, three months of it, the funding, and a venue that trades the two legs as one order.
+- **What of AlphaLab it uses.** allocation, analytics, backtesting, broker, cloud_research, cluster_scheduler, common, conventions, core, crypto, data, deployment_manager, distributed, execution, experiment_tracking, feature_store, futures, instrument, lab, lifecycle, market, marketdata, model_registry, oms, persistence, portfolio, rates, reporting, research, risk, runtime, scenario, scheduler, strategy
+- **Results.** the search: {'made by each, %': {'worth=0.02': -0.2851, 'worth=0.05': -0.2851, 'worth=0.08': -0.02057, 'worth=0.11': 0.9312, 'worth=0.14': 1.609, 'worth=0.5': 0.0}, 'one record, on two machines of a cluster or here': 6, 'chosen': 'worth=0.14', 'probability that it is overfitted': 0.1, 'reality check': 0.1625}; the chosen one in markets it never saw, %: {'as it was': 1.609, 'the coin falls a fifth': 1.648, 'the months rise a tenth, and the coin does not': -9.507, 'a fortnight of spreads forty times as wide': 0.4387}; readings on file as of when they were read: 90; the thirty days kept back, from what was deployed: {'fills': {'tested': 8, 'on paper': 8, 'at the venue': 8}, 'cash at the end': {'tested': '202552.12', 'on paper': '202552.12', 'at the venue': '202552.12'}, "the venue's tickets and the funding, by hand": '202552.12', 'packages sent': 20, 'the line dropped': 31, 'restarted': 46}
+- **Found.** V45-F99, V45-F100, V45-F101, V45-F102, V45-F103, V45-F104, V45-F105
+- **What remains.** The venue is a stand-in on this machine: it matches by its own arithmetic and says what it did in AlphaLab's terms. No commercial venue was reached, and a real one fills when it will, not at the next quotes.
+- **Held by.** `tests/experiments/test_one_idea_all_the_way.py::test_5_one_idea_all_the_way`

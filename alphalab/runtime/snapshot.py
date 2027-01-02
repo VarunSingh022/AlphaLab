@@ -256,6 +256,7 @@ from alphalab.runtime._pipeline.alternatives import (
 )
 from alphalab.runtime._pipeline.common import (
     _DUE,
+    _PACKAGE_MOST,
     COUNT_ANNOTATIONS,
     DUE_ANNOTATIONS,
     INSTANT_ANNOTATIONS,
@@ -270,6 +271,7 @@ from alphalab.runtime.execution_pipeline import (
     ExecutionRouting,
     JudgedAt,
     OnFailure,
+    PackagesAtVenue,
     UnpricedAsset,
     UnpricedReason,
     _grouped_book,
@@ -1167,6 +1169,7 @@ class ConfigRecord:
     #: an instant is whole; absent reads as every record.
     judged_at: JudgedAt = JudgedAt.EACH_RECORD
     on_failure: OnFailure = OnFailure.LEAVE
+    packages_at_venue: PackagesAtVenue = PackagesAtVenue.REFUSED
 
     def __serializable__(self) -> dict[str, Any]:
         """The record's fields, those of an option only when it is declared."""
@@ -1203,6 +1206,11 @@ class ConfigRecord:
             ),
             **({"judged_at": self.judged_at} if self.judged_at is not JudgedAt.EACH_RECORD else {}),
             **({"on_failure": self.on_failure} if self.on_failure is not OnFailure.LEAVE else {}),
+            **(
+                {"packages_at_venue": self.packages_at_venue}
+                if self.packages_at_venue is not PackagesAtVenue.REFUSED
+                else {}
+            ),
         }
 
 
@@ -1547,6 +1555,7 @@ def _capture_config(config: ExecutionPipelineConfig) -> ConfigRecord:
         latency_pricing=config.latency_pricing,
         judged_at=config.judged_at,
         on_failure=config.on_failure,
+        packages_at_venue=config.packages_at_venue,
         venues=tuple(
             VenueRecord(code, _type_name(venue.simulator), describe(venue.simulator))
             for code, venue in config.venues.items()
@@ -1737,12 +1746,17 @@ def _any_alternative_works(oms: OMSSnapshot) -> bool:
     )
 
 
-def _works_as_named(snapshot: PipelineSnapshot) -> bool:
-    """Whether an order still working is to be worked by an algorithm it names (ADR-0126)."""
+def _works_as_v45_works_one(snapshot: PipelineSnapshot) -> bool:
+    """Whether an order still working is held to what no release before v4.5 would hold it to.
+
+    To an algorithm it names (ADR-0126), or, with the other legs of its package, to a price
+    (ADR-0110): v4.4 read that order, and would have filled the package at any.
+    """
 
     oms = snapshot.oms
     return bool(oms.active_orders) and any(
-        _ALGORITHM in order.metadata and order.is_open for order in oms.orders
+        (_ALGORITHM in order.metadata or _PACKAGE_MOST in order.metadata) and order.is_open
+        for order in oms.orders
     )
 
 
@@ -1802,11 +1816,12 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or _names_a_request(snapshot)
         or snapshot.config.judged_at is not JudgedAt.EACH_RECORD
         or snapshot.config.on_failure is not OnFailure.LEAVE
+        or snapshot.config.packages_at_venue is not PackagesAtVenue.REFUSED
         or snapshot.config.budget.keep_results
         or snapshot.config.retention.refusals is not None
         or snapshot.config.account.haircuts
         or snapshot.config.routing is ExecutionRouting.NAMED
-        or _works_as_named(snapshot)
+        or _works_as_v45_works_one(snapshot)
     ):
         return PIPELINE_SNAPSHOT_SCHEMA
     config = snapshot.config
@@ -1996,6 +2011,7 @@ def _restore_config(record: ConfigRecord, objects: RuntimeObjects) -> ExecutionP
         latency_pricing=record.latency_pricing,
         judged_at=record.judged_at,
         on_failure=record.on_failure,
+        packages_at_venue=record.packages_at_venue,
         venues=_restore_venues(record, objects),
         router=_restore_router(record, objects),
     )
@@ -3193,6 +3209,11 @@ def _config(value: Any) -> ConfigRecord:
         on_failure=OnFailure.LEAVE
         if "on_failure" not in payload
         else as_value_enum(OnFailure, payload["on_failure"], f"{where}.on_failure"),
+        packages_at_venue=PackagesAtVenue.REFUSED
+        if "packages_at_venue" not in payload
+        else as_value_enum(
+            PackagesAtVenue, payload["packages_at_venue"], f"{where}.packages_at_venue"
+        ),
         # And the venues and router (ADR-0061).
         venues=_venue_records(payload.get("venues"), f"{where}.venues"),
         router_type=_optional_text(payload.get("router_type"), f"{where}.router_type"),
