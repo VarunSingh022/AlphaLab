@@ -470,8 +470,10 @@ def _packages_requested(
 ) -> tuple[ExecutionPipelineState, _Routed]:
     """Place each package the batch asks for, whole, or refuse it whole (ADR-0062).
 
-    Packages with the same legs and terms net across strategies into one; a
-    package never nets with an order for one instrument. Each is allocated as
+    Packages with the same legs and terms net across strategies into one, but for a buyer and
+    a seller at one limit, which is met for one before the other; a package never nets with an
+    order for one instrument. Two that come to nothing change hands between the strategies, leg
+    by leg (ADR-0133). Each other is allocated as
     its legs, sized ``target * strength * ratio`` whatever the run's sizing
     model, approved by risk as one decision against the book projected with
     every leg, and placed as linked leg orders, worked together at a slice
@@ -484,7 +486,7 @@ def _packages_requested(
     if not any(intent.kind is IntentKind.PACKAGE for intent in intents):
         return state, _NO_ROUTING
     current = state
-    groups: dict[tuple[tuple[tuple[str, Decimal], ...], OrderTerms], list[Intent]] = {}
+    groups: dict[tuple[tuple[tuple[str, Decimal], ...], OrderTerms, bool], list[Intent]] = {}
     routed = _NO_ROUTING
     for intent in intents:
         if intent.kind is not IntentKind.PACKAGE:
@@ -494,8 +496,9 @@ def _packages_requested(
             current, said = _refuse_package(current, intent, timestamp, refusal)
             routed = routed.then(said)
             continue
-        key = (tuple(sorted((leg.instrument, leg.ratio) for leg in intent.legs)), intent.terms)
-        groups.setdefault(key, []).append(intent)
+        legs = tuple(sorted((leg.instrument, leg.ratio) for leg in intent.legs))
+        sells = intent.terms.limit_price is not None and intent.target * intent.strength < 0
+        groups.setdefault((legs, intent.terms, sells), []).append(intent)
     for group in groups.values():
         current, placed = _place_package(
             current, tuple(group), timestamp, event=event, rest=rest, rates=rates
@@ -585,8 +588,6 @@ def _place_package(
 
     legs = group[0].legs
     net = sum((intent.target * intent.strength for intent in group), Decimal("0"))
-    if net == 0:
-        return state, _NO_ROUTING  # the strategies' packages net to nothing
     whole = _whole_units(state)
 
     def refuse(
@@ -598,7 +599,7 @@ def _place_package(
             routed = routed.then(said)
         return evolve(refused, id_position=id_position_after(refused.id_position)), routed
 
-    if whole:
+    if whole and net:
         for leg in legs:
             quantity = net * leg.ratio
             if quantity != quantity.to_integral_value():
@@ -628,9 +629,32 @@ def _place_package(
         for leg in legs
         for intent in group
     )
-    allocation, requests, _ = _allocate(
-        state, leg_intents, state.market_prices, rates, timestamp, FixedQuantitySizing()
-    )
+    allocation, requests, declined = _allocate(
+        state, leg_intents, state.market_prices, rates, timestamp, FixedQuantitySizing(),
+        divides=False,
+    )  # fmt: skip
+    if not net:
+        why = {
+            asked.strategy_id: news.reason
+            for news in declined if news.crossed is None for asked in news.contributions
+        }  # fmt: skip
+        if not why:
+            # No order for anything: what the strategies ask for is each other's (ADR-0133).
+            return evolve(state, allocation=allocation), _Routed(refused=declined)
+        # One may not have its own, so the others have nobody to take theirs from.
+        current, routed = state, _NO_ROUTING
+        for intent in group:
+            if intent.strategy_id in why:
+                reason = f"Allocation could not place every leg: {why[intent.strategy_id]}"
+                current, refusal = _refuse_package(current, intent, timestamp, reason)
+                routed = routed.then(refusal)
+        rest_of = tuple(each for each in group if each.strategy_id not in why)
+        if rest_of:
+            current, placed_alone = _place_package(
+                current, rest_of, timestamp, event=event, rest=rest, rates=rates
+            )
+            routed = routed.then(placed_alone)
+        return current, routed
     expected = {leg.instrument: net * leg.ratio for leg in legs}
     placed = {
         request.asset_id: (request.quantity if request.side is CoreSide.BUY else -request.quantity)
@@ -644,6 +668,7 @@ def _place_package(
                 for asset, quantity in expected.items()
             )
             + "."
+            + "".join(f" {news.reason}" for news in declined[:1])
         )
     current = evolve(state, allocation=allocation)
     for request in requests:

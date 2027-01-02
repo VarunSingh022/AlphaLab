@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 from alphalab.common.currency_units import STANDARD_CURRENCY_UNITS, CurrencyUnits
@@ -29,10 +30,15 @@ class Account:
             ADR-0085), one a dealer and at most one a pair. Empty, the default,
             margins none: each deal is funded, or owed on its pair's line, as
             before v4.4.
+        haircuts: The part of its cash in another currency that does not answer for its
+            margin, a fraction from zero to one (v4.5, ADR-0128): ``(("BTC", Decimal("0.1")),)``
+            counts nine tenths of its bitcoin. Empty, the default, counts every currency
+            whole. What it owes in one counts whole always, and so does its base currency.
 
     Raises:
         PortfolioError: If two agreements are with one dealer or cover one pair,
-            or an agreement's rounding is finer than its currency's minor unit.
+            an agreement's rounding is finer than its currency's minor unit, or a haircut
+            is of the base currency, stated twice or no such fraction.
     """
 
     account_id: str
@@ -44,8 +50,11 @@ class Account:
     currency_units: CurrencyUnits = STANDARD_CURRENCY_UNITS
     forwards: ForwardValuationPolicy | None = None
     agreements: tuple[FxMarginAgreement, ...] = ()
+    haircuts: tuple[tuple[str, Decimal], ...] = ()
 
     def __post_init__(self) -> None:
+        if self.haircuts:
+            object.__setattr__(self, "haircuts", self._stated_haircuts())
         if not self.agreements:
             return
         object.__setattr__(self, "agreements", tuple(self.agreements))
@@ -76,6 +85,24 @@ class Account:
                     f"{agreement.currency}, finer than the currency's minor unit."
                 )
 
+    def _stated_haircuts(self) -> tuple[tuple[str, Decimal], ...]:
+        """The haircuts, by currency, each once."""
+
+        stated = dict(self.haircuts)
+        for currency, part in stated.items():
+            if currency == self.base_currency:
+                raise PortfolioError(
+                    f"{currency} is the account's own currency, which its margin is asked for "
+                    "in; it takes no haircut."
+                )
+            if not isinstance(part, Decimal) or not part.is_finite() or not 0 <= part <= 1:
+                raise PortfolioError(
+                    f"A haircut on {currency} is a Decimal from 0 to 1, got {part!r}."
+                )
+        if len(stated) != len(self.haircuts):
+            raise PortfolioError("An account states each currency's haircut once.")
+        return tuple(sorted(stated.items()))
+
     def agreement_for(self, base: str, quote: str) -> FxMarginAgreement | None:
         """The agreement a forward in ``base``/``quote`` is dealt under, or ``None`` for none."""
 
@@ -85,9 +112,10 @@ class Account:
         return None
 
     def __serializable__(self) -> dict[str, Any]:
-        """Every field, but ``forwards`` and ``agreements`` when the account states none (v4.4).
+        """Every field, but ``forwards``, ``agreements`` (v4.4) and ``haircuts`` (v4.5) when the
+        account states none.
 
-        So an account stating neither is written byte for byte as it was before
+        So an account stating none of them is written byte for byte as it was before
         they existed, and every identity that holds one stays what it was.
         """
 
@@ -104,4 +132,6 @@ class Account:
             written["forwards"] = self.forwards
         if self.agreements:
             written["agreements"] = self.agreements
+        if self.haircuts:
+            written["haircuts"] = self.haircuts
         return written

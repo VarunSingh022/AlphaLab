@@ -109,6 +109,11 @@ from alphalab.runtime._pipeline.auctions import (
     _fill_met_orders,
     _fill_working_orders,
 )
+from alphalab.runtime._pipeline.between import (
+    _delivered_between,
+    _exchanged_between,
+    _expired_between,
+)
 from alphalab.runtime._pipeline.calendars import _require_ndfs_fixed, _settles_at
 from alphalab.runtime._pipeline.capital import _asked_in_turn
 from alphalab.runtime._pipeline.cash import _spends_what_is_owed
@@ -150,6 +155,7 @@ from alphalab.runtime._pipeline.exercises import (
     _instructed_at_the_end,
     _resolve_option,
 )
+from alphalab.runtime._pipeline.failures import _closing_what_failed
 from alphalab.runtime._pipeline.feedback import (
     _answered,
     _answers_heard,
@@ -203,8 +209,10 @@ from alphalab.runtime._pipeline.model import ExecutionPipelineConfig as Executio
 from alphalab.runtime._pipeline.model import ExecutionPipelineResult as ExecutionPipelineResult
 from alphalab.runtime._pipeline.model import ExecutionPipelineState as ExecutionPipelineState
 from alphalab.runtime._pipeline.model import ExecutionRouting as ExecutionRouting
+from alphalab.runtime._pipeline.model import JudgedAt as JudgedAt
 from alphalab.runtime._pipeline.model import MarginHolding as MarginHolding
 from alphalab.runtime._pipeline.model import MarginPosition as MarginPosition
+from alphalab.runtime._pipeline.model import OnFailure as OnFailure
 from alphalab.runtime._pipeline.model import SettlementRefusal as SettlementRefusal
 from alphalab.runtime._pipeline.model import UnpricedAsset as UnpricedAsset
 from alphalab.runtime._pipeline.model import UnpricedReason as UnpricedReason
@@ -260,6 +268,12 @@ from alphalab.runtime._pipeline.shared import (
     _taken_already,
 )
 from alphalab.runtime._pipeline.signals import _published, _with_what_is_published, _woken
+from alphalab.runtime._pipeline.strategy_results import (
+    _with_what_a_fixing_paid,
+    _with_what_it_earned,
+    _with_what_it_paid,
+    _with_what_it_was_exchanged_for,
+)
 from alphalab.runtime._pipeline.values import _decide_fill, _in_budget_currency, _whole_units
 from alphalab.runtime._pipeline.values import _settlement_currency_for as _settlement_currency_for
 from alphalab.runtime._pipeline.venue_rules import _locked, _short_waits
@@ -472,6 +486,78 @@ def _require_settleable_budget(config: ExecutionPipelineConfig) -> None:
 #: The fill policy a step uses when it is given none: one frozen value rather than
 #: one built on every event (v4.3, WS-15).
 _FULL_FILL: Final = StaticFill(FillStatus.FULL_FILL, None)
+
+
+def _at_the_markets_prices(
+    state: ExecutionPipelineState, at: float, rates: FxRates
+) -> ExecutionPipelineState:
+    """What an instant's last orders left in the book, marked at the market (V45-F84).
+
+    A position a fill priced is worth what the fill paid until the run's next record, which for
+    the last of an instant is the next instant's. An order filled at a bar's open was worth the
+    open at the bar's close: an account of one instrument never had the move of a day it traded
+    on until the day after.
+    """
+
+    if not state.portfolio.pending_marks:
+        return state
+    portfolio = PortfolioEngine.mark_changed(state.portfolio, state.market_prices, at, None)
+    snapshot = _portfolio_snapshot(portfolio, state.config.currency, at, rates)
+    return evolve(
+        state, portfolio=portfolio, portfolio_snapshots=state.portfolio_snapshots.append(snapshot)
+    )
+
+
+def _judged(
+    state: ExecutionPipelineState,
+    last: MarketEvent,
+    context_factory: ContextFactory,
+    rates: FxRates,
+    policy: FillPolicy,
+) -> tuple[ExecutionPipelineState, tuple[Intent, ...], tuple[OMSOrder, ...]]:
+    """The account held to its margin and its limits, now that the whole instant is in (ADR-0127).
+
+    What a step does at its end in a run that judges at every record: what the account is worth
+    is taken, FX dealers call for what they are owed (ADR-0085), the margin is read and called
+    (FUT-017), and a strategy whose resting order made way for a forced trade is told. It is
+    worth what the market's last prices make it, and not what its orders filled at.
+    """
+
+    at = last.timestamp
+    state = _at_the_markets_prices(state, at, rates)
+    risk = _sync_risk_from_portfolio(
+        evolve(state.risk, instant_open=False),
+        state.portfolio,
+        state.config.instruments,
+        rates,
+        as_of=at,
+    )
+    current = evolve(state, risk=risk)
+    if state.config.instruments is None:
+        return evolve(current, id_position=id_position_after(current.id_position)), (), ()
+    asked_for, records = current.allocation.contributions, len(current.trade_records)
+    current, offset = _fx_margin_calls(current, last, rates)
+    current, liquidation = _margin_call(current, last, rates)
+    routed = offset.then(liquidation)
+    answered: tuple[Intent, ...] = ()
+    if routed.withdrawn:
+        current, answered, _, told = _deliver_feedback(
+            current,
+            last,
+            context_factory,
+            current.market_prices,
+            rates,
+            policy,
+            routed=_Routed(orders=routed.withdrawn),
+            requests=(),
+            contributions_before=asked_for,
+            records_before=records,
+            at=at,
+        )
+        current = _instructed_at_the_end(current, answered, at, rates)
+        routed = routed.then(told)
+    current = evolve(current, id_position=id_position_after(current.id_position))
+    return current, answered, routed.orders
 
 
 class ExecutionPipeline:
@@ -853,8 +939,12 @@ class ExecutionPipeline:
             event.timestamp,
             update[0] if update is not None else None,
         )
+        whole = state.config.judged_at is JudgedAt.EACH_RECORD
         risk = _sync_risk_from_portfolio(
-            state.risk,
+            # More of the instant may follow, and is judged with it (ADR-0127).
+            state.risk
+            if whole or state.risk.instant_open
+            else evolve(state.risk, instant_open=True),
             portfolio,
             state.config.instruments,
             rates,
@@ -1009,6 +1099,10 @@ class ExecutionPipeline:
             # orders, neither changes the state, and neither is called (v4.3, WS-15).
             current = _instructed_at_the_end(current, asked, event.timestamp, rates)
         asked_for = current.allocation.contributions
+        # What a strategy that has stopped has is withdrawn and closed, where the run says to
+        # (ADR-0132).
+        current, closing = _closing_what_failed(current, event, rates)
+        routed = routed.then(closing)
         if state.config.instruments is not None:
             # A recalled short past its buy-in deadline is covered (FUT-022), what
             # FX dealers call for is posted (ADR-0085), and then the account's margin
@@ -1016,11 +1110,13 @@ class ExecutionPipeline:
             # instrument the run declares: one that declares none has none to be asked
             # about, nor a dealer (_require_marginable).
             current, bought_in = _buy_ins(current, event, rates)
-            current, offset = _fx_margin_calls(current, event, rates)
-            current, liquidation = _margin_call(current, event, rates)
+            routed = routed.then(bought_in)
+            if whole:
+                current, offset = _fx_margin_calls(current, event, rates)
+                current, liquidation = _margin_call(current, event, rates)
+                routed = routed.then(offset).then(liquidation)
             # An NDF no fixing was booked for by its value date stops the run (ADR-0067).
             _require_ndfs_fixed(current, event.timestamp)
-            routed = routed.then(bought_in).then(offset).then(liquidation)
         if routed.withdrawn:
             # A strategy whose resting order made way for a forced trade is told, and
             # may ask for another on what it still holds (V44-F54).
@@ -1844,9 +1940,13 @@ class ExecutionPipeline:
         the instant and would fill in full, each at its own price there, and its
         fills' feedback is delivered as a step's is; otherwise no leg fills.
 
+        In a run that judges its account once an instant is whole (v4.5, ADR-0127) that is
+        first: what it is worth now, its highest value and its day's loss, and whatever its
+        margin and its dealers call for.
+
         Nothing happens -- the same state is returned -- when no event has been
-        published, or when no package is working in the instant and no running
-        strategy both subscribes to slices and defines ``on_slice``
+        published, or when there is nothing to judge, no package is working in the instant and
+        no running strategy both subscribes to slices and defines ``on_slice``
         (:func:`wants_slices`). Which instants have been closed is the run's to
         remember, as its record cursor is:
         :meth:`~alphalab.runtime.run.RunEngine.close_slice` closes each once.
@@ -1865,12 +1965,14 @@ class ExecutionPipeline:
         current = state
         intents: tuple[Intent, ...] = ()
         orders: tuple[OMSOrder, ...] = ()
+        policy: FillPolicy = ImmediateFill() if fill_policy is None else fill_policy
+        if current.risk.instant_open:
+            current, intents, orders = _judged(current, last, context_factory, rates, policy)
         if _packages_working(current, assets):
-            policy: FillPolicy = ImmediateFill() if fill_policy is None else fill_policy
             contributions_before = current.allocation.contributions
             records_before = len(current.trade_records)
             current, worked = _work_packages(_sharing(current, policy), at, assets, policy, rates)
-            current, intents, _, answered = _deliver_feedback(
+            current, said, _, answered = _deliver_feedback(
                 current,
                 last,
                 context_factory,
@@ -1883,8 +1985,9 @@ class ExecutionPipeline:
                 records_before=records_before,
                 at=at,
             )
-            current = _instructed_at_the_end(current, intents, at, rates)
-            orders = (*worked.orders, *answered.orders)
+            current = _instructed_at_the_end(current, said, at, rates)
+            intents = (*intents, *said)
+            orders = (*orders, *worked.orders, *answered.orders)
         if not wants_slices(current.strategy):
             answered_all = (current, intents, orders)
             return _with_what_is_published(answered_all, last, context_factory, rates, at)
@@ -2030,6 +2133,12 @@ class ExecutionPipeline:
         portfolio = PortfolioEngine.apply_cash_flow(
             state.portfolio, flow, timestamp, pays_at=pays_at, withheld=withheld
         )
+        if flow.kind is not CashFlowKind.PRINCIPAL:  # a notional is lent, and made nobody anything
+            earned = ACCOUNTING_CONTEXT.subtract(flow.amount, withheld)
+            state = evolve(
+                state,
+                allocation=_with_what_it_earned(state, flow.asset_id, flow.currency, earned),
+            )
         return _after_book_change(state, portfolio, timestamp, rates)
 
     @staticmethod
@@ -2489,6 +2598,7 @@ class ExecutionPipeline:
             )
         held = current.portfolio.positions.get(exchange.asset_id)
         if held is None or held.quantity == 0:
+            current = _exchanged_between(current, exchange, timestamp, rates)
             return _after_book_change(current, current.portfolio, timestamp, rates)
         shares = AllocationEngine.shares_of(current.allocation, exchange.asset_id)
         kept = None
@@ -2525,7 +2635,9 @@ class ExecutionPipeline:
             convention=delivery,
             covers=True,
         )
-        allocation = current.allocation
+        allocation = _with_what_it_was_exchanged_for(
+            current.allocation, exchange.asset_id, plan.consideration, dict(shares)
+        )
         closed = {} if exchange.retained else dict(shares)
         for index, (leg, holding) in enumerate(plan.legs):
             parts = leg_parts[leg.asset_id]
@@ -2688,7 +2800,13 @@ class ExecutionPipeline:
                 economics.multiplier,
                 timestamp,
             )
-        allocation, shares = AllocationEngine.settle_asset(current.allocation, asset_id)
+        allocation, shares = AllocationEngine.settle_asset(
+            _with_what_it_paid(
+                current.allocation, asset_id, _settlement_currency_for(current, asset_id),
+                economics.worth(price), signed_shares,
+            ),
+            asset_id,
+        )  # fmt: skip
         current = evolve(
             current,
             allocation=allocation,
@@ -2750,6 +2868,12 @@ class ExecutionPipeline:
                 f"DELIVERY-{asset_id}-{instant_key(timestamp)}",
             )
             portfolio = current.portfolio
+        elif delivery is not None:
+            takes = dict(signed_shares)
+            current = _delivered_between(
+                current, record, delivery, takes, delivered_at, economics.multiplier, timestamp,
+                rates,
+            )  # fmt: skip
         return _after_book_change(current, portfolio, timestamp, rates)
 
     @staticmethod
@@ -2946,6 +3070,7 @@ class ExecutionPipeline:
                 fixing.as_of,
                 timestamp,
             )
+        state = evolve(state, allocation=_with_what_a_fixing_paid(state, portfolio, asset_id))
         return _after_book_change(state, portfolio, timestamp, rates)
 
     @staticmethod
@@ -3025,9 +3150,12 @@ class ExecutionPipeline:
             ),
         )
         held = _held(current, expiry.asset_id)
-        if held == 0:
-            return current
         rule = terms.automatic_exercise
+        if held == 0:
+            exercised = rule is not None and rule.exercises(intrinsic)
+            return _expired_between(
+                current, record, terms, economics, intrinsic, exercised, timestamp, rates
+            )
         if rule is not None and rule.exercises(intrinsic):
             return _resolve_option(
                 current,

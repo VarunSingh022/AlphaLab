@@ -119,6 +119,25 @@ def market_hook_for(event: object) -> str | None:
     return MARKET_EVENT_HOOKS.get(event_type.__name__)
 
 
+def _require_its_own(intent: Intent, strategy_id: str) -> None:
+    """Refuse an intent that is not one, or that names another strategy than the one that made it.
+
+    Whose intent it is decides whose capital it is sized by, whose ceiling holds it, whose orders
+    it may cancel and who may divide the account's capital. Until v4.5 a strategy could say it
+    was another, or one that did not exist, and be held to nothing (V45-F85).
+
+    Raises:
+        InvalidIntentError: If it is either.
+    """
+
+    validate_intent(intent)
+    if intent.strategy_id != strategy_id:
+        raise InvalidIntentError(
+            f"{strategy_id} asked for something as {intent.strategy_id!r}: an intent names the "
+            "strategy that makes it."
+        )
+
+
 class Dispatcher:
     """Stateless router mapping events to strategy hooks."""
 
@@ -163,7 +182,7 @@ class Dispatcher:
         try:
             intents = tuple(instance.on_shutdown(context) or ())
             for intent in intents:
-                validate_intent(intent)
+                _require_its_own(intent, strategy_state.strategy_id)
             instance.on_stop(context)
         except Exception as e:
             failed_state, trans_evt = RuntimeSupervisor.fail(
@@ -242,7 +261,7 @@ class Dispatcher:
             valid_intents = []
             if intents_iter:
                 for intent in intents_iter:
-                    validate_intent(intent)
+                    _require_its_own(intent, strategy_state.strategy_id)
                     valid_intents.append(intent)
 
             return strategy_state, tuple(valid_intents), ()

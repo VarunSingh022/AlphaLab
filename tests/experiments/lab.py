@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from alphalab.allocation.budget import CapitalBudget
 from alphalab.allocation.constraints import AllocationConstraints
 from alphalab.alt_data import build_observation_set, delivery_schedule
+from alphalab.analytics.engine import PortfolioSnapshot
 from alphalab.backtesting import (
     BacktestEngine,
     BacktestResult,
@@ -86,7 +87,7 @@ from alphalab.risk.limits import (
     PositionLimit,
     RiskLimits,
 )
-from alphalab.runtime import VenueCalendars
+from alphalab.runtime import JudgedAt, VenueCalendars
 from alphalab.runtime.execution_pipeline import ExecutionPipelineConfig
 from alphalab.runtime.run import ExecutionMode, RunConfig, RunEngine, RunState
 from alphalab.runtime.run_snapshot import capture
@@ -325,6 +326,8 @@ class Book:
         universes: Who was in what, when, and what became of what left.
         capital: What each strategy is given; the whole of the cash each, unless stated.
         latency: How long an order is on its way; it meets the market no sooner.
+        judged_at: When the account is held to its margin and its limits: once every record of an
+            instant is in, unless stated.
         pipeline: Anything else of the pipeline's configuration.
         run: Anything else of the run's.
     """
@@ -350,6 +353,7 @@ class Book:
     margin: MarginModel | None = None
     capital: Mapping[str, Decimal] | None = None
     latency: LatencyModel | None = None
+    judged_at: JudgedAt = JudgedAt.WHOLE_INSTANT
     account: Mapping[str, Any] = field(default_factory=dict)
     pipeline: Mapping[str, Any] = field(default_factory=dict)
     run: Mapping[str, Any] = field(default_factory=dict)
@@ -376,6 +380,7 @@ class Book:
             wide, wide, D(0), capital, currency=self.currency,
             allocator=more.pop("allocator", ""),
             enforce_strategy_budgets=more.pop("enforce_strategy_budgets", False),
+            keep_results=more.pop("keep_results", False),
         )  # fmt: skip
         if self.calendars is not None:
             more["calendars"] = self.calendars
@@ -404,14 +409,14 @@ class Book:
                 instruments=registry,
                 fill_timing=self.timing,
                 remainder=self.remainder,
+                judged_at=self.judged_at,
                 **more,
             ),
             mode=ExecutionMode.BACKTEST,
             fill_policy=self.policy,
             seed=45,
             start_timestamp=start,
-            compile_analytics=False,
-            **self.run,
+            **{"compile_analytics": False, **self.run},
         )
         heard = frozenset(topics)
 
@@ -546,6 +551,16 @@ def held(run: RunState, record: InstrumentRecord) -> Decimal:
 
 def cash(run: RunState, currency: str = "USD") -> Decimal:
     return run.pipeline.portfolio.cash.balance(currency)
+
+
+def points(run: RunState) -> list[PortfolioSnapshot]:
+    """What the account was worth at each instant, once all of the instant was in.
+
+    A run records a point at every record, and where several share an instant those before the
+    last are of a book part of which is marked at the time before.
+    """
+
+    return list({point.timestamp: point for point in run.pipeline.portfolio_snapshots}.values())
 
 
 def bought(

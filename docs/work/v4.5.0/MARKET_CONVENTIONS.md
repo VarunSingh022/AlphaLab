@@ -52,6 +52,8 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 |  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
 | --- | --- | --- | --- | --- | --- | --- |
 | M12 | Tax on a futures sale 0.0125% to 30 September 2024, 0.02% from 1 October 2024 and 0.05% from 1 April 2026; on an option sale 0.0625%, 0.1% and 0.15% of premium; delivery 0.1% on both sides; to the nearest rupee, 50 paise up | Zerodha support, from the exchanges' circulars: <https://support.zerodha.com/category/trading-and-markets/trading-faqs/articles/how-is-the-securities-transaction-tax-stt-calculated> | 2026 | 2026-12-30 | A broker's statement of the statutory rates | V45-F07, V45-F08 |
+| M50 | A lot of Nifty 50 options is 75 to those that ended in December 2025 and 65 to those of 2026; weekly ones end on Tuesdays from September 2025; one order is for 1,755 at most; and who is short of one on its last day posts two hundredths of the index more | Zerodha, from the exchange's circulars; Bajaj Finserv for the day: <https://zerodha.com/marketintel/bulletin/429705/revision-in-lot-size-of-index-derivative-contracts-from-december-30-2025> | 2025-2026; also https://zerodha.com/marketintel/bulletin/464015/quantity-freeze-limits-for-indices-from-december-01-2026, https://support.zerodha.com/category/trading-and-markets/margins/margin-leverage-and-product-and-order-types/articles/additional-elm-for-index-expiry and https://www.bajajfinserv.in/nse-revises-nifty-expiry-day | 2027-01-02 | A broker's statement of the exchange's circulars. The largest order is that of December 2026, used for the year before | S45-28, V45-F75 |
+| M51 | Index options are settled at the close of the index, which is the average of its last half hour, and not its last price | NSE, settlement price; GoodReturns for the averaging: <https://www.nseindia.com/static/products-services/equity-derivatives-settlement-price> | undated page; the second is https://www.goodreturns.in/classroom/2013/09/how-is-the-cnx-nifty-closing-price-calculated-207553.html | 2027-01-02 | The averaging is from a secondary source, by the value traded in each member; the experiment averages the index by the minute | S45-28 |
 
 ## United States
 
@@ -68,6 +70,9 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 | M34 | The May 2020 crude oil contract fell from 17.73 to settle at -37.63 dollars a barrel on 20 April 2020, the day before it expired: the first price below zero in the 37 years it had been listed | Commodity Futures Trading Commission, release 8315-20, on its staff's interim report: <https://www.cftc.gov/PressRoom/PressReleases/8315-20> | 2020-11-23 | 2026-12-30 | none | V45-F21, V45-F46 |
 | M39 | The reference index for a day of a Treasury inflation-indexed security is read between the consumer price indexes of the third and the second month before, by the day of the month; it and the index ratio are cut to six decimals and rounded to five | Department of the Treasury, 31 CFR Part 356, Appendix B, section I.B: <https://www.law.cornell.edu/cfr/text/31/appendix-B_to_part_356> | in force | 2027-01-02 | The sentence on precision was read in a copy of the regulation | S45-14, V45-F60 |
 | M40 | No consumer price index was published for October 2025. The Treasury uses 325.604 for it, worked out from September's by its own rule | Department of the Treasury, press release sb0324: <https://home.treasury.gov/news/press-releases/sb0324> | 2025 | 2027-01-02 | none | S45-14 |
+| M44 | A crude oil contract is last dealt in on the third business day before the 25th of the month before its delivery, or before the business day that precedes the 25th where that is none | Energy Information Administration, definitions, sources and explanatory notes: <https://www.eia.gov/dnav/pet/TblDefs/pet_pri_fut_tbldef2.asp> | undated page | 2027-01-02 | none | S45-21 |
+| M46 | A bushel of soybeans gives eleven pounds of oil and forty-four of meal of 48% protein, 0.022 of a short ton. The contracts are 5,000 bushels in cents, 100 short tons in dollars and 60,000 pounds in cents, and ten of beans go with eleven of meal and nine of oil | CME Group, Soybean Crush Reference Guide: <https://www.cmegroup.com/education/files/soybean-crush-reference-guide.pdf> | undated document | 2027-01-02 | The daily limits in the experiment are chosen, and not the exchange's for any day | S45-23 |
+| M48 | Assignments of an exercised option are dealt to clearing members at random, and each deals them to its customers at random or by who was first. A share that settles in one day goes ex its dividend on the day the dividend is recorded, from 28 May 2024 | Options Industry Council, options assignment; Financial Industry Regulatory Authority, notice 24-04: <https://www.optionseducation.org/referencelibrary/faq/options-assignment> | 2024; the second is https://www.finra.org/rules-guidance/notices/24-04 | 2027-01-02 | How many holders forget to exercise is drawn | S45-26 |
 
 ## United Kingdom
 
@@ -120,6 +125,8 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 |  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
 | --- | --- | --- | --- | --- | --- | --- |
 | M26 | T+3 to T+2 for trades from 28 November 2025 and T+1 from 1 June 2026 | Securities and Exchange Commission, Nigeria: <https://www.sec.gov.ng/for-investors/keep-track-of-circulars/transition-to-t1-settlement-cycle-in-the-nigerian-capital-market/> | 2026 | 2026-12-30 | none | V45-F08 |
+| M56 | The central bank gave up its several rates for the naira for one that buyers and sellers agree on 14 June 2023 | Templars; KPMG Nigeria: <https://www.templars-law.com/app/uploads/2023/06/Significant-Progress-Made-Towards-Unifying-FX-Markets-in-Nigeria.pdf> | 2023-06; the second is https://assets.kpmg.com/content/dam/kpmg/ng/pdf/16th-june-2023-macroeconomics-snapshot-new-structure.pdf | 2027-01-02 | Secondary sources. The experiment's own devaluations are drawn | S45-35 |
+| M57 | Shares are dealt in from 09:30 to 14:30 until 26 April 2026 and from 09:00 to 16:00 after. A share moves a tenth either way from the day before's close at most | Nigerian Exchange, circulars: <https://doclib.ngxgroup.com/Listings-site/corporate-disclosure-site/Documents/Circular%20-%20Revised%20Trading%20Schedule.pdf> | 2026; also https://ngxgroup.com/exchange/trade/equities/trading-market-structure and https://doclib.ngxgroup.com/Listings-site/corporate-disclosure-site/Documents/CIRCULAR%20ON%20SUSPENSION%20OF%20PRICE%20LIMITS%20ON%20THE%20FIRST%20DAY%20TRADING.pdf | 2027-01-02 | none | S45-35 |
 
 ## Brazil
 
@@ -132,6 +139,7 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 |  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
 | --- | --- | --- | --- | --- | --- | --- |
 | M28 | A coin-margined contract is a fixed sum of dollars settled in the coin: a long gains quantity x (1/entry - 1/exit); BitMEX's is 1 dollar, Deribit's 10, Binance's bitcoin contract 100 | Bybit help centre; BitMEX and Deribit contract pages: <https://www.bybit.com/en/help-center/article/Profit-Loss-calculations-Inverse-Contracts> | undated page | 2026-12-30 | none | V45-F12 |
+| M52 | Who is long a perpetual pays who is short, or is paid, by a rate on what it is worth at midnight, at eight and at sixteen hours of universal time. The venue takes none of it, and may shorten the interval when the rate meets its limit | Binance, introduction to futures funding rates: <https://www.binance.com/en/support/faq/360033525031> | undated page | 2027-01-02 | Read in a search engine's extract of the page. The interval does not change in the experiment, and the size of each contract is M28's | S45-29 |
 
 ## France
 
@@ -144,3 +152,24 @@ engine, which ships no market data (BDY-013). Where a source is secondary, it sa
 |  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
 | --- | --- | --- | --- | --- | --- | --- |
 | M43 | The days New York, the euro's payment system and Tokyo do not settle money | Federal Reserve, K.8; European Central Bank; Cabinet Office of Japan: <https://www.federalreserve.gov/aboutthefed/k8.htm> | 2026-12-31 | 2027-01-02 | The pages give 2026 and later. The days of 2023 to 2025 are worked out from the same holidays, and Tokyo's banks are taken to close from 31 December to 3 January | S45-12, S45-19 |
+
+## Netherlands
+
+|  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
+| --- | --- | --- | --- | --- | --- | --- |
+| M45 | A month of gas at the Dutch hub is a megawatt through every hour of it, 23 hours or 25 on the days the clocks change, priced in euros a megawatt-hour. It is last dealt in two business days before the month and is delivered at the hub | ICE, Dutch TTF Natural Gas Futures, contract specification: <https://www.ice.com/products/27996665/Dutch-TTF-Natural-Gas-Futures/specs> | undated page | 2027-01-02 | The exchange counts London's business days; the experiment counts weekdays that are no holiday of either. A month is delivered in one day and not by the hour | S45-22 |
+
+## Mainland China; United States
+
+|  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
+| --- | --- | --- | --- | --- | --- | --- |
+| M47 | Shanghai's deferred gold contract is a kilogram, quoted in yuan a gram, and who puts off delivery pays or is paid a fee each day by which side is short of metal. New York's future is 100 troy ounces in dollars an ounce | Industrial and Commercial Bank of China, on the Shanghai Gold Exchange's contracts; CME Group, gold fact card: <https://www.icbc.com.cn/en/column/1438058782570987902.html> | undated pages; the second is https://www.cmegroup.com/trading/metals/files/fact-card-gold-futures-options.pdf | 2027-01-02 | A bank's statement of the exchange's terms. The fee's size and its side are stated by the experiment | S45-24 |
+
+## South Korea
+
+|  | Convention | Publisher and source | Dated | Read | Assumed | Used for |
+| --- | --- | --- | --- | --- | --- | --- |
+| M49 | A point of the KOSPI 200 is 250,000 won in its future and 50,000 in the small one, whose tick is 0.02 of a point | Korea Exchange, contract specifications: <https://global.krx.co.kr/contents/GLB/02/0201/0201040204/GLB0201040204.jsp> | undated page | 2027-01-02 | none | S45-27 |
+| M53 | The exchange's future on a ten-year government bond is on 100 million won of a 5% bond that pays twice a year. A hundredth of a point is 10,000 won. It is last dealt in on the third Tuesday of its month and settled in cash the day after; the hours are 08:45 to 15:45, and two quarters are listed | Korea Exchange, contract specification: <https://global.krx.co.kr/contents/GLB/02/0201/0201040503/GLB0201040503.jsp> | undated page | 2027-01-02 | none | S45-34 |
+| M54 | A quarter's growth is first said within a month of its end, at eight in the morning by the calendar | Bank of Korea, statistics and release calendar: <https://www.bok.or.kr/eng/main/contents.do?menuNo=400259> | undated page; the calendar is https://www.bok.or.kr/eng/stats/statsPublictSchdul/listCldr.do?menuNo=400359 | 2027-01-02 | The days in the experiment are worked out by the rule, and are not the bank's own of any year | S45-34 |
+| M55 | What was exported in the first twenty days of a month is said on the 21st, or on the next working day | Korea Times; CEIC, trade statistics, first 20 days: <https://www.koreatimes.co.kr/economy/20261021/exports-double-in-1st-20-days-of-october-on-robust-chip-shipments> | 2026-10-21; the second is https://www.ceicdata.com/en/korea/trade-statistics-first-20-days | 2027-01-02 | A newspaper and a data vendor, and not the customs service | S45-34, V45-F86 |

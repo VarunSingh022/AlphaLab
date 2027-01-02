@@ -38,6 +38,9 @@ class RiskState:
             the book closed the previous day at, or its first mark.
         surfaces: Each underlying's volatility surfaces as they arrived during
             the run, in order (FUT-039, phase 5); empty for a run given none.
+        instant_open: Whether an instant is part-way through, in a run that judges the account
+            once the whole of one is in (v4.5, ADR-0127). Net asset value, its highest and the
+            day's loss are then those of the last whole instant.
     """
 
     active_limits: RiskLimits
@@ -57,6 +60,7 @@ class RiskState:
     day_start_nav: Decimal | None = None
 
     surfaces: PersistentMap[str, tuple[ObservedSurface, ...]] = field(default_factory=PersistentMap)
+    instant_open: bool = False
 
     @property
     def current_drawdown_pct(self) -> Decimal:

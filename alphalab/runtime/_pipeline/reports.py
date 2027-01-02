@@ -52,6 +52,7 @@ from alphalab.runtime._pipeline.risk_checks import _release_if_terminal, _releas
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime._pipeline.settlement import _book_fx_deal
 from alphalab.runtime._pipeline.shared import _and_taken
+from alphalab.runtime._pipeline.strategy_results import _with_what_it_traded
 from alphalab.runtime._pipeline.values import (
     _available_quantity,
     _available_quote,
@@ -473,6 +474,15 @@ def _apply_report_to_portfolio(
         state.risk, portfolio, state.config.instruments, rates, as_of=report.timestamp
     )
     trade_records = state.trade_records.append(record)
+    if state.allocation.budget.keep_results:
+        # What each strategy paid or was paid for its part (ADR-0134).
+        state = evolve(
+            state,
+            allocation=_with_what_it_traded(
+                state, report.asset_id, signed_quantity, report.fill_price, report.currency,
+                economics, contributions, report.commission,
+            ),
+        )  # fmt: skip
     if oms is None:
         return evolve(state, portfolio=portfolio, risk=risk, trade_records=trade_records)
     # The OMS the report left, which nothing above read (TD-145).

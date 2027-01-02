@@ -731,9 +731,10 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     # membership test for the order being judged; and, twice, in what is lent, that there are
     # any and the margined instruments alone.
     # (v4.5, ADR-0105) One `record_for` for each instrument the risk limits bound on its own,
-    # when a run comes into being, and six reads of `resold`, the instruments that hold back
-    # what was just bought: an emptiness test before a context, a forced sale, a target and a
-    # bounded ledger ask, a membership test, and the ledger's walk of those instruments alone.
+    # when a run comes into being, and four reads of `resold`, the instruments that hold back
+    # what was just bought: an emptiness test before a context, a target or a forced sale, and a
+    # bounded ledger ask, and the ledger's walk of those instruments alone. (Six until V45-F87,
+    # when a forced sale came to ask what may be sold in the same way as a target.)
     # And (ADR-0106) three of `margined` for a package: that there are any, whether a leg is in
     # one, and what the book requires with it filled.
     # And (ADR-0111) one `record_for` of what a held instrument is converted into, at a split or
@@ -745,7 +746,7 @@ def test_the_runtime_reads_the_registry_through_keyed_reads_and_nothing_else() -
     assert source.count(".funds") == 1
     assert source.count(".expiring") == 2
     assert source.count(".margined") == 23
-    assert source.count(".resold") == 6
+    assert source.count(".resold") == 4
     # Until v4.3 the count was taken over the whole module and was 6: it included
     # the one import of alphalab.instrument.controls. Then five reads of the
     # registry's controls; (v4.3.0, FUT-044) two: `_known_controls` reads them

@@ -359,8 +359,7 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ): "FUT-010",
     ("0113", "A cap's volatility is one, unless the model says otherwise"): "BDY-015",
     # ADR-0114, v4.5: a contract on realized variance.
-    ("0114", "A cap on what is paid is not valued"): "BDY-015",
-    ("0114", "A volatility swap is not"): "BDY-015",
+    ("0114", "How uncertain variance is, is stated"): "BDY-015",
     ("0114", "A price that jumps pays less than the strip says"): "BDY-015",
     # ADR-0115, v4.5: networks as models.
     ("0115", "It is pure Python, one row at a time"): "LIM-001",
@@ -381,6 +380,13 @@ CLASSIFIED: dict[tuple[str, str], str] = {
     ("0124", "Lines are not shared between pairs"): "LIM-001",
     ("0126", "A queue model is refused under `NAMED`"): "LIM-001",
     ("0126", "A parent is not withdrawn or amended by its strategy"): "LIM-001",
+    # v4.5, what the next fifteen experiments and the scenarios of several strategies found.
+    ("0127", "The default marks a fill at its price until the next record of the run"): "LIM-001",
+    ("0128", "A haircut is one fraction"): "LIM-001",
+    ("0132", "What has no price, or is smaller than any order, stays"): "LIM-001",
+    ("0133", "A crossing is at the last price, whatever the run's fill timing"): "LIM-001",
+    ("0134", "Interest is nobody's"): "LIM-001",
+    ("0134", "An issuer's correction of a payment is the account's"): "LIM-001",
 }
 
 

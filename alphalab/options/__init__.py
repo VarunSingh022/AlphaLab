@@ -105,10 +105,12 @@ from alphalab.options.variance import (
     FairVariance,
     TotalVarianceSmile,
     VarianceConvention,
+    capped_variance_value,
     fair_variance,
     realized_variance,
     strip_variance,
     variance_swap_value,
+    volatility_swap_value,
 )
 from alphalab.options.volatility_surface import (
     ExpiryInterpolation,
@@ -168,6 +170,7 @@ __all__ = [
     "black_scholes_value",
     "by_expiry",
     "calls",
+    "capped_variance_value",
     "compute_payoff_at_expiry",
     "compute_pnl",
     "dividend_yield",
@@ -200,4 +203,5 @@ __all__ = [
     "term_structure",
     "time_to_expiry_years",
     "variance_swap_value",
+    "volatility_swap_value",
 ]

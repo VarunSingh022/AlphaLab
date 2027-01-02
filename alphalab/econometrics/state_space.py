@@ -18,6 +18,12 @@ Joseph's form, ``P = (I - K H) P⁻ (I - K H)' + K R K'``, which stays symmetric
 and positive semi-definite under rounding where the short form need not. A
 scalar ``S`` divides; a matrix is factored by M2's Cholesky, never inverted.
 
+An observation may hold ``None`` for a value not observed (v4.5, ADR-0136): a
+quarter's figure in the months between, or one not published yet. The step then
+reads the rows of ``H_t`` and ``R`` for the values there are, which is the same
+filter over those values alone (Durbin and Koopman, 2012, section 4.10). Where
+there is none the state is as predicted, and the likelihood has no term.
+
 The smoother
 ------------
 :func:`rts_smoother` runs Rauch, Tung and Striebel's recursion backward over the
@@ -215,8 +221,8 @@ class KalmanFilter:
         predicted_covariances: ``P⁻_t``.
         filtered_means: ``m_t``, each state given the observations up to it.
         filtered_covariances: ``P_t``.
-        innovations: ``e_t = y_t - H_t m⁻_t``.
-        innovation_covariances: ``S_t``.
+        innovations: ``e_t = y_t - H_t m⁻_t``, of the values observed, in their order.
+        innovation_covariances: ``S_t``, of the same.
         log_likelihood: ``sum log N(e_t; 0, S_t)``, class 3.
     """
 
@@ -353,7 +359,7 @@ class _Inverse:
 
 def kalman_filter(
     model: LinearGaussianModel,
-    observations: Sequence[Sequence[float]],
+    observations: Sequence[Sequence[float | None]],
     observation_matrices: Sequence[Sequence[Sequence[float]]],
 ) -> KalmanFilter:
     """Filter ``observations`` through ``model``.
@@ -361,8 +367,10 @@ def kalman_filter(
     Args:
         model: The transition, the covariances and the state before the first
             observation.
-        observations: ``y_t``, each ``n`` finite values, in time order.
-        observation_matrices: ``H_t``, one ``n x k`` matrix per observation.
+        observations: ``y_t``, each ``n`` finite values, in time order;
+            ``None`` in the place of one not observed (v4.5, ADR-0136).
+        observation_matrices: ``H_t``, one ``n x k`` matrix per observation,
+            whole whatever was observed.
 
     Raises:
         EconometricsInputError: If there is no observation, a shape is wrong
@@ -382,7 +390,7 @@ def kalman_filter(
             f"H is given for every observation: {len(observations)} observations need as "
             "many matrices."
         )
-    ys = [_matrix([y], f"Observation {t + 1}", 1, observed)[0] for t, y in enumerate(observations)]
+    ys = [_observed(y, f"Observation {t + 1}", observed) for t, y in enumerate(observations)]
     hs = [
         _matrix(h, f"H at observation {t + 1}", observed, size)
         for t, h in enumerate(observation_matrices)
@@ -390,16 +398,26 @@ def kalman_filter(
     return _filter(model, ys, hs)
 
 
+def _observed(y: object, what: str, width: int) -> tuple[float | None, ...]:
+    """One observation's values, ``None`` where one was not observed."""
+
+    if not isinstance(y, Sequence) or None not in y:
+        return _matrix([y], what, 1, width)[0]
+    whole = _matrix([[0.0 if value is None else value for value in y]], what, 1, width)[0]
+    return tuple(None if value is None else number for value, number in zip(y, whole, strict=True))
+
+
 def _filter(
-    model: LinearGaussianModel, ys: Sequence[_Vector], hs: Sequence[_Matrix]
+    model: LinearGaussianModel,
+    ys: Sequence[tuple[float | None, ...]],
+    hs: Sequence[_Matrix],
 ) -> KalmanFilter:
-    f, q, r = model.transition, model.transition_covariance, model.observation_covariance
+    f, q, every = model.transition, model.transition_covariance, model.observation_covariance
     f_transpose = _transpose(f)
     identity = _identity(len(f))
     # A random walk's prediction moves nothing: F m is m, and F P F' + Q is P + Q, the
     # same numbers the products give, since P and Q are exactly symmetric.
     walk = f == identity
-    scalar = len(r) == 1
     mean, covariance = model.initial_mean, model.initial_covariance
     predicted_means: list[_Vector] = []
     predicted_covariances: list[_Matrix] = []
@@ -408,7 +426,9 @@ def _filter(
     innovations: list[_Vector] = []
     innovation_covariances: list[_Matrix] = []
     terms = []
-    for t, (y, h) in enumerate(zip(ys, hs, strict=True)):
+    for t, (whole, rows) in enumerate(zip(ys, hs, strict=True)):
+        y, h, r = _seen(whole, rows, every)
+        scalar = len(r) == 1
         if walk:
             prior_mean = mean
             prior = tuple(
@@ -418,6 +438,16 @@ def _filter(
         else:
             prior_mean = tuple(_dot(row, mean) for row in f)
             prior = _symmetrize(_plus(_times(_times(f, covariance), f_transpose), q))
+        if not y:
+            # Nothing observed: the state is as it was predicted.
+            mean, covariance = prior_mean, prior
+            predicted_means.append(prior_mean)
+            predicted_covariances.append(prior)
+            filtered_means.append(mean)
+            filtered_covariances.append(covariance)
+            innovations.append(())
+            innovation_covariances.append(())
+            continue
         innovation = tuple(value - _dot(row, prior_mean) for value, row in zip(y, h, strict=True))
         cross = _times(prior, _transpose(h))  # P⁻ H'
         s = _symmetrize(_plus(_times(h, cross), r))
@@ -460,6 +490,22 @@ def _filter(
         innovations=tuple(innovations),
         innovation_covariances=tuple(innovation_covariances),
         log_likelihood=-0.5 * math.fsum(terms),
+    )
+
+
+def _seen(
+    whole: tuple[float | None, ...], rows: _Matrix, covariance: _Matrix
+) -> tuple[_Vector, _Matrix, _Matrix]:
+    """What was observed, and the rows of ``H`` and ``R`` that are of it."""
+
+    there = [place for place, value in enumerate(whole) if value is not None]
+    values = tuple(value for value in whole if value is not None)
+    if len(there) == len(whole):
+        return values, rows, covariance
+    return (
+        values,
+        tuple(rows[place] for place in there),
+        tuple(tuple(covariance[place][other] for other in there) for place in there),
     )
 
 

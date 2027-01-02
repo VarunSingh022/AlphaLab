@@ -28,6 +28,20 @@ from alphalab.runtime.calendars import settles_at
 from alphalab.runtime.exceptions import RuntimeValidationError
 
 
+def _shut(state: ExecutionPipelineState, asset_id: str, at: float) -> bool:
+    """Whether the calendar declared for its listing venue has ``asset_id`` closed at ``at``.
+
+    ``False`` where no calendar is declared for it, or the one that is does not state the day:
+    nothing then says that it is.
+    """
+
+    record = _declared(state, asset_id)
+    calendar = state.config.calendars.calendar_for(None if record is None else record.exchange)
+    if calendar is None or not calendar.covers(calendar.local_datetime(at).date()):
+        return False
+    return not calendar.is_open(at)
+
+
 def _settlement_calendar(
     state: ExecutionPipelineState, asset_id: str
 ) -> tuple[InstrumentRecord, Any] | None:

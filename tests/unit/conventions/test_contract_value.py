@@ -20,6 +20,7 @@ from alphalab.conventions import (
     InstrumentEconomics,
     InverseValue,
     SettlementModel,
+    SuppliedContractValue,
     Ties,
     YieldQuotedBill,
     YieldQuotedBond,
@@ -221,11 +222,18 @@ class _Mine:
         return price * price
 
 
-def test_a_callers_own_value_serves_and_is_not_written() -> None:
+def test_a_callers_own_value_serves_and_is_written_as_what_it_is() -> None:
     economics = InstrumentEconomics(D(2), SettlementModel.FUTURES_VARIATION, value=_Mine())
     assert economics.worth(D(3)) == 18
-    with pytest.raises(ConventionInputError, match="of the caller's own"):
-        contract_value_to_primitives(_Mine())
+    written = contract_value_to_primitives(_Mine())
+    named = f"{_Mine.__module__}._Mine"
+    assert written == {"kind": "supplied", "type": named, "description": named}
+    read = contract_value_from_primitives(written)
+    assert isinstance(read, SuppliedContractValue) and read.is_of(_Mine())
+    assert contract_value_to_primitives(read) == written
+    for asked in (read.worth, read.size):
+        with pytest.raises(ConventionViolationError, match="was not supplied again"):
+            asked(D(3))
 
 
 @pytest.mark.parametrize(
@@ -238,6 +246,8 @@ def test_a_callers_own_value_serves_and_is_not_written() -> None:
         {"kind": "inverse", "face": 1},
         {"kind": "inverse", "face": "a lot"},
         {"kind": "inverse", "face": "1", "more": 2},
+        {"kind": "supplied", "type": "mine"},
+        {"kind": "supplied", "type": "mine", "description": ""},
         contract_value_to_primitives(TEN) | {"step": 8},
         contract_value_to_primitives(TEN) | {"step": {"places": 8, "ties": "sideways"}},
         contract_value_to_primitives(TEN) | {"half_years": "20"},

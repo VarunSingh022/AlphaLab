@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, time, timedelta
 from decimal import Decimal
 from functools import partial
@@ -40,6 +40,7 @@ from alphalab.rates import (
     TotalReturnSwapTerms,
 )
 from alphalab.risk.events import MarginCall
+from alphalab.runtime import JudgedAt
 from alphalab.runtime.run import RunState
 from alphalab.strategy import KeepsState
 from alphalab.strategy.events import Intent
@@ -294,10 +295,11 @@ def by_name(run: RunState, swap: InstrumentRecord) -> dict[str, float]:
 
 def played(
     seed: int = 1717, *, marked: bool = True, reset: TotalReturnReset = TotalReturnReset.FUNDING,
-    until: int = 12, leaves: bool = False,
+    until: int = 12, leaves: bool = False, judged_at: JudgedAt = JudgedAt.WHOLE_INSTANT,
 ) -> tuple[RunState, dict[str, float]]:  # fmt: skip
     swap, loans = swap_of(seed, reset), loans_of(seed, marked=marked, until=until, then="0.005")
-    run = play(book_of(swap, loans, seed), partial(Lends, swap, loans, leaves=leaves), "quotes")
+    book = replace(book_of(swap, loans, seed), judged_at=judged_at)
+    run = play(book, partial(Lends, swap, loans, leaves=leaves), "quotes")
     assert not run.pipeline.portfolio.positions
     return run, by_name(run, swap)
 
@@ -432,7 +434,10 @@ def test_4_when_the_borrowers_leave() -> Results:
     "one that falls; a share that all but doubles in a quarter; and every driver, stopped in the "
     "summer with a loan, a swap and a dividend open.",
     remains="What a lender earns is for what nobody wants to sell him a promise of: that they "
-    "stay.",
+    "stay. This iteration first said that the last share's rise was called for margin. It was not: "
+    "the run read the account between the day's two records, which is V45-F68 and was not yet "
+    "known to be.",
+    found=("V45-F68",),
 )
 def test_5_how_long_they_must_stay() -> Results:
     swept = {}
@@ -444,19 +449,25 @@ def test_5_how_long_they_must_stay() -> Results:
     swap = swap_of(1717, TotalReturnReset.FUNDING)
     loans = loans_of(1717, marked=True, until=5, then="0.005")
     play_everywhere(book_of(swap, loans), partial(Lends, swap, loans, leaves=True), "quotes")
-    # A rise is a loss on the swap, and a gain on the share that the swap's dealer is not shown.
-    run, made = played(DOUBLED)
-    calls = [e for e in run.pipeline.risk.events if isinstance(e, MarginCall)]
-    sold = -sum((q for stamp, q, _, _ in bought(run, SHARE)
-                 if q < 0 and stamp < NY(DAYS[-1], "00:00")), D(0))  # fmt: skip
-    assert calls and sold
+    # A day's share and its swap are two records. Read after the first of them, a rise of the one
+    # is not yet a fall of the other, and the account was called for what it had not lost.
+    doubled: dict[str, object] = {}
+    for when, judged_at in (("after each record", JudgedAt.EACH_RECORD),
+                            ("once the day's are both in", JudgedAt.WHOLE_INSTANT)):  # fmt: skip
+        run, made = played(DOUBLED, judged_at=judged_at)
+        calls = [e for e in run.pipeline.risk.events if isinstance(e, MarginCall)]
+        sold = -sum((q for stamp, q, _, _ in bought(run, SHARE)
+                     if q < 0 and stamp < NY(DAYS[-1], "00:00")), D(0))  # fmt: skip
+        assert bool(calls) is bool(sold) is (judged_at is JudgedAt.EACH_RECORD)
+        doubled[f"judged {when}"] = {
+            "times called for margin": len(calls), "shares sold to meet it": sold,
+            "earned, dollars": told(made)["earned, dollars"],
+        }  # fmt: skip
     return {
         "earned by staying, by how long borrowers did, dollars": swept,
         "the share that fell, at the end": path(FELL)[DAYS[-1]],
         "the share that rose most, at its highest": max(path(DOUBLED).values()),
-        "times it was called for margin": len(calls),
-        "shares sold to meet it, and the swap left against nothing": sold,
-        "earned with it, dollars": told(made)["earned, dollars"],
+        "on the share that rose most": doubled,
     }
 
 

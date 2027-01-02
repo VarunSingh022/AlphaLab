@@ -557,6 +557,42 @@ def test_a_step_that_leaves_the_account_insolvent_ends_the_episode() -> None:
     assert last.observation == transitions[-2].observation
 
 
+def test_an_episode_starts_where_it_is_said_to() -> None:
+    """An order that has until the close is learned from each day's open, and from nowhere else
+    (V45-F78). Until v4.5 an episode began at any instant there was room for."""
+
+    starts = (T0 + 5 * DAY, T0 + 20 * DAY, T0 + 39 * DAY)
+    environment = EpisodeEnvironment(_spec(starts=starts))
+    assert environment.episodes == 3
+    first = {environment.reset(seed).timestamp for seed in range(40)}
+    assert first == set(starts)
+    assert environment.first_instant + 5 * DAY in starts
+    anywhere = EpisodeEnvironment(_spec())
+    assert anywhere.episodes == SESSIONS - 25 and "starts" not in anywhere.spec.key("")
+    assert environment.environment_id != anywhere.environment_id
+    # One that could begin anywhere else is the same episode where it begins at the same place.
+    seed = next(n for n in range(200) if anywhere.reset(n).timestamp == starts[1])
+    same = next(n for n in range(40) if environment.reset(n).timestamp == starts[1])
+    policy = _Leaning(WEIGHTS)
+    assert _play(environment, policy, same) == _play(anywhere, policy, seed)
+
+
+@pytest.mark.parametrize(
+    ("starts", "said"),
+    [
+        ((), "are instants"),
+        ((T0 + 20 * DAY, T0 + 5 * DAY), "in order"),
+        ((T0 + 20 * DAY, T0 + 20 * DAY), "in order"),
+        ((T0 + 20 * DAY + 1.0,), "no record"),
+        ((T0 + 4 * DAY,), "takes 5 instants before it"),
+        ((T0 + 40 * DAY,), "takes 5 instants before it"),
+    ],
+)
+def test_a_start_with_no_episode_after_it_is_refused(starts: tuple[float, ...], said: str) -> None:
+    with pytest.raises(EpisodeError, match=said):
+        EpisodeEnvironment(_spec(starts=starts))
+
+
 def test_a_backtest_does_not_import_the_episode_driver_until_it_is_used() -> None:
     """Every trial worker imports ``alphalab.backtesting`` at its start (ADR-0069).
 

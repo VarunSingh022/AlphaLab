@@ -58,6 +58,7 @@ from tests.experiments.lab import (
     overnight_interest,
     play,
     play_everywhere,
+    points,
     policy_steps,
     quote,
     recorded_rates,
@@ -363,7 +364,7 @@ def test_2_a_months_rate_and_the_days_there_are() -> Results:
 def worst_fall(run: RunState) -> float:
     """The worst fall of the account, by its own marks."""
 
-    values = [float(point.total_equity) for point in run.pipeline.portfolio_snapshots]
+    values = [float(point.total_equity) for point in points(run)]
     top, worst = values[0], 0.0
     for value in values:
         top = max(top, value)

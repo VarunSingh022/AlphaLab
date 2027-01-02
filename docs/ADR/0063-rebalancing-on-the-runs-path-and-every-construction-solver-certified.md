@@ -20,6 +20,13 @@ It reverses two accepted decisions, each narrowly, as plan section P.2 states:
   reopened as **every solver certified**, not one solver. Integer programs,
   exact cardinality and multi-period construction stay boundaries.
 
+**Amended in v4.5.0 (V45-F71)**: the linear program's interior point stops when its complementarity is
+small beside its own objective, and the certificate measures the program's. Where variables may be far
+below zero the first is many times the second, and 21 of 628 storage plans ended `NUMERICAL_FAILURE`
+within a step or two of their answer. The point is now taken on, to a tenth of the tolerance at a time,
+until the certificate verifies it or the iterations are spent. The certificate is as strict as it was, and a
+program solved before takes the steps it took.
+
 ---
 
 # Context

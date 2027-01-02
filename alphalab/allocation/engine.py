@@ -1,6 +1,6 @@
 """Pure functional Allocation Engine."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal
 from types import MappingProxyType
@@ -20,6 +20,7 @@ from alphalab.allocation.events import (
     AllocationStarted,
     BudgetExceeded,
     NettingCompleted,
+    StrategiesCrossed,
     StrategyCapitalSet,
 )
 from alphalab.allocation.exceptions import (
@@ -34,7 +35,7 @@ from alphalab.allocation.validation import validate_long_only, validate_net_quan
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, in_accounting_context
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import _new_id_text
-from alphalab.common.order_terms import OrderTerms
+from alphalab.common.order_terms import OrderTerms, TimeInForce
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.conventions.lot import LotSpecification, round_down_to_lot
 from alphalab.core.contribution import StrategyContribution, split_by_contribution
@@ -103,6 +104,9 @@ class AllocationEngine:
         saleable: Mapping[str, Decimal] = MappingProxyType({}),
         unplaceable: Callable[[str], bool] | None = None,
         exchanged: Callable[[str], bool] | None = None,
+        worked: Callable[[OrderTerms], bool] | None = None,
+        divides: bool = True,
+        crossed: list[StrategiesCrossed] | None = None,
     ) -> tuple[AllocationState, tuple[OrderRequest, ...]]:
         """
                 Processes a batch of intents, sizes them, applies cross-strategy netting,
@@ -210,6 +214,11 @@ class AllocationEngine:
                 out of its own cash: a deal of two currencies opens no position, so long-only
                 has none to judge, and what the account holds of the one it sells is for the
                 caller's cash rules (v4.5, V45-F50). Asked only of a sale long-only would judge.
+
+        ``crossed``, where the caller gives a list, is given a
+                :class:`~alphalab.allocation.events.StrategiesCrossed` for what strategies ask
+                for at the market that comes to nothing between them (v4.5, ADR-0133). No order
+                is made of it, and each has what it asked for: until v4.5 neither had.
         """
         started = AllocationStarted(AllocationEngine._create_id(), timestamp, len(intents))
         if not intents:
@@ -331,6 +340,9 @@ class AllocationEngine:
             if intent.kind is IntentKind.DELTA
         }
 
+        if divides and any(lot.maximum_quantity is not None for lot in lots.values()):
+            netted = _as_the_venues_take_them(netted, lots, constraints, worked)
+
         # 4. Enforce constraints & Budget Pre-check
         total_notional = _ZERO_MONEY
         # Each emitted request, what it commits against the budget, and whether
@@ -348,6 +360,11 @@ class AllocationEngine:
                 # long-only judges the order that will be sent.
                 net_qty = net_qty.to_integral_value(rounding=ROUND_HALF_EVEN)
             if net_qty == 0:
+                if len(asked) > 1 and state.strategy_positions is not None:
+                    state = _crossed(
+                        state, asset_id, asked, market_prices, unit_budget_prices, unit_prices,
+                        timestamp, events, declined, crossed,
+                    )  # fmt: skip
                 continue
 
             try:
@@ -371,6 +388,13 @@ class AllocationEngine:
                         f"An order for {net_qty} of {asset_id} is not a whole number of its "
                         f"{lot.lot_size} lots at or above {lot.minimum_quantity}; it is "
                         "refused rather than rounded to an order nobody asked for."
+                    )
+                largest = None if lot is None else lot.maximum_quantity
+                if largest is not None and abs(net_qty) > largest and not _is_worked(terms, worked):
+                    raise AllocationValidationError(
+                        f"An order for {net_qty} of {asset_id} is over the {largest} its venue "
+                        "takes in one; and one that fills whole or not at all, stands in for "
+                        "others, is a package's leg or replaces another is not divided."
                     )
                 _require_least_value(
                     asset_id, net_qty, terms, unit_prices, multipliers, minimum_notionals
@@ -764,7 +788,7 @@ class AllocationEngine:
         restated = positions
         capital = state.strategy_capital
         net = sum((held.get(asset_id, _ZERO) for held in positions.values()), _ZERO)
-        for strategy_id, held in positions.items():
+        for strategy_id, held in _by_name(positions):
             quantity = held.get(asset_id)
             if quantity is None or quantity == 0:
                 continue
@@ -780,15 +804,39 @@ class AllocationEngine:
         return evolve(state, strategy_positions=restated, strategy_capital=capital), tuple(shares)
 
     @staticmethod
+    @in_accounting_context
+    def pay(
+        state: AllocationState, asset_id: str, currency: str, amounts: Mapping[str, Decimal]
+    ) -> AllocationState:
+        """Add what each strategy was paid for ``asset_id``, signed, to what it has made of it.
+
+        Nothing for a budget that keeps no results (v4.5, ADR-0134).
+        """
+
+        if not state.budget.keep_results:
+            return state
+        results = state.strategy_results
+        for strategy_id, amount in amounts.items():
+            if not amount:
+                continue
+            own = results.get(strategy_id, PersistentMap())
+            of_it = own.get(asset_id, PersistentMap())
+            total = ACCOUNTING_CONTEXT.add(of_it.get(currency, _ZERO), amount)
+            results = results.set(strategy_id, own.set(asset_id, of_it.set(currency, total)))
+        return (
+            state if results is state.strategy_results else evolve(state, strategy_results=results)
+        )
+
+    @staticmethod
     def shares_of(state: AllocationState, asset_id: str) -> tuple[tuple[str, Decimal], ...]:
-        """Each strategy's own signed position in ``asset_id``, in strategy order."""
+        """Each strategy's own signed position in ``asset_id``, in the order of their names."""
 
         positions = state.strategy_positions
         if positions is None:
             return ()
         return tuple(
             (strategy_id, held[asset_id])
-            for strategy_id, held in positions.items()
+            for strategy_id, held in _by_name(positions)
             if held.get(asset_id, Decimal("0")) != 0
         )
 
@@ -1067,6 +1115,142 @@ def _tagged(
         )
         for each in asked
     )
+
+
+def _is_worked(terms: OrderTerms, worked: Callable[[OrderTerms], bool] | None) -> bool:
+    return worked is not None and worked(terms)
+
+
+def _as_the_venues_take_them(
+    netted: Iterable[tuple[str, OrderTerms, Decimal, tuple[StrategyContribution, ...]]],
+    lots: Mapping[str, LotSpecification],
+    constraints: AllocationConstraints,
+    worked: Callable[[OrderTerms], bool] | None,
+) -> list[tuple[str, OrderTerms, Decimal, tuple[StrategyContribution, ...]]]:
+    """Each order for more than its venue takes in one, as the several it does (v4.5, ADR-0130).
+
+    What each strategy asked for is divided with it, so its shares of the parts add up to its
+    share of the whole. An order an execution plan works is the plan's to divide. One that
+    fills whole or not at all, or stands in for others, is left as it is, and so is one the
+    lots do not admit: each is refused after this, whole.
+    """
+
+    ctx = ACCOUNTING_CONTEXT
+    placed: list[tuple[str, OrderTerms, Decimal, tuple[StrategyContribution, ...]]] = []
+    for asset_id, terms, net_qty, asked in netted:
+        lot, whole = lots.get(asset_id), net_qty
+        if constraints.enforce_integer_quantities:
+            whole = net_qty.to_integral_value(rounding=ROUND_HALF_EVEN)
+        divides = (
+            lot is not None
+            and terms.time_in_force is not TimeInForce.FOK
+            and terms.one_of is None
+            and (lot.admits(whole) or (whole < 0 and lot.closes_remainder))
+            and not _is_worked(terms, worked)
+        )
+        parts = lot.in_orders(whole) if lot is not None and divides else (whole,)
+        if len(parts) == 1:
+            placed.append((asset_id, terms, net_qty, asked))
+            continue
+        left = [each.quantity for each in asked]
+        for part in parts[:-1]:
+            shares = [
+                ctx.quantize(
+                    ctx.divide(ctx.multiply(each.quantity, part), whole), _POSITION_QUANTUM
+                )
+                for each in asked
+            ]
+            left = [ctx.subtract(a, b) for a, b in zip(left, shares, strict=True)]
+            placed.append((asset_id, terms, part, _sharing(asked, shares)))
+        placed.append((asset_id, terms, parts[-1], _sharing(asked, left)))
+    return placed
+
+
+def _sharing(
+    asked: tuple[StrategyContribution, ...], shares: Sequence[Decimal]
+) -> tuple[StrategyContribution, ...]:
+    return tuple(
+        StrategyContribution(each.strategy_id, share, each.tags)
+        for each, share in zip(asked, shares, strict=True)
+    )
+
+
+def _by_name(
+    positions: Mapping[str, PersistentMap[str, Decimal]],
+) -> Iterable[tuple[str, PersistentMap[str, Decimal]]]:
+    """What each strategy holds, in the order of their names, as contributions are (V45-F90).
+
+    They were in the order each first traded, which a saved run does not keep. One taken up
+    again wrote a settlement's strategies in another order than one never stopped, and came to
+    another result by name.
+    """
+
+    return positions.items() if len(positions) < 2 else sorted(positions.items())
+
+
+def _crossed(
+    state: AllocationState,
+    asset_id: str,
+    asked: tuple[StrategyContribution, ...],
+    prices: Mapping[str, Decimal],
+    unit_budget_prices: Mapping[str, Decimal],
+    unit_prices: Mapping[str, Decimal],
+    timestamp: float,
+    events: list[AllocationEvent],
+    declined: list[DeclinedIntent] | None,
+    crossed: list[StrategiesCrossed] | None,
+) -> AllocationState:
+    """``state`` with what the askers sell each other in their own positions (ADR-0133).
+
+    As much as the smaller side asks for. Where the account trades whole units the larger may
+    have asked for a little more, which is no order; its strategies share what there is as
+    they asked for it. Of an instrument with no price nothing changes hands.
+    """
+
+    ctx = ACCOUNTING_CONTEXT
+    bought = tuple(each for each in asked if each.quantity > 0)
+    sold = tuple(each for each in asked if each.quantity < 0)
+    if not bought or not sold or state.strategy_positions is None:
+        return state
+    price = prices.get(asset_id)
+    if price is None:
+        reason = (
+            f"What is asked for of {asset_id} comes to nothing, and it has no price for one "
+            "strategy to take it from another at."
+        )
+        _decline(
+            events, declined, timestamp, reason, asset_id, _askers(asked), _tags_of(asked)
+        )  # fmt: skip
+        return state
+    wanted = sum((each.quantity for each in bought), _ZERO)
+    offered = -sum((each.quantity for each in sold), _ZERO)
+    size = min(wanted, offered)
+    taken = {
+        **dict(split_by_contribution(size, bought, _POSITION_QUANTUM)),
+        **dict(split_by_contribution(ctx.minus(size), sold, _POSITION_QUANTUM)),
+    }
+    parts = tuple(replace(each, quantity=taken[each.strategy_id]) for each in asked)
+    done = StrategiesCrossed(AllocationEngine._create_id(), timestamp, asset_id, price, parts)
+    events.append(done)
+    if crossed is not None:
+        crossed.append(done)
+    unit = unit_budget_prices.get(asset_id, unit_prices.get(asset_id, price)).copy_abs()
+    positions, capital = state.strategy_positions, state.strategy_capital
+    for each in parts:
+        held = positions.get(each.strategy_id, PersistentMap())
+        before = held.get(asset_id, _ZERO)
+        after = held.set(asset_id, ctx.add(before, each.quantity))
+        positions = positions.set(each.strategy_id, after)
+        if (
+            state.budget.enforce_strategy_budgets
+            and state.budget.strategy_ceiling(each.strategy_id) is not None
+        ):
+            committed = capital.get(each.strategy_id, _NO_CAPITAL)
+            capital = capital.set(
+                each.strategy_id,
+                committed.fill(done.event_id, asset_id, before, each.quantity, unit),
+            )
+    return evolve(state, strategy_positions=positions, strategy_capital=capital)
 
 
 def _decline(

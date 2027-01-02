@@ -301,6 +301,10 @@ class RiskEngine:
         the mark's figures are those it would compute, since neither update
         changes what it reads. How a pipeline refreshes its risk state from a
         marked book, on every event and every fill.
+
+        While an instant is open (:attr:`~alphalab.risk.state.RiskState.instant_open`) some of
+        the book is marked at it and some is not. What the account is worth, the most it has
+        been and the day's loss stay as the last whole instant left them (v4.5, ADR-0127).
         """
 
         exposure_event = ExposureUpdated(
@@ -309,6 +313,15 @@ class RiskEngine:
         margin_event = MarginUpdated(
             RiskEngine._create_id(), timestamp, margin.margin_used, margin.available_margin
         )
+        if state.instant_open:
+            return evolve(
+                state,
+                exposure=exposure,
+                margin=margin,
+                events=state.events.extend((exposure_event, margin_event)),
+                cash=cash,
+                buying_power=max(_ZERO_MONEY, cash),
+            )
         daily_loss, trading_day, day_start = _day_after(state, nav, timestamp)
         return evolve(
             state,

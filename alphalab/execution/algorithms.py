@@ -1062,6 +1062,9 @@ class AlgorithmTerms:
             a parent and are refused.
         limit_price: Every child's limit, and required for ``LIMIT``; refused for
             ``MARKET``.
+        largest_child: The most one child may be for, where its venue takes no larger order
+            (v4.5, ADR-0130), or ``None``. A child that would be larger is cut to it, and the
+            rest is released as what is left to release is.
     """
 
     start: float
@@ -1069,6 +1072,7 @@ class AlgorithmTerms:
     quantity_increment: Decimal
     order_type: OrderType
     limit_price: Decimal | None
+    largest_child: Decimal | None = None
 
     def __post_init__(self) -> None:
         _require_instant(self.start, "AlgorithmTerms.start")
@@ -1091,6 +1095,12 @@ class AlgorithmTerms:
             raise ExecutionValidationError("A MARKET parent's children carry no limit price.")
         if self.limit_price is not None and not self.limit_price.is_finite():
             raise ExecutionValidationError(f"A limit of {self.limit_price} is not a price.")
+        if self.largest_child is not None:
+            if not self.largest_child > _ZERO:
+                raise ExecutionValidationError(
+                    f"A largest child of {self.largest_child} is not a quantity."
+                )
+            _require_multiple(self.largest_child, self.quantity_increment, "The largest child")
 
     def _render(self) -> list[str]:
         return [
@@ -1099,6 +1109,8 @@ class AlgorithmTerms:
             f"increment={_value(self.quantity_increment)}",
             f"order_type={self.order_type}",
             f"limit={_value(self.limit_price)}",
+            # Only where it is stated, so every run made before v4.5 keeps its identity.
+            *([] if self.largest_child is None else [f"largest={_value(self.largest_child)}"]),
         ]
 
 
@@ -1702,6 +1714,8 @@ def release_children(
             quantity = _slice_by_count(state, algorithm.slice_count)
 
     released: tuple[ChildOrder, ...] = ()
+    if state.terms.largest_child is not None:
+        quantity = min(quantity, state.terms.largest_child)
     if quantity > _ZERO:
         child = _child(state, quantity, now, expires)
         state = _released(state, child)

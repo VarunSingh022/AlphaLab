@@ -70,6 +70,13 @@ class AttributionMetrics:
 
     Read from a run (:meth:`~alphalab.runtime.run.RunEngine.report`), every figure is in
     the account's currency, and one that would take a rate nobody gave has no entry.
+
+    Attributes:
+        pnl_by_strategy: What the account realized, divided among the strategies whose orders
+            realized it. Where two trade one instrument that is not what each has made:
+            :meth:`~alphalab.runtime.run.RunEngine.strategy_results` is (v4.5, ADR-0134).
+        pnl_by_asset: What it realized of each instrument.
+        pnl_by_sector: What it realized of each sector; a trade whose sector is unknown is in none.
     """
 
     pnl_by_strategy: Mapping[str, Decimal]

@@ -5,6 +5,8 @@
 **Accepted** (2026-12-30), under the owner's brief for v4.5.0. It extends
 what v4.2.0 let an instrument's venue state (ledger ACC-005, FUT-015, FUT-020). It settles findings V45-F04, V45-F05, V45-F11, V45-F26 and V45-F27.
 
+It is extended by ADR-0130, by which a venue states the largest order it takes. As amended on 2027-01-02, it settles V45-F87.
+
 ---
 
 # Context
@@ -51,6 +53,10 @@ what was held before stays saleable. A target sells what it may; an order for mo
 saying when the first of it may be sold. `context.portfolio.sellable(asset_id)`
 answers a strategy that asks first. The run's ledger says when each unit was bought, so nothing
 new is saved, and a bounded ledger keeps what is still held back.
+
+What an exchange owes and has not delivered is held back in the same way (V45-F87). It was counted as
+saleable: a target that sold the holding asked for all of it, and the order was refused whole. It sells what
+has been delivered.
 
 ## 3. A band may lock
 

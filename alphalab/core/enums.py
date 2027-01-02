@@ -100,6 +100,11 @@ class AssetType(StrEnum):
     #: v4.4.0 (ADR-0079): a structured note, booked by its declared
     #: :class:`~alphalab.rates.terms.StructuredNoteTerms`.
     STRUCTURED_NOTE = "structured_note"
+    #: v4.5.0 (ADR-0128): a commodity owned outright, by the unit it is counted in -- gas in a
+    #: cavern, metal in a vault, grain in a silo. Paid for in full, as a share is, by every
+    #: rule a share trades by; what it costs to keep is the schedule's to charge. A contract
+    #: on one is a future, a forward or an option, and may deliver it.
+    COMMODITY = "commodity"
 
 
 @unique

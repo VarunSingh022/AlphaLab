@@ -7,6 +7,8 @@ examined from its code and what is found corrected. It extends ADR-0061 and the 
 ledger entry ACC-005 (v3.11). It settles findings V45-F01, F02, F03, F12, F30, F31 and F35 to
 F37 (`docs/work/v4.5.0/FINDINGS.md`).
 
+**Amended by ADR-0129**: a run under a contract value of the caller's own may be saved.
+
 ---
 
 # Context

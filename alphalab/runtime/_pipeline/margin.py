@@ -100,7 +100,8 @@ def margin_position(
     requires its initial and maintenance amounts on its own -- a rate of its
     absolute market value, or an amount per contract -- converted into the base
     currency by ``rates`` at ``as_of``. Margin equity is the book's net asset
-    value less each long, fully paid position's haircut on its market value, and
+    value less each long, fully paid position's haircut on its market value and what
+    the account's own terms hold back of its cash in other currencies, and
     without the FX forwards dealt on margin and what is posted against them:
     those are between the account and their dealers (v4.4, ADR-0085). A
     book holding no margined position has no margin; only the instruments the
@@ -127,6 +128,7 @@ def margin_position(
         return None
     for owed in _undelivered_value(state, rates, as_of):
         haircuts += owed
+    haircuts += _cash_held_back(state, rates, as_of)
     nav = _own_equity(state.portfolio, rates, as_of)
     holdings.sort(key=lambda h: (h.terms.priority, -h.initial, h.asset_id))
     model = registry.margin_model
@@ -246,6 +248,21 @@ def _undelivered_value(
         yield _in_base(state, value, owed.currency, rates, as_of)
 
 
+def _cash_held_back(state: ExecutionPipelineState, rates: FxRates, as_of: float) -> Decimal:
+    """What of the account's cash in other currencies does not answer for its margin.
+
+    By the haircuts its account states (v4.5, ADR-0128). What it owes in a currency takes none.
+    """
+
+    held_back = Decimal("0")
+    for currency, part in state.portfolio.account.haircuts:
+        balance = state.portfolio.cash.balance(currency)
+        if part and balance > 0:
+            value = _in_base(state, balance, currency, rates, as_of)
+            held_back = ACCOUNTING_CONTEXT.add(held_back, ACCOUNTING_CONTEXT.multiply(value, part))
+    return held_back
+
+
 class _Standing(NamedTuple):
     """:class:`MarginPosition`'s totals, without the holdings they are of."""
 
@@ -278,6 +295,7 @@ def _margin_standing(
         if initial is not None and maintenance is not None and haircuts is not None:
             for owed in _undelivered_value(state, rates, as_of):
                 haircuts += owed
+            haircuts += _cash_held_back(state, rates, as_of)
             equity = _own_equity(state.portfolio, rates, as_of)
             return _Standing(ACCOUNTING_CONTEXT.subtract(equity, haircuts), initial, maintenance)
     return margin_position(state, rates, as_of)
@@ -608,11 +626,22 @@ def _borrow_refusal(state: ExecutionPipelineState, request: OrderRequest, at: fl
     Read only for an order that would grow a short in an instrument declaring
     borrow terms: the book's short after it -- filled, every working order in
     the instrument and this one -- must be within what the entry in effect at
-    ``at`` makes available. Before the first entry nothing is available.
+    ``at`` makes available. Before the first entry nothing is available. An
+    instrument declared no collateral is not sold short at all (v4.5, ADR-0128).
     """
 
     record = _declared(state, request.asset_id)
-    if record is None or record.borrow is None:
+    if record is None:
+        return None
+    if record.margin is not None and not record.margin.initial:
+        # Declared to answer for nothing, and to require nothing of a long (v4.5, ADR-0128).
+        if _short_after(state, request) is None:
+            return None
+        return (
+            f"{record.symbol} is declared no collateral, with no requirement of its own, so "
+            "nothing says what a short of it would require; it is not sold short."
+        )
+    if record.borrow is None:
         return None
     terms = record.borrow
     after = _short_after(state, request)
@@ -740,7 +769,9 @@ def _initial_margin_refusal(
     ctx = ACCOUNTING_CONTEXT
     margin = _margin_standing(state, rates, at)
     if margin is None:
-        equity = _own_equity(state.portfolio, rates, at)
+        equity = ctx.subtract(
+            _own_equity(state.portfolio, rates, at), _cash_held_back(state, rates, at)
+        )
         initial = Decimal("0")
     else:
         equity, initial = margin.equity, margin.initial
@@ -975,7 +1006,7 @@ def _buy_in_charges(
     parts = split_by_contribution(charge, contributions, Decimal("0.01")) or (
         (order.strategy_id, charge),
     )
-    portfolio = state.portfolio
+    portfolio, allocation = state.portfolio, state.allocation
     units = portfolio.account.currency_units
     for strategy_id, part in parts:
         if to_money(part, report.currency, units) == 0:
@@ -984,7 +1015,10 @@ def _buy_in_charges(
             CashFlowKind.FEE, -part, report.currency, order.asset_id, f"buy-in:{strategy_id}"
         )
         portfolio = PortfolioEngine.apply_cash_flow(portfolio, flow, report.timestamp)
-    return evolve(state, portfolio=portfolio)
+        allocation = AllocationEngine.pay(
+            allocation, order.asset_id, report.currency, {strategy_id: flow.amount}
+        )
+    return evolve(state, portfolio=portfolio, allocation=allocation)
 
 
 def _trading_step(
@@ -1182,7 +1216,9 @@ def _projected_margin(
         return None
     margin = margin_position(state, rates, at)
     if margin is None:
-        nav = _own_equity(state.portfolio, rates, at)
+        nav = ACCOUNTING_CONTEXT.subtract(
+            _own_equity(state.portfolio, rates, at), _cash_held_back(state, rates, at)
+        )
         margin = MarginPosition(nav, Decimal("0"), Decimal("0"), (), registry.margin_model)
     ctx = ACCOUNTING_CONTEXT
     held = {holding.asset_id: holding for holding in margin.holdings}

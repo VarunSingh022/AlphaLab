@@ -4,6 +4,7 @@ Usage, from the repository root::
 
     python docs/audit/scripts/experiments_v45.py             # run all, write the register
     python docs/audit/scripts/experiments_v45.py S45-07 ...  # run these, keep the others
+    python docs/audit/scripts/experiments_v45.py T45-02 ...  # the scenarios of several together
 
 Each experiment is a module of ``tests/experiments`` with an
 :class:`~tests.experiments.experiment.Experiment` named ``E`` and five iterations declared under it.
@@ -113,11 +114,48 @@ def perform(name: str) -> dict[str, Any]:
     }
 
 
+def together() -> list[dict[str, Any]]:
+    """Every scenario of several strategies in one account, run now."""
+
+    warnings.simplefilter("error")
+    sys.path.insert(0, str(ROOT))
+    importlib.import_module("tests.experiments.test_together")
+    from tests.experiments.experiment import TOGETHER, said
+
+    entries = []
+    for each in TOGETHER:
+        assert each.perform is not None
+        ran: set[str] = set()
+        _watch(ran)
+        results = json.loads(json.dumps(said(each.perform())))
+        entries.append(
+            {
+                "id": each.id,
+                "title": each.title,
+                "strategies": list(each.strategies),
+                "shares": each.shares,
+                "question": each.question,
+                "data": each.data,
+                "modules": sorted(ran - {"__init__"}),
+                "ran": "Executed",
+                "results": results,
+                "tests": [each.test],
+                "found": list(each.found),
+                "limitations": each.limitations,
+            }
+        )
+        print(each.id, each.title)
+    return entries
+
+
 def main(wanted: list[str]) -> int:
     names = [
         name for name in _modules() if not wanted or f"S45-{name[len('test_s') :][:2]}" in wanted
     ]
     held = json.loads(REGISTER.read_text(encoding="utf-8")) if REGISTER.exists() else {}
+    shared = held.get("together", [])
+    if not wanted or any(each.startswith("T45-") for each in wanted):
+        shared = together()
     entries = {each["id"]: each for each in held.get("strategies", ())} if wanted else {}
     with ProcessPoolExecutor(max_workers=4) as pool:
         for entry in pool.map(perform, names):
@@ -126,6 +164,7 @@ def main(wanted: list[str]) -> int:
     register = {
         "introduction": INTRODUCTION,
         "strategies": [entries[key] for key in sorted(entries)],
+        "together": shared,
     }
     text = json.dumps(register, indent=1, ensure_ascii=False) + "\n"
     REGISTER.write_text(text, encoding="utf-8")

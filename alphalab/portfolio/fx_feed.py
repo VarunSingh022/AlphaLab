@@ -102,6 +102,7 @@ from enum import Enum, auto
 from typing import Any, Final, Protocol, runtime_checkable
 
 from alphalab.common.append_log import AppendOnlyLog
+from alphalab.common.currency_units import STANDARD_CURRENCY_UNITS, CurrencyUnits
 from alphalab.common.instant import holds_whole_nanoseconds, seconds_between
 from alphalab.persistence.decode import (
     as_bool,
@@ -409,7 +410,11 @@ class FxFeed:
     """Stateless fold from quotes to an :class:`~alphalab.portfolio.fx.FxRates`."""
 
     @staticmethod
-    def initialize(feed_id: str, max_age_seconds: float | None = None) -> FxFeedState:
+    def initialize(
+        feed_id: str,
+        max_age_seconds: float | None = None,
+        currency_units: CurrencyUnits = STANDARD_CURRENCY_UNITS,
+    ) -> FxFeedState:
         """An empty feed.
 
         ``max_age_seconds`` is carried onto the table this feed builds and is
@@ -418,7 +423,8 @@ class FxFeed:
         time, and its default is ``None`` for the reason
         :mod:`alphalab.portfolio.fx` gives -- AlphaLab does not know what
         tolerance a desk runs to, and a default either way would be an invented
-        policy presented as an architectural one.
+        policy presented as an architectural one. ``currency_units`` are the account's
+        whose cash the table converts, where it keeps a currency ISO 4217 does not (v4.5).
 
         Raises:
             PortfolioError: If ``feed_id`` is blank.
@@ -426,7 +432,8 @@ class FxFeed:
 
         if not feed_id.strip():
             raise PortfolioError("FxFeedState.feed_id cannot be empty.")
-        return FxFeedState(feed_id=feed_id, rates=FxRates(max_age_seconds=max_age_seconds))
+        rates = FxRates(max_age_seconds=max_age_seconds, currency_units=currency_units)
+        return FxFeedState(feed_id=feed_id, rates=rates)
 
     @staticmethod
     def apply(state: FxFeedState, quote: FxQuote) -> tuple[FxFeedState, FxFeedDecision]:
@@ -646,11 +653,14 @@ def capture(state: FxFeedState) -> FxFeedSnapshot:
     return replace(snapshot, schema_version=_written_version(snapshot, _counted(snapshot)))
 
 
-def restore(snapshot: FxFeedSnapshot) -> FxFeedState:
+def restore(
+    snapshot: FxFeedSnapshot, *, currency_units: CurrencyUnits = STANDARD_CURRENCY_UNITS
+) -> FxFeedState:
     """Rebuild the state a snapshot was taken from.
 
     ``restore(capture(state)) == state``, which is the contract ADR-0014 states
-    and every snapshot module here holds.
+    and every snapshot module here holds. The units a feed rounds to are its account's and
+    not its own, so they are not in its snapshot: a feed given any is given them again.
     """
 
     return FxFeedState(
@@ -658,6 +668,7 @@ def restore(snapshot: FxFeedSnapshot) -> FxFeedState:
         rates=FxRates(
             {rate.pair: rate for rate in snapshot.rates},
             max_age_seconds=snapshot.max_age_seconds,
+            currency_units=currency_units,
             forwards={curve.pair: curve for curve in snapshot.forwards},
             discounts={factors.currency: factors for factors in snapshot.discounts},
         ),

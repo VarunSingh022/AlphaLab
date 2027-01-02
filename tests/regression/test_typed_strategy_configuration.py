@@ -668,7 +668,9 @@ def test_a_class_answers_for_a_field_no_declaration_covers_by_reading_it_back() 
     plain = InstrumentEconomics(Decimal("50"), futures)
     require_configuration(plain, InstrumentEconomics)
     mine = InstrumentEconomics(Decimal("50"), futures, value=Mine())
-    with pytest.raises(StrategyConfigurationError, match=r"config\.value: InstrumentEconomics can"):
+    with pytest.raises(
+        StrategyConfigurationError, match=r"config\.value: InstrumentEconomics gives back"
+    ):
         require_configuration(mine, InstrumentEconomics)
 
     @dataclass(frozen=True)

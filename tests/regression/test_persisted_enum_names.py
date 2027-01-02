@@ -305,7 +305,13 @@ VALUES: dict[str, tuple[str, ...]] = {
         "total_return_swap",
         "securities_loan",
         "structured_note",
+        # v4.5.0 (ADR-0128): a commodity owned outright.
+        "commodity",
     ),
+    # v4.5 (ADR-0127): when an account is held to its margin and its limits.
+    "alphalab.runtime.execution_pipeline.JudgedAt": ("each_record", "whole_instant"),
+    # v4.5 (ADR-0132): what becomes of what a failed strategy has.
+    "alphalab.runtime.execution_pipeline.OnFailure": ("leave", "close"),
     "alphalab.core.enums.OrderStatus": (
         "new",
         "pending",
@@ -445,6 +451,7 @@ EVENT_TAGS: dict[str, tuple[str, ...]] = {
         "BudgetExceeded",
         "NettingCompleted",
         # v4.4 (ADR-0096): written only when a run's allocator moves capital.
+        "StrategiesCrossed",
         "StrategyCapitalSet",
     ),
     "alphalab.broker.snapshot._EVENT_TYPES": (

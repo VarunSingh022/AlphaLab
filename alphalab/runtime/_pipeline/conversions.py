@@ -39,6 +39,7 @@ from alphalab.runtime._pipeline.cash import _spendable
 from alphalab.runtime._pipeline.economics import _economics_of, _multiplier
 from alphalab.runtime._pipeline.exchange import _exchange_plan
 from alphalab.runtime._pipeline.instruments import (
+    _contributions,
     _declared,
     _require_no_working_orders,
     _strategy_parts,
@@ -46,6 +47,10 @@ from alphalab.runtime._pipeline.instruments import (
 from alphalab.runtime._pipeline.lifecycle import _covered, _recorded
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, ExecutionRouting
 from alphalab.runtime._pipeline.records import _after_book_change, _exchanged_part
+from alphalab.runtime._pipeline.strategy_results import (
+    _with_what_it_traded,
+    _with_what_it_was_exchanged_for,
+)
 from alphalab.runtime._pipeline.values import _in_budget_currency
 from alphalab.runtime.calendars import settles_at
 from alphalab.runtime.exceptions import RuntimeValidationError
@@ -145,7 +150,11 @@ def _converted(
             f"conversion:{who}",
         )  # fmt: skip
         current = evolve(
-            current, portfolio=PortfolioEngine.apply_cash_flow(current.portfolio, flow, at)
+            current,
+            portfolio=PortfolioEngine.apply_cash_flow(current.portfolio, flow, at),
+            allocation=AllocationEngine.pay(
+                current.allocation, asset_id, flow.currency, {who: flow.amount}
+            ),
         )
     return _after_book_change(current, current.portfolio, at, rates)
 
@@ -361,7 +370,7 @@ def _booked(
         covers=True,
     )
     current = evolve(state, portfolio=portfolio)
-    allocation = state.allocation
+    allocation = _with_what_it_was_exchanged_for(state.allocation, given, consideration, shares)
     closed = shares
     for number, (holding, parts) in enumerate(legs):
         size = _multiplier(holding.economics)
@@ -434,6 +443,10 @@ def _made(
         current.portfolio, record.asset_id, left, price, _ZERO, at, currency, economics=economics,
         settles_at=arrives,
     )  # fmt: skip
+    traded = _with_what_it_traded(
+        current, record.asset_id, left, price, currency, economics, _contributions({who: left})
+    )
+    current = evolve(current, allocation=traded)
     current = _recorded(
         current, portfolio, record.asset_id, left, price, at, economics or CASH_EQUITY,
         {who: left}, f"CONVERSION-{record.asset_id}-{instant_key(at)}-{reference}-cash",

@@ -164,6 +164,10 @@ class EpisodeSpec:
             :meth:`BacktestEngine.run
             <alphalab.backtesting.engine.BacktestEngine.run>` takes it; empty by
             default, as every environment's was.
+        starts: The instants a first decision may be made at, in order (v4.5, V45-F78): each
+            day's open, for an order that has until the close. Each is an instant of the
+            dataset with the warm-up before it and the episode after it within the period.
+            ``None``, the default, is any instant that is.
     """
 
     dataset: MarketDataset
@@ -176,6 +180,7 @@ class EpisodeSpec:
     length: int
     warm_up: int
     schedule: RunSchedule = EMPTY_SCHEDULE
+    starts: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.dataset, MarketDataset):
@@ -235,6 +240,13 @@ class EpisodeSpec:
         if not isinstance(self.schedule, RunSchedule):
             raise EpisodeError(f"EpisodeSpec.schedule is a RunSchedule, got {self.schedule!r}.")
         require_one_clock(self.schedule, (record.timestamp for record in self.dataset.records))
+        if self.starts is None:
+            return
+        if not isinstance(self.starts, tuple) or not self.starts:
+            raise EpisodeError(f"EpisodeSpec.starts are instants, or None, got {self.starts!r}.")
+        begun = [_instant(each, "An episode's first decision") for each in self.starts]
+        if begun != sorted(set(begun)):
+            raise EpisodeError("EpisodeSpec.starts are in order, each once.")
 
     def key(self, configuration_id: str) -> dict[str, Any]:
         """The canonical description an environment's identity covers."""
@@ -263,6 +275,7 @@ class EpisodeSpec:
             "period": [kept_instant(self.period[0]), kept_instant(self.period[1])],
             # Named only when there is one, so every other environment keeps its name.
             **({"schedule": self.schedule.digest} if self.schedule else {}),
+            **({} if self.starts is None else {"starts": list(map(kept_instant, self.starts))}),
             "scheme": ENVIRONMENT_SCHEME,
             "strategy_id": self.strategy_id,
             "warm_up": self.warm_up,
@@ -331,6 +344,33 @@ def _slices(
     return tuple((instant, tuple(records)) for instant, records in grouped)
 
 
+def _begins(
+    spec: EpisodeSpec, slices: tuple[tuple[float, tuple[MarketRecord, ...]], ...], span: int
+) -> tuple[int, ...]:
+    """The place of each stated episode's first instant: its warm-up's, before its decision.
+
+    Raises:
+        EpisodeError: If one is no instant of the period, or the period has not the instants
+            before it or after it that an episode takes.
+    """
+
+    assert spec.starts is not None  # its caller asked
+    places = {instant: place for place, (instant, _) in enumerate(slices)}
+    begins = []
+    for start in map(kept_instant, spec.starts):
+        place = places.get(start)
+        if place is None:
+            raise EpisodeError(f"An episode starts at {start!r}, when the period has no record.")
+        first = place - spec.warm_up
+        if first < 0 or first + span > len(slices):
+            raise EpisodeError(
+                f"An episode that starts at {start!r} takes {spec.warm_up} instants before it and "
+                f"{spec.length} after, and the period has {place} and {len(slices) - place - 1}."
+            )
+        begins.append(first)
+    return tuple(begins)
+
+
 class _Episode:
     """The episode under way: its window, the run and its identifiers, the builder, its place."""
 
@@ -380,7 +420,7 @@ class EpisodeEnvironment:
             funded at or after the period's first instant.
     """
 
-    __slots__ = ("_environment_id", "_episode", "_slices", "_spec")
+    __slots__ = ("_begins", "_environment_id", "_episode", "_slices", "_spec")
 
     def __init__(self, spec: EpisodeSpec) -> None:
         if not isinstance(spec, EpisodeSpec):
@@ -401,6 +441,10 @@ class EpisodeEnvironment:
             )
         self._spec = spec
         self._slices = slices
+        #: The first instant of each episode, by its place among the period's.
+        self._begins = (
+            range(len(slices) - span + 1) if spec.starts is None else _begins(spec, slices, span)
+        )
         with id_scope(spec.config.seed):
             recorded = _recorded_configuration(capture_run(self._initialized()))
         configuration_id = hashlib.sha256(serialize(recorded).encode("utf-8")).hexdigest()
@@ -421,7 +465,7 @@ class EpisodeEnvironment:
     @property
     def episodes(self) -> int:
         """How many distinct episodes the period holds: the first instants a seed can draw."""
-        return len(self._slices) - (self._spec.warm_up + self._spec.length + 1) + 1
+        return len(self._begins)
 
     @property
     def state(self) -> RunState:
@@ -505,7 +549,7 @@ class EpisodeEnvironment:
             raise EpisodeError(f"An episode's seed is an integer, got {seed!r}.")
         spec = self._spec
         span = spec.warm_up + spec.length + 1
-        start = random.Random(seed).randrange(self.episodes)
+        start = self._begins[random.Random(seed).randrange(self.episodes)]
         window = self._slices[start : start + span]
         builder = ObservationBuilder(spec.observation, spec.assets)
         identifiers = id_source(spec.config.seed)

@@ -78,6 +78,7 @@ from alphalab.alt_data.streaming import ObservationDelivery
 from alphalab.backtesting.exceptions import BacktestError
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
 from alphalab.common.constants import DEFAULT_ENCODING
+from alphalab.common.currency_units import STANDARD_CURRENCY_UNITS, CurrencyUnits
 from alphalab.common.instant import instant_key, kept_instant, rounded_beside_counted, unplaced
 from alphalab.conventions.daycount import DayCount, day_count_days, days_in_year
 from alphalab.data.exceptions import DataValidationError
@@ -1560,6 +1561,44 @@ class RunSchedule:
                 )
         return RunSchedule(tuple(merged), self.rate_max_age_seconds)
 
+    def with_schedule(self, *others: RunSchedule) -> RunSchedule:
+        """This schedule and ``others`` as one run's (v4.5, V45-F88, ADR-0137).
+
+        For strategies that each come with what they need told of: what two of them state
+        alike -- a currency's rate, a dividend on what both trade -- happens once.
+
+        Raises:
+            ScheduleValidationError: If two state one input at one instant and not alike, or
+                hold a rate to different ages.
+        """
+
+        entries = list(self.entries)
+        oldest = self.rate_max_age_seconds
+        for other in others:
+            if not isinstance(other, RunSchedule):
+                raise ScheduleValidationError(f"A schedule joins a schedule, got {other!r}.")
+            if oldest is None:
+                oldest = other.rate_max_age_seconds
+            elif other.rate_max_age_seconds not in (None, oldest):
+                raise ScheduleValidationError(
+                    f"One schedule holds a rate to {oldest!r} seconds of age, and another to "
+                    f"{other.rate_max_age_seconds!r}: one run has one tolerance."
+                )
+            require_one_clock(self, (entry.at for entry in other.entries))
+            entries.extend(other.entries)
+        entries.sort(key=lambda entry: entry.key)
+        merged: list[ScheduleEntry] = []
+        for entry in entries:
+            if merged and merged[-1].key == entry.key:
+                if merged[-1].item != entry.item:
+                    raise ScheduleValidationError(
+                        f"Two schedules state the {entry.kind.value} of {entry.identity!r} at "
+                        f"{entry.at!r}, and not alike; a run is told one."
+                    )
+                continue
+            merged.append(entry)
+        return RunSchedule(tuple(merged), oldest)
+
     @property
     def digest(self) -> str:
         """SHA-256 over every entry's kind, instant and canonical JSON, in order.
@@ -1626,7 +1665,8 @@ class RunSchedule:
         starts here, so all of them settle through a delisting alike. ``reached`` is
         how far a run that is taken up again had been told
         (:class:`~alphalab.runtime.inputs.InputsReached`): the cursor stands there,
-        with the rates its entries make.
+        with the rates its entries make, each converted amount rounded to the units the
+        run's own account declares (v4.5, V45-F76).
         """
 
         effective = self.with_delistings(config.pipeline.instruments)
@@ -1636,12 +1676,19 @@ class RunSchedule:
             position = effective._position_through(reached.at)
         else:
             position = effective.position_after(reached.at)
-        return ScheduleCursor(effective, position, effective.rates_through(position))
+        units = config.pipeline.account.currency_units
+        return ScheduleCursor(effective, position, effective.rates_through(position, units))
 
-    def rates_through(self, position: int) -> FxRates:
-        """The rate table the first ``position`` entries make: rates, curves and factors."""
+    def rates_through(
+        self, position: int, currency_units: CurrencyUnits = STANDARD_CURRENCY_UNITS
+    ) -> FxRates:
+        """The rate table the first ``position`` entries make: rates, curves and factors.
 
-        table = FxRates(max_age_seconds=self.rate_max_age_seconds)
+        ``currency_units`` are what it rounds a converted amount to: the account's, where it
+        keeps a currency ISO 4217 does not (v4.5).
+        """
+
+        table = FxRates(max_age_seconds=self.rate_max_age_seconds, currency_units=currency_units)
         for entry in self.entries[:position]:
             if entry.kind is ScheduleKind.RATE:
                 table = table.with_rate(entry.item)
@@ -1710,6 +1757,7 @@ class ScheduleCursor:
         after: float | None = None,
         *,
         expected: ScheduleBinding | None = None,
+        currency_units: CurrencyUnits = STANDARD_CURRENCY_UNITS,
     ) -> ScheduleCursor:
         """A cursor for a run handed records up to ``after`` -- none, by default.
 
@@ -1723,6 +1771,8 @@ class ScheduleCursor:
         applied: a continuation under another schedule, or under none where it
         had one, is refused. Not given, nothing is checked, as before.
 
+        ``currency_units`` are the account's, as :meth:`RunSchedule.rates_through` takes them.
+
         Raises:
             ScheduleValidationError: If ``schedule`` is not the one ``expected``
                 binds.
@@ -1734,7 +1784,7 @@ class ScheduleCursor:
             except StateDecodeError as refused:
                 raise ScheduleValidationError(str(refused)) from None
         position = schedule.position_after(after)
-        return cls(schedule, position, schedule.rates_through(position))
+        return cls(schedule, position, schedule.rates_through(position, currency_units))
 
     @property
     def binding(self) -> ScheduleBinding:
@@ -1968,7 +2018,8 @@ def _apply(
     if kind is ScheduleKind.DISTRIBUTION:
         earned = _distribution(state, item)
         if earned is None:
-            return rates, state
+            # Held by one strategy and owed by another, it is theirs (ADR-0134).
+            return rates, RunEngine.pay_between(state, item.asset_id, item.currency, item.per_unit)
         kept = ACCOUNTING_CONTEXT.multiply(max(earned.amount, Decimal("0")), item.withholding)
         return rates, RunEngine.apply_cash_flow(
             state, earned, item.at, rates, pays_at=item.paid_at, withheld=kept
@@ -1976,7 +2027,7 @@ def _apply(
     if kind is ScheduleKind.FUNDING_RATE:
         flow = _funding(state, item)
         if flow is None:
-            return rates, state
+            return rates, _funding_between(state, item)
         return rates, RunEngine.apply_cash_flow(state, flow, item.at, rates)
     if kind is ScheduleKind.SPLIT:
         return rates, RunEngine.apply_split(state, item.split, item.at, rates)
@@ -2132,6 +2183,21 @@ def _funding(state: RunState, item: ScheduledFundingRate) -> CashFlow | None:
     if not _booked(state, amount, position.currency):
         return None
     return CashFlow(CashFlowKind.FUNDING, amount, position.currency, item.asset_id, item.reference)
+
+
+def _funding_between(state: RunState, item: ScheduledFundingRate) -> RunState:
+    """An interval's funding between strategies that hold a contract the account does not."""
+
+    mark = state.pipeline.market_prices.get(item.asset_id)
+    if mark is None:
+        return state
+    registry = state.pipeline.config.instruments
+    record = None if registry is None else registry.record_for(item.asset_id)
+    if record is None or record.economics is None:
+        return state
+    size = record.economics.size(mark)
+    per_unit = -ACCOUNTING_CONTEXT.multiply(size, item.rate)
+    return RunEngine.pay_between(state, item.asset_id, record.currency, per_unit)
 
 
 def _balance_for(portfolio: PortfolioState, interest: ScheduledInterest, at: float) -> Decimal:

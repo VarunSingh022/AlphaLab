@@ -57,6 +57,7 @@ from alphalab.runtime._pipeline.alternatives import _aside, _counting
 from alphalab.runtime._pipeline.economics import _economics_of, _recorded_notional
 from alphalab.runtime._pipeline.instruments import _expired_at
 from alphalab.runtime._pipeline.model import ExecutionPipelineState, SettlementRefusal
+from alphalab.runtime._pipeline.resale import _undelivered
 from alphalab.runtime._pipeline.risk_sync import _sync_risk_from_portfolio
 from alphalab.runtime._pipeline.settlement import _fx_refusal
 from alphalab.runtime.exceptions import RuntimeValidationError
@@ -521,25 +522,6 @@ def _exchanged_part(
     )
     exchanged = held._rebased(units, basis, held.realized_pnl, held.market_price, timestamp)
     return exchanged, (ctx.subtract(held.quantity, units), ctx.subtract(held.basis, basis)), taken
-
-
-def _undelivered(state: ExecutionPipelineState, asset_id: str, at: float, use: str) -> Decimal:
-    """Units of ``asset_id`` an exchange owes, undelivered at ``at`` and not usable for ``use``.
-
-    The pending deliveries whose convention does not allow ``use`` -- "sellable"
-    or "collateral" (FUT-037).
-    """
-
-    total = Decimal("0")
-    for entry in state.portfolio.unsettled:
-        if (
-            entry.delivery is not None
-            and entry.asset_id == asset_id
-            and entry.pending_at(at)
-            and use not in entry.delivery.split(",")
-        ):
-            total = ACCOUNTING_CONTEXT.add(total, entry.quantity)
-    return total
 
 
 def _undelivered_refusal(

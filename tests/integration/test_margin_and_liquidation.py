@@ -517,7 +517,8 @@ def _at(boundary: int) -> Any:
     [
         ("0.3", "0.5", "0"),  # maintenance above initial
         ("0.5", "0", "0"),  # no maintenance requirement
-        ("0.5", "0.3", "1"),  # a holding counting for nothing
+        ("0.5", "0.3", "1.1"),  # a holding counting for less than nothing
+        ("0", "0", "0.9"),  # no requirement of what is collateral
         ("0.5", "0.3", "-0.1"),
     ],
 )

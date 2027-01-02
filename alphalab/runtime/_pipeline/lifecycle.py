@@ -48,6 +48,7 @@ from alphalab.runtime._pipeline.instruments import (
     _sector_for,
 )
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
+from alphalab.runtime._pipeline.strategy_results import _with_what_it_traded
 from alphalab.runtime._pipeline.values import _in_budget_currency
 from alphalab.runtime._pipeline.venues import _simulator_for
 from alphalab.runtime.exceptions import RuntimeValidationError
@@ -166,9 +167,13 @@ def _lifecycle_fill(
         settles_at=_settles_at(state, asset_id, timestamp),
         financed=financed,
     )
-    return _recorded(
-        state, portfolio, asset_id, quantity, price, timestamp, economics, parts, trade_id
+    traded = _with_what_it_traded(
+        state, asset_id, quantity, price, currency, economics, _contributions(parts)
     )
+    return _recorded(
+        evolve(state, allocation=traded), portfolio, asset_id, quantity, price, timestamp,
+        economics, parts, trade_id,
+    )  # fmt: skip
 
 
 def _recorded(

@@ -839,6 +839,56 @@ class NoCapital:
         return NoHoldings()
 
 
+class ResultsProtocol(Protocol):
+    """What a strategy has made so far, in the account it trades in (v4.5, ADR-0134).
+
+    After its part of what its trades cost, with what its holdings paid, and with what it still
+    holds at the market's last price, in the budget's currency. Kept for a budget that says so
+    (:attr:`~alphalab.allocation.budget.CapitalBudget.keep_results`).
+    :class:`~alphalab.runtime.context_views.ResultsView` implements it.
+    """
+
+    @property
+    def available(self) -> bool:
+        """Whether the run keeps what its strategies make."""
+        ...
+
+    @property
+    def made(self) -> Decimal | None:
+        """What this strategy has made, or ``None`` where it is not known.
+
+        It is not where the run keeps none, and where some of it takes a rate the run has not.
+        """
+        ...
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        """What a member has made, for the strategy that divides the budget's capital.
+
+        ``None`` to any other strategy, and for a strategy that is not one of
+        ``context.capital.members``.
+        """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class NoResults:
+    """Results for a context built outside the execution pipeline, or of a run that keeps none."""
+
+    @property
+    def available(self) -> bool:
+        return False
+
+    def __bool__(self) -> bool:
+        return False
+
+    @property
+    def made(self) -> Decimal | None:
+        return None
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        return None
+
+
 @dataclass(frozen=True, slots=True)
 class NoUniverse:
     """A universe for a context built outside the execution pipeline.
@@ -904,8 +954,9 @@ class StrategyContext:
     read-only.
 
     ``history``, ``universe`` and, since v4.3, ``holdings`` default to
-    :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`, and since v4.4
-    ``capital`` to :class:`NoCapital`. A caller
+    :class:`NoHistory`, :class:`NoUniverse` and :class:`NoHoldings`, since v4.4
+    ``capital`` to :class:`NoCapital`, and since v4.5 ``results`` to
+    :class:`NoResults`. A caller
     building a context outside the execution
     pipeline -- a test, the reinforcement-learning environment -- omits them
     rather than fabricating a placeholder, and gets a value that *says* it
@@ -933,6 +984,7 @@ class StrategyContext:
     universe: UniverseProtocol = field(default_factory=NoUniverse)
     holdings: HoldingsProtocol = field(default_factory=NoHoldings)
     capital: CapitalProtocol = NoCapital()
+    results: ResultsProtocol = NoResults()
 
 
 @dataclass(frozen=True, slots=True)

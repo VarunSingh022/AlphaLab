@@ -175,6 +175,23 @@ def _settlement_currencies(state: ExecutionPipelineState) -> frozenset[str]:
     return frozenset({config.currency, *config.also_settles})
 
 
+def _held_or_working(state: ExecutionPipelineState) -> Mapping[str, None]:
+    """What the account holds, what its strategies hold against each other, and what is on order."""
+
+    return dict.fromkeys(
+        (
+            *state.portfolio.positions,
+            *(
+                asset_id
+                for held in (state.allocation.strategy_positions or {}).values()
+                for asset_id, units in sorted(held.items())
+                if units
+            ),
+            *(o for o in state.oms.working_by_asset if state.oms.working_orders_for(o)),
+        )
+    )
+
+
 def _require_exchange_adjusted(
     state: ExecutionPipelineState, exchange: HoldingExchange, timestamp: float
 ) -> None:
@@ -191,12 +208,7 @@ def _require_exchange_adjusted(
         state, exchange.asset_id, None, timestamp, gone=not exchange.retained
     )
 
-    assets = dict.fromkeys(
-        (
-            *state.portfolio.positions,
-            *(o for o in state.oms.working_by_asset if state.oms.working_orders_for(o)),
-        )
-    )
+    assets = _held_or_working(state)
     for asset_id in assets:
         if asset_id == exchange.asset_id:
             continue
@@ -250,12 +262,7 @@ def _require_conversions_restated(
     if registry is None:
         return
     ctx = ACCOUNTING_CONTEXT
-    for asset_id in dict.fromkeys(
-        (
-            *state.portfolio.positions,
-            *(o for o in state.oms.working_by_asset if state.oms.working_orders_for(o)),
-        )
-    ):
+    for asset_id in _held_or_working(state):
         whole = registry.declared.record_for(asset_id)
         if whole is None or whole.conversion is None:
             continue
@@ -308,12 +315,7 @@ def _require_adjusted_for(state: ExecutionPipelineState, split: Split, timestamp
 
     _require_conversions_restated(state, split.asset_id, split.ratio, timestamp)
 
-    assets = dict.fromkeys(
-        (
-            *state.portfolio.positions,
-            *(o for o in state.oms.working_by_asset if state.oms.working_orders_for(o)),
-        )
-    )
+    assets = _held_or_working(state)
     for asset_id in assets:
         if asset_id == split.asset_id:
             continue

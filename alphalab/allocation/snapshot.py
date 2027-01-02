@@ -77,6 +77,7 @@ from alphalab.allocation.events import (
     AllocationStarted,
     BudgetExceeded,
     NettingCompleted,
+    StrategiesCrossed,
     StrategyCapitalSet,
 )
 from alphalab.allocation.state import AllocationState
@@ -139,8 +140,9 @@ __all__ = [
 #: written only for an allocation that holds either: every other is written at
 #: version 3, byte for byte (:data:`_DECIMAL_SECONDS`).
 #:
-#: Version 5 (v4.5, ADR-0125) records what a strategy called the requests an order is for,
-#: and is written only for an allocation that holds one: every other is written at the
+#: Version 5 (v4.5) records what a strategy called the requests an order is for (ADR-0125),
+#: what one strategy took from another (ADR-0133) and what each has made (ADR-0134), and is
+#: written only for an allocation that holds one of them: every other is written at the
 #: version it always was.
 ALLOCATION_SNAPSHOT_SCHEMA: Final = 5
 
@@ -165,6 +167,7 @@ _EVENT_TYPES: Mapping[str, type[AllocationEvent]] = {
         AllocationExecutionApplied,
         AllocationReservationReleased,
         StrategyCapitalSet,
+        StrategiesCrossed,
     )
 }
 
@@ -183,6 +186,8 @@ _EVENT_FIELD_DECODERS: Mapping[str, Any] = {
     "released_notional": as_decimal,
     "capital": as_decimal,
     "previous": as_decimal,
+    "price": as_decimal,
+    "contributions": lambda value, where: _contributions(value, where),
 }
 
 
@@ -212,6 +217,28 @@ class AllocationSnapshot:
     #: :attr:`~alphalab.allocation.state.AllocationState.strategy_capital`).
     strategy_capital: Mapping[str, StrategyCapital] = field(default_factory=dict)
     schema_version: int = _DECIMAL_SECONDS
+    #: What each strategy has made, by instrument and currency (v4.5; see
+    #: :attr:`~alphalab.allocation.state.AllocationState.strategy_results`). Written only for
+    #: a budget that keeps it.
+    strategy_results: Mapping[str, Mapping[str, Mapping[str, Decimal]]] = field(
+        default_factory=dict
+    )
+
+    def __serializable__(self) -> dict[str, Any]:
+        """The record's fields, ``strategy_results`` only where there is one."""
+
+        return {
+            "budget": self.budget,
+            "history": self.history,
+            "events": self.events,
+            "notional_allocated": self.notional_allocated,
+            "reservations": self.reservations,
+            "contributions": self.contributions,
+            "strategy_positions": self.strategy_positions,
+            "strategy_capital": self.strategy_capital,
+            "schema_version": self.schema_version,
+            **({"strategy_results": self.strategy_results} if self.strategy_results else {}),
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -229,7 +256,11 @@ def _written_version(snapshot: AllocationSnapshot, counted: bool) -> int:
     """The earliest version that can say what ``snapshot`` holds."""
 
     asked = (*snapshot.contributions.values(), *(each.contributions for each in snapshot.history))
-    if any(each.tags for contributions in asked for each in contributions):
+    if (
+        any(each.tags for contributions in asked for each in contributions)
+        or any(isinstance(record.event, StrategiesCrossed) for record in snapshot.events)
+        or snapshot.budget.keep_results
+    ):
         return ALLOCATION_SNAPSHOT_SCHEMA
     return _COUNTS_NANOSECONDS if counted or snapshot.budget.allocator else _DECIMAL_SECONDS
 
@@ -250,6 +281,10 @@ def capture(state: AllocationState) -> AllocationSnapshot:
             strategy_id: dict(assets) for strategy_id, assets in state.strategy_positions.items()
         },
         strategy_capital=dict(state.strategy_capital),
+        strategy_results={
+            strategy_id: {asset_id: dict(amounts) for asset_id, amounts in own.items()}
+            for strategy_id, own in state.strategy_results.items()
+        },
     )
     written = _written_version(snapshot, _counted(snapshot))
     if written != snapshot.schema_version:
@@ -287,6 +322,14 @@ def restore(snapshot: AllocationSnapshot) -> AllocationState:
             }
         ),
         strategy_capital=PersistentMap(snapshot.strategy_capital),
+        strategy_results=PersistentMap(
+            {
+                strategy_id: PersistentMap(
+                    {asset_id: PersistentMap(amounts) for asset_id, amounts in own.items()}
+                )
+                for strategy_id, own in snapshot.strategy_results.items()
+            }
+        ),
     )
 
 
@@ -312,7 +355,28 @@ def _budget(value: Any) -> CapitalBudget:
         ),
         # Absent unless a strategy divides the budget (v4.4, ADR-0096).
         allocator=as_str(payload.get("allocator", ""), "budget.allocator"),
+        # Absent unless the run keeps what each strategy makes (v4.5, ADR-0134).
+        keep_results=as_bool(payload.get("keep_results", False), "budget.keep_results"),
     )
+
+
+def _strategy_results(
+    payload: Mapping[str, Any], budget: CapitalBudget
+) -> dict[str, dict[str, dict[str, Decimal]]]:
+    """What each strategy has made, which only a budget that keeps it may hold."""
+
+    where = "strategy_results"
+    if where not in payload:
+        return {}
+    if not budget.keep_results:
+        raise StateDecodeError(f"{where} is kept, and the budget says to keep none.")
+    return {
+        as_str(strategy_id, where): {
+            as_str(asset_id, where): as_decimal_mapping(amounts, f"{where}[{strategy_id!r}]")
+            for asset_id, amounts in as_mapping(own, f"{where}[{strategy_id!r}]").items()
+        }
+        for strategy_id, own in as_mapping(payload[where], where).items()
+    }
 
 
 def _strategy_capital(value: Any) -> dict[str, StrategyCapital]:
@@ -481,8 +545,9 @@ ALLOCATION_SCHEMA_HISTORY = SchemaHistory(
         whole_nanoseconds_step(3),
         SchemaStep(
             4,
-            "version 5 records what a strategy called the requests an order is for, written only "
-            "when it holds one; no earlier release kept a name",
+            "version 5 records what a strategy called the requests an order is for, what one "
+            "strategy took from another and what each has made, written only when it holds one of "
+            "them; no earlier release kept any",
             upgrade=lambda payload: payload,
             in_place=False,
         ),
@@ -508,8 +573,9 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> AllocationS
     payload = as_mapping(payload, "allocation snapshot")
     payload, version = ALLOCATION_SCHEMA_HISTORY.read(payload)
 
+    budget = _budget(require(payload, "budget"))
     snapshot = AllocationSnapshot(
-        budget=_budget(require(payload, "budget")),
+        budget=budget,
         history=tuple(
             _order_request(item, index) for index, item in enumerate(_indexed(payload, "history"))
         ),
@@ -519,6 +585,7 @@ def _decoded(payload: Mapping[str, Any], *, merged: bool = False) -> AllocationS
         contributions=_ledger(payload),
         strategy_positions=_strategy_positions(require(payload, "strategy_positions")),
         strategy_capital=_strategy_capital(require(payload, "strategy_capital")),
+        strategy_results=_strategy_results(payload, budget),
     )
     counted = _counted(snapshot)
     written = _written_version(snapshot, counted)

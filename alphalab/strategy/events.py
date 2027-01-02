@@ -604,8 +604,12 @@ class FillEvent(StrategyRuntimeEvent):
     v3.11 the dispatcher routed this type and nothing constructed it, so a
     strategy on the canonical path never learned of its own fills.
 
+    What it took from another strategy of its account, or gave up to one, is told the same
+    way (v4.5, ADR-0133): both had asked for opposite sides, so no order was needed.
+
     Attributes:
-        order_id: The order that filled.
+        order_id: The order that filled; for what changed hands between strategies, the
+            exchange itself.
         instrument: Its asset.
         fill_quantity: What filled, unsigned -- the whole order's fill.
         fill_price: At what price.

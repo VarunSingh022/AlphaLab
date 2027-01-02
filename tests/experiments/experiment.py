@@ -71,11 +71,12 @@ def _register() -> dict[tuple[str, int], object]:
     if not REGISTER.exists():
         return {}
     held = json.loads(REGISTER.read_text(encoding="utf-8"))
-    return {
+    steps = {
         (each["id"], step["number"]): step["results"]
         for each in held["strategies"]
         for step in each["iterations"]
     }
+    return steps | {(each["id"], 0): each["results"] for each in held.get("together", ())}
 
 
 @dataclass(slots=True)
@@ -144,6 +145,65 @@ class Experiment:
                 )
 
             # A test takes no fixture, and what pytest reads is the function it wraps.
+            test.__annotations__ = {"return": None}
+            return test
+
+        return declare
+
+
+#: Every scenario of several strategies in one account, in the order they are declared.
+TOGETHER: Final[list[Together]] = []
+
+
+@dataclass(slots=True)
+class Together:
+    """Strategies of different kinds in one account, and one thing that touches them all.
+
+    Attributes:
+        number: Its place in the register.
+        title: What happens.
+        strategies: What each of them does.
+        shares: What they have in common.
+        question: What might go wrong where each alone is right.
+        data: What the prices are.
+        limitations: What it does not show.
+    """
+
+    number: int
+    title: str
+    strategies: tuple[str, ...]
+    shares: str
+    question: str
+    data: str
+    limitations: str
+    found: tuple[str, ...] = ()
+    test: str = ""
+    perform: Callable[[], Results] | None = None
+
+    @property
+    def id(self) -> str:
+        return f"T45-{self.number:02d}"
+
+    def checked(
+        self, *, found: tuple[str, ...] = ()
+    ) -> Callable[[Callable[[], Results]], Callable[[], None]]:
+        """The scenario's test: the function under it returns what it measured."""
+
+        def declare(perform: Callable[[], Results]) -> Callable[[], None]:
+            path = Path(inspect.getfile(perform)).resolve().relative_to(ROOT).as_posix()
+            self.found, self.perform = found, perform
+            self.test = f"{path}::{perform.__name__}"
+            TOGETHER.append(self)
+
+            @functools.wraps(perform)
+            def test() -> None:
+                measured = json.loads(json.dumps(said(perform())))
+                held = _register().get((self.id, 0))
+                assert measured == held, (
+                    f"{self.id} measured {measured}, and the register says {held}. If the change "
+                    "is meant, run docs/audit/scripts/experiments_v45.py."
+                )
+
             test.__annotations__ = {"return": None}
             return test
 

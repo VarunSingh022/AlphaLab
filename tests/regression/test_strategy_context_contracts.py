@@ -35,6 +35,7 @@ from alphalab.runtime.context_views import (
     MarketView,
     OrderView,
     PortfolioView,
+    ResultsView,
     RiskView,
     UniverseView,
 )
@@ -51,12 +52,14 @@ from alphalab.strategy.context import (
     NoMarket,
     NoOrders,
     NoPortfolio,
+    NoResults,
     NoRiskView,
     NoUniverse,
     OrderFacadeProtocol,
     OrderFeedViewProtocol,
     PortfolioSnapshotProtocol,
     ResaleViewProtocol,
+    ResultsProtocol,
     RiskViewProtocol,
     ShortSaleViewProtocol,
     StrategyContext,
@@ -83,6 +86,7 @@ SURFACES: tuple[tuple[str, type, type, type], ...] = (
     ("universe", UniverseProtocol, UniverseView, NoUniverse),
     ("holdings", HoldingsProtocol, HoldingsView, NoHoldings),
     ("capital", CapitalProtocol, CapitalView, NoCapital),
+    ("results", ResultsProtocol, ResultsView, NoResults),
 )
 
 
@@ -266,11 +270,14 @@ def test_the_context_still_refuses_to_grow_an_allocation_surface() -> None:
         "universe",
         "holdings",
         "capital",
+        "results",
     }
     exposed = {name for name in dir(HoldingsProtocol) if not name.startswith("_")}
     assert exposed == {"available", "quantity", "items"}, "a position, nothing allocation decides"
     exposed = {name for name in dir(CapitalProtocol) if not name.startswith("_")}
     assert exposed == {"available", "amount", "members", "of", "holdings"}, "given, not used"
+    exposed = {name for name in dir(ResultsProtocol) if not name.startswith("_")}
+    assert exposed == {"available", "made", "of"}, "a sum of money, and nobody's trades"
 
 
 def test_the_protocols_are_protocols_and_not_base_classes() -> None:

@@ -43,7 +43,7 @@
   {
    "id": "Phase 2",
    "title": "Thirty-five strategy experiments",
-   "status": "In progress",
+   "status": "Complete",
    "objective": "Design thirty-five ideas that strain the engine together and separately, and take each through five iterations for a stated reason.",
    "deliverables": [
     "STRATEGIES.md: the register of strategies and iterations",
@@ -60,7 +60,7 @@
   {
    "id": "Phase 3",
    "title": "Hardening and the documents",
-   "status": "Not started",
+   "status": "In progress",
    "objective": "Read every document against the engine, correct what it does not bear out, and test the engine's boundaries, compatibility, performance and packaging.",
    "deliverables": [
     "DOCUMENTATION_AUDIT.md: each statement corrected",
@@ -196,9 +196,15 @@
    "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
    "where": "Apple arm64, CPython 3.12.4",
    "result": "22,788 of 22,788"
+  },
+  {
+   "commit": "0c880cd5",
+   "what": "the whole suite, ruff, mypy, the certificate and the registers, in a clean copy",
+   "where": "Apple arm64, CPython 3.12.4",
+   "result": "22,917 of 22,917"
   }
  ],
- "state": "Phase 1's findings are corrected. Phase 2's experiments are being made, twenty of thirty-five, and what they find is corrected as it is found.",
+ "state": "Phases 1 and 2 are complete: thirty-five experiments of five iterations each, and what they and the scenarios of several strategies found, ninety findings in all, corrected. Phase 3, the documents and the hardening, is in progress.",
  "log": [
   {
    "date": "2026-12-30",
@@ -219,6 +225,10 @@
   {
    "date": "2027-01-02",
    "entry": "Experiments 11 to 20: rates, inflation, credit, securities lending and currencies, a hundred iterations in all. They found nine more, V45-F59 to V45-F67, five of them things a researcher could not state. ADR-0122 to ADR-0126."
+  },
+  {
+   "date": "2027-01-02",
+   "entry": "Experiments 21 to 35: commodities, options, notes, perpetuals, a queue, learning, and books of several strategies. They found twenty defects and omissions, V45-F68 to V45-F87. Strategies were then put together, four scenarios by hand and ten thousand accounts drawn at random, which found V45-F88 to V45-F90. The twenty-three are corrected. ADR-0127 to ADR-0137."
   }
  ]
 }

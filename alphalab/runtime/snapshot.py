@@ -106,6 +106,7 @@ from alphalab.common.instant import holds_whole_nanoseconds, read_instant, resta
 from alphalab.common.iso import read_time
 from alphalab.common.persistent_map import PersistentMap
 from alphalab.common.serialization import to_serializable
+from alphalab.conventions.contract_value import SuppliedContractValue
 from alphalab.core.contribution import StrategyContribution
 from alphalab.core.enums import Side
 from alphalab.core.exceptions import DomainValidationError
@@ -201,6 +202,7 @@ from alphalab.persistence.upgrade import (
     require_written_version,
 )
 from alphalab.portfolio.account import Account
+from alphalab.portfolio.position import Position
 from alphalab.portfolio.snapshot import (
     PortfolioSnapshot,
     account_from,
@@ -266,6 +268,8 @@ from alphalab.runtime.execution_pipeline import (
     ExecutionPipelineConfig,
     ExecutionPipelineState,
     ExecutionRouting,
+    JudgedAt,
+    OnFailure,
     UnpricedAsset,
     UnpricedReason,
     _grouped_book,
@@ -1149,9 +1153,13 @@ class ConfigRecord:
     venues: tuple[VenueRecord, ...] = ()
     router_type: str | None = None
     router_description: str | None = None
+    #: When the account is judged (v4.5, ADR-0127). Written only for a run that judges it once
+    #: an instant is whole; absent reads as every record.
+    judged_at: JudgedAt = JudgedAt.EACH_RECORD
+    on_failure: OnFailure = OnFailure.LEAVE
 
     def __serializable__(self) -> dict[str, Any]:
-        """The record's fields, ``remainder`` and ``latency_pricing`` only when declared."""
+        """The record's fields, those of an option only when it is declared."""
 
         return {
             "account": self.account,
@@ -1183,6 +1191,8 @@ class ConfigRecord:
                 if self.router_type is not None
                 else {}
             ),
+            **({"judged_at": self.judged_at} if self.judged_at is not JudgedAt.EACH_RECORD else {}),
+            **({"on_failure": self.on_failure} if self.on_failure is not OnFailure.LEAVE else {}),
         }
 
 
@@ -1353,9 +1363,12 @@ class RiskRecord:
     #: Written only when a run was given one, so every other payload keeps its
     #: form and its identity, and one written before reads as none.
     surfaces: Mapping[str, tuple[ObservedSurface, ...]] = field(default_factory=dict)
+    #: Whether an instant is part-way through, in a run that judges the account once the whole
+    #: of one is in (v4.5, ADR-0127); written only when it is.
+    instant_open: bool = False
 
     def __serializable__(self) -> dict[str, Any]:
-        """The record's fields, ``surfaces`` among them only when there are any."""
+        """The record's fields, the last two only when there is something to say."""
 
         return {
             "active_limits": self.active_limits,
@@ -1371,6 +1384,7 @@ class RiskRecord:
             "trading_day": self.trading_day,
             "day_start_nav": self.day_start_nav,
             **({"surfaces": observed_to_primitives(self.surfaces)} if self.surfaces else {}),
+            **({"instant_open": True} if self.instant_open else {}),
         }
 
 
@@ -1521,6 +1535,8 @@ def _capture_config(config: ExecutionPipelineConfig) -> ConfigRecord:
         simulator_description=describe(config.simulator),
         remainder=config.remainder,
         latency_pricing=config.latency_pricing,
+        judged_at=config.judged_at,
+        on_failure=config.on_failure,
         venues=tuple(
             VenueRecord(code, _type_name(venue.simulator), describe(venue.simulator))
             for code, venue in config.venues.items()
@@ -1744,8 +1760,11 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
     v4.5 added (ADR-0105), states a venue's week that changes (ADR-0107), has a timer to
     give a strategy that asked for it (ADR-0109), has still to tell one of the limits its
     refused request passed (V45-F53), limits what the account may have of a currency
-    (ADR-0123), keeps what a strategy called a request (ADR-0125), or works an order by the
-    algorithm it names (ADR-0126); version 10 when its account states how its forwards are
+    (ADR-0123), keeps what a strategy called a request (ADR-0125), works an order by the
+    algorithm it names (ADR-0126), judges its account once an instant is whole (ADR-0127),
+    lends on part of its cash in another currency (ADR-0128), or closes what a failed strategy
+    holds (ADR-0132);
+    version 10 when its account states how its forwards are
     valued (ADR-0084) or margined (ADR-0085), its fill policy walks the book
     (ADR-0086), an instant of its own is ``counted`` in nanoseconds (ADR-0092), a
     strategy's settings are kept with their types (ADR-0093), its identifiers are
@@ -1769,8 +1788,12 @@ def _written_version(snapshot: PipelineSnapshot, counted: bool) -> int:
         or any(map(states_v45_delivery, snapshot.market.controls))
         or snapshot.config.calendars.changes
         or snapshot.execution.wakes
-        or any(each.breached for each in snapshot.execution.untold)
+        or any(each.breached or each.crossed for each in snapshot.execution.untold)
         or _names_a_request(snapshot)
+        or snapshot.config.judged_at is not JudgedAt.EACH_RECORD
+        or snapshot.config.on_failure is not OnFailure.LEAVE
+        or snapshot.config.budget.keep_results
+        or snapshot.config.account.haircuts
         or snapshot.config.routing is ExecutionRouting.NAMED
         or _works_as_named(snapshot)
     ):
@@ -1854,6 +1877,7 @@ def capture(state: ExecutionPipelineState) -> PipelineSnapshot:
             trading_day=state.risk.trading_day,
             day_start_nav=state.risk.day_start_nav,
             surfaces=dict(state.risk.surfaces),
+            instant_open=state.risk.instant_open,
         ),
         oms=capture_oms(state.oms),
         execution=execution,
@@ -1959,6 +1983,8 @@ def _restore_config(record: ConfigRecord, objects: RuntimeObjects) -> ExecutionP
         retention=record.retention,
         remainder=record.remainder,
         latency_pricing=record.latency_pricing,
+        judged_at=record.judged_at,
+        on_failure=record.on_failure,
         venues=_restore_venues(record, objects),
         router=_restore_router(record, objects),
     )
@@ -2153,6 +2179,35 @@ def _restore_strategies(
     )
 
 
+def _values_again(
+    portfolio: PortfolioSnapshot, registry: InstrumentRegistry | None
+) -> PortfolioSnapshot:
+    """``portfolio``, each contract value of the caller's own as the registry supplied holds it.
+
+    A position is booked by its instrument's economics, and a payload names a value of the
+    caller's own without carrying it (v4.5, ADR-0129).
+
+    Raises:
+        StateDecodeError: If the registry holds no such value for a position's instrument.
+    """
+
+    def again(position: Position) -> Position:
+        economics = position.economics
+        if economics is None or not isinstance(economics.value, SuppliedContractValue):
+            return position
+        record = None if registry is None else registry.instruments.get(position.asset_id)
+        held = None if record is None or record.economics is None else record.economics.value
+        if held is None or not economics.value.is_of(held):
+            raise StateDecodeError(
+                f"The position in {position.asset_id} is worth what the caller's own "
+                f"{economics.value.type} says, {economics.value.description}, and the registry "
+                "supplied holds no such value for it."
+            )
+        return replace(position, economics=replace(economics, value=held))
+
+    return replace(portfolio, positions=tuple(map(again, portfolio.positions)))
+
+
 def restore(
     snapshot: PipelineSnapshot,
     objects: RuntimeObjects,
@@ -2228,6 +2283,7 @@ def restore(
             trading_day=snapshot.risk.trading_day,
             day_start_nav=snapshot.risk.day_start_nav,
             surfaces=PersistentMap(snapshot.risk.surfaces),
+            instant_open=snapshot.risk.instant_open,
         ),
         oms=restore_oms(snapshot.oms),
         execution=ExecutionState(
@@ -2249,7 +2305,9 @@ def restore(
             unsent=snapshot.execution.unsent,
             wakes=snapshot.execution.wakes,
         ),
-        portfolio=_grouped_book(restore_portfolio(snapshot.portfolio), config),
+        portfolio=_grouped_book(
+            restore_portfolio(_values_again(snapshot.portfolio, config.instruments)), config
+        ),
         analytics=AnalyticsState(
             reports=snapshot.analytics.reports,
             events=tuple(record.event for record in snapshot.analytics.events),
@@ -2346,6 +2404,8 @@ def _budget(value: Any, where: str = "config.budget") -> CapitalBudget:
         ),
         # Absent unless a strategy divides the budget (v4.4, ADR-0096).
         allocator=as_str(payload.get("allocator", ""), f"{where}.allocator"),
+        # Absent unless the run keeps what each strategy makes (v4.5, ADR-0134).
+        keep_results=as_bool(payload.get("keep_results", False), f"{where}.keep_results"),
     )
 
 
@@ -3107,6 +3167,12 @@ def _config(value: Any) -> ConfigRecord:
         latency_pricing=_latency_pricing(
             payload.get("latency_pricing"), f"{where}.latency_pricing"
         ),
+        judged_at=JudgedAt.EACH_RECORD
+        if "judged_at" not in payload
+        else as_value_enum(JudgedAt, payload["judged_at"], f"{where}.judged_at"),
+        on_failure=OnFailure.LEAVE
+        if "on_failure" not in payload
+        else as_value_enum(OnFailure, payload["on_failure"], f"{where}.on_failure"),
         # And the venues and router (ADR-0061).
         venues=_venue_records(payload.get("venues"), f"{where}.venues"),
         router_type=_optional_text(payload.get("router_type"), f"{where}.router_type"),
@@ -3402,6 +3468,7 @@ def _risk(value: Any) -> RiskRecord:
             require(payload, "day_start_nav"), f"{where}.day_start_nav"
         ),
         surfaces=_surfaces(payload.get("surfaces", {}), f"{where}.surfaces"),
+        instant_open=as_bool(payload.get("instant_open", False), f"{where}.instant_open"),
     )
 
 
@@ -3636,6 +3703,12 @@ def _order_news(value: Any, where: str) -> OrderNews:
     breached = _some_of(payload, "breached", where, _limit_passed)
     if breached and not payload["refused"]:
         raise StateDecodeError(f"{where} names limits, and is of no request refused.")
+    crossed: tuple[str, Decimal] | None = None
+    if "crossed" in payload:
+        parts = as_sequence(payload["crossed"], f"{where}.crossed")
+        if len(parts) != 2:
+            raise StateDecodeError(f"{where}.crossed is an instrument and a price.")
+        crossed = as_str(parts[0], f"{where}.crossed"), as_decimal(parts[1], f"{where}.crossed")
     return OrderNews(
         order_id=as_str(require(payload, "order_id"), f"{where}.order_id"),
         contributions=contributions,
@@ -3644,6 +3717,7 @@ def _order_news(value: Any, where: str) -> OrderNews:
         reason=as_str(require(payload, "reason"), f"{where}.reason"),
         refused=as_str(require(payload, "refused"), f"{where}.refused"),
         breached=breached,
+        crossed=crossed,
     )
 
 

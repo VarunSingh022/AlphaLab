@@ -142,6 +142,22 @@ metadata) and `published_at`. So a regime, a forecast and a budget can be three 
 run, and a paused one goes on as it would have. What is answered rests until each asset's next
 event. Two that only ever answer each other are stopped, and it is recorded.
 
+**What strategies sell each other changes hands** (v4.5,
+[ADR-0133](ADR/0133-what-strategies-sell-each-other-changes-hands.md)). Orders of several strategies
+in one instrument are one order for the sum. Where they come to nothing, one asking to buy what
+another asks to sell, no order is made, and each has what it asked for at the account's last price.
+Each hears of it in `on_fill`, and `state.allocation.events` records a `StrategiesCrossed`. Until v4.5
+neither had it. A buyer and a seller at one limit are two orders.
+
+**An intent is its own strategy's** (v4.5,
+[ADR-0135](ADR/0135-an-intent-is-its-own-strategys.md)). A strategy that returns an intent in another's
+name is stopped, and nothing it asked for with it is done.
+
+**A strategy that fails** is stopped, and the run goes on without it. What it had stays, unless the run
+says `ExecutionPipelineConfig(on_failure=OnFailure.CLOSE)`: then its own orders are withdrawn and what it
+holds is closed, each instrument at its next event (v4.5,
+[ADR-0132](ADR/0132-a-failed-strategy-may-be-closed-out.md)).
+
 **A strategy asks to be woken** (v4.5, ADR-0109). `Intent(me, "give up", Decimal("600"),
 kind=IntentKind.WAKE)` is a timer ten minutes from now: `on_timer` receives it whether or not a
 record comes, and nobody else does. The same name again moves it, and zero seconds withdraws it. A
@@ -158,6 +174,14 @@ same slice. `context.capital` also tells it who its members are, what each has a
 each holds; no other strategy is told. An amount moves nothing a member holds: its next
 decision does. The account's own capital and exposure limit are not an allocator's to
 change. Example 104 moves capital by a published regime.
+
+**What each strategy has made** (v4.5, [ADR-0134](ADR/0134-what-each-strategy-has-made.md)).
+`CapitalBudget(keep_results=True)` keeps it: what a strategy was paid less what it paid, its part of what
+its trades cost among it, with what it still holds at the market's last price. `context.results.made` is a
+strategy's own, and `context.results.of(member)` is there for the one that divides the capital.
+`RunEngine.strategy_results(result.run)` gives every one's, in all and by instrument. They add up to what the
+account made of what it traded. The report's `pnl_by_strategy` is another figure: what the account
+realized, by whose orders. Where two strategies trade one instrument, that is not what each has made.
 
 ## 2. Several assets, several datasets
 
@@ -260,6 +284,10 @@ applies it through one `ScheduleCursor`:
 | Splits | `ScheduledSplit` | before; working orders are cancelled, as for any split |
 | Timers | `TimerEvent` | after the records of their instant, to `on_timer` |
 | Contract settlement | `ScheduledSettlement` | after; see below |
+
+**Strategies that each come with a schedule** are run under one, `mine.with_schedule(yours)` (v4.5,
+[ADR-0137](ADR/0137-two-schedules-are-one-runs.md)). What two state alike, a dividend on what both hold, happens
+once. What they state otherwise is refused.
 
 **Read them from the files they arrive in** (v4.5, ADR-0116). `alphalab.backtesting.read_dated`
 makes a table of dividends, splits, exchange rates, funding, borrow or fixings into these records,
@@ -399,6 +427,19 @@ and whatever can trade before what is halted. What a strategy has resting in the
 withdrawn, and it hears of it in `on_order`. A lender's buy-in is made the same way.
 Example 105 builds such a book, and keeps it from ever being called.
 
+**State when such an account is judged** (v4.5,
+[ADR-0127](ADR/0127-an-account-is-judged-when-its-instant-is-whole.md)). A run is handed the bars of one close one
+at a time, and by default judges the account after each. Between the first and the last, a spread whose short
+leg has been read and whose long leg has not shows a loss nobody has made, and is called for it.
+`ExecutionPipelineConfig(judged_at=JudgedAt.WHOLE_INSTANT)` waits for the whole of the instant. State it for a
+book of several instruments on bars or settlements. It is not the default, because what a released run recorded
+would change.
+
+**State what answers for margin** (v4.5,
+[ADR-0128](ADR/0128-what-answers-for-margin-is-stated.md)). `MarginTerms(haircut=Decimal(1), ...)` is a holding that is
+no collateral, such as gas in a cavern. `Account(haircuts=(("BTC", Decimal("0.1")),), ...)` counts nine tenths of the
+account's bitcoin.
+
 ## 6. Features, factors and models
 
 A strategy computes its features in its hooks, from what it has been shown. Keep
@@ -526,9 +567,9 @@ v4.3 records the population a statistic is given (ADR-0072).
 * No text-to-sentiment model, no LLM and no network access are in the engine.
 * FX rates are inputs the host supplies; the engine converts with them and
   never invents one.
-* A backtest simulates one venue and one cost model: choosing between venues
-  (`alphalab.execution.routing.select_route`) is evaluated on the live and paper
-  path, not historically.
+* A backtest routes among the venues it declares, each with its own costs, fills, book and
+  outages, and by the router it is given (ADR-0061; `docs/EXECUTION_REALISM.md`). What venues a market has, and
+  what each charges, is yours to state.
 * Depth reaches only a strategy subscribed to `depth` that defines `on_depth`
   (ADR-0070). Passive fills are decided by a queue model only when one is given
   (`queue=PriceTimeQueue()`, FUT-011): it reads the top of the book, the depth a

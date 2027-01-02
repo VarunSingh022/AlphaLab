@@ -4,7 +4,8 @@
 
 **Accepted** (2026-12-30), under the owner's brief for v4.5.0. It extends ledger FUT-021 and
 ADR-0107. It settles findings V45-F32 and V45-F45, and, as amended on 2027-01-02, V45-F55. What it
-said of an issuer's exchange is amended by ADR-0119.
+said of an issuer's exchange is amended by ADR-0119. `context.portfolio.sellable` leaves out what has not
+arrived (V45-F87; ADR-0105).
 
 ---
 

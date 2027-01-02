@@ -43,6 +43,13 @@ on, and the run's budget -- :attr:`AllocationState.budget
 it. A **member** is a strategy ``strategy_budgets`` states an amount for, zero
 included. The account's own capital and exposure limit are not divided and cannot be
 raised: an allocator decides whose the capital is, never how much there is.
+
+What each strategy makes of it
+------------------------------
+An account holds the difference of what its strategies hold, so its books do not say what
+each has made: what one bought and another sold is closed in the account and open in both.
+``keep_results=True`` keeps it, a strategy at a time, in
+:attr:`~alphalab.allocation.state.AllocationState.strategy_results` (v4.5, ADR-0134).
 """
 
 from collections.abc import Mapping
@@ -77,6 +84,8 @@ class CapitalBudget:
         allocator: The strategy that may divide ``strategy_budgets`` again
             during a run, by its identity; ``""``, the default, is none, and
             every amount stands for the whole run (v4.4, ADR-0096).
+        keep_results: Whether the run keeps what each strategy has made, after its costs and
+            with what its holdings paid (v4.5, ADR-0134). See the module docstring.
 
     Raises:
         AllocationValidationError: If ceilings are enforced, or an allocator is
@@ -92,6 +101,7 @@ class CapitalBudget:
     currency: str = ""
     enforce_strategy_budgets: bool = False
     allocator: str = ""
+    keep_results: bool = False
 
     def __post_init__(self) -> None:
         if not self.enforce_strategy_budgets and not self.allocator:
@@ -116,10 +126,10 @@ class CapitalBudget:
                 )
 
     def __serializable__(self) -> dict[str, Any]:
-        """The budget's fields, ``allocator`` only when one is named.
+        """The budget's fields, ``allocator`` and ``keep_results`` only when stated.
 
-        A budget nobody divides is written, and identified, as it was before a run
-        could name an allocator.
+        A budget that states neither is written, and identified, as it was before a run
+        could state one.
         """
 
         return {
@@ -130,6 +140,7 @@ class CapitalBudget:
             "currency": self.currency,
             "enforce_strategy_budgets": self.enforce_strategy_budgets,
             **({"allocator": self.allocator} if self.allocator else {}),
+            **({"keep_results": True} if self.keep_results else {}),
         }
 
     def strategy_ceiling(self, strategy_id: str) -> Decimal | None:

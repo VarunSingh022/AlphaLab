@@ -61,3 +61,11 @@ class AllocationState:
     #: empty for every run that enforces none. See
     #: :mod:`alphalab.allocation.ceilings`.
     strategy_capital: PersistentMap[str, StrategyCapital] = field(default_factory=PersistentMap)
+    #: What each strategy has been paid for each instrument, less what it has paid, by currency:
+    #: for what it bought and sold, its part of their costs, and what its holding paid. With
+    #: what it still holds at the market's price, that is what it has made of it. Kept only
+    #: for a budget that says so (:attr:`~alphalab.allocation.budget.CapitalBudget.keep_results`,
+    #: v4.5, ADR-0134).
+    strategy_results: PersistentMap[str, PersistentMap[str, PersistentMap[str, Decimal]]] = field(
+        default_factory=PersistentMap
+    )

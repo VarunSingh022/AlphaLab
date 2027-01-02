@@ -24,6 +24,7 @@ from alphalab.allocation.netting import NettingEngine, _netted
 from alphalab.backtesting import BacktestEngine
 from alphalab.common.ids import DeterministicIdSource, use_id_source
 from alphalab.common.order_terms import OrderTerms
+from alphalab.core.contribution import StrategyContribution
 from alphalab.portfolio.account import Account
 from alphalab.portfolio.book import PositionBook
 from alphalab.portfolio.engine import PortfolioEngine, PortfolioState, _pending, _without
@@ -65,11 +66,26 @@ def test_a_batch_nets_to_what_the_two_readings_of_it_say(seed: int) -> None:
     asked = NettingEngine.contributions_by_terms(sized)
     netted = list(_netted(sized))
 
-    assert [(asset_id, terms) for asset_id, terms, _, _ in netted] == list(net) == list(asked)
+    orders: dict[tuple[str, OrderTerms], list[tuple[Decimal, tuple[StrategyContribution, ...]]]]
+    orders = {}
     for asset_id, terms, quantity, contributions in netted:
+        orders.setdefault((asset_id, terms), []).append((quantity, contributions))
+    assert list(orders) == list(net) == list(asked)
+    for key, placed in orders.items():
+        bought = tuple(each for each in asked[key] if each.quantity > 0)
+        sold = tuple(each for each in asked[key] if each.quantity < 0)
+        if bought and sold and key[1].limit_price is not None:
+            # A limit is met for one side before the other, so each has its own (v4.5, ADR-0133).
+            assert [contributions for _, contributions in placed] == [bought, sold]
+            assert [quantity for quantity, _ in placed] == [
+                sum(each.quantity for each in side) for side in (bought, sold)
+            ]
+            assert sum(quantity for quantity, _ in placed) == net[key]
+            continue
+        ((quantity, contributions),) = placed
         # Digit for digit: a quantity's exponent is in every identity it reaches.
-        assert str(quantity) == str(net[asset_id, terms])
-        assert repr(contributions) == repr(asked[asset_id, terms])
+        assert str(quantity) == str(net[key])
+        assert repr(contributions) == repr(asked[key])
 
 
 def test_a_batch_of_nothing_nets_to_nothing() -> None:

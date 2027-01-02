@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
-from enum import Enum, auto
+from enum import Enum, StrEnum, auto
 from types import MappingProxyType
 
 from alphalab.allocation.budget import CapitalBudget
@@ -110,6 +110,39 @@ class ExecutionRouting(Enum):
         return self is ExecutionRouting.ALGORITHMIC or (
             self is ExecutionRouting.NAMED and algorithm is not None
         )
+
+
+class JudgedAt(StrEnum):
+    """When a run holds what an account is worth to its margin and its limits (v4.5, ADR-0127).
+
+    Records that share a timestamp are one instant: the settlements of a day, the bars of a
+    minute. A run is handed them one at a time, and between the first and the last some of the
+    book is marked at the instant and some at the one before. A spread whose short leg has
+    risen and whose long leg has not been read is a loss nobody has made.
+    """
+
+    #: After every record, as every run before v4.5 did, and the default, so what a released
+    #: run made it makes still. Right for a feed whose records each have an instant of their
+    #: own, and for a book of one instrument.
+    EACH_RECORD = "each_record"
+    #: Once every record of the instant is in. The account's margin and its dealers' are then
+    #: called for, and its highest value and its day's loss taken. Until then each is what the
+    #: last whole instant left. State it for a book of several instruments on bars or
+    #: settlements.
+    WHOLE_INSTANT = "whole_instant"
+
+
+class OnFailure(StrEnum):
+    """What becomes of what a strategy has when one of its hooks raises (v4.5, ADR-0132).
+
+    The strategy is stopped, and the run goes on with the others.
+    """
+
+    #: Its orders work on and its holdings stay, as in every run before v4.5, and the default.
+    LEAVE = "leave"
+    #: The orders it alone has working are withdrawn, and what it holds is closed at the
+    #: market, each instrument at its next event.
+    CLOSE = "close"
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,6 +264,13 @@ class ExecutionPipelineConfig:
             snapshot, and only when declared.
         router: How an order naming no venue is routed among ``venues``
             (ADR-0061), or ``None`` for its listing venue. Requires venues.
+        judged_at: When margin is called and the account's highest value and day's loss are
+            taken: after each record, the default, or once the whole of an instant is in
+            (:class:`JudgedAt`, v4.5, ADR-0127). Carried by the pipeline snapshot, and only
+            when it is the second.
+        on_failure: What becomes of a failed strategy's orders and holdings: left, the
+            default, or withdrawn and closed (:class:`OnFailure`, v4.5, ADR-0132). Carried
+            by the pipeline snapshot, and only when it is the second.
     """
 
     account: Account
@@ -252,8 +292,14 @@ class ExecutionPipelineConfig:
     latency_pricing: LatencyPricing = LatencyPricing.STAMP
     venues: Mapping[str, VenueExecution] = field(default_factory=lambda: MappingProxyType({}))
     router: VenueRouter | None = None
+    judged_at: JudgedAt = JudgedAt.EACH_RECORD
+    on_failure: OnFailure = OnFailure.LEAVE
 
     def __post_init__(self) -> None:
+        if not isinstance(self.judged_at, JudgedAt):
+            raise RuntimeValidationError(f"judged_at is a JudgedAt, got {self.judged_at!r}.")
+        if not isinstance(self.on_failure, OnFailure):
+            raise RuntimeValidationError(f"on_failure is an OnFailure, got {self.on_failure!r}.")
         if not self.currency:
             # The account names the currency; the config does not name a second.
             object.__setattr__(self, "currency", self.account.base_currency)
@@ -675,6 +721,8 @@ class BorrowClaim:
 # Public names keep the module they are read from (GAP-34): the manifest, every
 # identity and every pickled reference name them there.
 ExecutionRouting.__module__ = "alphalab.runtime.execution_pipeline"
+JudgedAt.__module__ = "alphalab.runtime.execution_pipeline"
+OnFailure.__module__ = "alphalab.runtime.execution_pipeline"
 ExecutionPipelineConfig.__module__ = "alphalab.runtime.execution_pipeline"
 UnpricedReason.__module__ = "alphalab.runtime.execution_pipeline"
 UnpricedAsset.__module__ = "alphalab.runtime.execution_pipeline"

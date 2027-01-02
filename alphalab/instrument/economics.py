@@ -43,6 +43,8 @@ _FULLY_PAID: Final = frozenset(
         # v4.3.0 (ADR-0076): a fund's unit and an ETF's share are paid in full.
         AssetType.ETF,
         AssetType.FUND,
+        # v4.5.0 (ADR-0128): a commodity owned outright is paid in full too.
+        AssetType.COMMODITY,
     }
 )
 

@@ -364,7 +364,10 @@ def test_an_unreadable_version_is_refused() -> None:
 
 
 def test_a_restore_reconnects_nothing() -> None:
-    """What is captured is what AlphaLab believed, never a connection."""
+    """What is captured is what AlphaLab believed, never a connection.
+
+    Nor the units its account rounds to, which are the account's and given again (v4.5).
+    """
 
     from alphalab.portfolio import fx_feed
 
@@ -372,7 +375,7 @@ def test_a_restore_reconnects_nothing() -> None:
 
     assert "source" not in snapshot_fields
     assert "connection" not in snapshot_fields
-    assert inspect.signature(restore).parameters.keys() == {"snapshot"}
+    assert inspect.signature(restore).parameters.keys() == {"snapshot", "currency_units"}
 
 
 def test_replaying_the_same_quotes_produces_the_same_state() -> None:

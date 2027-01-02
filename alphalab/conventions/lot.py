@@ -93,23 +93,30 @@ class LotSpecification:
         closes_remainder: Whether the venue takes in one sale what a holding has
             beyond whole lots, or a whole holding below the minimum, with whole lots
             beside it or alone (v4.5). See :meth:`admits_sale`.
+        maximum_quantity: The most one order may be for, or ``None`` where the venue states
+            none (v4.5, ADR-0130): a million shares in Shanghai, some lots of an index
+            option in Mumbai. A whole number of lots, and no less than the minimum. What is
+            asked for beyond it is placed in several orders. See :meth:`in_orders`.
 
     Raises:
-        ConventionInputError: If either value is not positive, or the minimum is
-            not a whole number of lots.
+        ConventionInputError: If a value is not positive, the minimum or the maximum is
+            not a whole number of lots, or the maximum is less than the minimum.
     """
 
     lot_size: Decimal
     minimum_quantity: Decimal
     closes_remainder: bool = False
+    maximum_quantity: Decimal | None = None
 
     def __serializable__(self) -> dict[str, Any]:
-        """The fields, ``closes_remainder`` only when it is stated: as it always was, without."""
+        """The fields, what v4.5 added only when it is stated: as it always was, without."""
 
+        most = self.maximum_quantity
         return {
             "lot_size": self.lot_size,
             "minimum_quantity": self.minimum_quantity,
             **({"closes_remainder": True} if self.closes_remainder else {}),
+            **({} if most is None else {"maximum_quantity": most}),
         }
 
     @classmethod
@@ -137,6 +144,17 @@ class LotSpecification:
             raise ConventionInputError(
                 f"minimum_quantity {self.minimum_quantity} is not a whole number of "
                 f"{self.lot_size} lots, so the smallest tradable quantity is not tradable."
+            )
+        most = self.maximum_quantity
+        if most is not None and (
+            not isinstance(most, Decimal)
+            or not most.is_finite()
+            or most < self.minimum_quantity
+            or _remainder(most, self.lot_size) != Decimal("0")
+        ):
+            raise ConventionInputError(
+                f"maximum_quantity is a whole number of {self.lot_size} lots, no less than the "
+                f"minimum of {self.minimum_quantity}, or None; got {most!r}."
             )
 
     @classmethod
@@ -215,6 +233,27 @@ class LotSpecification:
             default=Decimal("0"),
         )
 
+    def in_orders(self, quantity: Decimal) -> tuple[Decimal, ...]:
+        """``quantity``, signed, as the orders the venue takes of it: each the largest it may be,
+        and the last what is left.
+
+        Where that would be less than the smallest order, the one before gives it the
+        difference. One within the maximum is itself.
+        """
+
+        most, left = self.maximum_quantity, quantity.copy_abs()
+        if most is None or left <= most:
+            return (quantity,)
+        whole = _exactly("whole lots", left, most)
+        orders = [most] * int(whole)
+        rest = _remainder(left, most)
+        if rest:
+            short = self.minimum_quantity - rest
+            if short > Decimal("0") and self.admits(rest + short) and self.admits(most - short):
+                orders[-1], rest = most - short, rest + short
+            orders.append(rest)
+        return tuple(-each for each in orders) if quantity < Decimal("0") else tuple(orders)
+
     def require(self, quantity: Decimal) -> Decimal:
         """``quantity`` if it is tradable, else a refusal naming why.
 
@@ -246,7 +285,8 @@ def lot_from_primitives(value: Any, where: str = "lot") -> LotSpecification:
     """
 
     stated = {"lot_size", "minimum_quantity"}
-    if not isinstance(value, Mapping) or not stated <= set(value) <= stated | {"closes_remainder"}:
+    added = {"closes_remainder", "maximum_quantity"}
+    if not isinstance(value, Mapping) or not stated <= set(value) <= stated | added:
         raise ConventionInputError(
             f"{where} is a mapping of lot_size and minimum_quantity, got {value!r}."
         )
@@ -259,6 +299,9 @@ def lot_from_primitives(value: Any, where: str = "lot") -> LotSpecification:
         _size(value["lot_size"], f"{where}.lot_size"),
         _size(value["minimum_quantity"], f"{where}.minimum_quantity"),
         closes_remainder="closes_remainder" in value,
+        maximum_quantity=_size(value["maximum_quantity"], f"{where}.maximum_quantity")
+        if "maximum_quantity" in value
+        else None,
     )
 
 

@@ -126,6 +126,7 @@ __all__ = [
     "OrderShare",
     "OrderView",
     "PortfolioView",
+    "ResultsView",
     "RiskView",
     "UniverseView",
     "order_shares_by_strategy",
@@ -225,6 +226,42 @@ class CapitalView:
         return HoldingsView(
             None if positions is None else positions.get(strategy_id, _HOLDS_NOTHING)
         )
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class ResultsView:
+    """What one strategy has made, and each member for the one that divides the capital (v4.5).
+
+    Worked out when it is asked for, from ``AllocationState.strategy_results``, what the
+    strategy holds and the run's prices and rates (ADR-0134).
+    """
+
+    _allocation: AllocationState
+    _strategy_id: str
+    #: What a strategy has made; ``None`` for a run that does not keep it.
+    _made: Callable[[str], Decimal | None] | None
+
+    @property
+    def available(self) -> bool:
+        return self._made is not None
+
+    def __bool__(self) -> bool:
+        return self._made is not None
+
+    @property
+    def made(self) -> Decimal | None:
+        return None if self._made is None else self._made(self._strategy_id)
+
+    def of(self, strategy_id: str) -> Decimal | None:
+        budget = self._allocation.budget
+        if (
+            self._made is None
+            or budget.allocator != self._strategy_id
+            or strategy_id not in budget.strategy_budgets
+        ):
+            return None
+        return self._made(strategy_id)
 
 
 # ---------------------------------------------------------------------------

@@ -53,6 +53,7 @@ from alphalab.conventions.business_days import (
 from alphalab.conventions.contract_value import (
     ContractValue,
     InverseValue,
+    SuppliedContractValue,
     YieldQuotedBill,
     YieldQuotedBond,
     contract_value_from_primitives,
@@ -121,6 +122,7 @@ __all__ = [
     "SettlementBasis",
     "SettlementModel",
     "SettlementRule",
+    "SuppliedContractValue",
     "Tenor",
     "TenorUnit",
     "TickBand",

@@ -233,6 +233,10 @@ assert abs(realized_variance([4_000.0, 4_040.0], daily) - 0.0099503**2 * 252 / 6
 - **What is implied** is read from a smile between the wings you state, by a strip of options that needs
   no model of volatility. `strip_variance` reads the strikes a venue lists, by the rule its volatility
   index uses.
+- **A cap and a square root** are worth what is uncertain too (v4.5). A single name's swap pays no more
+  than a cap (`capped_variance_value`), and a volatility swap pays the square root of what is realized
+  (`volatility_swap_value`). Both take `uncertainty`, the deviation of the logarithm of the variance still to
+  come, which you state: no smile of the underlying says it.
 - **In a run it is a forward**: a `FORWARD` record on an `INDEX` record of what is realized, delivered in
   cash at the strike, marked at `variance_swap_value` and settled by a `ForwardDelivery` at
   `realized_variance`. Example 112 sells one.
@@ -292,8 +296,8 @@ margin as the worst scenario loss by hand and reconciles the cash to the cent.
   is written on (`docs/RATES.md`): a simulated path is of one price.
 - American exercise under Heston, local volatility or the normal model: a
   simulated payoff is paid at maturity.
-- A volatility swap, and the cap on a single name's variance swap: each is an option on variance
-  (ADR-0114).
+- How uncertain variance is, read from a market: options on variance would say it, and here it is
+  stated (ADR-0114).
 - SSVI, eSSVI and other surface parameterizations, and local volatility
   calibrated to prices rather than read from a checked SVI surface.
 - A Heston fit from any start: its objective is ill-conditioned, and from some

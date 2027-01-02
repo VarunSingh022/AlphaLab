@@ -67,6 +67,15 @@ conflict. An interior point that only stalled, and that Phase I does not prove
 infeasible, resumes from where it stopped within the budget left. Otherwise
 ``ITERATION_LIMIT`` or ``NUMERICAL_FAILURE``, with no ``x``.
 
+**Near enough is the certificate's to say** (v4.5, V45-F71). The interior point stops when
+its complementarity is within the tolerance of its own objective, which is the program's
+after every variable is shifted to begin at zero, and the certificate measures the
+program's own. Where variables may be far below zero the first is many times the second,
+and at a degenerate vertex, where the basis's own multipliers prove nothing, the iterate's
+were then not close enough to prove it either. So an interior point that ended where the
+certificate does not verify goes on from there, to a tenth of the tolerance, and again.
+Until v4.5 it was ``NUMERICAL_FAILURE``. A program solved before takes the steps it took.
+
 Every tolerance on a row is in the row's own units, as construction's are: a
 point is feasible when no row misses its bound by more than
 ``feasibility_tolerance``.
@@ -121,6 +130,10 @@ _TINY: Final = 1e-280
 #: has stalled. An infeasible program's residual stops at its least violation
 #: while its multipliers grow without bound; a feasible one's falls geometrically.
 _STALL: Final = 20
+
+#: How many times an interior point that ended where the certificate does not verify is
+#: taken on, each time to a tenth of the tolerance before.
+_TIGHTENED: Final = 6
 
 
 def _finite(value: object, what: str) -> float:
@@ -1048,8 +1061,23 @@ def solve_linear_program(
         form, tolerance, max_iterations, watch=True
     )
     solution, worst = _certified(context, _candidates(form, point), iterations)
+    closer = tolerance
+    for _ in range(_TIGHTENED):
+        if solution is not None:
+            return solution
+        if not converged or iterations >= max_iterations:
+            break
+        # Near enough by its own measure, and not by the certificate's: it goes on from there.
+        closer *= 0.1
+        point, more, converged, _ = _interior_point(
+            form, closer, max_iterations - iterations, start=point
+        )
+        iterations += more
+        solution, later = _certified(context, _candidates(form, point), iterations)
+        worst = min(worst, later)
     if solution is not None:
         return solution
+    spent = converged and iterations >= max_iterations
     # No certified optimum: is the program infeasible?
     phase, _ = _standard(program, phase_one=True)
     trial, more, _, _ = _interior_point(phase, tolerance, max_iterations)
@@ -1093,7 +1121,7 @@ def solve_linear_program(
         worst = min(worst, later)
     status = (
         SolveStatus.ITERATION_LIMIT
-        if not converged and iterations >= max_iterations
+        if spent or (not converged and iterations >= max_iterations)
         else SolveStatus.NUMERICAL_FAILURE
     )
     return LinearSolution(

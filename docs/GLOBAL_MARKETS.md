@@ -343,6 +343,16 @@ run's identity, are what they were.
 
 ---
 
+## Commodities held outright
+
+`AssetType.COMMODITY` is gas in a cavern, metal in a vault or grain in a silo (v4.5,
+[ADR-0128](ADR/0128-what-answers-for-margin-is-stated.md)). It is paid for in full and trades as a share does. A future
+delivers it, by its `FutureTerms`. What it costs to keep is a `ScheduledCashFlow` or a rate per unit on the
+schedule. A lender that has no claim on it is stated by `MarginTerms` with a haircut of one: it then lends nothing,
+and may ask nothing.
+
+---
+
 ## Not here
 
 - **Real reference data.** Packs are distributed apart from the engine, and

@@ -62,12 +62,14 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from typing import Any, Final
 
+from alphalab.common.description import describe, type_named
 from alphalab.common.instant import holds_whole_nanoseconds, restated
 from alphalab.common.persistent_map import PersistentMap
+from alphalab.conventions.contract_value import SuppliedContractValue
 from alphalab.conventions.economics import economics_from_primitives, states_v45_economics
 from alphalab.conventions.exceptions import ConventionError, ConventionInputError
 from alphalab.conventions.settlement import SettlementBasis, SettlementRule
@@ -98,10 +100,12 @@ from alphalab.instrument.exceptions import InstrumentInputError, InstrumentRegis
 from alphalab.instrument.margin import (
     MarginModel,
     MarginTerms,
+    SuppliedMarginModel,
     margin_from_primitives,
     margin_model_from_primitives,
     margin_model_to_primitives,
     margin_to_primitives,
+    states_own_margin,
     states_v45_margin,
 )
 from alphalab.instrument.membership import (
@@ -357,7 +361,8 @@ def _states_v45(record: InstrumentRecord | InstrumentRegistryRecord) -> bool:
     """Whether ``record`` states something v4.5 added, which only version 6 carries."""
 
     return (
-        states_v45_economics(record.economics)
+        record.asset_type is AssetType.COMMODITY
+        or states_v45_economics(record.economics)
         or record.resale is not None
         or bool(record.revisions)
         or record.conversion is not None
@@ -461,7 +466,8 @@ def capture(registry: InstrumentRegistry) -> InstrumentRegistrySnapshot:
         instruments=tuple(entries),
         schema_version=_written_at(
             extended=any(map(_states_v45, registry.instruments.values()))
-            or states_v45_controls(registry.controls),
+            or states_v45_controls(registry.controls)
+            or states_own_margin(registry.margin_model),
             late=late,
             counted=counted,
         ),
@@ -500,8 +506,55 @@ def _dated(record: DatedAliasRecord) -> DatedAlias:
     return DatedAlias(record.provider, record.symbol, record.valid_from, record.valid_to)
 
 
-def restore(snapshot: InstrumentRegistrySnapshot) -> InstrumentRegistry:
+def _again[T](
+    stood_for: SuppliedContractValue | SuppliedMarginModel, supplied: Sequence[T], where: str
+) -> T:
+    """The object ``stood_for`` stands for, among those ``supplied`` again.
+
+    Raises:
+        StateDecodeError: If none is of its type and says the same of itself.
+    """
+
+    for each in supplied:
+        if stood_for.is_of(each):  # type: ignore[arg-type]
+            return each
+    alike = [describe(each) for each in supplied if type_named(each) == stood_for.type]
+    given = f"{alike[0]} was supplied" if alike else "none was supplied"
+    raise StateDecodeError(
+        f"{where} was written as the caller's own {stood_for.type}, "
+        f"{stood_for.description}, and {given}: supply the object it was."
+    )
+
+
+def _model_again(model: MarginModel | None, supplied: Sequence[object]) -> MarginModel | None:
+    """``model``, or the one of the caller's own it stands for, as it was supplied again."""
+
+    if not isinstance(model, SuppliedMarginModel):
+        return model
+    found: MarginModel = _again(model, supplied, "margin_model")  # type: ignore[assignment]
+    return found
+
+
+def _economics_again(
+    economics: InstrumentEconomics | None, supplied: Sequence[object], where: str
+) -> InstrumentEconomics | None:
+    """``economics``, with a contract value of the caller's own as it was supplied again."""
+
+    if economics is None or not isinstance(economics.value, SuppliedContractValue):
+        return economics
+    value = _again(economics.value, supplied, f"{where}.economics.value")
+    return replace(economics, value=value)  # type: ignore[arg-type]
+
+
+def restore(
+    snapshot: InstrumentRegistrySnapshot, *, supplied: Iterable[object] = ()
+) -> InstrumentRegistry:
     """Rebuild the registry a snapshot describes.
+
+    ``supplied`` are the objects of the caller's own the registry held, a margin model or a
+    contract value, which a payload names and cannot carry (v4.5, ADR-0129). Each is held to
+    its type and to what it said of itself. A run's own restore is supplied with its registry
+    whole, and needs none of this.
 
     Each record is reconstructed from its declaration and registered, so every
     ``asset_id`` is re-derived rather than read -- a snapshot cannot assert an
@@ -514,8 +567,10 @@ def restore(snapshot: InstrumentRegistrySnapshot) -> InstrumentRegistry:
             ``asset_id``, or the aliases would point a provider symbol at two
             instruments at one instant. Both mean the payload describes a
             registry that could not have been built, and it is refused rather
-            than half-applied.
+            than half-applied. Or if an object of the caller's own is not supplied.
     """
+
+    own = tuple(supplied)
 
     registry = InstrumentRegistry()
     classifications: dict[str, ClassificationHistory] = {}
@@ -532,7 +587,7 @@ def restore(snapshot: InstrumentRegistrySnapshot) -> InstrumentRegistry:
                 sector=entry.sector,
                 aliases=dict(entry.aliases),
                 dated_aliases=tuple(_dated(item) for item in entry.dated_aliases),
-                economics=entry.economics,
+                economics=_economics_again(entry.economics, own, entry.symbol),
                 last_trade_at=entry.last_trade_at,
                 terms=_terms(entry.terms, f"{entry.symbol}.terms"),
                 settlement=_settlement(entry.settlement, f"{entry.symbol}.settlement"),
@@ -585,7 +640,7 @@ def restore(snapshot: InstrumentRegistrySnapshot) -> InstrumentRegistry:
         dimensions=PersistentMap(
             {name: PersistentMap(histories) for name, histories in sorted(dimensions.items())}
         ),
-        margin_model=_margin_model(snapshot.margin_model),
+        margin_model=_model_again(_margin_model(snapshot.margin_model), own),
         controls=_controls(snapshot.controls),
         universes=_universes(snapshot.universes, registry.instruments),
     )

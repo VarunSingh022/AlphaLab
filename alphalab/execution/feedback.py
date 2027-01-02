@@ -41,6 +41,9 @@ class OrderNews:
             became an order; empty for an order's.
         breached: For a request risk refused, each limit it would have passed: the rule's
             name, what it came to and what is allowed (v4.5, ADR-0098). Empty otherwise.
+        crossed: For what strategies took of each other, the instrument and the price it
+            changed hands at (v4.5, ADR-0133); ``contributions`` is what each took. ``None``
+            for an order, or a request.
     """
 
     order_id: str
@@ -50,9 +53,10 @@ class OrderNews:
     reason: str = ""
     refused: str = ""
     breached: tuple[tuple[str, Decimal, Decimal], ...] = ()
+    crossed: tuple[str, Decimal] | None = None
 
     def __serializable__(self) -> dict[str, Any]:
-        """The fields, ``breached`` only where there is one: a release before v4.5 knows none."""
+        """The fields, v4.5's only where there is one: a release before it knows none."""
 
         written = {
             "order_id": self.order_id,
@@ -62,7 +66,11 @@ class OrderNews:
             "reason": self.reason,
             "refused": self.refused,
         }
-        return {**written, "breached": self.breached} if self.breached else written
+        if self.breached:
+            written["breached"] = self.breached
+        if self.crossed is not None:
+            written["crossed"] = self.crossed
+        return written
 
 
 @dataclass(frozen=True, slots=True)

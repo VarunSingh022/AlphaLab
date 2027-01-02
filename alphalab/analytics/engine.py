@@ -118,7 +118,9 @@ class AnalyticsEngine:
         start_cap = points[0].total_equity
         end_cap = points[-1].total_equity
         validate_capital(start_cap)
-        validate_capital(end_cap)
+        # An account may end owing more than it has, and that is what its report says: a
+        # total return below -1. Until v4.5 it raised, and the whole run was lost (V45-F89).
+        validate_capital(end_cap.copy_abs())
 
         # 2. Returns between consecutive instants.
         period_returns: list[float] = []

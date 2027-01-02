@@ -73,9 +73,9 @@ def _transpose(a: Sequence[Sequence[float]]) -> Matrix:
 def _joint_log_density(
     model: LinearGaussianModel,
     hs: Sequence[Sequence[Sequence[float]]],
-    ys: Sequence[Sequence[float]],
+    ys: Sequence[Sequence[float | None]],
 ) -> float:
-    """``log N(y; mean, Sigma)`` for every observation at once, from the model's moments.
+    """``log N(y; mean, Sigma)`` for every value observed at once, from the model's moments.
 
     ``x_t = F^t x_0 + sum_u F^(t-u) w_u``, so ``Cov(x_t, x_s) = F^t P_0 F^s' + sum_u
     F^(t-u) Q F^(s-u)'`` over ``u`` to ``min(t, s)``, and ``y_t = H_t x_t + v_t``.
@@ -97,7 +97,7 @@ def _joint_log_density(
         return covariance
 
     means: list[float] = []
-    values: list[float] = []
+    values: list[float | None] = []
     for t in range(1, steps + 1):
         state_mean = _mul(powers[t], [[m] for m in model.initial_mean])
         means.extend(row[0] for row in _mul(hs[t - 1], state_mean))
@@ -112,11 +112,12 @@ def _joint_log_density(
             for i in range(observed):
                 for k in range(observed):
                     sigma[(t - 1) * observed + i][(s - 1) * observed + k] = block[i][k]
-    factor = cholesky(sigma)
-    residual = [y - m for y, m in zip(values, means, strict=True)]
+    there = [n for n, value in enumerate(values) if value is not None]
+    factor = cholesky([[sigma[n][k] for k in there] for n in there])
+    residual = [y - m for y, m in zip(values, means, strict=True) if y is not None]
     weighted = factor.solve(residual)
     return -0.5 * (
-        len(values) * math.log(2.0 * math.pi)
+        len(there) * math.log(2.0 * math.pi)
         + math.fsum(math.log(pivot) for pivot in factor.pivots)
         + math.fsum(a * b for a, b in zip(residual, weighted, strict=True))
     )
@@ -178,6 +179,67 @@ def test_the_filters_log_likelihood_is_the_joint_density_of_the_observations() -
             _joint_log_density(model, hs, ys), rel=1e-12
         )
         assert len(filtered.filtered_means) == len(ys)
+
+
+def _without(
+    ys: Sequence[Sequence[float]], missing: set[tuple[int, int]]
+) -> list[list[float | None]]:
+    """``ys`` with each (observation, value) of ``missing`` not observed."""
+
+    return [
+        [None if (t, place) in missing else value for place, value in enumerate(y)]
+        for t, y in enumerate(ys)
+    ]
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        {(3, 0)}, {(3, 1)}, {(0, 1), (11, 0)}, {(5, 0), (5, 1)},
+        # One value a quarter, and the last two steps' other not out yet.
+        {(t, 1) for t in range(12) if t % 3 != 2} | {(10, 0), (11, 0)},
+    ],
+)  # fmt: skip
+def test_values_not_observed_leave_the_density_of_those_that_were(
+    missing: set[tuple[int, int]],
+) -> None:
+    """Two values a step, whose errors go together (v4.5, V45-F86, ADR-0136)."""
+
+    model, hs, whole = _two_values()
+    ys = _without(whole, missing)
+    filtered = kalman_filter(model, ys, hs)
+    assert filtered.log_likelihood == pytest.approx(_joint_log_density(model, hs, ys), rel=1e-12)
+    for y, innovation, covariance in zip(
+        ys, filtered.innovations, filtered.innovation_covariances, strict=True
+    ):
+        assert len(innovation) == len(covariance) == sum(value is not None for value in y)
+
+
+def test_a_step_with_nothing_observed_is_the_prediction() -> None:
+    model, hs, whole = _two_values()
+    filtered = kalman_filter(model, _without(whole, {(5, 0), (5, 1)}), hs)
+    assert filtered.filtered_means[5] == filtered.predicted_means[5]
+    assert filtered.filtered_covariances[5] == filtered.predicted_covariances[5]
+    assert filtered.innovations[5] == () and filtered.innovation_covariances[5] == ()
+
+
+def test_a_level_is_smoothed_through_what_was_not_observed() -> None:
+    """``E[x_t | y]`` from the joint moments: ``Cov(x_t, x_s) = P_0 + q min(t, s)``."""
+
+    drift, noise, start, spread = 0.3, 0.7, 0.5, 2.0
+    model = _local_level(drift, noise, start, spread)
+    ys = _without([[y] for y in DYADIC], {(3, 0), (4, 0), (5, 0), (11, 0)})
+    smoothed = rts_smoother(model, kalman_filter(model, ys, [((1.0,),)] * len(ys)))
+    seen = [(t, y[0]) for t, y in enumerate(ys, 1) if y[0] is not None]
+    factor = cholesky(
+        [[spread + drift * min(t, u) + (noise if t == u else 0.0) for u, _ in seen]
+         for t, _ in seen]
+    )  # fmt: skip
+    weights = factor.solve([y - start for _, y in seen])
+    for t, (mean,) in enumerate(smoothed.smoothed_means, 1):
+        joint = (spread + drift * min(t, u) for u, _ in seen)
+        exact = start + math.fsum(a * b for a, b in zip(joint, weights, strict=True))
+        assert mean == pytest.approx(exact, rel=1e-12)
 
 
 def _exact_sum(values: Iterable[Fraction]) -> Fraction:
@@ -742,6 +804,12 @@ def test_what_the_filter_and_smoother_cannot_take_is_refused() -> None:
         kalman_filter(model, [[1.0]], [((1.0,),)])
     with pytest.raises(EconometricsInputError, match="Observation 2 is 1 x 1"):
         kalman_filter(model, [[1.0], [1.0, 2.0]], [h, h])
+    with pytest.raises(EconometricsInputError, match="Observation 2 is 1 x 1"):
+        kalman_filter(model, [[1.0], [1.0, None]], [h, h])
+    with pytest.raises(EconometricsInputError, match="H at observation 1 holds None"):
+        kalman_filter(model, [[None]], [((1.0, None),)])  # type: ignore[list-item]
+    with pytest.raises(EconometricsInputError, match="Observation 1 holds nan: not finite"):
+        kalman_filter(model, [[math.nan]], [h])
     with pytest.raises(EconometricsInputError, match="must be a LinearGaussianModel"):
         kalman_filter("model", [[1.0]], [h])  # type: ignore[arg-type]
     indefinite = _model(

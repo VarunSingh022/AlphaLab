@@ -28,8 +28,9 @@ using it publishes the figure that comes of that, and a variation margin is the 
 two such figures.
 
 A contract may also be worth something this module does not know. Any object with ``worth``
-and ``size`` serves a run. One of the caller's own cannot be written into a payload, since
-nothing could read it back, and a registry that holds one refuses to be saved and says so.
+and ``size`` serves a run. One of the caller's own is written as its type and its own
+:func:`~alphalab.common.description.describe`, and read back as a :class:`SuppliedContractValue`,
+which is worth nothing until whoever restores the run supplies the object again (ADR-0129).
 """
 
 from __future__ import annotations
@@ -40,12 +41,14 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Final, Protocol, runtime_checkable
 
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT
+from alphalab.common.description import describe, type_named
 from alphalab.conventions.exceptions import ConventionInputError, ConventionViolationError
 from alphalab.conventions.rounding import DecimalRounding, Ties
 
 __all__ = [
     "ContractValue",
     "InverseValue",
+    "SuppliedContractValue",
     "YieldQuotedBill",
     "YieldQuotedBond",
     "contract_value_from_primitives",
@@ -240,6 +243,38 @@ class YieldQuotedBill:
 # --------------------------------------------------------------------------- #
 
 
+@dataclass(frozen=True, slots=True)
+class SuppliedContractValue:
+    """A contract value of the caller's own, as a payload names it (v4.5, ADR-0129).
+
+    It stands for the object until that is supplied again, and values nothing.
+
+    Attributes:
+        type: The object's qualified type.
+        description: What it said of itself when it was written.
+    """
+
+    type: str
+    description: str
+
+    def worth(self, price: Decimal) -> Decimal:
+        raise ConventionViolationError(self._missing())
+
+    def size(self, price: Decimal) -> Decimal:
+        raise ConventionViolationError(self._missing())
+
+    def _missing(self) -> str:
+        return (
+            f"What the contract is worth is the caller's own {self.type}, which was not supplied "
+            "again when this was restored; nothing else can value it."
+        )
+
+    def is_of(self, value: ContractValue) -> bool:
+        """Whether ``value`` is the object this stands for: of its type, saying the same."""
+
+        return type_named(value) == self.type and describe(value) == self.description
+
+
 def _rounding_out(rounding: DecimalRounding) -> dict[str, Any]:
     return {"places": rounding.places, "ties": rounding.ties.value}
 
@@ -247,8 +282,7 @@ def _rounding_out(rounding: DecimalRounding) -> dict[str, Any]:
 def contract_value_to_primitives(value: ContractValue) -> dict[str, Any]:
     """``value`` as plain primitives, amounts as text.
 
-    Raises:
-        ConventionInputError: For a value of the caller's own: nothing could read it back.
+    One of the caller's own is written as what it is, and not as what it does (ADR-0129).
     """
 
     if isinstance(value, InverseValue):
@@ -270,11 +304,9 @@ def contract_value_to_primitives(value: ContractValue) -> dict[str, Any]:
             "basis": value.basis,
             "result": _rounding_out(value.result),
         }
-    raise ConventionInputError(
-        f"A contract value of the caller's own ({type(value).__name__}) serves a run and cannot be "
-        "written into a payload: nothing could read it back. State one of this module's to save "
-        "the run."
-    )
+    if not isinstance(value, SuppliedContractValue):
+        value = SuppliedContractValue(type_named(value), describe(value))
+    return {"kind": "supplied", "type": value.type, "description": value.description}
 
 
 def _read(payload: Mapping[str, Any], where: str, fields: frozenset[str]) -> None:
@@ -305,6 +337,8 @@ def _rounding_in(value: Any, where: str) -> DecimalRounding:
 
 def contract_value_from_primitives(value: Any, where: str = "value") -> ContractValue:
     """Read what :func:`contract_value_to_primitives` wrote.
+
+    One of the caller's own is read as the :class:`SuppliedContractValue` that stands for it.
 
     Raises:
         ConventionInputError: If it is of no kind this build reads, or a field is missing,
@@ -338,4 +372,10 @@ def contract_value_from_primitives(value: Any, where: str = "value") -> Contract
             basis=value["basis"],
             result=_rounding_in(value["result"], f"{where}.result"),
         )
+    if kind == "supplied":
+        _read(value, where, frozenset({"kind", "type", "description"}))
+        named = value["type"], value["description"]
+        if not all(isinstance(each, str) and each for each in named):
+            raise ConventionInputError(f"{where} names its type and what it said, got {named!r}.")
+        return SuppliedContractValue(*named)
     raise ConventionInputError(f"{where}.kind {kind!r} is not a contract value this build reads.")

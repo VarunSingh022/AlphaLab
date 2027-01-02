@@ -349,13 +349,14 @@ def test_a_declared_model_round_trips_through_the_registry_snapshot() -> None:
     assert restore_registry(registry_from_primitives(payload)).margin_model == model
     bare = deserialize(serialize(capture_registry(registry_of(A, B))))
     assert restore_registry(registry_from_primitives(bare)).margin_model is None
-    with pytest.raises(InstrumentInputError, match="cannot be written"):
 
-        class House:
-            def requirement(self, exposures: Any) -> Any:
-                raise NotImplementedError
+    class House:
+        def requirement(self, exposures: Any) -> Any:
+            raise NotImplementedError
 
-        margin_model_to_primitives(House())
+    # One of the caller's own is written as what it is (v4.5, ADR-0129).
+    written = margin_model_to_primitives(House())
+    assert written is not None and written["model"] == "supplied"
 
 
 def test_a_run_under_the_model_replays_and_restores_from_every_pause() -> None:

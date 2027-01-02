@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from alphalab.common.events import BaseEvent
 from alphalab.common.evolve import slot_init
+from alphalab.core.contribution import StrategyContribution
 
 
 @slot_init
@@ -76,6 +77,26 @@ class AllocationReservationReleased(AllocationEvent):
     timestamp: float
     order_id: str
     released_notional: Decimal
+
+
+@slot_init
+@dataclass(frozen=True, slots=True)
+class StrategiesCrossed(AllocationEvent):
+    """What strategies asked for came to nothing between them, and each has it (v4.5, ADR-0133).
+
+    One asked to buy what another asked to sell, so the account trades nothing. Each
+    strategy's own position is what it asked for all the same: what one gave up, the other
+    took, at the price the account was marked at.
+
+    Attributes:
+        asset_id: The instrument.
+        price: The price it changed hands at, in the instrument's own currency.
+        contributions: What each strategy took, signed. They add up to nothing.
+    """
+
+    asset_id: str
+    price: Decimal
+    contributions: tuple[StrategyContribution, ...]
 
 
 @slot_init

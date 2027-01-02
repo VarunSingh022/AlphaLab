@@ -227,9 +227,10 @@ __all__ = [
 #: has posted.
 #:
 #: Version 7 (v4.5) records a position in a contract whose value is no multiple of
-#: its price, and what a holding earned that is paid on a later day (ADR-0108). It is written
-#: only by a book that holds either: an earlier release would settle the one by the multiplier
-#: it does read, and spend the other before it is paid.
+#: its price, what a holding earned that is paid on a later day (ADR-0108), and what part of
+#: another currency's cash answers for no margin (ADR-0128). It is written only by a book that
+#: holds one: an earlier release would settle the first by the multiplier it does read, spend
+#: the second before it is paid, and lend on the whole of the third.
 PORTFOLIO_SNAPSHOT_SCHEMA = 7
 
 #: The version of a book that needs nothing version 7 records and something version 6 does.
@@ -389,8 +390,10 @@ def _written_version(
 ) -> int:
     """The version a book of ``account`` is written at: one state, one payload (ADR-0084)."""
 
-    if any(states_v45_economics(position.economics) for position in positions) or any(
-        map(paid_later, transactions)
+    if (
+        account.haircuts
+        or any(states_v45_economics(position.economics) for position in positions)
+        or any(map(paid_later, transactions))
     ):
         return PORTFOLIO_SNAPSHOT_SCHEMA
     if account.forwards is None and not account.agreements and not counted:
@@ -567,6 +570,21 @@ def _posted(payload: Mapping[str, Any], account: Account) -> Mapping[str, Decima
     return posted
 
 
+def _haircuts(value: Any, where: str) -> tuple[tuple[str, Decimal], ...]:
+    """An account's ``haircuts`` as a payload holds them; none where it holds none (ADR-0128)."""
+
+    if value is None:
+        return ()
+    stated = []
+    for index, item in enumerate(as_sequence(value, where)):
+        pair = as_sequence(item, f"{where}[{index}]")
+        if len(pair) != 2:
+            raise StateDecodeError(f"{where}[{index}] is a currency and a fraction, got {pair!r}.")
+        stated.append((as_str(pair[0], f"{where}[{index}]"),
+                       as_decimal(pair[1], f"{where}[{index}]")))  # fmt: skip
+    return tuple(stated)
+
+
 def account_from(value: Any, where: str) -> Account:
     """The account a payload holds at ``where``: a portfolio's own, or a run configuration's.
 
@@ -591,6 +609,7 @@ def account_from(value: Any, where: str) -> Account:
             currency_units=units,
             forwards=forwards,
             agreements=agreements,
+            haircuts=_haircuts(payload.get("haircuts"), f"{where}.haircuts"),
         )
     except (ArithmeticError, PortfolioError, UnknownCurrencyUnitsError) as exc:
         # Arithmetic's is a rounding too large for any amount here, and the last a dealer's

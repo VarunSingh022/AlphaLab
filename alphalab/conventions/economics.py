@@ -248,12 +248,14 @@ def states_v45_economics(economics: InstrumentEconomics | None) -> bool:
 
     What a payload that holds them is versioned by: an earlier build that ignored a contract's
     stated value would book it as a multiple of its price, and one that ignored how a venue
-    takes a remainder would refuse its sale.
+    takes a remainder would refuse its sale, or its largest order would place a larger one.
     """
 
-    return economics is not None and (
-        economics.value is not None
-        or (economics.lot is not None and economics.lot.closes_remainder)
+    if economics is None:
+        return False
+    lot = economics.lot
+    return economics.value is not None or (
+        lot is not None and (lot.closes_remainder or lot.maximum_quantity is not None)
     )
 
 

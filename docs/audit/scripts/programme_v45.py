@@ -145,6 +145,18 @@ ITERATION_KEYS: Final = (
     "found",
     "remains",
 )
+TOGETHER_KEYS: Final = (
+    "title",
+    "strategies",
+    "shares",
+    "question",
+    "data",
+    "modules",
+    "ran",
+    "results",
+    "tests",
+    "limitations",
+)
 ITERATION_TITLES: Final = (
     "Initial formulation",
     "Research correctness",
@@ -315,6 +327,15 @@ def strategy_problems(
         for workflow, cited in each.get("workflows", {}).items():
             missing = uncited(cited)
             found += [f"{named}'s {workflow} cites {c}, which does not exist" for c in missing]
+    shared = record.get("together", ())
+    found += _numbered([s.get("id", "") for s in shared], "T45-{:02d}".format, "scenarios")
+    for each in shared:
+        named = str(each.get("id"))
+        found += _lacking(each, TOGETHER_KEYS, named)
+        found += [f"{named} cites {c}, which does not exist" for c in uncited(each["tests"])]
+        for finding in each.get("found", ()):
+            if finding not in known:
+                found.append(f"{named} names {finding}, which is no finding")
     return found
 
 
@@ -563,6 +584,7 @@ def render_strategies(record: Record) -> str:
                 sum(len(e.get("workflows", {})) > 1 for e in entries),
             ),
             ("Strategies with limitations stated", sum(bool(e["limitations"]) for e in entries)),
+            ("Scenarios of several in one account", len(record.get("together", ()))),
         ],
     )
     for each in entries:
@@ -601,6 +623,31 @@ def render_strategies(record: Record) -> str:
                 for s in each["iterations"]
             ],
         )
+    if record.get("together"):
+        out += [
+            "## Several in one account",
+            "",
+            "What none of the thirty-five asks by itself: strategies of different kinds in "
+            "one account, and one thing that touches all of them at once. Beside these, "
+            "`tests/integration/test_strategies_together_at_random.py` draws strategies, "
+            "instruments and events at random, and holds every account it draws to arithmetic "
+            "that is true of any. It found V45-F89 and V45-F90.",
+            "",
+        ]
+    for each in record.get("together", ()):
+        out += [f"### {each['id']}: {each['title']}", ""]
+        for label, key in (
+            ("The strategies", "strategies"),
+            ("What they share", "shares"),
+            ("What was asked", "question"),
+            ("Data", "data"),
+            ("What of AlphaLab it uses", "modules"),
+            ("Results", "results"),
+            ("Found", "found"),
+            ("What remains", "limitations"),
+        ):
+            out += [f"- **{label}.** {_cell(each[key]) if each[key] else 'Nothing.'}"]
+        out += ["- **Held by.** " + ", ".join(f"`{c}`" for c in each["tests"]), ""]
     return "\n".join(out).rstrip() + "\n"
 
 

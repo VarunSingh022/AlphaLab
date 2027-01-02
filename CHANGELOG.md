@@ -205,6 +205,32 @@ unless an entry below says it was wrong.
 - **A contract that ends before its day** (ADR-0107, V45-F61). `TermsRevision` takes `last_trade_at`: a
   protection that ends with a default, a note redeemed early. The record had to say so from the start,
   where a strategy reads it.
+- **An account judged once its instant is whole** (ADR-0127, V45-F68, V45-F84). `ExecutionPipelineConfig` takes
+  `judged_at`, a `JudgedAt`. A run is handed the records of one instant one at a time, and judged the account after
+  each: a spread whose short leg was read first showed a loss nobody had made, and was called for it.
+  `WHOLE_INSTANT` waits for all of them, and marks at the market what the instant's orders filled. `RiskState` says
+  whether an instant is still open.
+- **What answers for margin** (ADR-0128, V45-F69, V45-F77). A `haircut` in `MarginTerms` may be one: gas in a cavern is no
+  collateral. `Account` takes `haircuts`, the part of its cash in another currency that answers for nothing.
+- **Commodities** (ADR-0128, V45-F70). `AssetType.COMMODITY` is what is owned outright by the unit it is counted in.
+  `BrokerAssetClass`, another name for the same type, has it too.
+- **A margin model or a contract value of your own, saved** (ADR-0129, V45-F72). A run under one could not be
+  saved, so it went through no driver that saves. It is written by its type and what it says of itself, and supplied
+  again: `SuppliedMarginModel`, `SuppliedContractValue`, and `supplied` on `instrument.snapshot.restore`.
+- **The largest order a venue takes** (ADR-0130, V45-F75). `LotSpecification` takes `maximum_quantity`, and what is
+  asked for beyond it goes in several orders, each charged as one. `AlgorithmTerms` takes `largest_child`.
+- **Where an episode may begin** (ADR-0131, V45-F78). `EpisodeSpec` takes `starts`: each day's open, for an agent
+  that has until the close.
+- **What becomes of a failed strategy's book** (ADR-0132, V45-F79). `ExecutionPipelineConfig` takes `on_failure`, an
+  `OnFailure`. `CLOSE` withdraws its orders and closes what it holds. Left alone, as before, both stay.
+- **What each strategy has made** (ADR-0134, V45-F82). `CapitalBudget` takes `keep_results`. `RunEngine.strategy_results`
+  gives a `StrategyResult` for each, `context.results` a strategy its own (`ResultsProtocol`, `NoResults`,
+  `ResultsView`), and the one that divides the capital each member's: `StrategyContext` has the field. `AllocationState`
+  holds it, as `strategy_results`, and `AllocationSnapshot` with it. The report's `pnl_by_strategy` states what the account realized and by whose orders, and says
+  so now.
+- **Two schedules as one run's** (ADR-0137, V45-F88). `RunSchedule.with_schedule`.
+- **A filter that reads what there is** (ADR-0136, V45-F86). `kalman_filter` takes `None` for a value not observed.
+- **A swap on a function of variance** (ADR-0114, V45-F74). `capped_variance_value` and `volatility_swap_value`.
 - **Strategy experiments** (`tests/experiments`, `docs/work/v4.5.0/STRATEGIES.md`). Ideas taken
   through five iterations each, whose every figure is measured by a run and held by the suite.
 
@@ -237,6 +263,31 @@ unless an entry below says it was wrong.
   session alike, with nothing bought. The order ends, its strategy is told why, and the run goes on;
   a package ends whole, and an algorithm's child by itself. What a venue reports is booked whatever
   the cash, as it was.
+- **What one strategy sold another, neither had** (ADR-0133, V45-F80). Two that asked for the same amount against each
+  other came to no order, and neither's own position changed: one that trades to a target asked again at every
+  record. Each has what it asked for now, at the account's last price, and is told (`StrategiesCrossed`). A run in which
+  it happened has another result than it had.
+- **A seller at a limit waited with the buyer** (ADR-0133, V45-F81). A buyer and a seller who named one limit were one
+  order for the difference. They are two.
+- **A strategy could ask in another's name** (ADR-0135, V45-F85). Its orders were counted against the other's ceiling, or
+  against none, and it could cancel another's orders or divide the account's capital. It is stopped now, and nothing
+  it asked for with it is done.
+- **What strategies held against each other outlived its expiry** (ADR-0134, V45-F83). Where the account holds none of an
+  instrument and two strategies do, an option's expiry, a merger and a delivery reached neither. They reach both.
+- **A linear program gave up within a step of its answer** (ADR-0063, V45-F71). 21 of 628 storage plans ended
+  `NUMERICAL_FAILURE`. Each is solved, to the same certificate.
+- **A margin call waited for a market that was shut** (ADR-0097, V45-F73) while another was open. An order waiting
+  out a week's holiday put the call off for all of it. What can trade is sold first.
+- **What an account owns in a coin was rounded to cents** (V45-F76). The rates a schedule makes rounded to the ISO units of
+  a currency, whatever the account's own said, and a currency ISO does not list stopped the run.
+  `RunSchedule.rates_through`, `ScheduleCursor.start`, `FxFeed.initialize` and the feed's `restore` take
+  `currency_units`.
+- **A target sold what had not arrived** (ADR-0105, V45-F87). `context.portfolio.sellable` counted units an exchange
+  owed, and the sale was refused whole. It sells what has been delivered.
+- **A run that ended owing more than it had was lost** (V45-F89). Its report raised on a total return below -1.
+- **A run taken up again could have another name** (V45-F90). Strategies were written in the order each first traded, which
+  a saved run does not keep. They are written by name. A run of several strategies in which a contract they held was settled
+  may have another `result_id` than v4.4 gave it, with the same figures.
 - **A limit on a pair did not count the pair's open deals** (ADR-0123, V45-F63). `InstrumentLimit` read
   positions, and a deal leaves none: under a limit of four million, ten forwards of three million were
   dealt, four of them open at once.

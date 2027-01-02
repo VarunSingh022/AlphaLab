@@ -108,7 +108,7 @@ tests/         Unit, integration and regression tests
 
 examples/      114 runnable examples
 
-docs/          Project documentation and 126 ADRs
+docs/          Project documentation and 137 ADRs
 
 benchmarks/    70 performance benchmarks
 

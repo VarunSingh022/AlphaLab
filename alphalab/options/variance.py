@@ -22,6 +22,13 @@ as it goes that is the variance it had on the way (Demeterfi, Derman, Kamal and 
 
 **The two together** are what the contract is worth on any day (:func:`variance_swap_value`).
 
+A contract on some other function of what is realized is worth more or less than that function of
+what is expected, by how uncertain the rest is. A single name's variance swap pays no more than a
+cap (:func:`capped_variance_value`), and a volatility swap pays the square root
+(:func:`volatility_swap_value`). Both take the variance still to come as lognormal about what is
+implied, and ``uncertainty``, the deviation of its logarithm, is the researcher's to state: no
+smile of the underlying says it (Friz and Gatheral, 2005).
+
 In a run
 --------
 It is a forward: on a reference that is the realized variance, an ``INDEX`` record, at a delivery
@@ -44,10 +51,12 @@ __all__ = [
     "FairVariance",
     "TotalVarianceSmile",
     "VarianceConvention",
+    "capped_variance_value",
     "fair_variance",
     "realized_variance",
     "strip_variance",
     "variance_swap_value",
+    "volatility_swap_value",
 ]
 
 
@@ -289,6 +298,19 @@ def variance_swap_value(
     """
 
     worth = _number(discount, "A discount factor", positive=True)
+    counted, rest = _parts(observed, remaining, convention)
+    return worth * (counted + rest - _number(strike, "A variance strike"))
+
+
+def _parts(
+    observed: Sequence[float], remaining: FairVariance | None, convention: VarianceConvention
+) -> tuple[float, float]:
+    """What has been counted of the contract's variance, and what is implied of the rest.
+
+    Raises:
+        OptionInputError: As :func:`variance_swap_value` says.
+    """
+
     counted = realized_variance(observed, convention)
     left = convention.expected - (len(observed) - 1)
     if (remaining is None) is (left > 0):
@@ -297,8 +319,107 @@ def variance_swap_value(
             + ("nothing states" if remaining is None else "a FairVariance states")
             + " what is implied of them."
         )
-    if remaining is not None:
-        if not isinstance(remaining, FairVariance):
-            raise OptionInputError(f"remaining is a FairVariance or None, got {remaining!r}.")
-        counted += remaining.total * convention.periods_per_year / convention.expected
-    return worth * (counted - _number(strike, "A variance strike"))
+    if remaining is None:
+        return counted, 0.0
+    if not isinstance(remaining, FairVariance):
+        raise OptionInputError(f"remaining is a FairVariance or None, got {remaining!r}.")
+    return counted, remaining.total * convention.periods_per_year / convention.expected
+
+
+def _uncertainty(value: float) -> float:
+    spread = _number(value, "An uncertainty of variance")
+    if spread < 0.0:
+        raise OptionInputError(f"An uncertainty of variance is zero at least, got {value!r}.")
+    return spread
+
+
+def capped_variance_value(
+    *,
+    strike: float,
+    cap: float,
+    observed: Sequence[float],
+    remaining: FairVariance | None,
+    convention: VarianceConvention,
+    discount: float,
+    uncertainty: float,
+) -> float:
+    """What a swap that pays realized variance, or ``cap`` if that is less, less ``strike`` is
+    worth, to one unit.
+
+    Args:
+        strike: The variance agreed, a year's rate as a fraction.
+        cap: The most that is paid, the same. A single name's is commonly two and a half times
+            the strike as a volatility, so six and a quarter times as a variance.
+        observed: The prices so far, the first the one it started from.
+        remaining: What is implied of the time left, or ``None`` when every return is in.
+        convention: The contract's.
+        discount: What one unit paid when it settles is worth now.
+        uncertainty: The deviation of the logarithm of the variance still to come. At zero it is
+            as implied, and only what is counted can pass the cap.
+
+    The rest ``V`` being lognormal of mean ``m``, and ``h`` what is left under the cap::
+
+        E[min(V, h)] = m N(-d1) + h N(d2)
+        d1 = ln(m / h) / u + u / 2,   d2 = d1 - u
+
+    Raises:
+        OptionInputError: As :func:`variance_swap_value`; or if the cap is not above zero or the
+            uncertainty is below it.
+    """
+
+    worth = _number(discount, "A discount factor", positive=True)
+    most = _number(cap, "A cap on variance", positive=True)
+    spread = _uncertainty(uncertainty)
+    counted, rest = _parts(observed, remaining, convention)
+    room = most - counted
+    if room <= 0.0:
+        paid = most
+    elif rest == 0.0 or spread == 0.0:
+        paid = counted + min(rest, room)
+    else:
+        d1 = math.log(rest / room) / spread + 0.5 * spread
+        paid = counted + rest * _norm_cdf(-d1) + room * _norm_cdf(d1 - spread)
+    return worth * (paid - _number(strike, "A variance strike"))
+
+
+#: The square root is averaged over this many steps of a standard normal, out to this far: the
+#: integrand is smooth, and the trapezoid rule is then exact to the last digits kept.
+_STEPS = 400
+_REACH = 10.0
+
+
+def volatility_swap_value(
+    *,
+    strike: float,
+    observed: Sequence[float],
+    remaining: FairVariance | None,
+    convention: VarianceConvention,
+    discount: float,
+    uncertainty: float,
+) -> float:
+    """What a swap that pays the square root of realized variance, less ``strike``, is worth.
+
+    As :func:`capped_variance_value`, with ``strike`` a volatility. A square root gains less above
+    the mean than it loses below it, so the swap is worth less than the square root of the
+    variance expected: before anything is counted, ``sqrt(m) * exp(-u ** 2 / 8)``.
+
+    Raises:
+        OptionInputError: As :func:`capped_variance_value`.
+    """
+
+    worth = _number(discount, "A discount factor", positive=True)
+    spread = _uncertainty(uncertainty)
+    counted, rest = _parts(observed, remaining, convention)
+    if rest == 0.0 or spread == 0.0:
+        expected = math.sqrt(counted + rest)
+    else:
+        step = 2.0 * _REACH / _STEPS
+        total = []
+        for n in range(_STEPS + 1):
+            z = n * step - _REACH
+            weight = math.exp(-0.5 * z * z) * (0.5 if n in (0, _STEPS) else 1.0)
+            total.append(
+                weight * math.sqrt(counted + rest * math.exp(spread * z - 0.5 * spread**2))
+            )
+        expected = math.fsum(total) * step / math.sqrt(2.0 * math.pi)
+    return worth * (expected - _number(strike, "A volatility strike"))

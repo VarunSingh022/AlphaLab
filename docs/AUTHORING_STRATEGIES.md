@@ -97,8 +97,10 @@ assert result.strategy_failures == ()
 assert result.state.portfolio.positions[ONE].quantity == 100
 ```
 
-A hook that raises stops its strategy and not the run, which goes on without it. Read
-`result.strategy_failures` before anything else: it says which strategy, where and why.
+A hook that raises stops its strategy and not the run, which goes on without it. So does an intent
+that names another strategy than the one that returned it. Read `result.strategy_failures` before anything
+else: it says which strategy, where and why. What a stopped strategy held stays, unless the run is configured with
+`on_failure=OnFailure.CLOSE` (v4.5, ADR-0132).
 
 `start_strategy` takes a strategy through its four lifecycle transitions,
 subscribed to the topics it is called for. With `NEXT_EVENT`, the order decided
@@ -293,6 +295,32 @@ assert sorted((c.strategy_id, c.quantity) for c in trade.contributions) == [
 ]  # fmt: skip
 assert result.state.allocation.strategy_positions["B"][SIX] == 20
 ```
+
+What the account realized says little of what each strategy made, since what one sells another may
+have bought. A budget that keeps results says it (v4.5, ADR-0134). Here `LONG` buys ten of `SIX` from `SHORT`. The account
+trades nothing, and each has a result of its own.
+
+```python
+from dataclasses import replace
+
+from alphalab.runtime.run import RunEngine
+
+plain = config_for("LONG", "SHORT")
+budget = replace(plain.pipeline.budget, keep_results=True)
+kept = replace(plain, pipeline=replace(plain.pipeline, budget=budget))
+members = [
+    Member(s, Asks(s, n), {}, frozenset({"bars"})) for s, n in (("LONG", 10), ("SHORT", -10))
+]
+result = BacktestEngine.run(
+    kept, DATA, start_ensemble(create_runtime(), members, at=START - 1.0), CONTEXTS
+)
+assert result.state.fills == ()
+made = {each.strategy_id: each.made for each in RunEngine.strategy_results(result.run)}
+assert made == {"LONG": 10, "SHORT": -10}  # from 30 at the first bar to 31 at the last
+```
+
+`context.results.made` is the same figure while the run goes on. It is a strategy's own, and
+`context.results.of(member)` is there for the one that divides the capital.
 
 One of them may move the capital between the others while the run goes on (v4.4,
 ADR-0096). The configuration names it, and it answers an event with what each

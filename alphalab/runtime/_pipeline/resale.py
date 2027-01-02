@@ -26,6 +26,7 @@ from alphalab.instrument.record import InstrumentRecord
 from alphalab.oms.ids import OrderId
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.events import PositionSplit
+from alphalab.portfolio.settlement import _indexed
 from alphalab.portfolio.transaction import Transaction
 from alphalab.portfolio.types import TransactionType
 from alphalab.runtime._pipeline.alternatives import _aside, _counting
@@ -120,9 +121,38 @@ def _held_back(state: ExecutionPipelineState, asset_id: str, at: float) -> _Held
     return _HeldBack(units, settles_at(calendar, rule, _trade_day(calendar, oldest.timestamp)))
 
 
+def _undelivered(state: ExecutionPipelineState, asset_id: str, at: float, use: str) -> Decimal:
+    """Units of ``asset_id`` an exchange owes, undelivered at ``at`` and not usable for ``use``.
+
+    The pending deliveries whose convention does not allow ``use`` -- "sellable"
+    or "collateral" (FUT-037).
+    """
+
+    total = _ZERO
+    for entry in state.portfolio.unsettled:
+        if (
+            entry.delivery is not None
+            and entry.asset_id == asset_id
+            and entry.pending_at(at)
+            and use not in entry.delivery.split(",")
+        ):
+            total = ACCOUNTING_CONTEXT.add(total, entry.quantity)
+    return total
+
+
+def _awaits_delivery(state: ExecutionPipelineState) -> bool:
+    """Whether an exchange owes the account units of anything."""
+
+    unsettled = state.portfolio.unsettled
+    return bool(unsettled) and bool(_indexed(unsettled).delivers)
+
+
 def _units_held_back(state: ExecutionPipelineState, at: float, asset_id: str) -> Decimal:
+    """What of a holding may not be sold: bought too recently, or owed and not delivered."""
+
     held = _held_back(state, asset_id, at)
-    return _ZERO if held is None else held.units
+    owed = _undelivered(state, asset_id, at, "sellable") if _awaits_delivery(state) else _ZERO
+    return owed if held is None else ACCOUNTING_CONTEXT.add(owed, held.units)
 
 
 def _in_units_now(state: ExecutionPipelineState, entry: Transaction) -> Decimal:
@@ -142,8 +172,9 @@ def _sellable(
 ) -> Decimal:
     """How many units of ``asset_id`` may be sold at ``at`` beyond what is working to be.
 
-    The account's long holding, less what was bought too recently. ``aside`` are orders not
-    counted as working, for one judged in their place.
+    The account's long holding, less what was bought too recently and what an exchange owes
+    and has not delivered. ``aside`` are orders not counted as working, for one judged in
+    their place.
     """
 
     position = state.portfolio.positions.get(asset_id)
@@ -154,8 +185,7 @@ def _sellable(
     for order in _counting(state, asset_id, aside):
         if order.side is OMSSide.SELL:
             left = ctx.subtract(left, order.remaining_quantity)
-    held = _held_back(state, asset_id, at)
-    return max(_ZERO, left if held is None else ctx.subtract(left, held.units))
+    return max(_ZERO, ctx.subtract(left, _units_held_back(state, at, asset_id)))
 
 
 def _resale_refusal(state: ExecutionPipelineState, request: OrderRequest, at: float) -> str | None:
@@ -184,14 +214,18 @@ def _resale_refusal(state: ExecutionPipelineState, request: OrderRequest, at: fl
 def _most_saleable(
     state: ExecutionPipelineState, asset_ids: Collection[str], at: float
 ) -> Mapping[str, Decimal]:
-    """What may be sold of each asset whose record holds back what was just bought."""
+    """What may be sold of each asset whose record holds back what was just bought, or of which
+    an exchange has still to deliver some."""
 
-    if state.config.instruments is None or not state.config.instruments.resold:
+    awaits = _awaits_delivery(state)
+    registry = state.config.instruments
+    if not awaits and (registry is None or not registry.resold):
         return {}
     return {
         asset_id: _sellable(state, asset_id, at)
         for asset_id in asset_ids
         if _resale_rule(state, asset_id) is not None
+        or (awaits and _undelivered(state, asset_id, at, "sellable") > 0)
     }
 
 

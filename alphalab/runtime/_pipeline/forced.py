@@ -59,7 +59,7 @@ from alphalab.runtime._pipeline.margin import (
     _value_of_one,
 )
 from alphalab.runtime._pipeline.model import ExecutionPipelineState
-from alphalab.runtime._pipeline.resale import _sellable
+from alphalab.runtime._pipeline.resale import _most_saleable
 from alphalab.runtime._pipeline.routing import _allocate, _route_requests
 from alphalab.runtime._pipeline.values import _whole_units
 from alphalab.runtime._pipeline.venue_rules import _stopped
@@ -105,13 +105,13 @@ def _forced_size(
     """What is traded where ``required`` units of a position of ``held``, signed, have to be.
 
     Rounded up to what the run trades the instrument in and to its smallest order, and
-    never past the position, nor past what of a long the venue lets be sold at ``at``
-    (ADR-0105). Zero when no order the instrument takes is within it.
+    never past the position, nor past what of a long may be sold at ``at``: what the venue
+    lets be, and what has been delivered (ADR-0105). Zero when no order the instrument takes
+    is within it.
     """
 
-    registry = state.config.instruments
-    if held > 0 and registry is not None and registry.resold and asset_id in registry.resold:
-        most = _sellable(state, asset_id, at)
+    most = _most_saleable(state, (asset_id,), at).get(asset_id) if held > 0 else None
+    if most is not None:
         required, held = min(required, most), min(held, most)
         if held == 0:
             return _ZERO
@@ -134,7 +134,8 @@ def _forced_size(
 def _at_once(
     state: ExecutionPipelineState, asset_id: str, size: Decimal, rates: FxRates, at: float
 ) -> Decimal:
-    """How much of a forced trade of ``size`` one order may be, by the run's own limit on one.
+    """How much of a forced trade of ``size`` one order may be: by the run's own limit on one,
+    and by what its venue takes (v4.5, ADR-0130).
 
     ``RiskLimits.order_size``, and the instrument's own beside it, bound an order, and not
     what a lender, a dealer or the account's margin requires. What is over it is traded at
@@ -146,6 +147,9 @@ def _at_once(
     limits = state.risk.active_limits
     own = limits.limit_of(asset_id) if limits.instruments else None
     most, notional = min(size, limits.order_size.max_quantity), limits.order_size.max_notional
+    economics = _economics_of(state, asset_id)
+    if economics is not None and economics.lot is not None:
+        most = min(most, economics.lot.maximum_quantity or most)
     if own is not None:
         if own.max_order_quantity is not None:
             most = min(most, own.max_order_quantity)

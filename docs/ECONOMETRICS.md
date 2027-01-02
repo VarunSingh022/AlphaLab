@@ -266,6 +266,10 @@ and `P_0`, with `H_t` given at every observation.
 - The covariance update takes Joseph's form, which stays symmetric and
   positive semi-definite under rounding.
 - `rts_smoother(model, filtered)` smooths back to the initial state.
+- **A value not observed is `None`** (v4.5, [ADR-0136](ADR/0136-a-filter-reads-what-there-is.md)): a quarter's
+  figure in the months between, or one not published yet. The step reads what there is, and where there
+  is nothing the state is as predicted. So series of different frequencies and delays go into one
+  filter as they are published.
 - For given parameters every mean and covariance is class 2.
 
 **The two models.**

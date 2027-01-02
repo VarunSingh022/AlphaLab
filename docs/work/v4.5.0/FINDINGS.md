@@ -9,21 +9,21 @@ researcher, and what became of it.
 
 | Status | How many |
 | --- | --- |
-| Fixed | 67 |
+| Fixed | 90 |
 
 | Kind | How many |
 | --- | --- |
-| bug | 30 |
-| missing functionality | 32 |
-| architectural limitation | 3 |
+| bug | 41 |
+| missing functionality | 43 |
+| architectural limitation | 4 |
 | documentation issue | 2 |
 
 | Severity | How many |
 | --- | --- |
-| critical | 4 |
-| major | 40 |
+| critical | 8 |
+| major | 56 |
 | moderate | 18 |
-| minor | 5 |
+| minor | 8 |
 
 ## All of them
 
@@ -96,6 +96,29 @@ researcher, and what became of it.
 | V45-F65 News of an order did not say which request it answered | missing functionality | major | 2 | Fixed |
 | V45-F66 A book of trades abroad slowed with every trade that waited to settle | bug | major | 2 | Fixed |
 | V45-F67 An execution plan worked every order of a run, and one instrument one way | architectural limitation | major | 2 | Fixed |
+| V45-F68 A margin call was made on half a day's prices | missing functionality | critical | 2 | Fixed |
+| V45-F69 What is no collateral could not be said to be none | missing functionality | major | 2 | Fixed |
+| V45-F70 A commodity held outright had no type | missing functionality | minor | 2 | Fixed |
+| V45-F71 The linear program gave up within a step of its answer | bug | major | 2 | Fixed |
+| V45-F72 A run under a researcher's own margin could not be saved | architectural limitation | major | 2 | Fixed |
+| V45-F73 A margin call waited for a market that was shut | bug | major | 2 | Fixed |
+| V45-F74 Single-name variance and volatility swaps could not be valued | missing functionality | minor | 2 | Fixed |
+| V45-F75 An order could be larger than its venue takes | missing functionality | major | 2 | Fixed |
+| V45-F76 A schedule's rates did not know the account's own currencies | bug | major | 2 | Fixed |
+| V45-F77 Cash in another currency counted whole as collateral | missing functionality | major | 2 | Fixed |
+| V45-F78 An episode could begin in the middle of what it teaches | missing functionality | major | 2 | Fixed |
+| V45-F79 What a failed strategy had stayed in the account | missing functionality | major | 2 | Fixed |
+| V45-F80 What one strategy sold another, neither had | bug | critical | 2 | Fixed |
+| V45-F81 A seller at a limit waited with the buyer | bug | major | 2 | Fixed |
+| V45-F82 Nothing said what each strategy had made | missing functionality | major | 2 | Fixed |
+| V45-F83 What strategies held against each other outlived its own end | bug | major | 2 | Fixed |
+| V45-F84 What was bought at an open was worth the open at the close | bug | critical | 2 | Fixed |
+| V45-F85 A strategy could ask in another's name | bug | critical | 2 | Fixed |
+| V45-F86 A filter could not take a series not published yet | missing functionality | major | 2 | Fixed |
+| V45-F87 Units not yet delivered were counted as saleable | bug | major | 2 | Fixed |
+| V45-F88 Two strategies' schedules could not be one run's | missing functionality | minor | 2 | Fixed |
+| V45-F89 A run that ended owing more than it had was lost | bug | major | 2 | Fixed |
+| V45-F90 A run taken up again had another name | bug | major | 2 | Fixed |
 
 ## V45-F01: Proportional commissions, fees and taxes ignore the contract multiplier
 
@@ -1168,3 +1191,371 @@ researcher, and what became of it.
 - **What must hold.** A strategy enters at once and leaves in slices; another's orders beside it do exactly what they do alone; a margin call waits for no slice and ends one in its way; what cannot be worked as it asks is refused with the reason.
 - **What was done.** ExecutionPlan.by_name, OrderTerms.algorithm and ExecutionRouting.NAMED (ADR-0126).
 - **Held by.** `tests/integration/test_an_order_says_how_it_is_worked.py::test_one_strategy_enters_at_once_and_leaves_over_eight_seconds`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_two_ways_of_working_one_instrument_are_two_orders`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_what_one_strategy_has_worked_takes_nothing_from_another`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_a_plan_for_every_order_still_works_every_order`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_what_cannot_be_worked_as_it_asks_is_refused`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_an_order_worked_in_slices_is_its_plans_to_give_up`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_a_call_for_margin_waits_for_no_slice`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_a_close_is_dealt_in_beside_a_plan`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_a_run_says_how_it_routes_and_is_saved_as_one_that_may_be_read`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_a_plan_names_each_assignment_once`, `tests/integration/test_an_order_says_how_it_is_worked.py::test_a_run_that_waits_for_a_plan_has_one`
+
+## V45-F68: A margin call was made on half a day's prices
+
+*missing functionality, critical; phase 2; **Fixed***
+
+- **Where.** alphalab/runtime/execution_pipeline.py
+- **What it is for.** Hold an account to its margin.
+- **Expected.** An account is called for what it has lost.
+- **Observed.** It was judged after each record. Between the first and the last record of one instant some of a spread is marked at this instant and some at the one before.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: 400 long against 400 short, both legs falling from 50 to 20 on one day. v4.4.0 calls the account at -200,000 and closes the spread, which has lost nothing. Found by S45-21 on the crude oil settlements of April 2020. S45-17 had met it before and reported the call as a true one; its fifth iteration now shows both readings.
+- **What it costs.** A hedged book is sold out at its worst prices on a day it lost nothing.
+- **Who meets it.** Every margined book of several instruments on bars or settlements
+- **Solution.** ExecutionPipelineConfig.judged_at: after each record, as released runs were, or once the whole instant is in.
+- **What must hold.** A spread that lost nothing is not called, one that did is; the drawdown and the day's loss are of whole instants; a run is saved part way through one; every driver.
+- **What was done.** JudgedAt.WHOLE_INSTANT (ADR-0127). The default is as it was, since every released run's record would move.
+- **Held by.** `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_a_spread_that_lost_nothing_is_not_called`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_a_loss_that_is_one_is_called_once_it_is_whole`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_where_each_record_has_its_instant_it_is_all_one`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_a_drawdown_is_measured_from_what_the_account_was_worth`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_a_days_loss_is_taken_from_whole_instants`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_a_resting_order_that_makes_way_is_told_of`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_a_run_says_when_it_judges_and_is_saved_part_way_through`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_what_is_no_way_to_judge_is_refused`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_a_run_of_one_instrument_is_what_it_was`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_what_is_bought_at_the_open_is_worth_the_close_that_evening`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_what_is_bought_at_the_close_is_worth_it`
+
+## V45-F69: What is no collateral could not be said to be none
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/instrument/margin.py
+- **What it is for.** State what a holding lends.
+- **Expected.** Gas in a cavern lends nothing to the futures sold against it.
+- **Observed.** A haircut was refused at one, and a holding had to require something.
+- **To see it.** S45-22, iteration 4: the same store with its gas as collateral and without. MarginTerms(haircut=1) raised InstrumentInputError on v4.4.0.
+- **What it costs.** An account was lent against what no lender takes, and was not called when it would have been.
+- **Who meets it.** Physical commodities, pledged and segregated holdings
+- **Solution.** A haircut of one, with a requirement of nothing where it is a rate.
+- **What must hold.** A holding counts unless it is said not to; the hedge beside it is called; it is sold for what it brings, and not sold short.
+- **What was done.** MarginTerms takes a haircut of one (ADR-0128).
+- **Held by.** `tests/integration/test_a_holding_that_is_no_collateral.py::test_what_is_held_is_collateral_unless_it_is_said_not_to_be`, `tests/integration/test_a_holding_that_is_no_collateral.py::test_gas_that_answers_for_nothing_leaves_its_hedge_to_be_closed`, `tests/integration/test_a_holding_that_is_no_collateral.py::test_it_is_sold_where_it_can_be_for_what_it_brings`, `tests/integration/test_a_holding_that_is_no_collateral.py::test_it_is_not_sold_short`, `tests/integration/test_a_holding_that_is_no_collateral.py::test_it_is_written_as_it_is_declared`, `tests/integration/test_a_holding_that_is_no_collateral.py::test_what_says_neither_is_refused`
+
+## V45-F70: A commodity held outright had no type
+
+*missing functionality, minor; phase 2; **Fixed***
+
+- **Where.** alphalab/core/enums.py
+- **What it is for.** Say what an instrument is.
+- **Expected.** Gas that a future delivered is a commodity.
+- **Observed.** AssetType had futures on commodities and nothing for one: a record of it was a share or OTHER.
+- **To see it.** S45-22, iteration 3: the gas a TTF future delivers into the store.
+- **What it costs.** Reports, limits and attribution by class counted stored gas as equity.
+- **Who meets it.** Storage, cash and carry, physical metals and grain
+- **Solution.** AssetType.COMMODITY, paid for in full.
+- **What must hold.** It is delivered, kept at a rent and sold; it is written as what it is, at the registry's version 6.
+- **What was done.** AssetType.COMMODITY (ADR-0128).
+- **Held by.** `tests/integration/test_a_commodity_is_owned.py::test_gas_is_delivered_kept_at_a_rent_and_sold`, `tests/integration/test_a_commodity_is_owned.py::test_it_is_paid_in_full_and_written_as_what_it_is`
+
+## V45-F71: The linear program gave up within a step of its answer
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/portfolio_optimizer/linear.py
+- **What it is for.** Solve a linear program to a certificate.
+- **Expected.** A program with a solution is solved.
+- **Observed.** 21 of 628 storage plans ended NUMERICAL_FAILURE. The interior point stops when its complementarity is small beside its own objective, and the certificate measures the program's, which is many times smaller where variables reach far below zero.
+- **To see it.** The 21 programs S45-22 saved, on both releases: v4.4.0 fails on each after 18 to 21 iterations; this release solves each.
+- **What it costs.** A plan, a rebalance or a minimum-CVaR book is refused on some days and not others.
+- **Who meets it.** Everything built by a linear objective
+- **Solution.** Go on from where it stopped, to a tenth of the tolerance at a time, until the certificate verifies.
+- **What must hold.** Programs of the same kind, built by rule, each solved to its exact least cost; the iterations given are not exceeded.
+- **What was done.** solve_linear_program goes on until its certificate verifies (ADR-0063 as amended).
+- **Held by.** `tests/regression/test_near_enough_is_the_certificates_to_say.py::test_each_is_solved_to_its_exact_least_cost`, `tests/regression/test_near_enough_is_the_certificates_to_say.py::test_it_goes_on_within_the_iterations_it_is_given`
+
+## V45-F72: A run under a researcher's own margin could not be saved
+
+*architectural limitation, major; phase 2; **Fixed***
+
+- **Where.** alphalab/instrument/snapshot.py, alphalab/conventions/contract_value.py
+- **What it is for.** Write a run so that it can be taken up again.
+- **Expected.** MarginModel and ContractValue are protocols, and a run under an object of the researcher's own goes through every driver.
+- **Observed.** Its registry could not be written, so the run had no digest, no pause and no restore.
+- **To see it.** S45-23, iteration 3: a crush spread margined as one. On v4.4.0 writing the registry raises for any model but the two it ships.
+- **What it costs.** Who states a margin of their own gives up replay, checkpoints and paper sessions.
+- **Who meets it.** Any strategy margined by more than AlphaLab's own two models
+- **Solution.** Write the object's type and what it says of itself, and hold whoever restores to both.
+- **What must hold.** Every driver; a restore under another model is refused; what stands for one requires nothing of a book.
+- **What was done.** SuppliedMarginModel and SuppliedContractValue (ADR-0129).
+- **Held by.** `tests/integration/test_a_researchers_own_terms_are_saved.py::test_a_run_under_a_researchers_own_margin_goes_through_every_driver`, `tests/integration/test_a_researchers_own_terms_are_saved.py::test_a_saved_run_is_held_to_what_it_was_margined_by`, `tests/integration/test_a_researchers_own_terms_are_saved.py::test_a_registry_is_restored_with_the_objects_it_was_written_with`, `tests/integration/test_a_researchers_own_terms_are_saved.py::test_what_stands_for_a_model_requires_nothing_of_a_book`, `tests/integration/test_a_researchers_own_terms_are_saved.py::test_a_registry_with_neither_is_written_as_it_was`
+
+## V45-F73: A margin call waited for a market that was shut
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/margin_calls.py
+- **What it is for.** Choose what a call sells.
+- **Expected.** What can be sold today is sold today.
+- **Observed.** A call placed an order in the instrument its priority named, though its market was on holiday for a week, and no other call was made while that order waited.
+- **To see it.** S45-24, iteration 4: gold in Shanghai and in New York over the National Day holiday. Two of the four regression tests fail on v4.4.0's margin_calls.
+- **What it costs.** An account under its maintenance is left there while markets that are open fall.
+- **Who meets it.** Books margined across regions
+- **Solution.** What is listed where a calendar says the market is shut comes after what is listed where one is open, and an order waiting there puts no call off.
+- **What must hold.** Sold where it can be; called for again as it loses more; no calendar, no change; where none is open each has its turn.
+- **What was done.** A call turns first to what can trade (ADR-0097 as amended).
+- **Held by.** `tests/integration/test_a_call_while_one_market_is_shut.py::test_what_can_trade_today_is_sold_today`, `tests/integration/test_a_call_while_one_market_is_shut.py::test_what_is_lost_while_it_waits_is_called_for_as_it_goes`, `tests/integration/test_a_call_while_one_market_is_shut.py::test_with_no_calendar_nothing_says_a_market_is_shut`, `tests/integration/test_a_call_while_one_market_is_shut.py::test_where_neither_is_open_each_has_its_turn_as_ever`
+
+## V45-F74: Single-name variance and volatility swaps could not be valued
+
+*missing functionality, minor; phase 2; **Fixed***
+
+- **Where.** alphalab/options/variance.py
+- **What it is for.** Value a swap on what is realized.
+- **Expected.** The capped variance swap is what trades on a single name, and has a value before it ends.
+- **Observed.** Only the uncapped one had. ADR-0114 said the other two were options on variance, and left them.
+- **To see it.** S45-25, iteration 4: index variance against its members'. The members' swaps are capped.
+- **What it costs.** The two legs of a dispersion trade were marked by different contracts.
+- **Who meets it.** Dispersion and volatility arbitrage
+- **Solution.** Value both with the variance still to come lognormal, by an uncertainty the researcher states.
+- **What must hold.** Each against a simulation of what it pays, the closed form of each at its limits, and what is counted already.
+- **What was done.** capped_variance_value and volatility_swap_value (ADR-0114 as amended).
+- **Held by.** `tests/unit/options/test_what_a_function_of_variance_is_worth.py::test_each_is_the_average_of_what_it_pays`, `tests/unit/options/test_what_a_function_of_variance_is_worth.py::test_a_volatility_swap_is_worth_less_than_the_root_by_what_is_uncertain`, `tests/unit/options/test_what_a_function_of_variance_is_worth.py::test_a_cap_nothing_reaches_takes_nothing`, `tests/unit/options/test_what_a_function_of_variance_is_worth.py::test_what_is_counted_can_be_past_the_cap_already`, `tests/unit/options/test_what_a_function_of_variance_is_worth.py::test_at_the_end_each_pays_what_was_realized`, `tests/unit/options/test_what_a_function_of_variance_is_worth.py::test_what_says_nothing_is_refused`
+
+## V45-F75: An order could be larger than its venue takes
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/conventions/lot.py, alphalab/allocation/engine.py
+- **What it is for.** Place orders a venue accepts.
+- **Expected.** An exchange's quantity freeze divides a large order into several, each charged.
+- **Observed.** A lot stated its smallest order and not its largest: a thousand lots went as one order, for one fee.
+- **To see it.** S45-28, iteration 4: Nifty options, whose largest order is stated by NSE.
+- **What it costs.** A backtest pays one charge where a desk pays dozens, and fills an order the exchange refuses.
+- **Who meets it.** Index options in India, shares in China, and every venue that states one
+- **Solution.** LotSpecification.maximum_quantity, and orders divided by it wherever the engine makes one.
+- **What must hold.** Orders, strategies' shares, targets, withdrawals, forced sales, algorithms' children, packages and amendments.
+- **What was done.** LotSpecification.maximum_quantity (ADR-0130).
+- **Held by.** `tests/integration/test_a_venues_largest_order.py::test_what_is_over_it_goes_in_several_orders_each_with_its_own_charge`, `tests/integration/test_a_venues_largest_order.py::test_each_strategys_share_of_the_parts_is_its_share_of_the_whole`, `tests/integration/test_a_venues_largest_order.py::test_a_target_is_reached_in_parts_and_not_asked_for_again`, `tests/integration/test_a_venues_largest_order.py::test_its_parts_are_withdrawn_together`, `tests/integration/test_a_venues_largest_order.py::test_one_that_is_whole_or_nothing_is_not_divided`, `tests/integration/test_a_venues_largest_order.py::test_what_is_no_whole_number_of_lots_is_refused_whole`, `tests/integration/test_a_venues_largest_order.py::test_a_forced_sale_is_no_larger_either`, `tests/integration/test_a_venues_largest_order.py::test_an_algorithms_children_are_cut_to_it`, `tests/integration/test_a_venues_largest_order.py::test_a_packages_leg_is_held_to_its_lots`, `tests/integration/test_a_venues_largest_order.py::test_a_working_order_is_not_amended_past_it`, `tests/integration/test_a_venues_largest_order.py::test_it_is_written_only_where_it_is_stated`, `tests/integration/test_a_venues_largest_order.py::test_a_trade_is_divided_into_what_can_be_ordered`
+
+## V45-F76: A schedule's rates did not know the account's own currencies
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/backtesting/schedule.py, alphalab/portfolio/fx_feed.py
+- **What it is for.** Convert at the run's rates.
+- **Expected.** An account that declares a bitcoin's units is converted in them.
+- **Observed.** The table a schedule makes rounds by ISO 4217 whatever the account declares: a currency ISO does not list stopped the run.
+- **To see it.** S45-29, iteration 1: collateral in BTC and USDT. Both regression tests fail on v4.4.0.
+- **What it costs.** A book margined in coins could not take its rates from a schedule.
+- **Who meets it.** Crypto derivatives, and any currency an account declares for itself
+- **Solution.** Every table a run makes takes the account's units.
+- **What must hold.** An account in dollar coins that also has bitcoin; the cursor and the feed are told them.
+- **What was done.** RunSchedule.rates_through, ScheduleCursor.start and FxFeed take currency_units.
+- **Held by.** `tests/regression/test_a_run_converts_in_its_accounts_units.py::test_an_account_in_dollar_coins_that_also_has_bitcoin`, `tests/regression/test_a_run_converts_in_its_accounts_units.py::test_a_cursor_and_a_feed_are_told_them`
+
+## V45-F77: Cash in another currency counted whole as collateral
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/portfolio/account.py, alphalab/runtime/_pipeline/margin.py
+- **What it is for.** Say what an account has to post.
+- **Expected.** A venue counts a bitcoin at nine tenths, or whatever its rule says.
+- **Observed.** Every balance counted at its rate. Nothing could be stated of cash.
+- **To see it.** S45-29, iteration 4: coin and dollar margin through the same fall.
+- **What it costs.** An account posted more than its venue would have counted, and was called later than it would have been.
+- **Who meets it.** Multi-currency and multi-coin margin
+- **Solution.** Account.haircuts, by currency.
+- **What must hold.** What it opens, when it is called, what is owed counts whole; saved with the account and only where stated.
+- **What was done.** Account.haircuts (ADR-0128).
+- **Held by.** `tests/integration/test_what_other_currencies_answer_for.py::test_euros_open_what_they_answer_for`, `tests/integration/test_what_other_currencies_answer_for.py::test_a_call_is_made_on_what_is_left_of_them`, `tests/integration/test_what_other_currencies_answer_for.py::test_what_is_owed_in_one_counts_whole`, `tests/integration/test_what_other_currencies_answer_for.py::test_it_is_saved_with_the_account_and_only_where_it_is_stated`, `tests/integration/test_what_other_currencies_answer_for.py::test_what_is_no_haircut_is_refused`
+
+## V45-F78: An episode could begin in the middle of what it teaches
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/backtesting/episodes.py
+- **What it is for.** Cut a dataset into episodes.
+- **Expected.** An agent that has until the close begins at an open.
+- **Observed.** Any instant that left room was a start: most episodes ran from one afternoon into the next morning.
+- **To see it.** S45-31, iteration 2: 390 minutes a day, one of them an open.
+- **What it costs.** The agent learns a night that no order of its kind has.
+- **Who meets it.** Reinforcement learning of execution and of anything by the day
+- **Solution.** EpisodeSpec.starts, the instants a first decision may be made at.
+- **What must hold.** A seed draws among them; one with no record, or no room, is refused; an environment that states none keeps its identity.
+- **What was done.** EpisodeSpec.starts (ADR-0131).
+- **Held by.** `tests/integration/test_episodes_over_datasets.py::test_an_episode_starts_where_it_is_said_to`, `tests/integration/test_episodes_over_datasets.py::test_a_start_with_no_episode_after_it_is_refused`
+
+## V45-F79: What a failed strategy had stayed in the account
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/runtime/execution_pipeline.py
+- **What it is for.** Go on when one strategy of several fails.
+- **Expected.** A host can say that what it had is closed.
+- **Observed.** Its orders worked on and filled, and its holdings stayed to the end of the run, with nobody to manage either.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: a strategy long a hundred with a limit for fifty raises on the fourth day; the limit fills on the fifth and a hundred and fifty are held at the end. Found by S45-32.
+- **What it costs.** One strategy's fault is an unmanaged position in everyone's account.
+- **Who meets it.** Every book of several strategies
+- **Solution.** ExecutionPipelineConfig.on_failure.
+- **What must hold.** Left unless stated; closed and nothing else is; what cannot trade yet is closed when it can; in orders no larger than one may be.
+- **What was done.** OnFailure.CLOSE (ADR-0132).
+- **Held by.** `tests/integration/test_a_failed_strategy_is_closed_out.py::test_it_is_left_as_it_was_unless_the_run_says_to_close_it`, `tests/integration/test_a_failed_strategy_is_closed_out.py::test_what_it_held_is_closed_and_nothing_else_is`, `tests/integration/test_a_failed_strategy_is_closed_out.py::test_what_cannot_trade_yet_is_closed_when_it_can`, `tests/integration/test_a_failed_strategy_is_closed_out.py::test_it_goes_in_orders_no_larger_than_one_may_be`, `tests/integration/test_a_failed_strategy_is_closed_out.py::test_what_is_no_such_choice_is_refused`, `tests/integration/test_a_failed_strategy_is_closed_out.py::test_it_is_saved_only_where_it_is_stated`
+
+## V45-F80: What one strategy sold another, neither had
+
+*bug, critical; phase 2; **Fixed***
+
+- **Where.** alphalab/allocation/engine.py, alphalab/allocation/netting.py
+- **What it is for.** Net what strategies ask for.
+- **Expected.** One buys ten and another sells ten: one is long and the other short.
+- **Observed.** No order was made and nothing else was done. Neither position changed, neither was told, and one that trades to a target asked again for ever.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 leaves both with nothing; here each has its ten. Found by S45-32.
+- **What it costs.** Strategies lose their positions, silently, whenever they disagree by the same amount.
+- **Who meets it.** Every book of several strategies in one instrument
+- **Solution.** What comes to nothing changes hands at the account's mark, and each is told.
+- **What must hold.** Positions, news, ceilings, fractions, auctions, packages, and one whose other side is refused.
+- **What was done.** StrategiesCrossed (ADR-0133).
+- **Held by.** `tests/integration/test_what_strategies_sell_each_other.py::test_each_has_what_it_asked_for_and_the_account_trades_nothing`, `tests/integration/test_what_strategies_sell_each_other.py::test_a_target_is_met_once_and_not_asked_for_again`, `tests/integration/test_what_strategies_sell_each_other.py::test_what_is_over_of_a_fraction_is_shared_as_it_was_asked`, `tests/integration/test_what_strategies_sell_each_other.py::test_a_ceiling_counts_what_was_taken_from_another`, `tests/integration/test_what_strategies_sell_each_other.py::test_for_an_auction_each_is_placed_as_it_was_asked`, `tests/integration/test_what_strategies_sell_each_other.py::test_a_seller_at_a_limit_does_not_wait_for_the_buyer`, `tests/integration/test_what_strategies_sell_each_other.py::test_opposite_packages_change_hands_leg_by_leg`, `tests/integration/test_what_strategies_sell_each_other.py::test_it_is_written_only_where_it_happened`, `tests/integration/test_what_strategies_sell_each_other.py::test_a_package_whose_other_side_is_refused_is_placed_alone`
+
+## V45-F81: A seller at a limit waited with the buyer
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/allocation/netting.py
+- **What it is for.** Net what strategies ask for.
+- **Expected.** In a market of 100, who sells at 90 or better sells now, and who buys at 90 or better waits.
+- **Observed.** Both were one order for the difference, which waited.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: one buys a hundred and another sells sixty, both at a limit of 90. v4.4.0 fills nothing; here the sixty are sold at 100. Found by S45-32.
+- **What it costs.** A strategy's order is held up by another's.
+- **Who meets it.** Limits and stops of several strategies in one instrument
+- **Solution.** A buyer and a seller at one price are two orders.
+- **What must hold.** At a limit, at a stop, in an auction and by an algorithm.
+- **What was done.** Orders are netted by side where one price is met for one side first (ADR-0133).
+- **Held by.** `tests/integration/test_what_strategies_sell_each_other.py::test_for_an_auction_each_is_placed_as_it_was_asked`, `tests/integration/test_what_strategies_sell_each_other.py::test_a_seller_at_a_limit_does_not_wait_for_the_buyer`
+
+## V45-F82: Nothing said what each strategy had made
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/runtime/run.py, alphalab/allocation/state.py
+- **What it is for.** Attribute results to strategies.
+- **Expected.** Strategies' results add up to the account's, and each is what it would have been alone.
+- **Observed.** The report divides what the account realized among those whose orders realized it: a strategy that lost was credited with the gain of the one it bought from.
+- **To see it.** S45-32, iteration 3: the report's figures beside a run of each strategy alone.
+- **What it costs.** Capital is divided, and researchers paid, by a figure that is not what each made.
+- **Who meets it.** Every book of several strategies in one instrument
+- **Solution.** A budget that keeps results, by strategy, instrument and currency.
+- **What must hold.** 66 cases, each held to the strategy's run alone and to the account: costs, crossings, lifecycles, currencies, restarts, who may read them.
+- **What was done.** CapitalBudget.keep_results, context.results and RunEngine.strategy_results (ADR-0134).
+- **Held by.** `tests/integration/test_what_each_strategy_has_made.py::test_each_has_made_what_it_would_have_alone`, `tests/integration/test_what_each_strategy_has_made.py::test_the_reports_figure_is_what_their_orders_realized`, `tests/integration/test_what_each_strategy_has_made.py::test_each_pays_for_what_it_asked_for`, `tests/integration/test_what_each_strategy_has_made.py::test_what_changed_hands_is_bought_by_one_and_sold_by_the_other`, `tests/integration/test_what_each_strategy_has_made.py::test_a_strategy_reads_what_it_has_made_and_no_others`, `tests/integration/test_what_each_strategy_has_made.py::test_a_contract_held_between_them_is_restated_as_any_is`, `tests/integration/test_what_each_strategy_has_made.py::test_who_divides_the_capital_reads_what_each_member_has_made`, `tests/integration/test_what_each_strategy_has_made.py::test_it_goes_on_after_a_stop_and_is_written_only_where_it_is_kept`, `tests/integration/test_what_each_strategy_has_made.py::test_money_in_another_currency_is_stated_at_the_rate_it_is_given`, `tests/integration/test_what_each_strategy_has_made.py::test_what_they_have_made_is_what_the_account_has`
+
+## V45-F83: What strategies held against each other outlived its own end
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/runtime/execution_pipeline.py
+- **What it is for.** Carry an instrument through its expiry, delivery or merger.
+- **Expected.** An option expires for whoever holds it.
+- **Observed.** Each event reads the account's position. Where one strategy was long and another short the account had none, and both went on holding it.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: one long ten calls and another short ten. v4.4.0 has both holding them two days after the expiry; here neither does. Found by S45-32.
+- **What it costs.** A target is measured against an option that no longer exists, and nobody has the shares a merger gave.
+- **Who meets it.** Every book of several strategies in contracts or through corporate actions
+- **Solution.** Give each side what an account on that side would be given.
+- **What must hold.** Exercise in cash and by delivery, mergers, splits and physical futures held between strategies.
+- **What was done.** Events reach what strategies hold between them (ADR-0134).
+- **Held by.** `tests/integration/test_what_each_strategy_has_made.py::test_each_has_made_what_it_would_have_alone`, `tests/integration/test_what_each_strategy_has_made.py::test_a_contract_held_between_them_is_restated_as_any_is`, `tests/integration/test_what_each_strategy_has_made.py::test_what_they_have_made_is_what_the_account_has`
+
+## V45-F84: What was bought at an open was worth the open at the close
+
+*bug, critical; phase 2; **Fixed***
+
+- **Where.** alphalab/runtime/execution_pipeline.py
+- **What it is for.** Mark what an account holds.
+- **Expected.** A share bought at an open of 100 and closing at 107 is worth 107 that evening.
+- **Observed.** A fill prices its position, and the run's next record marks it. For the last order of an instant that is the next instant.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: a hundred bought at 100, closing at 107. Both releases show 1,000,000 that evening and 1,000,700 the next by default. Found by S45-32, whose hand figures differed from the run's.
+- **What it costs.** Daily returns, drawdowns and volatility of a run on bars are a day late wherever it traded.
+- **Who meets it.** Every run that fills at the open of a bar
+- **Solution.** Mark at the market once the instant is whole, in a run that says it is judged then. The default keeps what released runs recorded.
+- **What must hold.** Bought at the open and at the close, in one instrument and in several, with the margin and the limits read from it.
+- **What was done.** JudgedAt.WHOLE_INSTANT marks at the market (ADR-0127). The default still does not, and its documents say so: making it the default is for the owner and a major version.
+- **Held by.** `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_a_run_of_one_instrument_is_what_it_was`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_what_is_bought_at_the_open_is_worth_the_close_that_evening`, `tests/integration/test_an_account_is_judged_when_its_instant_is_whole.py::test_what_is_bought_at_the_close_is_worth_it`
+
+## V45-F85: A strategy could ask in another's name
+
+*bug, critical; phase 2; **Fixed***
+
+- **Where.** alphalab/strategy/dispatcher.py
+- **What it is for.** Take what a strategy asks for.
+- **Expected.** An intent is its own strategy's.
+- **Observed.** Intent.strategy_id was believed. Under another's name a strategy spent the other's capital, cancelled its orders and divided the account; under nobody's it was held to no ceiling.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 fills a hundred thousand dollars for NOBODY; here the strategy is stopped. Found by S45-33, by a spelling mistake.
+- **What it costs.** A ceiling, an order and the division of capital are only as safe as every strategy in the run.
+- **Who meets it.** Every book of several strategies, and accounts shared by several researchers
+- **Solution.** Hold what a hook returns to the name of the strategy whose hook it was.
+- **What must hold.** Orders, capital, cancels, publications and shutdown, each in another's name and in nobody's; a ceiling holds.
+- **What was done.** The dispatcher stops a strategy that names another (ADR-0135).
+- **Held by.** `tests/integration/test_an_intent_is_its_own_strategys.py::test_one_that_asks_in_anothers_name_is_stopped`, `tests/integration/test_an_intent_is_its_own_strategys.py::test_what_it_asks_as_it_stops_is_its_own_too`, `tests/integration/test_an_intent_is_its_own_strategys.py::test_one_that_asks_in_its_own_is_held_to_its_ceiling`
+
+## V45-F86: A filter could not take a series not published yet
+
+*missing functionality, major; phase 2; **Fixed***
+
+- **Where.** alphalab/econometrics/state_space.py
+- **What it is for.** Estimate a state from what is observed.
+- **Expected.** Series of different frequencies and delays go into one filter.
+- **Observed.** An observation was whole or refused.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: v4.4.0 raises "Observation 1 holds None"; here the state is estimated from the value there is. Found by S45-34, iteration 2.
+- **What it costs.** Nowcasting, and any estimate over a ragged edge, could not be written.
+- **Who meets it.** Macroeconomic research
+- **Solution.** None for a value not observed, and the filter over the rest.
+- **What must hold.** Against a filter of the values there are, by hand and by conditioning the joint normal; nothing observed; whole observations unchanged.
+- **What was done.** kalman_filter takes None (ADR-0136).
+- **Held by.** `tests/unit/econometrics/test_state_space.py::test_values_not_observed_leave_the_density_of_those_that_were`, `tests/unit/econometrics/test_state_space.py::test_a_step_with_nothing_observed_is_the_prediction`, `tests/unit/econometrics/test_state_space.py::test_a_level_is_smoothed_through_what_was_not_observed`
+
+## V45-F87: Units not yet delivered were counted as saleable
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/runtime/_pipeline/resale.py
+- **What it is for.** Say what may be sold.
+- **Expected.** What an exchange owes is sold once it has come.
+- **Observed.** context.portfolio.sellable counted it, and a target that sold the holding was refused whole.
+- **To see it.** S45-35, iteration 4: shares converted between London and Lagos. A target of zero on the day after sold nothing.
+- **What it costs.** A strategy is told it may sell what it may not, and sells none of what it may.
+- **Who meets it.** Conversions, mergers and every exchange with a delivery lag
+- **Solution.** Leave out what is owed, wherever what may be sold is asked.
+- **What must hold.** What may be sold, by a target, by a forced sale and as a strategy reads it.
+- **What was done.** What an exchange owes is held back from sale (ADR-0105 as amended).
+- **Held by.** `tests/integration/test_a_holder_converts_what_it_holds.py::test_what_may_be_sold_leaves_out_what_has_not_arrived`
+
+## V45-F88: Two strategies' schedules could not be one run's
+
+*missing functionality, minor; phase 2; **Fixed***
+
+- **Where.** alphalab/backtesting/schedule.py
+- **What it is for.** Tell a run what happens between its records.
+- **Expected.** Strategies that each come with their dividends and rates run together.
+- **Observed.** A run takes one schedule and nothing joined two. Joined by hand, a dividend both stated was paid twice.
+- **To see it.** tests/integration/test_strategies_together_at_random.py, whose strategies each bring a schedule.
+- **What it costs.** Strategies written apart had to be rewritten to run together.
+- **Who meets it.** Every book of several strategies
+- **Solution.** RunSchedule.with_schedule.
+- **What must hold.** What two state alike happens once; what they state otherwise is refused; one tolerance for a rate's age.
+- **What was done.** RunSchedule.with_schedule (ADR-0137).
+- **Held by.** `tests/unit/backtesting/test_two_schedules_are_one_runs.py::test_what_two_state_alike_happens_once`, `tests/unit/backtesting/test_two_schedules_are_one_runs.py::test_what_two_state_otherwise_is_refused`, `tests/unit/backtesting/test_two_schedules_are_one_runs.py::test_one_run_holds_its_rates_to_one_age`, `tests/unit/backtesting/test_two_schedules_are_one_runs.py::test_fundings_of_one_size_are_two_strategies_or_one`
+
+## V45-F89: A run that ended owing more than it had was lost
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/analytics/engine.py
+- **What it is for.** Report a finished run.
+- **Expected.** A total return below -1.
+- **Observed.** AnalyticsValidationError at the end of the run, and no result at all.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: nine hundred shares short at 100 and bought back at 100,000. v4.4.0 raises "Negative capital detected"; here the run ends at -88,910,000. Found by the random accounts of several strategies.
+- **What it costs.** The runs a risk manager most needs to see are the ones that cannot be seen.
+- **Who meets it.** Every leveraged or short book
+- **Solution.** The report takes what the account ended with, whichever side of nothing.
+- **What must hold.** A report of an account that ended below zero, with the return it implies.
+- **What was done.** The report states an ending below zero.
+- **Held by.** `tests/unit/analytics/test_analytics.py::test_an_account_that_ends_owing_money_is_reported_on`
+
+## V45-F90: A run taken up again had another name
+
+*bug, major; phase 2; **Fixed***
+
+- **Where.** alphalab/allocation/engine.py
+- **What it is for.** Give the same run the same result.
+- **Expected.** A run stopped at any record and taken up again has the result_id of one that was not.
+- **Observed.** A settlement's strategies were written in the order each first traded. A saved run keeps them by name.
+- **To see it.** the same scenario on v4.4.0's engine and on this one: Z trades a future before A and it settles. v4.4.0 writes Z, A, and a run restored from text writes A, Z. Found by the random accounts, resumed at every record.
+- **What it costs.** Two runs that are the same are taken for two.
+- **Who meets it.** Every book of several strategies in a contract that settles
+- **Solution.** Strategies are written by name, as contributions are.
+- **What must hold.** Random accounts stopped at their records and taken up again, each to the same result.
+- **What was done.** Strategies are written in the order of their names.
+- **Held by.** `tests/integration/test_strategies_together_at_random.py::test_whatever_they_do_it_adds_up`, `tests/integration/test_strategies_together_at_random.py::test_every_driver_does_the_same`, `tests/integration/test_strategies_together_at_random.py::test_a_replay_stopped_anywhere_ends_the_same`

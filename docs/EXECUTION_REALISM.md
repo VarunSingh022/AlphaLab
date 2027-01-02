@@ -131,6 +131,15 @@ its limit, a stop when the close has reached it. Three things follow.
 run of one interval of bars that decides at an instrument's bar and trades that
 instrument is unchanged.)
 
+**What a fill is worth that evening** is for the run to state (v4.5,
+[ADR-0127](ADR/0127-an-account-is-judged-when-its-instant-is-whole.md)). By default a position is marked at what its
+last fill paid until the run's next record. A share bought at a day's open and held over its close is
+still worth the open in that day's `portfolio_snapshots`, and the day's move is in the next one's. What the run
+made in all is the same. What a day made, and a drawdown, are not. State
+`ExecutionPipelineConfig(judged_at=JudgedAt.WHOLE_INSTANT)` and the account is marked at the market once
+each instant is whole. It is not the default because the record of every released run on bars would
+change.
+
 An order placed on another instrument's event -- a pair's second leg, a hedge --
 meets its own instrument's market whatever the timing. Under `SAME_EVENT` that is
 what the instrument last showed: the quote, print or bar its mark came from, with
@@ -402,8 +411,9 @@ the rule is ([ADR-0105](ADR/0105-what-a-venue-lets-an-order-do-is-stated.md)):
 | A daily price limit | `PriceBand`, or `ReferenceBand` around a published reference | Trades nothing beyond it, and refuses or caps an order priced there |
 | Nobody sells at the limit up | `locks=True` on either | Leaves a purchase waiting until the market trades below it |
 | Where a short sale may be offered | `ShortSaleTest` | Refuses one at the bid, and leaves one resting until it is reached |
+| The largest order it takes | `LotSpecification(lot, minimum, maximum_quantity=...)` | Places what is beyond it as several orders, each charged as one (v4.5, [ADR-0130](ADR/0130-a-venue-takes-no-order-over-its-largest.md)) |
 | A halt, and how it ends | `TradingHalt` | Trades nothing until it ends, by the auction it states |
-| The largest order and position | `RiskLimits.instruments` | Refuses what is beyond either, beside the account's own limits |
+| The largest order and position you allow | `RiskLimits.instruments` | Refuses what is beyond either, beside the account's own limits |
 
 ```python
 share = InstrumentRecord(

@@ -569,6 +569,16 @@ def _end(
     )
 
 
+def _venues_largest(pipeline: ExecutionPipelineState, asset_id: str) -> Decimal | None:
+    """The most one order in ``asset_id`` may be for, where its lots state it (ADR-0130)."""
+
+    registry = pipeline.config.instruments
+    record = None if registry is None else registry.instruments.get(asset_id)
+    if record is None or record.economics is None or record.economics.lot is None:
+        return None
+    return record.economics.lot.maximum_quantity
+
+
 def _adopt(
     book: AlgorithmBook, pipeline: ExecutionPipelineState, asset_id: str, at: float
 ) -> tuple[AlgorithmBook, ExecutionPipelineState]:
@@ -621,6 +631,7 @@ def _adopt(
                     quantity_increment=assignment.quantity_increment,
                     order_type=parent.order_type,
                     limit_price=parent.limit_price,
+                    largest_child=_venues_largest(pipeline, asset_id),
                 ),
             )
         except ExecutionValidationError as refused:
@@ -1447,6 +1458,8 @@ def _state_out(state: AlgorithmState) -> dict[str, Any]:
             "increment": str(terms.quantity_increment),
             "order_type": terms.order_type.name,
             "limit_price": _decimal(terms.limit_price),
+            # A build before v4.5 that left it out would rebuild another run, and refuse it.
+            **({} if terms.largest_child is None else {"largest": str(terms.largest_child)}),
         },
         "algorithm_id": state.algorithm_id,
         "children": [
@@ -1482,6 +1495,7 @@ def _state_in(payload: Mapping[str, Any]) -> AlgorithmState:
         quantity_increment=Decimal(recorded["increment"]),
         order_type=OrderType[recorded["order_type"]],
         limit_price=_read_decimal(recorded["limit_price"]),
+        largest_child=_read_decimal(recorded.get("largest")),
     )
     # Asked before it is planned: a damaged count of slices is a schedule no machine can
     # hold, and planning it did not end (v4.4, V44-F74).

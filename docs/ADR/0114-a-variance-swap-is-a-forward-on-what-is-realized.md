@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted** (2026-12-31), under the owner's brief for v4.5.0. It extends ADR-0066. It settles finding
-V45-F34.
+V45-F34 and, as amended on 2027-01-02, V45-F74.
 
 ---
 
@@ -37,7 +37,15 @@ uses.
 `variance_swap_value`: what is counted, what is implied of the rest by the same words, less the strike,
 discounted.
 
-## 4. In a run it is a forward
+## 4. A cap, and a square root, are worth what is uncertain
+
+A single name's swap pays no more than a cap, and a volatility swap pays the square root of what is
+realized (V45-F74). Neither is a multiple of what is expected. `capped_variance_value` and `volatility_swap_value` take
+the variance still to come as lognormal about what is implied. `uncertainty`, the deviation of its logarithm, is the
+researcher's to state, because no smile of the underlying says it. What has been counted already is counted, so each
+becomes what is paid as the days pass.
+
+## 5. In a run it is a forward
 
 A forward pays what its underlying is worth less a price agreed. So a variance swap is a `FORWARD` whose
 underlying is an `INDEX` record of what is realized, delivered in cash at a price that is the strike.
@@ -65,10 +73,9 @@ terms, no type and no booking of its own.
 
 # Known limitations
 
-1. **A cap on what is paid is not valued.** Most single-name swaps have one. It is settled by stating the
-   lesser of the two, and is an option on variance until then.
-2. **A volatility swap is not.** It pays the square root, whose value depends on how variance itself moves.
-3. **A price that jumps pays less than the strip says.** The replication is of a path without jumps, and
+1. **How uncertain variance is, is stated.** Options on variance would say it, and AlphaLab has no market
+   of them to read.
+2. **A price that jumps pays less than the strip says.** The replication is of a path without jumps, and
    the difference is of the third order in the size of one.
 
 # Consequences

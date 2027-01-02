@@ -56,6 +56,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Any
 
+from alphalab.allocation.engine import AllocationEngine
 from alphalab.alt_data.streaming import ObservationDelivery
 from alphalab.analytics.report import PerformanceReport
 from alphalab.common.append_log import AppendOnlyLog
@@ -90,6 +91,12 @@ from alphalab.portfolio.settlement import DeliveryConvention, PaymentChange
 from alphalab.risk.surfaces import ObservedSurface
 from alphalab.runtime._pipeline.common import _with_untold
 from alphalab.runtime._pipeline.performance import _in_account_currency
+from alphalab.runtime._pipeline.strategy_results import (
+    _made,
+    _made_in,
+    _made_or_none,
+    _with_what_it_paid,
+)
 from alphalab.runtime.assumptions import ExecutionAssumptions, execution_assumptions
 from alphalab.runtime.exceptions import AlphaLabRuntimeError, RuntimeValidationError
 from alphalab.runtime.execution_pipeline import (
@@ -302,6 +309,23 @@ class RunConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class StrategyResult:
+    """What one strategy has made in the account it trades in (v4.5, ADR-0134).
+
+    Attributes:
+        strategy_id: The strategy.
+        made: What it has made in all, in the account's currency: what it holds at the run's
+            last price for it, and what it has been paid less what it has paid, its part of
+            what its trades cost among it. ``None`` where some of it takes a rate nobody gave.
+        by_instrument: What it has made of each instrument, by currency.
+    """
+
+    strategy_id: str
+    made: Decimal | None
+    by_instrument: Mapping[str, Mapping[str, Decimal]]
+
+
+@dataclass(frozen=True, slots=True)
 class StrategyFailure:
     """One strategy that failed during a run, and why.
 
@@ -490,7 +514,11 @@ def _nothing_to_close(state: RunState, before: float | None = None) -> bool:
         return True
     if state.last_slice_at is not None and at <= state.last_slice_at:
         return True
-    return not wants_slices(pipeline.strategy) and not pipeline.oms.active_orders
+    return (
+        not wants_slices(pipeline.strategy)
+        and not pipeline.oms.active_orders
+        and not pipeline.risk.instant_open
+    )
 
 
 def _retained(state: RunState) -> RunState:
@@ -937,10 +965,16 @@ class RunEngine:
         if state.last_slice_at is not None and at <= state.last_slice_at:
             return state
         # A package works at a slice close whether or not a strategy wants the
-        # slice (ADR-0062); a run with neither closes nothing. With no order
+        # slice (ADR-0062), and an account is judged there where its run says so
+        # (ADR-0127); a run with none of them closes nothing. With no order
         # working at all, no package is: one test, which every run pays.
-        if not wants_slices(pipeline.strategy) and not (
-            pipeline.oms.active_orders and _packages_working(pipeline, _instant_assets(events, at))
+        if (
+            not wants_slices(pipeline.strategy)
+            and not pipeline.risk.instant_open
+            and not (
+                pipeline.oms.active_orders
+                and _packages_working(pipeline, _instant_assets(events, at))
+            )
         ):
             return state
         closed, _, _ = ExecutionPipeline.close_slice(
@@ -1455,3 +1489,60 @@ class RunEngine:
         """
 
         return _in_account_currency(state.pipeline, rates)
+
+    @staticmethod
+    @in_accounting_context
+    def strategy_results(
+        state: RunState, rates: FxRates | None = None
+    ) -> tuple[StrategyResult, ...] | None:
+        """What each of a run's strategies has made, in the order of their ids (v4.5, ADR-0134).
+
+        ``None`` for a run whose budget does not keep it
+        (:attr:`~alphalab.allocation.budget.CapitalBudget.keep_results`). Together they are what
+        the account has made of what it traded. Interest on its cash, and what its balances in
+        other currencies have gained, are the account's.
+
+        The attribution of :meth:`report` is another figure: what the account realized, divided
+        among the strategies whose orders realized it. Where two strategies trade one
+        instrument, that is not what each has made.
+
+        Raises:
+            MissingRateError: If ``rates`` are given and lack one that is needed.
+            FutureDatedRateError: If one was not yet true at the run's last instant.
+            StaleRateError: If one is older than ``rates`` allows.
+        """
+
+        pipeline = state.pipeline
+        if not pipeline.allocation.budget.keep_results:
+            return None
+        currency, at = pipeline.config.currency, state.current_timestamp
+        results = []
+        for strategy_id in sorted(pipeline.strategy.strategies):
+            made = (
+                _made_or_none(pipeline, NO_RATES, at, strategy_id, currency)
+                if rates is None
+                else _made_in(pipeline, strategy_id, currency, rates, at)
+            )
+            by_instrument = _made(pipeline, strategy_id) or {}
+            results.append(StrategyResult(strategy_id, made, by_instrument))
+        return tuple(results)
+
+    @staticmethod
+    @in_accounting_context
+    def pay_between(state: RunState, asset_id: str, currency: str, per_unit: Decimal) -> RunState:
+        """What strategies pay one another on an instrument the account holds none of (ADR-0134).
+
+        A dividend on a hundred shares one strategy is long and another short of reaches no
+        account: the one owes it the other. Nothing where the account holds some, whose own
+        payment is divided as it is booked, or for a run that keeps no results.
+        """
+
+        pipeline = state.pipeline
+        position = pipeline.portfolio.positions.get(asset_id)
+        if position is not None and position.quantity != 0:
+            return state
+        shares = AllocationEngine.shares_of(pipeline.allocation, asset_id)
+        paid = _with_what_it_paid(pipeline.allocation, asset_id, currency, per_unit, shares)
+        if paid is pipeline.allocation:
+            return state
+        return evolve(state, pipeline=evolve(pipeline, allocation=paid))

@@ -238,8 +238,9 @@ a default, since a term left out would be a market's convention nobody stated.
 - **Its position has no average price.** It is settled at every mark and every
   fill, and `average_cost` is the price it was last settled at.
 - **An option on one** is struck and exercised in its price.
-- **A class of your own** with `worth` and `size` trades through every driver. A
-  run that holds it is refused when it is saved, since nothing could read it back.
+- **A class of your own** with `worth` and `size` trades through every driver. A run that
+  holds it is saved by its type and what it says of itself. Whoever restores the run supplies the
+  object again, and is held to both (v4.5, ADR-0129). A margin model of your own is saved in the same way.
 
 `tests/integration/test_what_a_contract_is_worth.py` holds ten ten-year contracts from
 95.500 to 95.350 to the variation margin ASX publishes, 12,740.40, through every

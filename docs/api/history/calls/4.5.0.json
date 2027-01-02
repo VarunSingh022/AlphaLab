@@ -458,6 +458,11 @@
 "alphalab.strategy.ResaleViewProtocol": [
 "sellable"
 ],
+"alphalab.strategy.ResultsProtocol": [
+"available",
+"made",
+"of"
+],
 "alphalab.strategy.RiskViewProtocol": [
 "active_limits",
 "buying_power",
@@ -533,12 +538,13 @@
 "__init__": "method (self, max_weight_per_asset=..., min_weight_per_asset=..., allow_shorting=..., enforce_integer_quantities=...)"
 },
 "alphalab.allocation.AllocationEngine": {
-"allocate": "static (state, intents, market_prices, sizing_model, constraints, timestamp, budget_prices=..., *, positions=..., working=..., lots=..., minimum_notionals=..., multipliers=..., declined=..., alternatives=..., saleable=..., unplaceable=..., exchanged=...)",
+"allocate": "static (state, intents, market_prices, sizing_model, constraints, timestamp, budget_prices=..., *, positions=..., working=..., lots=..., minimum_notionals=..., multipliers=..., declined=..., alternatives=..., saleable=..., unplaceable=..., exchanged=..., worked=..., divides=..., crossed=...)",
 "apply_execution": "static (state, order_id, executed_notional, timestamp)",
 "apply_lifecycle": "static (state, asset_id, closed, delivered_asset=..., delivered=..., unit_value=...)",
 "apply_split": "static (state, asset_id, ratio)",
 "contributions_for": "static (state, order_id)",
 "initialize": "static (budget)",
+"pay": "static (state, asset_id, currency, amounts)",
 "record_fill": "static (state, order_id, asset_id, signed_quantity, executed_notional=...)",
 "release_reservation": "static (state, order_id, timestamp)",
 "reserved_notional": "static (state, order_id)",
@@ -562,7 +568,7 @@
 "__init__": "method (self, event_id, timestamp, num_intents)"
 },
 "alphalab.allocation.AllocationState": {
-"__init__": "method (self, budget, history=..., events=..., notional_allocated=..., reservations=..., contributions=..., strategy_positions=..., strategy_capital=...)"
+"__init__": "method (self, budget, history=..., events=..., notional_allocated=..., reservations=..., contributions=..., strategy_positions=..., strategy_capital=..., strategy_results=...)"
 },
 "alphalab.allocation.Alternative": {
 "__init__": "method (self, terms, quantity)",
@@ -587,7 +593,7 @@
 "succeeded": "property"
 },
 "alphalab.allocation.CapitalBudget": {
-"__init__": "method (self, global_capital, maximum_exposure, cash_buffer=..., strategy_budgets=..., currency=..., enforce_strategy_budgets=..., allocator=...)",
+"__init__": "method (self, global_capital, maximum_exposure, cash_buffer=..., strategy_budgets=..., currency=..., enforce_strategy_budgets=..., allocator=..., keep_results=...)",
 "available_global_capital": "property",
 "available_strategy_capital": "method (self, strategy_id)",
 "in_currency": "method (self, currency)",
@@ -730,7 +736,7 @@
 "__init__": "method (self, event_type, event)"
 },
 "alphalab.allocation.snapshot.AllocationSnapshot": {
-"__init__": "method (self, budget, history, events, notional_allocated, reservations, contributions, strategy_positions=..., strategy_capital=..., schema_version=...)"
+"__init__": "method (self, budget, history, events, notional_allocated, reservations, contributions, strategy_positions=..., strategy_capital=..., schema_version=..., strategy_results=...)"
 },
 "alphalab.allocation.snapshot.capture": {
 "()": "function (state)"
@@ -1744,7 +1750,7 @@
 "step": "method (self, action)"
 },
 "alphalab.backtesting.EpisodeSpec": {
-"__init__": "method (self, dataset, config, strategy_id, assets, observation, actions, period, length, warm_up, schedule=...)",
+"__init__": "method (self, dataset, config, strategy_id, assets, observation, actions, period, length, warm_up, schedule=..., starts=...)",
 "key": "method (self, configuration_id)"
 },
 "alphalab.backtesting.EveryInstant": {
@@ -1930,9 +1936,10 @@
 "digest": "property",
 "of": "class (*, observations=..., rates=..., fundings=..., cash_flows=..., distributions=..., funding_rates=..., splits=..., timers=..., settlements=..., rate_max_age_seconds=..., exercises=..., assignments=..., expiries=..., interest=..., borrow_fees=..., exchanges=..., payments=..., surfaces=..., auctions=..., fixings=..., controls=..., deliveries=..., forwards=..., discounts=...)",
 "position_after": "method (self, after)",
-"rates_through": "method (self, position)",
+"rates_through": "method (self, position, currency_units=...)",
 "with_delistings": "method (self, registry)",
-"with_observations": "method (self, observations)"
+"with_observations": "method (self, observations)",
+"with_schedule": "method (self, *others)"
 },
 "alphalab.backtesting.RunState": {
 "__init__": "method (self, config, pipeline, processed=..., current_timestamp=..., last_record_timestamp=..., source_id=..., steps=..., skipped=..., last_slice_at=..., observations_delivered=..., last_observation=..., schedule_binding=...)",
@@ -1951,7 +1958,7 @@
 "finish": "method (self, state, context_factory, last=...)",
 "joined": "method (self, arrived)",
 "pending": "property",
-"start": "class (schedule, after=..., *, expected=...)",
+"start": "class (schedule, after=..., *, expected=..., currency_units=...)",
 "through": "method (self, state, instant, context_factory)"
 },
 "alphalab.backtesting.ScheduledAssignment": {
@@ -2902,9 +2909,10 @@
 "worth": "method (self, price)"
 },
 "alphalab.conventions.LotSpecification": {
-"__init__": "method (self, lot_size, minimum_quantity, closes_remainder=...)",
+"__init__": "method (self, lot_size, minimum_quantity, closes_remainder=..., maximum_quantity=...)",
 "admits": "method (self, quantity)",
 "admits_sale": "method (self, quantity, held)",
+"in_orders": "method (self, quantity)",
 "largest_sale": "method (self, quantity, held)",
 "least_sale": "method (self, quantity, held)",
 "require": "method (self, quantity)",
@@ -2919,6 +2927,12 @@
 "__init__": "method (self, basis, offset_days)",
 "label": "property",
 "needs_calendar": "property"
+},
+"alphalab.conventions.SuppliedContractValue": {
+"__init__": "method (self, type, description)",
+"is_of": "method (self, value)",
+"size": "method (self, price)",
+"worth": "method (self, price)"
 },
 "alphalab.conventions.Tenor": {
 "__init__": "method (self, count, unit)",
@@ -4087,7 +4101,7 @@
 "working_children": "property"
 },
 "alphalab.execution.AlgorithmTerms": {
-"__init__": "method (self, start, end, quantity_increment, order_type, limit_price)"
+"__init__": "method (self, start, end, quantity_increment, order_type, limit_price, largest_child=...)"
 },
 "alphalab.execution.AssetCapacity": {
 "__init__": "method (self, asset_id, participation_capacity, impact_capacity, capacity, constraint, participation_at_capacity)"
@@ -4379,7 +4393,7 @@
 "__init__": "method (self, order_id, strategy_id, asset_id, quantity, price, side, venue, currency, minor_units=..., economics=..., filled=..., consideration=...)"
 },
 "alphalab.execution.OrderNews": {
-"__init__": "method (self, order_id, contributions, execution_id=..., child_id=..., reason=..., refused=..., breached=...)"
+"__init__": "method (self, order_id, contributions, execution_id=..., child_id=..., reason=..., refused=..., breached=..., crossed=...)"
 },
 "alphalab.execution.OrderOutcome": {
 "__init__": "method (self, order_id, venue, submitted_at, status)"
@@ -5388,6 +5402,11 @@
 "admits": "method (self, limit, bid, ask)",
 "in_force": "method (self, at)"
 },
+"alphalab.instrument.SuppliedMarginModel": {
+"__init__": "method (self, type, description)",
+"is_of": "method (self, model)",
+"requirement": "method (self, exposures)"
+},
 "alphalab.instrument.TermsAdjustment": {
 "__init__": "method (self, effective_at, strike, deliverable, basket=..., cash_per_contract=..., reason=..., announced_at=...)"
 },
@@ -5511,7 +5530,7 @@
 "()": "function (registry)"
 },
 "alphalab.instrument.snapshot.restore": {
-"()": "function (snapshot)"
+"()": "function (snapshot, *, supplied=...)"
 },
 "alphalab.instrument.universe_from_pack": {
 "()": "function (pack, name)"
@@ -7315,6 +7334,9 @@
 "alphalab.options.calls": {
 "()": "function (chain)"
 },
+"alphalab.options.capped_variance_value": {
+"()": "function (*, strike, cap, observed, remaining, convention, discount, uncertainty)"
+},
 "alphalab.options.compute_payoff_at_expiry": {
 "()": "function (strategy, spot_price)"
 },
@@ -7554,6 +7576,9 @@
 "alphalab.options.variance_swap_value": {
 "()": "function (*, strike, observed, remaining, convention, discount)"
 },
+"alphalab.options.volatility_swap_value": {
+"()": "function (*, strike, observed, remaining, convention, discount, uncertainty)"
+},
 "alphalab.persistence.FileRunStateStore": {
 "__init__": "method (self, root)",
 "get": "method (self, ref)",
@@ -7632,7 +7657,7 @@
 "()": "function (read, moment)"
 },
 "alphalab.portfolio.Account": {
-"__init__": "method (self, account_id, base_currency, name, created_at, status=..., metadata=..., currency_units=..., forwards=..., agreements=...)",
+"__init__": "method (self, account_id, base_currency, name, created_at, status=..., metadata=..., currency_units=..., forwards=..., agreements=..., haircuts=...)",
 "agreement_for": "method (self, base, quote)"
 },
 "alphalab.portfolio.Assignment": {
@@ -7996,7 +8021,7 @@
 "apply": "static (state, quote)",
 "apply_curve": "static (state, curve)",
 "drain": "static (state, source)",
-"initialize": "static (feed_id, max_age_seconds=...)"
+"initialize": "static (feed_id, max_age_seconds=..., currency_units=...)"
 },
 "alphalab.portfolio.fx_feed.FxFeedDecision": {
 "__init__": "method (self, quote, outcome, previous=...)",
@@ -8032,7 +8057,7 @@
 "()": "function (payload)"
 },
 "alphalab.portfolio.fx_feed.restore": {
-"()": "function (snapshot)"
+"()": "function (snapshot, *, currency_units=...)"
 },
 "alphalab.portfolio.fx_margin_positions": {
 "()": "function (state, rates, as_of)"
@@ -9904,7 +9929,7 @@
 "__init__": "method (self, event_id, timestamp, decision_id, order_id, reason)"
 },
 "alphalab.risk.RiskState": {
-"__init__": "method (self, active_limits, margin=..., exposure=..., cash=..., buying_power=..., peak_nav=..., current_nav=..., daily_loss=..., history=..., events=..., trading_day=..., day_start_nav=..., surfaces=...)",
+"__init__": "method (self, active_limits, margin=..., exposure=..., cash=..., buying_power=..., peak_nav=..., current_nav=..., daily_loss=..., history=..., events=..., trading_day=..., day_start_nav=..., surfaces=..., instant_open=...)",
 "current_drawdown_pct": "property",
 "current_leverage": "property"
 },
@@ -10042,7 +10067,7 @@
 "work_child": "static (state, child, working, event, policy, rates=..., *, arriving, late=..., opening=..., queue_turn=...)"
 },
 "alphalab.runtime.ExecutionPipelineConfig": {
-"__init__": "method (self, account, starting_cash, budget, allocation_constraints, risk_limits, sizing_model=..., simulator=..., venue=..., currency=..., also_settles=..., routing=..., instruments=..., fill_timing=..., calendars=..., retention=..., remainder=..., latency_pricing=..., venues=..., router=...)",
+"__init__": "method (self, account, starting_cash, budget, allocation_constraints, risk_limits, sizing_model=..., simulator=..., venue=..., currency=..., also_settles=..., routing=..., instruments=..., fill_timing=..., calendars=..., retention=..., remainder=..., latency_pricing=..., venues=..., router=..., judged_at=..., on_failure=...)",
 "is_multi_currency": "property",
 "settlement_currencies": "property"
 },
@@ -10163,6 +10188,7 @@
 "fund": "static (state, amount, currency, timestamp=..., rates=...)",
 "id_source_at": "static (position)",
 "initialize": "static (config, strategy_state)",
+"pay_between": "static (state, asset_id, currency, per_unit)",
 "post_accrual": "static (state, key, kind, currency, asset_id, reference, timestamp, rates=...)",
 "publish_record": "static (market, record)",
 "record_accrual": "static (state, key, amount, currency, timestamp)",
@@ -10172,6 +10198,7 @@
 "resume": "static (state, *, branch=...)",
 "settle_contract": "static (state, settlement, timestamp=..., rates=...)",
 "stop": "static (state, context_factory, now=..., rates=..., strategy_ids=...)",
+"strategy_results": "static (state, rates=...)",
 "wake_due": "static (state, context_factory, now, rates=..., *, including=...)"
 },
 "alphalab.runtime.ScheduleBinding": {
@@ -10193,6 +10220,9 @@
 },
 "alphalab.runtime.StrategyFailure": {
 "__init__": "method (self, strategy_id, timestamp, error)"
+},
+"alphalab.runtime.StrategyResult": {
+"__init__": "method (self, strategy_id, made, by_instrument)"
 },
 "alphalab.runtime.TimedInputs": {
 "__init__": "method (self, *args, **kwargs)",
@@ -10817,6 +10847,12 @@
 "reserved": "property",
 "sellable": "method (self, asset_id)"
 },
+"alphalab.strategy.NoResults": {
+"__init__": "method (self)",
+"available": "property",
+"made": "property",
+"of": "method (self, strategy_id)"
+},
 "alphalab.strategy.NoRiskView": {
 "__init__": "method (self)",
 "account_margin": "property",
@@ -10905,6 +10941,12 @@
 "__init__": "method (self, *args, **kwargs)",
 "sellable": "method (self, asset_id)"
 },
+"alphalab.strategy.ResultsProtocol": {
+"__init__": "method (self, *args, **kwargs)",
+"available": "property",
+"made": "property",
+"of": "method (self, strategy_id)"
+},
 "alphalab.strategy.RiskViewProtocol": {
 "__init__": "method (self, *args, **kwargs)",
 "active_limits": "property",
@@ -10987,7 +11029,7 @@
 "strategy_ids": "property"
 },
 "alphalab.strategy.StrategyContext": {
-"__init__": "method (self, portfolio, market, clock, logger, risk_view, config, orders, history=..., universe=..., holdings=..., capital=...)"
+"__init__": "method (self, portfolio, market, clock, logger, risk_view, config, orders, history=..., universe=..., holdings=..., capital=..., results=...)"
 },
 "alphalab.strategy.StrategyDeclaration": {
 "__init__": "method (self, *args, **kwargs)",

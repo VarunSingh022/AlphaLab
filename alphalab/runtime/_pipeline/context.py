@@ -22,7 +22,8 @@ from alphalab.runtime._pipeline.model import (
     ExecutionPipelineState,
     MarginPosition,
 )
-from alphalab.runtime._pipeline.resale import _units_held_back
+from alphalab.runtime._pipeline.resale import _awaits_delivery, _units_held_back
+from alphalab.runtime._pipeline.strategy_results import _made_or_none
 from alphalab.runtime.context_views import (
     _NO_ORDERS,
     CapitalView,
@@ -31,6 +32,7 @@ from alphalab.runtime.context_views import (
     MarketView,
     OrderView,
     PortfolioView,
+    ResultsView,
     RiskView,
     UniverseView,
     _WorkingOrders,
@@ -112,7 +114,7 @@ def _populate_context(
     portfolio, allocation, market = state.portfolio, state.allocation, state.market
     instruments = state.config.instruments
     held_back = None
-    if instruments is not None and instruments.resold:
+    if (instruments is not None and instruments.resold) or _awaits_delivery(state):
         held_back = partial(_units_held_back, state, as_of)
     portfolio_view = PortfolioView(portfolio, held_back)
     if portfolio.account.agreements or (instruments is not None and instruments.margined):
@@ -127,6 +129,9 @@ def _populate_context(
     # None is working on most records of a run whose orders fill in the step that places them.
     working = _WorkingOrders(state.oms, allocation) if allocation.contributions else None
     holdings = allocation.strategy_positions
+    made = None
+    if allocation.budget.keep_results:
+        made = partial(_made_or_none, state, rates, as_of)
 
     def populate(strategy_id: str) -> StrategyContext:
         supplied = context_factory(strategy_id)
@@ -151,6 +156,7 @@ def _populate_context(
                 None if holdings is None else holdings.get(strategy_id, _NO_HOLDINGS)
             ),
             capital=CapitalView(allocation, strategy_id),
+            results=ResultsView(allocation, strategy_id, made),
         )
 
     return populate

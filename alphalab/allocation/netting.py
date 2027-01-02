@@ -57,6 +57,9 @@ class NettingEngine:
         are two orders, not one market order for the difference. Every intent
         before v3.11 had the same terms, so this nets exactly as
         :meth:`net_quantities` does.
+
+        This is the sum. What allocation places may be two orders of it: where the terms name a
+        price, one is met for a buyer before it is for a seller (v4.5, ADR-0133).
         """
 
         net: dict[tuple[str, OrderTerms], Decimal] = {}
@@ -83,9 +86,9 @@ def _netted(
     """Each order a batch nets to: its asset, terms, net quantity and who asked for it.
 
     What :meth:`NettingEngine.net_by_terms` and
-    :meth:`~NettingEngine.contributions_by_terms` answer, read together. One
-    intent, which most batches are, nets to itself, with no key to hash (v4.4,
-    FUT-054).
+    :meth:`~NettingEngine.contributions_by_terms` answer, read together, but for what one
+    order cannot serve both sides of (:func:`_by_side`). One intent, which most batches are,
+    nets to itself, with no key to hash (v4.4, FUT-054).
     """
 
     if len(sized_intents) == 1:
@@ -96,10 +99,45 @@ def _netted(
         if terms.one_of is not None:
             return _netted_apart(sized_intents)
     contributions = NettingEngine.contributions_by_terms(sized_intents)
-    return [
+    netted = [
         (*key, net, contributions[key])
         for key, net in NettingEngine.net_by_terms(sized_intents).items()
     ]
+    if any(len(asked) > 1 and _opposed(asked) for _, _, _, asked in netted):
+        return [order for each in netted for order in _by_side(*each)]
+    return netted
+
+
+def _opposed(asked: Sequence[StrategyContribution]) -> bool:
+    """Whether some of ``asked`` buys what another sells."""
+
+    return any(each.quantity > 0 for each in asked) and any(each.quantity < 0 for each in asked)
+
+
+def _by_side(
+    asset_id: str, terms: OrderTerms, net: Decimal, asked: tuple[StrategyContribution, ...]
+) -> Sequence[tuple[str, OrderTerms, Decimal, tuple[StrategyContribution, ...]]]:
+    """One order, or what is bought and what is sold as two where one cannot stand for both.
+
+    A buyer and a seller who each take the market's price take the same one, so an order for
+    the difference serves both. A limit or a stop is met for one side before the other: at a
+    limit of 90 in a market of 100 the seller trades now and the buyer waits. Until v4.5 they
+    were one order, and the seller waited with the buyer (ADR-0133). And what comes to nothing
+    is no order at all. At the market it changes hands between them
+    (:meth:`~alphalab.allocation.engine.AllocationEngine.allocate`); for an auction, or for an
+    algorithm to work, each is placed as it was asked.
+    """
+
+    priced = terms.limit_price is not None or terms.stop_price is not None
+    later = terms.is_auction or terms.algorithm is not None
+    if not _opposed(asked) or not (priced or (net == 0 and later)):
+        return ((asset_id, terms, net, asked),)
+    bought = tuple(each for each in asked if each.quantity > 0)
+    sold = tuple(each for each in asked if each.quantity < 0)
+    return tuple(
+        (asset_id, terms, sum((each.quantity for each in side), _ZERO_MONEY), side)
+        for side in (bought, sold)
+    )
 
 
 def _netted_apart(

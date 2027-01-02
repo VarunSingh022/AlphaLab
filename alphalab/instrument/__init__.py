@@ -121,6 +121,7 @@ from alphalab.instrument.margin import (
     OptionRisk,
     PerPositionMargin,
     ScenarioMargin,
+    SuppliedMarginModel,
 )
 from alphalab.instrument.membership import (
     HistoricalUniverse,
@@ -236,6 +237,7 @@ __all__ = [
     "SettlementModel",
     "ShortSalePrice",
     "ShortSaleTest",
+    "SuppliedMarginModel",
     "TermsAdjustment",
     "TermsRevision",
     "TradingControls",

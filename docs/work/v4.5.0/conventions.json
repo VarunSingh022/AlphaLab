@@ -473,6 +473,160 @@
    "read_on": "2027-01-02",
    "assumption": "The pages give 2026 and later. The days of 2023 to 2025 are worked out from the same holidays, and Tokyo's banks are taken to close from 31 December to 3 January",
    "used_for": "S45-12, S45-19"
+  },
+  {
+   "id": "M44",
+   "market": "United States",
+   "convention": "A crude oil contract is last dealt in on the third business day before the 25th of the month before its delivery, or before the business day that precedes the 25th where that is none",
+   "publisher": "Energy Information Administration, definitions, sources and explanatory notes",
+   "source": "https://www.eia.gov/dnav/pet/TblDefs/pet_pri_fut_tbldef2.asp",
+   "document_date": "undated page",
+   "read_on": "2027-01-02",
+   "assumption": "none",
+   "used_for": "S45-21"
+  },
+  {
+   "id": "M45",
+   "market": "Netherlands",
+   "convention": "A month of gas at the Dutch hub is a megawatt through every hour of it, 23 hours or 25 on the days the clocks change, priced in euros a megawatt-hour. It is last dealt in two business days before the month and is delivered at the hub",
+   "publisher": "ICE, Dutch TTF Natural Gas Futures, contract specification",
+   "source": "https://www.ice.com/products/27996665/Dutch-TTF-Natural-Gas-Futures/specs",
+   "document_date": "undated page",
+   "read_on": "2027-01-02",
+   "assumption": "The exchange counts London's business days; the experiment counts weekdays that are no holiday of either. A month is delivered in one day and not by the hour",
+   "used_for": "S45-22"
+  },
+  {
+   "id": "M46",
+   "market": "United States",
+   "convention": "A bushel of soybeans gives eleven pounds of oil and forty-four of meal of 48% protein, 0.022 of a short ton. The contracts are 5,000 bushels in cents, 100 short tons in dollars and 60,000 pounds in cents, and ten of beans go with eleven of meal and nine of oil",
+   "publisher": "CME Group, Soybean Crush Reference Guide",
+   "source": "https://www.cmegroup.com/education/files/soybean-crush-reference-guide.pdf",
+   "document_date": "undated document",
+   "read_on": "2027-01-02",
+   "assumption": "The daily limits in the experiment are chosen, and not the exchange's for any day",
+   "used_for": "S45-23"
+  },
+  {
+   "id": "M47",
+   "market": "Mainland China; United States",
+   "convention": "Shanghai's deferred gold contract is a kilogram, quoted in yuan a gram, and who puts off delivery pays or is paid a fee each day by which side is short of metal. New York's future is 100 troy ounces in dollars an ounce",
+   "publisher": "Industrial and Commercial Bank of China, on the Shanghai Gold Exchange's contracts; CME Group, gold fact card",
+   "source": "https://www.icbc.com.cn/en/column/1438058782570987902.html",
+   "document_date": "undated pages; the second is https://www.cmegroup.com/trading/metals/files/fact-card-gold-futures-options.pdf",
+   "read_on": "2027-01-02",
+   "assumption": "A bank's statement of the exchange's terms. The fee's size and its side are stated by the experiment",
+   "used_for": "S45-24"
+  },
+  {
+   "id": "M48",
+   "market": "United States",
+   "convention": "Assignments of an exercised option are dealt to clearing members at random, and each deals them to its customers at random or by who was first. A share that settles in one day goes ex its dividend on the day the dividend is recorded, from 28 May 2024",
+   "publisher": "Options Industry Council, options assignment; Financial Industry Regulatory Authority, notice 24-04",
+   "source": "https://www.optionseducation.org/referencelibrary/faq/options-assignment",
+   "document_date": "2024; the second is https://www.finra.org/rules-guidance/notices/24-04",
+   "read_on": "2027-01-02",
+   "assumption": "How many holders forget to exercise is drawn",
+   "used_for": "S45-26"
+  },
+  {
+   "id": "M49",
+   "market": "South Korea",
+   "convention": "A point of the KOSPI 200 is 250,000 won in its future and 50,000 in the small one, whose tick is 0.02 of a point",
+   "publisher": "Korea Exchange, contract specifications",
+   "source": "https://global.krx.co.kr/contents/GLB/02/0201/0201040204/GLB0201040204.jsp",
+   "document_date": "undated page",
+   "read_on": "2027-01-02",
+   "assumption": "none",
+   "used_for": "S45-27"
+  },
+  {
+   "id": "M50",
+   "market": "India",
+   "convention": "A lot of Nifty 50 options is 75 to those that ended in December 2025 and 65 to those of 2026; weekly ones end on Tuesdays from September 2025; one order is for 1,755 at most; and who is short of one on its last day posts two hundredths of the index more",
+   "publisher": "Zerodha, from the exchange's circulars; Bajaj Finserv for the day",
+   "source": "https://zerodha.com/marketintel/bulletin/429705/revision-in-lot-size-of-index-derivative-contracts-from-december-30-2025",
+   "document_date": "2025-2026; also https://zerodha.com/marketintel/bulletin/464015/quantity-freeze-limits-for-indices-from-december-01-2026, https://support.zerodha.com/category/trading-and-markets/margins/margin-leverage-and-product-and-order-types/articles/additional-elm-for-index-expiry and https://www.bajajfinserv.in/nse-revises-nifty-expiry-day",
+   "read_on": "2027-01-02",
+   "assumption": "A broker's statement of the exchange's circulars. The largest order is that of December 2026, used for the year before",
+   "used_for": "S45-28, V45-F75"
+  },
+  {
+   "id": "M51",
+   "market": "India",
+   "convention": "Index options are settled at the close of the index, which is the average of its last half hour, and not its last price",
+   "publisher": "NSE, settlement price; GoodReturns for the averaging",
+   "source": "https://www.nseindia.com/static/products-services/equity-derivatives-settlement-price",
+   "document_date": "undated page; the second is https://www.goodreturns.in/classroom/2013/09/how-is-the-cnx-nifty-closing-price-calculated-207553.html",
+   "read_on": "2027-01-02",
+   "assumption": "The averaging is from a secondary source, by the value traded in each member; the experiment averages the index by the minute",
+   "used_for": "S45-28"
+  },
+  {
+   "id": "M52",
+   "market": "Crypto venues",
+   "convention": "Who is long a perpetual pays who is short, or is paid, by a rate on what it is worth at midnight, at eight and at sixteen hours of universal time. The venue takes none of it, and may shorten the interval when the rate meets its limit",
+   "publisher": "Binance, introduction to futures funding rates",
+   "source": "https://www.binance.com/en/support/faq/360033525031",
+   "document_date": "undated page",
+   "read_on": "2027-01-02",
+   "assumption": "Read in a search engine's extract of the page. The interval does not change in the experiment, and the size of each contract is M28's",
+   "used_for": "S45-29"
+  },
+  {
+   "id": "M53",
+   "market": "South Korea",
+   "convention": "The exchange's future on a ten-year government bond is on 100 million won of a 5% bond that pays twice a year. A hundredth of a point is 10,000 won. It is last dealt in on the third Tuesday of its month and settled in cash the day after; the hours are 08:45 to 15:45, and two quarters are listed",
+   "publisher": "Korea Exchange, contract specification",
+   "source": "https://global.krx.co.kr/contents/GLB/02/0201/0201040503/GLB0201040503.jsp",
+   "document_date": "undated page",
+   "read_on": "2027-01-02",
+   "assumption": "none",
+   "used_for": "S45-34"
+  },
+  {
+   "id": "M54",
+   "market": "South Korea",
+   "convention": "A quarter's growth is first said within a month of its end, at eight in the morning by the calendar",
+   "publisher": "Bank of Korea, statistics and release calendar",
+   "source": "https://www.bok.or.kr/eng/main/contents.do?menuNo=400259",
+   "document_date": "undated page; the calendar is https://www.bok.or.kr/eng/stats/statsPublictSchdul/listCldr.do?menuNo=400359",
+   "read_on": "2027-01-02",
+   "assumption": "The days in the experiment are worked out by the rule, and are not the bank's own of any year",
+   "used_for": "S45-34"
+  },
+  {
+   "id": "M55",
+   "market": "South Korea",
+   "convention": "What was exported in the first twenty days of a month is said on the 21st, or on the next working day",
+   "publisher": "Korea Times; CEIC, trade statistics, first 20 days",
+   "source": "https://www.koreatimes.co.kr/economy/20261021/exports-double-in-1st-20-days-of-october-on-robust-chip-shipments",
+   "document_date": "2026-10-21; the second is https://www.ceicdata.com/en/korea/trade-statistics-first-20-days",
+   "read_on": "2027-01-02",
+   "assumption": "A newspaper and a data vendor, and not the customs service",
+   "used_for": "S45-34, V45-F86"
+  },
+  {
+   "id": "M56",
+   "market": "Nigeria",
+   "convention": "The central bank gave up its several rates for the naira for one that buyers and sellers agree on 14 June 2023",
+   "publisher": "Templars; KPMG Nigeria",
+   "source": "https://www.templars-law.com/app/uploads/2023/06/Significant-Progress-Made-Towards-Unifying-FX-Markets-in-Nigeria.pdf",
+   "document_date": "2023-06; the second is https://assets.kpmg.com/content/dam/kpmg/ng/pdf/16th-june-2023-macroeconomics-snapshot-new-structure.pdf",
+   "read_on": "2027-01-02",
+   "assumption": "Secondary sources. The experiment's own devaluations are drawn",
+   "used_for": "S45-35"
+  },
+  {
+   "id": "M57",
+   "market": "Nigeria",
+   "convention": "Shares are dealt in from 09:30 to 14:30 until 26 April 2026 and from 09:00 to 16:00 after. A share moves a tenth either way from the day before's close at most",
+   "publisher": "Nigerian Exchange, circulars",
+   "source": "https://doclib.ngxgroup.com/Listings-site/corporate-disclosure-site/Documents/Circular%20-%20Revised%20Trading%20Schedule.pdf",
+   "document_date": "2026; also https://ngxgroup.com/exchange/trade/equities/trading-market-structure and https://doclib.ngxgroup.com/Listings-site/corporate-disclosure-site/Documents/CIRCULAR%20ON%20SUSPENSION%20OF%20PRICE%20LIMITS%20ON%20THE%20FIRST%20DAY%20TRADING.pdf",
+   "read_on": "2027-01-02",
+   "assumption": "none",
+   "used_for": "S45-35"
   }
  ]
 }

@@ -17,11 +17,13 @@ from typing import Final, NamedTuple
 
 from alphalab.allocation.alternatives import Alternative, SetOfAlternatives
 from alphalab.allocation.engine import AllocationEngine, DeclinedIntent
+from alphalab.allocation.events import StrategiesCrossed
 from alphalab.allocation.sizing import SizingModel
 from alphalab.allocation.state import AllocationState
 from alphalab.common.arithmetic import ACCOUNTING_CONTEXT, unpinned
 from alphalab.common.evolve import evolve
 from alphalab.common.ids import id_position_after
+from alphalab.common.order_terms import OrderTerms
 from alphalab.common.persistent_map import PersistentMap, keep, kept_since
 from alphalab.conventions.lot import LotSpecification
 from alphalab.core.fill import Fill as CoreFill
@@ -87,6 +89,7 @@ from alphalab.runtime._pipeline.risk_checks import (
     _risk_decision,
 )
 from alphalab.runtime._pipeline.settlement import _forward_refusal, _terms_refusal
+from alphalab.runtime._pipeline.strategy_results import _with_what_changed_hands
 from alphalab.runtime._pipeline.venue_rules import _short_sale_refusal
 from alphalab.runtime._pipeline.venues import _await_latency
 from alphalab.runtime._pipeline.working import _work_order
@@ -541,6 +544,7 @@ def _allocate(
     sizing_model: SizingModel | None = None,
     *,
     loose: Collection[str] = (),
+    divides: bool = True,
 ) -> tuple[AllocationState, tuple[OrderRequest, ...], tuple[OrderNews, ...]]:
     """Allocate intents with everything allocation reads and cannot see for itself.
 
@@ -555,7 +559,12 @@ def _allocate(
     one: whole lots, whole units and no less than the smallest order. So none of those is
     asked of each, which would round every part to nothing (V44-F54).
 
-    With the requests comes what was declined, for whoever asked to be told (ADR-0098).
+    An order for more than its venue takes in one is divided, unless it has to be one:
+    ``divides`` is ``False`` for a package's legs and for what replaces a working order
+    (v4.5, ADR-0130).
+
+    With the requests comes what was declined, for whoever asked to be told (ADR-0098), and
+    what strategies took of each other, where that is all there was to do (ADR-0133).
     """
 
     constraints = state.config.allocation_constraints
@@ -582,6 +591,7 @@ def _allocate(
         minimums = {asset_id: each for asset_id, each in minimums.items() if asset_id not in loose}
         constraints = replace(constraints, enforce_integer_quantities=False)
     declined: list[DeclinedIntent] = []
+    crossed: list[StrategiesCrossed] = []
     for intent in intents:
         if intent.terms.one_of is not None:
             names_a_set = True
@@ -606,16 +616,39 @@ def _allocate(
         saleable=_most_saleable(state, {intent.instrument for intent in intents}, timestamp),
         unplaceable=partial(_settled_elsewhere, state),
         exchanged=partial(_pays_a_currency, state),
+        worked=partial(_worked_by_a_plan, state),
+        divides=divides,
+        crossed=crossed,
     )
-    if not declined:
+    if not declined and not crossed:
         return allocation, requests, ()
-    return allocation, requests, tuple(
-        OrderNews(
-            each.refusal_id, _asked_by(*each.strategy_ids, tags=each.tags), reason=each.reason,
-            refused=each.asset_id,
-        )
-        for each in declined
+    allocation = _with_what_changed_hands(state, allocation, crossed)
+    told = (
+        *_crossings(crossed),
+        *(
+            OrderNews(
+                each.refusal_id, _asked_by(*each.strategy_ids, tags=each.tags),
+                reason=each.reason, refused=each.asset_id,
+            )
+            for each in declined
+        ),
     )  # fmt: skip
+    return allocation, requests, told
+
+
+def _crossings(crossed: Iterable[StrategiesCrossed]) -> tuple[OrderNews, ...]:
+    """What strategies took of each other, for each to be told (ADR-0133)."""
+
+    return tuple(
+        OrderNews(each.event_id, each.contributions, crossed=(each.asset_id, each.price))
+        for each in crossed
+    )
+
+
+def _worked_by_a_plan(state: ExecutionPipelineState, terms: OrderTerms) -> bool:
+    """Whether an order of ``terms`` is a parent the run's execution plan divides itself."""
+
+    return state.config.routing.works(terms.algorithm)
 
 
 def _settled_elsewhere(state: ExecutionPipelineState, asset_id: str) -> bool:

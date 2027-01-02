@@ -286,6 +286,35 @@ def _fill_told(
     ]
 
 
+def _crossing_told(
+    cross_id: str,
+    asset_id: str,
+    price: Decimal,
+    contributions: tuple[StrategyContribution, ...],
+    instant: float,
+) -> list[tuple[str, StrategyInboundEvent]]:
+    """What each strategy took of another, told to it as a fill of its own (ADR-0133)."""
+
+    return [
+        (
+            each.strategy_id,
+            FillEvent(
+                f"fill:{cross_id}:{each.strategy_id}",
+                instant,
+                cross_id,
+                asset_id,
+                each.quantity.copy_abs(),
+                price,
+                side=(OMSSide.BUY if each.quantity > 0 else OMSSide.SELL).value,
+                attributed_quantity=each.quantity,
+                execution_id=cross_id,
+                tags=each.tags,
+            ),
+        )
+        for each in contributions
+    ]
+
+
 def _child_fill_told(
     parent: OMSOrder,
     child_id: str,
@@ -408,6 +437,11 @@ def _news_events(
         heard.setdefault(each.order_id, []).append(each)
     deliveries: list[tuple[str, StrategyInboundEvent]] = []
     for order_id, told in heard.items():
+        if told[0].crossed is not None:
+            deliveries.extend(
+                _crossing_told(order_id, *told[0].crossed, told[0].contributions, instant)
+            )
+            continue
         if told[0].refused:
             deliveries.extend(
                 _refusal_told(

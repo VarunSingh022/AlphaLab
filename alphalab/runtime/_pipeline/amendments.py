@@ -393,7 +393,7 @@ def _replace_atomically(
         metadata={"amends": str(order.order_id.value)},
     )
     allocation, requests, _ = _allocate(
-        trial, (replacement,), trial.market_prices, rates, timestamp
+        trial, (replacement,), trial.market_prices, rates, timestamp, divides=False
     )
     trial = evolve(trial, allocation=allocation)
     trial, placed = _route_requests(

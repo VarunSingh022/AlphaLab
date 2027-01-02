@@ -31,6 +31,7 @@ from enum import Enum, auto
 from typing import Any, Final, Protocol, runtime_checkable
 
 from alphalab.common.arithmetic import finite_decimal, finite_float
+from alphalab.common.description import describe, type_named
 from alphalab.common.instant import finite_instant, read_instant
 from alphalab.instrument.exceptions import InstrumentInputError
 from alphalab.options.binomial import BinomialLattice, binomial_value
@@ -57,6 +58,7 @@ __all__ = [
     "OptionRisk",
     "PerPositionMargin",
     "ScenarioMargin",
+    "SuppliedMarginModel",
     "margin_from_primitives",
     "margin_model_from_primitives",
     "margin_model_to_primitives",
@@ -97,10 +99,13 @@ class MarginTerms:
         initial: The requirement to open or increase a position, and the level
             a forced liquidation restores the account to.
         maintenance: The requirement below which the account is in breach; at
-            most ``initial`` and above zero.
+            most ``initial`` and above zero, or both zero where the haircut is one.
         haircut: The share of a long position's market value it does not count
-            for as collateral, in ``[0, 1)``. Zero by default: a position counts
-            at its market value.
+            for as collateral, from zero to one. Zero by default: a position counts
+            at its market value. One is no collateral at all (v4.5, ADR-0128): gas in a
+            cavern, or shares at a custodian the lender has no claim on. It may then
+            require nothing, by a rate, and is not sold short: nothing says what a short
+            of it would require.
         priority: Which positions a forced liquidation reduces first: the
             lowest priority first, then the largest requirement, then the asset
             identifier, so the order is always the same.
@@ -129,14 +134,16 @@ class MarginTerms:
             raise InstrumentInputError(f"basis is a MarginBasis, got {self.basis!r}.")
         initial = _decimal(self.initial, "An initial margin requirement")
         maintenance = _decimal(self.maintenance, "A maintenance margin requirement")
-        if not _ZERO < maintenance <= initial:
+        haircut = _decimal(self.haircut, "A collateral haircut")
+        if not _ZERO <= haircut <= _ONE:
+            raise InstrumentInputError(f"A haircut is in [0, 1], got {haircut}.")
+        nothing = self.basis is MarginBasis.VALUE_RATE and haircut == _ONE and not initial
+        if not (nothing and not maintenance) and not _ZERO < maintenance <= initial:
             raise InstrumentInputError(
                 f"A maintenance requirement is above zero and at most the initial one; got "
-                f"{maintenance} against {initial}."
+                f"{maintenance} against {initial}. Both are zero only for what is no collateral: "
+                "a rate, with a haircut of one."
             )
-        haircut = _decimal(self.haircut, "A collateral haircut")
-        if not _ZERO <= haircut < _ONE:
-            raise InstrumentInputError(f"A haircut is in [0, 1), got {haircut}.")
         if isinstance(self.priority, bool) or not isinstance(self.priority, int):
             raise InstrumentInputError(f"priority is an integer, got {self.priority!r}.")
         for name in ("purchase_on_margin", "sale_on_margin"):
@@ -184,8 +191,17 @@ def states_v45_margin(terms: MarginTerms | Mapping[str, Any] | None) -> bool:
     if terms is None:
         return False
     if isinstance(terms, MarginTerms):
-        return terms.sale_on_margin
-    return bool(terms.get("sale_on_margin", False))
+        return terms.sale_on_margin or terms.haircut == _ONE
+    return bool(terms.get("sale_on_margin", False)) or _is_one(terms.get("haircut"))
+
+
+def _is_one(written: Any) -> bool:
+    """Whether a haircut, as it is written, is of the whole."""
+
+    try:
+        return finite_decimal(written, "haircut") == _ONE
+    except (TypeError, ValueError, ArithmeticError):
+        return False  # what it is instead is for its reader to refuse
 
 
 def margin_from_primitives(value: Any, where: str = "margin") -> MarginTerms | None:
@@ -402,6 +418,33 @@ class PerPositionMargin:
             sum((e.initial for e in exposures), _ZERO),
             sum((e.maintenance for e in exposures), _ZERO),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class SuppliedMarginModel:
+    """A margin model of the caller's own, as a payload names it (v4.5, ADR-0129).
+
+    It stands for the object until that is supplied again, and requires nothing of a book: it
+    cannot say what would.
+
+    Attributes:
+        type: The object's qualified type.
+        description: What it said of itself when it was written.
+    """
+
+    type: str
+    description: str
+
+    def requirement(self, exposures: tuple[MarginExposure, ...]) -> MarginRequirement:
+        raise InstrumentInputError(
+            f"The account's margin is the caller's own {self.type}, which was not supplied again "
+            "when this was restored; nothing else can say what it requires."
+        )
+
+    def is_of(self, model: MarginModel) -> bool:
+        """Whether ``model`` is the object this stands for: of its type, saying the same."""
+
+        return type_named(model) == self.type and describe(model) == self.description
 
 
 @dataclass(frozen=True, slots=True)
@@ -707,8 +750,7 @@ def read_surface(surface: VolatilitySurface, strike: Decimal, expires_at: float)
 def margin_model_to_primitives(model: MarginModel | None) -> dict[str, Any] | None:
     """A declared model as plain primitives; ``None`` for none.
 
-    Raises:
-        InstrumentInputError: For a model of a type this build cannot write.
+    One of the caller's own is written as what it is, and not as what it does (v4.5, ADR-0129).
     """
 
     if model is None:
@@ -763,11 +805,15 @@ def margin_model_to_primitives(model: MarginModel | None) -> dict[str, Any] | No
             **({} if model.surface_feed is None else {"surface_feed": model.surface_feed}),
             **({} if model.surface_max_age is None else {"surface_max_age": model.surface_max_age}),
         }
-    raise InstrumentInputError(
-        f"A {type(model).__name__} margin model cannot be written: a registry snapshot "
-        "persists PerPositionMargin and ScenarioMargin, and a host's own model is supplied "
-        "back with the registry instead."
-    )
+    if not isinstance(model, SuppliedMarginModel):
+        model = SuppliedMarginModel(type_named(model), describe(model))
+    return {"model": "supplied", "type": model.type, "description": model.description}
+
+
+def states_own_margin(model: MarginModel | None) -> bool:
+    """Whether ``model`` is the caller's own, which only v4.5 writes."""
+
+    return model is not None and not isinstance(model, PerPositionMargin | ScenarioMargin)
 
 
 def _require_surface(surface: VolatilitySurface) -> None:
@@ -828,6 +874,13 @@ def margin_model_from_primitives(value: Any, where: str = "margin_model") -> Mar
         kind = value["model"]
         if kind == "per_position":
             return PerPositionMargin()
+        if kind == "supplied":
+            named = value["type"], value["description"]
+            if not all(isinstance(each, str) and each for each in named):
+                raise InstrumentInputError(
+                    f"{where} names its type and what it said, got {named!r}."
+                )
+            return SuppliedMarginModel(*named)
         if kind == "scenario":
             return ScenarioMargin(
                 tuple(

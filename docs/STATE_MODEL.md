@@ -277,8 +277,17 @@ It is also what a run writes whose strategy names a request (v4.5, ADR-0125). An
 contributions, and news still to tell, then hold the `tags` beside each strategy's share, and the
 allocation's own payload is at version 5. So it is for a run with an order working that names its
 algorithm, or that is routed by name (ADR-0126): the name is in the order's metadata, as
-`algorithm`. And for one that limits a currency (ADR-0123), in `risk_limits.currencies`. A run
-that does none of these is at the versions it was, byte for byte.
+`algorithm`. And for one that limits a currency (ADR-0123), in `risk_limits.currencies`.
+
+The same two versions say what one strategy took from another, a `StrategiesCrossed` among the
+allocation's events (ADR-0133), and what each has made, `strategy_results`, where `config.budget` has
+`keep_results` (ADR-0134). And version 11 of the pipeline is that of a run that states
+`judged_at` (ADR-0127) or `on_failure` (ADR-0132); one saved part way through an instant says so, as
+`instant_open`. A run that does none of these is at the versions it was, byte for byte.
+
+The portfolio's version 7 (v4.5) is written by a book that holds a contract worth no multiple of its
+price (ADR-0102), a payment earned and not yet paid (ADR-0108), or an account that states what part of another
+currency's cash answers for no margin, `haircuts` (ADR-0128). Any other is written at version 5 or 6.
 
 `InstrumentRegistry` schema 4 (v4.1.1) carries each instrument's last trading
 instant (FUT-012) and its contract terms (FUT-013) -- `OptionTerms` or
@@ -299,8 +308,10 @@ terms is refused.
 
 `InstrumentRegistry` schema 6 (v4.5) carries what v4.5 lets a record state: a contract's own
 value, revisions of its terms and when it ends, its resale and its conversion, a short sold on
-margin (ADR-0122), a pair's second line (ADR-0124), and the terms ADR-0112 to ADR-0114 added. It is
-written only for a registry that states one.
+margin (ADR-0122), a holding that is no collateral and a commodity (ADR-0128), its venue's largest order
+(ADR-0130), a pair's second line (ADR-0124), and the terms ADR-0112 to ADR-0114 added. It is
+written only for a registry that states one. A margin model or a contract value of the caller's own is
+named by its type and what it says of itself, and supplied again at a restore (ADR-0129).
 
 `PausedReplay` schema 3 and `LiveRunState` schema 3 (phase 6, ledger FUT-041)
 record `instruments_digest`, the digest of the instrument registry the run held

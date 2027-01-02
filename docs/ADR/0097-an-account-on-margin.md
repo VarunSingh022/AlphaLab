@@ -9,6 +9,10 @@ ledger FUT-017, FUT-018 and FUT-022 and the FX agreements of ADR-0085. It amends
 ADR-0045, whose gate asked a margined order's requirement of the cash alone, and
 ADR-0067, whose non-deliverable forward was refused for want of its commission.
 
+**Amended in v4.5.0**: a call waited for a market that was shut, while one that was open traded (V45-F73; the
+last point of section 1). What an account holds may be stated to answer for less than it is worth, or for
+nothing (ADR-0128), and a run may be judged once an instant is whole (ADR-0127).
+
 ---
 
 # Context
@@ -87,6 +91,11 @@ gave gross exposure against net asset value, with no requirement in it.
   while the venue holds it. A package trades only at an instant that prices every leg,
   which need not come. So a package puts a call off for one instant, the first it might
   have traded at. After that it is in the way, and is withdrawn whole.
+
+- **What can trade today is sold first** (V45-F73). What is listed where the market is shut, by the calendar
+  declared for its venue, is turned to after what is listed where one is open, whatever their priorities.
+  An order that waits for its market to open does not put the call off, as one through a holiday of a
+  week did. Where no market is open each has its turn as before.
 
 An FX close-out follows the first three. It withdraws nothing: a deal opens no position,
 so no check reads what rests beside it as closing the same deals twice.

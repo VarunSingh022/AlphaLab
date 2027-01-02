@@ -52,6 +52,8 @@ from alphalab.runtime.exceptions import RuntimeValidationError
 from alphalab.runtime.run import RunConfig, RunState
 from alphalab.strategy.events import ConversionRefused, Intent, IntentKind
 from alphalab.strategy.protocol import BaseStrategy
+from alphalab.strategy.runtime import create_runtime, start_strategy
+from alphalab.strategy.state import RuntimeState
 from tests.integration.families import book, through_every_driver
 from tests.integration.harness import registry_of
 from tests.regression.v4_2_1_workloads import Inputs
@@ -372,45 +374,82 @@ def test_a_run_saved_between_goes_on_to_the_same_result() -> None:
 # --------------------------------------------------------------------------- #
 
 
+_HOURS = (SessionWindow(time(9), time(17)),)
+_CALENDAR = MarketCalendar("XSYN", "UTC", dict.fromkeys(range(5), _HOURS))
+#: The bond, whose shares come two trading days after it is converted.
+_LATER = replace(
+    BOND, conversion=_into((STOCK, "25"), settles=SettlementRule(SettlementBasis.TRADING_DAYS, 2))
+)
+_MONDAY = (date(2026, 3, 2) - date(1970, 1, 1)).days * 86400.0 + 10 * 3600
+_DAYS = [_MONDAY - 3 * 86400, *(_MONDAY + n * 86400 for n in range(4))]
+
+
+def _over_days(plan: Mapping[int, Sequence[Intent]], records: int = 10) -> Inputs:
+    """Ten bars, the bond's and the share's on each of five days: Friday, and Monday on."""
+
+    def dated(config: RunConfig) -> RunConfig:
+        pipeline = replace(config.pipeline, calendars=VenueCalendars({"XSYN": _CALENDAR}))
+        return replace(config, pipeline=pipeline)
+
+    data = [
+        Bar(r.asset_id, at, *(D(p),) * 4, D(10**7), None, None, TimeFrame.D1)
+        for at in _DAYS
+        for r, p in zip((_LATER, STOCK), ("102", "42"), strict=True)
+    ]
+    inputs = _inputs((_LATER, STOCK), [("102", "42")], plan, configure=dated)
+    return replace(inputs, dataset=inputs.dataset.of("FAMILY", data[:records]))
+
+
 def test_what_is_received_later_is_not_sold_before_it_arrives() -> None:
     """Two trading days: a bond converted on Monday the 2nd gives shares on Wednesday."""
 
-    hours = (SessionWindow(time(9), time(17)),)
-    calendar = MarketCalendar("XSYN", "UTC", dict.fromkeys(range(5), hours))
-    later = replace(
-        BOND,
-        conversion=_into((STOCK, "25"), settles=SettlementRule(SettlementBasis.TRADING_DAYS, 2)),
-    )
-
-    def dated(config: RunConfig) -> RunConfig:
-        pipeline = replace(config.pipeline, calendars=VenueCalendars({"XSYN": calendar}))
-        return replace(config, pipeline=pipeline)
-
-    monday = (date(2026, 3, 2) - date(1970, 1, 1)).days * 86400.0 + 10 * 3600
-    days = [monday - 3 * 86400, monday, monday + 86400, monday + 2 * 86400, monday + 3 * 86400]
-    records = (later, STOCK)
-    data = [
-        Bar(r.asset_id, at, *(D(p),) * 4, D(10**7), None, None, TimeFrame.D1)
-        for at in days
-        for r, p in zip(records, ("102", "42"), strict=True)
-    ]
-
-    def over_days(plan: Mapping[int, Sequence[Intent]]) -> Inputs:
-        inputs = _inputs(records, [("102", "42")], plan, configure=dated)
-        return replace(inputs, dataset=inputs.dataset.of("FAMILY", data))
-
     sell = _buy(STOCK, "-250")
-    plan = {1: [_buy(later, "10")], 2: [_convert(later, "10")], 3: [sell], 4: [sell]}
-    run = through_every_driver(over_days(plan))
+    plan = {1: [_buy(_LATER, "10")], 2: [_convert(_LATER, "10")], 3: [sell], 4: [sell]}
+    run = through_every_driver(_over_days(plan))
     sold = [f.filled_at for f in run.pipeline.fills if f.asset_id == STOCK.asset_id]
-    assert sold == [days[4]]  # refused on Tuesday, and asked for again on Wednesday
+    assert sold == [_DAYS[4]]  # refused on Tuesday, and asked for again on Wednesday
     # Of 250, a hundred cover what was short, and only the rest are waited for.
-    hedged = {1: [_buy(later, "10"), _buy(STOCK, "-100")], 2: [_convert(later, "10")]}
-    before = over_days(hedged)
-    waiting = replace(before, dataset=before.dataset.of("FAMILY", data[:6]))
+    hedged = {1: [_buy(_LATER, "10"), _buy(STOCK, "-100")], 2: [_convert(_LATER, "10")]}
+    waiting = _over_days(hedged, records=6)
     (owed,) = waiting.uninterrupted().run.pipeline.portfolio.unsettled
-    assert (owed.quantity, owed.settles_at) == (D(150), days[3] - 3600)
-    assert _book(through_every_driver(before)) == {"STOCK": ("150", "6120.00")}
+    assert (owed.quantity, owed.settles_at) == (D(150), _DAYS[3] - 3600)
+    assert _book(through_every_driver(_over_days(hedged))) == {"STOCK": ("150", "6120.00")}
+
+
+def test_what_may_be_sold_leaves_out_what_has_not_arrived() -> None:
+    """It holds a hundred, and has two hundred and fifty on their way (V45-F87).
+
+    It was told it might sell all of them, and was refused. A target of none sells the hundred
+    and, once the others are there, the rest; until v4.5 it sold nothing until then.
+    """
+
+    seen: list[tuple[str, str]] = []
+
+    class Closes(_Says):
+        def on_slice(self, context: Any, event: Any) -> Iterable[Intent]:
+            asked = list(super().on_slice(context, event))
+            told = context.portfolio.sellable(STOCK.asset_id)
+            seen.append((f"{context.holdings.quantity(STOCK.asset_id).normalize():f}",
+                         f"{told.normalize():f}"))  # fmt: skip
+            if self._seen >= 3:
+                asked.append(Intent("A", STOCK.asset_id, D(0), timestamp=event.timestamp,
+                                    kind=IntentKind.TARGET_QUANTITY))  # fmt: skip
+            return asked
+
+    held: Mapping[int, Sequence[Intent]] = {
+        1: [_buy(_LATER, "10"), _buy(STOCK, "100")], 2: [_convert(_LATER, "10")]
+    }  # fmt: skip
+    before = _over_days(held)
+
+    def running() -> RuntimeState:
+        return start_strategy(create_runtime(), "A", Closes("A", held), config={},
+                              subscriptions=frozenset({"slices"}), at=1.0)  # fmt: skip
+
+    run = replace(before, strategies=running).uninterrupted().run
+    assert seen == [("0", "0"), ("100", "100"), ("350", "100"), ("250", "250"), ("0", "0")]
+    sold = [(fill.quantity, fill.filled_at) for fill in run.pipeline.fills
+            if fill.asset_id == STOCK.asset_id and fill.side.name == "SELL"]  # fmt: skip
+    assert sold == [(D(100), _DAYS[3]), (D(250), _DAYS[4])]
 
 
 def test_a_split_restates_the_terms_or_stops_the_run() -> None:

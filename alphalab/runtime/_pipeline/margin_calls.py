@@ -26,6 +26,7 @@ from alphalab.oms.status import OrderType
 from alphalab.oms.status import Side as OMSSide
 from alphalab.portfolio.fx import FxRates
 from alphalab.risk.events import BuyIn, MarginCall
+from alphalab.runtime._pipeline.calendars import _shut
 from alphalab.runtime._pipeline.common import (
     _NO_ROUTING,
     _PACKAGE,
@@ -69,9 +70,11 @@ def _to_reduce(
     """The positions a call at ``at`` can reduce, in turn; ``None`` while it is being met.
 
     In the liquidation's own order, but what the venue holds now comes after everything
-    that can trade. Left out are one that is not priced, one no strategy holds, one
+    that can trade, and what is listed where the market is shut after what is listed where
+    one is open (v4.5, V45-F73). Left out are one that is not priced, one no strategy holds, one
     smaller than any order its instrument or the run takes, and one a halted order already
     waits in: until v4.4 that order kept every other position from being sold (V44-F54).
+    Until v4.5 one waiting for a market to open did, through a holiday of a week.
 
     ``None`` when a market order reducing a margined position is about to trade
     (:func:`~alphalab.runtime._pipeline.forced._puts_off`) -- the liquidation itself, or a
@@ -81,7 +84,10 @@ def _to_reduce(
     """
 
     current = state
-    waiting: set[str] = set()
+    shut = {h.asset_id for h in margin.holdings if _shut(state, h.asset_id, at)}
+    if len(shut) == len(margin.holdings):
+        shut = set()  # None is open: each has its turn at its next price, as ever.
+    opens_later, waiting = False, set[str]()
     for holding in margin.holdings:
         for order_id in current.oms.working_orders_for(holding.asset_id):
             order = current.oms.orders.find(order_id)
@@ -89,12 +95,16 @@ def _to_reduce(
                 holding.quantity > 0
             ):
                 current, stands = _puts_off(current, order, at)
-                if stands:
+                if stands and holding.asset_id not in shut:
                     return current, None
-                if _PACKAGE not in order.metadata and not _works_slowly(current.config, order):
+                if stands:
+                    opens_later = True
+                    waiting.add(holding.asset_id)
+                elif _PACKAGE not in order.metadata and not _works_slowly(current.config, order):
                     waiting.add(holding.asset_id)
     prices = current.market_prices
     trading: list[MarginHolding] = []
+    closed: list[MarginHolding] = []
     stopped: list[MarginHolding] = []
     for holding in margin.holdings:
         asset_id, held = holding.asset_id, holding.quantity.copy_abs()
@@ -105,10 +115,12 @@ def _to_reduce(
             continue
         side = OMSSide.SELL if holding.quantity > 0 else OMSSide.BUY
         blocked = _stopped(current, asset_id, side, at, prices[asset_id])
-        (stopped if blocked else trading).append(holding)
-    if waiting and not trading and not stopped:
+        (stopped if blocked else closed if asset_id in shut else trading).append(holding)
+    if opens_later and not trading:
         return current, None
-    return current, (*trading, *stopped)
+    if waiting and not trading and not closed and not stopped:
+        return current, None
+    return current, (*trading, *closed, *stopped)
 
 
 def _margin_call(

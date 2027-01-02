@@ -58,7 +58,7 @@ Read the engine from its code, trace how its parts work together, compare it wit
 - Each convention read from the publisher it names, or marked as secondary
 - Each correction held by a test that fails without it
 
-### Phase 2: Thirty-five strategy experiments -- In progress
+### Phase 2: Thirty-five strategy experiments -- Complete
 
 Design thirty-five ideas that strain the engine together and separately, and take each through five iterations for a stated reason.
 
@@ -75,7 +75,7 @@ Design thirty-five ideas that strain the engine together and separately, and tak
 - Each result compared with arithmetic done outside the engine where it can be
 - The drivers each strategy went through named, simulated runs called simulated
 
-### Phase 3: Hardening and the documents -- Not started
+### Phase 3: Hardening and the documents -- In progress
 
 Read every document against the engine, correct what it does not bear out, and test the engine's boundaries, compatibility, performance and packaging.
 
@@ -173,10 +173,11 @@ Each result is of the commit it names and of no other.
 | 97fd1abe | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,564 of 22,564 |
 | 7e37cc8f | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,618 of 22,618 |
 | e51f48cb | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,788 of 22,788 |
+| 0c880cd5 | the whole suite, ruff, mypy, the certificate and the registers, in a clean copy | Apple arm64, CPython 3.12.4 | 22,917 of 22,917 |
 
 ## Where it stands
 
-Phase 1's findings are corrected. Phase 2's experiments are being made, twenty of thirty-five, and what they find is corrected as it is found.
+Phases 1 and 2 are complete: thirty-five experiments of five iterations each, and what they and the scenarios of several strategies found, ninety findings in all, corrected. Phase 3, the documents and the hardening, is in progress.
 
 ## Log
 
@@ -189,3 +190,5 @@ Phase 1's findings are corrected. Phase 2's experiments are being made, twenty o
 **2027-01-02.** Phase 2 began: thirty-five ideas chosen, and the first ten taken through five iterations each. They found eleven defects and omissions, V45-F48 to V45-F58, each shown on v4.4.0's own engine where it can be stated there, and corrected. ADR-0117 to ADR-0121.
 
 **2027-01-02.** Experiments 11 to 20: rates, inflation, credit, securities lending and currencies, a hundred iterations in all. They found nine more, V45-F59 to V45-F67, five of them things a researcher could not state. ADR-0122 to ADR-0126.
+
+**2027-01-02.** Experiments 21 to 35: commodities, options, notes, perpetuals, a queue, learning, and books of several strategies. They found twenty defects and omissions, V45-F68 to V45-F87. Strategies were then put together, four scenarios by hand and ten thousand accounts drawn at random, which found V45-F88 to V45-F90. The twenty-three are corrected. ADR-0127 to ADR-0137.

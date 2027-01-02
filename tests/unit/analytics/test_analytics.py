@@ -34,6 +34,7 @@ from alphalab.core.contribution import StrategyContribution
 #: A sole contributor. The quantity only sets the weight, and a single
 #: contribution always weighs 1 whatever its magnitude.
 ONE = Decimal("1")
+D = Decimal
 
 
 def test_validation_nan() -> None:
@@ -44,6 +45,29 @@ def test_validation_nan() -> None:
 def test_validation_capital() -> None:
     with pytest.raises(AnalyticsValidationError, match="Negative"):
         validate_capital(Decimal("-100.00"))
+
+
+def test_an_account_that_ends_owing_money_is_reported_on() -> None:
+    """A hundred put in, and thirty owed at the end: a loss of 130 in the hundred (V45-F89).
+
+    It raised, and a run that ended so was lost whole, trades and all.
+    """
+
+    points = [
+        PortfolioSnapshot(day * 86_400.0, D(worth), D(worth), D(0), D(0))
+        for day, worth in enumerate((100, 50, -10, -30))
+    ]
+    state = AnalyticsEngine.compile_report(AnalyticsEngine.initialize(), points, [], 4 * 86_400.0)
+    (report,) = state.reports
+    assert report.ending_capital == -30
+    assert report.returns.total_return == -1.3
+    assert report.returns.cagr == -1.0 and report.returns.geometric_return is None
+    assert report.returns.period_returns == (-0.5, -1.2, 0.0), "nothing is earned on a debt"
+    assert report.drawdowns.max_drawdown == 1.3
+    with pytest.raises(AnalyticsValidationError, match="Negative capital"):
+        AnalyticsEngine.compile_report(
+            AnalyticsEngine.initialize(), points[::-1][:1] + points[3:], [], 4 * 86_400.0
+        )
 
 
 def test_total_return() -> None:
